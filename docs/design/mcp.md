@@ -10,6 +10,27 @@ reads through it, by its card's call (`cad_http`), the documents' bytes, the vie
 the models live workers hold, from the record they keep. Two of these processes at once (an app starts one per
 conversation) share what must be shared through files: the record, the library.
 
+**Its tools.** The Codex app is offered `cad_open` and `cad_show`, which show a model in a tab, the page's own tools,
+and the verb tools, `cad_inspect`, `cad_snapshot`, `cad_export` and `cad_dfm`; every other app is offered none
+(`cad._mcp.host`). A verb tool is its `cad` command: one catalogue (`cad._mcp.catalog`) reads each tool off its
+command's parser -- its title the command, its description the verb's summary and forms, an argument per positional
+and option with the parser's own help: the file is `source`, the file `cad export` and `cad snapshot` write `dst`,
+`--min-volume` is `min_volume`, a repeated option an array, a switch a boolean. A call runs the command with `--json`,
+in a process of its own, from the agent's folder (where any other path an option names is read from), and answers what
+it printed: its JSON as the result's structured content and as its text, and a refusal of the command's own (`{"ok":
+false, "error", "reason"}`) as an error result with that JSON. `cad_snapshot` answers beside its JSON each picture the
+command wrote, read from the file its answer names (`output`, or each of `pictures`'), as MCP image content (base64,
+`image/png`), so an agent that cannot open a file of this computer still sees it: at most 8 pictures, each at most 3
+MiB of PNG (its base64 under the 5 MB an image most hosts take, `catalog.IMAGES`); one past either, gone or no PNG is
+named by its path in a text item after the images, and is still its file. `source` and `dst` are absolute paths, as every tool
+names a model; a model's id or a share's link is the command's to read. There is no build tool and no account tool,
+and `cad mcp` never signs in. The remote's MCP server lists its tools from the same catalogue, where each argument says
+which server offers it (`dst` and the options that name a path of the computer's locally alone, an export's `format`
+hosted alone): its copy is `apps/hosted/src/mcp/tools.generated.json`, written by `scripts/generated/regenerate.py`
+and held to the parsers by `tests/python/packages/cad/mcp/test_catalog.py`. Each tool's exchanges are data, `tests/mcp/verbs/<tool>.json` (a call,
+then the structured content it answers, what changes from run to run masked, and the images beside it), which `cad mcp` answers over stdio and
+its command prints alike.
+
 What it does on its own:
 
 - **Starts the viewer and the base as it begins**, on a thread it never waits for, so the first answer is never

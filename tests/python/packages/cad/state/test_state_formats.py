@@ -21,7 +21,7 @@ add_sources()
 
 from cad._engine.ids import derived_id, file_id  # noqa: E402
 from cad._telemetry import recorder as analytics
-from cad._state import background, grid, language, navigation, theme
+from cad._state import background, grid, language, navigation, remote, theme
 from cad._update import notices
 from cad._share import sharing
 from cad._viewer import whats_new
@@ -106,21 +106,30 @@ class LibraryFormatTest(_Folders):
 
     def test_the_library_is_written_as_the_golden_file_holds_it(self) -> None:
         library = Library(clock=lambda: NOW)
-        record = {"id": SHARE, "write": SECRET, "delete": "d" * 43, "service": "https://cad.fun",
-                  "view": f"https://cad.fun/{SHARE}", "remove": f"https://cad.fun/{SHARE}#delete={'d' * 43}",
-                  "expires": "2999-01-01T00:00:00Z",
-                  "document": {"id": file_id(str(self.names["plate"])), "kind": "xbf", "name": "plate",
-                               "path": str(self.names["plate"])}}
         projects = Projects(library)
         projects.add(str(self.names["project"]))
         library.opened(self.names["arm"])
         with mock.patch.object(library_module, "reaching", lambda given, path: given if given != path else None):
             library.opened(self.names["named"], reached=str(self.work / "linked" / "named.xbf"))
         library.pin(self.names["arm"], True)
-        with mock.patch.object(sharing.time, "time", lambda: NOW):  # when a share's or an import's entry is made
-            self.assertEqual(sharing.change({"record": record})["ok"], True)
-            self.assertEqual(sharing.change({"imported": {"link": f"https://cad.fun/{'B' * 22}",
-                                                          "path": str(self.names["copy"])}})["ok"], True)
+        plate, copy = str(self.names["plate"]), str(self.names["copy"])
+
+        def earlier(data: dict[str, Any]) -> None:
+            """What an earlier release kept of a share it made and of a file it imported, which this one reads."""
+            for path in (plate, copy):
+                data["files"].setdefault(file_id(path), {"path": path, "created": NOW})
+            data["files"][file_id(plate)]["shares"] = {"https://cad.fun": {
+                "link": f"https://cad.fun/{SHARE}", "write": SECRET, "delete": "d" * 43, "expires": "2999-01-01T00:00:00Z"}}
+            data["files"][file_id(copy)]["imported"] = f"https://cad.fun/{'B' * 22}"
+
+        library.update(earlier)
+        with mock.patch.object(sharing.time, "time", lambda: NOW):  # when a push's or a clone's entry is made
+            entry = {"id": "P" * 22, "name": "plate.xbf", "revision": 2}
+            self.assertEqual(sharing.change({"remote": sharing.remote_record(
+                plate, "https://cad.fun", entry, {"id": "S" * 22, "link": f"https://cad.fun/s/{'S' * 22}"})})["ok"], True)
+            cloned = sharing.link_of(f"https://cad.fun/d/{'C' * 22}")
+            self.assertEqual(sharing.change({"origin": sharing.origin_record(
+                cloned, copy, document="C" * 22, name="copy.xbf")})["ok"], True)
         written = json.loads((self.state / "library.json").read_text(encoding="utf-8"))
         self.assertEqual(typed(self.normalised(written)), typed(self.golden()))
         # Entries are keyed by the ids of the paths they are of, and the file is this release's schema.
@@ -139,6 +148,11 @@ class LibraryFormatTest(_Folders):
                           "expires": "2999-01-01T00:00:00Z"})
         self.assertEqual(library.read()["files"][file_id(str(self.names["copy"]))]["imported"],
                          f"https://cad.fun/{'B' * 22}")
+        self.assertEqual(library.read()["files"][file_id(str(self.names["plate"]))]["remote"]["https://cad.fun"],
+                         {"id": "P" * 22, "name": "plate.xbf", "revision": 2,
+                          "share": {"id": "S" * 22, "link": f"https://cad.fun/s/{'S' * 22}"}})
+        self.assertEqual(library.read()["files"][file_id(str(self.names["copy"]))]["origin"],
+                         {"link": f"https://cad.fun/d/{'C' * 22}", "owned": True, "id": "C" * 22, "name": "copy.xbf"})
         # A change that leaves it as it is writes nothing; another keeps every field it does not change.
         before = (self.state / "library.json").stat().st_mtime_ns
         library.update(lambda data: None)
@@ -164,6 +178,7 @@ class SettingsFormatTest(_Folders):
         notices.dismiss({"dismissed": ["abc-1"]})
         auto_update.change(False)
         auto_update.change_plugin(True, note=False)
+        remote.change("https://cad.example:8443/")
         with mock.patch.object(sharing, "now", lambda: "2026-12-01T10:00:00Z"):
             sharing.change({"set": "off"})
             sharing.change({"agree": True})
@@ -185,6 +200,7 @@ class SettingsFormatTest(_Folders):
         self.assertEqual(notices.dismissed(), {"dismissed": ["abc-1"]})
         self.assertEqual(auto_update.switches()["on"], False)
         self.assertTrue(auto_update.plugin_switch() is True)
+        self.assertEqual(remote.read(), {"url": "https://cad.example:8443"})
         self.assertEqual(sharing.settings(), {"on": False, "agreed": True})
         self.assertEqual(analytics.status(keep=False, probe=False, env={})["id"], "11111111-2222-4333-8444-555555555555")
 

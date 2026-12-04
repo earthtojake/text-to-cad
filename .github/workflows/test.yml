@@ -6,8 +6,8 @@
 #
 # The tiers:
 #   static     every change, nothing installed: the version and tree checks, the light contracts,
-#              the API's and the share service's tests.
-#   unit       the packages' suites on Linux (packages), the JS workspaces (js-*), docs, skills.
+#              the API's handler's and the share service's tests.
+#   unit       the packages' suites on Linux (packages), the JS workspaces (js-*), docs, skills, hosted, api.
 #   platform   the packages' suites on Windows.
 #   integration  fea, kicad, blender, packaging, viewer-e2e: each with what it drives installed.
 #   release    a full run only (and a change to the thing itself): the packages' suites on their
@@ -89,6 +89,8 @@ jobs:
       libcad_build: ${{ steps.select.outputs.libcad_build }}
       floor: ${{ steps.select.outputs.floor }}
       installer: ${{ steps.select.outputs.installer }}
+      hosted: ${{ steps.select.outputs.hosted }}
+      api: ${{ steps.select.outputs.api }}
       packages: ${{ steps.select.outputs.packages }}
       packages_tests: ${{ steps.select.outputs.packages_tests }}
       linux_shards: ${{ steps.select.outputs.linux_shards }}
@@ -876,6 +878,65 @@ jobs:
       - name: Run documentation checks
         run: scripts/test/test-docs.sh
 
+  # The hosted service (apps/hosted): its type check and its tests in workerd, every binding local; then its
+  # machine's runner on this checkout's cad, real builds and reads in a temporary folder, no container.
+  hosted:
+    name: hosted
+    needs: [changes, libcad-build]
+    if: needs.changes.outputs.hosted == 'true'
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+
+    steps:
+      - name: Check out repository
+        uses: actions/checkout@v7
+        with:
+          ref: ${{ inputs.ref }}
+
+      - name: Set up dependencies
+        timeout-minutes: 10
+        uses: ./.github/actions/setup-deps
+        with:
+          playwright: "false"
+          npm: apps/hosted
+          # The kernel's OpenGL library and the stills' font (the stills are drawn in software: no display).
+          apt: libgl1-mesa-dri fonts-dejavu-core
+
+      # The runner's builds read and write every .xbf through libcad's native library: this run's, for Linux.
+      - name: Take libcad's library
+        timeout-minutes: 15
+        uses: ./.github/actions/libcad-native
+        with:
+          from: run
+
+      - name: Run the hosted service's tests
+        run: scripts/test/test-hosted.sh
+
+  # The API's Worker (apps/api): its entry's tests in workerd, every binding local. Its handler's tests are static's.
+  api:
+    name: api
+    needs: changes
+    if: needs.changes.outputs.api == 'true'
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+
+    steps:
+      - name: Check out repository
+        uses: actions/checkout@v7
+        with:
+          ref: ${{ inputs.ref }}
+
+      - name: Set up dependencies
+        timeout-minutes: 10
+        uses: ./.github/actions/setup-deps
+        with:
+          python: "false"
+          playwright: "false"
+          npm: apps/api
+
+      - name: Run the API Worker's tests
+        run: scripts/test/test-api-worker.sh
+
   # What libcad (packages/libcad) makes for the run, once, each part on a runner of its own and handed to every job
   # that takes it: the view core's WebAssembly module (`modules`), which every job that builds the viewer's page or
   # packages it takes (`.github/actions/libcad-wasm`), and libcad's native library for each system a job that
@@ -1073,8 +1134,7 @@ jobs:
         run: scripts/test/test-installed.sh --wheels "$RUNNER_TEMP/cadgen-wheel-check"
 
   # The client the wheel ships, served by the real backend and drawn in Chromium: the launch
-  # smoke test, then the format, camera and prompt gates, and a model `cad share` shared, opened from the share
-  # service with the engine stopped. The bundle is built here, not passed from
+  # smoke test, then the format, camera and prompt gates. The bundle is built here, not passed from
   # `packaging`: an artifact would put this job behind that one for longer than the bundle takes.
   viewer-e2e:
     name: viewer-e2e
@@ -1162,6 +1222,8 @@ jobs:
       - js-web
       - js-mcp
       - docs
+      - hosted
+      - api
       - packaging
       - libcad-build
       - libcad

@@ -151,7 +151,7 @@ class NewestCad(unittest.TestCase):
         # After the checkout it reads the script from, with uv set up for it, and before the site is built or sent.
         self.assertEqual(names.index("Set up uv") + 1, names.index(check))
         self.assertLess(names.index("Check out deploy ref"), names.index("Set up uv"))
-        for later in ("Set up Node.js", "Install Vercel CLI", "Deploy docs app to Vercel"):
+        for later in ("Set up Node.js", "Build the docs site", "Deploy the docs site to Cloudflare"):
             self.assertLess(names.index(check), names.index(later), later)
         # Production alone (a release's call has no `preview`: it is asked), and a ref that carries the check: the
         # workflow is the dispatching branch's, the checkout may be a past release's tag.

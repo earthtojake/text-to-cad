@@ -60,11 +60,11 @@ cad/
   _telemetry/            # usage counts and crash reports, on by default once a command has said so, never
                          #   after a no: the observers the processes attach (observers, attach), the
                          #   recorder and the sender (recorder, send)
-  _share/                # `cad share`'s and `cad import`'s client of the share service: a share's names and
-                         #   links, a shared file's files and a model's source (what its build record
-                         #   names, less its project's ignore rules: ignored), the cad-share/3 packs of the
-                         #   files a share lacks, the service's API (urllib, in the command's own process),
-                         #   and what is kept of each share and import (sharing)
+  _share/                # `cad push`'s and `cad clone`'s client of the account's remote: a file's names and
+                         #   links, a pushed file's files and a model's source (what its build record
+                         #   names, less its project's ignore rules: ignored), the packs of the files the
+                         #   remote lacks and the cad-file/1 manifest, the remote's API (urllib, in the
+                         #   command's own process), and what is kept of each push and clone (sharing)
   _envs/                 # the environments models run in (base, extras, integration_env, scan)
   _state/                # the state folder's own: the library of documents (library), the folder and its
                          #   token (folder), where things are (places), the person's settings
@@ -179,26 +179,27 @@ cad_server/              # forwarders alone: the three modules earlier releases 
   release), as 0.11.12 and 0.11.13 read it too. `cad plugin` is the one command that reaches `plugin/`, and that package the
   one place in cad that names an agent app, a plugin or a skill.
 - **`cad telemetry [status|on|off]`**: the person's answer about usage stats and crash reports.
-- **`cad share FILE [--yes] [--no-source]`**: one file (a CAD file the viewer opens, turned into its canonical path;
-  a model by its `.xbf`, a script refused) shared for anyone with its link to open in the
-  hosted viewer and to download its files (the file and the assets its viewing reads: a model's `.xbf`, said where
-  its code changed since its last run; a robot's meshes; a KiCad project's design files) and, of a model, unless
-  `--no-source`, its source (the files its build record names inside its project, of the bytes it records, less what
-  its ignore rules skip, each listed before anything is uploaded), for 7
-  days after its last share: the hosted viewer reads those files themselves, as the viewer does; the command
-  uploads the files the share lacks itself, so an agent app's sandbox sees the connection, and sharing it again sends
-  only what changed. The first share on a computer is refused without `--yes`, the person's yes, in lines that say
-  what goes, where, who can open it, for how long and how to delete it. **`cad share status|on|off`**: whether
-  sharing is on and agreed, and this computer's live shares; `off` refuses every share until `on`. **`cad share
-  delete FILE|LINK`**: a share deleted, asked first. The agreement, the setting, a share in its file's entry of
-  the library and the cache's folders are written by the server that runs, as every change of the library is, else
-  by the command (the viewer service's **Sharing**). **`cad import LINK [FOLDER]`**: a share's files downloaded by the command
+- **`cad push FILE... [--name NAME] [--share] [--no-source] [--yes]`**: each file (a CAD file the viewer opens,
+  turned into its canonical path; a model by its `.xbf`; a script, a robot description and a KiCad file refused)
+  uploaded to the account's remote as its next revision, named by its path under its project or `--name`: its files
+  (the file and the assets its viewing reads: a model's `.xbf`, said where its code changed since its last run) and, of
+  a model, unless `--no-source`, its source (the files its build record names inside its project, of the bytes it
+  records, less what its ignore rules skip, each listed before anything is uploaded); the command uploads the packs
+  the remote lacks itself, so an agent app's sandbox sees the connection, and pushing it again sends only what
+  changed. It needs a sign-in (`cad login`). `--share` makes its public link, which the hosted viewer opens, reading
+  those files themselves as the viewer does, or moves it to the revision pushed; the first share on a computer is
+  refused without `--yes`, the person's yes, in lines that say what goes, where and who can open it.
+  **`cad run --share SCRIPT.py`**: the same, of each `.xbf` the run's models made, once it exits 0. Sharing is on
+  unless the viewer's share setting turned it off, which refuses every share; `cad status` says which. The
+  agreement, the setting, a push in its file's entry of the library and the cache's folders are written by the
+  server that runs, as every change of the library is, else by the command (the viewer service's **Sharing**).
+  **`cad clone LINK [FOLDER]`**: a share's, an own document's or an earlier share's files downloaded by the command
   itself into a folder, every entry kept inside it, a model's source beside its `.xbf` (only what its build record
-  names, byte for byte, else the whole import refused; its sharer's code, which it says), and the file the share is of added to the library with the link it came from; it runs and
-  builds nothing and makes no project, and prints the command that shows it and, of a model with its source, the
-  `cad run` that builds it again. Of a share this computer made, it downloads nothing and says where its file is. A share's link
-  names this computer's copy of it wherever cad takes a document, as the library holds them: the file it shared,
-  else the file its import wrote.
+  names, byte for byte, else the whole clone refused; its author's code, which it says), and the file the link is of
+  added to the library with the link it came from; it runs and builds nothing and makes no project, and prints the
+  command that shows it and, of a model with its source, the `cad run` that builds it again. Of a share this computer
+  pushed, it downloads nothing and says where its file is. A link names this computer's copy of it wherever cad
+  takes a document, as the library holds them: the file pushed as it, else the file its clone wrote.
 
 No command removes cad, and installing it is uv's (`uv tool install cad`, `uv tool uninstall cad`).
 One command can install it with uv where a computer has none: `cad mcp` run from uv's cache, which
@@ -432,6 +433,15 @@ with their size, and the person deletes them once no such release is left.
 detected (the MCP handshake's client name, else the markers an app sets in its shell, else `unknown`). A
 no, wherever it is said (`cad telemetry off`, the viewer's Settings), is kept in the settings and asks the
 receiver to delete what was sent under the install id.
+
+**Each `cad` command is counted once, as it ends** (`_cli`'s `_count`, `recorder.ran`), where telemetry is on,
+as every count is: one `command` event, the command's words as the dispatcher resolved them (`export`, `kicad drc`),
+the long names of the options its command line gave its own first parse, read as argparse reads them
+(`_cli/parser.py`'s `note`, `given` and `noted`: `-y` is `--yes`; a subcommand's options with its command's), sorted, and whether it ended with a non-zero exit status. Never an
+option's value, a positional, a word the parser did not take, a path, a file name or the model. `cad run` is
+counted as it hands its process to the program it runs (`handing_over`), help and `cad doctor` not at all: they
+write nothing. A command with no parser of its own (`cad run`, `cad mcp`) names no options. The count is spooled
+as a command's counts are (`recorder.hand_over`), and a failure to count fails nothing.
 
 **A run of `cad plugin install` is counted as it ends** (`_cli/plugin.py`'s `_count`,
 `analytics.install`), where telemetry is on, as every count is. One `install` event: who began the run (a

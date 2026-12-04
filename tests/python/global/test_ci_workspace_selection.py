@@ -102,7 +102,11 @@ class EveryTestRunsInCI(unittest.TestCase):
             r"^apps/web/(src|scripts)/.*\.test\.[cm]?js$",              # apps/web/scripts/run-tests.mjs
             r"^apps/mcp/src/.*\.test\.tsx?$",                          # apps/mcp vitest.config.mjs
             r"^apps/api/src/[^/]*\.test\.mjs$",                         # test-api.sh (node --test)
+            r"^apps/api/test/[^/]*\.test\.mjs$",                        # test-api-worker.sh (apps/api vitest.config.mjs)
             r"^apps/share/src/[^/]*\.test\.mjs$",                       # test-share.sh (node --test)
+            r"^apps/hosted/test/[^/]*\.test\.ts$",                       # test-hosted.sh (apps/hosted vitest.config.ts)
+            r"^apps/hosted/privacy\.test\.mjs$",                         # test-hosted.sh (apps/hosted's test: node --test)
+            r"^tests/python/hosted/test_[^/]*\.py$",                     # test-hosted.sh (the machine's runner)
             r"^scripts/test/check-(dependencies|kit-boundaries|ui-strings)\.test\.mjs$",  # test-js.sh
             r"^tests/python/packages/cad(_server|_mcp)?/(.*/)?test_[^/]*\.py$",  # test-python.sh, test-floor.sh
             r"^tests/python/packages/kicad/(.*/)?test_[^/]*\.py$",       # test-kicad.sh
@@ -253,7 +257,8 @@ class TheWorkflowFollowsTheSelector(unittest.TestCase):
         # modules is a broken product. Every job that bundles the page takes the run's modules first and builds the
         # page under CAD_VIEWCORE=required, which fails without them; each consumer's flag builds them for the run.
         texts = {"test.yml": WORKFLOW, **{name: (WORKFLOWS / name).read_text(encoding="utf-8")
-                                         for name in (*REHEARSALS, "release-publish.yml", "deploy-share.yml")}}
+                                         for name in (*REHEARSALS, "release-publish.yml", "deploy-share.yml",
+                                                      "deploy-hosted.yml")}}
         for name, text in texts.items():
             steps = re.split(r"(?m)^      - name: ", text)
             for at, step in enumerate(steps):
@@ -580,7 +585,7 @@ class ChangesRunWhatCanBreak(unittest.TestCase):
         for path in ("README.md", "CONTRIBUTING.md", "AGENTS.md", "docs/contributing/testing.md",
                      "skills/cad/SKILL.md", ".claude-plugin/plugin.json", "models/README.md",
                      "docs/design/README.md",
-                     "docs/design/kinematics.md", "apps/api/package.json", "apps/share/package.json",
+                     "docs/design/kinematics.md", "apps/api/README.md", "apps/share/package.json",
                      ".github/workflows/release-publish.yml", "scripts/release/bump-version.sh"):
             with self.subTest(path=path):
                 self.assertEqual(jobs_for(path), set())
@@ -628,7 +633,7 @@ class ChangesRunWhatCanBreak(unittest.TestCase):
         self.assertEqual(selector.scope(route(module, first)), selector.scope(route(module)))
 
     def test_each_component_reaches_what_runs_it(self):
-        packages = jobs_on("packages", "skills", "packaging", "web_viewer", "fea", "kicad", "bpy")
+        packages = jobs_on("packages", "skills", "packaging", "web_viewer", "fea", "kicad", "bpy", "hosted")
         ui = jobs_on("web_ui", "web_client", "web_viewer", "mcp", "packaging")
         cases = {
             # The packages: their suites whole on both platforms, and every job that runs them.
@@ -654,9 +659,20 @@ class ChangesRunWhatCanBreak(unittest.TestCase):
             "apps/docs/src/lib/docs/cli-reference.generated.json": jobs_on("docs", "core_js", "packages"),
             "apps/docs/src/lib/docs/library-reference.generated.json": jobs_on("docs", "core_js", "packages"),
             "tests/browser/viewer-e2e.mjs": jobs_on("web_viewer"),
-            # The share gate opens a share from the share service's Worker, run by its local runner.
-            "apps/share/src/worker.mjs": jobs_on("web_viewer"),
-            "apps/share/serve.mjs": jobs_on("web_viewer"),
+            # The hosted service's tests read the earlier links the share service's Worker writes and hold its names
+            # to the table of them.
+            "apps/share/src/worker.mjs": jobs_on("hosted"),
+            "apps/share/src/share-names.json": jobs_on("hosted"),
+            "apps/hosted/src/worker.ts": jobs_on("hosted"),
+            "apps/hosted/builder/runner.py": jobs_on("hosted"),
+            "tests/python/hosted/test_runner.py": jobs_on("hosted"),
+            # The API's Worker is tested in workerd; its handler's tests are static's, which runs on every change.
+            "apps/api/src/worker.mjs": jobs_on("api"),
+            "apps/api/package.json": jobs_on("api"),
+            # Its copy of the verb tools' catalogue is the catalogue's test's too, and their exchanges `cad mcp`'s.
+            "apps/hosted/src/mcp/tools.generated.json": jobs_on("hosted", "packages"),
+            "tests/mcp/verbs/cad_inspect.json": jobs_on("packages"),
+            "apps/share/serve.mjs": set(),
             # The installer rehearsals: the installers, their folder and the workflows; a release.
             "scripts/install/install.sh": jobs_on("installer", "docs"),
             "scripts/install/install.py": jobs_on("installer", "docs"),

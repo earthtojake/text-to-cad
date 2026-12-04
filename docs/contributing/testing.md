@@ -61,7 +61,9 @@ two it leaves out.
    | What only WebGL in a real browser shows | browser spec | `packages/ui/src/**/*.browser.test.mjs` | `js-ui (browser)` |
    | The bundled viewer through the real backend | end to end | `tests/browser/viewer-e2e.mjs`, the one file there | `viewer-e2e` |
    | The version feed, the telemetry receiver | Node test | `apps/api/src/*.test.mjs` | `static` |
+   | The API's Worker entry | Vitest in workerd | `apps/api/test/*.test.mjs` | `api` |
    | The share service | Node test | `apps/share/src/*.test.mjs` | `static` |
+   | The hosted service | Vitest in workerd | `apps/hosted/test/*.test.ts` | `hosted` |
 
    `test_ci_workspace_selection.py` lists the names and extensions each runner collects, and fails a
    test file that none does.
@@ -184,13 +186,15 @@ In the table, the packages are `packages/cad`, `packages/aliases` and `scripts/b
 
 | Tier | Job | Runs on a change to | What it runs |
 | --- | --- | --- | --- |
-| static | `static` | anything | The version check (on a pull request, [what merging it releases](releases.md#shipping-a-release)), the tracked tree's rules, the light contracts (every policy test not in the selector's `HEAVY_POLICY`, and the `render` and `sendcutsend` skill suites), the API's tests and the share service's |
+| static | `static` | anything | The version check (on a pull request, [what merging it releases](releases.md#shipping-a-release)), the tracked tree's rules, the light contracts (every policy test not in the selector's `HEAVY_POLICY`, and the `render` and `sendcutsend` skill suites), the API's handler's tests and the share service's |
 | unit | `packages (Linux I/2)` | the packages; a file under their suites | The library's, the engine's, the viewer service's and the CAD app's suites (no display: the stills are drawn in software), or the files of them the change selected |
 | unit | `skills` | the packages; `skills/fea`; a heavy policy test or skill suite | The policy tests and skill suites that load the CAD kernel or the built runtime |
 | unit | `js-core` | `packages/core`, which starts a full run; `apps/docs` (the dependency check walks it); the board's and the schematic's renderer fixtures and their writer | `@cad/core`'s units, the KiCad reader's goldens current (`scripts/generated/kicad-goldens.mjs --check`), the dependency and kit-boundary checks |
 | unit | `js-ui (units)`, `js-ui (browser)` | the UI | The checks, the type check, the Node tests and Vitest; the browser specs, one at a time because each renders WebGL in software |
 | unit | `js-web` | the UI; `apps/web` and what its Markdown links to | The viewer client's type check and units |
 | unit | `js-mcp` | the UI; `apps/mcp` | The CAD app's type check, units and one-file build |
+| unit | `hosted` | `apps/hosted`; the share service's table of names, which its names are held to, and its Worker, which writes the earlier links its tests read | The hosted service's type check, and its Vitest suite in workerd with every binding local and in memory |
+| unit | `api` | `apps/api` | The API Worker's entry, its Vitest suite in workerd with every binding local and in memory |
 | unit | `docs` | `apps/docs`; `docs/install.md` and `docs/migrations`, which the site shows as they are; `scripts/brand`; the one-line installers, which the site serves | Lint, the Next build, which resolves every link of the documentation, icon verification |
 | platform | `packages (Windows I/3)` | as `packages (Linux)` | The same suites on Windows |
 | integration | `fea` | the packages; its suite | `test-fea.sh`, with netgen and CalculiX installed (the lock's `fea` group) |
@@ -200,7 +204,7 @@ In the table, the packages are `packages/cad`, `packages/aliases` and `scripts/b
 | integration | `libcad (<part>)` | whatever runs `libcad`, `packaging`, `viewer-e2e`, the installers' rehearsals or a job that installs cad (the packages' suites on both systems, the floor's, `fea` on both, `blender`, `kicad`, `skills`, `routing (macOS)`) | What libcad makes for the run, once, each part on a runner of its own and uploaded: `modules`, its WebAssembly module (`libcad-wasm`), from OCCT for WebAssembly restored from the cache its key names (`packages/libcad/scripts/wasm-key.sh`: Emscripten's release, the OCCT tag libcad's `VERSION` names, `occt.sh` and `occt-config.sh`), built when the cache has none (15 to 30 minutes on four cores), then the core's link (about a minute); and its native library for each system a job takes it on, `linux-x86_64` (linked in the `manylinux_2_28` image, as the published wheel's is), `macos-arm64` and `windows-amd64` (`libcad-library-<target>`, `.github/actions/libcad-native`), from OCCT built natively restored from the cache its pins key, built and saved when that is cold (18 to 36 minutes). Every job that builds the viewer's page or a wheel takes the module through `.github/actions/libcad-wasm` (which builds it where a run holds none, as a dispatch of a called workflow alone, Publish Release when the tree was tested already, and the share service's deploy do) and builds the page under `CAD_VIEWCORE=required`, which fails without it (the page's build keeps a copy, which the share service deploys, the browser gates' share service serves and cad's runtime carries for the viewer to serve) |
 | integration | `libcad` | `packages/libcad`, `tests/python/packages/libcad/`; the engine code the core follows (`mesh.py`, `mesh_format.py`, `document.py`, `mechanism.py`, `kernel/bounds.py`, `step_style.py`, `export/`) | `test-libcad.sh`: the run's module, the core's native build on the wheel's kernel, and cad's wheel for Linux with the run's library and module in it, and fixture models the engine builds, as `.xbf` and as STEP, read by all of them: the wheel installed fresh and the core's unit tests run on the library it installed, the native build held to the engine byte for byte, exports too, the module and the package's library to the native build |
 | integration | `packaging` | what ships in a wheel (the packages, the UI, `apps/web`, `apps/mcp`); the scripts that build and check it | The bundle from clean, its layout, the wheels' contents (cad's for Linux with libcad's library, its texts and its sources' digest in it and the page's module once, in the page's build; a wheel from cad's source alone refused) and the installed commands, the installed pair serving the page's module |
-| integration | `viewer-e2e` | the packages; the UI; `apps/web`; `tests/browser`; the share service's Worker and runner | The bundle's viewer through the real backend: the launch smoke test, then the format, camera and prompt gates in Chromium, and the kicad gate (a board and a schematic plotted in the page from the files the engine lists, plotted again when a sibling is saved; no page of the suite may ask for a plot), and the live gate (the engine stopped under an open page: the model stays drawn and turns, the navbar says "Not live", Copy link says in one line beside the menu that it needs CAD, and the engine started again makes the page live by itself), then, with the engine stopped, a model `cad share` shared by its `.xbf`, then shared again unchanged by its id (the same link, no file sent again) and imported (`cad import` writes its `.xbf` alone, byte for byte, from the service's zip, as another computer; on this one it says where the file is), opened from the share service's own Worker (`apps/share/serve.mjs`) with a face's facts and read-only parameters and nothing asked of an engine, where a prompt copied from the view is the one the engine's page copies for the same model (the prompt gate's: its snapshot inline, no file), its address the share's link; and a KiCad board (drawn as saved: no KiCad is fetched) and schematic shared the same way, their view their project's files, plotted in the page, the board drawn in 2D alone (its Display has no Mode, 3 opens nothing and there is no Preview), the schematic's second sheet from its Hierarchy; and a DXF, drawn by the view core in the page from the engine (its file and version alone asked, a second open the browser's cache's), from its share (its file alone, picked, its files' zip offered and imported byte for byte) and held in the page with no engine at all (the renderers' harness, `openLocalDocument`) |
+| integration | `viewer-e2e` | the packages; the UI; `apps/web`; `tests/browser` | The bundle's viewer through the real backend: the launch smoke test, then the format, camera and prompt gates in Chromium, and the kicad gate (a board and a schematic plotted in the page from the files the engine lists, plotted again when a sibling is saved; no page of the suite may ask for a plot), and the live gate (the engine stopped under an open page: the model stays drawn and turns, the navbar says "Not live", Copy link says in one line beside the menu that it needs CAD, and the engine started again makes the page live by itself); and a DXF, drawn by the view core in the page from the engine (its file and version alone asked, a second open the browser's cache's) and held in the page with no engine at all (the renderers' harness, `openLocalDocument`) |
 | release | `packages (Python 3.11 floor I/2)`, `install (Linux)`, `install (Windows)`, `real install`, `update rehearsal (<system> I/2)` | a full run; a change to the thing itself | [The release tier](#the-release-tier) |
 | gate | `CI` | anything | [The one required check](#the-gate) |
 
@@ -213,12 +217,12 @@ What the table leaves out:
   reads every kernel file through its library, and the page reads every model with its module. Its suite
   (`tests/python/packages/libcad/`) and `test-libcad.sh` are that job's alone.
 - Prose and metadata run `static` alone: root prose, `docs/`, the plugin manifests and configs,
-  `skills/` but for `skills/fea`, the release scripts and workflows, `apps/api`, `apps/share`, `models/`, and
+  `skills/` but for `skills/fea`, the release scripts and workflows, `apps/share`, `models/`, and
   Markdown under `packages/` and `apps/`. The exceptions are what ships in a wheel
   (`packages/cad/README.md`, its `LICENSE` and the aliases' READMEs: `packaging`) and `apps/web`'s
   Markdown, whose links its tests resolve (`js-web`).
-- `scripts/test/test.sh` is not what CI runs. It chains `test-js.sh`, `test-api.sh`, `test-share.sh`, `test-python.sh`
-  and `test-global.sh` on one machine, and leaves out the suites with a job of their own, the docs
+- `scripts/test/test.sh` is not what CI runs. It chains `test-js.sh`, `test-api.sh`, `test-api-worker.sh`, `test-share.sh`, `test-hosted.sh`,
+  `test-python.sh` and `test-global.sh` on one machine, and leaves out the suites with a job of their own, the docs
   checks, `packaging`, `viewer-e2e` and the release tier.
 
 ### A full run
@@ -351,7 +355,7 @@ The page's module is libcad's, built by `packages/libcad/scripts/core.sh` (local
 `packages/libcad/scripts/wasm.sh`: [its README](../../packages/libcad/README.md#building-and-checking)), and the viewer's build writes it beside
 its page (`apps/web/scripts/libcadAssets.mjs`: `libcad/`, the page's manifest, the module by its digest's name,
 the notice and OCCT's licence texts). The viewer serves it from its build as static files, the module as immutable,
-as the share service's deploy, its runner in the browser gates (which serves `apps/web/dist`) and the dev server
+as the share service's deploy and the dev server
 do; the bundled runtime keeps it (`scripts/bundle/pages.sh`). Before the module is built, the page's
 request for it is a 404 and the page says it cannot read models. `check-wheel-contents.sh` fails a cad wheel
 whose page lacks the module its manifest names or the texts, whose module is not the tree's build of it, that

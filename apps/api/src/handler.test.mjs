@@ -778,21 +778,81 @@ test('schema 13 reads everything schema 12 does, its rows keyed alike, and every
   assert.equal(now.rows[0].cause, null);
 });
 
+// Schema 14: schema 13 with each `cad` command that ran, by its words and the names of the options it was given.
+const COMMANDING = { ...CAUSING, schema: 14 };
+const command = fields => ({ name: 'command', command: 'export', flags: '--json', count: 1, failed: 0, ...fields });
+
+test('schema 14 counts each cad command that ran: its words, the names of the options it was given, and how many failed', async () => {
+  const shapes = [
+    {},
+    { flags: '' }, // a command line that gave no option
+    { command: 'kicad drc', flags: '--json,--verbose', count: 3, failed: 2 },
+    { command: 'plugin', flags: '--json,--yes' },
+    { command: 'run', flags: '', count: 7, failed: 7 },
+    // A release's command or option the receiver never heard of: words of cad's, read by their shape.
+    { command: 'push', flags: '--name,--no-source,--share' },
+    { command: 'a2_b-c', flags: `--${'x'.repeat(40)}` },
+    { command: 'status', flags: Array.from({ length: 32 }, (_, index) => `--o${String(index).padStart(2, '0')}`).join(',') },
+  ];
+  const store = memory();
+  const batch = { ...COMMANDING, events: shapes.map(command) };
+  assert.equal((await send(store, 'POST', '/v1/events', JSON.parse(JSON.stringify(batch)))).status, 204);
+  assert.deepEqual(store.rows.map(fieldsOf), shapes.map(command).map(({ name, ...shape }) => ({
+    id: idOf(batch.batch, `command ${JSON.stringify([shape.command, shape.flags])}`), at: batch.at, event: 'command', ...shape,
+  })));
+  for (const bad of [
+    // Never a value, a path, a file's name or anything else the command line said: only an option's long name.
+    command({ flags: '--json,/home/ada/parts/bracket.step' }), command({ flags: '--out=part.stl' }), command({ flags: '--out part.stl' }),
+    command({ flags: 'bracket.step' }), command({ flags: '-y' }), command({ flags: '--JSON' }), command({ flags: '--json,' }),
+    command({ flags: ',--json' }), command({ flags: '--' }), command({ flags: `--${'x'.repeat(41)}` }),
+    command({ flags: '--yes,--json' }), command({ flags: '--json,--json' }), // sorted, each once
+    command({ flags: Array.from({ length: 33 }, (_, index) => `--o${String(index).padStart(2, '0')}`).join(',') }),
+    command({ flags: ['--json'] }), command({ flags: null }), command({ flags: undefined }),
+    command({ command: 'export /home/ada/part.step' }), command({ command: 'Export' }), command({ command: 'kicad drc board' }),
+    command({ command: '' }), command({ command: 'export ' }), command({ command: '../export' }), command({ command: 7 }),
+    command({ command: `a${'b'.repeat(32)}` }),
+    command({ count: 0 }), command({ count: 1, failed: 2 }), command({ failed: true }), command({ failed: -1 }),
+    command({ argv: '--json' }), // no field but its own
+  ]) {
+    const body = JSON.parse(JSON.stringify({ ...COMMANDING, events: [bad] }));
+    assert.equal((await send(memory(), 'POST', '/v1/events', body)).status, 400, JSON.stringify(bad));
+  }
+  // Each command and set of options once a batch.
+  assert.equal((await send(memory(), 'POST', '/v1/events', { ...COMMANDING, events: [command({}), command({ count: 2 })] })).status, 400);
+  // No schema before 14 sends one.
+  for (const older of [CAUSING, INSTALLING, ARRIVING]) {
+    assert.equal((await send(memory(), 'POST', '/v1/events', { ...older, events: [command({})] })).status, 400, `schema ${older.schema}`);
+  }
+});
+
+test('schema 14 reads everything schema 13 does, its rows keyed alike, and every earlier schema is read as ever', async () => {
+  const mixed = { ...COMMANDING, events: [install({ found: 2, failed: 1 }), installFailure({ app: 'codex' }),
+    arrival({ step: 'setup', outcome: 'ok' }), update({ outcome: 'failed', reason: 'upgrade', cause: 'network' }), command({}),
+    ...PINNED.events] };
+  const store = memory();
+  assert.equal((await send(store, 'POST', '/v1/events', JSON.parse(JSON.stringify(mixed)))).status, 204);
+  assert.deepEqual(store.rows.map(row => row.event), mixed.events.map(event => event.name));
+  const [thirteen, fourteen] = [memory(), memory()];
+  assert.equal((await send(thirteen, 'POST', '/v1/events', { ...PINNED, schema: 13 })).status, 204);
+  assert.equal((await send(fourteen, 'POST', '/v1/events', { ...PINNED, schema: 14 })).status, 204);
+  assert.deepEqual(fourteen.rows, thirteen.rows);
+});
+
 test('a schema newer than the receiver reads is "try later", never refused: the sender keeps it for when it does', async () => {
   // A release can reach people before the receiver that reads its schema is deployed: its batches wait, not lost.
   const store = memory();
   const lines = await logged(async () => {
-    for (const schema of [14, 40]) {
+    for (const schema of [15, 40]) {
       const later = await send(store, 'POST', '/v1/events', { ...PINNED, schema, somethingNew: true });
       assert.deepEqual([later.status, later.headers.get('retry-after'), await later.json()],
         [503, '3600', { error: 'schema not read yet' }], `schema ${schema}`);
     }
   });
   assert.deepEqual(store.rows, []);
-  assert.deepEqual(lines.warn, ['telemetry /v1/events deferred 503: a schema newer than this receiver reads (schema 14, release 0.8.0)',
+  assert.deepEqual(lines.warn, ['telemetry /v1/events deferred 503: a schema newer than this receiver reads (schema 15, release 0.8.0)',
     'telemetry /v1/events deferred 503: a schema newer than this receiver reads (schema 40, release 0.8.0)']);
   // Anything else unknown is refused as ever: a schema that is not a whole number, or one no release sent.
-  for (const schema of [13.5, '14', 0, -1, null]) {
+  for (const schema of [14.5, '15', 0, -1, null]) {
     assert.equal((await send(memory(), 'POST', '/v1/events', { ...PINNED, schema })).status, 400, `schema ${schema}`);
   }
   assert.equal((await send(memory(), 'POST', '/v1/events', PINNED)).status, 204);

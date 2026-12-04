@@ -54,10 +54,11 @@ its operations and what writes it.
 makes an edit cost what it changed, documents and their exports, kinematics and configuration sequences,
 materials, references to geometry, snapshots drawn in software; the viewer (`cad viewer [FILE]`: a
 launcher for the viewer’s one page, every document at `/<id>`, every file read by its absolute path, a folder opened
-as a project); a file shared for anyone with its link to open and to download (`cad share`: the file with the assets its
-viewing reads, uploaded to the share service, which the hosted viewer reads as the viewer does, and of a model, unless
-`--no-source`, the source its build record names, which no page reads; `cad import`: a share's files and source
-written into a folder, nothing run); CAD beside an agent's chat (`cad mcp`: the CAD app's tools and page, served over MCP on
+as a project); a file published to the account's remote and shared for anyone with its link to open and to download (`cad push`:
+the file with the assets its viewing reads, uploaded to the remote as a revision of the account's file, and with
+`--share` its link, which the hosted viewer reads as the viewer does, and of a model, unless `--no-source`, the source
+its build record names, which no page reads; `cad clone`: a link's files and source written into a folder, nothing
+run); CAD beside an agent's chat (`cad mcp`: the CAD app's tools and page, served over MCP on
 stdio by a process of its own, which reads documents as the viewer does); the URDF and SRDF checks; a MuJoCo model's
 check (`cad.mujoco.check`: an MJCF compiled by MuJoCo's own compiler, what collides as what, its contact excludes); a 3D
 document's manufacturing check (`cad.dfm(source, process="cnc"|"sheet"|"molding"|"printing")`:
@@ -255,7 +256,7 @@ renumbers the list and every citation in the same change.
     build or tool call waits on them. The update waits for them instead: for no `cad` command running
     and no viewer page in view. The waits are the ones a person asks for by name (`cad update`; `cad plugin install`, which
     runs each agent app's own command and fetches the plugin from GitHub; `cad telemetry off`; `cad
-    share`, which uploads a file to the share service, and `cad import`, which downloads a share's files
+    push`, which uploads a file to the account's remote, and `cad clone`, which downloads a link's files
     from it, each failing loudly, in one line, where the network does not reach it) and the first fetch of
     an integration's environment, which says so in a line. The
     pages load nothing from the internet (the server's **cad's own update** and **Telemetry**).
@@ -289,7 +290,7 @@ renumbers the list and every citation in the same change.
     document to it. No worker reads a script to learn what a model is, watches one, infers a document from
     a path or runs code on its own: a script edited and not run changes nothing it holds or says. One case
     reads a script outside a run and starts a build, and only when a page asks: its preview of values.
-    And one looks at a model's code outside a run and builds nothing: `cad share`, in its own process, never
+    And one looks at a model's code outside a run and builds nothing: `cad push`, in its own process, never
     the engine's, sends the model's `.xbf` alone, as its last run made it, and of the script and modules its
     build closure names reads only their times, to say those modified since that `.xbf` was written (or since
     the model's last run in its worker, where that is later: a run that takes the `.xbf` whole writes nothing),
@@ -299,8 +300,8 @@ renumbers the list and every citation in the same change.
     *Pressure-test*: build a model, then edit its script, its modules and the files its bodies read
     without running it: every page, command and tool answers as before the edit, and no worker has opened
     a file of the model's code since its run, but a page's preview, which reads the script and refuses
-    since it changed (`script_changed`), and `cad share` of its `.xbf`, which
-    shares the `.xbf` as the run made it and says the code changed since, naming `cad run SCRIPT`.
+    since it changed (`script_changed`), and `cad push` of its `.xbf`, which
+    pushes the `.xbf` as the run made it and says the code changed since, naming `cad run SCRIPT`.
 22. **One table names every document type and integration.** *The package.* The registry
     (`cad.registry`) is the single source for every layer: each type's id, extensions, MIME type, view,
     content and operations, with the integration each needs; each integration's name, extra, process

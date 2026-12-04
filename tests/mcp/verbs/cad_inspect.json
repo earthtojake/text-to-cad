@@ -1,0 +1,63 @@
+{
+ "about": "cad_inspect runs `cad inspect SOURCE [REF] --json`: what the document holds, or its refusal. A mesh is inspected as its .glb.",
+ "files": {
+  "cube.stl": "solid cube\nfacet normal 0 0 -1\nouter loop\nvertex 0 0 0\nvertex 0 20 0\nvertex 20 20 0\nendloop\nendfacet\nfacet normal 0 0 -1\nouter loop\nvertex 0 0 0\nvertex 20 20 0\nvertex 20 0 0\nendloop\nendfacet\nfacet normal 0 0 1\nouter loop\nvertex 0 0 20\nvertex 20 0 20\nvertex 20 20 20\nendloop\nendfacet\nfacet normal 0 0 1\nouter loop\nvertex 0 0 20\nvertex 20 20 20\nvertex 0 20 20\nendloop\nendfacet\nfacet normal 0 -1 0\nouter loop\nvertex 0 0 0\nvertex 20 0 0\nvertex 20 0 20\nendloop\nendfacet\nfacet normal 0 -1 0\nouter loop\nvertex 0 0 0\nvertex 20 0 20\nvertex 0 0 20\nendloop\nendfacet\nfacet normal 0 1 0\nouter loop\nvertex 0 20 0\nvertex 0 20 20\nvertex 20 20 20\nendloop\nendfacet\nfacet normal 0 1 0\nouter loop\nvertex 0 20 0\nvertex 20 20 20\nvertex 20 20 0\nendloop\nendfacet\nfacet normal -1 0 0\nouter loop\nvertex 0 0 0\nvertex 0 0 20\nvertex 0 20 20\nendloop\nendfacet\nfacet normal -1 0 0\nouter loop\nvertex 0 0 0\nvertex 0 20 20\nvertex 0 20 0\nendloop\nendfacet\nfacet normal 1 0 0\nouter loop\nvertex 20 0 0\nvertex 20 20 0\nvertex 20 20 20\nendloop\nendfacet\nfacet normal 1 0 0\nouter loop\nvertex 20 0 0\nvertex 20 20 20\nvertex 20 0 20\nendloop\nendfacet\nendsolid cube\n"
+ },
+ "exchanges": [
+  {
+   "call": {
+    "name": "cad_export",
+    "arguments": {
+     "source": "{work}/cube.stl",
+     "dst": "{work}/cube.glb"
+    }
+   },
+   "isError": false,
+   "structuredContent": {
+    "ok": true,
+    "source": "{work}/cube.stl",
+    "files": [
+     {
+      "path": "{work}/cube.glb",
+      "kind": "glb",
+      "bytes": "<number>",
+      "seconds": "<number>",
+      "written": true
+     }
+    ]
+   }
+  },
+  {
+   "call": {
+    "name": "cad_inspect",
+    "arguments": {
+     "source": "{work}/cube.glb"
+    }
+   },
+   "isError": false,
+   "structuredContent": {
+    "mesh": {
+     "name": "cube.glb",
+     "path": "{work}/cube.glb",
+     "nodes": 2,
+     "meshes": 1,
+     "animations": []
+    }
+   }
+  },
+  {
+   "call": {
+    "name": "cad_inspect",
+    "arguments": {
+     "source": "{work}/cube.stl"
+    }
+   },
+   "isError": true,
+   "structuredContent": {
+    "ok": false,
+    "error": "{work}/cube.stl is an stl, which has no inspect: cad inspect takes xbf, step, glb, urdf and srdf files",
+    "reason": "wrong_type"
+   }
+  }
+ ]
+}

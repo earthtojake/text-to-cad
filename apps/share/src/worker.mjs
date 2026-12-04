@@ -858,7 +858,7 @@ function checkManifest(body) {
   const bare = bareHead([...Object.keys(manifest.files), ...Object.keys(source)]);
   if (bare !== null) return { problem: `[${quote(bare)}]: ${CONTROL_PROBLEM}.` };
   // No two of them one file where a system compares names without their case (every import would refuse them), by
-  // the key `cad share` and `cad import` use (`sharing.collision_key`): each segment folded, in Unicode's lowercase.
+  // the key `cad push` and `cad clone` use (`sharing.collision_key`): each segment folded, in Unicode's lowercase.
   const seen = new Map();
   for (const path of [...Object.keys(manifest.files), ...Object.keys(source)]) {
     const key = path.split("/").map((segment) => folded(segment).toLowerCase()).join("/");
@@ -910,7 +910,7 @@ const IGNORED = /[\u200c-\u200f\u202a-\u202e\u206a-\u206f\ufeff]/gu;
 const CONTROL_PROBLEM = "a path is in no version control's folder (.git, .hg, .svn and the like) nor a repository's " +
   "bare form (HEAD beside objects and refs), whose settings would run commands where an import writes it";
 
-/** A path's segment as every rule of a name compares it, by the one recipe `cad share`, `cad import` and the page
+/** A path's segment as every rule of a name compares it, by the one recipe `cad push`, `cad clone` and the page
  * follow too (`sharing.name_key`): without the code points HFS+ ignores, before an NTFS stream's `:`, in Unicode's
  * compatibility form (NFKC), `İ` and `ı` as `i`, without the dots and spaces Windows drops from a name's end, its ASCII
  * letters in lower case. */

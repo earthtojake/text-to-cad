@@ -251,7 +251,7 @@ def recorded_path(recorded: object, folder: Path | str) -> str | None:
 def contained(recorded: object, folder: Path | str, within: Path | str) -> str | None:
     """A path a build record names (``recorded_path``, relative to ``folder``) where it lies in the folder ``within`` (or is
     it), as this system compares paths, judged on its text alone; else None. What reads a record another computer
-    wrote (an import, ``cad inspect``, ``cad share``) touches no file of it before it is judged so: a record can name
+    wrote (a clone, ``cad inspect``, ``cad push``) touches no file of it before it is judged so: a record can name
     any path, ``/dev/zero`` or a file of the person's beside the project among them."""
     path = recorded_path(recorded, folder)
     if path is None:

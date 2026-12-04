@@ -36,12 +36,12 @@ for (const [key, value] of Object.entries({ window, document: window.document, n
 const say = key => translateIn('en', key);
 
 /** The page a share's view says `error` with: its state, its title and explanation, and its one action, if any. */
-async function failed(error) {
+async function failed(error, words) {
   const element = window.document.createElement('div');
   window.document.body.append(element);
   const root = createRoot(element);
   let retried = 0;
-  await act(() => root.render(createElement(ShareFailed, { error, locale: 'en', onRetry: () => { retried += 1; } })));
+  await act(() => root.render(createElement(ShareFailed, { error, locale: 'en', onRetry: () => { retried += 1; }, ...(words ? { words } : {}) })));
   const page = element.querySelector('[data-share-state]');
   const [title, detail] = [...page.querySelectorAll('[data-status-screen] p')].map(line => line.textContent);
   const action = page.querySelector('button');
@@ -70,6 +70,23 @@ test("a shared model's view that did not open says why: gone, a damaged link, a 
     assert.deepEqual(await failed(error), { state: 'failed', alert: true, title: say('share.failed.title'), detail: error.message,
       action: say('share.retry'), retried: 1 }, error.message);
   }
+});
+
+test("a hosted page that did not open says it in its own words: a share deleted, a file not the account's", async () => {
+  assert.deepEqual(await failed(coded(SHARE_GONE, 'This shared model was deleted.'), 'hosted.share'),
+    { state: 'gone', alert: true, title: say('hosted.share.gone.title'), detail: say('hosted.share.gone.detail'), action: null, retried: 0 });
+  assert.deepEqual(await failed(coded(SHARE_DAMAGED, 'This link is damaged.'), 'hosted.share'),
+    { state: 'damaged', alert: true, title: say('share.damaged.title'), detail: say('share.damaged.detail'), action: null, retried: 0 });
+  assert.deepEqual(await failed(coded(SHARE_GONE, 'This file is not in your account.'), 'hosted.document'),
+    { state: 'gone', alert: true, title: say('hosted.document.gone.title'), detail: say('hosted.document.gone.detail'), action: null, retried: 0 });
+  assert.deepEqual(await failed(coded(SHARE_DAMAGED, 'This link is damaged.'), 'hosted.document'),
+    { state: 'damaged', alert: true, title: say('hosted.document.damaged.title'), detail: say('hosted.document.damaged.detail'), action: null, retried: 0 });
+  const unsupported = coded(SHARE_UNSUPPORTED, 'This file holds no document this viewer opens: this viewer opens no py.');
+  assert.deepEqual(await failed(unsupported, 'hosted.document'), { state: 'unsupported', alert: true, title: say('hosted.document.unsupported.title'),
+    detail: unsupported.message, action: null, retried: 0 });
+  const away = new TypeError('Failed to fetch');
+  assert.deepEqual(await failed(away, 'hosted.document'), { state: 'failed', alert: true, title: say('hosted.document.failed.title'),
+    detail: away.message, action: say('share.retry'), retried: 1 });
 });
 
 test("a delete link that cuts its secret short says so, and offers nothing to send", async () => {

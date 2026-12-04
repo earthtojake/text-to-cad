@@ -613,17 +613,28 @@ and the release that carries it, production cannot be redeployed from `main`, fo
 either. A release's own deploy passes; a preview is not asked, nor is a ref from before the check (a
 past release's tag).
 
-To look at a branch's site before it merges, deploy it as a preview: a URL of its own behind Vercel
-Authentication, with production untouched. Dispatch from the branch, so the run uses its workflow
-and scripts; the run's summary gives the URL:
+To look at a branch's site before it merges, deploy it as a preview: a version of the docs Worker at a
+preview address of its own (on workers.dev, open to anyone who has it unless Cloudflare Access guards the
+Worker's preview addresses), with production untouched. Dispatch from the branch, so the run uses its
+workflow and scripts; the run's summary gives the URL. No pull request deploys one: a fork's would build its
+own code beside the deploy's token.
 
 ```bash
 gh workflow run deploy-docs.yml --ref my-branch -f ref=my-branch -f preview=true
 ```
 
-`Deploy API` (`.github/workflows/deploy-api.yml`) deploys `api.texttocad.dev` on every change to
-`apps/api` on `main`, and redeploys `main` on dispatch (`gh workflow run deploy-api.yml`). It follows
-no release.
+`Deploy Docs` deploys the site to its Cloudflare Worker (`apps/docs`, [Build and
+deploy](../../apps/docs/README.md#build-and-deploy)); a past release's tag from before the site moved to
+Cloudflare cannot be deployed.
+
+`Deploy API` (`.github/workflows/deploy-api.yml`) deploys `api.texttocad.dev`, a Cloudflare Worker, on
+every change to `apps/api` on `main`, and redeploys `main` on dispatch (`gh workflow run deploy-api.yml`).
+It follows no release.
+
+`Deploy Hosted` (`.github/workflows/deploy-hosted.yml`) deploys the hosted service (`apps/hosted`) on dispatch
+alone, to staging or production (`gh workflow run deploy-hosted.yml --ref main -f environment=staging`), each a
+GitHub environment of its own (`hosted-staging`, `hosted-production`, which asks its reviewer first). It follows no
+release; its one-time set-up is in its [README](../../apps/hosted/README.md#set-up-once).
 
 `Deploy Share` (`.github/workflows/deploy-share.yml`) deploys the share service (`apps/share`) on
 dispatch alone (`gh workflow run deploy-share.yml --ref main`). It follows no release either; its
@@ -758,21 +769,20 @@ the full account) serves the feed at two addresses, both from one read of PyPI:
 What a release depends on:
 
 - **Nothing in a release touches the feed.** It reads the index of `cadgen`, the last of the four
-  projects a release uploads, so a release it names is installable under every name. Its edge keeps
-  an answer five minutes.
+  projects a release uploads, so a release it names is installable under every name. Each Cloudflare
+  location keeps an answer five minutes.
 - **It says when.** 0.11.12 to 0.11.18 update when it names a newer release of their major, to
   PyPI's newest of that major. The install command, `cad update`, the plugin's server line and the skills' `uv tool install cad`
   read no feed: they take PyPI's newest (on 0.11.12 to 0.11.18, `cad update` and the server line: of
   the installed major).
 - **So a hold slows 0.11.12 to 0.11.18, and nothing else.** Holding a release back
-  (`CAD_HELD_RELEASES`, an environment variable of the Vercel project, then `gh workflow run
-  deploy-api.yml --ref main`: [Holding a release](../../apps/api/README.md#holding-a-release)) keeps
+  (`CAD_HELD_RELEASES`, a variable of the API's Worker, saved in the Cloudflare dashboard, which deploys
+  it at once: [Holding a release](../../apps/api/README.md#holding-a-release)) keeps
   the feed from naming it, but they install PyPI's newest of their major once the feed names any newer
   one, and later releases read no feed. To pull a release from everyone, yank it on PyPI.
 - **A notice reaches the computers a release cannot.** Where an update keeps failing in a way no
   message of cad's foresaw, or a change of how cad installs leaves computers behind, post a notice
-  (`CAD_NOTICES`, an environment variable of the Vercel project, served at `/v1/notices`, then the
-  same redeploy:
+  (`CAD_NOTICES`, a variable of the API's Worker, served at `/v1/notices`, saved the same way:
   [Posting a notice](../../apps/api/README.md#posting-a-notice)): one line of text, and a link on
   texttocad.dev or the repository, for every cad older than a release you name. cad says it after a
   command's output once a day, in `cad doctor` and in the viewer, until it is taken down; releases
@@ -780,13 +790,13 @@ What a release depends on:
   posted, nothing anywhere changes ([Decisions](decisions.md#notices-reach-what-a-release-cannot)).
 - **A new telemetry schema ships with its receiver.** Telemetry passes through the same API to
   PostHog. A release that sends a new schema carries the receiver that reads it, deployed by its
-  merge (`Deploy API`, which needs the project's PostHog settings in Vercel: `/v1/health` checks
+  merge (`Deploy API`, which needs the Worker's PostHog secrets: `/v1/health` checks
   them). Until that deploy is live, the receiver answers the new schema's batches "try later" (503)
   and the senders keep them, so check that `Deploy API` succeeded after the merge.
 
 ## Repository settings
 
-What the workflows count on, in GitHub's, PyPI's and Vercel's settings and not in the tree:
+What the workflows count on, in GitHub's, PyPI's and Cloudflare's settings and not in the tree:
 
 - **`main`** requires a pull request with one status check, `CI` ([the gate](testing.md#the-gate)),
   from GitHub Actions as its source, and strict: up to date with `main`, which is what makes a merged
@@ -823,9 +833,17 @@ What the workflows count on, in GitHub's, PyPI's and Vercel's settings and not i
   deploy key is their one bypass). A new install branch needs both rulesets extended to it before
   its first release, the owner's change once in the repository's settings: without it the branch is
   not protected, though the release's push still succeeds.
+- **The deploys to Cloudflare** (`Deploy Docs`, `Deploy API`, `Deploy Share`) take two secrets,
+  `CLOUDFLARE_API_TOKEN` (a token that may edit the account's Workers) and `CLOUDFLARE_ACCOUNT_ID`, and each
+  a repository variable, the origin its check after the deploy asks: `DOCS_ORIGIN`
+  (`https://www.texttocad.dev`), `API_ORIGIN` (`https://api.texttocad.dev`) and `SHARE_ORIGIN`. `Deploy Hosted`
+  takes the same two, and its environments' secrets ([its set-up](../../apps/hosted/README.md#set-up-once)). The
+  docs', the API's and the hosted service's custom domains are their `wrangler.jsonc`'s, which each deploy
+  attaches; the share service's is attached in Cloudflare. The API's PostHog settings are
+  secrets of its Worker ([its set-up](../../apps/api/README.md#build-and-deploy)).
 - **The source map upload** needs three more secrets: `POSTHOG_CLI_API_KEY`, a PostHog personal API
   key scoped to the telemetry project with `error_tracking:write` alone (not the receiver's, which
-  lives in Vercel); `POSTHOG_CLI_PROJECT_ID`; and `POSTHOG_CLI_HOST` (`https://us.posthog.com` or
+  is a secret of the API's Worker); `POSTHOG_CLI_PROJECT_ID`; and `POSTHOG_CLI_HOST` (`https://us.posthog.com` or
   `https://eu.posthog.com`).
 - **Tags and releases.** Keep the tag ruleset, `Release tags`: no deletion or update of a tag
   `v[0-9]*.[0-9]*.[0-9]*` or of the bare form before 0.5.0. Keep immutable releases too, if the

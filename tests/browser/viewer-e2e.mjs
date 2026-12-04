@@ -1,10 +1,7 @@
 #!/usr/bin/env node
 // Real-browser coverage for the bundled Viewer: every load path opens through the
 // real backend and bundle, the camera holds across modes, and a saved revision re-fits a
-// camera nobody has touched and keeps one the person took; and a model `cad share` shared opens, with no
-// engine running, from the share service itself, run locally, under its content security policy: on
-// screen, its .xbf read by the view core in the page, a face's facts, read-only parameters, its exports made
-// in the page, nothing asked of an engine. CI runs all of it; there is no local-only set. Fixture and process lifecycle belong to
+// camera nobody has touched and keeps one the person took. CI runs all of it; there is no local-only set. Fixture and process lifecycle belong to
 // scripts/test/test-viewer-browser.sh.
 
 import fs from "node:fs";
@@ -20,32 +17,19 @@ const { chromium } = createRequire(path.join(REPO, "packages/core/package.json")
 const { PNG } = createRequire(path.join(REPO, "apps/web/package.json"))("pngjs");
 
 function parseArgs(argv) {
-  const args = { url: "", dir: "", out: "", only: "", share: "", shareAgain: "", shareBoard: "", shareSchematic: "", shareRobot: "", shareStep: "", shareDxf: "", names: "", python: "", bar: "", plate: "", prompt: "" };
+  const args = { url: "", dir: "", out: "", only: "", names: "", python: "", bar: "", plate: "" };
   for (let i = 0; i < argv.length; i += 1) {
     const flag = argv[i];
     if (flag === "--url") args.url = argv[++i] || "";
     else if (flag === "--dir") args.dir = argv[++i] || "";
-    // What `cad share` printed, sharing the model and then sharing it again unchanged.
-    else if (flag === "--share") args.share = argv[++i] || "";
-    else if (flag === "--share-again") args.shareAgain = argv[++i] || "";
-    else if (flag === "--share-board") args.shareBoard = argv[++i] || "";
-    else if (flag === "--share-schematic") args.shareSchematic = argv[++i] || "";
-    // A robot shared (the format gate's URDF, with its link mesh): its files alone, which the share's page resolves.
-    else if (flag === "--share-robot") args.shareRobot = argv[++i] || "";
-    // A STEP shared (the names gate's two-root one), and what the engine names each of the names gate's STEPs: its
-    // root (`cad inspect`) and its GLB's (`cad export`).
-    else if (flag === "--share-step") args.shareStep = argv[++i] || "";
-    // A DXF shared (the format gate's): its file alone, which the share's page draws by the view core.
-    else if (flag === "--share-dxf") args.shareDxf = argv[++i] || "";
+    // What the engine names each of the names gate's STEPs and its dotted model: its root (`cad inspect`).
     else if (flag === "--names") args.names = argv[++i] || "";
     // The interpreter that runs this checkout's `cad` (the runner's), for the references gate's `cad inspect`.
     else if (flag === "--python") args.python = argv[++i] || "";
     // The parameters gate's model, by its document id (`.params/bar.py`'s `bar.xbf`).
     else if (flag === "--bar") args.bar = argv[++i] || "";
-    // The share fixture's model, by its document id, for the prompt gate on the engine's page; and the file the
-    // prompt gate writes the prompt it copied to, for the share gate to compare the shared page's with.
+    // The plate fixture's model, by its document id, for the prompt and references gates on the engine's page.
     else if (flag === "--plate") args.plate = argv[++i] || "";
-    else if (flag === "--prompt") args.prompt = argv[++i] || "";
     else if (flag === "--out") args.out = argv[++i] || "";
     // One gate at a time while working on it: --only camera.
     else if (flag === "--only") args.only = argv[++i] || "";
@@ -91,14 +75,11 @@ function fail(message) {
   throw new Error(message);
 }
 
-// The engine's page's gates read its server (`--url`) and the project it serves (`--dir`); the share gate what
-// `cad share` printed (`--share`), its links on the share service.
-if (!args.url && !args.share) fail("--url or --share is required; use the self-contained scripts/test runner");
-if (args.url) {
-  if (!args.dir || !path.isAbsolute(args.dir)) fail("--dir must name the absolute served test project");
-  for (const fixture of fixtures) {
-    if (!fs.existsSync(path.join(root, fixture.file))) fail(`missing test input ${fixture.file}`);
-  }
+// The gates read the engine's page's server (`--url`) and the project it serves (`--dir`).
+if (!args.url) fail("--url is required; use the self-contained scripts/test runner");
+if (!args.dir || !path.isAbsolute(args.dir)) fail("--dir must name the absolute served test project");
+for (const fixture of fixtures) {
+  if (!fs.existsSync(path.join(root, fixture.file))) fail(`missing test input ${fixture.file}`);
 }
 
 // CI's Linux renders in software (SwiftShader); CAD_TEST_SWIFTSHADER=1 does so on a Mac too, and
@@ -710,64 +691,6 @@ async function boxAll(page, canvas) {
 }
 
 /**
- * A drawing drawn by the view core with no engine behind the page (a share's, a file's in hand): on screen, its
- * Layers, its outline picked by Select's box as Quick Edit names it, and what the page did to read it.
- */
-async function drawnWithoutEngine(page, what) {
-  await page.locator('[data-slot="cad-file-view"] [aria-busy="false"]').first().waitFor({ timeout: 120_000 });
-  const canvas = page.locator("[data-drawing-surface] canvas").first();
-  await canvas.waitFor({ state: "visible", timeout: 60_000 });
-  await painted(page);
-  const drawn = coverage(PNG.sync.read(await canvas.screenshot()));
-  if (drawn < 0.003) failures.push(`${what}: no line work drawn (${drawn.toFixed(4)})`);
-  const load = await page.evaluate(() => { const l = window.__cadDrawingLoad; return l && { cached: l.cached, opened: l.core.stats.opened, failed: l.core.stats.failed }; });
-  if (!load || load.cached || load.opened !== 1 || load.failed !== 0) failures.push(`${what}: not drawn by the page's view core: ${JSON.stringify(load)}`);
-  if (!(await page.locator('[data-layer-row="OUTLINE"]').count())) failures.push(`${what}: its Layers has no OUTLINE`);
-  await boxAll(page, canvas);
-  await pickedOutline(page, what);
-  return drawn;
-}
-
-/** A DXF's share: its file alone, drawn in the share's page by the view core, its files' link offered, no engine. */
-async function dxfShareGate() {
-  const shared = JSON.parse(fs.readFileSync(args.shareDxf, "utf8"));
-  if (shared.ok !== true || typeof shared.view !== "string") fail(`--share-dxf names no share the command made: ${args.shareDxf}`);
-  if (shared.document?.kind !== "dxf") failures.push(`dxf-share: the share is of a ${shared.document?.kind}`);
-  // A drawing's files are a file document's: the link to their zip.
-  if (shared.zip !== `${shared.view}.zip`) failures.push(`dxf-share: its files' link is ${JSON.stringify(shared.zip)}`);
-  const link = new URL(shared.view);
-  const context = await browser.newContext({ viewport, deviceScaleFactor: 1 });
-  const errors = [];
-  const asked = [];
-  await context.route("**/*", (route) => (new URL(route.request().url()).origin === link.origin ? route.continue() : route.abort("blockedbyclient")));
-  const page = await context.newPage();
-  page.setDefaultTimeout(60_000);
-  page.on("request", (request) => asked.push(new URL(request.url()).pathname));
-  page.on("pageerror", (error) => errors.push(`page: ${error.message || error}`));
-  page.on("console", (message) => { if (message.type() === "error") errors.push(`console: ${message.text()}`); });
-  await page.addInitScript(MEASURE_SCRIPT);
-  await page.addInitScript(CSP_VIOLATIONS_SCRIPT);
-  try {
-    const answer = await page.goto(link.href, { waitUntil: "domcontentloaded" });
-    const policy = answer?.headers()["content-security-policy"] || "";
-    if (!/(?:^|;\s*)connect-src 'self'/.test(policy)) failures.push(`dxf-share: the page's policy is not the service's: ${JSON.stringify(policy)}`);
-    const drawn = await drawnWithoutEngine(page, "dxf-share");
-    results.push({ format: "dxf-share", coverage: drawn });
-    if (asked.some((pathname) => /\/api\//.test(pathname))) failures.push(`dxf-share: the page asked an engine: ${asked.filter((pathname) => /\/api\//.test(pathname)).join(", ")}`);
-    // Its files offered as a file document's, the share's zip.
-    await page.getByTestId("file-actions").click();
-    if (!(await page.locator("[data-share-files]").count())) failures.push("dxf-share: the page offers no Download files");
-    await page.keyboard.press("Escape");
-    const violations = await page.evaluate(() => window.__cspViolations || []);
-    if (violations.length) failures.push(`dxf-share: the page broke its policy: ${JSON.stringify(violations.slice(0, 3))}`);
-    if (errors.length) failures.push(`dxf-share: ${errors.slice(0, 3).join("; ")}`);
-    console.log(`  dxf-share: ${shared.document?.name} drawn by the page's core, picked, its files offered`);
-  } finally {
-    await context.close();
-  }
-}
-
-/**
  * A DXF held in the page, opened with no engine (`openLocalDocument`, the local-files host): the renderers' harness
  * (`packages/ui`'s, `?local=`) over the file, its view core the real one beside the page -- the engine's own
  * `/libcad/` relayed, its Worker the module's web host -- and no CAD API answered at all. Then a robot held in the
@@ -1202,13 +1125,6 @@ async function modeCameraGate() {
   }
 }
 
-// Every content security policy violation the page meets, as it reports them, for the gate to say.
-const CSP_VIOLATIONS_SCRIPT = () => {
-  window.__cspViolations = [];
-  document.addEventListener("securitypolicyviolation", event => window.__cspViolations.push({
-    directive: event.effectiveDirective, blocked: event.blockedURI, source: event.sourceFile, line: event.lineNumber, sample: event.sample }));
-};
-
 // What the page copies, kept where the gate can read it: the clipboard's text, however it is written (a pending
 // prompt goes as a clipboard item whose text is still on its way).
 const CLIPBOARD_SCRIPT = () => {
@@ -1236,13 +1152,12 @@ function framed(packet) {
     outputs: (outputs || []).map(({ width, height, ...output }) => output) })) };
 }
 
-// Where the runner builds the share fixture's model: its `.xbf`, as the engine's page names it (by its path from the
+// Where the runner builds the plate fixture's model: its `.xbf`, as the engine's page names it (by its path from the
 // project, where the engine was started), forward slashes on every platform.
-const PLATE_FILE = ".share/plate.xbf";
+const PLATE_FILE = ".plate/plate.xbf";
 
-// The engine's page: a Quick Edit on the share fixture's model, opened by its id, copied, names the model's `.xbf` by its
-// path as the page shows it, as it names every file, and carries its snapshot inline (no file of its own), and is kept
-// for the share gate to compare.
+// The engine's page: a Quick Edit on the plate fixture's model, opened by its id, copied, names the model's `.xbf` by its
+// path as the page shows it, as it names every file, and carries its snapshot inline (no file of its own).
 async function promptGate() {
   const context = await browser.newContext({ viewport, deviceScaleFactor: 1, extraHTTPHeaders: process.env.VIEWER_TEST_TOKEN ? { Authorization: `Bearer ${process.env.VIEWER_TEST_TOKEN}` } : {} });
   try {
@@ -1263,7 +1178,6 @@ async function promptGate() {
       || prompt.includes(args.plate) || !outputs.length || outputs.some(output => "path" in output) || /\.snapshot\.json/.test(prompt)) {
       failures.push(`prompt: the copied prompt does not name ${PLATE_FILE} alone or does not carry its snapshot inline: ${JSON.stringify(prompt)}`);
     }
-    if (args.prompt) fs.writeFileSync(args.prompt, prompt);
     // The engine's page offers no Download files: the files are the person's own.
     await page.getByTestId("file-actions").click();
     await page.getByRole("menu").waitFor();
@@ -1274,345 +1188,12 @@ async function promptGate() {
   }
 }
 
-async function shareGate() {
-  // A model shared as a person's agent shares one: `cad share --yes` (the runner's), against this checkout's
-  // share service run locally (`apps/share/serve.mjs`, the Worker itself over Node's http), which also serves
-  // the bundled client; then shared again, unchanged. The gate is handed what the command printed each time
-  // (`--share`, `--share-again`, its JSON): the two links, and what travelled.
-  const shared = JSON.parse(fs.readFileSync(args.share, "utf8"));
-  if (shared.ok !== true || typeof shared.view !== "string" || typeof shared.delete !== "string") {
-    fail(`--share names no share the command made: ${args.share}`);
-  }
-  const viewLink = new URL(shared.view);
-  const origin = viewLink.origin;
-  const id = viewLink.pathname.slice(1);
-  const secret = new URLSearchParams(new URL(shared.delete).hash.slice(1)).get("delete") || "";
-  // The view link is the share's address alone: its id opens it, and nothing follows it.
-  if (!/^[A-Za-z0-9_-]{22}$/.test(id) || viewLink.search || viewLink.hash) fail("the view link is not a share's address alone");
-  if (!secret || new URL(shared.delete).pathname.slice(1) !== id) fail("the share's delete link carries no secret, or names another share");
-  // Every share has its files' link, the zip `cad import` downloads (the runner imports it).
-  if (shared.zip !== `${shared.view}.zip`) failures.push(`share: its files' link is ${JSON.stringify(shared.zip)}`);
-  // Shared again with nothing changed: the same links, and no file travelled again.
-  if (args.shareAgain) {
-    const again = JSON.parse(fs.readFileSync(args.shareAgain, "utf8"));
-    if (again.ok !== true || again.view !== shared.view || again.delete !== shared.delete) failures.push("share: sharing again did not keep the links");
-    if (!(shared.sent?.files > 0) || shared.sent.files !== shared.stored?.files) {
-      failures.push(`share: the first share sent ${JSON.stringify(shared.sent)} of ${JSON.stringify(shared.stored)}`);
-    }
-    if (again.sent?.files !== 0 || again.sent?.packs !== 0 || again.stored?.files !== shared.stored?.files) {
-      failures.push(`share: sharing the unchanged model again sent ${JSON.stringify(again.sent)} of ${JSON.stringify(again.stored)}`);
-    }
-  }
-  const context = await browser.newContext({ viewport, deviceScaleFactor: 1 });
-  // The packs the page fetched: each is named by its content, so the browser may keep it as it is.
-  const packs = [];
-  context.on("response", (response) => {
-    if (/^\/v1\/shares\/[^/]+\/packs\//.test(new URL(response.url()).pathname)) {
-      packs.push({ status: response.status(), cache: response.headers()["cache-control"] || "" });
-    }
-  });
-  const errors = [];
-  const asked = [];
-  await context.route("**/*", async (route) => {
-    const request = route.request();
-    asked.push({ url: request.url(), method: request.method(), headers: await request.allHeaders(), body: request.postData() || "" });
-    if (new URL(request.url()).origin !== origin) {
-      await route.abort("blockedbyclient");
-      return;
-    }
-    await route.continue();
-  });
-  const logged = [];
-  // A page that says a share is gone answered 404: the browser's own line for it is no error of the page's.
-  async function open(address, { gone = false } = {}) {
-    const page = await context.newPage();
-    page.setDefaultTimeout(60_000);
-    page.on("pageerror", (error) => errors.push(`page: ${error.message || error}`));
-    page.on("console", (message) => {
-      logged.push(message.text());
-      if (message.type() === "error" && !(gone && /status of 404/.test(message.text()))) errors.push(`console: ${message.text()}`);
-    });
-    await page.addInitScript(MODEL_BOUNDS_SCRIPT);
-    await page.addInitScript(CSP_VIOLATIONS_SCRIPT);
-    await page.addInitScript(CLIPBOARD_SCRIPT);
-    const answer = await page.goto(`${origin}${address}`, { waitUntil: "domcontentloaded" });
-    page.historyAtOpen = await page.evaluate(() => history.length);
-    page.policy = answer?.headers()["content-security-policy"] || "";
-    return page;
-  }
-  const violations = [];
-  async function close(page, what) {
-    for (const violation of await page.evaluate(() => window.__cspViolations)) violations.push({ what, ...violation });
-    if (diagnosticDir) {
-      fs.mkdirSync(diagnosticDir, { recursive: true });
-      await page.screenshot({ path: path.join(diagnosticDir, `diagnostic-share-${what}.png`), timeout: 3000 }).catch(() => {});
-    }
-    await page.close();
-  }
-  try {
-    // The view: the model on screen, titled by its document's name.
-    const view = await open(`/${id}`);
-    await view.locator('[data-slot="cad-file-view"] [aria-busy="false"]').first().waitFor({ timeout: 120_000 });
-    await view.waitForFunction(() => {
-      const bounds = window.__cadModelBounds?.();
-      return Array.isArray(bounds?.min) && bounds.min.some((value, axis) => Number(bounds.max[axis]) - Number(value) > 0);
-    }, null, { timeout: 120_000 });
-    await painted(view);
-    const drawn = coverage(PNG.sync.read(await view.locator("canvas").first().screenshot()));
-    if (drawn < 0.03) failures.push(`share: no foreground model region (${drawn.toFixed(4)})`);
-    results.push({ format: "share", coverage: drawn });
-    if (await view.title() !== shared.document.name) failures.push(`share: the page is titled ${JSON.stringify(await view.title())}, not its document's name`);
-    // The service's policy holds the page to its own origin, and allows its inline scripts by their hashes alone.
-    const scripts = /(?:^|;\s*)script-src ([^;]*)/.exec(view.policy)?.[1] || "";
-    if (!/(?:^|;\s*)connect-src 'self'/.test(view.policy) || /'unsafe-inline'/.test(scripts)) {
-      failures.push(`share: the page's content security policy is not the service's: ${JSON.stringify(view.policy)}`);
-    }
-    // Its ⋯ holds Export alone, made in the page by the view core with no engine (STEP, STL, 3MF, GLB and the .xbf
-    // itself, the file the share holds): no Download files, whose zip would hold that one file.
-    await view.getByTestId("file-actions").click();
-    await view.locator("[data-export-menu]").waitFor({ timeout: 30_000 });
-    const items = await view.getByRole("menuitem").allTextContents();
-    if (await view.locator("[data-share-files]").count() || JSON.stringify(items) !== JSON.stringify(["Export"])) {
-      failures.push(`share: the file menu is ${JSON.stringify(items)}, not Export alone`);
-    }
-    await view.locator("[data-export-menu]").click();
-    await view.locator("[data-export-format]").first().waitFor({ timeout: 30_000 });
-    const offered = await view.locator("[data-export-format]").evaluateAll(found => found.map(item => item.getAttribute("data-export-format")));
-    // A model's share is its .xbf, a file: its own XBF is the file as it is (`original`).
-    if (JSON.stringify(offered) !== JSON.stringify(["step", "stl", "threemf", "glb", "original"])) failures.push(`share: Export offers ${JSON.stringify(offered)}`);
-    const [stl] = await Promise.all([view.waitForEvent("download", { timeout: 60_000 }), view.locator('[data-export-format="stl"]').click()]);
-    const stlBytes = fs.readFileSync(await stl.path());
-    // A binary STL: its header, its triangle count, 50 bytes a triangle.
-    if (!stl.suggestedFilename().endsWith(".stl") || stlBytes.length < 134 || stlBytes.length !== 84 + 50 * stlBytes.readUInt32LE(80)) {
-      failures.push(`share: the STL export is ${JSON.stringify(stl.suggestedFilename())}, ${stlBytes.length} bytes, no binary STL`);
-    }
-    await view.locator('[role="menu"]').first().waitFor({ state: "detached", timeout: 30_000 }).catch(() => view.keyboard.press("Escape"));
-    // A prompt copied from the shared view names the share's link, never this computer's model.
-    await view.locator("[data-quick-edit-note]").click();
-    await view.keyboard.type("Make the plate thicker.");
-    await view.locator('[data-quick-edit-action="copy"]').click();
-    await view.waitForFunction(() => window.__copied.length > 0, null, { timeout: 30_000 });
-    const prompt = await view.evaluate(() => window.__copied.at(-1));
-    const link = `${origin}/${id}`;
-    const said = promptParts(prompt);
-    if (!prompt.startsWith("Make the plate thicker.") || !prompt.includes(`File: ${link}`) || prompt.includes(shared.document.id)
-      || said.packet?.input !== link) {
-      failures.push(`share: the copied prompt does not name the share as its file: ${JSON.stringify(prompt.replaceAll(id, "<id>"))}`);
-    }
-    // What the engine's page copied for the same model (the prompt gate's), which names it by its `.xbf`'s path, with
-    // this page's address, the share's link, in its place: the same lines and the same packet, but for each view's
-    // framing, which each page's layout makes.
-    if (args.prompt && fs.existsSync(args.prompt)) {
-      const copied = fs.readFileSync(args.prompt, "utf8");
-      if (!copied.includes(`File: ${PLATE_FILE}`)) failures.push(`share: the engine page's prompt to compare does not name ${PLATE_FILE}: ${JSON.stringify(copied)}`);
-      const local = promptParts(copied.replaceAll(PLATE_FILE, link));
-      if (local.text !== said.text || JSON.stringify(framed(local.packet)) !== JSON.stringify(framed(said.packet))) {
-        failures.push(`share: the shared page's prompt is not the engine page's with the share's address: ${JSON.stringify({ local: local.text, shared: said.text })}`);
-      }
-    }
-    // The id stays where the address holds it: in no storage, and in no other history entry.
-    const kept = await view.evaluate(() => ({ history: history.length, href: location.href,
-      storage: JSON.stringify({ ...sessionStorage }) + JSON.stringify({ ...localStorage }) }));
-    if (kept.history !== view.historyAtOpen || kept.href !== `${origin}/${id}`) failures.push("share: the page's address or history changed");
-    if (kept.storage.includes(id)) failures.push("share: the share's id is in the browser's storage");
-    if (!packs.length || packs.some(pack => pack.status !== 200 || !/\bimmutable\b/.test(pack.cache))) {
-      failures.push(`share: the model's packs were answered ${JSON.stringify(packs)}`);
-    }
-    // A face picked shows its facts, measured on the exact shape by the view core in the page.
-    const canvas = view.locator("canvas").first();
-    const box = await canvas.boundingBox();
-    await view.mouse.click(box.x + box.width / 2, box.y + box.height / 2);
-    const chip = view.locator("button", { hasText: /face \d+/ }).first();
-    await chip.waitFor();
-    await chip.click();
-    const card = view.getByText(/[\d,.]+ mm²/).first();
-    await card.waitFor();
-    const area = await card.innerText();
-    if (!/\d/.test(area)) failures.push(`share: a face's area reads ${JSON.stringify(area)}`);
-    await view.keyboard.press("Escape");
-    // A share's page has no worker to build the model again, so it offers no Params tab and no parameter rows.
-    const panel = view.locator("[data-flat-panel]");
-    await panel.waitFor();
-    if (await panel.getByRole("tab", { name: "Params", exact: true }).count()) failures.push("share: the page offers a Params tab with no worker to build");
-    if (await view.locator("[data-parameter]").count()) failures.push("share: the page shows parameter rows with no worker to build");
-    await close(view, "view");
-
-    // An address that names no share opens nothing: the service holds none, and the page says so.
-    const unknown = await open(`/${randomBytes(16).toString("base64url")}`, { gone: true });
-    await unknown.locator('[data-share-state="gone"]').waitFor();
-    await close(unknown, "unknown");
-
-    // The delete page asks, then sends the deletion with the secret in its Authorization alone.
-    const remove = await open(`/${id}#delete=${secret}`);
-    await remove.locator('[data-share-state="ask"]').waitFor();
-    const deletes = () => asked.filter(request => request.method === "DELETE");
-    if (deletes().length) failures.push("share: the delete page deleted before it was asked to");
-    await remove.locator("[data-share-delete]").click();
-    await remove.locator('[data-share-state="deleted"]').waitFor();
-    const [deletion, ...more] = deletes();
-    if (!deletion || more.length || deletion.headers.authorization !== `Bearer ${secret}` || deletion.url !== `${origin}/v1/shares/${id}`) {
-      failures.push(`share: the deletion was ${JSON.stringify(deletes().map(({ url, headers }) => ({ url, sent: headers.authorization === `Bearer ${secret}` })))}`);
-    }
-    await close(remove, "delete");
-
-    // Once deleted (or expired), the service holds it no more, and the view says so.
-    const gone = await open(`/${id}`, { gone: true });
-    await gone.locator('[data-share-state="gone"]').waitFor();
-    await close(gone, "gone");
-
-    // The page asked its own origin alone: of the API, a share's manifest and packs, and one deletion; the
-    // secret went in one header of one request.
-    const away = asked.filter(request => new URL(request.url).origin !== origin);
-    if (away.length) failures.push(`share: requests to another origin: ${away.map(request => request.url).join(", ")}`);
-    for (const request of asked) {
-      const { pathname, search } = new URL(request.url);
-      // What needs an engine is never asked: nothing under /api/.
-      if (pathname.startsWith("/api/")) failures.push(`share: the page asked for ${pathname}, which needs an engine`);
-      if (pathname.startsWith("/v1/") && (search || !/^\/v1\/shares\/[A-Za-z0-9_-]{22}(?:\/packs\/[0-9a-f]{64})?$/.test(pathname)
-        || !(request.method === "GET" || (request.method === "DELETE" && pathname === `/v1/shares/${id}`)))) {
-        failures.push(`share: the page asked the service ${request.method} ${pathname.replace(id, "<id>")}${search}`);
-      }
-      const said = `${request.url} ${JSON.stringify(request.headers)} ${request.body}`;
-      const header = request.method === "DELETE" && request.headers.authorization === `Bearer ${secret}`;
-      if (said.includes(secret) && !(header && !`${request.url} ${request.body}`.includes(secret)
-        && Object.entries(request.headers).every(([name, value]) => name === "authorization" || !value.includes(secret)))) {
-        failures.push(`share: the delete secret was sent outside the DELETE's Authorization: ${request.method} ${request.url}`);
-      }
-    }
-    if (asked.filter(request => request.method === "DELETE").length !== 1) failures.push("share: the page sent more than one deletion");
-    if (logged.some(text => text.includes(secret))) failures.push("share: the delete secret was logged");
-    // The service's policy is all the page needs.
-    for (const violation of violations) console.log(`  share: content security policy: ${JSON.stringify(violation)}`);
-    if (violations.length) failures.push(`share: ${violations.length} content security policy violations`);
-    if (errors.length) failures.push(`share: ${errors.join(" | ")}`);
-  } finally {
-    await context.close();
-  }
-  if (args.shareBoard || args.shareSchematic) await kicadShares();
-  if (args.shareRobot) await robotShare();
-}
-
-// The board's view settings, the navbar's Display: its card's Side.
-const DISPLAY = "[data-navbar-view-controls] [data-display-settings]";
-
 // Settings, opened from its cog in the panel's foot: the dialog, once it is up.
 async function openSettings(page) {
   await page.locator("[data-app-settings]:visible").first().click();
   const dialog = page.getByRole("dialog", { name: "Settings" });
   await dialog.waitFor({ timeout: 10_000 });
   return dialog;
-}
-
-async function kicadShares() {
-  // A KiCad board and schematic shared as the model is (`--share-board`, `--share-schematic`: what `cad share --json`
-  // printed), opened from the share service with no engine: the board drawn on its canvas from its project's files, as
-  // on any page; the schematic's root sheet, then the sheet the Hierarchy shows, read on its own.
-  const context = await browser.newContext({ viewport, deviceScaleFactor: 1 });
-  const asked = [];
-  context.on("request", (request) => asked.push(new URL(request.url()).pathname));
-  const errors = [];
-  try {
-    for (const [what, file] of [["board", args.shareBoard], ["schematic", args.shareSchematic]]) {
-      if (!file) continue;
-      const shared = JSON.parse(fs.readFileSync(file, "utf8"));
-      if (shared.ok !== true || typeof shared.view !== "string") {
-        failures.push(`share: --share-${what} names no share the command made: ${file}`);
-        continue;
-      }
-      const page = await context.newPage();
-      page.setDefaultTimeout(120_000);
-      page.on("pageerror", (error) => errors.push(`${what}: ${error.message || error}`));
-      page.on("console", (message) => { if (message.type() === "error") errors.push(`${what}: console: ${message.text()}`); });
-      await page.goto(shared.view, { waitUntil: "domcontentloaded" });
-      if (what === "board") {
-        await page.locator('[data-board-surface] [aria-busy="false"][data-board-settled="true"]').first().waitFor();
-        // Display's card has the board's Side; ⇧F turns the board over.
-        const card = page.locator("[data-display-settings-card]");
-        await page.locator(DISPLAY).click();
-        await card.locator('[data-settings-select="side"]').waitFor();
-        await card.getByRole("button", { name: "Close display settings", exact: true }).click();
-        await card.waitFor({ state: "detached" });
-        // A press on the canvas beside the board, where nothing is picked (a pick hands the keyboard to Quick Edit's note),
-        // gives the view the keyboard.
-        const canvas = page.locator("[data-board-surface] canvas[role=img]");
-        const box = await canvas.boundingBox();
-        await canvas.click({ position: { x: box.width * 0.9, y: box.height * 0.5 } });
-        await page.keyboard.press("Shift+F");
-        await page.locator(`${DISPLAY}[data-view-side="bottom"]`).waitFor();
-      } else {
-        await page.locator('[data-schematic-sheet="/"]').waitFor();
-        await page.locator('[data-schematic-surface] [aria-busy="false"][data-board-settled="true"]').first().waitFor();
-        await page.locator("[data-flat-panel]").getByRole("tab", { name: "Hierarchy", exact: true }).click();
-        await page.locator('[data-schematic-sheet-row="/Load/"] button').first().click();
-        await page.locator('[data-schematic-sheet="/Load/"]').waitFor();
-        await page.locator('[data-schematic-surface] [aria-busy="false"][data-board-settled="true"]').first().waitFor();
-      }
-      if (await page.title() !== shared.document.name) failures.push(`share: the shared ${what} is titled ${JSON.stringify(await page.title())}, not its file's name`);
-      if (diagnosticDir) {
-        fs.mkdirSync(diagnosticDir, { recursive: true });
-        await page.screenshot({ path: path.join(diagnosticDir, `diagnostic-share-${what}.png`), timeout: 3000 }).catch(() => {});
-      }
-      await page.close();
-    }
-    // What needs an engine is never asked: nothing under /api/, and no plot of any host's.
-    for (const pathname of asked) if (pathname.startsWith("/api/")) failures.push(`share: a KiCad share's page asked for ${pathname}, which needs an engine`);
-    for (const pathname of asked) if (/\/plot$/.test(pathname)) failures.push(`share: a KiCad share's page asked for a plot, ${pathname}`);
-    // Its share is the project's files, which the page plots.
-    for (const [what, file] of [["board", args.shareBoard], ["schematic", args.shareSchematic]]) {
-      const shared = file ? JSON.parse(fs.readFileSync(file, "utf8")) : null;
-      if (shared && !/files? of its project/.test(String(shared.sent?.what || ""))) failures.push(`share: the ${what}'s share says it holds ${JSON.stringify(shared.sent?.what)}`);
-    }
-    if (errors.length) failures.push(`share: ${errors.join(" | ")}`);
-  } finally {
-    await context.close();
-  }
-}
-
-async function robotShare() {
-  // A robot shared as the model is (`--share-robot`: what `cad share --json` printed), opened from the share service
-  // with no engine: its files alone (its description and its link mesh), which the page resolves and draws, its Links
-  // and Joints in the view's panel, and nothing asked of an engine: nothing under /api/, and no robot a server resolved.
-  const shared = JSON.parse(fs.readFileSync(args.shareRobot, "utf8"));
-  if (shared.ok !== true || typeof shared.view !== "string") {
-    failures.push(`share: --share-robot names no share the command made: ${args.shareRobot}`);
-    return;
-  }
-  if (!/with 1 file it draws from/.test(String(shared.sent?.what || ""))) failures.push(`share: the robot's share says it holds ${JSON.stringify(shared.sent?.what)}`);
-  const context = await browser.newContext({ viewport, deviceScaleFactor: 1 });
-  const asked = [];
-  context.on("request", (request) => asked.push(new URL(request.url()).pathname));
-  const errors = [];
-  try {
-    const page = await context.newPage();
-    page.setDefaultTimeout(120_000);
-    page.on("pageerror", (error) => errors.push(`robot: ${error.message || error}`));
-    page.on("console", (message) => { if (message.type() === "error") errors.push(`robot: console: ${message.text()}`); });
-    await page.addInitScript(MODEL_BOUNDS_SCRIPT);
-    await page.goto(shared.view, { waitUntil: "domcontentloaded" });
-    await page.locator('[data-slot="cad-file-view"] [aria-busy="false"]').first().waitFor();
-    await page.waitForFunction(() => {
-      const bounds = window.__cadModelBounds?.();
-      return Array.isArray(bounds?.min) && bounds.min.some((value, axis) => Number(bounds.max[axis]) - Number(value) > 0);
-    });
-    await painted(page);
-    const drawn = coverage(PNG.sync.read(await page.locator("canvas").first().screenshot()));
-    results.push({ format: "robot-share", coverage: drawn });
-    if (drawn < 0.03) failures.push(`share: the shared robot drew nothing (${drawn.toFixed(4)})`);
-    const tabs = await page.locator("[data-flat-panel] [data-flat-panel-section]").evaluateAll((sections) =>
-      sections.map((section) => section.getAttribute("aria-label")));
-    for (const label of ["Links", "Joint controls"]) if (!tabs.includes(label)) failures.push(`share: the shared robot has no ${label} tab (${tabs.join(", ")})`);
-    if (await page.title() !== shared.document.name) failures.push(`share: the shared robot is titled ${JSON.stringify(await page.title())}`);
-    if (diagnosticDir) {
-      fs.mkdirSync(diagnosticDir, { recursive: true });
-      await page.screenshot({ path: path.join(diagnosticDir, "diagnostic-share-robot.png"), timeout: 3000 }).catch(() => {});
-    }
-    for (const pathname of asked) if (pathname.startsWith("/api/")) failures.push(`share: the robot's page asked for ${pathname}, which needs an engine`);
-    for (const pathname of asked) if (/\/(structure\.json|parts\/[0-9a-f]{64}\.glb)$/.test(pathname)) failures.push(`share: the robot's page asked for ${pathname}, a robot a server resolved`);
-    if (errors.length) failures.push(`share: ${errors.join(" | ")}`);
-    console.log(`  share: ${shared.document?.name} resolved in the page from its files and drawn, with no engine`);
-  } finally {
-    await context.close();
-  }
 }
 
 // --- navigation: the axis balls, and the person's choice of the view cube ------
@@ -1718,8 +1299,7 @@ async function navigationGate() {
 // slow software-GL runner is slower, not redder. Picking parts, faces and robot
 // links, and driving URDF joints and STEP mates, belong to the packages/ui browser
 // specs.
-// Each gate runs where its input is given: the runner hands the engine's page's gates their server, and
-// the share gate its share once that server has stopped.
+// Each gate runs where its input is given: the runner hands the engine's page's gates their server.
 /**
  * The page in an app host's frame, whose policy the host writes: the CAD app is this same page. Under the MCP Apps
  * specification's default policy (no `'wasm-unsafe-eval'`) a model is not drawn: the view says the frame does not
@@ -2214,133 +1794,6 @@ async function failuresGate() {
   }
 }
 
-/** A GLB's scene name, its root nodes' names and their children's: what an export names a document by. */
-function glbNames(bytes) {
-  if (bytes.length < 20 || bytes.toString("latin1", 0, 4) !== "glTF" || bytes.readUInt32LE(4) !== 2 || bytes.readUInt32LE(8) !== bytes.length
-    || bytes.toString("latin1", 16, 20) !== "JSON") return null;
-  const gltf = JSON.parse(bytes.toString("utf8", 20, 20 + bytes.readUInt32LE(12)));
-  const scene = gltf.scenes[gltf.scene ?? 0];
-  return { scene: scene.name ?? null, roots: scene.nodes.map((at) => gltf.nodes[at].name ?? null),
-    children: scene.nodes.map((at) => (gltf.nodes[at].children || []).map((child) => gltf.nodes[child].name ?? null)) };
-}
-
-// A STEP shared (`cad share`), opened with no engine from the share service under its content security policy: its own
-// bytes read by the view core in the page, a face picked, each of its exports made in the page and checked by its
-// bytes (a STEP, a binary STL, a 3MF's package, a GLB named as `cad export`'s is, a STEP's .xbf), Download files; and
-// the page reads the document once, its view and its exports alike.
-async function stepShareGate() {
-  for (const file of args.shareStep.split(",").filter(Boolean)) await kernelShare(file);
-}
-
-async function kernelShare(file) {
-  const shared = JSON.parse(fs.readFileSync(file, "utf8"));
-  if (shared.ok !== true || typeof shared.view !== "string") fail(`--share-step names no share the command made: ${file}`);
-  // A STEP's share is named by its file's name, a model's by its file's stem.
-  const engine = JSON.parse(fs.readFileSync(args.names, "utf8")).find(({ file: named }) => [path.basename(named), path.basename(named, ".xbf")]
-    .includes(shared.document?.name));
-  if (!engine) fail(`--names says nothing of the shared ${JSON.stringify(shared.document?.name)}`);
-  const step = shared.document.kind === "step";
-  const link = new URL(shared.view);
-  const context = await browser.newContext({ viewport, deviceScaleFactor: 1 });
-  const errors = [];
-  await context.route("**/*", (route) => (new URL(route.request().url()).origin === link.origin ? route.continue() : route.abort("blockedbyclient")));
-  const page = await context.newPage();
-  page.setDefaultTimeout(60_000);
-  page.on("pageerror", (error) => errors.push(`page: ${error.message || error}`));
-  page.on("console", (message) => { if (message.type() === "error") errors.push(`console: ${message.text()}`); });
-  await page.addInitScript(MODEL_BOUNDS_SCRIPT);
-  await page.addInitScript(MEASURE_SCRIPT);
-  await page.addInitScript(CSP_VIOLATIONS_SCRIPT);
-  try {
-    const answer = await page.goto(link.href, { waitUntil: "domcontentloaded" });
-    const policy = answer?.headers()["content-security-policy"] || "";
-    await page.locator('[data-slot="cad-file-view"] [aria-busy="false"]').first().waitFor({ timeout: 120_000 });
-    await page.waitForFunction(() => {
-      const bounds = window.__cadModelBounds?.();
-      return Array.isArray(bounds?.min) && bounds.min.some((value, axis) => Number(bounds.max[axis]) - Number(value) > 0);
-    }, null, { timeout: 120_000 });
-    await painted(page);
-    const drawn = coverage(PNG.sync.read(await page.locator("canvas").first().screenshot()));
-    if (drawn < 0.02) failures.push(`step-share: ${shared.document.name}: no foreground model region (${drawn.toFixed(4)})`);
-    results.push({ format: "step-share", coverage: drawn });
-    if (!/(?:^|;\s*)connect-src 'self'/.test(policy)) failures.push(`step-share: ${shared.document.name}: the page's policy is not the service's: ${JSON.stringify(policy)}`);
-    const name = await page.evaluate(() => window.__cadXbfLoad?.name);
-    if (name !== engine.root) failures.push(`step-share: ${shared.document.name}: the tree is named ${JSON.stringify(name)}, ${JSON.stringify(engine.root)} by cad inspect`);
-    // A face picked shows its facts, measured by the view core in the page.
-    if (!(await pickFace(page, [0.5, 0.4, 0.6, 0.35, 0.65, 0.3, 0.7, 0.25, 0.75].map(across => [across, 0.5])))) {
-      failures.push(`step-share: ${shared.document.name}: no face of ${shared.document.name} could be picked`);
-    }
-    // Its four exports, made in the page by the view core, each checked by its bytes.
-    const check = {
-      step: bytes => bytes.toString("latin1", 0, 13) === "ISO-10303-21;",
-      stl: bytes => bytes.length >= 134 && bytes.length === 84 + 50 * bytes.readUInt32LE(80),
-      threemf: bytes => bytes.toString("latin1", 0, 2) === "PK" && bytes.includes(Buffer.from("3D/3dmodel.model")),
-      glb: bytes => JSON.stringify(glbNames(bytes)) === JSON.stringify(engine.glb),
-      // A STEP's .xbf, written in the page by the view core (cad_xbf): a BinXCAF document's file.
-      ...(step ? { xbf: bytes => bytes.toString("latin1", 0, 7) === "BINFILE" } : {}),
-    };
-    for (const format of Object.keys(check)) {
-      await page.getByTestId("file-actions").click();
-      await page.locator("[data-export-menu]").click();
-      await page.locator(`[data-export-format="${format}"]`).waitFor({ timeout: 30_000 });
-      if (format === "step") {
-        const offered = await page.locator("[data-export-format]").evaluateAll(found => found.map(item => item.getAttribute("data-export-format")));
-        const formats = step ? ["step", "stl", "threemf", "glb", "xbf"] : ["step", "stl", "threemf", "glb", "original"];
-        if (JSON.stringify(offered) !== JSON.stringify(formats)) failures.push(`step-share: ${shared.document.name}: Export offers ${JSON.stringify(offered)}`);
-      }
-      const [download] = await Promise.all([page.waitForEvent("download", { timeout: 120_000 }), page.locator(`[data-export-format="${format}"]`).click()]);
-      const bytes = fs.readFileSync(await download.path());
-      if (!check[format](bytes)) {
-        failures.push(`step-share: ${shared.document.name}: the ${format} export (${JSON.stringify(download.suggestedFilename())}, ${bytes.length} bytes) is not one`
-          + (format === "glb" ? `: names ${JSON.stringify(glbNames(bytes))}, cad export's ${JSON.stringify(engine.glb)}` : ""));
-      }
-      await page.locator('[role="menu"]').first().waitFor({ state: "detached", timeout: 30_000 }).catch(() => page.keyboard.press("Escape"));
-    }
-    // The view and every export read the one document: it was opened once, under the one name.
-    const opened = await page.evaluate(() => window.__cadXbfLoad?.core?.stats?.opened);
-    if (opened !== 1) failures.push(`step-share: ${shared.document.name}: the view and its exports opened the document ${opened} times, not once`);
-    // Its page offers its file by its exports, as it is: no Download files.
-    await page.getByTestId("file-actions").click();
-    await page.locator("[data-export-menu]").waitFor({ timeout: 30_000 });
-    if (await page.locator("[data-share-files]").count()) {
-      failures.push(`step-share: ${shared.document.name}: the page offers Download files beside its exports`);
-    }
-    await page.keyboard.press("Escape");
-    // An export past the device's budget refuses that export alone, said in its own words: the model on screen stays,
-    // and is neither "too large" nor unmeasurable. (The module's refusal, `out of budget:`, made the answer to the GLB
-    // the reader's Worker writes next.)
-    if (step) {
-      for (const worker of page.workers().filter(each => /\/assets\/worker-/.test(each.url()))) {
-        await worker.evaluate(() => {
-          const post = self.postMessage.bind(self);
-          self.postMessage = (message, transfer) => post(message?.ok && message.result instanceof Uint8Array
-            && String.fromCharCode(...message.result.subarray(0, 4)) === "glTF"
-            ? { id: message.id, ok: false, error: "cad_export_bytes: out of budget: writing the document needs more than its budget", budget: true } : message, transfer);
-        });
-      }
-      await page.keyboard.press("Escape");
-      await page.locator('[role="menu"]').first().waitFor({ state: "detached", timeout: 10_000 }).catch(() => {});
-      await page.getByTestId("file-actions").click();
-      await page.locator("[data-export-menu]").click();
-      await page.locator('[data-export-format="glb"]').click();
-      const toast = page.getByText(/Writing it as a file of .* needs more memory than the viewer's CAD reader may take on this device/).first();
-      if (!(await toast.waitFor({ timeout: 30_000 }).then(() => true, () => false))) failures.push(`step-share: ${shared.document.name}: an export past the budget said nothing of its own`);
-      await page.keyboard.press("Escape");
-      const alerted = await page.getByRole("alert").filter({ hasText: /too large for this device|can.t be measured right now/ }).count();
-      if (alerted) failures.push(`step-share: ${shared.document.name}: an export past the budget failed the model on screen`);
-      // The reader failed no document for it: the one on screen is open still.
-      const failed = await page.evaluate(() => window.__cadXbfLoad?.core?.stats?.failed);
-      if (failed !== 0) failures.push(`step-share: ${shared.document.name}: an export past the budget failed ${failed} document(s)`);
-    }
-    const violations = await page.evaluate(() => window.__cspViolations || []);
-    if (violations.length) failures.push(`step-share: ${shared.document.name}: the page broke its policy: ${JSON.stringify(violations.slice(0, 3))}`);
-    if (errors.length) failures.push(`step-share: ${shared.document.name}: ${errors.slice(0, 3).join("; ")}`);
-    console.log(`  step-share: ${shared.document.name} drawn, picked, exported (${Object.keys(check).join(", ")}), opened ${opened}x`);
-  } finally {
-    await context.close();
-  }
-}
-
 async function framePolicyGate() {
   const defaults = "default-src 'none'; script-src 'self' 'unsafe-inline'; style-src 'self' 'unsafe-inline'; img-src 'self' data: blob:; "
     + "font-src 'self' data:; media-src 'self' data:; connect-src 'self' data: blob:";
@@ -2468,9 +1921,6 @@ const gates = [
   ["params", parametersGate, ["url", "bar", "dir"]],
   ["kicad", kicadGate, ["url", "dir"]],
   ["failures", failuresGate, ["url", "dir"]],
-  ["share", shareGate, "share"],
-  ["step-share", stepShareGate, ["shareStep", "names"]],
-  ["dxf-share", dxfShareGate, "shareDxf"],
   ["robot-reach", robotReachGate, ["url", "dir"]],
   ["local", localDxfGate, ["url", "dir"]],
   ["live", liveGate, ["url", "dir", "python"]],

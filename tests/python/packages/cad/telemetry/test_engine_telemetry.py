@@ -108,11 +108,11 @@ class EngineTelemetryTest(unittest.TestCase):
         stopped = facts(ok=False, error=error("KeyboardInterrupt", here=True))
         self.assertEqual(engine_telemetry.counts(stopped, "script")["builds"][0]["outcome"], "cancelled")
 
-        # Kept as a command's counts are, and sent by the sender as the process ``cli``, in schema 13.
+        # Kept as a command's counts are, and sent by the sender as the process ``cli``, in schema 14.
         for found, via in ((built, "script"), (facts(ok=False, error=model), "script"), (died, "command")):
             self.assertTrue(analytics.spool(engine_telemetry.counts(found, via), path=self.settings))
         [payload] = self.sent()
-        self.assertEqual((payload["schema"], payload["process"]), (13, "cli"))
+        self.assertEqual((payload["schema"], payload["process"]), (14, "cli"))
         self.assertEqual(payload["events"], [
             {"name": "build", "kind": "model", "via": "command", "count": 1, "failed": 0, "crashed": 1, "cancelled": 0,
              "cached": 0, "seconds": 0.5, "longest": 0.5},
@@ -419,7 +419,7 @@ class EngineTelemetryTest(unittest.TestCase):
         self.assertFalse(self.settings.with_name(analytics.SPOOL).exists())
         [kept] = [json.loads(line) for line in self.settings.with_name(analytics.KEPT).read_text(encoding="utf-8").splitlines()]
         self.assertEqual((kept["batch"]["process"], kept["batch"]["schema"], kept["batch"]["events"][0]["kind"]),
-                         ("cli", 13, "xbf"))
+                         ("cli", 14, "xbf"))
 
 
 class ThroughTheViewerTest(unittest.TestCase):
@@ -505,15 +505,17 @@ class ThroughTheViewerTest(unittest.TestCase):
         # A Python caller that imports the server, its observer attached: its worker's facts count its build, once.
         caller = self.run_in("-c", "import cad._viewer, plate; print(plate.plate.build().ok)")
         self.assertEqual(caller.stdout.split(), ["True"], caller.stderr)
-        counted = self.spooled(6)
-        # The command counts as it ends; the viewer what the workers kept, as it tends itself: in no fixed order.
+        counted = self.spooled(7)
+        # The command counts as it ends, its export and itself; the viewer what the workers kept, as it tends itself: in
+        # no fixed order.
+        self.assertIn({"commands": [{"command": "export", "flags": [], "failed": False}]}, counted)
         builds = sorted((row["kind"], row["via"], row["outcome"], row["cached"]) for counts in counted
                         for row in counts.get("builds", []))
         self.assertEqual(builds, sorted([("model", "script", "ok", False), ("model", "script", "ok", True),
                                          ("step", "command", "ok", False), ("model", "script", "ok", False),
                                          ("model", "script", "ok", True), ("model", "script", "crashed", False)]))
         self.assertEqual(sorted(json.dumps(counts.get("health")) for counts in counted),
-                         sorted(json.dumps(health) for health in ({"workers": 1}, None, None, {"workers": 1}, None,
+                         sorted(json.dumps(health) for health in ({"workers": 1}, None, None, None, {"workers": 1}, None,
                                                                  {"crashes": 1})))
         self.assertNotIn("features", json.dumps(counted), "a build's features are usage: not counted")
         # The window, sent as the process ``cli``: no failure of the person's, no reason, no exception but the death of

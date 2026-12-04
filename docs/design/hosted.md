@@ -1,0 +1,494 @@
+# The hosted service
+
+`cad.fun` and `mcp.cad.fun`, served by one Cloudflare Worker, `cad-fun` (`apps/hosted`): accounts, the files they
+keep, builds on a machine of their own, public links, and an MCP server agent apps reach over HTTP. This page holds
+what is built; the last section lists what is not yet.
+
+## Words
+
+| Word | The one thing it means |
+|---|---|
+| remote | The hosted service a `cad` talks to: `https://cad.fun` unless the `remote` setting names another |
+| account | A person signed in to the remote. Owns files, shares, tokens and usage |
+| file | One entry of an account, by its **name**: a relative `/`-separated path (`parts/bracket.xbf`), unique in the account under the collision key. Its kind is its suffix |
+| document | A file of a kind the viewer opens: `xbf`, `step` (`.step`, `.stp`), `stl`, `3mf`, `glb`, `dxf` |
+| module | A file of kind `py`: the one Python module a build runs |
+| revision | One committed state of a file: a manifest and the packs it names. A file's id and link never change across revisions |
+| share | A public, read-only link to one revision of one document, made by its owner |
+| machine | The container an account's builds and reads run on |
+
+## The Worker
+
+**Routes.** `src/worker.ts` is one router over a table of routes: a path (`/v1/files/:name+/content`, a `:word`
+one segment, a `:word+` one or more joined by `/`, each percent-decoded, none empty) and the methods it answers,
+each with who may call it: anyone (`public`), any signed-in caller (`account`), only the browser signed in
+(`session`), or a credential that carries a scope (`cad:read`, `cad:build`). The router answers what no route
+takes: `404 not_found` for a path no route has, `405 method_not_allowed` with `Allow` for a method its route has
+not (`HEAD` wherever `GET` is), `400 bad_request` for a segment that does not decode. A route that needs a caller
+asks `authenticate` (`src/auth/authenticate.ts`: `(request, env) → {account, scopes, via} | null`), and answers
+`401 unauthorized` (with `WWW-Authenticate: Bearer`) for none and `403 forbidden` for a credential without the
+route's scope, or a bearer on a `session` route, before its handler runs; a public route that takes a caller where
+one comes (a share's delete) asks the router's `who` itself, which asks once a request and takes a caller as the
+router does. The session cookie is a caller only where a route takes it: on a `session` route, which takes nothing
+else, and on a read (`GET`, `HEAD`) of a method marked `cookie` (a page's reads: `GET /v1/account` and the
+documents'). Everywhere else a caller is a bearer token's, and the cookie alone is `401`. `GET /` is a `302` to
+`https://www.texttocad.dev`; `GET /privacy` is the project's privacy policy, which the sign-in providers' consent
+screens link to: the docs site's own page (`apps/docs/src/app/privacy-policy/page.tsx`), rendered to plain HTML by
+the deploy's build (`build.mjs`, `privacy.mjs`) into the assets as `privacy.html`, served as one of the service's
+pages and at no other path; the routes of signing in are below (`src/auth/routes.ts`), the storage routes and the
+machine's are `src/api/routes.ts`'s, and the earlier share service's pages come last, since any path of one segment is theirs. A
+request to `MCP_ORIGIN`'s host never reaches the router: it is the MCP server's (below).
+
+**Answers.** A refusal is `{"error": <word>, "hint": <a sentence>}` with its word's one status (`src/http.ts`,
+`REFUSALS`: `bad_request` and `bad_pack` 400 (and the earlier share service's `bad_id`, `bad_pack_id` and
+`bad_secret`), `unauthorized` 401, `forbidden` and `quota_exceeded` 403, `not_found` 404,
+`method_not_allowed` 405, `conflict` and `missing_packs` 409, `gone` 410, `length_required` 411, `too_large` 413,
+`rate_limited` and `busy` 429), as the share service's are. Every answer carries `X-Robots-Tag: noindex, nofollow`,
+and `Cache-Control: no-store` unless it says otherwise. Only the authorization server's own endpoints (its
+metadata, `/oauth/token`, `/oauth/register`) carry CORS headers, for an MCP client in a browser. A page of
+its own (`src/pages/`) is plain HTML with no script, under `Content-Security-Policy: default-src 'none'` (inline
+styles alone; forms post only to the service, the consent page's excepted, whose answer goes on to the app),
+`X-Frame-Options: DENY` and `Referrer-Policy: no-referrer`; the viewer's pages are the built client's, under their
+own policy (below).
+
+**Names.** `src/api/names.ts`: a name is a path a share's files and its source both take (the rules of
+`sharing.name_key`, `sharing.collision_key` and `sharing.source_name`, which `cad`, the share service and the page
+follow, held to the one table their tests read, `apps/share/src/share-names.json`), ending in a suffix of one of
+seven kinds: `.xbf`, `.step` or `.stp`, `.stl`, `.3mf`, `.glb`, `.dxf`, `.py`. The source's rules hold for every
+name because an account's files are written into a folder, a computer's or a machine's, as a share's source is.
+Two names of one collision key are one name.
+
+## Files
+
+**Storage.** `src/storage.ts` is the interface every commit and read goes through (`missingPacks`, `putPack`,
+`commit`, `readManifest`) and its one implementation, `HostedStorage`, over R2 (`FILES`) and D1 (`DB`). A revision is
+a manifest of format `cad-file/1` and the packs it names. The manifest is the share manifest (`apps/share`,
+`cad-share/3`) unsealed under its own format name: the same members (`format`, `name`, `document`, `files`,
+`source`), the same rules for its shape and its paths (`src/api/manifest.ts`, held to the share service's), the same
+packs (gzip members back to back, closed at 4 MiB by the command, named by their SHA-256); and beside them, its
+document is of the kind its file's name says (`threemf` for `.3mf`, `py` for a module), and it names 10,000 packs
+at most. Packs are an account's, held once whatever names them.
+
+| Kept | Where |
+|---|---|
+| A pack | `a/<account>/p/<pack>` in R2; a `packs` row (its size, when it was uploaded) |
+| A revision's manifest | `a/<account>/m/<file>/<revision>` in R2, its JSON; a `revisions` row, and a `revision_packs` row a pack it names |
+| A file | A `files` row: its name, its collision key (unique in the account), its kind, its current revision, the size of its document's own file, and the build and module that made it |
+
+**A commit** checks the manifest, then that every pack it names is held (`409 missing_packs`, each missing pack once,
+sorted), that each range lies inside its pack, that the packs it names hold 256 MiB at most together
+(`MAX_BUILD_BYTES`, `413 too_large`), that the account would keep no more than its stored bytes after it
+(`FREE_STORED_BYTES`, 1 GiB, `403 quota_exceeded` with `used` and `limit`), and that a new file is not past the
+account's 10,000. Then it puts the manifest at its revision's key only where that key holds none (of two commits of
+one revision, one puts it; one left by a commit cut off before its rows is written over once a minute old), and
+writes the rows as one D1 transaction that fails whole: the file's revision compared and set (`If-Match: "<n>"`
+replaces only revision n, `If-None-Match: *` makes only a new file, neither replaces whichever is current; another
+commit's win is `409 conflict`), the revision, and a row for each pack it names, each of which must still be held (a
+pack the sweep took meanwhile is `missing_packs`). A commit that fails takes its manifest back.
+
+**Stored bytes** are the distinct packs the account's revisions name, together (`HostedStorage.storedBytes`): what
+the quota counts and `GET /v1/account` says. A revision no longer current is counted until the sweep takes it; a file
+deleted stops counting at once. Packs no revision names are not counted, but an account holds at most one commit's
+worth of them past its stored bytes (`PUT /v1/packs` refuses `quota_exceeded` beyond).
+
+**Routes.** Every one of these is the caller's own account's; a bearer token reads and writes them, and the browser's
+session cookie only the documents' reads (their methods marked `cookie`). An `Entry` is `{id, name, kind, bytes,
+revision, created, updated, link, share, made_by}`: `bytes` is its document's own file's size, `link` its private page
+(`<origin>/d/<id>`, null for a module), `share` `{id, link, revision}` or null.
+
+| Route | Scope | Answer |
+|---|---|---|
+| `GET /v1/files?prefix=&kind=&cursor=&limit=` | read | `{"files": [Entry], "next"}`, by name (its UTF-8 bytes), 200 a page at most |
+| `GET /v1/files/<name>` | read | `Entry`, `ETag: "<revision>"` |
+| `GET /v1/files/<name>/content` | read | The document's own file of the current revision, inflated from its packs as it is sent; `Content-Disposition: attachment`, `ETag` |
+| `PUT /v1/files/<name>` | build | A manifest (`Content-Length`, 16 MiB at most): `201` made or `200` a new revision, `Entry`; or a commit's refusal above, `400 bad_request` saying what is wrong with the manifest |
+| `DELETE /v1/files/<name>` | build | `204`: every revision and share of it at once, its manifests with it; its packs are the sweep's |
+| `POST /v1/packs/missing` | build | `{"packs": [...]}` (10,000 at most) → `{"missing": [...]}`, each once, sorted |
+| `PUT /v1/packs/<pack>` | build | `201 {"pack", "bytes"}`; `400 bad_pack` for bytes of another SHA-256; `411`; `413` over `MAX_PACK_BYTES` |
+| `POST /v1/uploads` | build | `{"name"}` → `{"url", "expires", "max_bytes"}`: an upload link, one use, 15 minutes, its token's SHA-256 kept in `OAUTH_KV` |
+| `PUT /v1/uploads/<token>` | public | The file's raw bytes (`Content-Length`, at most `MAX_BUILD_BYTES`): compressed into one gzip member, cut into 4 MiB packs as it comes, committed as a one-file manifest (the file at its base name, named for it) as the name's next revision; `201 Entry`. `410 gone` for a used, expired or unknown token, or one whose account was deleted |
+| `GET /v1/documents/<id>/manifest` | read, owner | The current revision's manifest, `ETag: "<revision>"`, `Cad-Revision`; `304` to an `If-None-Match` of that revision |
+| `GET /v1/documents/<id>/packs/<pack>` | read, owner | A pack, `Cache-Control: private, max-age=31536000, immutable` |
+| `GET /v1/documents/<id>/zip` | read, owner | The current revision's files and source as a zip |
+
+A document another account owns, and a module, is `404` to the documents' routes.
+
+## Shares
+
+A share pins one revision of one document; a document has one at most. A later commit changes nothing anyone sees
+until the owner shares again, which moves the share to the current revision; reading a share never changes it. A
+share's revision is kept as long as it pins it.
+
+| Route | Who | Answer |
+|---|---|---|
+| `POST /v1/shares` | build | `{"source": <name, id or /d/ link>, "with_source": true}` → `201` made, `200` moved: `{"id", "link": "<origin>/s/<id>", "zip": "<origin>/s/<id>.zip", "document", "revision"}`. A module is not shared (`400`) |
+| `GET /v1/shares` | read | `{"shares": [{"id", "link", "document", "name", "revision", "created", "updated"}]}`, the newest first |
+| `DELETE /v1/shares/<id>` | its owner's bearer, build | `204`; another account's is `404` |
+| `GET /v1/shares/<id>` | public | The pinned revision's manifest, without `source` where it was shared without it; `Cache-Control: no-store`, `Cad-Revision` |
+| `GET /v1/shares/<id>/packs/<pack>` | public | A pack the pinned manifest names (its source's only with the source), immutable; any other `404` |
+| `GET /s/<id>.zip`, `GET /v1/shares/<id>/zip` | public | The pinned revision's files (and source) as a zip |
+
+Public reads count in `LIMIT_PUBLIC`, by the client's address (`CF-Connecting-IP`), `429` past it.
+
+**A share cloned** (`src/api/clone.ts`): `POST /v1/clone {"link": "<origin>/s/<id>", "folder"?}` (build) copies the
+share's revision into the caller's account under `folder` (the manifest's name by default): its document at its
+file's path under the folder, its manifest as shared (without `source` where it was shared without it), and where it
+was shared with its source each file of the source on its own, a module or a document, at its path under the folder.
+The packs are copied from the owner's in the service; a name taken is `409 conflict` (naming it) before anything is
+made. `201 {"folder", "files": [Entry], "modules": [{"name", "code"}], "left_out"}`: each module's text, 200,000
+characters at most (cut short, it says `"truncated": true`), so an agent can edit it and build it. An earlier share
+service's link is not cloned here (`400`: `cad clone` reads it on a computer), nor a document of one's own.
+
+## The zip
+
+`src/api/zip.ts`, ported from the share service's Worker as it is: one folder named for the manifest's name made safe,
+every file of `files` and `source` under it sorted by the bytes of its path, UTF-8 names, every time 1980-01-01 00:00,
+a plain gzip member's deflate stream taken as the entry's data with its trailer's CRC-32 and size (any other member
+inflated and stored), Zip64 where needed, made as it is read and holding two packs at most; `Content-Disposition:
+attachment; filename="<name>.zip"`, `Cad-Share-Document` the document's own file. A document's, a share's and an
+earlier link's zip are the share service's, byte for byte, for the same manifest and packs (tested so).
+
+## The pages of a document and a share
+
+`src/pages/viewer.ts` serves the viewer's built client (`ASSETS`, its `index.html`) at `GET /d/<id>`, a document of
+the account the browser is signed in to, and `GET /s/<id>`, a share, for anyone (`/s/<id>.zip` stays the share's zip).
+A browser with no session at `/d/<id>` (a bearer token is no browser) is sent to `/signin?next=/d/<id>`, which comes
+back. The page is the same for every id of the form: whose the document is, and whether the share is there, the page's
+own reads say (the documents' routes answer `404` to anyone but the owner, and the shares' to a share deleted). Each
+page gets `<base href="/">` first in its head, as the build's asset URLs are relative and the page is two segments
+deep, and runs under the earlier share service's page policy (`default-src 'self'`, `script-src 'self'
+'wasm-unsafe-eval'` and each inline script by its hash, `connect-src 'self' data: blob:`, `frame-ancestors 'none'`,
+...) with `base-uri 'self'` in place of `'none'`; `Cache-Control: no-cache`.
+
+The page (`apps/web`, `main.tsx`; its reader is `@cad/core`'s `openHosted`) reads a revision as a share is read now:
+the manifest (`GET /v1/documents/<id>/manifest` with the session's cookie, or `GET /v1/shares/<id>` with none), then
+the packs of the document's own file (`.../packs/<pack>`, which the browser keeps: a pack is immutable), then the
+document from its files as files in hand are read. A `/d/<id>` page follows rebuilds: while it is visible it asks for
+the manifest every 3 s with `If-None-Match: "<revision>"` (`304` while current), and once as soon as it is seen again;
+a new revision is read behind the one on screen and replaces it when it is drawn. A `/s/<id>` page shows its pinned
+revision and never asks again. The files a later revision names unchanged are never fetched again: they are read
+through the page's memory of files by their SHA-256.
+
+## The earlier share service's links
+
+`src/legacy/share.ts` reads the share service's bucket (`SHARES`, `cad-shares`) as that service answered it, until
+each share expires (7 days after its last commit, enforced on read: an expired share's read deletes it):
+`GET`/`HEAD /<id>` (the viewer, under the service's page policy), `/<id>.zip`, `/v1/shares/<id>` (the sealed
+manifest) and `/v1/shares/<id>/packs/<pack>` (a sealed pack), and `DELETE /v1/shares/<id>` with its delete or write
+secret. Under `/v1/shares/<id>`, D1's `shares` is asked first: an id it holds is a share of this service; any other
+goes to the earlier reader. Its uploads are over: `PUT /v1/shares/<id>[/packs/<pack>]`, whatever the id, is `410
+gone`, "Sharing needs a cad.fun account now: update cad (cad update), then cad login and cad run --share SCRIPT.py,
+or cad push FILE --share." Nothing here writes a share.
+
+## The sweep
+
+Daily (the cron trigger, `src/sweep.ts`, the Worker's `scheduled` handler):
+
+- A revision not its file's current one, pinned by no share and made over a day ago is deleted, with its manifest:
+  a page may be reading one younger.
+- A pack no kept revision names, uploaded over a day ago, is deleted: its row first, in one statement that holds only
+  while it is still unnamed and old, then its object, unless it was uploaded again meanwhile. A commit may be about to
+  name one younger.
+- Every object under `a/<account>/` of an account D1 no longer holds (an account is deleted at once in D1).
+- The rows of exports made over a day ago.
+
+## The machine
+
+An account's builds and reads run on its machine: one container, the `Builder` (`apps/hosted/builder/`), that holds
+no credential and reaches no network. Its image (`Dockerfile`) is Python 3.14 with cad's wheel of the commit for
+Linux x86_64 and the integrations a build and a read use (`cad[build123d,trimesh]`), the runner, an unprivileged
+user, the working folder `/work` and the library's cache `/cache` on the instance's disk (kept while the machine is
+awake), and `/etc/nsswitch.conf` resolving names from the hosts file alone, so a lookup fails at once. The wheel is
+put beside the Dockerfile, in `wheels/`, by the deploy.
+
+**The runner** (`runner.py`, the standard library alone) listens on port 8080 and runs one request at a time (a
+second is `409 busy`). Each request is a tar, `request.json` first, then each file to place at `in/<name>`; each
+answer a tar, `report.json` first, then each file it keeps at `out/<name>`.
+
+| Route | Request | Answer |
+|---|---|---|
+| `GET /health` | | `{"ok": true, "busy"}` |
+| `POST /run` | `{"module", "seconds", "max_bytes"}` and the files | The module run as `cad run <name>` runs it, in the image's one environment (`python -P -m cad._internal.program <name>`), in the working folder emptied and holding the files placed alone. `report.json`: `exit`, `seconds`, `warm`, each model's report (`model`, `ok`, `state` `built`, `cached` or `failed`, its run `line`, `summary`, `delta`, `xbf`, the `files` it wrote, the `sources` its build record names and its `error`: message, type, frames and the kernel's call), the `outputs` (each file of a document's kind the run wrote or changed, by digest against what was placed), `left_out` (any other file, by name), the last 20,000 characters of `stdout` and `stderr`, `error` (`timeout`, `cancelled`, `failed`, `too_large`) and the files a failed run's words name that were not placed (`missing`) |
+| `POST /verb` | `{"argv", "seconds", "max_bytes"}` and the files | `cad ARGV` (`inspect`, `snapshot`, `dfm` or `export` alone) in the working folder: `exit`, `seconds`, `stdout`, `stderr`, its `json`, `outputs` (every file it wrote or changed), `error` |
+| `POST /stop` | | The run going stopped: `{"stopped"}` |
+
+The models' reports are read from the library's sink, never from the run's output: a program's call writes each,
+as a JSON line, to the file `CAD_REPORTS` names (`cad._engine.said.sink`). A module's PEP 723 header that asks
+for any package but cad is refused before anything runs, in one line: the machine installs nothing. The answers
+name every file by its name, never by the working folder's place. A run stops past `seconds`, and at `/stop`:
+SIGTERM to its program and to every process any run started (each carries the runner's mark in its environment, so
+the engine's workers and readers go too, the warm ones with them), SIGKILL 5 s later. Documents past `max_bytes`
+together are refused whole (`too_large`), none sent; a stopped run sends none. The image sets a run's processes to
+512 and its files to 2 GiB each.
+
+**The `Builder` object** (`src/objects/builder.ts`) is the container's Durable Object, one an account (named
+`<account>:0`): `standard-1`, `enableInternet: false`, asleep 90 s after its last request (`sleepAfter`). The Worker
+speaks to it in tars (`src/tar.ts`: ustar, a pax header for a long or non-ASCII name, written as a stream of a
+length known before it starts, read as it comes) and never sends it two requests at once: the account's object
+holds its lease.
+
+## Builds and reads
+
+**The `Account` object** (`src/objects/account.ts`), one an account, is its machine's queue, lease and meter, over
+RPC from the Worker:
+
+- **The queue**: builds and reads, first in first out, one running at a time, 8 waiting behind it at most; one
+  more is `429 busy` (`Retry-After: 30`). A job is kept in the object's SQLite as it waits. A build's row in D1
+  (`builds`) is its state as anyone reads it (`queued`, `running`, `done`, `failed`, `cancelled`), and its result
+  once it ends; the object writes it. A submit the object already holds, or ran, is answered its state and queues
+  nothing, so the Worker sends one again where its answer was lost (once). A build running when the object starts
+  again (a deploy) fails `machine`; the reads, whose callers went with it, are dropped; the builds waiting go on.
+- **The cap**: the runner stops a run past its `BUILD_SECONDS` itself; a machine whose answer has not begun 15 s
+  later is destroyed and its run fails `timeout`. A build cancelled while it waits leaves the queue; one running is
+  stopped by its runner (`/stop`), and its machine destroyed where the runner does not answer within 10 s.
+- **The meter**: the machine is awake from the first run that finds it asleep to `IDLE_SECONDS` after the last
+  run's end (or its destruction), and that time is added to `usage`, a row a calendar month (UTC), at each run's
+  end and at its sleep (the object's alarm). Past `FREE_BUILDER_SECONDS` a month, new builds and reads are `403
+  quota_exceeded` (`used`, `limit`); one waiting fails `quota_exceeded` when its turn comes; one running finishes.
+
+**Builds** (`src/api/builds.ts`, `src/objects/runs.ts`):
+
+| Route | What |
+|---|---|
+| `POST /v1/builds?wait=S` | `{"name", "code"?, "inputs"?}`: the code committed as the module's next revision (none: its current one runs), queued with up to 64 of the account's files as its inputs (no module among them). `202 {"build", "state"}`, or `200` and its result where it ends within S seconds (200 at most). `cad:build`, 30 a minute an account |
+| `GET /v1/builds/<id>?wait=S` | Its result, or its state so far |
+| `DELETE /v1/builds/<id>` | `202 {"build", "state": "cancelled"}`; `409 conflict` for one that has ended |
+| `GET /v1/builds?limit=` | The account's builds, the newest first, 50 at most |
+
+A build places the module, its inputs and every document the module's last build wrote, each at its name, and runs
+the module. Each document it wrote or changed is committed as its file's next revision, made by the build: a
+model's `.xbf` with its `source`, the module and each placed file its build record names. A module that raised
+keeps what it wrote before; a run stopped (`timeout`, `cancelled`) or past its bytes (`too_large`) keeps nothing,
+nor one past the account's stored bytes (`quota_exceeded`). A file whose name is not a name is in `left_out`. A
+failed run's words that name a file of the account not given as an input say to name it in `inputs`. The result is
+`{"build", "state", "name", "revision", "seconds", "warm", "exit", "models", "files", "left_out", "stdout",
+"stderr", "error"}`, each model's report with its `document` (`id`, `name`, `revision`, `link`).
+
+**Reads** (`src/api/verbs.ts`): `POST /v1/inspect`, `/v1/snapshot`, `/v1/dfm` and `/v1/export` (`cad:read`), each
+with its tool's input as the hosted server offers it (`src/mcp/tools.generated.json`), run in the account's queue
+and within the cap, the document placed at its name: the caller's own by name, id or `/d/` link, or any share's
+revision by its `/s/` link (placed at its base name). A module is no document. The answer is the command's JSON;
+its own refusals (`wrong_type`, `invalid_argument`, `not_found`, `usage`) are `400` with their word, anything else
+it fails `422 failed`. A snapshot answers `{"report", "images": [{"name", "png"}]}` (base64, 8 pictures of 4 MiB at
+most); an export, `{"download": {"url", "expires", "name", "format", "bytes", "sha256"}, "said"}`.
+
+**Export links** (`src/api/exports.ts`): the exported file is kept at `x/<export>/<name>` in R2, its row in
+`exports`; the link is `<origin>/x/<export>/<name>?e=<unix seconds>&s=<hex>`, `s` the HMAC-SHA256 under
+`EXPORT_KEY` of `<export>\n<name>\n<e>`, valid an hour. `GET` it with no caller: the file as an attachment
+(`Cache-Control: private, no-store`); `403 forbidden` for a signature that does not hold, `410 gone` past its hour
+or once the file is gone.
+
+## Signing in, sessions and tokens
+
+`src/auth/` and `src/pages/`. Every secret the service hands out (a session, a code, a token) is random and kept
+only as its SHA-256.
+
+**Signing in.** `GET /signin[?next=<path>]` offers GitHub (`/signin/github`, its OAuth app's web flow, scope
+`read:user user:email`, the primary verified address), Google (`/signin/google`, OpenID Connect's code flow with
+PKCE and a nonce; the ID token's issuer, audience, expiry, nonce and `email_verified` are checked) and an email code
+(`POST /signin/email {email}` mails a 6-digit code from `login@cad.fun` through `MAIL`, good for 10 minutes and 5
+tries; `POST /signin/email/verify {email, code}`). A provider's offer is shown only where its client id is set. A
+round trip through GitHub or Google is bound to the browser that started it: its random `state` is in the cookie
+`cad_signin` (`Path=/signin`, 10 minutes) and KV keeps what its second half needs under `signin:<sha256(state)>`,
+read once. An identity (`github:<id>`, `google:<sub>`, `email:<address>`) seen before signs in to its account; a new
+one whose verified address is an account's joins it; otherwise it makes an account. Signing up is open: cad.fun is a
+public service, and any address a provider or a code vouches for may make an account.
+`LIMIT_SIGNIN` holds the email code's two steps and the device flow's start and answer to 10 a minute an address
+(`CF-Connecting-IP`; `429`); an address is mailed 5 codes an hour, a client's address 20. `next` is a path of the
+service, never another origin.
+
+**Sessions.** Signing in sets `cad_session` (HttpOnly, Secure, SameSite=Lax), 30 days from its last use, renewed at
+most hourly (D1 `sessions`). It answers for a read from anywhere, and for a change only where `Origin` is the
+service's own; the router takes it only where a route does (above). `POST /signout` ends it.
+
+**The authorization server.** `src/auth/provider.ts`: `@cloudflare/workers-oauth-provider` in its
+authorization-server role, issuer `ORIGIN` (`https://cad.fun`), for two protected resources: the API,
+`<ORIGIN>/v1`, and the MCP server, `<MCP_ORIGIN>/mcp` (RFC 8707: every grant and access token is bound to one, and a
+token of one is refused by the other). A client that names no resource is given the MCP server. It serves
+`/.well-known/oauth-authorization-server`, `/oauth/token` (the code and refresh grants; it also revokes, as
+`/oauth/revoke`, RFC 7009, which always answers `200`), `/oauth/register` (RFC 7591; a client may instead name
+itself by its metadata document's URL, which needs `global_fetch_strictly_public`) and `/oauth/authorize`, whose
+consent page is the service's own, behind the session: the app's name and where it sends the person, and the
+scopes, each kept or not. Access tokens live an hour; a refresh token rotates on each use, the one before good until
+the new one is used, and its grant ends 30 days after its last use. A refresh token used again after that (a copy
+someone kept) ends its whole grant: KV `refresh-used:<sha256(token)>` marks one that has worked. A grant's props are
+`{account}`. The MCP server (below) is the provider's `OAuthResourceServer` on `mcp.cad.fun`, with
+`authorization_servers: ["https://cad.fun"]`, and checks tokens with the authorization server's `validateToken`.
+
+**The device flow** (RFC 8628, `src/auth/device.ts`), which `cad login` signs in by, for the public client
+`cad-cli` alone (made on first use, no secret). `POST /oauth/device` keeps a flow for 10 minutes in KV under
+`device:<sha256(device code)>`, with `device-user:<user code>` pointing at it; the user code is 8 consonants,
+`XXXX-XXXX`. `GET /device?code=` (behind the session) shows it with Allow and Deny, and `POST /device` records the
+answer. The device grant at `/oauth/token` answers `authorization_pending`, `slow_down` (an ask sooner than the
+interval, which grows by 5 seconds), `access_denied`, `expired_token`, and once allowed the tokens, made at that ask
+and never kept: the service completes an authorization for `cad-cli` (a PKCE pair of its own, the API's resource)
+and trades its code itself, so the answer is the provider's own. A flow answers with tokens once; each computer
+keeps a grant of its own.
+
+**Personal tokens**, for CI through `CAD_TOKEN`: `cad_pat_` and 43 characters, D1 `tokens`, with a name, scopes
+(`cad:read`, `cad:build`, both unless fewer are named) and an expiry (never, or 30, 90 or 365 days); at most 100 an
+account. `GET` and `POST /v1/tokens` and `DELETE /v1/tokens/:id` (`session` routes) list, make (`201`, the token in
+that answer alone) and revoke them; a token never makes another. `/account` does the same in a form.
+
+**Who calls.** `authenticate` takes a `cad_pat_` bearer from D1, any other bearer from the provider's
+`validateToken` for the API's resource (its scopes those of the grant), and with no `Authorization` the session,
+which carries both scopes. A credential that is not taken is no caller: it never falls back to the cookie.
+
+**The account.** `GET /v1/account` (`account`, `src/api/account.ts`): `{"id", "email", "name", "identities",
+"plan", "limits", "usage"}`, what `cad status` reads. `/account` shows the same, the personal tokens and a way out.
+`DELETE /v1/account {"confirm": "<the account's email>"}` (a `session` route; any other `confirm` is `400`) is `204`
+and ends the browser's cookie: the provider's grants of the account are revoked first, so no computer or app acts for
+it again, then its `accounts` row is deleted, and with it, by the foreign keys, every identity, session, personal
+token, file, revision, pack and share of it, at once. Its objects in R2 are the sweep's; an upload link it made is
+`410 gone`.
+
+## The MCP server
+
+`https://mcp.cad.fun/mcp` (`src/mcp/`), for agent apps: Streamable HTTP, stateless. Each POST is one JSON-RPC message,
+answered as JSON in its own response (a notification `202`, nothing kept); there is no session and no stream of the
+server's own (`GET` and `DELETE` are `405`). The service speaks the protocol itself, with no SDK: revision 2026-07-28
+(`server/discover`; the revision in each request's `_meta` or `MCP-Protocol-Version`, and the server's `serverInfo` in
+each result's `_meta`) and before it 2025-11-25, 2025-06-18, 2025-03-26 and 2024-11-05 (`initialize`, which answers a
+revision it does not serve with 2025-11-25). `serverInfo` is `{"name": "cad", "title": "CAD", "version": <release>}`,
+and its instructions name the tools.
+
+**Its host** (`server.ts`): requests to `MCP_ORIGIN`'s host go to the authorization server's protected resource,
+`<MCP_ORIGIN>/mcp`, and nothing else is there (`404`). It serves its metadata (RFC 9728: the resource, its issuer
+`ORIGIN`, the scopes `cad:read` and `cad:build`) at `/.well-known/oauth-protected-resource/mcp` and at the bare
+`/.well-known/oauth-protected-resource`, and answers a call with no token it takes `401 unauthorized` with
+`WWW-Authenticate: Bearer resource_metadata="<that address>", scope="cad:read cad:build"`. It takes an access token the
+authorization server issued for this resource (one for the API is refused, as this one is by the API) and a personal
+token. Each tool and each task method checks its own scope: one the token lacks is `403` with `WWW-Authenticate:
+Bearer error="insufficient_scope", scope="<the scopes it has, and the one needed>"`, so the app asks the person again.
+
+**Its tools** (`tools.ts`) are the service's routes, called as the token's account on the service's own origin (every
+link they answer is `ORIGIN`'s). Every result has text content and `structuredContent`, and each tool an
+`outputSchema`; a refusal is a result with `isError: true`, its `structuredContent` the route's refusal (`{"error",
+"hint"}` and what else it said) with its `reason` (the command's own where it gave one, else the error), its text the
+hint.
+
+| Tool | Scope | What |
+|---|---|---|
+| `cad_build` | build | `{"name", "code"?, "inputs"?}`: `POST /v1/builds`; or `{"build"}` alone, to wait for an earlier one. Its result (`BuildResult`), its text each model's line then its link; a build that failed or was cancelled is an error. `execution.taskSupport: "optional"` |
+| `cad_inspect`, `cad_snapshot`, `cad_export`, `cad_dfm` | read | Listed from the catalogue as it gives them to the hosted server (`tools.generated.json`: titles, descriptions, annotations, the arguments marked `hosted` as the input schema), each its read's route. A snapshot answers `{"report"}`, each picture an `image` content item (PNG, base64) beside it; an export `{"download", "said"}` and a `resource_link` to the download |
+| `cad_open` | read | `{"source"}`: `{"link", "document", "name"}`, its text the link: the caller's own document at `<ORIGIN>/d/<id>`, a share at its `/s/<id>` |
+| `cad_show` | read | `{"source", "view"?}`: the view named, or the one heard from last, is asked to show it: `{"shown": true, "view"}`; with none open, `{"shown": false, "link"}`, its text "no view is open: call cad_open once, or give the person this link" |
+| `cad_list` | read | `{"prefix"?, "kind"?, "cursor"?}`: `GET /v1/files` |
+| `cad_delete` | build | `{"source"}`, a file of the caller's by name, id or `/d/` link, deleted as `DELETE /v1/files/<name>` deletes it: `{"deleted": <name>, "shares": <how many went with it>}` |
+| `cad_clone` | build | `{"link", "folder"?}`: `POST /v1/clone` |
+| `cad_sync` | read | A view's own call (`_meta.ui.visibility: ["app"]`): `{"view", "document"?, "watch"?}` → `{"show", "revisions"}`: what `cad_show` asked of it since (once), and the current revision of each document of the account it watches (32 at most) |
+
+**Views** (`views.ts`): the account's object keeps the CAD pages the account has open, in memory, each by the id it
+gives itself, with what it shows and when it was last heard from; one not heard from in 60 s is dropped, and 32 are kept
+at most. `cad_sync` is how a view says it is open and takes what `cad_show` asked of it.
+
+**Long builds** (`tasks.ts`). Called without `task`, `cad_build` waits for its build's end up to 200 s (below the 240 s
+some hosts cut a call at); one still running then answers `{"build", "state"}`, its text "still building: call
+cad_build with {"build": "<id>"} to wait for it", and that call waits up to 200 s more. Called with `task` (MCP's
+tasks, 2025-11-25), it answers `{"task"}` at once: the task is the build, its `taskId` the build's id, `pollInterval`
+2 s, `ttl` an hour. `tasks/get` reads the build's row (`queued` and `running` are `working`, the state its
+`statusMessage`; `done` is `completed`; `failed`, with its reason and message; `cancelled`); `tasks/result` waits as
+long as the build runs, held by the account's object 200 s at a time, and answers `cad_build`'s result with
+`_meta["io.modelcontextprotocol/related-task"]`; `tasks/cancel` (build) is `DELETE /v1/builds/<id>`, an error for one
+that ended; `tasks/list` is the account's builds, the newest 50. A task is its account's; any other id is `-32602`. A
+build refused before it was made (`bad_request`, `not_found`, `busy`, `quota_exceeded`) makes no task: the call is a
+JSON-RPC error carrying the refusal. No other tool runs as a task (`-32601`). No build runs past its 300 s, however it
+was called.
+
+## What runs, what is kept
+
+`apps/hosted/wrangler.jsonc` binds every resource, in production (the Worker `cad-fun`) and in the `staging`
+environment (`cad-fun-staging`), each its own, by name and never by id; staging's names are production's with
+`-staging` (`cad-fun-staging`, `cad-shares-staging`), its KV namespace `cad-fun-staging-oauth`:
+
+| Binding | What |
+|---|---|
+| `ACCOUNT` | The `Account` Durable Object (SQLite), one an account |
+| `BUILDER` | The `Builder` Durable Object and its container (`standard-1`), one an account; `dev.enable_containers` off, so tests and a plain `wrangler dev` need no Docker |
+| `DB` | D1 `cad-fun`: `migrations/0001_init.sql` makes `accounts`, `identities`, `sessions`, `tokens`, `files`, `revisions`, `packs`, `revision_packs`, `shares`, `builds`, `usage`, `exports`; an account's rows go with it |
+| `OAUTH_KV` | KV `cad-fun-oauth`: the provider's clients, grants and tokens; device flows, email codes, sign-in round trips, used refresh tokens' marks; upload tokens |
+| `FILES`, `SHARES` | R2 `cad-fun` (packs, manifests, exports; its lifecycle rule, `files-lifecycle.json`, deletes `x/` a day after it is written) and `cad-shares` (the share service's, read and deleted from only: where the account holds none, the deploy makes it empty, and every earlier link answers `404`) |
+| `MAIL` | `send_email`, from `login@cad.fun`: sign-in codes |
+| `LIMIT_ACCOUNT`, `LIMIT_BUILDS`, `LIMIT_SIGNIN`, `LIMIT_PUBLIC` | 600 requests a minute an account, 30 builds a minute an account, 10 sign-ins a minute an address, 120 public reads a minute an address |
+| `ASSETS` | The viewer's built client, and the privacy policy (`privacy.html`) |
+
+Variables: `ORIGIN` and `MCP_ORIGIN` (`https://cad.fun`, `https://mcp.cad.fun`; staging's own), and the free
+tier's `FREE_BUILDER_SECONDS` (18000), `FREE_STORED_BYTES` (1 GiB), `BUILD_SECONDS` (300), `IDLE_SECONDS` (90),
+`MAX_BUILD_BYTES` (256 MiB), `MAX_PACK_BYTES` (8 MiB). A daily cron runs the sweep. The secrets
+(`GITHUB_CLIENT_ID/SECRET`, `GOOGLE_CLIENT_ID/SECRET`, `EXPORT_KEY`) are never in the file.
+
+**Deploying.** `Deploy Hosted` (`.github/workflows/deploy-hosted.yml`), on dispatch, to `staging` or `production`,
+each a GitHub environment (`hosted-staging`, `hosted-production`) holding that Worker's secrets: it runs the tests,
+builds the viewer and the assets, and cad's Linux x86_64 wheel into `builder/wheels/`; makes the D1 database, the KV
+namespace (writing its id into its own copy of `wrangler.jsonc`) and the buckets the account has none of by name, and
+sets the files bucket's lifecycle rule; applies the migrations; and `wrangler deploy`s with the secrets, which
+builds and pushes the machine's image and attaches the Worker's custom domains (`routes`, `custom_domain`: `cad.fun`
+and `mcp.cad.fun`, staging's `staging.cad.fun` and `mcp.staging.cad.fun`), whose DNS records and certificates
+Cloudflare makes. The Worker has no `workers.dev` address: it answers on its own origins alone. Then it asks both
+origins what a deployed service answers. The one-time set-up is `apps/hosted/README.md`'s.
+
+## Tests
+
+`npm --prefix apps/hosted test` (and `scripts/test/test-hosted.sh`, the type check first, which CI's `hosted` job
+runs, then the runner's tests below) runs Vitest in workerd through `@cloudflare/vitest-plugin`: every binding local and in memory, no account,
+network or container, the migrations applied before each file. Tests call the router, with their own routes or the
+Worker's, and a test-only authenticator that reads `Cad-Test-Account: <account> [<scope> ...]` or
+`Cad-Test-Session: <account>` (`test/auth.ts`); the Worker never reads those headers. The sign-in tests drive the
+Worker as a browser with a cookie jar (`test/browser.ts`) and as `cad login` does (`test/computer.ts`): GitHub and
+Google are stubbed by a mock of `fetch`, and the email codes are read from the mail the local `send_email` binding
+writes, through the test-only service `TEST_MAILBOX` (`vitest.config.ts`). GitHub's and Google's client ids and
+secrets there are placeholders. The earlier share service's links are written in the tests by that service's own
+Worker (`apps/share/src/worker.mjs`) into the bucket this one reads, and every legacy answer and zip is held to the
+one that service gives.
+
+The runner's tests (`tests/python/hosted/test_runner.py`) start it as the machine does, a process of its own on a
+port, on this checkout's `cad`, its working folder and the engine's folders in a temporary folder: real builds and
+reads, a cap and a stop, no container. The image itself is built only by the deploy.
+
+The Worker's tests reach no container either: their Worker module (`test/main.ts`) is the Worker's with a stub
+`StubBuilder`, which `vitest.config.ts` binds as `BUILDER`. It speaks the runner's tars with the answers a test
+plans, holds one until it is released, stopped or destroyed, and keeps what it was sent. The builds' tests hold the
+queue's order and size, the cap (its margin shortened through `timing`), cancelling, the meter (its clock through
+`timing` and the alarm run by hand) and the month's limit, and a lost submit's retry; the reads' tests, each verb's
+words, placement and answers, and the export link's signature and expiry under the tests' own `EXPORT_KEY`.
+
+The MCP server's tests post JSON-RPC to `https://mcp.cad.fun/mcp` through the Worker's own `fetch`, with a personal
+token of the account's (`test/mcp.ts`), and once with an access token an app was given by the authorization server
+(`test/apps.ts`): the host's metadata and challenges, the protocol, every tool's contract over the stub machine, the
+scopes, and tasks (`get`, `result`, `cancel`, `list`) and the 200 s answer, its wait shortened through `waiting`.
+
+## The account on a computer
+
+`cad login`, `cad logout` and `cad status`'s account line (`packages/cad/src/cad/_account`; the CLI's side is in
+[cli.md](cli.md), **The account**) speak the routes the Worker serves: `POST /oauth/device` and the device
+grant of `POST /oauth/token` (RFC 8628, client `cad-cli`), its refresh grant, which rotates the pair, `POST
+/oauth/revoke` (RFC 7009) and `GET /v1/account` (`{"id", "email", "name", "identities", "plan", "limits",
+"usage"}`). Their tests run against a stand-in for those routes (`tests/python/packages/cad/remote_stub.py`) and a
+keychain in memory.
+
+## Publishing from a computer
+
+`cad push FILE... [--name NAME] [--share] [--no-source] [--yes]`, `cad run --share SCRIPT.py` and `cad clone LINK
+[FOLDER]` (`packages/cad/src/cad/_cli/push.py`, `clone.py`, `run.py`; the client is `cad._share.sharing`, its
+requests the account's, `cad._account.client`) speak the files' and shares' routes above: `POST /v1/packs/missing`,
+`PUT /v1/packs/<hex>` for those missing, `PUT /v1/files/<name>` with a `cad-file/1` manifest (a commit's
+`missing_packs` packed again and a `conflict` committed again, once each), and with `--share` `POST /v1/shares`. A
+clone downloads `/s/<id>.zip`, `/v1/documents/<id>/zip` with the bearer, or an earlier share's `/<id>.zip`, and asks
+`GET /v1/files` and `GET /v1/shares` whether the account owns what it cloned. The library keeps a push's file there
+(`remote`: its id, name, revision and share) and a clone's link (`origin`), so the next push of either commits to the
+same file; the design page **Sharing** says what goes, what is said and what is kept. Neither command signs in: without a
+sign-in each fails `signin_required`, naming `cad login`, the one command that starts the device flow. Their tests run
+against `tests/python/packages/cad/remote_stub.py`, which answers those routes as the Worker's tests hold them; no
+test runs the CLI against the Worker itself.
+
+## Not built yet
+
+- The daily sweep of expired sessions, tokens and the provider's expired grants; remembering an app's consent (each
+  authorization asks again); files and shares on `/account`, and deleting the account there.
+- The CAD app's page built for the hosted MCP server: `cad_open` mounting it (`ui://cad/viewer`), and `cad_http`, its
+  way to the documents' routes. Until it is, a document is shown at its link, and no view calls `cad_sync`.
+- `cad_upload`, a file an app hands over put in the account through the MCP server.
+- `GET /v1/account`'s usage counts the time the machine has been awake since its last run's end only once the
+  object adds it (at its sleep).
+- The end-to-end run under `wrangler dev` (the CLI's push and clone against the Worker itself, and a browser gate on
+  the shares' page opened from it).

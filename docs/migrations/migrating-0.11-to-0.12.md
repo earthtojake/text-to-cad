@@ -132,6 +132,13 @@ A spelling 0.11 had runs nothing now: it answers in one line with the one that d
 | `cad export <id> arm.step` | `cad export arm.xbf arm.step` (the id still works) |
 | `cad snapshot BOARD.kicad_pcb OUT.png` (`--display MODE`, `--window X0,Y0,X1,Y1`), `cad snapshot SCHEMATIC.kicad_sch OUT.png` (`--sheet PATH`, `--border`), and `cad snapshot --job` of a board's Quick Edit packet | none in cad: KiCad's own plot, `cad run kicad-cli pcb export png ...` (a schematic's `sch export png ...`), which the line names ([What cad drew and read of a board or a schematic](#what-cad-drew-and-read-of-a-board-or-a-schematic)) |
 | `cad inspect BOARD.kicad_pcb`, `cad inspect SCHEMATIC.kicad_sch [REF]` | none in cad: KiCad's own summary of a board, `cad run kicad-cli pcb export stats ...`, and KiPy, which reads a board or a schematic inside its edit, which the line names |
+| `cad share FILE [--yes] [--no-source]` (a development build of 0.12's) | `cad push FILE --share [--yes] [--no-source]`, the file kept in your cad.fun account (`cad login` first, which makes one for any address on its first sign-in; without a sign-in it fails, naming `cad login`, and never signs in itself) and its link anyone can open; or `cad run --share SCRIPT.py`, which pushes and shares each model the run makes once it exits 0. A robot description and a KiCad board or schematic are not pushed: they stay on your computer |
+| `cad share status`, `cad share on`, `cad share off` (the same build's) | `cad status`'s sharing line, and the viewer's share setting |
+| `cad share delete FILE\|LINK` (the same build's) | the account's page, `https://cad.fun/account` |
+| `cad import LINK [FOLDER]` (the same build's) | `cad clone LINK [FOLDER]`: a share's link (`/s/<id>`), your own document's (`/d/<id>`), or an earlier share link while it lives (one of a board, a schematic or a robot too); a link, never a bare id |
+
+`CAD_SHARE_URL`, which that build's sharing read, is `CAD_REMOTE_URL` now, the remote `cad login`, `cad push` and
+`cad clone` use; the old name is read for one more minor release, said once in a line on stderr when it is.
 
 `cad export a.xbf b.xbf`, refused in 0.11, writes a copy of the document, its build closure with it.
 `cad dfm` of a KiCad board or schematic is refused, naming `cad kicad drc` or `cad kicad erc`; `cad snapshot` of one,
@@ -224,16 +231,24 @@ kicad-cli`, and read through KiPy inside their edit; the viewer shows them as be
 
 ## The CAD app's tools (tier 1)
 
-The CAD app (the CAD tabs in Codex) offers the agent `cad_open` and `cad_show` alone: `cad_view` and `cad_screenshot`
-are gone.
+The CAD app (the CAD tabs in Codex) offers the agent `cad_open` and `cad_show`, and the verb tools again: `cad_inspect`,
+`cad_snapshot`, `cad_export` and `cad_dfm`, each its `cad` command run with `--json`, answering at once with that
+command's JSON (its arguments are the command's positionals and options, `--min-volume` as `min_volume`). It has no
+build tool and never signs in. `cad_view` and `cad_screenshot` are gone.
 
 | 0.11 | 0.12 |
 | --- | --- |
-| `cad_view`: the models open in the thread's CAD views, what the person had selected and the camera | What the person means comes with their message: the references they copy from the view or send with Quick Edit, each read with `cad inspect FILE '<ref>'` |
-| `cad_screenshot`: a PNG of what a CAD view showed | `cad snapshot FILE OUT.png`, of a model (its `.xbf`) or any CAD file, and `cad snapshot --job '<packet>'`, each view of a Quick Edit's snapshot packet with what the person drew on it |
+| `cad_inspect`, `cad_snapshot`, `cad_export` (to 0.11.9; 0.11.10 to 0.11.22 answered each with its command): each started an operation (`requestId`), then `action: "status"` with its `operationId` and `epoch` (and `afterSequence`, `waitMs`) answered `{"state", "result"}`, or `action: "cancel"` | Each call answers at once, with what `cad <verb> ... --json` prints; no `requestId`, `action`, `operationId`, `epoch`, `afterSequence` or `waitMs`. A refusal of the command's (`{"ok": false, "error", "reason"}`) is an error result |
+| `cad_inspect {"source", "ref"?, "query"?}`, its answer `{"inspection": ...}` with the summary's `text` | The same three, and every other option of `cad inspect` (`interference`, `pose`, `sweep`, `fit`, `min_volume`, `ranges`, `step`, `clearance`, `joint`, `verbose`, `strict`, `packages`, `urdf`); its answer is `cad inspect --json`'s object, no `text` |
+| `cad_snapshot {"source", "output"}` or `{"packet"}` (an object or its path), with `display`, `camera` and `pose` an object or a string, `annotation` and `measurements` an object, a list or a path | `{"source", "dst"}` (`output` is `dst`) or `{"job"}` (`packet` is `job`, its JSON or its path; `out` the folder its outputs go to), with `cad snapshot`'s options, each a string as the command takes it (an object as its JSON); `preview` is new |
+| `cad_export {"source", "destinations": [...]}`, up to 32 at once | `{"source", "dst"}`: one destination a call, as `cad export`; `as`, `tolerance`, `angle` and `zero` as its options |
+| No manufacturing check | `cad_dfm {"source"}` with `cad dfm`'s options (`process`, `material`, `strict` and each process's) |
+| `cad_view`: the models open in the thread's CAD views, what the person had selected and the camera | What the person means comes with their message: the references they copy from the view or send with Quick Edit, each read with `cad_inspect` or `cad inspect FILE '<ref>'` |
+| `cad_screenshot`: a PNG of what a CAD view showed | `cad_snapshot` or `cad snapshot FILE OUT.png`, of a model (its `.xbf`) or any CAD file, and `cad snapshot --job '<packet>'`, each view of a Quick Edit's snapshot packet with what the person drew on it |
 
-A session that started before the update may still list them: a call by either name answers in one line with the
-command that does its work now. The view's own call (`cad_sync`) no longer says what it shows to an agent or answers
+`source` and `dst` are absolute paths, as before; a path another option names (a `job` file, an `annotation`) is read
+from the agent's folder. A session that started before the update may still list `cad_view` and `cad_screenshot`: a
+call by either name answers in one line with the command that does its work now. The view's own call (`cad_sync`) no longer says what it shows to an agent or answers
 a capture; its page and its server ship together.
 
 ## How long an earlier spelling lasts

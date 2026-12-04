@@ -22,6 +22,9 @@ EARLIER = {
     "CAD_IN_WORKER": "CAD_ENGINE_WORKER",
     "CAD_CHECK_SECONDS": "CAD_ENGINE_CHECK_SECONDS",
     "CAD_CHECK_RSS_MB": "CAD_ENGINE_CHECK_RSS_MB",
+    # The remote's origin, named for the share service cad.fun was until the account's commands took its place
+    # (``cad._state.services``, which says so on stderr when it reads it).
+    "CAD_REMOTE_URL": "CAD_SHARE_URL",
 }
 
 

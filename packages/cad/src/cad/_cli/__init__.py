@@ -5,14 +5,16 @@ Three kinds of command. The verbs on a file: ``cad <verb> FILE``, its type by it
 robot.urdf``), each running what the file's type does for it (``cad.registry.VERBS``). An integration's, a tool's own
 operations on its files: ``cad <integration> <operation> FILE`` (``cad._cli.integrations``: ``cad kicad drc
 board.kicad_pcb``, ``cad mujoco check robot.xml``), only for the integrations the registry gives operations. And the
-commands that are no file's: ``viewer`` (a file or a folder on the viewer's page), ``share`` and ``import``, ``run``,
+commands that are no file's: ``viewer`` (a file or a folder on the viewer's page), ``run``, the remote's (``login``,
+``logout``, ``push`` and ``clone``),
 the server's (``server``: ``start``, ``stop``, ``status``), the CAD app an agent app starts (``mcp``), and the
 installation's (``requirement``, ``setup``, ``doctor``, ``cache``, ``telemetry``, ``update``, whose ``update auto`` is
 cad's own switch, and ``plugin``). ``cad --help`` lists them all but ``_UNLISTED``'s.
 
 A spelling the command had (``cad xbf export``, ``cad urdf validate``, ``cad kicad_pcb drc``, bare ``cad server``,
-``cad export BOARD DIR --to KIND``) runs nothing: it is answered in one line with the spelling it has now, exit 2
-(``_hint``, one table: ``_RENAMED``, ``_BARE``, ``_OPERATIONS_NOW`` and ``_KICAD_EXPORT``).
+``cad export BOARD DIR --to KIND``, ``cad share`` and ``cad import``) runs nothing: it is answered in one line with
+the spelling it has now, exit 2 (``_hint``, one table: ``_RENAMED``, ``_BARE``, ``_SHARE_NOW``, ``_OPERATIONS_NOW``
+and ``_KICAD_EXPORT``).
 
 A command that reaches the server holds it to its own release (``cad._engine.client.RELEASE``): one of another
 release is refused in one line, but one that finds none, or an older one, while cad's own update switches releases
@@ -28,6 +30,11 @@ A command whose words a person reads says, once, what CAD sends by default (``_t
 at most once a day, that this cad has stayed behind a release though it updates itself (``_behind``), and
 each of the project's notices for this cad (``_notices``, ``cad._update.notices``): each one line on stderr, never in a
 command's output.
+
+Every command but help and a report is counted for telemetry once, as it ends (``_count``; ``cad run`` as it hands its
+process to its program, ``handing_over``): its words, the names of the options its own parser matched
+(``cad._cli.parser.note``), never a value, and whether its exit status says it failed. A word that is no command's runs
+nothing and counts nothing.
 
 Every command is also reachable as ``python -m <module>``; this is the friendly front door, not a
 second implementation. A command's parser lives in its own module and owns its arguments, so the
@@ -78,7 +85,7 @@ _COMMANDS: dict[str, tuple[str, str]] = {
     # A page of the viewer's, which it starts where it is not running; the launcher exits.
     "viewer": ("cad._cli.viewer", "open a viewer page, starting the viewer where it is not running"),
     # What runs (the viewer, each script's worker and each document's reader), and stopping it.
-    "status": ("cad._cli.status", "what runs: the viewer, each script's worker and each document's reader"),
+    "status": ("cad._cli.status", "what runs: the viewer, each script's worker and each document's reader; who is signed in to cad.fun"),
     "stop": ("cad._cli.stop", "stop every script's worker, every document's reader and the viewer"),
     # Kept for earlier plugins and updaters: `cad server start` starts the viewer; then the CAD app an agent app's
     # plugin starts, which this process serves over MCP on stdio.
@@ -95,13 +102,14 @@ _COMMANDS: dict[str, tuple[str, str]] = {
     # BRIDGE-ONLY, never listed: what the updaters of 0.10.0 to 0.11.11 run of the release they bring
     # (``cad._compat.bridge.setup``).
     "setup": ("cad._compat.bridge.setup", "the bridge from releases 0.10.0 to 0.11.11"),
-    # A file and the files it draws from uploaded, by this process, for anyone with its link to open in the hosted
-    # viewer and to download; and a share's files downloaded, by this process, into a folder, its file then the
-    # library's (the module is ``import_``: ``import`` is Python's).
-    "share": ("cad._cli.share", "share a file (a model by its .xbf) by a link anyone can open for 7 days: "
-                                      "status, on, off, delete"),
-    "import": ("cad._cli.import_", "write a shared file's files into a folder and add it to the library, "
-                                         "running nothing"),
+    # The remote, cad.fun: signing in to it and out of it (``cad._account``).
+    "login": ("cad._cli.login", "sign in to cad.fun, by a code you allow in a browser"),
+    "logout": ("cad._cli.logout", "sign out of cad.fun, the token removed from this computer"),
+    # A file and the files it draws from uploaded to the account, by this process, and with --share a link anyone
+    # opens; and a link's files downloaded, by this process, into a folder, its file then the library's.
+    "push": ("cad._cli.push", "upload a file (a model by its .xbf) to your cad.fun account; --share: a link "
+                              "anyone can open"),
+    "clone": ("cad._cli.clone", "write a share's (or your own document's) files into a folder, running nothing"),
     "telemetry": ("cad._cli.telemetry", "show or change the usage stats and crash reports CAD sends: status, on, off"),
     "update": ("cad._cli.update", "update cad now to the newest release; "
                                      "`update auto`: whether it does so itself"),
@@ -131,6 +139,17 @@ _RENAMED: dict[str, str] = {}
 # releases 0.10.0 to 0.11.11 told a person to run outside an agent's sandbox (``cad._cli.server`` asks it).
 _BARE: dict[str, tuple[str, frozenset[str]]] = {
     "server": ("cad viewer", frozenset({"start", "stop", "status", "--rotate-token", "-h", "--help"}))}
+# What ``cad share`` and ``cad import`` did, by the word after them, and what does it now (``_hint``): a model shared
+# by its run, a file by its push, a share deleted on the account's page, sharing's state in ``cad status`` and the
+# viewer's share setting, a link's files by ``cad clone``.
+_SHARE_NOW: dict[str, str] = {
+    "delete": "'cad share delete' is the account page now: https://cad.fun/account",
+    "status": "'cad share status|on|off' is 'cad status' and the share setting now",
+    "on": "'cad share status|on|off' is 'cad status' and the share setting now",
+    "off": "'cad share status|on|off' is 'cad status' and the share setting now",
+}
+_SHARE_FILE = "'cad share FILE' is 'cad run --share SCRIPT.py' (a model) or 'cad push FILE --share' (a file) now"
+_IMPORT_NOW = "'cad import LINK' is 'cad clone LINK' now"
 # The commands the command had and has none in the place of (the migration guide): answered as any unknown command is,
 # with no command named, for none is what they did (``_unknown``).
 _REMOVED = frozenset({"serve", "delete"})
@@ -241,6 +260,10 @@ def _hint(argv: list[str]) -> str | None:
     """The one line that answers a spelling the command had, naming the one it has now (``cad export``: ``cad
     export SRC DST``), or None for a command line that is no such spelling."""
     word = argv[0]
+    if word == "share":
+        return _SHARE_NOW.get(argv[1] if len(argv) > 1 else "", _SHARE_FILE)
+    if word == "import":
+        return _IMPORT_NOW
     if word == "export" and any(token == "--to" or token.startswith("--to=") for token in argv[1:]):
         return f"'cad export FILE DIR --to KIND' is '{_KICAD_EXPORT}' now; 'cad export --help' says its options"
     if word in _BARE and not _BARE[word][1] & set(argv[1:]):
@@ -397,6 +420,58 @@ def _main(argv: list[str], *, whole: bool = False) -> int:
 
 
 def _command(command: str, entry: tuple[str, str], rest: list[str], helping: bool) -> int:
+    """The command run, with what is said before and after it (see the module), and counted as it ends (``_count``)
+    -- but help and a report (``helping``), which write nothing."""
+    global _counting
+
+    if not helping:
+        resolved = resolve([command, *rest])
+        _counting = resolved[0] if resolved is not None else command
+        from cad._cli.parser import note
+
+        note(f"cad {_counting}")
+    status: object = 1  # what ends the command by raising, but SystemExit, failed
+    try:
+        status = _said_and_run(command, entry, rest, helping)
+        return status  # type: ignore[return-value]
+    except SystemExit as stop:
+        status = stop.code
+        raise
+    finally:
+        _count(status)
+
+
+# The command this process runs, by its words (``resolve``: ``export``, ``kicad drc``), until it is counted (``_count``).
+_counting: str | None = None
+
+
+def _count(status: object) -> None:
+    """Count the command this process ran, once (`cad/_telemetry/recorder.py`'s ``command``): its words, the options
+    its parse matched (``cad._cli.parser.noted``: names, never a value, a positional or a word its parser does not
+    take), and whether it failed, by its exit status. Kept for a sender as a command's counts are
+    (``recorder.hand_over``): nothing where telemetry is off or the person was not told yet. Never fails the command."""
+    global _counting
+
+    words, _counting = _counting, None
+    if words is None:
+        return
+    try:
+        from cad._cli.parser import noted
+        from cad._telemetry.recorder import hand_over
+
+        code = 0 if status is None else status if isinstance(status, int) else 1
+        hand_over({"commands": [{"command": words, "flags": noted() or [], "failed": code != 0}]})
+    except Exception:  # noqa: BLE001 - a count never fails the command it counts
+        return
+
+
+def handing_over() -> None:
+    """This process becomes the program its command runs (``cad run``: ``cad._cli.run``), so its command is counted
+    now, as one that ran: its own work, starting the program, is done, and what the program does is the program's."""
+    _count(0)
+
+
+def _said_and_run(command: str, entry: tuple[str, str], rest: list[str], helping: bool) -> int:
     """The command run, with what is said before and after it (see the module)."""
     # What a command says, once and before its work, is what CAD sends by default (`cad/_telemetry/recorder.py`)
     # -- to a person: an answer in JSON is a program's, so the notice waits for a later run a person reads, and

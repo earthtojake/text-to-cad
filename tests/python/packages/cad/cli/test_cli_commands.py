@@ -36,7 +36,7 @@ TYPES = {
     "kicad_sch": ("export",),
 }
 COMMANDS = ("export", "inspect", "snapshot", "dfm", "fea", "viewer", "server", "mcp", "run", "requirement", "doctor",
-            "cache", "setup", "share", "import", "telemetry", "update", "plugin", "status", "stop")
+            "cache", "setup", "telemetry", "update", "plugin", "status", "stop", "login", "logout", "push", "clone")
 # Run, never listed by `cad --help`: the bridge's (0.10.0 to 0.11.11's updaters run `cad setup`), and the command
 # for programs rather than people (`requirement`, whose output a program reads).
 UNLISTED = ("setup", "requirement")
@@ -418,7 +418,7 @@ class MujocoCheck(unittest.TestCase):
         code, _, err = _run(["mjcf", "validate", str(self.model)])
         self.assertEqual((code, err), (2, "cad: unknown command 'mjcf' (did you mean 'mujoco'?); 'cad --help' lists the "
                                           "commands\n"))
-        # `serve` is removed with nothing in its place: no suggestion (it is as near `share`, which shares a file),
+        # `serve` is removed with nothing in its place: no suggestion (`share`, as near, is an earlier spelling too),
         # and a typo of `server` is not sent to bare `cad server`, itself an earlier spelling that runs nothing.
         for word in ("serve", "servr"):
             code, _, err = _run([word, "x.xbf"])

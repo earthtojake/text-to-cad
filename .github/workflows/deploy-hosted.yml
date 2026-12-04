@@ -1,0 +1,283 @@
+name: Deploy Hosted
+
+# Deploys the hosted service (apps/hosted) to Cloudflare: the Worker, its machine's image, its database's migrations,
+# its secrets and its custom domains, in one of two environments. A dispatch deploys the ref it runs on; nothing
+# else starts it.
+#
+#   staging     the Worker cad-fun-staging on staging.cad.fun and mcp.staging.cad.fun (wrangler.jsonc's env.staging),
+#               with the GitHub environment hosted-staging's secrets
+#   production  the Worker cad-fun on cad.fun and mcp.cad.fun (wrangler.jsonc's top level), with hosted-production's
+#
+# The account's settings live in GitHub: the repository's secrets CLOUDFLARE_API_TOKEN and CLOUDFLARE_ACCOUNT_ID,
+# and in each environment the secrets OAUTH_GITHUB_CLIENT_ID, OAUTH_GITHUB_CLIENT_SECRET (its GitHub OAuth app's),
+# OAUTH_GOOGLE_CLIENT_ID, OAUTH_GOOGLE_CLIENT_SECRET (the Google web client's) and EXPORT_KEY (32 random bytes,
+# `openssl rand -base64 32`), which become the Worker's GITHUB_CLIENT_ID, GITHUB_CLIENT_SECRET, GOOGLE_CLIENT_ID,
+# GOOGLE_CLIENT_SECRET and EXPORT_KEY. Nothing else is set by hand but what apps/hosted/README.md's "Set-up, once"
+# lists: every resource is named in wrangler.jsonc, and the deploy makes each the account has not (the D1 database,
+# the KV namespace, the R2 buckets), sets the files bucket's lifecycle rule, and attaches the custom domains, whose
+# DNS records and certificates Cloudflare makes.
+
+on:
+  workflow_dispatch:
+    inputs:
+      environment:
+        description: Where to deploy.
+        required: true
+        default: staging
+        type: choice
+        options:
+          - staging
+          - production
+
+permissions:
+  contents: read
+
+# One deploy of an environment at a time, never cancelled half way; staging's never waits on production's.
+concurrency:
+  group: deploy-hosted-${{ inputs.environment }}
+  cancel-in-progress: false
+
+env:
+  # Wrangler, pinned: every command below runs this one.
+  WRANGLER: wrangler@4.167.0
+  TARGET: ${{ inputs.environment }}
+
+jobs:
+  deploy:
+    name: Deploy Hosted (${{ inputs.environment }})
+    runs-on: ubuntu-latest
+    # Production's environment asks its reviewer before the job starts.
+    environment: hosted-${{ inputs.environment }}
+    # OCCT's native and WebAssembly builds are 36 and 30 minutes where their caches are cold.
+    timeout-minutes: 150
+
+    steps:
+      - name: Check the deploy's settings
+        env:
+          CLOUDFLARE_API_TOKEN: ${{ secrets.CLOUDFLARE_API_TOKEN }}
+          CLOUDFLARE_ACCOUNT_ID: ${{ secrets.CLOUDFLARE_ACCOUNT_ID }}
+          OAUTH_GITHUB_CLIENT_ID: ${{ secrets.OAUTH_GITHUB_CLIENT_ID }}
+          OAUTH_GITHUB_CLIENT_SECRET: ${{ secrets.OAUTH_GITHUB_CLIENT_SECRET }}
+          OAUTH_GOOGLE_CLIENT_ID: ${{ secrets.OAUTH_GOOGLE_CLIENT_ID }}
+          OAUTH_GOOGLE_CLIENT_SECRET: ${{ secrets.OAUTH_GOOGLE_CLIENT_SECRET }}
+          EXPORT_KEY: ${{ secrets.EXPORT_KEY }}
+        run: |
+          case "$TARGET" in
+            staging|production) ;;
+            *) echo "No environment $TARGET: staging or production." >&2; exit 1 ;;
+          esac
+          missing=0
+          for name in CLOUDFLARE_API_TOKEN CLOUDFLARE_ACCOUNT_ID OAUTH_GITHUB_CLIENT_ID OAUTH_GITHUB_CLIENT_SECRET \
+                      OAUTH_GOOGLE_CLIENT_ID OAUTH_GOOGLE_CLIENT_SECRET EXPORT_KEY; do
+            if [ -z "${!name:-}" ]; then
+              echo "Missing GitHub Actions secret: $name (of the repository or the environment hosted-$TARGET)" >&2
+              missing=1
+            fi
+          done
+          [ "$missing" = 0 ] || exit 1
+          if [ "${#EXPORT_KEY}" -lt 32 ]; then
+            echo "EXPORT_KEY of hosted-$TARGET is too short: make it with openssl rand -base64 32" >&2
+            exit 1
+          fi
+          if ! [[ "$OAUTH_GOOGLE_CLIENT_ID" =~ \.apps\.googleusercontent\.com$ ]]; then
+            echo "OAUTH_GOOGLE_CLIENT_ID of hosted-$TARGET is no Google web client's id (<...>.apps.googleusercontent.com)" >&2
+            exit 1
+          fi
+
+      - name: Check out repository
+        uses: actions/checkout@v7
+        with:
+          persist-credentials: false
+
+      - name: Set up dependencies
+        timeout-minutes: 10
+        uses: ./.github/actions/setup-deps
+        with:
+          playwright: "false"
+          npm: packages/core packages/ui apps/web apps/hosted
+          # The kernel's OpenGL library and the stills' font, for the machine's runner's tests.
+          apt: libgl1-mesa-dri fonts-dejavu-core
+
+      # The names this environment's Worker and resources have, read from wrangler.jsonc (by the workspaces'
+      # TypeScript, which reads JSON with comments): the one place they are written. The KV namespace's title is the
+      # Worker's name and `-oauth`. Its custom domains are its two origins.
+      - name: Read the environment's names
+        run: |
+          node --input-type=module - <<'EOF' >>"$GITHUB_ENV"
+          import { readFileSync } from "node:fs";
+          import { createRequire } from "node:module";
+          const ts = createRequire(`${process.cwd()}/`)("typescript");
+          const file = "apps/hosted/wrangler.jsonc";
+          const { config, error } = ts.parseConfigFileTextToJson(file, readFileSync(file, "utf8"));
+          if (error) throw new Error(ts.flattenDiagnosticMessageText(error.messageText, "\n"));
+          const target = process.env.TARGET === "production" ? config : config.env[process.env.TARGET];
+          const bucket = (binding) => target.r2_buckets.find((entry) => entry.binding === binding).bucket_name;
+          const names = {
+            WRANGLER_ENV: process.env.TARGET === "production" ? "" : process.env.TARGET,
+            WORKER: target.name,
+            ORIGIN: target.vars.ORIGIN,
+            MCP_ORIGIN: target.vars.MCP_ORIGIN,
+            DATABASE: target.d1_databases.find((entry) => entry.binding === "DB").database_name,
+            KV_TITLE: `${target.name}-oauth`,
+            FILES_BUCKET: bucket("FILES"),
+            SHARES_BUCKET: bucket("SHARES"),
+          };
+          const domains = target.routes.filter((route) => route.custom_domain).map((route) => route.pattern).sort();
+          const origins = [names.ORIGIN, names.MCP_ORIGIN].map((origin) => new URL(origin).host).sort();
+          if (JSON.stringify(domains) !== JSON.stringify(origins)) {
+            throw new Error(`${file}: the custom domains ${domains} are not the origins ${origins}`);
+          }
+          for (const [name, value] of Object.entries(names)) console.log(`${name}=${value}`);
+          EOF
+
+      # libcad's native library, for Linux x86_64 as cad's published wheel carries it: the runner's tests read every
+      # .xbf through it, and the machine's wheel carries it.
+      - name: Link libcad's library
+        timeout-minutes: 140
+        uses: ./.github/actions/libcad-native
+        with:
+          from: here
+
+      - name: Run the hosted service's tests
+        run: scripts/test/test-hosted.sh
+
+      - name: Build the shared packages
+        run: npm run build:packages
+
+      # The view core's module, which the viewer reads every model with: built here (a dispatch holds none of
+      # another run's), OCCT from the cache its pins key, or built when the cache has none.
+      - name: Build the view core's module
+        timeout-minutes: 70
+        uses: ./.github/actions/libcad-wasm
+
+      - name: Build the viewer
+        env:
+          CAD_VIEWCORE: required
+        run: npm run build -w @cad/web
+
+      # apps/hosted/viewer: the viewer, and privacy.html, the docs site's privacy policy rendered (/privacy).
+      - name: Build the Worker's assets
+        run: npm --prefix apps/hosted run build
+
+      # The machine's image is built from apps/hosted/builder/Dockerfile, which installs the wheel it finds in
+      # wheels/ beside it: cad's wheel of this commit for Linux x86_64, with the library linked above.
+      - name: Build cad's wheel for the machine
+        timeout-minutes: 10
+        run: |
+          python -m pip install --quiet --disable-pip-version-check build
+          python scripts/release/wheel_contents.py build apps/hosted/builder/wheels --platform manylinux_2_28_x86_64
+          ls -l apps/hosted/builder/wheels
+
+      # Each resource made where the account has none of its name, so a first deploy needs nothing made by hand and
+      # a later one changes nothing: the database (before its migrations), the KV namespace, whose id is written
+      # into this run's copy of wrangler.jsonc (never committed), and both buckets, the files bucket's lifecycle rule
+      # set as files-lifecycle.json says, every rule of the bucket replaced by its.
+      - name: Make the environment's resources
+        working-directory: apps/hosted
+        env:
+          CLOUDFLARE_API_TOKEN: ${{ secrets.CLOUDFLARE_API_TOKEN }}
+          CLOUDFLARE_ACCOUNT_ID: ${{ secrets.CLOUDFLARE_ACCOUNT_ID }}
+        run: |
+          wrangler() { npx --yes "$WRANGLER" "$@"; }
+          if wrangler d1 list --json | jq -e --arg name "$DATABASE" 'any(.[]; .name == $name)' >/dev/null; then
+            echo "D1 $DATABASE: there"
+          else
+            wrangler d1 create "$DATABASE"
+          fi
+
+          kv_id() { wrangler kv namespace list | jq -r --arg title "$KV_TITLE" '.[] | select(.title == $title) | .id'; }
+          id="$(kv_id)"
+          if [ -z "$id" ]; then
+            wrangler kv namespace create "$KV_TITLE"
+            id="$(kv_id)"
+          fi
+          if ! [[ "$id" =~ ^[0-9a-f]{32}$ ]]; then
+            echo "No KV namespace titled $KV_TITLE, or more than one: $id" >&2
+            exit 1
+          fi
+          echo "KV $KV_TITLE: $id"
+          # Both environments' bindings read `{ "binding": "OAUTH_KV" }`; the one this deploy reads takes the id.
+          [ "$(grep -c '{ "binding": "OAUTH_KV" }' wrangler.jsonc)" = 2 ] || { echo "wrangler.jsonc's OAUTH_KV bindings are not as this step expects" >&2; exit 1; }
+          sed -i "s/{ \"binding\": \"OAUTH_KV\" }/{ \"binding\": \"OAUTH_KV\", \"id\": \"$id\" }/" wrangler.jsonc
+
+          for bucket in "$FILES_BUCKET" "$SHARES_BUCKET"; do
+            if wrangler r2 bucket info "$bucket" >/dev/null 2>&1; then
+              echo "R2 $bucket: there"
+            else
+              wrangler r2 bucket create "$bucket"
+            fi
+          done
+          wrangler r2 bucket lifecycle set "$FILES_BUCKET" --file files-lifecycle.json --force
+
+      - name: Apply the database's migrations
+        working-directory: apps/hosted
+        env:
+          CLOUDFLARE_API_TOKEN: ${{ secrets.CLOUDFLARE_API_TOKEN }}
+          CLOUDFLARE_ACCOUNT_ID: ${{ secrets.CLOUDFLARE_ACCOUNT_ID }}
+        run: npx --yes "$WRANGLER" d1 migrations apply DB --remote --env="$WRANGLER_ENV"
+
+      # The secrets go up with the new version, from a file only this job can read, written by jq from the
+      # environment's secrets (never on a command line, never printed) and deleted after. A secret the file does not
+      # name is kept. The image is built and pushed by `wrangler deploy` (Docker is on the runner), the machines
+      # moved to it at once; the custom domains are attached, their DNS records and certificates made by Cloudflare.
+      - name: Deploy the Worker
+        working-directory: apps/hosted
+        env:
+          CLOUDFLARE_API_TOKEN: ${{ secrets.CLOUDFLARE_API_TOKEN }}
+          CLOUDFLARE_ACCOUNT_ID: ${{ secrets.CLOUDFLARE_ACCOUNT_ID }}
+          OAUTH_GITHUB_CLIENT_ID: ${{ secrets.OAUTH_GITHUB_CLIENT_ID }}
+          OAUTH_GITHUB_CLIENT_SECRET: ${{ secrets.OAUTH_GITHUB_CLIENT_SECRET }}
+          OAUTH_GOOGLE_CLIENT_ID: ${{ secrets.OAUTH_GOOGLE_CLIENT_ID }}
+          OAUTH_GOOGLE_CLIENT_SECRET: ${{ secrets.OAUTH_GOOGLE_CLIENT_SECRET }}
+          EXPORT_KEY: ${{ secrets.EXPORT_KEY }}
+        run: |
+          secrets="$(mktemp "$RUNNER_TEMP/secrets.XXXXXX.json")"
+          trap 'rm -f "$secrets"' EXIT
+          chmod 600 "$secrets"
+          jq -n '{
+            GITHUB_CLIENT_ID: $ENV.OAUTH_GITHUB_CLIENT_ID,
+            GITHUB_CLIENT_SECRET: $ENV.OAUTH_GITHUB_CLIENT_SECRET,
+            GOOGLE_CLIENT_ID: $ENV.OAUTH_GOOGLE_CLIENT_ID,
+            GOOGLE_CLIENT_SECRET: $ENV.OAUTH_GOOGLE_CLIENT_SECRET,
+            EXPORT_KEY: $ENV.EXPORT_KEY
+          }' >"$secrets"
+          npx --yes "$WRANGLER" deploy --env="$WRANGLER_ENV" --secrets-file "$secrets" --containers-rollout immediate
+
+      # The new version reaches every location within moments, and a custom domain's first certificate within
+      # minutes: each check is asked again, five seconds apart, for at most five minutes, until it answers what the
+      # deploy should.
+      - name: Check the deployed service
+        run: |
+          check() {
+            local label="$1" expected="$2" url="$3" method="${4:-GET}" got=""
+            for _ in $(seq 1 60); do
+              got="$(curl -sS -o /dev/null -X "$method" -w '%{http_code} %{redirect_url}' "$url" || true)"
+              if [ "$got" = "$expected" ]; then
+                echo "$label: $got"
+                return 0
+              fi
+              sleep 5
+            done
+            echo "$label: expected '$expected', got '$got' from $method $url" >&2
+            return 1
+          }
+          status=0
+          check "GET / leads to the project's site" "302 https://www.texttocad.dev/" "$ORIGIN/" || status=1
+          check "The privacy policy" "200 " "$ORIGIN/privacy" || status=1
+          check "The account needs a caller" "401 " "$ORIGIN/v1/account" || status=1
+          check "An unknown share is missing" "404 " "$ORIGIN/v1/shares/AAAAAAAAAAAAAAAAAAAAAA" || status=1
+          check "The earlier service's uploads are over" "410 " "$ORIGIN/v1/shares/AAAAAAAAAAAAAAAAAAAAAA" PUT || status=1
+          check "The authorization server's metadata" "200 " "$ORIGIN/.well-known/oauth-authorization-server" || status=1
+          check "The MCP server's metadata" "200 " "$MCP_ORIGIN/.well-known/oauth-protected-resource/mcp" || status=1
+          check "The MCP server needs a token" "401 " "$MCP_ORIGIN/mcp" POST || status=1
+          # The sign-in page offers each provider whose client id the Worker holds: both, once the secrets are up.
+          page="$(curl -sS "$ORIGIN/signin" || true)"
+          for provider in github google; do
+            if grep -q "href=\"/signin/$provider?" <<<"$page"; then
+              echo "The sign-in page offers $provider"
+            else
+              echo "The sign-in page offers no $provider: is its client id among the Worker's secrets?" >&2
+              status=1
+            fi
+          done
+          exit "$status"

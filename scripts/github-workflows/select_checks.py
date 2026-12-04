@@ -10,8 +10,8 @@ reads a file to decide.
 
 One flag, one job: a job runs whole on its flag or is skipped. `static` needs none: the
 version and tree checks, the light contracts (every policy test but HEAVY_POLICY, and
-LIGHT_SKILL_TESTS: tests that need nothing installed), the API's and the share service's tests run on every change,
-so a path only they read selects nothing. The release tier (`floor`, `installer`) runs on a
+LIGHT_SKILL_TESTS: tests that need nothing installed), the API's handler's and the share service's tests run on every
+change, so a path only they read selects nothing. The release tier (`floor`, `installer`) runs on a
 full run: a VERSION change, the nightly schedule, a dispatch, Publish Release's call.
 
 Outputs (GITHUB_OUTPUT): a flag per job (FLAGS, and `packages`, `skills`), the test paths the
@@ -47,7 +47,7 @@ PACKAGES_SUITE = "tests/python/packages"
 POLICY_SUITE = "tests/python/global"
 SKILL_SUITES = "tests/python/skills"
 FLAGS = ("core_js", "web_ui", "web_client", "web_viewer", "mcp", "docs", "packaging", "kicad", "fea", "bpy", "floor",
-         "installer", "libcad", "libcad_build")
+         "installer", "libcad", "libcad_build", "hosted", "api")
 # The jobs that take what test.yml's libcad-build makes for the run: the view core's module (the libcad-wasm
 # action) -- the view core's check, the wheel's (packaging), the bundled viewer's (web_viewer) and the installers'
 # rehearsals (installer), which build wheels -- and libcad's native library for the job's system (the
@@ -55,7 +55,7 @@ FLAGS = ("core_js", "web_ui", "web_client", "web_viewer", "mcp", "docs", "packag
 # Windows, and on the floor), the integrations' (fea, bpy, kicad) and the skills'.
 # Wherever one runs, libcad_build runs first.
 CAD_OCCT_CONSUMERS = ("libcad", "packaging", "web_viewer", "installer", "packages", "floor", "fea", "bpy", "kicad",
-                      "skills")
+                      "skills", "hosted")
 # How many jobs the packages' suites are split over when they run whole (CAD_TEST_SHARD); a
 # narrowed selection runs in one. Windows starts every process slower, so it takes one more.
 SHARDS = {"linux": 2, "windows": 3}
@@ -116,9 +116,9 @@ PACKAGES = ("packages/cad/**", "packages/aliases/**", "scripts/bundle/**")
 # with a tool installed as a person has it (netgen and CalculiX, KiCad, Blender). Those three are
 # minutes together and never the longest job, so every package change
 # runs them: a list of the modules each one reaches was the table's most intricate part, and
-# the one a new import silently outgrew.
+# the one a new import silently outgrew. The hosted service's machine runs them too: its runner's tests build on them.
 PACKAGE_CONSUMERS = select(
-    flags=["packaging", "web_viewer", "fea", "kicad", "bpy"],
+    flags=["packaging", "web_viewer", "fea", "kicad", "bpy", "hosted"],
     packages=[PACKAGES_SUITE], policy=[POLICY_SUITE], skills=[SKILL_SUITES],
 )
 
@@ -213,10 +213,19 @@ RULES: tuple[Rule, ...] = (
         "mesh.py", "mesh_format.py", "document.py", "mechanism.py", "kernel/bounds.py", "export/**",
         "step_style.py")),
         select(flags=["libcad"])),
-    Rule(("apps/api/**",), NOTHING),  # its tests need no install: static runs them on every change
-    Rule(("apps/share/**",), NOTHING),  # likewise the share service's
-    # ...but viewer-e2e's share gate opens a share from the Worker itself, through its local runner.
-    Rule(("apps/share/src/worker.mjs", "apps/share/src/local.mjs", "apps/share/serve.mjs"), select(flags=["web_viewer"])),
+    # The API: its handler's tests need no install, and static runs them on every change; its Worker's entry is
+    # tested in workerd.
+    Rule(("apps/api/**", "scripts/test/test-api-worker.sh"), select(flags=["api"])),
+    Rule(("apps/share/**",), NOTHING),  # the share service's tests need no install: static runs them on every change
+    # The hosted service: its tests in workerd, which hold its names to the share service's table of them and read
+    # the earlier share links that service's Worker writes, its zips held to that Worker's; its machine's runner's;
+    # and its render of the docs site's privacy policy, from the page and the components it is written with.
+    Rule(("apps/hosted/**", "scripts/test/test-hosted.sh", "apps/share/src/share-names.json",
+          "apps/share/src/worker.mjs", "tests/python/hosted/**", "apps/docs/src/app/privacy-policy/**",
+          "apps/docs/src/components/legal-page.tsx"), select(flags=["hosted"])),
+    # ...and its copy of the verb tools' catalogue, held to the commands' parsers by the catalogue's own test.
+    Rule(("apps/hosted/src/mcp/tools.generated.json",),
+         select(packages=[f"{PACKAGES_SUITE}/cad/mcp/test_catalog.py"])),
     # js-core, beside docs: check-dependencies.mjs walks every app's source, and the web and mcp
     # jobs run it for theirs.
     Rule(("apps/docs/**",), select(flags=["docs", "core_js"])),
@@ -282,6 +291,8 @@ RULES: tuple[Rule, ...] = (
     Rule((f"{POLICY_SUITE}/**",), _test_file(POLICY_SUITE, whole=POLICY_SUITE)),
     Rule((f"{SKILL_SUITES}/**",), _test_file(SKILL_SUITES)),
     Rule(("tests/browser/**",), select(flags=["web_viewer"])),
+    # The verb tools' exchanges, as data: `cad mcp` answers them in the packages' suite.
+    Rule(("tests/mcp/**",), select(packages=[f"{PACKAGES_SUITE}/cad/mcp/stdio/test_verbs.py"])),
 
     # The runners, and what each one feeds.
     Rule(("scripts/test/test-python.sh",), select(packages=[PACKAGES_SUITE], skills=[SKILL_SUITES])),
@@ -303,10 +314,11 @@ RULES: tuple[Rule, ...] = (
     # sources a light contract alone reads.
     Rule((
         "scripts/test/test-api.sh", "scripts/test/test-share.sh", "scripts/test/test.sh",
-        "scripts/release/**", "scripts/github-workflows/deploy-vercel-app.sh", "scripts/look/**",
+        "scripts/release/**", "scripts/look/**",
         "scripts/git-hooks/**", "scripts/bench/**", "scripts/generated/**", "scripts/README.md",
         ".github/workflows/release-publish.yml", ".github/workflows/release-prepare.yml",
         ".github/workflows/deploy-docs.yml", ".github/workflows/deploy-api.yml", ".github/workflows/deploy-share.yml",
+        ".github/workflows/deploy-hosted.yml",
         ".github/workflows/wheels.yml",  # cad's wheels: a workflow of its own, run on its own paths
         ".github/dependabot.yml", ".github/release.yml", ".github/FUNDING.yml", ".githooks/**",
         ".claude-plugin/**", ".codex-plugin/**", ".cursor-plugin/**", ".grok-plugin/**", "gemini-extension.json",

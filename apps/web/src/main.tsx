@@ -1,6 +1,7 @@
 import { StrictMode, type ReactNode } from 'react';
 import { createRoot } from 'react-dom/client';
-import { createCrashReporter, listenForCrashes, openShare, provideXbfLookEnvironment, readShareAddress } from '@cad/core/client';
+import { createCrashReporter, listenForCrashes, openHosted, openShare, provideXbfLookEnvironment, readHostedAddress, readShareAddress,
+  type HostedAddress, type HostedClient } from '@cad/core/client';
 import { createTabStore } from '@cad/ui/tab-store';
 import { I18nProvider, resolveLocale } from '@cad/ui/i18n';
 import { createWebEngine } from './host/cadClient.js';
@@ -11,6 +12,7 @@ import { browserLanguage } from './host/browserLanguage.js';
 import App from './App';
 import BundleApp from './BundleApp';
 import { ShareDelete, ShareFailed } from './SharePage';
+import { hostedFilesUrl, hostedPromptSubject, hostedService, signinUrl, SIGNED_OUT } from './host/hosted.js';
 import { lookEnvironment } from './host/look.js';
 import { shareFilesUrl, sharePromptSubject, shareService } from './host/share.js';
 import { StartingView } from './StartingView';
@@ -37,10 +39,12 @@ const stopStaleBuild = reloadOnStaleBuild();
 // every page this build serves (`host/look.js`): no engine is asked for it.
 provideXbfLookEnvironment(lookEnvironment);
 
-// The page is the engine's, or a share's (a share service's `/<id>`, or its delete page,
-// `/<id>#delete=<secret>`): chosen here, once.
-const share = readShareAddress(window.location.href);
-if (share) startShare(element, share);
+// The page is the engine's, a hosted service's document or share (`/d/<id>`, `/s/<id>`), or a share service's
+// share (`/<id>`, or its delete page, `/<id>#delete=<secret>`): chosen here, once.
+const hosted = readHostedAddress(window.location.href);
+const share = hosted ? null : readShareAddress(window.location.href);
+if (hosted) startHosted(element, hosted);
+else if (share) startShare(element, share);
 else startEngine(element);
 
 /** The engine's page: one document at a time by its id, or the home, read from the engine that served it. */
@@ -125,6 +129,48 @@ function startShare(element: HTMLElement, address: NonNullable<ReturnType<typeof
         client = await openShare(id, shareService(id), { signal: controller.signal, release: viewerPackage.version });
       } catch (error) {
         if (!controller.signal.aborted) page(<ShareFailed error={error} locale={locale} onRetry={() => void open()} />);
+        return;
+      }
+      if (controller.signal.aborted) { client.dispose(); return; }
+      root.render(<StrictMode><BundleApp client={client} tabStore={tabStore} language={language} promptSubject={subject}
+        sharedFiles={sharedFiles} /></StrictMode>);
+    };
+    void open();
+  });
+}
+
+/**
+ * A hosted service's page: `/d/<id>`, a file of the account the browser is signed in to, or `/s/<id>`, a share. The
+ * view reads the revision's manifest and the packs of the document's files from this page's own origin
+ * (`hostedService`: a document's with the session's cookie, a share's with none), opens them (`openHosted`) and shows
+ * the document (`BundleApp`), its prompts naming it by its page's link (`hostedPromptSubject`), its ⋯ offering a file
+ * document's files (`hostedFilesUrl`). A document's page follows its revisions while it is seen (a build or a push
+ * moves it on); a share's shows the revision it pins. A document's page a browser not signed in opens goes to the
+ * sign-in page, which comes back to it (the service sends it there first; this is for a session that ended since).
+ * Until the document opens the page is the bar `index.html` drew.
+ */
+function startHosted(element: HTMLElement, address: HostedAddress) {
+  const root = createRoot(element, { onCaughtError: (error, info) => { console.error(error, info.componentStack); } });
+  const controller = new AbortController();
+  let client: HostedClient | null = null;
+  function dispose() { controller.abort(); stopStaleBuild(); root.unmount(); client?.dispose(); window.removeEventListener('pagehide', onPageHide); }
+  function onPageHide(event: PageTransitionEvent) { if (!event.persisted) dispose(); }
+  window.addEventListener('pagehide', onPageHide);
+  if (import.meta.hot) import.meta.hot.dispose(dispose);
+  void Promise.resolve(browserLanguage().read()).then(language => {
+    const locale = language ?? resolveLocale(navigator.languages ?? [navigator.language]);
+    const page = (node: ReactNode) => root.render(<I18nProvider locale={locale}>{node}</I18nProvider>);
+    const subject = hostedPromptSubject(address);
+    const sharedFiles = { url: hostedFilesUrl(address) };
+    const words = address.kind === 'share' ? 'hosted.share' : 'hosted.document';
+    const open = async () => {
+      page(<div aria-hidden="true" data-boot-navbar="" />);
+      try {
+        client = await openHosted(address, hostedService(address), { signal: controller.signal, release: viewerPackage.version });
+      } catch (error) {
+        if (controller.signal.aborted) return;
+        if ((error as { code?: string } | null)?.code === SIGNED_OUT) { window.location.assign(signinUrl(address)); return; }
+        page(<ShareFailed error={error} locale={locale} words={words} onRetry={() => void open()} />);
         return;
       }
       if (controller.signal.aborted) { client.dispose(); return; }

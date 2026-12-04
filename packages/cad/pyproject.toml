@@ -43,6 +43,11 @@ dependencies = [
   # the server's imports Pillow (Recents keep the PNGs a page sends, unread), and whether the core
   # still needs it is its own change: until then it stays.
   "pillow",
+  # keyring. `cad login` keeps the remote's tokens in the system's keychain through it (macOS Keychain, Windows
+  # Credential Manager, the Secret Service on Linux, whose backend brings jeepney and SecretStorage, and with it
+  # cryptography). Imported only by the account's code (cad/_account/tokens.py), never by the server or the library.
+  # Bounded above: the backend a major release picks, and how it says there is none, is what that code reads.
+  "keyring>=25.7,<26",
 ]
 
 [project.optional-dependencies]

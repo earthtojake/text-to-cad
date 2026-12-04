@@ -1,7 +1,7 @@
-"""What a share holds, judged as the file that would be read, and what an import writes, judged as a share of its kind
-holds: ``cad share`` takes a file through a link only where the file it reaches is inside the files' root and of the
+"""What a push holds, judged as the file that would be read, and what a clone writes, judged as a share of its kind
+holds: ``cad push`` takes a file through a link only where the file it reaches is inside the files' root and of the
 document's kind by its own name, reads what it judged once (never a pipe or a device), and sends the bytes it judged
-or nothing; ``cad import`` writes only the assets of the share's kind and refuses a zip that holds anything else, a
+or nothing; ``cad clone`` writes only the assets of the share's kind and refuses a zip that holds anything else, a
 hidden file or folder among them, a name twice as another system reads it, or more than it says. The links are made in
 a temporary folder (a test that needs one is skipped where this platform makes none without a privilege: Windows
 without its developer mode), and every secret is a temporary file this test writes.
@@ -24,7 +24,8 @@ from pathlib import Path
 from typing import Any
 from unittest import mock
 
-from tests.python.packages.cad.share.test_share import (NO_PROXY, STL, URDF, Service, _sha, _write, _zipped)
+from tests.python.packages.cad import remote_stub
+from tests.python.packages.cad.share.test_share import (NO_PROXY, STL, URDF, _sha, _write, _zipped)
 from tests.python.support import viewer_service
 from tests.python.support.paths import SOURCE_PATH, add_sources
 
@@ -73,7 +74,7 @@ class Linked(unittest.TestCase):
 
 
 class ShareTest(Linked):
-    """``cad share``'s files, with no engine: each judged as the file it would read."""
+    """``cad push``'s files, with no engine: each judged as the file it would read."""
 
     def assert_holds_none_of(self, found: Any, *data: bytes) -> None:
         digests = {_sha(each) for each in data}
@@ -81,7 +82,7 @@ class ShareTest(Linked):
 
     def test_a_footprint_that_is_a_link_to_code_or_a_secret_is_left_out_and_said(self) -> None:
         from cad._share import sharing
-        from cad._cli.share import _notes
+        from cad._cli.push import _notes
 
         project, secret = self.board()
         script = self.link(project / "lib.pretty" / "a.kicad_mod", "../tool.py")
@@ -159,12 +160,12 @@ class ShareTest(Linked):
 
     def test_the_file_shared_through_a_link_is_judged_by_the_file_it_reaches(self) -> None:
         from cad._cli.errors import Failure
-        from cad._cli.share import _target
+        from cad._cli.push import _target
 
         secret = _secret(self.base / "secret.env")
         self.assertTrue(secret)
         link = self.link(self.base / "plate.step", str(self.base / "secret.env"))
-        with self.assertRaisesRegex(Failure, r"plate\.step is a link to a file that is no STEP: share the file it "
+        with self.assertRaisesRegex(Failure, r"plate\.step is a link to a file that is no STEP: push the file it "
                                              r"names, by its own name"):
             _target(str(link))
         real = _write(self.base, {"real.stl": STL}) / "real.stl"
@@ -194,17 +195,17 @@ class ShareTest(Linked):
         # Replaced after it was judged, by a link to a secret or by other bytes: refused, never the bytes it holds now.
         os.unlink(project / "lib.pretty" / "R.kicad_mod")
         self.link(project / "lib.pretty" / "R.kicad_mod", "../../secret.env")
-        with self.assertRaisesRegex(sharing.Unsharable, r"^lib\.pretty/R\.kicad_mod changed while it was shared: "
-                                                        r"share it again$"):
+        with self.assertRaisesRegex(sharing.Unsharable, r"^lib\.pretty/R\.kicad_mod changed while it was pushed: "
+                                                        r"push it again$"):
             footprint.read()
         os.unlink(project / "lib.pretty" / "R.kicad_mod")
         (project / "lib.pretty" / "R.kicad_mod").write_bytes(secret)
-        with self.assertRaisesRegex(sharing.Unsharable, r"changed while it was shared"):
+        with self.assertRaisesRegex(sharing.Unsharable, r"changed while it was pushed"):
             footprint.read()
         if hasattr(os, "mkfifo"):
             os.unlink(project / "lib.pretty" / "R.kicad_mod")
             os.mkfifo(project / "lib.pretty" / "R.kicad_mod")
-            with self.assertRaisesRegex(sharing.Unsharable, r"changed while it was shared"):
+            with self.assertRaisesRegex(sharing.Unsharable, r"changed while it was pushed"):
                 footprint.read()  # it returns: a pipe is never opened for its bytes
 
     def test_what_a_share_holds_is_judged_by_every_segment_of_its_path(self) -> None:
@@ -217,33 +218,32 @@ class ShareTest(Linked):
             self.assertTrue(sharing.asset("step", path), path)
 
 
-class ImportTest(Linked):
-    """``cad import`` of a zip no share of cad's is, served by a stand-in service; and the rules it judges by."""
+class CloneTest(Linked):
+    """``cad clone`` of a zip no share of cad's is, served by the stand-in remote; and the rules it judges by."""
 
     @classmethod
     def setUpClass(cls) -> None:
-        cls.service = Service()
-        cls.addClassCleanup(cls.service.close)
+        cls.remote = remote_stub.start(cls.addClassCleanup)
         patch = mock.patch.dict(os.environ, NO_PROXY)
         patch.start()
         cls.addClassCleanup(patch.stop)
 
     def setUp(self) -> None:
         super().setUp()
-        self.service.reset()
+        self.remote.reset()
         self.here = self.base / "here"
         self.here.mkdir()
         self.ident = "B" * 22
-        # cad's own folders, apart: a command holds its lock in the record folder, which is no stage of an import.
+        # cad's own folders, apart: a command holds its lock in the record folder, which is no stage of a clone.
         self.cad = Path(tempfile.mkdtemp(prefix="share-judged-cad-"))
         self.addCleanup(shutil.rmtree, self.cad, True)
 
     def import_(self, zipped: bytes, *args: str, document: str = "") -> Any:
-        self.service.zips[self.ident] = zipped
-        self.service.documents[self.ident] = document
-        return subprocess.run([sys.executable, "-m", "cad._cli", "import", f"{self.service.url}/{self.ident}",
+        self.remote.zips[self.ident] = zipped
+        self.remote.documents[self.ident] = document
+        return subprocess.run([sys.executable, "-m", "cad._cli", "clone", f"{self.remote.url}/s/{self.ident}",
                                *args, "--json"], cwd=self.here,
-                              env={**os.environ, "PYTHONPATH": SOURCE_PATH, "CAD_SHARE_URL": self.service.url,
+                              env={**os.environ, "PYTHONPATH": SOURCE_PATH, "CAD_REMOTE_URL": self.remote.url, "CAD_TOKEN": "",
                                    "CAD_TELEMETRY": "0", "CAD_UPDATE_CHECK": "0", "PYTHONIOENCODING": "utf-8",
                                    "CAD_STATE_DIR": str(self.cad / "state"),
                                    "CAD_RUNTIME_DIR": str(self.cad / "engine"),
@@ -283,10 +283,10 @@ class ImportTest(Linked):
         refused = self.import_(zipped, document="model.xbf")
         self.assertEqual(refused.returncode, 1, refused.stdout + refused.stderr)
         self.assertEqual(json.loads(refused.stdout)["error"],
-                         "the share's files cannot be imported: it holds x/.claude/settings.json, which is no file of "
+                         "the link's files cannot be cloned: it holds x/.claude/settings.json, which is no file of "
                          "a model's share (a share holds its file and that file's assets, and a model's source, which "
                          "is what its build record names, byte for byte, never a hidden file, settings, instructions, "
-                         "or a file Python or a loader runs unread or at start-up), so cad made no such share; "
+                         "or a file Python or a loader runs unread or at start-up), so cad pushed no such file; "
                          "nothing was written")
         self.assertEqual(list(self.here.iterdir()), [])
         self.assertEqual([path.name for path in self.base.iterdir()], ["here"], "no stage left beside it")
@@ -419,7 +419,7 @@ class ImportTest(Linked):
             with self.subTest(name), zipfile.ZipFile(io.BytesIO(zipped)) as opened:
                 with self.assertRaisesRegex(sharing.Damaged, said):
                     sharing.zip_entries(opened, "a.stl")
-        # A size larger than an import writes, as the zip declares it: refused before a byte is written.
+        # A size larger than a clone writes, as the zip declares it: refused before a byte is written.
         big = bytearray(crafted(("p/a.stl", b"solid a\n")))
         with zipfile.ZipFile(io.BytesIO(bytes(big))) as opened, \
                 mock.patch.object(sharing, "IMPORT_BYTES", 4):

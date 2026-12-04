@@ -94,7 +94,7 @@ class CountedTest(unittest.TestCase):
                          ["settings.json", "settings.lock", analytics.INSTALLS])
         self.assertEqual(self.started, [self.settings], "a sender at once: the run may be cad's last for a long while")
         [batch] = sent(self.settings)
-        self.assertEqual((batch["schema"], batch["process"], batch["version"]), (13, "cli", RELEASE))
+        self.assertEqual((batch["schema"], batch["process"], batch["version"]), (14, "cli", RELEASE))
         self.assertNotIn("client", batch)
         self.assertEqual(batch["events"], [
             {"name": "install", "by": "script", "outcome": "ok", "logo": "played", "colour": "24bit", "seconds": 72,
@@ -498,7 +498,9 @@ class ToldTest(PluginRuns):
         self.assertEqual(self.counted(), [], "a run that did not end says nothing it was")
         with mock.patch.dict(os.environ, self.environ(), clear=True):
             [batch] = sent(self.settings)
-        [crash] = batch["events"]
+        # Beside it, the command itself, counted as it ended: failed, by the crash.
+        ran, crash = batch["events"]
+        self.assertEqual(ran, {"name": "command", "command": "plugin", "flags": "", "count": 1, "failed": 1})
         self.assertEqual((crash["name"], crash["where"], crash["type"], crash["handled"], crash["count"]),
                          ("exception", "command", "KeyError", False, 1))
         files = [frame["file"] for frame in crash["frames"]]
@@ -511,7 +513,8 @@ class ToldTest(PluginRuns):
             self.cad("plugin", "update")
         with mock.patch.dict(os.environ, self.environ(), clear=True):
             [batch] = sent(self.settings)
-        self.assertEqual([(event["name"], event["where"]) for event in batch["events"]], [("exception", "command")])
+        self.assertEqual([(event["name"], event.get("where")) for event in batch["events"]],
+                         [("command", None), ("exception", "command")])
 
 
 if __name__ == "__main__":

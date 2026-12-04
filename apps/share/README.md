@@ -1,19 +1,21 @@
 # Share
 
-`cad.fun`: where a shared model lives. A share is its document's **files** -- a model's `.xbf`, a
-STEP's, an STL's, a DXF's file itself, a robot description with its meshes, a KiCad board's or schematic's design
-files -- which a browser reads as the viewer reads them, nothing made of them, and beside them, where it travels with
-them, its **source**: the files that made the document, which no page reads. `cad share` uploads the files of both
-that its share does not hold yet, in packs, then commits a manifest that names the document among its files and says
-where each file lies, so a share costs what changed. Anyone with the link (`https://cad.fun/<id>`) opens it in the
-hosted viewer, with no sign-in, and downloads its files and its source as a zip (`https://cad.fun/<id>.zip`; the page
-offers it for a file document, and a model's, an `.xbf`'s or a STEP's file itself through its exports). A share
-expires 7 days after its last commit. The service is a Cloudflare Worker of its own (`cad-share`) over an R2 bucket
-(`cad-shares`), serving the viewer's built client as its static assets.
+The earlier share service, whose links the hosted service (`apps/hosted`) still reads (its `src/legacy`) and whose
+Worker its tests write those shares with; `cad push` and `cad clone` speak the hosted service now. What follows is
+the service as it ran at `cad.fun`: where a shared model lived. A share is its document's **files** -- a model's
+`.xbf`, a STEP's, an STL's, a DXF's file itself, a robot description with its meshes, a KiCad board's or
+schematic's design files -- which a browser reads as the viewer reads them, nothing made of them, and beside them,
+where it travels with them, its **source**: the files that made the document, which no page reads. The share
+command uploaded the files of both that its share did not hold yet, in packs, then committed a manifest that named
+the document among its files and said where each file lies, so a share costs what changed. Anyone with the link
+(`https://cad.fun/<id>`) opens it in the hosted viewer, with no sign-in, and downloads its files and its source as
+a zip (`https://cad.fun/<id>.zip`; the page offers it for a file document, and a model's, an `.xbf`'s or a STEP's
+file itself through its exports). A share expires 7 days after its last commit. The service is a Cloudflare Worker
+of its own (`cad-share`) over an R2 bucket (`cad-shares`), serving the viewer's built client as its static assets.
 
 **PURPOSE** — keep a share, sealed, for 7 days; hand its bytes to whoever has its link; and serve
 the page that opens it and the zip of its files. Its routes, statuses, headers and
-formats (`cad-share/3`) are a contract with every released `cad share` and `cad import` and with the
+formats (`cad-share/3`) are a contract with every release that shared or imported by them and with the
 page: they never break.
 
 **MAY DEPEND ON** — Cloudflare Workers' runtime (the web-standard `Request`, `Response` and
@@ -22,9 +24,10 @@ the local runner and the tests: no npm dependencies, so there is nothing to inst
 of the root npm workspaces and has no lockfile. Its static assets are `apps/web`'s build output,
 copied in before a deploy; it imports nothing of any app or package.
 
-**DEPENDED ON BY** — nothing in the repo imports it. `cad share` and `cad import` (`packages/cad`)
-reach it over HTTPS (`CAD_SHARE_URL` points them at another origin), and the viewer's share mode
-(`apps/web`, `packages/core`) is the page it serves at `/<id>`.
+**DEPENDED ON BY** — nothing in the repo imports it. The hosted service's legacy reader (`apps/hosted/src/legacy`)
+answers its links from its bucket, held to its answers by `apps/hosted/test/legacy.test.ts`, which runs this Worker;
+`cad clone` (`packages/cad`) downloads an earlier share's zip by its link; and the viewer's share mode (`apps/web`,
+`packages/core`) is the page it serves at `/<id>`.
 
 ## Build, run, deploy
 
@@ -175,13 +178,13 @@ absolute path names; `leftOut`, each file its description names that the share l
   `CLAUDE.md`, `CLAUDE.local.md`, `GEMINI.md`, `WARP.md`, `QWEN.md`, `CRUSH.md`, `copilot-instructions.md`);
 - in both, no two paths one file where a system compares names without their case (`parts.py` and `Parts.py`, `①.py`
   and `1.py`, `Gehäuse.py` and `GEHÄUSE.py`): each segment by the recipe below, then in Unicode's lowercase mapping
-  (`sharing.collision_key`, the key `cad share` and `cad import` use too, with the table's pairs held to it);
+  (`sharing.collision_key`, the key `cad push` and `cad clone` use too, with the table's pairs held to it);
 - every name compared, for these rules, the collision key and the ones below, by one recipe: before an NTFS stream's `:`, without the
   code points HFS+ ignores, in Unicode's compatibility form (NFKC: `ſ` is `s`, a full-width letter its ASCII one),
   `İ` and `ı` as `i`, without the dots and spaces Windows drops from its end, its ASCII letters in lower case. These are
-  the name rules `cad share` chooses a source by, `cad import` writes one by and the page reads a manifest by, held to
+  the name rules `cad push` chooses a source by, `cad clone` writes one by and the page reads a manifest by, held to
   one table of names their tests and this service's read (`src/share-names.json`). They are all one who unzips the zip
-  has: only `cad import` holds a source to the build record its document holds, refusing a file the record does not
+  has: only `cad clone` holds a source to the build record its document holds, refusing a file the record does not
   name, or of other bytes;
 - in both, no path in a version control's folder (`.git`, `.hg`, `.svn`, `.bzr`, `_darcs`, `.jj`,
   `.pijul`, Fossil's `.fslckout` and `_FOSSIL_`), as any system compares a name: in any case, with the
@@ -202,7 +205,7 @@ what a pack holds: a file's size and SHA-256 are for the page to check.
 ## The files' zip
 
 **`GET /<id>.zip`** (and `HEAD`), `<id>` a share's id: its files and its source, as a zip, made from
-the stored members as it is sent. The page links to it; `cad import` downloads it.
+the stored members as it is sent. The page links to it; `cad clone` downloads it.
 
 | Status | `error` | When |
 | --- | --- | --- |

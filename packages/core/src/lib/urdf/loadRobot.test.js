@@ -125,7 +125,7 @@ test("an SRDF is drawn on its URDF, which its document names; a share's robot is
   await assert.rejects(resolveRobotDocument(share.document, { DOMParser }), /missing mesh file/);
   share.dispose();
 
-  // A mesh a share left out is said as `cad share` said it, and the refusal names the version it is of.
+  // A mesh a share left out is said as the share's manifest said it, and the refusal names the version it is of.
   const description = '<robot name="r"><link name="a"><visual><geometry><mesh filename="../parts/tip.stl"/></geometry></visual></link></robot>';
   const leftOut = [{ name: "../parts/tip.stl", reason: "outside", said: "left out, outside the project" }];
   const leaving = await openLocalDocument({ files: { "r.urdf": encode(description) }, path: "r.urdf", leftOut, DOMParser });

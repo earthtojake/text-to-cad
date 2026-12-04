@@ -1,10 +1,8 @@
 #!/usr/bin/env bash
 # One self-contained browser gate for the viewer's format and camera
-# contracts, for a model, a KiCad board, a schematic and a drawing shared by `cad share`
-# and opened, with no engine running, from the share service, and for a drawing held in the page
-# with no engine at all. It runs exactly what CI runs. The project, the
-# engine daemon, the Viewer, the share service and the browser are all owned by
-# this process.
+# contracts, and for a drawing held in the page with no engine at all. It runs exactly
+# what CI runs. The project, the engine daemon, the Viewer and the browser are all
+# owned by this process.
 set -euo pipefail
 
 SCRIPT_DIR="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
@@ -41,7 +39,7 @@ while [ "$#" -ne 0 ]; do
       fi
       if [ "$1" = "--out" ]; then out_dir="$2"; else only_gate="$2"; fi
       shift 2 ;;
-    # --only: one gate while working on it: format, frame, camera, prompt, names, kicad, share, step-share, dxf-share, local, live, built.
+    # --only: one gate while working on it: format, frame, camera, prompt, names, kicad, local, live, built.
     *) echo "usage: $0 [--out SCREENSHOT_DIR] [--only GATE]" >&2; exit 2 ;;
   esac
 done
@@ -66,12 +64,10 @@ export CAD_VIEWER_DIST="$RUNTIME"
 # The fixtures' workers keep the product's own idle time, not common.sh's two minutes: the parameters gate previews
 # the bar built here several gates later, which only the worker that built it can do.
 unset CAD_WORKER_IDLE_SECONDS
-share_pidfile="$project/share.pid"
 cleanup() {
   "$PYTHON" -m cad._cli.engine_verbs stop >/dev/null 2>&1 || true
   CAD_RUNTIME_DIR="$project/fixture-engine" CAD_CACHE_DIR="$project/fixture-cache" \
     "$PYTHON" -m cad._cli.engine_verbs stop >/dev/null 2>&1 || true
-  if [ -f "$share_pidfile" ]; then kill "$(cat "$share_pidfile")" 2>/dev/null || true; fi
   rm -rf "$project" "$log"
 }
 trap cleanup EXIT
@@ -252,7 +248,7 @@ then
 fi
 
 # And a model whose file's name has dots, `gear v1.5.xbf`, built as a model script runs, in the dot-directory:
-# the page names it, its share and its exports as the engine does. Its page reads its .xbf alone, never its script.
+# the page names it as the engine does. Its page reads its .xbf alone, never its script.
 cat > "$project/.names/gear v1.5.py" <<'GEAR'
 import build123d as bd
 from cad import xbf
@@ -275,7 +271,7 @@ if ! (cd "$project/.names" && "$PYTHON" "gear v1.5.py") >"$log" 2>&1 || [ ! -f "
 fi
 
 # A closed 20 x 12 outline on layer OUTLINE, written by ezdxf (the DXF library cad's export writes with), which the
-# page draws by the view core: from the engine, from its share, and held in the page with no engine.
+# page draws by the view core: from the engine, and held in the page with no engine.
 "$PYTHON" - "$project/smoke.dxf" <<'PY'
 import sys
 
@@ -405,10 +401,10 @@ if ! node "$SCRIPT_DIR/viewer-damaged-xbf.mjs" "$served_module" "$project/smoke.
   exit 1
 fi
 
-# The share gate's model: one part whose width is a parameter, built by the engine into its .xbf beside its script, in
-# a dot-directory a project's page skips. A share carries the .xbf, and its script as its source.
-mkdir -p "$project/.share"
-cat > "$project/.share/plate.py" <<'PLATE'
+# The plate fixture's model: one part whose width is a parameter, built by the engine into its .xbf beside its script,
+# in a dot-directory a project's page skips.
+mkdir -p "$project/.plate"
+cat > "$project/.plate/plate.py" <<'PLATE'
 import build123d as bd
 from cad import xbf
 
@@ -425,21 +421,21 @@ def plate():
 if __name__ == "__main__":
     plate()
 PLATE
-if ! (cd "$project/.share" && "$PYTHON" plate.py) >"$log" 2>&1 || [ ! -f "$project/.share/plate.xbf" ]; then
-  echo "FAIL: the share fixture's model did not build" >&2
+if ! (cd "$project/.plate" && "$PYTHON" plate.py) >"$log" 2>&1 || [ ! -f "$project/.plate/plate.xbf" ]; then
+  echo "FAIL: the plate fixture's model did not build" >&2
   sed 's/^/    /' "$log" >&2
   exit 1
 fi
 
-# The share fixture's model by its document id, its .xbf's: the prompt gate copies a Quick Edit of it from the
-# engine's page, and the share gate compares the shared page's with it.
+# The plate fixture's model by its document id, its .xbf's: the prompt gate copies a Quick Edit of it from the
+# engine's page, and the references gate resolves its picks.
 plate_id="$("$PYTHON" -c 'import sys; from cad._engine.ids import file_id; print(file_id(sys.argv[1]))' \
-  "$project/.share/plate.xbf")"
+  "$project/.plate/plate.xbf")"
 
 # A KiCad board and schematic, the KiCad suite's test files, in a dot-directory a project's page skips: the board's
 # LED stands on a STEP of its project's, its resistor on one it names and has not; the schematic draws a second
 # sheet. The kicad gate opens each on the engine's page, which plots its project's files itself, and changes a sibling
-# of each; each is shared as the model is, by `cad share` while the engine runs.
+# of each.
 if ! PYTHONPATH="$REPO_ROOT:$PYTHONPATH" "$PYTHON" - "$project/.kicad" >"$log" 2>&1 <<'KICAD'
 import sys
 from pathlib import Path
@@ -456,181 +452,35 @@ export_step(Box(1.6, 0.8, 0.6), str(folder / "blinky" / "models" / "led.step"))
 write_schematic(folder / "divider")
 KICAD
 then
-  echo "FAIL: the KiCad share fixtures did not write" >&2
+  echo "FAIL: the KiCad fixtures did not write" >&2
   sed 's/^/    /' "$log" >&2
   exit 1
 fi
-# The share gate's share: the model, shared by its .xbf with `cad share --yes` as a person's agent shares one,
-# against this checkout's share service run locally (apps/share/serve.mjs: the Worker itself, over Node's http, with
-# stand-ins for its bucket and limiter), which serves the viewer's build as its deploy does: the one the bundle made
-# (apps/web/dist), with the view core beside the page, which the server's runtime leaves to libcad. The command runs
-# while the engine runs, which keeps the person's agreement and the share's record; the gate opens what it printed,
-# the engine stopped.
-share_args=()
-if [ -z "$only_gate" ] || [ "$only_gate" = share ] || [ "$only_gate" = step-share ] || [ "$only_gate" = dxf-share ]; then
-  share_assets="$REPO_ROOT/apps/web/dist"
-  if [ ! -f "$share_assets/libcad/manifest.json" ]; then
-    echo "FAIL: the viewer's build at $share_assets has no view core beside its page; run scripts/bundle/bundle.sh" >&2
-    exit 1
-  fi
-  node "$REPO_ROOT/apps/share/serve.mjs" --port 0 --assets "$share_assets" >"$project/share.origin" 2>"$project/share.log" &
-  echo "$!" >"$share_pidfile"
-  for _ in $(seq 1 300); do
-    [ -s "$project/share.origin" ] && break
-    kill -0 "$(cat "$share_pidfile")" 2>/dev/null || break
-    sleep 0.1
-  done
-  share_origin="$(head -1 "$project/share.origin" 2>/dev/null || true)"
-  if [[ "$share_origin" != http://* ]]; then
-    echo "FAIL: the share service did not start" >&2
-    sed 's/^/    /' "$project/share.log" >&2
-    exit 1
-  fi
-  if ! (cd "$project" && CAD_SHARE_URL="$share_origin" "$PYTHON" -m cad._cli share .share/plate.xbf --yes --json) \
-       >"$project/share.json" 2>"$log"; then
-    echo "FAIL: cad share did not share the fixture's model" >&2
-    sed 's/^/    /' "$project/share.json" "$log" >&2
-    exit 1
-  fi
-  # And again, unchanged and by its document's id, as an agent shares after each edit: the same file, the same
-  # link, and nothing but the commit travels. The person's yes is this computer's now, so the command no longer
-  # asks for it.
-  if ! (cd "$project" && CAD_SHARE_URL="$share_origin" "$PYTHON" -m cad._cli share "$plate_id" --json) \
-       >"$project/share-again.json" 2>"$log"; then
-    echo "FAIL: cad share did not share the fixture's model again" >&2
-    sed 's/^/    /' "$project/share-again.json" "$log" >&2
-    exit 1
-  fi
-  # The model, as an agent on another computer takes it from the link (a state and a cache of their own: no record
-  # of this share): `cad import` downloads the zip the service makes of the share's files and writes them into a
-  # folder: the .xbf and its script, its source, the same bytes, and the run that builds it again, which it does not
-  # run. On this computer, which shared it, the same command downloads nothing and says where its file already is.
-  view_link="$("$PYTHON" -c 'import json,sys; print(json.load(open(sys.argv[1]))["view"])' "$project/share.json")"
-  if ! (cd "$project" && CAD_STATE_DIR="$project/elsewhere/state" CAD_CACHE_DIR="$project/elsewhere/cache" \
-          CAD_SHARE_URL="$share_origin" "$PYTHON" -m cad._cli import "$view_link" "$project/imported" --json) \
-       >"$project/import.json" 2>"$log" || ! cmp -s "$project/.share/plate.xbf" "$project/imported/plate.xbf" \
-     || ! cmp -s "$project/.share/plate.py" "$project/imported/plate.py" \
-     || [ "$(ls -A "$project/imported" | tr '\n' ' ')" != "plate.py plate.xbf " ] \
-     || ! "$PYTHON" -c 'import json,sys; s=json.load(open(sys.argv[1]))["source"]; sys.exit(not (s and s["script"] == "plate.py" and s["run"]))' "$project/import.json"; then
-    echo "FAIL: cad import did not write the shared model's .xbf and its source" >&2
-    sed 's/^/    /' "$project/import.json" "$log" >&2
-    exit 1
-  fi
-  if ! (cd "$project" && CAD_SHARE_URL="$share_origin" "$PYTHON" -m cad._cli import "$view_link" --json) \
-       >"$project/import-here.json" 2>"$log" \
-     || ! "$PYTHON" -c 'import json,sys; sys.exit(json.load(open(sys.argv[1])).get("local") is not True)' "$project/import-here.json"; then
-    echo "FAIL: cad import of this computer's own share did not say where its file is" >&2
-    sed 's/^/    /' "$project/import-here.json" "$log" >&2
-    exit 1
-  fi
-  share_args=(--share "$project/share.json" --share-again "$project/share-again.json")
-  for kicad in board:.kicad/blinky/blinky.kicad_pcb schematic:.kicad/divider/divider.kicad_sch; do
-    if ! (cd "$project" && CAD_SHARE_URL="$share_origin" "$PYTHON" -m cad._cli share "${kicad#*:}" --json) \
-         >"$project/share-${kicad%%:*}.json" 2>"$log"; then
-      echo "FAIL: cad share did not share the fixture's KiCad ${kicad%%:*}" >&2
-      sed 's/^/    /' "$project/share-${kicad%%:*}.json" "$log" >&2
-      exit 1
-    fi
-  done
-  share_args+=(--share-board "$project/share-board.json" --share-schematic "$project/share-schematic.json")
-  # A STEP's share: its own file, read in the page by the view core, which writes its exports; the names gate's
-  # two-root STEP, whose exports must name it as the engine's do.
-  if ! (cd "$project" && CAD_SHARE_URL="$share_origin" "$PYTHON" -m cad._cli share ".names/two roots.step" --json) \
-       >"$project/share-step.json" 2>"$log"; then
-    echo "FAIL: cad share did not share the names gate's STEP" >&2
-    sed 's/^/    /' "$project/share-step.json" "$log" >&2
-    exit 1
-  fi
-  if ! (cd "$project" && CAD_SHARE_URL="$share_origin" "$PYTHON" -m cad._cli share ".names/gear v1.5.xbf" --json) \
-       >"$project/share-dotted.json" 2>"$log"; then
-    echo "FAIL: cad share did not share the names gate's dotted model" >&2
-    sed 's/^/    /' "$project/share-dotted.json" "$log" >&2
-    exit 1
-  fi
-  share_args+=(--share-step "$project/share-step.json,$project/share-dotted.json" --names "$project/names.json")
-  # A DXF's share: its own file, drawn in the page by the view core; its files a file document's, which `cad import`
-  # downloads as their zip and writes, the file byte for byte.
-  if ! (cd "$project" && CAD_SHARE_URL="$share_origin" "$PYTHON" -m cad._cli share smoke.dxf --json) \
-       >"$project/share-dxf.json" 2>"$log"; then
-    echo "FAIL: cad share did not share the drawing" >&2
-    sed 's/^/    /' "$project/share-dxf.json" "$log" >&2
-    exit 1
-  fi
-  dxf_link="$("$PYTHON" -c 'import json,sys; print(json.load(open(sys.argv[1]))["view"])' "$project/share-dxf.json")"
-  if ! (cd "$project" && CAD_STATE_DIR="$project/elsewhere/state" CAD_CACHE_DIR="$project/elsewhere/cache" \
-          CAD_SHARE_URL="$share_origin" "$PYTHON" -m cad._cli import "$dxf_link" "$project/imported-dxf" --json) \
-       >"$project/import-dxf.json" 2>"$log" || ! cmp -s "$project/smoke.dxf" "$project/imported-dxf/smoke.dxf"; then
-    echo "FAIL: cad import did not write the shared drawing's file" >&2
-    sed 's/^/    /' "$project/import-dxf.json" "$log" >&2
-    ls -R "$project/imported-dxf" >&2 || true
-    exit 1
-  fi
-  share_args+=(--share-dxf "$project/share-dxf.json")
-  # A robot's share: its files alone (its description and its link mesh), which the share's page resolves; `cad import`
-  # writes them, each byte for byte.
-  if ! (cd "$project" && CAD_SHARE_URL="$share_origin" "$PYTHON" -m cad._cli share smoke.urdf --json) \
-       >"$project/share-robot.json" 2>"$log"; then
-    echo "FAIL: cad share did not share the robot" >&2
-    sed 's/^/    /' "$project/share-robot.json" "$log" >&2
-    exit 1
-  fi
-  robot_link="$("$PYTHON" -c 'import json,sys; print(json.load(open(sys.argv[1]))["view"])' "$project/share-robot.json")"
-  if ! (cd "$project" && CAD_STATE_DIR="$project/elsewhere/state" CAD_CACHE_DIR="$project/elsewhere/cache" \
-          CAD_SHARE_URL="$share_origin" "$PYTHON" -m cad._cli import "$robot_link" "$project/imported-robot" --json) \
-       >"$project/import-robot.json" 2>"$log" || ! cmp -s "$project/smoke.urdf" "$project/imported-robot/smoke.urdf" \
-       || ! cmp -s "$project/meshes/smoke_tool.stl" "$project/imported-robot/meshes/smoke_tool.stl"; then
-    echo "FAIL: cad import did not write the shared robot's files" >&2
-    sed 's/^/    /' "$project/import-robot.json" "$log" >&2
-    ls -R "$project/imported-robot" >&2 || true
-    exit 1
-  fi
-  share_args+=(--share-robot "$project/share-robot.json")
-fi
-
-# What the engine names each of the names gate's STEPs: its root (`cad inspect`) and its GLB's scene, roots and their
-# children (`cad export`), which the page's tree and the share's exports must name alike.
+# What the engine names each of the names gate's STEPs and its dotted model: its root (`cad inspect`), which the
+# page's tree must name alike.
 for named in "two roots.step" "gear v1.5.step" "gear v1.5.xbf"; do
-  if ! (cd "$project/.names" && "$PYTHON" -m cad._cli inspect "$named" --json >"$named.inspect.json" \
-          && "$PYTHON" -m cad._cli export "$named" "$named.engine.glb" --json >/dev/null) 2>"$log"; then
-    echo "FAIL: the engine did not inspect and export $named" >&2
+  if ! (cd "$project/.names" && "$PYTHON" -m cad._cli inspect "$named" --json >"$named.inspect.json") 2>"$log"; then
+    echo "FAIL: the engine did not inspect $named" >&2
     sed 's/^/    /' "$log" >&2
     exit 1
   fi
 done
 "$PYTHON" - "$project/.names" >"$project/names.json" <<'NAMED'
 import json
-import struct
 import sys
 from pathlib import Path
 
 folder = Path(sys.argv[1])
-found = []
-for stem in ("two roots.step", "gear v1.5.step", "gear v1.5.xbf"):
-    glb = (folder / f"{stem}.engine.glb").read_bytes()
-    length = struct.unpack_from("<I", glb, 12)[0]
-    gltf = json.loads(glb[20:20 + length])
-    scene = gltf["scenes"][gltf.get("scene", 0)]
-    nodes = gltf["nodes"]
-    found.append({"file": f".names/{stem}", "root": json.loads((folder / f"{stem}.inspect.json").read_text())["summary"]["parts"]["root"],
-                  "glb": {"scene": scene.get("name"), "roots": [nodes[at].get("name") for at in scene["nodes"]],
-                          "children": [[nodes[child].get("name") for child in nodes[at].get("children", [])] for at in scene["nodes"]]}})
-print(json.dumps(found))
+print(json.dumps([{"file": f".names/{stem}",
+                   "root": json.loads((folder / f"{stem}.inspect.json").read_text())["summary"]["parts"]["root"]}
+                  for stem in ("two roots.step", "gear v1.5.step", "gear v1.5.xbf")]))
 NAMED
 
 (cd "$project" && "$PYTHON" -m cad._viewer --json) >"$log"
 url="$("$PYTHON" -c 'import json,sys; print(json.load(open(sys.argv[1]))["apiUrl"])' "$log")"
 export VIEWER_TEST_TOKEN="$("$PYTHON" -c 'import json,sys; print(json.load(open(sys.argv[1]))["token"])' "$log")"
-e2e_args=(--dir "$project" --url "$url" --plate "$plate_id" --prompt "$project/prompt-local.txt" --names "$project/names.json" --python "$PYTHON" --bar "$bar_id")
-# (An empty array expanded under `set -u` is an error in the bash macOS ships, hence the `+`.)
-shared_args=(--prompt "$project/prompt-local.txt" ${share_args[@]+"${share_args[@]}"})
-[ -n "$out_dir" ] && e2e_args+=(--out "$out_dir") && shared_args+=(--out "$out_dir")
-[ -n "$only_gate" ] && e2e_args+=(--only "$only_gate") && shared_args+=(--only "$only_gate")
+e2e_args=(--dir "$project" --url "$url" --plate "$plate_id" --names "$project/names.json" --python "$PYTHON" --bar "$bar_id")
+[ -n "$out_dir" ] && e2e_args+=(--out "$out_dir")
+[ -n "$only_gate" ] && e2e_args+=(--only "$only_gate")
 echo "  [setup] $(( $(date +%s) - started_at ))s to fixtures, viewer and port"
-if [ "$only_gate" != share ] && [ "$only_gate" != step-share ] && [ "$only_gate" != dxf-share ]; then
-  node "$REPO_ROOT/tests/browser/viewer-e2e.mjs" "${e2e_args[@]}"
-fi
-# The share gates run with no engine: the server is stopped first, and the page has only the share service.
-if [ -z "$only_gate" ] || [ "$only_gate" = share ] || [ "$only_gate" = step-share ] || [ "$only_gate" = dxf-share ]; then
-  "$PYTHON" -m cad._cli.engine_verbs stop >/dev/null 2>&1 || true
-  node "$REPO_ROOT/tests/browser/viewer-e2e.mjs" "${shared_args[@]}"
-fi
+node "$REPO_ROOT/tests/browser/viewer-e2e.mjs" "${e2e_args[@]}"
