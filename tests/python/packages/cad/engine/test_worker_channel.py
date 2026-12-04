@@ -96,8 +96,29 @@ def alive(pid: int | None) -> bool:
     return isinstance(pid, int) and _alive(pid)
 
 
+def no_reader_left(seconds: float = 30.0) -> None:
+    """Every reader in the record asked to retire until none is left: one a run started behind its answer may still be
+    starting, its door not open yet, when a test ends, and it holds its lock in the engine folder until it goes (which
+    Windows does not remove while it is open). One that stays is killed and fails."""
+    from cad._engine import readers, record
+
+    def gone() -> bool:
+        readers.retire_all()
+        return not record.alive(kind=record.READERS)
+
+    try:
+        awaited(gone, seconds, "every reader gone")
+    except AssertionError:
+        left = record.alive(kind=record.READERS)
+        for seen in left:
+            pid = (seen.entry.record() or {}).get("pid")
+            if alive(pid):
+                os.kill(pid, getattr(signal, "SIGKILL", signal.SIGTERM))  # Windows: TerminateProcess
+        raise AssertionError(f"readers left behind: {[seen.entry.key for seen in left]}") from None
+
+
 class WorkerCase(unittest.TestCase):
-    """A record folder and a scripts folder of the test's own; its workers retired at its end, none left."""
+    """A record folder and a scripts folder of the test's own; its workers and readers retired at its end, none left."""
 
     def setUp(self) -> None:
         # Its real name: Windows' temporary folder may be named in its short form (RUNNER~1), and cad names every
@@ -119,7 +140,8 @@ class WorkerCase(unittest.TestCase):
         api._ALONE["pid"] = None  # a test's own build alone says its line
 
     def none_left(self) -> None:
-        """Every worker in the record asked to retire and awaited gone; one that stays is killed and fails."""
+        """Every worker in the record asked to retire and awaited gone, then every reader (``no_reader_left``): a worker
+        hands each document it wrote to its file's reader behind its run's answer. One that stays is killed and fails."""
         from cad._engine import record, workers
 
         with mock.patch.dict(os.environ, {"CAD_RUNTIME_DIR": str(self.record)}):
@@ -133,6 +155,7 @@ class WorkerCase(unittest.TestCase):
                     if alive(pid):
                         os.kill(pid, getattr(signal, "SIGKILL", signal.SIGTERM))  # Windows: TerminateProcess
                 self.fail(f"workers left behind: {[item.key for item in left]}")
+            no_reader_left()
 
     def script(self, name: str, text: str | None = None) -> Path:
         folder = self.scripts / name
