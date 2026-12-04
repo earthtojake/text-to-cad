@@ -92,7 +92,7 @@ Linux x86_64 wheel into `builder/wheels/` (ignored), makes each resource above t
 bucket's lifecycle rule (`files-lifecycle.json`: `x/` deleted a day after it is written, an unfinished multipart
 upload stopped after a week; every rule of the bucket replaced by these), applies the migrations
 (`wrangler d1 migrations apply DB --remote`), and deploys with Wrangler (pinned, through `npx`) with the
-environment's secrets: `wrangler deploy` builds the machine's image with Docker and pushes it to the account's
+environment's secrets (those it holds; any other must be on the Worker already): `wrangler deploy` builds the machine's image with Docker and pushes it to the account's
 registry, moves the machines to it at once, and attaches the custom domains, whose DNS records and certificates
 Cloudflare makes. Then it asks both origins what a deployed service answers, the sign-in page offering GitHub and
 Google among them.
@@ -112,9 +112,13 @@ Google among them.
 5. The GitHub environments `hosted-staging` and `hosted-production` (production with a required reviewer), each
    with its own secrets: `OAUTH_GITHUB_CLIENT_ID` and `OAUTH_GITHUB_CLIENT_SECRET` (its OAuth app's),
    `OAUTH_GOOGLE_CLIENT_ID` and `OAUTH_GOOGLE_CLIENT_SECRET` (the web client's), and `EXPORT_KEY`, 32 random bytes
-   made once for that environment alone (`openssl rand -base64 32`). The deploy puts them on the Worker as
-   `GITHUB_CLIENT_ID`, `GITHUB_CLIENT_SECRET`, `GOOGLE_CLIENT_ID`, `GOOGLE_CLIENT_SECRET` and `EXPORT_KEY`; a
-   changed one takes effect at the next deploy, and a new `EXPORT_KEY` ends the export links of the hour before.
+   made once for that environment alone (`openssl rand -base64 32`). They become the Worker's `GITHUB_CLIENT_ID`,
+   `GITHUB_CLIENT_SECRET`, `GOOGLE_CLIENT_ID`, `GOOGLE_CLIENT_SECRET` and `EXPORT_KEY`: Hosted Secrets
+   (`.github/workflows/hosted-secrets.yml`) writes them onto the Worker alone, deploying nothing else and making the
+   Worker, an empty script on no route, where there is none yet; a deploy writes each the environment holds. Each
+   the environment does not hold must be on the Worker already, so once they are, the environment's copies can be
+   deleted and the Worker is the one place they live. A changed one is written by Hosted Secrets, at once; a new
+   `EXPORT_KEY` ends the export links of the hour before.
 6. `gh workflow run deploy-hosted.yml --ref main -f environment=staging`; then `production`.
 
 No id of the account's resources is in the repository, and none is a setting: each is found by its name.

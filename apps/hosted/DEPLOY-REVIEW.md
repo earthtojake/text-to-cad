@@ -71,7 +71,8 @@ the two Vercel projects.
 
 ### GitHub environments `hosted-staging` and `hosted-production`
 
-Each environment holds its own value for every name below.
+Each environment holds its own value for every name below, until the Worker does: Hosted Secrets
+(`.github/workflows/hosted-secrets.yml`) copies them onto the Worker, after which they can be deleted from GitHub.
 
 | GitHub env secret | Becomes the Worker secret | Who creates it, how |
 |---|---|---|
@@ -82,7 +83,8 @@ Each environment holds its own value for every name below.
 | `EXPORT_KEY` | `EXPORT_KEY` | The owner: `openssl rand -base64 32` (44 characters), a **different** one per environment. The workflow refuses fewer than 32 characters. Rotating it voids the export links issued in the hour before |
 
 - **How the secrets reach the Worker:** the workflow writes them with `jq -n '{...$ENV...}'` into a `mktemp` file under `$RUNNER_TEMP` (mode 600). It passes the file to `wrangler deploy --secrets-file`, and a `trap` deletes it on exit. They never appear on a command line or in the log.
-- **Secrets on later deploys:** a deploy adds or updates them. A secret left out of the file is kept, not deleted (source and `--help`).
+- **Secrets on later deploys:** a deploy adds or updates those the environment holds. A secret left out of the file is kept, not deleted (source and `--help`). One the environment does not hold must already be on the Worker (`wrangler secret list`, names only), or the deploy stops before deploying, naming it.
+- **Moving them out of GitHub:** dispatch Hosted Secrets for the environment. It writes each secret the environment holds onto the Worker with `wrangler secret bulk` (the same 600-mode temp file), and deploys nothing else. Where the Worker does not exist yet, Wrangler creates it as an empty script (`export default { fetch() {} }`) on no route; the workflow turns its workers.dev subdomain off, and the first deploy replaces the script. It then lists the Worker's secret names and fails unless all five are there. After a green run, delete the five from the GitHub environment. To change one later, add just that one to the environment, run Hosted Secrets, and delete it again.
 - **Removed:** `COOKIE_KEY` (decision D1).
 
 ### Worker variables and secrets per Worker
@@ -102,7 +104,7 @@ The workflow is `.github/workflows/deploy-hosted.yml`. It runs on dispatch, with
 reviewer. Concurrency is `deploy-hosted-<input>`, without cancellation. The job timeout is 150 min, because the
 OCCT native and wasm builds take 36 and 30 min when their caches are cold.
 
-1. **Check the settings.** The input must be valid, and all seven secrets must be present. `EXPORT_KEY` must be at least 32 characters, and the Google client id must have the right form.
+1. **Check the settings.** The input must be valid, and the two Cloudflare secrets must be present. An `EXPORT_KEY` the environment holds must be at least 32 characters, and a Google client id must have the right form. (A Worker secret the environment does not hold is checked against the Worker in step 14.)
 2. **Check out** the repo, without persisting credentials.
 3. **Set up dependencies** (`setup-deps`): Python 3.14 and `uv sync`; npm workspaces core, ui, web and hosted; apt packages `libgl1-mesa-dri` and `fonts-dejavu-core`.
 4. **Read the environment's names from `wrangler.jsonc`.** It parses the file with TypeScript's JSONC reader and writes `WRANGLER_ENV`, `WORKER`, `ORIGIN`, `MCP_ORIGIN`, `DATABASE`, `KV_TITLE`, `FILES_BUCKET` and `SHARES_BUCKET` to `GITHUB_ENV`. It fails if the custom domains are not exactly the two origins' hosts. Run locally for both environments, it gives the names section 1 lists.
@@ -119,7 +121,7 @@ OCCT native and wasm builds take 36 and 30 min when their caches are cold.
     - **R2:** `r2 bucket info <bucket>` for FILES and SHARES, then `r2 bucket create` for any that is missing.
     - **Lifecycle:** `r2 bucket lifecycle set <FILES> --file files-lifecycle.json --force`.
 13. **Apply the migrations:** `wrangler d1 migrations apply DB --remote --env=<"" | staging>`. In CI it does not prompt, and it takes a backup before applying.
-14. **Deploy:** `wrangler deploy --env=<"" | staging> --secrets-file <tmp> --containers-rollout immediate`. This one command:
+14. **Deploy:** each of the five Worker secrets the environment does not hold must be among the Worker's (`wrangler secret list --name <worker>`), else it stops here. Then `wrangler deploy --env=<"" | staging> [--secrets-file <tmp>] --containers-rollout immediate`, the file passed only when it holds any. This one command:
     - builds and pushes the image;
     - uploads the Worker and its assets;
     - sets the secrets;
@@ -242,6 +244,7 @@ Containers Edit, and scope its zones to exactly `cad.fun` and `texttocad.dev`.
 7. **Fill in the environments:**
    - `hosted-staging`: the five secrets, staging's values.
    - `hosted-production`: the five secrets, production's values. Keep its required reviewer.
+   - *Then, optionally:* run Hosted Secrets for each (`gh workflow run hosted-secrets.yml --ref main -f environment=staging`, then `production`) and, once each is green, delete the five from that environment. The deploys below then keep what the Workers hold.
 8. **Deploy staging:** `gh workflow run deploy-hosted.yml --ref main -f environment=staging`. Then:
    - sign in on `https://staging.cad.fun/signin` with GitHub, Google and an email code;
    - push a file with `cad`, with `CAD_REMOTE_URL` or the `remote` setting pointing at staging;

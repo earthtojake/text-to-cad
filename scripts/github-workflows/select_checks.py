@@ -318,7 +318,7 @@ RULES: tuple[Rule, ...] = (
         "scripts/git-hooks/**", "scripts/bench/**", "scripts/generated/**", "scripts/README.md",
         ".github/workflows/release-publish.yml", ".github/workflows/release-prepare.yml",
         ".github/workflows/deploy-docs.yml", ".github/workflows/deploy-api.yml", ".github/workflows/deploy-share.yml",
-        ".github/workflows/deploy-hosted.yml",
+        ".github/workflows/deploy-hosted.yml", ".github/workflows/hosted-secrets.yml",
         ".github/workflows/wheels.yml",  # cad's wheels: a workflow of its own, run on its own paths
         ".github/dependabot.yml", ".github/release.yml", ".github/FUNDING.yml", ".githooks/**",
         ".claude-plugin/**", ".codex-plugin/**", ".cursor-plugin/**", ".grok-plugin/**", "gemini-extension.json",
