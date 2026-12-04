@@ -397,24 +397,35 @@ was called.
 
 ## What runs, what is kept
 
-`apps/hosted/wrangler.jsonc` binds every resource, in production and in the `staging` environment (each its own;
-an id of zeros is a placeholder for the one the account gives):
+`apps/hosted/wrangler.jsonc` binds every resource, in production (the Worker `cad-fun`) and in the `staging`
+environment (`cad-fun-staging`), each its own, by name and never by id; staging's names are production's with
+`-staging` (`cad-fun-staging`, `cad-shares-staging`), its KV namespace `cad-fun-staging-oauth`:
 
 | Binding | What |
 |---|---|
 | `ACCOUNT` | The `Account` Durable Object (SQLite), one an account |
 | `BUILDER` | The `Builder` Durable Object and its container (`standard-1`), one an account; `dev.enable_containers` off, so tests and a plain `wrangler dev` need no Docker |
 | `DB` | D1 `cad-fun`: `migrations/0001_init.sql` makes `accounts`, `identities`, `sessions`, `tokens`, `files`, `revisions`, `packs`, `revision_packs`, `shares`, `builds`, `usage`, `exports`; an account's rows go with it |
-| `OAUTH_KV` | The provider's clients, grants and tokens; device flows, email codes, sign-in round trips, used refresh tokens' marks; upload tokens |
-| `FILES`, `SHARES` | R2 `cad-fun` (packs, manifests, exports) and `cad-shares` (the share service's, read and deleted from only) |
+| `OAUTH_KV` | KV `cad-fun-oauth`: the provider's clients, grants and tokens; device flows, email codes, sign-in round trips, used refresh tokens' marks; upload tokens |
+| `FILES`, `SHARES` | R2 `cad-fun` (packs, manifests, exports; its lifecycle rule, `files-lifecycle.json`, deletes `x/` a day after it is written) and `cad-shares` (the share service's, read and deleted from only: where the account holds none, the deploy makes it empty, and every earlier link answers `404`) |
 | `MAIL` | `send_email`, from `login@cad.fun`: sign-in codes |
 | `LIMIT_ACCOUNT`, `LIMIT_BUILDS`, `LIMIT_SIGNIN`, `LIMIT_PUBLIC` | 600 requests a minute an account, 30 builds a minute an account, 10 sign-ins a minute an address, 120 public reads a minute an address |
-| `ASSETS` | The viewer's built client |
+| `ASSETS` | The viewer's built client, and the privacy policy (`privacy.html`) |
 
 Variables: `ORIGIN` and `MCP_ORIGIN` (`https://cad.fun`, `https://mcp.cad.fun`; staging's own), and the free
 tier's `FREE_BUILDER_SECONDS` (18000), `FREE_STORED_BYTES` (1 GiB), `BUILD_SECONDS` (300), `IDLE_SECONDS` (90),
 `MAX_BUILD_BYTES` (256 MiB), `MAX_PACK_BYTES` (8 MiB). A daily cron runs the sweep. The secrets
-(`GITHUB_CLIENT_ID/SECRET`, `GOOGLE_CLIENT_ID/SECRET`, `EXPORT_KEY`, `COOKIE_KEY`) are never in the file.
+(`GITHUB_CLIENT_ID/SECRET`, `GOOGLE_CLIENT_ID/SECRET`, `EXPORT_KEY`) are never in the file.
+
+**Deploying.** `Deploy Hosted` (`.github/workflows/deploy-hosted.yml`), on dispatch, to `staging` or `production`,
+each a GitHub environment (`hosted-staging`, `hosted-production`) holding that Worker's secrets: it runs the tests,
+builds the viewer and the assets, and cad's Linux x86_64 wheel into `builder/wheels/`; makes the D1 database, the KV
+namespace (writing its id into its own copy of `wrangler.jsonc`) and the buckets the account has none of by name, and
+sets the files bucket's lifecycle rule; applies the migrations; and `wrangler deploy`s with the secrets, which
+builds and pushes the machine's image and attaches the Worker's custom domains (`routes`, `custom_domain`: `cad.fun`
+and `mcp.cad.fun`, staging's `staging.cad.fun` and `mcp.staging.cad.fun`), whose DNS records and certificates
+Cloudflare makes. The Worker has no `workers.dev` address: it answers on its own origins alone. Then it asks both
+origins what a deployed service answers. The one-time set-up is `apps/hosted/README.md`'s.
 
 ## Tests
 
@@ -472,12 +483,12 @@ test runs the CLI against the Worker itself.
 
 ## Not built yet
 
-- The daily sweep of expired sessions, tokens and the provider's expired grants; remembering an app's consent
-  (`COOKIE_KEY`); files and shares on `/account`, and deleting the account there.
+- The daily sweep of expired sessions, tokens and the provider's expired grants; remembering an app's consent (each
+  authorization asks again); files and shares on `/account`, and deleting the account there.
 - The CAD app's page built for the hosted MCP server: `cad_open` mounting it (`ui://cad/viewer`), and `cad_http`, its
   way to the documents' routes. Until it is, a document is shown at its link, and no view calls `cad_sync`.
 - `cad_upload`, a file an app hands over put in the account through the MCP server.
-- R2's lifecycle rule that deletes `x/` after a day (a setting of the bucket); `GET /v1/account`'s usage counts
-  the time the machine has been awake since its last run's end only once the object adds it (at its sleep).
+- `GET /v1/account`'s usage counts the time the machine has been awake since its last run's end only once the
+  object adds it (at its sleep).
 - The end-to-end run under `wrangler dev` (the CLI's push and clone against the Worker itself, and a browser gate on
-  the shares' page opened from it), and the deploy workflow.
+  the shares' page opened from it).

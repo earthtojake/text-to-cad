@@ -1,12 +1,16 @@
-// The hosted service's Worker, cad-fun (docs/design/hosted.md): every route of cad.fun and mcp.cad.fun. No route or
-// custom domain is attached here: the owner attaches both domains to the deployed Worker in the dashboard.
+// The hosted service's Worker, cad-fun (docs/design/hosted.md): every route of cad.fun and mcp.cad.fun, its two custom
+// domains, which a deploy attaches. The `staging` environment is cad-fun-staging, on staging.cad.fun and
+// mcp.staging.cad.fun. Deploy Hosted (.github/workflows/deploy-hosted.yml) is the one way either is deployed.
 //
-// Wrangler's environments inherit no binding, so `staging` names every one again, each its own resource. Every id
-// written as zeros is a placeholder for the id the Cloudflare account gives the resource when it is made, the
-// machine's image among them; the tests run every binding locally and need none.
+// Wrangler's environments inherit no binding, so `staging` names every one again, each its own resource. Every
+// resource is named here and no id is: D1 and R2 are bound by name, the database and the buckets made by the deploy
+// where the account has none of that name; the KV namespace is the one the deploy finds or makes by its title
+// (cad-fun-oauth, cad-fun-staging-oauth), whose id it writes into its own copy of this file before `wrangler deploy`;
+// the machine's image is built from builder/Dockerfile and pushed by `wrangler deploy`. The tests run every binding
+// locally and need none of them.
 //
-// Secrets, never written here: GITHUB_CLIENT_ID, GITHUB_CLIENT_SECRET, GOOGLE_CLIENT_ID, GOOGLE_CLIENT_SECRET,
-// EXPORT_KEY, COOKIE_KEY.
+// Secrets, never written here, put by the deploy from its GitHub environment's: GITHUB_CLIENT_ID,
+// GITHUB_CLIENT_SECRET, GOOGLE_CLIENT_ID, GOOGLE_CLIENT_SECRET, EXPORT_KEY.
 {
   "name": "cad-fun",
   "main": "src/worker.ts",
@@ -14,8 +18,13 @@
   // An MCP client may name itself by the address of its metadata document, which the authorization server fetches:
   // never from Cloudflare's own zones' origins (the provider refuses those documents without the flag).
   "compatibility_flags": ["global_fetch_strictly_public"],
-  "workers_dev": true,
+  // The service answers on its own domains alone: its address is its issuer's and its cookies'.
+  "workers_dev": false,
   "preview_urls": false,
+  "routes": [
+    { "pattern": "cad.fun", "custom_domain": true },
+    { "pattern": "mcp.cad.fun", "custom_domain": true }
+  ],
 
   // The viewer's built client, copied in before a deploy and never committed. The Worker answers the API, the
   // sign-in and account pages, the documents' and shares' pages and every HTML file; any other path that is a file
@@ -43,12 +52,13 @@
   "containers": [
     {
       "class_name": "Builder",
-      "image": "registry.cloudflare.com/00000000000000000000000000000000/cad-builder:0",
+      "image": "./builder/Dockerfile",
       "instance_type": "standard-1",
       "max_instances": 100
     }
   ],
-  // The tests and a plain `wrangler dev` start no container (Docker is not needed); `wrangler dev
+  // `wrangler deploy` builds the image with Docker from builder/, where the deploy has put cad's wheel (builder/wheels/),
+  // and pushes it to the account's registry. The tests and a plain `wrangler dev` start no container (Docker is not needed); `wrangler dev
   // --enable-containers` runs the machine's image locally.
   "dev": { "enable_containers": false },
 
@@ -57,16 +67,17 @@
     {
       "binding": "DB",
       "database_name": "cad-fun",
-      "database_id": "00000000-0000-0000-0000-000000000000",
       "migrations_dir": "migrations"
     }
   ],
-  // The authorization server's grants and tokens, device records, email codes and upload tokens.
+  // The authorization server's grants and tokens, device records, email codes and upload tokens: the namespace titled
+  // cad-fun-oauth, whose id the deploy writes in.
   "kv_namespaces": [
-    { "binding": "OAUTH_KV", "id": "00000000000000000000000000000000" }
+    { "binding": "OAUTH_KV" }
   ],
-  // FILES: a/<account>/p/<pack>, a/<account>/m/<file>/<revision>, x/<export>/<name> (a lifecycle rule deletes x/
-  // after a day). SHARES: the earlier share service's bucket, read and deleted from only.
+  // FILES: a/<account>/p/<pack>, a/<account>/m/<file>/<revision>, x/<export>/<name> (its lifecycle rule,
+  // files-lifecycle.json, which the deploy sets, deletes x/ after a day). SHARES: the earlier share service's bucket,
+  // read and deleted from only.
   "r2_buckets": [
     { "binding": "FILES", "bucket_name": "cad-fun" },
     { "binding": "SHARES", "bucket_name": "cad-shares" }
@@ -108,6 +119,10 @@
   "env": {
     "staging": {
       "name": "cad-fun-staging",
+      "routes": [
+        { "pattern": "staging.cad.fun", "custom_domain": true },
+        { "pattern": "mcp.staging.cad.fun", "custom_domain": true }
+      ],
       "durable_objects": {
         "bindings": [
           { "name": "ACCOUNT", "class_name": "Account" },
@@ -117,7 +132,7 @@
       "containers": [
         {
           "class_name": "Builder",
-          "image": "registry.cloudflare.com/00000000000000000000000000000000/cad-builder:0",
+          "image": "./builder/Dockerfile",
           "instance_type": "standard-1",
           "max_instances": 10
         }
@@ -126,12 +141,12 @@
         {
           "binding": "DB",
           "database_name": "cad-fun-staging",
-          "database_id": "00000000-0000-0000-0000-000000000000",
           "migrations_dir": "migrations"
         }
       ],
+      // cad-fun-staging-oauth.
       "kv_namespaces": [
-        { "binding": "OAUTH_KV", "id": "00000000000000000000000000000000" }
+        { "binding": "OAUTH_KV" }
       ],
       "r2_buckets": [
         { "binding": "FILES", "bucket_name": "cad-fun-staging" },
@@ -147,7 +162,7 @@
         { "name": "LIMIT_PUBLIC", "namespace_id": "47314", "simple": { "limit": 120, "period": 60 } }
       ],
       "triggers": { "crons": ["17 4 * * *"] },
-      // The custom domains the owner attaches to the staging Worker.
+      // Its own two domains (routes, above).
       "vars": {
         "ORIGIN": "https://staging.cad.fun",
         "MCP_ORIGIN": "https://mcp.staging.cad.fun",

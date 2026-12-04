@@ -68,4 +68,53 @@ npm --prefix apps/hosted run typecheck
 scripts/test/test-hosted.sh              # both, then the machine's runner's tests (uv sync, libcad's native library)
 ```
 
-Nothing here deploys, and no test reaches Cloudflare: every binding runs locally in workerd.
+No test reaches Cloudflare: every binding runs locally in workerd. `npx wrangler deploy --dry-run --outdir <dir>
+--env="" --containers-rollout=none` (or `--env=staging`) bundles the Worker and lists its bindings with no account.
+
+## Deploy
+
+Deployment is the `Deploy Hosted` workflow only (`.github/workflows/deploy-hosted.yml`), on dispatch, with
+`environment` `staging` or `production`:
+
+| | staging | production |
+|---|---|---|
+| GitHub environment | `hosted-staging` | `hosted-production` (its reviewer approves each run) |
+| Worker (`wrangler.jsonc`) | `cad-fun-staging` (`env.staging`) | `cad-fun` (the top level) |
+| Custom domains | `staging.cad.fun`, `mcp.staging.cad.fun` | `cad.fun`, `mcp.cad.fun` |
+| D1 (`DB`) | `cad-fun-staging` | `cad-fun` |
+| KV (`OAUTH_KV`), by title | `cad-fun-staging-oauth` | `cad-fun-oauth` |
+| R2 `FILES`, `SHARES` | `cad-fun-staging`, `cad-shares-staging` | `cad-fun`, `cad-shares` |
+| The machine's containers | `standard-1`, at most 10 | `standard-1`, at most 100 |
+
+It checks its settings, runs `scripts/test/test-hosted.sh`, builds the viewer and the assets (`build.mjs`) and cad's
+Linux x86_64 wheel into `builder/wheels/` (ignored), makes each resource above the account has none of by its name
+(the KV namespace's id written into the run's own copy of `wrangler.jsonc`, never committed), sets the files
+bucket's lifecycle rule (`files-lifecycle.json`: `x/` deleted a day after it is written, an unfinished multipart
+upload stopped after a week; every rule of the bucket replaced by these), applies the migrations
+(`wrangler d1 migrations apply DB --remote`), and deploys with Wrangler (pinned, through `npx`) with the
+environment's secrets: `wrangler deploy` builds the machine's image with Docker and pushes it to the account's
+registry, moves the machines to it at once, and attaches the custom domains, whose DNS records and certificates
+Cloudflare makes. Then it asks both origins what a deployed service answers, the sign-in page offering GitHub and
+Google among them.
+
+### Set-up, once
+
+1. The Cloudflare account on Workers Paid (Containers come with it), holding the zone `cad.fun`.
+2. Email sending: Compute, Email Service, Email Sending, Onboard Domain, `cad.fun`. It adds the records the mail is
+   sent and signed with on `cf-bounce.cad.fun` (MX, SPF, DKIM at `cf-bounce._domainkey.cad.fun`) and a DMARC record
+   at `_dmarc.cad.fun` where none is. Email Routing need not be on. Both environments mail from `login@cad.fun`.
+3. An account API token for the deploy, and in the repository's secrets `CLOUDFLARE_API_TOKEN` and
+   `CLOUDFLARE_ACCOUNT_ID` (the other deploys' too). Its permissions: the account's Workers Scripts, Workers KV
+   Storage, Workers R2 Storage, D1 and Containers, each Edit; the zone `cad.fun`'s Workers Routes Edit and Zone Read.
+4. A GitHub OAuth app for each environment, its callback `https://cad.fun/signin/github/callback`
+   (`https://staging.cad.fun/signin/github/callback`), and one Google web client whose redirects are both origins'
+   `/signin/google/callback` and whose consent screen links `https://cad.fun/privacy`.
+5. The GitHub environments `hosted-staging` and `hosted-production` (production with a required reviewer), each
+   with its own secrets: `OAUTH_GITHUB_CLIENT_ID` and `OAUTH_GITHUB_CLIENT_SECRET` (its OAuth app's),
+   `OAUTH_GOOGLE_CLIENT_ID` and `OAUTH_GOOGLE_CLIENT_SECRET` (the web client's), and `EXPORT_KEY`, 32 random bytes
+   made once for that environment alone (`openssl rand -base64 32`). The deploy puts them on the Worker as
+   `GITHUB_CLIENT_ID`, `GITHUB_CLIENT_SECRET`, `GOOGLE_CLIENT_ID`, `GOOGLE_CLIENT_SECRET` and `EXPORT_KEY`; a
+   changed one takes effect at the next deploy, and a new `EXPORT_KEY` ends the export links of the hour before.
+6. `gh workflow run deploy-hosted.yml --ref main -f environment=staging`; then `production`.
+
+No id of the account's resources is in the repository, and none is a setting: each is found by its name.
