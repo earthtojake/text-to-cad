@@ -52,10 +52,11 @@ all of them -- a second on a large model, paid inside whichever call allocates w
 due. It is paid after the worker has answered and no request has come for ``COLLECT_IDLE``
 seconds, so a script calling its models one after another (each call a request) never waits
 on the collection its last call left; the worker says it collected (``{"collected": seconds}``).
-Then, and once it has written what a page reads of a version (``wrote``), it hands back to the
-system the pages its allocator freed (``serve._give_back``: glibc's ``malloc_trim``), which glibc
-keeps resident otherwise, each thread's arena apart: what the build, the hand-off and the writer
-each freed stays resident beside the others' and adds to the next build's peak. A worker of a
+Then, and once it has written what a page reads of a version where no build or preview runs or
+waits (``wrote``; else at the idle point after that build), it hands back to the system the pages
+its allocator freed (``serve._give_back``: glibc's ``malloc_trim``), which glibc keeps resident
+otherwise, each thread's arena apart: what the build, the hand-off and the writer each freed stays
+resident beside the others' and adds to the next build's peak. A worker of a
 166 MB document holds 3.5 GB between its edits so, not 4.5, and its edits peak about 0.8 GB lower
 (measured). The next build takes again, as page faults, what it touches of what was given back: a
 fraction of a second.
@@ -1010,14 +1011,18 @@ class Serving:
 
     def wrote(self, row: Any, did: dict[str, Any]) -> None:
         """What was written for a page of a version handed on (``giving.Writer``), in its state's ``pieces``: by file,
-        the version, how many parts it meshed and the structure's name (None for none)."""
+        the version, how many parts it meshed and the structure's name (None for none). Then what its meshes and the
+        document it opened freed is handed back to the system (the module docstring) where no build or preview runs
+        or waits: a trim holds the allocator a build would wait on, so with one under way it is left to the idle
+        point after that build."""
         with self.lock:
             pieces = dict(self.state.get("pieces") or {})
         pieces[row.path] = {"version": row.version, **did}
         self.set(pieces=pieces)
-        from cad._engine.serve import _give_back
+        if self.idle_now():
+            from cad._engine.serve import _give_back
 
-        _give_back()  # what its meshes and the document it opened freed (the module docstring)
+            _give_back()
 
     def idle_now(self) -> bool:
         """Whether no build or preview runs or waits."""

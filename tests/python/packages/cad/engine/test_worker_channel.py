@@ -1,8 +1,9 @@
 """A script's worker over its door (``cad._engine.worker --serve``, ``cad._engine.workers``), against a real worker
 process: a build and its relayed prints, no read answered (a ``read`` is an unknown request), ``cad run``'s prestart where the worker answers already, one line of builds in the order asked, a preview and a ``parameters``
 question answered while a build runs, ``retire``, the exit of an idle worker nobody watches, the memory rule a worker
-asks after its build (alone over the cap it stays warm, near its memory ceiling it goes), the memory ceiling, a
-crash, the line a build with no worker says, and a build of another environment refused. Every test's record is a folder of its own,
+asks after its build (alone over the cap it stays warm, near its memory ceiling it goes), the memory ceiling, the
+pages freed handed back after the writer only while idle, a crash, the line a build with no worker says, and a build
+of another environment refused. Every test's record is a folder of its own,
 and its teardown retires every worker there and fails on any left."""
 
 from __future__ import annotations
@@ -434,6 +435,29 @@ class AfterBuildTest(unittest.TestCase):
                 goes = [sheds(first, 600, 1000, False, watched[0], [building(second, watched[1])]),
                         sheds(second, 600, 1000, False, watched[1], [building(first, watched[0])])]
                 self.assertLessEqual(sum(goes), 1, "never the last worker")
+
+
+class GiveBackTest(unittest.TestCase):
+    """What a worker's allocator freed, handed back once it has written what a page reads of a version
+    (``Serving.wrote``): only where no build or preview runs or waits, a trim holding the allocator a build would wait
+    on; with one under way, at the idle point after it."""
+
+    def test_the_pages_freed_are_handed_back_after_the_writer_only_while_the_worker_is_idle(self) -> None:
+        from types import SimpleNamespace
+
+        from cad._engine import serve
+        from cad._engine.worker import Serving
+
+        row = SimpleNamespace(path="/a.xbf", version="v1")
+        for idle in (True, False):
+            with self.subTest(idle=idle):
+                said: list[dict] = []
+                worker = SimpleNamespace(lock=threading.Lock(), state={}, set=lambda **values: said.append(values),
+                                         idle_now=lambda: idle)
+                with mock.patch.object(serve, "_give_back") as given:
+                    Serving.wrote(worker, row, {"meshed": 2})
+                self.assertEqual(said, [{"pieces": {"/a.xbf": {"version": "v1", "meshed": 2}}}])
+                self.assertEqual(given.call_count, 1 if idle else 0)
 
 
 class AloneTest(WorkerCase):

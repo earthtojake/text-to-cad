@@ -24,25 +24,24 @@ build that writes a model's `.xbf` adds its id and path to `ids.jsonl`, so an id
 - **A count.** At most `CAD_WORKERS` workers are alive (default: the machine's cores). A start at the cap
   asks the least recently used idle worker nobody watches to retire; where every idle one is watched, the cap is
   exceeded rather than retire one (`record.admit`).
-- **Memory.** The workers' resident memory is held to `CAD_WORKER_RSS_MB` together (default: a quarter of
-  the machine's memory, at least 2 GiB; `0` for none). Over it, the workers nobody watches go first, then the
-  watched ones, the least recently used first, never the last worker and never a busy one: each works the order
-  out from the same files (`record.shed_order`) and those in it retire themselves. A worker works it out once its
-  build is answered too, itself idle and just used, another that builds seen as it will be once its own build is
-  answered, idle as of its last use (so of two whose builds end together, each over the cap only beside the other,
-  one goes at most): where it is in the order it goes once it has answered, and its report says so (`retired`).
-  Alone it never is: the order keeps the last worker, so a lone worker's memo stays warm
-  over the cap, held while it builds by the ceiling below. Idle after a request, and once it has written
-  what a page reads of a version, a worker hands back to the system the pages its allocator freed (glibc keeps them
-  resident otherwise, each thread's apart: about 1 GB of the worker of a 166 MB document), so the memory it says is
-  what it holds.
-- **A ceiling on a busy worker.** A build in native code cannot stop itself, so a worker past
-  `CAD_WORKER_CEILING_MB` (default: half the machine's memory, at least 4 GiB; `0` for none) stops its own
-  work: the build fails as one out of memory, saying at what size and past which setting. So a worker that holds
-  more than three quarters of its ceiling once its build is answered goes too, alone or not, and says so
-  (`retired`): the next build, a fresh worker's, always has a quarter of the ceiling to grow in. A worker of a
-  166 MB document holds about 3.5 GB between its edits, well under three quarters of a 16 GB machine's 8 GB: it stays
-  warm.
+- **Memory.** The workers' resident memory is held to `CAD_WORKER_RSS_MB` together (default: a quarter of the
+  machine's memory, at least 2 GiB; `0` for none). Over it, the workers nobody watches go first, then the watched
+  ones, the least recently used first, never the last worker and never a busy one: each works the order out from the
+  same files (`record.shed_order`) and those in it retire themselves. A worker works it out once its build is
+  answered too, itself idle and just used, another that builds seen as it will be once its own build is answered,
+  idle as of its last use (so of two whose builds end together, each over the cap only beside the other, one goes at
+  most): where it is in the order it goes once it has answered, and its report says so (`retired`). Alone it never
+  is: the order keeps the last worker, so a lone worker's memo stays warm over the cap, held while it builds by the
+  ceiling below. Idle after a request, and once it has written what a page reads of a version with no build or
+  preview under way or waiting (else at the idle point after that build: a trim holds the allocator a build waits
+  on), a worker hands back to the system the pages its allocator freed (glibc keeps them resident otherwise, each
+  thread's apart: about 1 GB of the worker of a 166 MB document), so the memory it says is what it holds.
+- **A ceiling on a busy worker.** A build in native code cannot stop itself, so a worker past `CAD_WORKER_CEILING_MB`
+  (default: half the machine's memory, at least 4 GiB; `0` for none) stops its own work: the build fails as one out
+  of memory, saying at what size and past which setting. So a worker that holds more than three quarters of its
+  ceiling once its build is answered goes too, alone or not, and says so (`retired`): the next build, a fresh
+  worker's, always has a quarter of the ceiling to grow in. A worker of a 166 MB document holds about 3.5 GB between
+  its edits, well under three quarters of a 16 GB machine's 8 GB: it stays warm.
 - **Idle.** A worker nobody watches exits after `CAD_WORKER_IDLE_SECONDS` without a request (20 minutes). A
   document a page watches keeps its worker, and its file's reader where one is alive (never one started for it: a
   lease in each's `watch/`), and no timer retires either (law 18).
