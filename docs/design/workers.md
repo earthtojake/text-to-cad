@@ -33,7 +33,8 @@ build that writes a model's `.xbf` adds its id and path to `ids.jsonl`, so an id
   `CAD_WORKER_CEILING_MB` (default: half the machine's memory, at least 4 GiB; `0` for none) stops its own
   work: the build fails as one out of memory, saying at what size and past which setting.
 - **Idle.** A worker nobody watches exits after `CAD_WORKER_IDLE_SECONDS` without a request (20 minutes). A
-  document a page watches keeps its worker, and no timer retires it (law 18).
+  document a page watches keeps its worker, and its file's reader where one is alive (never one started for it: a
+  lease in each's `watch/`), and no timer retires either (law 18).
 
 A retired worker's documents are their `.xbf` files from then on, and the script's next run starts a fresh one,
 which takes each model's document whole from its `.xbf` where its key is unchanged (**Build closure**, **The
@@ -83,13 +84,24 @@ was given (`given`) and its file's reads (`filesRead`); `awaiting` while a read 
 that build wrote on to its file's reader (`cad._engine.giving`): it dials the reader, or, where none is alive,
 starts one where there is room -- under the cap with no reader asked to retire (`record.room`), and the readers under
 the memory rule's cap -- which reads the file, the version the build left; with no room nothing is handed, and the
-next read starts the reader as a read does. It asks the reader what it lacks of the file's version, and sends the description libcad saved the file of and the parts the reader lacks, each
-in libcad's canonical form, from the bytes the build gave libcad them in. It runs on a thread of the worker's own,
+next read starts the reader as a read does. It asks the reader what it lacks of the file's version, and sends the
+description libcad saved the file of and the parts the reader lacks, each in libcad's canonical form, from the bytes the build gave libcad them in. It runs on a thread of the worker's own,
 never its line: no run waits on it, a build asked meanwhile runs at once, and per file only the newest version waits.
 A model taken whole from its `.xbf` writes nothing and hands nothing; a file another process rewrote since is not
 handed; `CAD_READER=0` in the run's environment hands nothing. The worker's `state.json` says what came of each
 (`handed`: by file, the version and `taken`, `holds`, `read` (a reader started, which read the file), `no room`,
 `lacks parts` or the reader's refusal).
+
+**What a page reads of a run's document.** Then, on a second thread of its own at the lowest priority the system
+gives a thread, and only while no build or preview runs or waits, the worker writes what a page reads of each version
+it handed, where the viewer's store answers a page (`giving.Writer`): the mesh of each part its build made new, made
+of the part's canonical bytes as a reader makes it, where none is kept yet (the commands' own meshes, in this
+install's reader's folder, which a reader meshing meanwhile reads as each part's turn comes rather than mesh it
+again), and the document's structure, of the document libcad opens of the description, by the name a page asks for
+it (`structure/xbf:<the file's state>:<its stem>`; the one of the file's version before removed). A newer version of
+the file stops it between two parts, the rest carried to that version. A page that opens a model a run built so
+asks for no file and opens nothing in its core. Its `state.json` says what it wrote (`pieces`: by file, the version,
+the parts it `meshed` and the `structure`'s name).
 
 - **A count.** At most `CAD_ENGINE_READERS` readers (default: the machine's cores); a read's start at the cap asks
   the least recently used idle reader to retire, and a run's hand-off starts none there.

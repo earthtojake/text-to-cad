@@ -2,7 +2,8 @@
 test's own: a piece put is read back by its name and kind in one answer with the ones not held; it is kept in the
 pages' own folders of the cache and never where the command line's reader keeps its meshes, a wheel's pages' meshes in
 the one every install that meshes alike shares; a mesh that reader kept is
-read by the name a page gives it, at the reader's tessellation alone, and a page's put never replaces it; a page of
+read by the name a page gives it, at the reader's tessellation alone, and a page's put never replaces it, and so is a
+structure a script's worker wrote there; a page of
 another module, a kind that is none and a put a cross-site form could send are refused; and the store opens nothing:
 it is files under the cache folder.
 """
@@ -207,6 +208,24 @@ class DerivedRouteTestCase(unittest.TestCase):
         # With the reader's gone (pruned), the page's own is what is held.
         reader.path(key).unlink()
         self.assertEqual(self.served.held("mesh", [f"{key}@{TESSELLATION}"]), [b"the page's mesh"])
+
+    def test_a_structure_a_script_s_worker_wrote_is_read_by_the_page_s_name_and_never_written_over(self) -> None:
+        from cad._engine.giving import structure_name
+        from cad._engine.mesh_format import TESSELLATION
+        from cad._engine.render.kept import Parts
+
+        reader = Parts()
+        name = structure_name("/models/arm.xbf", "1-2-3")
+        self.assertEqual(name, "structure/xbf:1-2-3:arm", "the name a page asks for it by, as a piece")
+        self.assertTrue(reader.put(name, b'{"worker":1}', {}))
+        self.assertEqual(self.served.held("structure", ["xbf:1-2-3:arm", "xbf:1-2-4:arm"]), [b'{"worker":1}', None])
+        # Never as a mesh: a name with a ``/`` is no part's key.
+        self.assertEqual(self.served.held("mesh", [f"{name}@{TESSELLATION}"]), [None])
+        self.served.put("structure", "xbf:1-2-3:arm", b'{"page":1}')
+        self.assertEqual(reader.get(name), (b'{"worker":1}', {}), "the worker's, as it wrote it")
+        self.assertEqual(self.served.held("structure", ["xbf:1-2-3:arm"]), [b'{"worker":1}'])
+        reader.drop(name)
+        self.assertEqual(self.served.held("structure", ["xbf:1-2-3:arm"]), [b'{"page":1}'], "with it gone, the page's own")
 
     def test_a_file_not_whole_is_no_piece(self) -> None:
         self.served.put("mesh", "k1@0.25-28.5", b"0123456789" * 50)

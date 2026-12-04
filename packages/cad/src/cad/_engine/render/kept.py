@@ -8,7 +8,8 @@ nothing is read, or its bytes are those last read (their digest, taken only when
 parsed. A part's key names its geometry, so a part whose key it held already is not meshed again: its mesh is
 taken from memory (``meshes``: the process's one mesh cache, ``serve.MESHES``, unless another is given -- the
 kernel's mesher and libcad's make a part's mesh the same bytes, so whichever made it is the one), else from the parts kept on disk (``Parts``), and
-only the parts whose keys are new are meshed (``stills.mesh_parts``, at once on threads), then kept in both. The
+only the parts whose keys are new are meshed (``stills.mesh_parts``, at once on threads; one another process kept on
+disk meanwhile, as a script's worker meshes the parts its run made, is read as its turn comes), then kept in both. The
 stills' ``Held`` takes the version (``Held.hold``): the face groups of every part it shares with the last are kept,
 the new ones made. A STEP's keys are made from its bytes' digest, so a STEP changed is meshed whole. Each update says
 what it did and how long each stage took (``read``, ``key``, ``mesh``, ``scene``).
@@ -119,6 +120,19 @@ class Parts:
             return buffer, dict(header.get("unmeshed") or {})
         except (struct.error, ValueError, TypeError, AttributeError):
             return None
+
+    def has(self, key: str) -> bool:
+        """Whether a file is kept for ``key``, in the cache folder or the spare one (not read: ``get`` checks it)."""
+        return any(folder is not None and self.path(key, folder).is_file() for folder in (self.folder, self.spare))
+
+    def drop(self, key: str) -> None:
+        """What is kept for ``key`` removed, where it is."""
+        for folder in (self.folder, self.spare):
+            if folder is not None:
+                try:
+                    self.path(key, folder).unlink()
+                except OSError:
+                    pass
 
     def put(self, key: str, buffer: bytes, unmeshed: dict[str, str]) -> bool:
         """Part ``key``'s mesh kept, written whole beside its place and moved over it: in the cache folder, else the
@@ -338,18 +352,30 @@ class Kept:
                 continue
             new[key] = shape
         keyed = time.perf_counter()
-        meshed = mesh_parts(self.path, new)
+        # A part another process meshes meanwhile (a script's worker, behind its run: ``giving``) is read, not meshed.
+        late: set[str] = set()
+
+        def kept(key: str) -> tuple[bytes, dict[str, str]] | None:
+            found = self.parts.get(by[key]) if self.parts is not None else None
+            if found is not None:
+                late.add(key)
+            return found
+
+        meshed = mesh_parts(self.path, new, kept)
         made.update(meshed)
         for key, (buffer, unmeshed) in made.items():
             self.meshes.put(by[key], buffer, unmeshed)
         if self.parts is not None:
             for key, (buffer, unmeshed) in meshed.items():
-                self.parts.put(by[key], buffer, unmeshed)
+                if key not in late and not self.parts.has(by[key]):
+                    self.parts.put(by[key], buffer, unmeshed)
+        disk += len(late)
         if self.prune:
             keeping = set(by.values()) | self.before
             self.meshes.drop([key for key in self.meshes.keys() if key not in keeping])
         self.made = made
-        return {"changed": True, "parts": len(shapes), "meshed": len(meshed), "reused": {"memory": memory, "disk": disk},
+        return {"changed": True, "parts": len(shapes), "meshed": len(meshed) - len(late),
+                "reused": {"memory": memory, "disk": disk},
                 "readMs": found.get("readMs", 0), "keyMs": _ms(read, keyed), "meshMs": _ms(keyed, time.perf_counter())}
 
     def update(self) -> dict[str, Any]:

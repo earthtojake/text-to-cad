@@ -35,7 +35,9 @@ wrote is its file's, read by that file's reader (``cad._engine.readers``), and a
 ``{"failed": "unknown request ..."}``. Once a build is answered, each document it wrote is handed on to its file's
 reader, started where none is alive and there is room (``giving``: the description libcad saved it of and the parts
 the reader lacks), on a thread of its own, so the reader holds the new version with no file read and no build waits
-on it; its state says what came of each (``handed``).
+on it; its state says what came of each (``handed``). Then, on another thread, at the lowest priority and only while
+no build or preview runs or waits, it writes what a page reads of that version where the viewer's store answers it:
+the mesh of each part the build made new, and the document's structure (``giving.Writer``; its state's ``pieces``).
 
 A build runs with the cyclic collector off, and the worker collects once it is idle: the memo
 keeps every live result of the last builds, millions of objects, and a full collection walks
@@ -774,9 +776,10 @@ class Serving:
         self.state: dict[str, Any] = {"state": "starting", "lastUsed": time.time(), "rssMb": None,
                                       "kernelLoaded": False, "progress": None, "outcome": None, "builds": 0,
                                       "queued": 0, "documents": {}, "parameters": {}, "overMemory": False,
-                                      "handed": {}}
-        # What its builds wrote, handed on to each file's reader once the run is answered (``giving``).
-        self.giver = Giver(self.handed)
+                                      "handed": {}, "pieces": {}}
+        # What its builds wrote, handed on to each file's reader once the run is answered, and what a page reads of
+        # it written while the worker is idle (``giving``).
+        self.giver = Giver(self.handed, self.wrote, self.idle_now)
 
     # --- its state ------------------------------------------------------------------------------------------
 
@@ -948,6 +951,19 @@ class Serving:
             handed = dict(self.state.get("handed") or {})
         handed[row.path] = {"version": row.version, "outcome": outcome}
         self.set(handed=handed)
+
+    def wrote(self, row: Any, did: dict[str, Any]) -> None:
+        """What was written for a page of a version handed on (``giving.Writer``), in its state's ``pieces``: by file,
+        the version, how many parts it meshed and the structure's name (None for none)."""
+        with self.lock:
+            pieces = dict(self.state.get("pieces") or {})
+        pieces[row.path] = {"version": row.version, **did}
+        self.set(pieces=pieces)
+
+    def idle_now(self) -> bool:
+        """Whether no build or preview runs or waits."""
+        with self.lock:
+            return not self.busy and self.builds_waiting == 0 and not self.waiting and self.jobs.empty()
 
     def retire(self) -> None:
         """Asked to go: no request taken from now on, the door closed, nothing more handed on, and the worker gone

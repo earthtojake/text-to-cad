@@ -262,8 +262,8 @@ renumbers the list and every citation in the same change.
     *Pressure-test*: with every integration's environment made, and every request refused, then
     hanging, start the viewer, open a view, call each tool, and run a build, a snapshot and each
     integration's operation: each works, and nothing waits on a request.
-18. **Connected means warm.** *Models.* A document a page watches keeps its worker, and no timer retires
-    it; an unwatched worker exits after 20 idle minutes. Memory retires a watched one only when no other is
+18. **Connected means warm.** *Models.* A document a page watches keeps its worker, and its file's reader
+    where one is alive, and no timer retires either; an unwatched worker exits after 20 idle minutes. Memory retires a watched one only when no other is
     left; the worker-count cap is exceeded rather than retire one. A worker outlives the script that started
     it, and a page closing never stops one (the design page **The workers and the viewer**, **A script's
     worker**).

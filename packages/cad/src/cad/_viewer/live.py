@@ -6,8 +6,10 @@ document's id, its ``.xbf`` and the state its build left it in, its name and its
 ended (``outcome``). A document id a live worker lists is that worker's while that ``.xbf`` is in that state (another
 process's rewrite of it makes the document that file; ``cad._engine.documents.holding``): its file is the ``.xbf``
 it names, which a page reads as it reads any file (``file_of``), and a page that shows it keeps the worker alive by a
-lease in the worker's ``watch/`` folder (``watch``, renewed while the page shows it). A document no live worker
-lists is its file alone, found where a build said its id (``record.ids_lookup``) or where the library knows it.
+lease in the worker's ``watch/`` folder (``watch``, renewed while the page shows it), and the reader of its file too,
+where one is alive (``cad._engine.readers``; never one started for it), by a lease in that reader's: the reader a
+run hands each version to stays while the page shows it. A document no live worker lists is its file alone, found
+where a build said its id (``record.ids_lookup``) or where the library knows it.
 
 The viewer reads no build: a page follows its document's file on disk and says only its own loading. Nothing is
 written for the viewer: a worker that dies is gone from the record (its lock let go), and what it said with it.
@@ -51,6 +53,7 @@ class LiveModels:
         self.lock = threading.Lock()
         self.watching: dict[str, int] = {}  # per document id, how many watch it now
         self.leases: dict[str, record.Lease] = {}  # per document id, the lease held on its worker
+        self.reader_leases: dict[str, record.Lease] = {}  # per document id, the lease held on its file's reader
         self.stopping = threading.Event()
         self.renewer: threading.Thread | None = None
 
@@ -155,28 +158,45 @@ class LiveModels:
                 self.watching[ident] = left
                 return
             self.watching.pop(ident, None)
-            lease = self.leases.pop(ident, None)
-        if lease is not None:
-            lease.drop()
+            dropped = [self.leases.pop(ident, None), self.reader_leases.pop(ident, None)]
+        for lease in dropped:
+            if lease is not None:
+                lease.drop()
 
     def renew(self, ident: str) -> None:
-        """The lease of a watched document renewed on the worker that holds it now (another, after a run in a
-        new worker); nothing for a document no live worker holds."""
+        """The leases of a watched document renewed: on the worker that holds it now (another, after a run in a
+        new worker), nothing for a document no live worker holds; and on its file's reader, where one is alive."""
         found = self.holding(ident)
         lease = record.Lease(found[0].entry.folder, self.holder) if found is not None else None
+        reader = self._reader_lease(found[1]["xbf"] if found is not None else self.file_of(ident))
         with self.lock:
             if ident not in self.watching:
                 return
-            old = self.leases.pop(ident, None)
+            olds = [(self.leases.pop(ident, None), lease), (self.reader_leases.pop(ident, None), reader)]
             if lease is not None:
                 self.leases[ident] = lease
-        if old is not None and (lease is None or old.path != lease.path):
-            old.drop()
-        if lease is not None:
-            try:
-                lease.renew()
-            except OSError:
-                pass
+            if reader is not None:
+                self.reader_leases[ident] = reader
+        for old, new in olds:
+            if old is not None and (new is None or old.path != new.path):
+                old.drop()
+            if new is not None:
+                try:
+                    new.renew()
+                except OSError:
+                    pass
+
+    def _reader_lease(self, path: str | None) -> record.Lease | None:
+        """A lease on the reader of the file at ``path`` where one is alive; None where none is (none is started)."""
+        if path is None:
+            return None
+        try:
+            from cad._engine import readers
+
+            item = record.entry(readers.key(path), record.READERS)
+            return record.Lease(item.folder, self.holder) if item.folder.is_dir() else None
+        except Exception:  # noqa: BLE001 - no reader here to keep: the file is read as it is asked
+            return None
 
     def _start(self) -> None:
         if self.renewer is None:
@@ -194,7 +214,8 @@ class LiveModels:
         """Every lease let go, as the viewer stops."""
         self.stopping.set()
         with self.lock:
-            leases, self.leases, self.watching = list(self.leases.values()), {}, {}
+            leases = [*self.leases.values(), *self.reader_leases.values()]
+            self.leases, self.reader_leases, self.watching = {}, {}, {}
         for lease in leases:
             lease.drop()
 

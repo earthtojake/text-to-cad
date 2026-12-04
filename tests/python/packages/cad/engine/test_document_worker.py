@@ -1,7 +1,8 @@
 """What is read of a model's document is read by its file's reader (``cad._engine.readers``) while the script's
 worker that built it lives, against a real worker process: a run starts the reader of each file it wrote where there
 is room, under the readers' cap and retiring none, and hands it each next version it writes, which it reads no file
-for; a still, an inspection, an element's facts and an export at the default mesh are answered by that reader, the
+for; behind its answer it writes each new part's mesh and the document's structure where a page reads them, the
+reader drawing from those meshes; a still, an inspection, an element's facts and an export at the default mesh are answered by that reader, the
 same bytes the asking process reads from the file, and the worker's state never says it reads; a read asked while a
 build is under way is answered before that build ends, of the file on disk, and the next of the version that build
 handed on; a model's own code that reads another model of its script is answered in the build's own process, from
@@ -78,6 +79,14 @@ PAIR = """\
 """
 
 
+def readers_draw(xbf: Path) -> dict:
+    """A still of ``xbf`` by its reader: what its update did (meshed, reused)."""
+    from cad._engine import readers
+
+    [(_data, report)] = readers.draw(xbf, [Still(size=SIZE)])
+    return report["timings"]
+
+
 class DocumentWorkerTest(WorkerCase):
     def setUp(self) -> None:
         super().setUp()
@@ -115,6 +124,17 @@ class DocumentWorkerTest(WorkerCase):
         awaited(lambda: ((item.state() or {}).get("handed") or {}).get(path, {}).get("version") == stamp(xbf.stat()),
                 60.0, "the version handed on")
         return (item.state() or {})["handed"][path]["outcome"]
+
+    def pieces(self, script: Path, xbf: Path) -> dict:
+        """What ``script``'s worker wrote for a page of the newest version of ``xbf``, once it is that file's state."""
+        from cad._engine import record, workers
+        from cad._engine.ids import stamp
+
+        item = record.entry(workers.key(script))
+        path = str(xbf.resolve())
+        awaited(lambda: ((item.state() or {}).get("pieces") or {}).get(path, {}).get("version") == stamp(xbf.stat()),
+                60.0, "what a page reads of the version, written")
+        return (item.state() or {})["pieces"][path]
 
     def requests(self, xbf: Path) -> int:
         """How many requests the reader of ``xbf`` has answered, as its state says (0 with no reader)."""
@@ -220,6 +240,38 @@ class DocumentWorkerTest(WorkerCase):
         drawn = api.snapshot(xbf, self.root / "out" / "plate.png", width=SIZE[0], height=SIZE[1], progress=False)
         self.assertTrue((self.root / "out" / "plate.png").read_bytes().startswith(b"\x89PNG"), drawn)
         self.assertEqual(self.reader_state(xbf)["filesRead"], 1, "no file read for the version handed")
+
+    def test_behind_its_answer_a_run_writes_its_new_parts_meshes_and_the_page_s_structure_which_a_reader_reads(
+            self) -> None:
+        import cad._libcad
+        from cad._engine import api
+        from cad._engine.giving import structure_name
+        from cad._engine.ids import stamp
+        from cad._engine.render.kept import Parts
+        from cad._engine.render.stills import mesh_parts
+
+        script = self.built("plate", PLATE.format(x=10))
+        xbf = (script.parent / "plate.xbf").resolve()
+        first = self.pieces(script, xbf)
+        name = structure_name(xbf, stamp(xbf.stat()))
+        self.assertEqual((first["meshed"], first["structure"], first["whole"]), (2, name, True), "the block and the peg")
+        parts = Parts()
+        with cad._libcad.open(xbf.read_bytes(), "xbf", xbf.stem) as document:
+            self.assertEqual(parts.get(name), (document.structure(), {}), "the structure a page reads of the file")
+            shapes = {document.shape_bytes(index): None for index in range(2)}
+        # Each mesh the bytes a reader makes of the file's own part.
+        for key, made in mesh_parts(xbf, {cad._libcad.part_give(shape, canonical=True): shape for shape in shapes}).items():
+            self.assertEqual(parts.get(key), made)
+        # A still meshes none of them: they are read from the disk.
+        drawn = readers_draw(xbf)
+        self.assertEqual((drawn["meshed"], drawn["reused"]["disk"]), (0, 2))
+        self.built("plate", PLATE.format(x=12))
+        second = self.pieces(script, xbf)
+        self.assertEqual((second["meshed"], second["structure"]), (1, structure_name(xbf, stamp(xbf.stat()))),
+                         "the block alone is new")
+        self.assertIsNone(parts.get(name), "the structure of the version before, removed")
+        self.assertEqual(api.inspect(xbf, query="summary", progress=False)["summary"]["bounds"]["size"],
+                         [12.0, 20.0, 12.0])
 
     def test_at_the_readers_cap_a_run_starts_no_reader_and_retires_none(self) -> None:
         from cad._engine import api, readers
