@@ -278,6 +278,8 @@ def options(document_type: str, process: str | None, given: dict[str, Any], *,
     if process == "printing" and printer_snapshot is not None and not (
             printer_snapshot.get("named_by") == module.DEFAULT_PRINTER
             and (resolved["technology"] != "fdm" or resolved.get("printer") is not None)):
+        if "refused" in printer_snapshot:
+            raise ArgumentRefused(printer_snapshot["refused"])
         module.apply_printer(resolved, printer_snapshot)
     module.validate(resolved, document_type)
     _plausible(process, resolved)
@@ -304,16 +306,24 @@ def _preflight(document_type: str, given: dict[str, Any], candidates: bool) -> N
 def default_printer(document_type: str, process: str | None, given: dict[str, Any]) -> dict[str, Any] | None:
     """The printer ``CAD_PRINTER`` names, read once, for a check that could be an FDM printing check given no
     printer (``options`` applies it only to one): None for any other, which never reads the variable nor its
-    file. ``ArgumentRefused`` where the variable names a file that is no printer's settings."""
+    file. ``ArgumentRefused`` where the variable names a file that is no printer's settings and the check is
+    printing; where the parts' declared process is not yet known (``process`` None), the refusal is kept in
+    the snapshot (``refused``) and said only if the process they declare is FDM printing, so a check they
+    declare as machining or SLA never fails on a printer it would not use."""
     if process is None and len(processes_for(document_type)) == 1:
         process = processes_for(document_type)[0]
     if (given.get("printer") is not None or given.get("technology") not in (None, "fdm")
             or process not in (None, "printing")
             or (process is None and (document_type == "step" or document_type not in BREP_TYPES))):
         return None
-    from cad._internal.dfm.printing import default_printer as read
+    from cad._internal.dfm.printing import DEFAULT_PRINTER, default_printer as read
 
-    return read()
+    if process is not None:
+        return read()
+    try:
+        return read()
+    except ArgumentRefused as refused:
+        return {"named_by": DEFAULT_PRINTER, "refused": str(refused)}
 
 
 def declared(document_type: str, parts: list[tuple[str, Any]], given: dict[str, Any], *,

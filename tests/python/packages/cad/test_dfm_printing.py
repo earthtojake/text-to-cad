@@ -1258,6 +1258,28 @@ class DefaultPrinterTest(unittest.TestCase):
             self.assertIn("CAD_PRINTER", result.measurements["build_volume"]["volume_origin"])
             self.assertIn("printing.build_volume", codes(result))
 
+    def test_a_broken_default_fails_only_a_check_the_parts_declare_as_fdm(self) -> None:
+        from bd_materials import metals, plastics
+        from bd_materials.processes import fdm, machined, vat
+
+        gone = self.root / "gone.3mf"
+        with self.named(gone):
+            snapshot = manufacturing.default_printer("model", None, {})
+            _, resolved, _ = manufacturing.declared("step", [("a", metals.aluminum(process=machined()))], {},
+                                                    printer_snapshot=snapshot)
+            self.assertNotIn("printer", resolved)
+            _, resolved, _ = manufacturing.declared("step", [("a", plastics.pla(process=vat()))], {},
+                                                    printer_snapshot=snapshot)
+            self.assertIsNone(resolved["printer"])
+            with self.assertRaisesRegex(ValueError, rf"^CAD_PRINTER {re.escape(str(gone))} "):
+                manufacturing.declared("step", [("a", plastics.pla(process=fdm()))], {}, printer_snapshot=snapshot)
+            part = bd.Box(10, 10, 10, align=A)
+            part.label, part.material = "block", metals.aluminum(process=machined())
+            cad.build123d.dfm(part)  # a CNC check: the printer it would not use is never its error
+            part.material = plastics.pla(process=fdm())
+            with self.assertRaisesRegex(ValueError, rf"^CAD_PRINTER {re.escape(str(gone))} "):
+                cad.build123d.dfm(part)
+
     def test_a_check_of_a_file_reads_it_through_the_command(self) -> None:
         mesh = self.root / "bar.stl"
         self.assertTrue(bd.export_stl(bd.Box(500, 20, 10, align=A), str(mesh)))
