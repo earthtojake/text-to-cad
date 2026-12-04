@@ -45,8 +45,8 @@ cad_server/
                          #   view (browser)
   robot_payload.py       # a robot description resolved for the viewer's page
   jobs.py                # the viewer exports' admission, progress, waiting and cancellation
-  analytics.py           # telemetry: usage counts and crash reports, on by default once
-                         #   a command has said so, never after a no
+  analytics.py           # telemetry: usage counts and crash reports, opt-in: sent only after
+                         #   the person's yes, never after a no
   settings.py            # the person's settings: settings.json in the data folder
   language.py            # the language the person chose for the CAD views
   background.py          # the model area's Background (Light, Dark or System) the person chose for the CAD views

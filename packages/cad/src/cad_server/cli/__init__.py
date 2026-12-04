@@ -67,7 +67,7 @@ _COMMANDS: dict[str, tuple[str, str]] = {
     "setup": ("cad_server.cli.setup", "the bridge from releases 0.10.0 to 0.11.11"),
     # A page of the running server's; the launcher exits.
     "viewer": ("cad_server.cli.viewer", "open a viewer page on the running cad server"),
-    "telemetry": ("cad_server.cli.telemetry", "show or change the usage stats and crash reports CAD sends: status, on, off"),
+    "telemetry": ("cad_server.cli.telemetry", "show or change the usage stats and crash reports CAD can send (off unless turned on): status, on, off"),
     "update": ("cad_server.cli.update", "update cad now to the newest release; "
                                      "`update auto`: whether it does so itself"),
     "plugin": ("cad_server.cli.plugin", "the plugin in your agent apps: `install` puts it in or updates it; "
