@@ -139,8 +139,8 @@ part two versions of a model name is read and meshed once for both. Where the pa
 (**Mesh**), libcad saves the document as the build's `.xbf` as well, and the file opens to the same document. A
 reader holds a version opened this way as the version of its file in the state the build left it, carrying what it
 held of the version before by key and pulling only the new parts' bytes (`render.kept.Kept.take`), and only while the
-file is in that state. No process opens a document this way yet: a page's and a verb's document is its file, which
-its reader reads.
+file is in that state. A script's worker hands each document its run wrote on to the file's reader so, once the run
+is answered ([workers.md](workers.md), **The hand-off**): the reader holds the new version with no file read.
 
 A run takes the model from its `.xbf`, every model alike. A fresh worker -- after a restart, or once the script's
 worker retired -- reads the model's `.xbf` before its body runs (**Build closure**). With the key the model

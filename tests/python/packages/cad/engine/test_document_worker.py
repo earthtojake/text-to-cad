@@ -1,8 +1,9 @@
 """What is read of a model's document is read by its file's reader (``cad._engine.readers``) while the script's
 worker that built it lives, against a real worker process: a still, an inspection, an element's facts and an export
 at the default mesh are answered by that reader, the same bytes the asking process reads from the file, and the
-worker's state never says it reads; a read asked while a build is under way is answered before that build ends, of
-the file on disk; a model's own code that reads another model of its script is answered in the build's own process,
+worker's state never says it reads; a run hands the version it wrote to the file's reader, which reads no file for
+it; a read asked while a build is under way is answered before that build ends, of the file on disk, and the next
+of the version that build handed on; a model's own code that reads another model of its script is answered in the build's own process,
 from the file; a process a worker started reads the file itself; and a file another process rewrote, or the script's
 next run wrote again, is its reader's as the file is. Every test's record is a folder of its own (``WorkerCase``)."""
 
@@ -180,6 +181,34 @@ class DocumentWorkerTest(WorkerCase):
         self.assertEqual(seen, {("idle", 1, False)})
         self.assertEqual([reader["path"] for reader in readers.listed()], [str(xbf)], "one reader, the file's")
 
+    def reader_state(self, xbf: Path) -> dict:
+        from cad._engine import readers, record
+
+        return record.entry(readers.key(xbf), record.READERS).state() or {}
+
+    def test_a_run_hands_the_version_it_wrote_to_the_file_s_reader_which_reads_no_file_for_it(self) -> None:
+        from cad._engine import api, record, workers
+        from cad._engine.ids import stamp
+
+        script = self.built("plate", PLATE.format(x=10))
+        xbf = (script.parent / "plate.xbf").resolve()
+        self.assertEqual(api.inspect(xbf, query="summary", progress=False)["summary"]["bounds"]["size"],
+                         [10.0, 20.0, 12.0])
+        self.assertEqual(self.reader_state(xbf)["filesRead"], 1, "the first version, read from its file")
+        self.built("plate", PLATE.format(x=12))
+        item = record.entry(workers.key(script))
+        awaited(lambda: ((item.state() or {}).get("handed") or {}).get(str(xbf), {}).get("version")
+                == stamp(xbf.stat()), 60.0, "the version handed on")
+        self.assertEqual((item.state() or {})["handed"][str(xbf)]["outcome"], "taken")
+        state = self.reader_state(xbf)
+        self.assertEqual((state["version"], state["held"], state["taken"], state["given"]),
+                         (stamp(xbf.stat()), "parts", 1, 1), "the block changed, the peg given from what it held")
+        self.assertEqual(api.inspect(xbf, query="summary", progress=False)["summary"]["bounds"]["size"],
+                         [12.0, 20.0, 12.0])
+        drawn = api.snapshot(xbf, self.root / "out" / "plate.png", width=SIZE[0], height=SIZE[1], progress=False)
+        self.assertTrue((self.root / "out" / "plate.png").read_bytes().startswith(b"\x89PNG"), drawn)
+        self.assertEqual(self.reader_state(xbf)["filesRead"], 1, "no file read for the version handed")
+
     def test_a_read_asked_while_a_build_is_under_way_is_answered_before_it_ends_of_the_file_on_disk(self) -> None:
         from cad._engine import api, readers, record
 
@@ -217,9 +246,15 @@ class DocumentWorkerTest(WorkerCase):
         (script.parent / "gate").touch()
         building.join(60)
         self.assertTrue(all(report["ok"] for report in found["built"]["done"]), found["built"])
-        # The build wrote its file: the next read is of that version.
+        # The build wrote its file and handed it on: the next read is of that version, read from no file.
+        from cad._engine.ids import stamp
+
+        awaited(lambda: (item.state() or {}).get("handed", {}).get(str(xbf.resolve()), {}).get("version")
+                == stamp(xbf.stat()), 60.0, "the version handed on")
         self.assertEqual(api.inspect(xbf, query="summary", progress=False)["summary"]["bounds"]["size"],
                          [30.0, 20.0, 4.0])
+        state = self.reader_state(xbf)
+        self.assertEqual((state["filesRead"], state["taken"]), (1, 1))
 
     def test_a_model_s_own_code_that_reads_another_model_of_its_script_is_answered_in_the_build_s_process(
             self) -> None:

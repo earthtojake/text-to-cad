@@ -286,7 +286,7 @@ class KeptTest(unittest.TestCase):
                     "exported": exported(kept.export(targets))}
 
         def described(xbf: Path) -> tuple[bytes, str | None]:
-            return next((written.description, written.record) for written in engine_build._WRITTEN.values()
+            return next((written.description[0], written.record) for written in engine_build._WRITTEN.values()
                         if written.declared is not None and Path(written.declared).resolve() == xbf.resolve())
 
         targets = [self.work / "out" / name for name in ("two.glb", "two.stl", "two.3mf", "two.step")]

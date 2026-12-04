@@ -77,8 +77,16 @@ parts of the version it holds, so it lacks only what changed, and a reader holdi
 it is handed is taken (`take`) only while the file is in that state. A read asked meanwhile waits for it where it
 lacks at most half its parts and its last frame came under two seconds ago, and reads the file otherwise. Its
 `state.json` says how it holds its version (`held`: `parts` or `file`), the versions it took (`taken`), the parts it
-was given (`given`) and its file's reads (`filesRead`); `awaiting` while a read waits for a version handed. No
-process hands it a version yet.
+was given (`given`) and its file's reads (`filesRead`); `awaiting` while a read waits for a version handed.
+
+**The hand-off.** Once a build is answered, the script's worker hands each document the run asked for whose `.xbf`
+that build wrote on to its file's reader where one is alive (`cad._engine.giving`): it dials the reader, asks what it
+lacks of the file's version, and sends the description libcad saved the file of and the parts the reader lacks, each
+in libcad's canonical form, from the bytes the build gave libcad them in. It runs on a thread of the worker's own,
+never its line: no run waits on it, a build asked meanwhile runs at once, and per file only the newest version waits.
+A model taken whole from its `.xbf` writes nothing and hands nothing; a file another process rewrote since is not
+handed; `CAD_READER=0` in the run's environment hands nothing. The worker's `state.json` says what came of each
+(`handed`: by file, the version and `taken`, `holds`, `no reader`, `lacks parts` or the reader's refusal).
 
 - **A count.** At most `CAD_ENGINE_READERS` readers (default: the machine's cores); a start at the cap asks the
   least recently used idle reader to retire.

@@ -91,9 +91,9 @@ class _Written:
     # The parameters the document records (``parameters.record``, as text), or None: a model whose script
     # declares others now is built again, though its key stands (``_taken``).
     parameters: str | None = None
-    # The description libcad saved ``made`` of (``document.saved_bytes``), its JSON: what the file's reader opens the
-    # same document of (``giving``). None for a document taken from its ``.xbf``.
-    description: bytes | None = None
+    # The description libcad saved ``made`` of (``document.saved_bytes``), its JSON, and the keys of the parts it names:
+    # what the file's reader opens the same document of (``giving``). None for a document taken from its ``.xbf``.
+    description: tuple[bytes, list[str]] | None = None
 
 
 @dataclass
@@ -949,7 +949,7 @@ def _write(model: Any, plan: list, tree: Any, signature: tuple, report: dict[str
         clock = time.perf_counter()
         _say("stage", "document")
         remade: list[int] = []
-        said: list[bytes] = []
+        said: list[tuple[bytes, list[str]]] = []
         data = document.saved_bytes(tree, Path(xbf).stem if xbf is not None else model.name, remade, said)
         described = said[0]
         timings["document"] = round(time.perf_counter() - clock, 4)
@@ -1018,6 +1018,20 @@ def _taken_outputs(model: Any, report: dict[str, Any], log: Callable[[str], None
     data = written.xbf if written.xbf is not None else written.data or b""
     _outputs(plan, report, log, lambda path: document.write_bytes(path, data, written.tree),
              lambda: held(model.script, model.name))
+
+
+def handed(xbf: str | os.PathLike) -> tuple[bytes, list[str], str | None, int] | None:
+    """What this process last saved the ``.xbf`` at ``xbf`` of, as a build's worker hands it to the file's reader
+    (``giving``): the description libcad saved it of (its JSON), the geometry keys of the parts it names, the build
+    closure it records and the size of the bytes saved. None where no build of this process saved that file (a model
+    taken whole from it holds no description)."""
+    where = Path(xbf).resolve()
+    for written in _WRITTEN.values():
+        if written.declared is not None and written.description is not None and written.made is not None \
+                and Path(written.declared).resolve() == where:
+            text, keys = written.description
+            return text, keys, written.record, len(written.made)
+    return None
 
 
 def held(script: Path | None = None, name: str | None = None) -> Any:

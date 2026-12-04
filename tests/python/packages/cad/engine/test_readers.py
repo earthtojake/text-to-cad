@@ -234,7 +234,7 @@ class ReadersTest(unittest.TestCase):
                        if each.declared is not None and Path(each.declared).resolve() == self.versions[version].resolve())
         with cad._libcad.open(self.versions[version].read_bytes()) as doc:
             parts = {p["key"]: doc.shape_bytes(p["index"]) for p in json.loads(doc.structure())["prototypes"]}
-        return written.description, written.record, parts
+        return written.description[0], written.record, parts
 
     def handed(self, version: int, reader, *, take: bool = True, lacking: list | None = None) -> dict:
         """Version ``version``, put over the document, handed to ``reader`` as a build's worker hands it: ``lacking``
