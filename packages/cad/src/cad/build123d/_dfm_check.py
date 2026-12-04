@@ -226,14 +226,16 @@ def _declared(document: _dfm_brep.Document, document_type: str, given: dict[str,
     return process, resolved, report
 
 
-def measure_declared(document_type: str, source: Any, given: dict[str, Any],
-                     candidates: bool) -> tuple[str, dict[str, Any], dict[str, Any]]:
+def measure_declared(document_type: str, source: Any, given: dict[str, Any], candidates: bool,
+                     *, printer_snapshot: dict[str, Any] | None = None) -> tuple[str, dict[str, Any], dict[str, Any]]:
     """``measure`` with no process given: ``source`` read first, then measured for the process its parts
     declare, its options (``given``, unresolved) resolved for that process (``manufacturing.declared``).
     The process, the options and the report; ``Unmeasured``, or ``ArgumentRefused`` naming the fix for no
     process declared, one no check measures, parts that declare different ones, or an option the declared
-    process does not take."""
-    return _declared(_dfm_brep.read(document_type, source), document_type, given, candidates, document_type)
+    process does not take. ``printer_snapshot``: the printer ``CAD_PRINTER`` names, read by the caller
+    (``manufacturing.default_printer``), for an FDM printing check given no printer."""
+    return _declared(_dfm_brep.read(document_type, source), document_type, given, candidates, document_type,
+                     printer_snapshot=printer_snapshot)
 
 
 def held(source: Any, check: dict[str, Any], read: Any = None) -> dict[str, Any]:
@@ -290,15 +292,18 @@ def checked(shape: Any, process: str | None, given: dict[str, Any], *, candidate
             # A live shape keeps its parts' materials, as a model's document does (a STEP does not): read as a
             # model's.
             manufacturing.options("model", None, given, candidates=candidates)
+            snapshot = manufacturing.default_printer("model", None, given)
             document = _dfm_brep.parts_of(shape, name=name)
             label = Path(document.name or "shape")
             try:
-                process, resolved, measured = _declared(document, "step", given, candidates, "shape")
+                process, resolved, measured = _declared(document, "step", given, candidates, "shape",
+                                                        printer_snapshot=snapshot)
             except Unmeasured as failure:
                 return manufacturing.not_checked(label, failure.message, failure.code)
             return manufacturing.finish(label, {"process": process, **measured}, process, resolved, candidates,
                                         strict)
-        resolved = manufacturing.options("step", process, given, candidates=candidates)
+        resolved = manufacturing.options("step", process, given, candidates=candidates,
+                                         printer_snapshot=manufacturing.default_printer("step", process, given))
     except ArgumentRefused as refused:
         raise ArgumentRefused(manufacturing.parameters(str(refused))) from None
     assert resolved is not None

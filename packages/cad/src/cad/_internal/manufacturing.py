@@ -64,8 +64,9 @@ from cad._internal import dfm
 from cad._internal.refused import ArgumentRefused
 from cad.results import CheckFinding, CheckResult
 
-__all__ = ["BREP_TYPES", "DEFAULTS", "KINDS", "NOT_CHECKED", "OPTIONS", "PROCESSES", "UNITS_MM", "declared", "dfm_for",
-           "finish", "not_checked", "options", "parameters", "processes_for", "through_engine"]
+__all__ = ["BREP_TYPES", "DEFAULTS", "KINDS", "NOT_CHECKED", "OPTIONS", "PROCESSES", "UNITS_MM", "declared",
+           "default_printer", "dfm_for", "finish", "not_checked", "options", "parameters", "processes_for",
+           "through_engine"]
 
 #: The enumerations ``process``, ``units`` and ``technology`` take, so the command's generated parser takes
 #: their values alone (each flag's choices); each is held to the modules that define it (below).
@@ -274,7 +275,9 @@ def options(document_type: str, process: str | None, given: dict[str, Any], *,
         raise ArgumentRefused(f"--units is one of {', '.join(UNITS_MM)}, not {units!r}")
     if units != "mm" and document_type in _DECLARED:
         raise ArgumentRefused(f"{_DECLARED[document_type]}, read as millimetres: {_UNITS_OF}")
-    if process == "printing" and printer_snapshot is not None:
+    if process == "printing" and printer_snapshot is not None and not (
+            printer_snapshot.get("named_by") == module.DEFAULT_PRINTER
+            and (resolved["technology"] != "fdm" or resolved.get("printer") is not None)):
         module.apply_printer(resolved, printer_snapshot)
     module.validate(resolved, document_type)
     _plausible(process, resolved)
@@ -296,6 +299,21 @@ def _preflight(document_type: str, given: dict[str, Any], candidates: bool) -> N
             raise ArgumentRefused(f"--units is one of {', '.join(UNITS_MM)}, not {units!r}")
         raise ArgumentRefused(f"{_DECLARED[document_type]}, read as millimetres: {_UNITS_OF}")
     return None
+
+
+def default_printer(document_type: str, process: str | None, given: dict[str, Any]) -> dict[str, Any] | None:
+    """The printer ``CAD_PRINTER`` names, read once, for a check that could be an FDM printing check given no
+    printer (``options`` applies it only to one): None for any other, which never reads the variable nor its
+    file. ``ArgumentRefused`` where the variable names a file that is no printer's settings."""
+    if process is None and len(processes_for(document_type)) == 1:
+        process = processes_for(document_type)[0]
+    if (given.get("printer") is not None or given.get("technology") not in (None, "fdm")
+            or process not in (None, "printing")
+            or (process is None and (document_type == "step" or document_type not in BREP_TYPES))):
+        return None
+    from cad._internal.dfm.printing import default_printer as read
+
+    return read()
 
 
 def declared(document_type: str, parts: list[tuple[str, Any]], given: dict[str, Any], *,
@@ -517,28 +535,33 @@ def _unmeasured_families(report: dict[str, Any], record: dict[str, Any]) -> list
 
 
 def measure(document_type: str, source: Any, process: str | None, resolved: dict[str, Any] | None,
-            candidates: bool, given: dict[str, Any] | None = None, strict: bool = False) -> CheckResult:
+            candidates: bool, given: dict[str, Any] | None = None, strict: bool = False,
+            printer_snapshot: dict[str, Any] | None = None) -> CheckResult:
     """Measure ``source`` with its integration, then ``finish`` it: a B-rep's through the engine, where the
     document is held (``_held``), else in this process (``_here``). With no ``process`` (a B-rep type's, its
     options ``given`` unresolved) the integration reads the document, takes the process its parts declare and
-    resolves the options for it (``declared``) before it measures."""
+    resolves the options for it (``declared``) before it measures, with ``printer_snapshot`` (``default_printer``)
+    for an FDM printing check given no printer."""
     label = _label(source)
     if isinstance(source, (str, os.PathLike)) and label.is_absolute() and not label.is_file():
         return _failed(label, "file not found", "invalid_target")
     if document_type in BREP_TYPES:
-        found = _held(document_type, source, process, resolved, candidates, given, label, strict=strict)
+        found = _held(document_type, source, process, resolved, candidates, given, label, strict=strict,
+                      printer_snapshot=printer_snapshot)
         if found is not None:
             return found
-    return _here(document_type, source, process, resolved, candidates, given, label, strict)
+    return _here(document_type, source, process, resolved, candidates, given, label, strict, printer_snapshot)
 
 
 def _here(document_type: str, source: Any, process: str | None, resolved: dict[str, Any] | None, candidates: bool,
-          given: dict[str, Any] | None, label: Path, strict: bool = False) -> CheckResult:
+          given: dict[str, Any] | None, label: Path, strict: bool = False,
+          printer_snapshot: dict[str, Any] | None = None) -> CheckResult:
     """``source`` (a path) measured by its integration for this caller -- in a process of its own, held to a
     check's limits (``_watched``) -- and finished here. One stopped at a limit, or whose process was lost, is
     not checked (``over_time``, ``over_memory``, ``process_lost``: the engine's words for the same)."""
     found = _watched({"type": document_type, "source": os.fspath(source), "process": process, "resolved": resolved,
-                      "candidates": bool(candidates), "given": (given or {}) if process is None else {}})
+                      "candidates": bool(candidates), "given": (given or {}) if process is None else {},
+                      "printer_snapshot": printer_snapshot if process is None else None})
     if "refused" in found:
         raise ArgumentRefused(found["refused"])
     if "unmeasured" in found:
@@ -559,7 +582,8 @@ def _measured_here(request: dict[str, Any]) -> dict[str, Any]:
         if process is None:
             from cad.build123d._dfm_check import measure_declared
 
-            process, resolved, report = measure_declared(document_type, source, request.get("given") or {}, candidates)
+            process, resolved, report = measure_declared(document_type, source, request.get("given") or {}, candidates,
+                                                         printer_snapshot=request.get("printer_snapshot"))
         else:
             if document_type in BREP_TYPES:
                 from cad.build123d._dfm_check import measure as measured
@@ -596,9 +620,9 @@ _CHILD = "from cad._internal.manufacturing import _child; _child()"
 
 def _watched(request: dict[str, Any]) -> dict[str, Any]:
     """A check of a file this caller measures itself (``request``: ``{"type", "source", "process", "resolved",
-    "candidates", "given"}``, plain data), measured in a process of its own (``_child``, this interpreter's)
-    that this one starts and holds to a check's limits from outside, as the engine holds its checks processes:
-    the same limits (``cad.engine.worker.check_limits``: ``CAD_ENGINE_CHECK_SECONDS``,
+    "candidates", "given", "printer_snapshot"}``, plain data), measured in a process of its own (``_child``,
+    this interpreter's) that this one starts and holds to a check's limits from outside, as the engine holds its
+    checks processes: the same limits (``cad.engine.worker.check_limits``: ``CAD_ENGINE_CHECK_SECONDS``,
     ``CAD_ENGINE_CHECK_RSS_MB``, the same defaults), read each ``WATCH_SECONDS``, the time from the process's
     start and its memory as the system counts it. From outside, because nothing inside can stop it: a kernel
     call holds the interpreter until it returns, and one that never returns would hold a watchdog there too.
@@ -721,7 +745,8 @@ def _child() -> None:
 
 
 def _held(document_type: str, source: Any, process: str | None, resolved: dict[str, Any] | None, candidates: bool,
-          given: dict[str, Any] | None, label: Path, *, local: bool = True, strict: bool = False) -> CheckResult | None:
+          given: dict[str, Any] | None, label: Path, *, local: bool = True, strict: bool = False,
+          printer_snapshot: dict[str, Any] | None = None) -> CheckResult | None:
     """A B-rep's check through the engine (``cad.engine.api.check``): measured in memory in one of the
     engine's checks processes -- a model's from the bytes the engine holds of it, a STEP's or an xbf's from its
     file, each read once -- or answered from the result the engine kept for an unchanged document, then
@@ -744,6 +769,8 @@ def _held(document_type: str, source: Any, process: str | None, resolved: dict[s
 
         # The engine's cache key must include the settings its worker will use.
         check["printer_settings"] = printer_settings(printer)
+    elif process is None and printer_snapshot is not None:
+        check["printer_settings"] = printer_snapshot
     is_file = isinstance(source, (str, os.PathLike)) and label.is_absolute()
     try:
         found: dict[str, Any] | None = api.check(source, check)
@@ -763,7 +790,8 @@ def _held(document_type: str, source: Any, process: str | None, resolved: dict[s
         return _failed(label, f"failed to read the document: {error}", "document_unreadable")
     if found is None or found.get("release") != release():
         return (None if is_file or not local else
-                _exported(document_type, source, process, resolved, candidates, given, label, strict))
+                _exported(document_type, source, process, resolved, candidates, given, label, strict,
+                          printer_snapshot))
     if "refused" in found:
         raise ArgumentRefused(found["refused"])
     if "unmeasured" in found:
@@ -782,12 +810,15 @@ def through_engine(document_type: str, source: Any, process: str | None, given: 
     if isinstance(source, (str, os.PathLike)) and label.is_absolute() and not label.is_file():
         return _failed(label, "file not found", "invalid_target")
     given = _spelled(given)
-    resolved = options(document_type, process, given, candidates=candidates)
-    return _held(document_type, source, process, resolved, candidates, given, label, local=False, strict=strict)
+    snapshot = default_printer(document_type, process, given)
+    resolved = options(document_type, process, given, candidates=candidates, printer_snapshot=snapshot)
+    return _held(document_type, source, process, resolved, candidates, given, label, local=False, strict=strict,
+                 printer_snapshot=snapshot)
 
 
 def _exported(document_type: str, source: Any, process: str | None, resolved: dict[str, Any] | None,
-              candidates: bool, given: dict[str, Any] | None, label: Path, strict: bool = False) -> CheckResult:
+              candidates: bool, given: dict[str, Any] | None, label: Path, strict: bool = False,
+              printer_snapshot: dict[str, Any] | None = None) -> CheckResult:
     """A model's document checked as before the engine measured checks: exported by the engine to an xbf in a
     temporary folder, read back and measured here (``_here``). An id the engine does not hold is refused as
     its type; any other failure to export it is the check's ``document_unreadable``."""
@@ -803,7 +834,7 @@ def _exported(document_type: str, source: Any, process: str | None, resolved: di
             if any(kind.__module__ == "cad.engine.serve" and kind.__name__ == "NotHeld" for kind in type(error).__mro__):
                 raise
             return _failed(label, f"failed to read the document: {error}", "document_unreadable")
-        return _here(document_type, written, process, resolved, candidates, given, label, strict)
+        return _here(document_type, written, process, resolved, candidates, given, label, strict, printer_snapshot)
 
 
 def _declared_material(report: dict[str, Any], resolved: dict[str, Any]) -> dict[str, Any]:
@@ -874,7 +905,9 @@ _HELP = {
     "layer_height": "printing: the layer height in mm, for stair-stepping; default the technology's.",
     "nozzle": "printing: fdm's nozzle diameter in mm; default 0.4.",
     "printer": "printing: a file of the printer's settings -- a 3MF OrcaSlicer or Bambu Studio saved, or a complete "
-               "machine preset JSON -- for its build volume and nozzle; --build-volume and --nozzle win.",
+               "machine preset JSON -- for its build volume and nozzle; --build-volume and --nozzle win. "
+               "The CAD_PRINTER environment variable names such a file, used where no --printer is given "
+               "(an error if unreadable; ignored for a technology other than fdm).",
 }
 # The enumerations among the options: the command's choices.
 _ENUMS: dict[str, Any] = {"units": Unit, "technology": Technology}
@@ -1013,14 +1046,15 @@ def called(document_type: str, signature: inspect.Signature, args: tuple[Any, ..
 
     _common.require_bool("strict", strict)
     given = _spelled(given)
-    resolved = options(document_type, process, given, candidates=candidates)
+    snapshot = default_printer(document_type, process, given)
+    resolved = options(document_type, process, given, candidates=candidates, printer_snapshot=snapshot)
     if process is None and resolved is not None:
         process = processes_for(document_type)[0]
     from cad._internal.document_type import refuse_other
 
     refuse_other(document_type, source)
     try:
-        return measure(document_type, source, process, resolved, candidates, given, strict)
+        return measure(document_type, source, process, resolved, candidates, given, strict, snapshot)
     except ModuleNotFoundError as error:
         from cad._internal.integrations import missing
 
