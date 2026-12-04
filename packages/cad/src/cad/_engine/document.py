@@ -44,7 +44,8 @@ the model rather than making every prototype again (packages/libcad/README.md,
 
 Read back (``Loaded``), a document is its prototypes, its instances with their world
 placements, what each prototype's elements are named, and its mechanism; a STEP the
-engine did not write reads the same way, with the XCAF reader.
+engine did not write reads the same way, with the XCAF reader. A document of the format before
+(``previous.EARLIER``) is read as libcad saves the document it describes (``upgraded``), in memory.
 """
 
 from __future__ import annotations
@@ -70,6 +71,10 @@ __all__ = ["Assembly", "Component", "Loaded", "Part", "Tree", "collect", "descri
 
 # The GUID of the attribute that holds a part's geometry key on its label.
 KEY_GUID = "c8f2d4a6-1b3e-4f5a-9c7d-2e8b6a4f0d13"
+# A document upgraded in memory from the format before (``upgraded``), on its main label: the format it was written in
+# (``from``), the one it was made (``to``), the writer record that wrote it (``writer``, by its grammar alone; null
+# where that is unreadable) and the one that upgraded it (``by``), and an earlier conversion's record (``previous``).
+MIGRATION_GUID = "7406c53e-8344-4cf2-8b65-6f8708871215"
 # What wrote a document, on its main label: the engine's xbf format and cadgen's release.
 WRITER_GUID = "c49e4620-5730-422f-808f-c1e84d7bd163"
 WRITER = "cadgen.engine {format} (cadgen {release})"
@@ -505,17 +510,22 @@ def let_go() -> None:
     keep_parts(())
 
 
-def saved_bytes(tree: Tree, stem: str, remade: list[int] | None = None) -> bytes:
-    """The ``.xbf`` of a tree whose parts are named, as libcad saves it of the tree's description and its parts
-    (``describe``, ``cad._libcad.xbf_parts``): every part the description names given first where libcad does not keep
-    it. libcad keeps the document a description of ``stem`` made, and patches it to the next description of it;
-    ``remade``, where given, is told how many prototypes' labels the save made (every one where it made it whole)."""
+def given(tree: Tree, stem: str) -> dict[str, Any]:
+    """A tree's description (``describe``), every part it names given to libcad where libcad does not keep it."""
     lib = _libcad()
     description, givers = describe(tree, stem)
     for key in lib.parts_lacking([entry["part"] for entry in description["order"] if "part" in entry], canonical=True):
         if lib.part_give(givers[key](), canonical=True) != key:
             raise RuntimeError("a part given again is keyed otherwise than it was")
-    return lib.xbf_parts(description, remade)
+    return description
+
+
+def saved_bytes(tree: Tree, stem: str, remade: list[int] | None = None) -> bytes:
+    """The ``.xbf`` of a tree whose parts are named, as libcad saves it of the tree's description and its parts
+    (``given``, ``cad._libcad.xbf_parts``). libcad keeps the document a description of ``stem`` made, and patches it to
+    the next description of it; ``remade``, where given, is told how many prototypes' labels the save made (every one
+    where it made it whole)."""
+    return _libcad().xbf_parts(given(tree, stem), remade)
 
 
 def part_bytes(shape: Any, writer: str | None) -> bytes:
@@ -796,9 +806,9 @@ class NoXbf(ValueError):
 
 
 class DocumentCompatibilityError(ValueError):
-    """A document cad wrote in a format other than the one this engine reads (``previous.FORMAT``): refused in
-    ``unsupported``'s words, by this reader and by libcad's alike. Its module is the standard library's alone, as
-    ``NoXbf``'s is: a reader process raises it and imports no kernel."""
+    """A document cad wrote in a format this engine neither reads (``previous.FORMAT``) nor upgrades
+    (``previous.EARLIER``): refused in ``unsupported``'s words, by this reader and by libcad's alike. Its module is
+    the standard library's alone, as ``NoXbf``'s is: a reader process raises it and imports no kernel."""
 
 
 def _whole(named: str, size: int, read: Callable[[int, int], bytes]) -> None:
@@ -892,11 +902,13 @@ class Instance:
 class Loaded:
     """A document read into memory: an ``.xbf`` through the BinXCAF retrieval driver, a
     ``.step``/``.stp`` through the XCAF reader. Its prototypes are its simple-shape labels,
-    each once; its instances are every placement of one, through the assembly tree."""
+    each once; its instances are every placement of one, through the assembly tree. An ``.xbf`` of the format
+    before this engine's is read as its upgrade (``upgraded``); ``upgrade=False`` reads it as it is and keys no part,
+    for that upgrade alone (``_described``)."""
 
     digest: str | None = None  # of the bytes it was read from, where its reader had it (``load``)
 
-    def __init__(self, path: Path, doc: Any = None) -> None:
+    def __init__(self, path: Path, doc: Any = None, upgrade: bool = True) -> None:
         self.path = Path(path).resolve()
         if doc is None:
             from cad._engine.ids import stamp
@@ -907,7 +919,9 @@ class Loaded:
         else:  # read already, from bytes (``read_bytes``): ``path`` names it, and no file is there
             self.version = ("0-0", 0)
             self.doc = doc
-        check_format(self.doc, self.path.name)
+        if upgrade:
+            self.doc = upgraded(self.doc, self.path.name)
+        self.keyed = upgrade
         self.writer = _label_text(self.doc.Main(), WRITER_GUID)  # None for a file this engine did not write
         self.prototypes: list[Prototype] = []
         self.instances: list[Instance] = []
@@ -1012,7 +1026,8 @@ class Loaded:
             self.name = roots[0]["name"]
         else:
             self.tree = {"name": self.path.stem, "children": roots}
-        _checked_keys(self.prototypes, claims)
+        if self.keyed:
+            _checked_keys(self.prototypes, claims)
 
     @property
     def closure(self) -> dict[str, Any] | None:
@@ -1204,14 +1219,129 @@ def _animations_listed(resolved: Any) -> list[dict[str, Any]]:
     return [{"name": item.name, "duration": item.duration} for item in (resolved or {}).values()]
 
 
-def check_format(doc: Any, name: str) -> None:
-    """Refuse (``DocumentCompatibilityError``) a document cad wrote in another format than ``previous.FORMAT``,
-    an earlier one or a later one; one another program wrote (no writer record) reads as it is."""
-    from cad._engine.previous import FORMAT
+def upgraded(doc: Any, name: str) -> Any:
+    """``doc`` in the format this engine reads (``previous.FORMAT``): as it is, where it is of that format or another
+    program wrote it (no writer record); one of the format before (``previous.EARLIER``, which releases 0.8.1 to 0.11
+    wrote) made that format in memory (``_upgrade``); one of any other format, earlier or later, refused
+    (``DocumentCompatibilityError``, in ``unsupported``'s words). ``name`` is its file's."""
+    from cad._engine.previous import EARLIER, FORMAT
 
     writer = _label_text(doc.Main(), WRITER_GUID)
-    if written_format(writer) not in (None, FORMAT):
+    found = written_format(writer)
+    if found in (None, FORMAT):
+        return doc
+    if found != EARLIER:
         raise DocumentCompatibilityError(unsupported(name, writer))
+    return _upgrade(doc, name, writer)
+
+
+def _upgrade(doc: Any, name: str, writer: str) -> Any:
+    """A document of the format before this engine's (``previous.EARLIER``) as the one this engine reads, in memory:
+    the document its build described (``_described``), saved by libcad of that description and its parts as a build's
+    is (``given``, ``cad._libcad.open_parts``), and read. So each part is keyed by the canonical rule and holds its
+    canonical form, and each placement is libcad's canonical one; every name, colour, material, element name,
+    declaration, provenance, the mechanism, the animations and the parameters are the document's. Its build closure is
+    the one it holds, which names the format it was built in, so running its model's script builds it again; its
+    writer record is this engine's, and a record of the conversion (``MIGRATION_GUID``) says what wrote it. The file it
+    was read from is never written: saving the upgrade is exporting it to another ``.xbf``. A document that does not
+    convert is refused (``DocumentCompatibilityError``), saying why."""
+    import json
+
+    from OCP.Standard import Standard_GUID
+    from OCP.TCollection import TCollection_AsciiString
+    from OCP.TDataStd import TDataStd_AsciiString
+
+    from cad._engine.previous import EARLIER, FORMAT
+
+    lib = _libcad()
+    tree = _described(Loaded(Path(name), doc, upgrade=False))
+    try:
+        with lib.open_parts(given(tree, Path(name).stem)) as made:
+            data = made.xbf()
+    except lib.Refused as error:  # libcad's refusal of what the document describes; an install without it is said so
+        if isinstance(error, lib.Unavailable):
+            raise
+        raise DocumentCompatibilityError(f"cannot read {plain(name)} in {FORMAT}: {error}") from None
+    finally:
+        # Nothing of the document read is kept: its shapes were keyed for this save alone.
+        for part in tree.parts:
+            _PART_KEYS.pop((part.shape.TShape(), part.shape.Orientation()), None)
+    done = read_bytes(data, name)
+    found = _WRITTEN.match(writer)
+    release = _RELEASE.match(writer, found.end()) if found else None
+    record = {"from": EARLIER, "to": FORMAT, "by": _writer(),
+              "writer": WRITER.format(format=EARLIER, release=release.group(1)) if release else None}
+    before = _label_text(doc.Main(), MIGRATION_GUID)
+    if before is not None:
+        try:
+            record["previous"] = json.loads(before)
+        except ValueError:
+            pass
+    TDataStd_AsciiString.Set_s(done.Main(), Standard_GUID(MIGRATION_GUID), TCollection_AsciiString(
+        json.dumps(record, sort_keys=True, separators=(",", ":"))))
+    return done
+
+
+def _described(loaded: Loaded) -> Tree:
+    """The tree a document cad wrote was described from (``describe``), read back from the document as ``loaded``
+    reads it: each part its shape, name, colours, materials, element names, declarations and provenance, and whether
+    it claims a key; each assembly its components in their order, each placed as its label places it, named and
+    coloured as its label is; the prototypes in their labels' order; and its mechanism, animations, parameters and
+    build closure."""
+    from OCP.TDF import TDF_Label
+    from OCP.XCAFDoc import XCAFDoc_DocumentTool, XCAFDoc_ShapeTool
+    from OCP.collections import Sequence_TDF_Label
+
+    doc = loaded.doc
+    read = {prototype.entry: prototype for prototype in loaded.prototypes}
+    made: dict[str, Part | Assembly] = {}
+
+    def names(given: dict[int, str]) -> list[str | None]:
+        return [given.get(ordinal) for ordinal in range(1, max(given, default=0) + 1)]
+
+    def prototype(label: Any) -> Part | Assembly:
+        entry = _entry(label)
+        found = made.get(entry)
+        if found is not None:
+            return found
+        if not XCAFDoc_ShapeTool.IsAssembly_s(label):
+            part = read[entry]
+            found = made[entry] = Part(
+                part.shape, _label_name(label), part.color, part.face_colors,
+                key="claimed" if _label_text(label, KEY_GUID) is not None else "",
+                names={"faces": names(part.face_names), "edges": names(part.edge_names),
+                       "vertices": names(part.vertex_names)},
+                material=part.material, face_materials=part.face_materials, frames=part.frames,
+                declared=part.declared, provenance=_label_text(label, PROVENANCE_GUID))
+            return found
+        found = made[entry] = Assembly(_label_name(label))
+        components = Sequence_TDF_Label()
+        XCAFDoc_ShapeTool.GetComponents_s(label, components, False)
+        for at in range(1, components.Length() + 1):
+            component = components.Value(at)
+            referred = TDF_Label()
+            XCAFDoc_ShapeTool.GetReferredShape_s(component, referred)
+            held = prototype(referred)
+            location = XCAFDoc_ShapeTool.GetLocation_s(component)
+            if isinstance(held, Part):  # a part's label holds its shape where it is: at the identity, as cad writes it
+                location = location.Multiplied(XCAFDoc_ShapeTool.GetShape_s(referred).Location())
+            found.components.append(Component(held, location, _label_name(component), _label_color(component)))
+        return found
+
+    free = Sequence_TDF_Label()
+    XCAFDoc_DocumentTool.ShapeTool_s(doc.Main()).GetFreeShapes(free)
+    if free.Length() != 1:
+        from cad._engine.previous import FORMAT
+
+        raise DocumentCompatibilityError(f"cannot read {plain(loaded.path.name)} in {FORMAT}: it holds {free.Length()} "
+                                         "roots, where cad writes one")
+    root = prototype(free.Value(1))
+    order = [made[entry] for entry in sorted(made, key=lambda entry: [int(tag) for tag in entry.split(":")])]
+    tree = Tree(root, order, [found for found in order if isinstance(found, Part)], ("described", loaded.path.name))
+    tree.mechanism, tree.animations = loaded.mechanism, loaded.animations
+    tree.closure = _label_text(doc.Main(), CLOSURE_GUID)
+    tree.parameters = _label_text(doc.Main(), PARAMETERS_GUID)
+    return tree
 
 
 def _read(path: Path) -> Any:
@@ -1456,9 +1586,9 @@ def unsupported(name: str, writer: str | None) -> str:
     """The one line a document cad wrote in another format is refused in, ``name`` its file's: the format found,
     the release that wrote it, the format read, and what the person can do. libcad's reader says it in the same
     words (its ``src/occt/document.cpp``, ``refuse_other_format``), which ``serve._unread`` puts after the same name,
-    for every format but ``xbf/9``, the one before this, which libcad reads by its rule of one read. A format before
-    this one is written anew by its model's script; ``xbf/8`` is also converted without its script by cad 0.11's
-    ``cad xbf export``, the last release that read it. A later format
+    for every format but ``xbf/9``, the one before this, which libcad reads by its rule of one read and this engine
+    upgrades (``upgraded``). An earlier format is written anew by its model's script; ``xbf/8`` is also converted
+    without its script by cad 0.11's ``cad xbf export``, the last release that read it. A later format
     is a later release's. A format or a release past the record's grammar is said to be unreadable, never quoted."""
     from cad._engine.previous import FORMAT as current
 
@@ -1864,7 +1994,8 @@ def _prototype(index: int, label: Any, shape: Any, entry: str, loaded: Loaded) -
     from OCP.XCAFDoc import XCAFDoc_ShapeTool
 
     local = shape.Located(_identity())
-    found_key = _read_key(local, loaded.writer)  # the file's key is checked against it (``_checked_keys``)
+    # The file's key is checked against it (``_checked_keys``).
+    found_key = _read_key(local, loaded.writer) if loaded.keyed else ""
     face_names: dict[int, str] = {}
     edge_names: dict[int, str] = {}
     vertex_names: dict[int, str] = {}

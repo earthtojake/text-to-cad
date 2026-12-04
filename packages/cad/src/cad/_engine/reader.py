@@ -74,13 +74,13 @@ def describe(doc: Any, step: bool, name: str = "") -> tuple[dict[str, Any], list
     and a part's colour, where its label has none, its shape's or its largest coloured
     face's (as build123d's importer takes it), a face coloured by the solid or shell holding
     it; an xbf's names as the engine wrote them, its colours its labels', its painted faces
-    and face materials carried; ``name``, its file's, for an xbf of another format, which is refused
-    (``document.check_format``)."""
+    and face materials carried; ``name``, its file's, for an xbf of another format, which is upgraded or refused
+    (``document.upgraded``)."""
     import unicodedata
 
-    from cad._engine.document import check_format
+    from cad._engine.document import upgraded
 
-    check_format(doc, name)
+    doc = upgraded(doc, name)
 
     from OCP.Bnd import Bnd_Box
     from OCP.BRepBndLib import BRepBndLib

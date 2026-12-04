@@ -1061,8 +1061,8 @@ def held_source(payload: bytes, name: str, origin: dict[str, Any] | None = None)
 
             writer, _closure = previous._head(payload[:previous._HEAD_BYTES])
             version = document.written_format(writer)
-            if version is not None and version != previous.FORMAT:
-                # The binary reader can fail before the format is checked: a document of another format is refused
+            if version is not None and version not in (previous.FORMAT, previous.EARLIER):
+                # The binary reader can fail before the format is checked: a document of a format not read is refused
                 # for its format, never called damaged.
                 raise DocumentCompatibilityError(document.unsupported(f"{name}.xbf", writer)) from error
             raise Unreadable(str(error)) from error

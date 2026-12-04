@@ -53,7 +53,7 @@ window system and no GPU, which `cad snapshot` draws every still by.
 An `.xbf` is read in the one format cad writes, `xbf/10` (cad's `previous.FORMAT`; `CANONICAL_FORMAT` in
 `src/occt/document.cpp`, which moves with it in the same change), its parts' keys by the canonical rule ("Two rules
 for a part's key", below), and in `xbf/9`, the same document with its parts' keys by the rule of one read, which
-cad wrote before and the engine's own reader no longer reads. A document cad wrote in another, an earlier one or a later one, is refused as
+cad wrote before and the engine's kernel reads as its upgrade to `xbf/10` (below). A document cad wrote in another, an earlier one or a later one, is refused as
 the engine refuses it, in the same words (`refuse_other_format`; `cad._libcad.Refused`, which the server answers as the
 engine's `DocumentCompatibilityError`): the format found, the release that wrote it, the format read, and what to do.
 Both read the writer record by its grammar alone (a format of at most six digits, a release of at most 64 of
@@ -295,11 +295,12 @@ What each call does under the canonical rule:
   whole. A refused or failed save keeps nothing. The call says how many prototypes' labels it made (all of them for a
   document made whole), which cad's build reports (`converted`).
 
-The engine writes and reads `xbf/10` alone: each part it keeps is given here canonical, by its key
+The engine writes `xbf/10` alone: each part it keeps is given here canonical, by its key
 (`document.part_key`), and a build saves its model's `.xbf` through `cad_xbf_parts` (`document.saved_bytes`), in
-the build's own process, whole before the run answers. `cad._libcad.open` still reads an `xbf/9`, which the engine's
-own reader refuses as an earlier format in the words it refuses any (`refuse_other_format`: "this cad reads xbf/10
-alone"). The description an opened document's `describe` says holds no `"provenance"`: the engine's own, of a
+the build's own process, whole before the run answers. `cad._libcad.open` still reads an `xbf/9` as it is. The
+engine's kernel reads one as its upgrade (`document.upgraded`): the description of the document it holds, every part
+given here by the canonical rule, opened from parts (`cad_open_parts`) and saved (`cad_xbf`), the `xbf/10` the kernel
+reads in its place, in memory. The description an opened document's `describe` says holds no `"provenance"`: the engine's own, of a
 build's tree, says each part's.
 
 What the canonical rule costs beside the other, measured once (`bench/rules.py`: 300 plates turned and placed by

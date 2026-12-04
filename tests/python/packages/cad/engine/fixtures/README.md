@@ -11,7 +11,13 @@ regenerate it.
 `xbf9_materials.xbf` is a 24.4 KiB BinXCAF file written by the engine of release
 **0.11.22** (its tagged source), build123d 0.13.0 and cadquery-ocp-novtk 8.0.1.1, in the
 format `xbf/9`, its parts keyed by the rule of one read: a box of a material, and a
-nested assembly of a painted box and a cylinder of another material. The engine's
-kernel reader refuses it in one line, and libcad reads it by that rule; the tests hold
-both on the bytes the release before this format wrote, which this checkout cannot
-write. Tests read its saved bytes and never regenerate it.
+nested assembly of a painted box and a cylinder of another material (`test_upgrade.py`'s
+`MATERIALS`, saved as `materials.xbf`). libcad reads it by that rule, and the engine's
+kernel reads its upgrade to `xbf/10`; the tests hold both on the bytes the release
+before this format wrote, which this checkout cannot write. Tests read its saved bytes
+and never regenerate it.
+
+`xbf9_plate.xbf` is an 11.4 KiB BinXCAF file the same release wrote, with the same
+libraries, in `xbf/9`: a flat plate with four holes and a turned mark
+(`test_upgrade.py`'s `PLATE`), the document a DXF is drawn from. Tests read its saved
+bytes and never regenerate it.

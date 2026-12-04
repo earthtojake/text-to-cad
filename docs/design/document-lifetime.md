@@ -153,7 +153,8 @@ serves any file, and shows the model's parameters while a live worker holds it: 
 no worker kept warm; `made_by` is the file's own record (`provenance`), whatever holds it.
 
 An `.xbf` cad wrote in another format than the current one is refused in one line, and its bytes are kept as they
-are (**Document compatibility**). Explicitly running the model still compares the current build key and rebuilds
+are, but for the format before (`xbf/9`), which the kernel reads as its upgrade, in memory
+(**Document compatibility**). Explicitly running the model still compares the current build key and rebuilds
 where it differs. A file or bytes that are no `.xbf` cad wrote are refused before OCCT's reader is handed them,
 since that reader ends its process on such input rather than report it (`document.NoXbf`, `document._whole`): no
 BinOcaf header is another file; a header, or a root label whose declared size, that does not end where the file

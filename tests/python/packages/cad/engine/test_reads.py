@@ -10,8 +10,8 @@ states, a motion, repeated parts and a parameter, each as its ``.xbf`` and its S
 writer record, as another program's; a STEP of several roots; and a part with a face its mesher leaves without
 triangles. A document cad wrote in another format (``xbf/8``, saved by its release; the same relabelled ``xbf/7`` and
 ``xbf/11``) is refused by both readers in the same words; one of ``xbf/9``, the format before, whose keys follow the
-rule of one read (saved by its release), is refused by the engine, which reads ``xbf/10`` alone, and read by libcad,
-by that rule. And the jobs as a pool's process runs them, which imports libcad and no kernel.
+rule of one read (saved by its release), is read by libcad by that rule (the engine's kernel reads its upgrade:
+``test_upgrade``). And the jobs as a pool's process runs them, which imports libcad and no kernel.
 
 And a document libcad opens with no file (``Parts``): from what the engine says of a build's tree
 (``document.describe``) and the tree's parts given by key, held to the document opened from the ``.xbf`` the same
@@ -379,19 +379,13 @@ class Reads(unittest.TestCase):
         self.assertTrue(said["xbf7.xbf"].endswith(": run its model's script again to write it in xbf/10"))
         self.assertTrue(said["xbf11.xbf"].endswith(": update cad (`cad update`) to read it"))
 
-    def test_a_document_of_the_format_before_is_refused_by_the_engine_and_read_by_libcad_by_its_rule(self) -> None:
-        # The engine reads xbf/10 alone; libcad reads xbf/9 too, as its release wrote it, each part keyed by the rule of
-        # one read: the digest of the bytes its shape is written in as read, which its file claims.
+    def test_a_document_of_the_format_before_is_read_by_libcad_by_its_rule(self) -> None:
+        # libcad reads xbf/9 as its release wrote it, each part keyed by the rule of one read: the digest of the bytes
+        # its shape is written in as read, which its file claims.
         import hashlib
 
         import cad._libcad
-        from cad._engine.document import DocumentCompatibilityError
 
-        with self.assertRaises(DocumentCompatibilityError) as engine:
-            reference.document(self.read_once)
-        self.assertEqual(str(engine.exception), "xbf9_materials.xbf was written in xbf/9 by cadgen 0.11.22, and this "
-                                                "cad reads xbf/10 alone: run its model's script again to write it in "
-                                                "xbf/10")
         structure, _version, shapes, names = read_xbf(self.read_once)  # as a document's reader serves it
         self.assertEqual(sorted(names.values()), ["left", "post", "right"])
         self.assertTrue(any(p["material"] for p in structure["prototypes"]))

@@ -86,18 +86,25 @@ apart from the format where what the record holds changes and the documents read
 added the byte SHA-256s and the dependencies, and took the names out; the schema is keyed, so every
 model builds once, cleanly, and writes the new record.
 
-**Document compatibility.** The engine reads `xbf/10` alone (`previous.FORMAT`), which every release since 0.12
-writes. A document cad wrote in another format, an earlier one or a later one, is refused in one line, by a
-document's reader (libcad) and the kernel alike (`document.check_format`, `DocumentCompatibilityError`, exit 2): it
-names the file, the format found and the release that wrote it, the format read, and what to do -- for an earlier format,
-run the model's script again, which writes it in the current format (an `xbf/8` is also converted without its
-script by release 0.11, the last that read it: `cad xbf export OLD.xbf NEW.xbf`); for a later one, update cad
-(`cad update`). Nothing is converted in memory, and the file is never touched. A document another program wrote (no
-writer record) is read as it is. One format is read by libcad and not by the kernel: `xbf/9`, the same document with
-its parts' keys by the rule of one read (**Mesh**), which releases from 0.8.1 to 0.11 wrote. So a still, an
-inspection and an export libcad writes (a STEP, an STL, a 3MF or a GLB at the default mesh) of an `xbf/9` read as
-they did, and what needs the kernel of one (another `.xbf`, a DXF, a robot description, a mesh at another
-tolerance) is refused as an earlier format until its model's script runs again.
+**Document compatibility.** The engine reads `xbf/10` (`previous.FORMAT`), which every release since 0.12
+writes, and the format before, `xbf/9` (`previous.EARLIER`), which releases from 0.8.1 to 0.11 wrote: the same
+document with its parts' keys by the rule of one read (**Mesh**). libcad reads an `xbf/9` as it is, by that rule (a
+still, an inspection, a STEP, an STL, a 3MF or a GLB at the default mesh). Where the kernel reads one (another
+`.xbf`, a DXF, a robot description, a mesh at another tolerance or angle, a model's `xbf.read`), it reads the file's
+upgrade, made in memory (`document.upgraded`): the document the file describes, read back label by label and saved
+by libcad of that description and its parts as a build's document is, so each part is keyed by the canonical rule,
+and every name, colour, material, element name, declaration, placement, the mechanism and each record are the
+file's. Its build closure is the one it was built with, which names `xbf/9`, so running its model's script builds it
+once and writes it in `xbf/10`, which nothing converts; its writer record is this release's, and a record on its
+main label (`document.MIGRATION_GUID`) names the format and the writer it was upgraded from. The file is never
+written: each read upgrades it again, to the same document, and saving the upgrade is exporting it to another path
+(`cad export old.xbf new.xbf`; over its own file is refused). A document cad wrote in any other format, an earlier
+one or a later one, is refused in one line, by a document's reader (libcad) and the kernel alike
+(`document.upgraded`, `DocumentCompatibilityError`, exit 2): it names the file, the format found and the release
+that wrote it, the format read, and what to do -- for an earlier format, run the model's script again, which writes
+it in the current format (an `xbf/8` is also converted without its script by release 0.11, the last that read it:
+`cad xbf export OLD.xbf NEW.xbf`); for a later one, update cad (`cad update`). Nothing else is converted in memory,
+and the file is never touched. A document another program wrote (no writer record) is read as it is.
 
 Saved-document access is separate from build reuse. Explicit source execution compares the
 current format, material libraries and other build inputs with the original build key and
