@@ -264,5 +264,25 @@ class ExportToleranceMesherTest(unittest.TestCase):
                     self.assertEqual(threaded.read_bytes(), kernel.read_bytes())
 
 
+    def test_a_library_there_that_will_not_load_leaves_the_parts_to_the_kernel_s_mesher(self) -> None:
+        # A STEP's parts are the kernel's to read; their meshing at a tolerance is libcad's, and where the library is
+        # there but will not load (another platform's bytes), the kernel's mesher's, which makes the same bytes.
+        import cad._libcad
+
+        step = self.folder / "parts.step"
+        translate(self.xbf, None, step)
+        loaded = self.folder / "loaded.stl"
+        translate(step, None, loaded, tolerance=0.02)
+        broken = self.folder / "libcad-broken" / "libcad.so"
+        broken.parent.mkdir(exist_ok=True)
+        broken.write_bytes(b"no library of this platform's\n" * 64)
+        unloaded = self.folder / "unloaded.stl"
+        with mock.patch.object(cad._libcad, "_loaded", None), mock.patch.object(cad._libcad, "_failed", None), \
+                mock.patch.object(cad._libcad, "library", lambda: broken):
+            translate(step, None, unloaded, tolerance=0.02)
+            self.assertIn("does not load", cad._libcad.unavailable() or "")
+        self.assertEqual(unloaded.read_bytes(), loaded.read_bytes())
+
+
 if __name__ == "__main__":
     unittest.main()

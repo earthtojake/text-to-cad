@@ -166,10 +166,11 @@ def mesh_parts_within(keys: list[str], shape: Callable[[str], bytes], tolerance:
     """Each part of ``keys`` meshed by libcad to within an export's own ``tolerance`` (mm) and ``angle`` (degrees),
     its XBM2 buffer by key (``cad._libcad.Document.mesh_within``: the bytes ``engine.mesh.mesh_shape`` makes at
     them), at once on threads, each part handed to them as ``shape`` answers its shape bytes; None where libcad does
-    not load. A part libcad refuses is refused in its words."""
+    not load -- none built, or one that is there and will not load (loaded here first, so its threads never meet
+    that) -- and the caller meshes by the kernel. A part libcad refuses is refused in its words."""
     import cad._libcad
 
-    if cad._libcad.unavailable() is not None:
+    if cad._libcad.unavailable(load=True) is not None:
         return None
 
     def meshed(data: bytes) -> bytes:
@@ -178,9 +179,12 @@ def mesh_parts_within(keys: list[str], shape: Callable[[str], bytes], tolerance:
 
     if not keys:
         return {}
-    with concurrent.futures.ThreadPoolExecutor(max(1, min(len(keys), os.cpu_count() or 1))) as threads:
-        made = {key: threads.submit(meshed, shape(key)) for key in keys}
-        return {key: future.result() for key, future in made.items()}
+    try:
+        with concurrent.futures.ThreadPoolExecutor(max(1, min(len(keys), os.cpu_count() or 1))) as threads:
+            made = {key: threads.submit(meshed, shape(key)) for key in keys}
+            return {key: future.result() for key, future in made.items()}
+    except cad._libcad.Unavailable:
+        return None  # the install's refusal, never the part's: the kernel meshes them
 
 
 def measure_part(shape: bytes) -> Any:

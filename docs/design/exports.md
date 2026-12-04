@@ -132,7 +132,8 @@ changed or new one fails in one line naming the folder and its mode.
   (`export/mesh.py`): a part the build meshed for the viewer is not meshed again for a GLB, nor the other way round. A GLB, an STL
   or a 3MF at an export's own tolerance or angle (**Mesh**) is meshed again for that file -- by libcad too, its parts
   at once on threads from the bytes libcad's read of the file answers, each the buffer the kernel's mesher makes at
-  that tolerance (`cad._libcad.Document.mesh_within`), never cached -- and says
+  that tolerance (`cad._libcad.Document.mesh_within`), or by that mesher itself where libcad is not built or will
+  not load; never cached -- and says
   so: the GLB's `asset.extras.cad` holds `meshedWithin` (mm) and `angle` (degrees), each only where
   the export gave it, the STL's header ends `(meshed within 0.01 mm and 5 degrees)`, the 3MF's
   `Description` metadata reads `Meshed to within 0.01 mm and 5 degrees`. A GLB's `asset.generator`
