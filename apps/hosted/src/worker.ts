@@ -1,0 +1,124 @@
+/**
+ * cad-fun: the hosted service's Worker (docs/design/hosted.md). One router over a table of routes, each a path and
+ * the methods it answers, each method with who may call it. The router answers what no route takes -- 404 for a
+ * path no route has, 405 (with `Allow`) for a method its route has not -- asks who calls where a route needs an
+ * account (401 for no one, 403 for a credential without the route's scope), and gives every answer the headers every
+ * answer carries.
+ */
+
+import { authenticate, type Authenticate, type Caller, type Scope } from "./auth/authenticate";
+import type { Env } from "./env";
+import { finished, refuse } from "./http";
+
+export { Account } from "./objects/account";
+export { Builder } from "./objects/builder";
+
+/** A request as a route's handler gets it: the path's parameters decoded, and its caller where the route needs
+ * one. */
+export interface Context {
+  request: Request;
+  env: Env;
+  ctx: ExecutionContext;
+  url: URL;
+  params: Record<string, string>;
+  caller: Caller | null;
+}
+
+export type Handler = (context: Context) => Response | Promise<Response>;
+
+/** Who may call a method: anyone (`public`), any signed-in caller (`account`), or one whose credential carries a
+ * scope. */
+export type Access = "public" | "account" | Scope;
+
+export interface Route {
+  /** `/v1/files/:name+/content`: a `:word` is one segment, a `:word+` one or more, joined by `/`. */
+  path: string;
+  methods: Partial<Record<string, { access: Access; handler: Handler }>>;
+}
+
+/** The service's routes. */
+export const ROUTES: Route[] = [
+  // The service's own address leads to the project's site.
+  { path: "/", methods: { GET: { access: "public", handler: () => Response.redirect("https://www.texttocad.dev", 302) } } },
+];
+
+type Segment = { literal: string } | { param: string; rest: boolean };
+
+function compile(path: string): Segment[] {
+  return path.split("/").slice(1).map((part) => {
+    if (!part.startsWith(":")) return { literal: part };
+    return part.endsWith("+") ? { param: part.slice(1, -1), rest: true } : { param: part.slice(1), rest: false };
+  });
+}
+
+/** The parameters `parts` gives `pattern`, or null where it does not match. A `rest` parameter takes as few
+ * segments as lets the rest match. */
+function match(pattern: Segment[], parts: string[]): Record<string, string[]> | null {
+  if (pattern.length === 0) return parts.length === 0 ? {} : null;
+  const [head, ...tail] = pattern;
+  if ("literal" in head) {
+    return parts.length > 0 && parts[0] === head.literal ? match(tail, parts.slice(1)) : null;
+  }
+  // A parameter's segments are never empty: `/v1/files/` names no file.
+  const empty = parts.indexOf("");
+  const most = Math.min(head.rest ? parts.length : 1, empty === -1 ? parts.length : empty);
+  for (let taken = 1; taken <= most; taken += 1) {
+    const found = match(tail, parts.slice(taken));
+    if (found) return { [head.param]: parts.slice(0, taken), ...found };
+  }
+  return null;
+}
+
+/** A segment of a path, percent-decoded; null for one that does not decode. */
+function decoded(segment: string): string | null {
+  try {
+    return decodeURIComponent(segment);
+  } catch {
+    return null;
+  }
+}
+
+/** The Worker's fetch handler over `routes`, asking `who` for the caller. */
+export function router(routes: Route[], who: Authenticate = authenticate) {
+  const compiled = routes.map((route) => ({ route, pattern: compile(route.path) }));
+  return async (request: Request, env: Env, ctx: ExecutionContext): Promise<Response> => {
+    const url = new URL(request.url);
+    const parts = url.pathname.split("/").slice(1);
+    for (const { route, pattern } of compiled) {
+      const found = match(pattern, parts);
+      if (!found) continue;
+      const head = request.method === "HEAD" && !route.methods.HEAD;
+      const method = route.methods[head ? "GET" : request.method];
+      if (!method) {
+        const allowed = Object.keys(route.methods);
+        if (allowed.includes("GET") && !allowed.includes("HEAD")) allowed.push("HEAD");
+        return finished(refuse("method_not_allowed", `${url.pathname} takes ${allowed.join(", ")}.`, {},
+                               { Allow: allowed.join(", ") }));
+      }
+      const params: Record<string, string> = {};
+      for (const [name, segments] of Object.entries(found)) {
+        const texts = segments.map(decoded);
+        if (texts.some((text) => text === null)) {
+          return finished(refuse("bad_request", "A path's segments are percent-encoded UTF-8."));
+        }
+        params[name] = texts.join("/");
+      }
+      let caller: Caller | null = null;
+      if (method.access !== "public") {
+        caller = await who(request, env);
+        if (!caller) {
+          return finished(refuse("unauthorized", "Sign in to cad.fun first: cad login, or a token in CAD_TOKEN.",
+                                 {}, { "WWW-Authenticate": "Bearer" }));
+        }
+        if (method.access !== "account" && !caller.scopes.has(method.access)) {
+          return finished(refuse("forbidden", `This needs the ${method.access} scope, which this credential does not carry.`));
+        }
+      }
+      const answer = finished(await method.handler({ request, env, ctx, url, params, caller }));
+      return head ? new Response(null, answer) : answer;
+    }
+    return finished(refuse("not_found", `Nothing is at ${url.pathname}.`));
+  };
+}
+
+export default { fetch: router(ROUTES) } satisfies ExportedHandler<Env>;

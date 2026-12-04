@@ -45,8 +45,8 @@ where those files ship, so these scripts are what produces them.
 
 `test/` — test runners.
 
-- `test.sh` — `test-js.sh`, `test-api.sh`, `test-share.sh`, `test-python.sh`, then `test-global.sh`, on one
-  machine, for a local run. It is not CI's coverage: the fea, KiCad and Blender suites, the docs
+- `test.sh` — `test-js.sh`, `test-api.sh`, `test-share.sh`, `test-hosted.sh`, `test-python.sh`, then
+  `test-global.sh`, on one machine, for a local run. It is not CI's coverage: the fea, KiCad and Blender suites, the docs
   check, packaging, the browser suite and the release tier are jobs of `test.yml`, which calls the
   focused runners.
 - `test-js.sh [--select core|ui|ui-units|ui-browser|web|mcp|all]` — builds the required shared exports,
@@ -116,6 +116,9 @@ where those files ship, so these scripts are what produces them.
 - `test-share.sh` — `npm --prefix apps/share test`: the share service's tests (its Worker and
   its local runner), which need no install. Called by `test.yml` (`static`, on every change) and
   `deploy-share.yml`.
+- `test-hosted.sh` — the hosted service's type check and tests (`apps/hosted`), in workerd through
+  Vitest with every binding local and in memory: no account, network or container. Needs the workspace
+  installed (`npm ci --workspace apps/hosted`). Called by `test.yml`'s `hosted` job.
 - `test-installed.sh` — builds the `cad` wheel and its aliases' (or accepts
   `--wheels DIR` to test the exact artifacts already built), installs them together into a
   scratch venv and exercises them from outside the repo, including `cad mcp` serving the

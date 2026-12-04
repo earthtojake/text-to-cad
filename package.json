@@ -8,7 +8,8 @@
     "packages/ui",
     "apps/web",
     "apps/mcp",
-    "apps/docs"
+    "apps/docs",
+    "apps/hosted"
   ],
   "scripts": {
     "build:packages": "npm run build -w @cad/core && npm run build -w @cad/ui",
@@ -26,7 +27,8 @@
   "allowScripts": {
     "esbuild@0.28.2": true,
     "fsevents@2.3.3": true,
-    "esbuild@0.27.7": true
+    "esbuild@0.27.7": true,
+    "workerd@1.20261201.1": true
   },
   "devDependencies": {
     "gltf-validator": "2.0.0-dev.3.10"
