@@ -138,18 +138,15 @@ class Scene:
     """A document on a canvas, as the stills decide what to draw of it: what ``show`` shows (``plan``), where
     ``frame`` puts the camera, the ink, Measure, Explode and Preview's studio. How it is put up and drawn --
     ``_canvas``, ``_part``, ``_put_up``, ``_clip``, ``aim``, ``project``, ``_stage``, ``_depth`` and the rest
-    -- is the renderer's scene's (``core.CoreScene``). ``parts``: each prototype's face groups
-    (``core.part_meshes``) already made, by index (``service.Held``), else made here."""
+    -- is the renderer's scene's (``core.CoreScene``). ``structure``: the document's, as its reader read it
+    (``service.Held``). ``parts``: each prototype's face groups (``core.part_meshes``) already made, by index
+    (``service.Held``), else made here."""
 
-    def __init__(self, path: Path, buffers: dict[str, bytes], *, size: tuple[int, int] = (1600, 1200),
-                 structure: dict[str, Any] | None = None, pose: Any = None, parts: list[Any] | None = None) -> None:
+    def __init__(self, path: Path, buffers: dict[str, bytes], *, structure: dict[str, Any],
+                 size: tuple[int, int] = (1600, 1200), pose: Any = None, parts: list[Any] | None = None) -> None:
         self.timings: dict[str, float] = {}
         clock = time.perf_counter()
         self.path = Path(path)
-        if structure is None:
-            from cad._engine.document import Loaded
-
-            structure = Loaded(self.path).structure()
         self.rest_structure = structure
         if pose is not None:
             from cad._engine.mechanism import posed_structure
