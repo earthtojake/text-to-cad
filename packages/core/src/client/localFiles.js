@@ -103,9 +103,10 @@ async function glbFiles(from, bytes, take) {
 
 /**
  * The document at `path` among a set of files (`files`: their paths to their bytes, a Map or a record of ArrayBuffers,
- * typed arrays or Blobs; or `read(path)`, a path's bytes or null where there is no such file, with `list()`, the paths,
- * where the set can say them), with no engine: its kind (`kind`, else its suffix's), name and id (`id`, else one made of
- * its version), its files with their sizes and versions (`versions`: each path's SHA-256 where the set knows it, as a
+ * typed arrays or Blobs, each copied; or `read(path)`, a path's bytes, lent where they are a Uint8Array (the set's own,
+ * which every reader shares and none writes), or null where there is no such file, with `list()`, the paths, where the
+ * set can say them), with no engine: its kind (`kind`, else its suffix's), name and id (`id`, else one made of its
+ * version), its files with their sizes and versions (`versions`: each path's SHA-256 where the set knows it, as a
  * share's manifest does; else made of the bytes), and `read`. Of a robot, what its resolver needs beside its files
  * (`facts`): an SRDF's URDF (`urdf`, which an SRDF needs where the set cannot be listed), each ROS package's folder by
  * its name (`packages`, as `cad inspect --packages` is told), the file each reference by an absolute path names
@@ -137,7 +138,11 @@ export async function openFilesDocument({ path, files, read, list, kind, id, ver
       const signals = [lifetime.signal, options.signal].filter(Boolean);
       const reading = (async () => {
         if (lifetime.signal.aborted) throw abortError();
-        return ownBytes(held ? held.get(file) : await read(file, { signal: AbortSignal.any(signals) }));
+        if (held) return ownBytes(held.get(file));
+        // A read's bytes are the set's own, lent (a share's, inflated for it; the page's memory of a file's): taken as
+        // they are, never copied. Anything else it answers is made a Uint8Array of its own.
+        const bytes = await read(file, { signal: AbortSignal.any(signals) });
+        return bytes instanceof Uint8Array ? bytes : ownBytes(bytes);
       })();
       reads.set(file, reading);
       reading.catch(() => { if (reads.get(file) === reading) reads.delete(file); });

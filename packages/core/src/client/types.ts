@@ -251,11 +251,12 @@ export interface ShareDocument {
   leftOut?: { name: string; reason: string; said: string }[];
 }
 /**
- * A share's manifest (`cad-share/3`, sealed by its service): its name, its document, its document's files (what a page
- * reads) and, where it travels with them, the source that made them (what its zip holds beside them, never a page's).
+ * A share's manifest (`cad-share/3`, sealed by its service), or a hosted revision's (`cad-file/1`, the same, unsealed):
+ * its name, its document, its document's files (what a page reads) and, where it travels with them, the source that
+ * made them (what its zip holds beside them, never a page's).
  */
 export interface ShareManifest {
-  format: 'cad-share/3';
+  format: 'cad-share/3' | 'cad-file/1';
   /** The share's name (its zip is named for it). */
   name: string;
   document: ShareDocument;
@@ -301,6 +302,29 @@ export interface CadFilesDocument extends CadDocument {
 /** The viewer's CAD service over one document read from files (`openLocalDocument`, `openShare`): that document alone. */
 export interface CadFilesClient extends CadService {
   readonly document: CadFilesDocument;
+  /** What the viewer shows it by: `/<its name>`. */
+  readonly file: string;
+}
+/** What a hosted service's page address names (`readHostedAddress`): `/d/<id>`, an account's own document, or `/s/<id>`, a share. */
+export interface HostedAddress { kind: 'document' | 'share'; id: string }
+/**
+ * A hosted service's reads of one document or share (`openHosted`): its current revision's manifest (`cad-file/1`, its
+ * JSON's bytes) and that revision, or null where the revision is `revision`, the one the page holds (a 304); and one of
+ * its packs by its id, as stored. A document or share not there is an error with `status` 404.
+ */
+export interface HostedService {
+  manifest(options?: CadRequestOptions & { revision?: string }): Promise<{ revision: string; manifest: ArrayBuffer | Uint8Array } | null>;
+  pack(pack: string, options?: CadRequestOptions): Promise<ArrayBuffer>;
+}
+/** Whether the page is seen now, and a listener told when that changes (`openHosted` asks only while it is). */
+export interface HostedVisibility { visible(): boolean; onChange(listener: () => void): () => void }
+/**
+ * The viewer's CAD service over a hosted document or share (`openHosted`): its revision now (`revision`) and that
+ * revision's document (`document`), which a document's page follows (`CadDocument.watch`).
+ */
+export interface HostedClient extends CadService {
+  readonly document: CadFilesDocument;
+  readonly revision: string;
   /** What the viewer shows it by: `/<its name>`. */
   readonly file: string;
 }

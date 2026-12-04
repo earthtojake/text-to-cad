@@ -55,7 +55,8 @@ interface CadDocumentParameters {
   shared by every reader of them. A reader never writes them and never transfers them: one that hands bytes to a
   Worker copies them first (the view core does). A file that moved since is refused (`code` `cad-document-moved`),
   and the caller opens the document again.
-- **`watch`** is there only where the document can change: a share's and files in hand have none.
+- **`watch`** is there only where the document can change: a share's and files in hand have none; a hosted
+  document's page has it (its revisions).
 - **The extras** are there only where the type and the backend have them. `parameters` is a model whose build a live
   worker holds (the rows its read lists, and a preview at other values, built for this page alone and written
   nowhere; `preview({})` lets the page's previews go); a preview is a document of its own id that never changes, with
@@ -90,10 +91,21 @@ interface CadDocumentParameters {
   files of a set, each version its SHA-256, read once each; no `watch`, no `build`; a kernel document's exports made
   in the page by the view core (`client/libcad.js`); a model's parameters are its file's own, read only, which its
   reader reads from it. The service over it (`CadFilesClient`) is that one document's `documents`.
+- **A hosted document or share** (`openHosted`, `client/share.js`; `/d/<id>`, an account's own, and `/s/<id>`, a
+  share, `readHostedAddress`): a revision is a share's manifest unsealed (`cad-file/1`) and the packs it names, read by
+  the share's reader and opened as files in hand are (`openFilesDocument`), its files through the page's memory of
+  files (below) by the page's id for the document (its kind and id alone, the same in every revision) and each file's
+  SHA-256, so a file a later revision names unchanged is never fetched or inflated again; the packs are the browser's
+  HTTP cache's (immutable). A share pins its revision: no `watch`. A document's page has `watch`: while it is watched
+  and visible, its manifest is asked for every `HOSTED_POLL_MS` (3 s) with the revision held (a 304 where it is
+  current), and once as soon as the page is seen again; a new revision is opened behind the one on screen, its own
+  file fetched ahead, and said (`version`) once open; one that does not open is `refused`, once; a 404 is `gone`; a
+  failure to ask is `connection`. The revision replaced is let go, not disposed: the viewer may still read from it
+  while it reads the new one.
 
 ## The page's memory of files, and the store behind it
 
-Every file an engine backend reads goes through ONE bounded cache (`createFileCache`, `client/fileCache.js`) keyed by
+Every file an engine backend or a hosted page reads goes through ONE bounded cache (`createFileCache`, `client/fileCache.js`) keyed by
 (document id, file name, file version). A version is a state, so nothing in it is ever stale, and it holds ONE version
 of a file: a new version replaces the one held (a file under edit is one entry). Past its budget (256 MB) the bytes
 used longest ago go first, and a file larger than the budget is read through. A body read with its progress is read

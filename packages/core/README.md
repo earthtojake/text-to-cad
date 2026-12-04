@@ -136,8 +136,9 @@ src/
                    #   fileCache.js, its changes from a host's events port: eventStream.js
                    #   is the web's), localFiles.js (one document read from a set of
                    #   files, with no engine: files in hand or a share's), share.js (a
-                   #   share opened by its link); libcad.js: a kernel document's
-                   #   exports made in the page (a share's, a file's)
+                   #   share opened by its link; a hosted document or share by its
+                   #   page); libcad.js: a kernel document's exports made in the page
+                   #   (a share's, a file's)
   prompt/          # typed context bundles, identity/targets and pure serialization, and
                    #   snapshotPacket (a Quick Edit's snapshot packet, made in the page)
   common/          # rendering + runtime entries shared by every consumer:
@@ -373,6 +374,13 @@ failure of `manifest()` (a share the service has none of) is the host's, passed 
 its path exactly one share id (22 base64url characters), and its fragment `delete=<secret>` for the
 delete page; any other fragment (such as an earlier link's key) is passed over, and any other path is
 null. `isShareSecret` checks a delete secret's form.
+
+`openHosted(address, service)` opens a hosted service's document (`/d/<id>`) or share (`/s/<id>`,
+`readHostedAddress(href)`): a revision's manifest is a share's unsealed (`cad-file/1`), read by the same reader and
+opened by the same one reader of a set of files, through the page's memory of files; a document's page follows its
+revisions by asking for the manifest with the revision it holds every 3 s while it is visible
+([docs/documents.md](docs/documents.md), "The backends"). A manifest names a document's kind by its type's id
+(`threemf`), which a share's or a revision's page opens by its reader's spelling (`3mf`).
 
 A Quick Edit's message names the files on the engine's computer from the folders the engine says it is in (its
 description's `start`, the folder of the latest launch, and the person's `home`: the shared shell's `promptFiles`,
