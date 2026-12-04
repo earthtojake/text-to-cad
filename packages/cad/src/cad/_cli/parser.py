@@ -19,9 +19,9 @@ speaks the failure contract (``cli_errors``).
   check's is.
 - **It notes which of its options a command line gave.** The command a process runs (``note``: the dispatcher
   names it by its parser's ``prog``) has its first parse noted, with the parses of the subcommands it chose: each
-  option argparse matched, by its long name whatever spelling matched it (``-y`` is ``--yes``), never its value, a
-  positional or a word the parser does not take (``noted``). Telemetry counts the command by them
-  (``cad._telemetry.recorder``'s ``command``).
+  of its own options the words give, read as argparse reads them with no abbreviation (``given``), by its long name
+  whatever spelling gave it (``-y`` is ``--yes``), never its value, a positional or a word the parser does not take
+  (``noted``). Telemetry counts the command by them (``cad._telemetry.recorder``'s ``command``).
 
 Every parser of the ``cad`` command's is made here; a policy test holds that none is made otherwise.
 """
@@ -36,14 +36,14 @@ from typing import Any
 
 from cad._cli.errors import Failure, wants_json, write
 
-__all__ = ["Parser", "long_name", "note", "noted", "parser", "suggest", "unrecognized"]
+__all__ = ["Parser", "given", "long_name", "note", "noted", "parser", "suggest", "unrecognized"]
 
 # argparse names the closest choice itself from Python 3.14 (``suggest_on_error``); the packages' floor is 3.11.
 _SUGGESTS = sys.version_info >= (3, 14)
 
 
 class _Noted:
-    """The parse ``note`` asked for, and the options it matched (see the module)."""
+    """The parse ``note`` asked for, and the options its words gave it (see the module)."""
 
     def __init__(self) -> None:
         self.prog: str | None = None  # the prog of the parser whose parse is noted; None: none is
@@ -70,13 +70,49 @@ def note(prog: str | None) -> None:
 
 
 def noted() -> list[str] | None:
-    """The long names of the options the noted parse matched, sorted; None where no such parse began."""
+    """The long names of the options the noted parse was given (``given``), sorted; None where no such parse began."""
     return None if _NOTED.names is None else sorted(_NOTED.names)
 
 
 def long_name(action: argparse.Action) -> str:
     """An option's own name: its first long spelling (``--yes`` for ``-y, --yes``), else its first."""
     return next((name for name in action.option_strings if name.startswith("--")), action.option_strings[0])
+
+
+def given(found: argparse.ArgumentParser, words: Sequence[str]) -> set[str]:
+    """The long names (``long_name``) of ``found``'s own options that ``words`` give it, read as argparse reads a
+    command line with no abbreviation: a word that is one of its option strings, or one of them and ``=`` a value
+    (``--out=x``, ``-o=x``), or a cluster of its one-letter options, the last of which may take the rest as its value
+    (``-yv``, ``-ovalue``). An option's value is never read as an option (argparse refuses a word that looks like one
+    as a value), a positional is no option, and a subcommand's words (from its name on) and those after ``--`` are not
+    ``found``'s. Only what the parser declares is read (its actions, never changed): a word it does not take names
+    nothing."""
+    options: dict[str, argparse.Action] = {}
+    commands: set[str] = set()
+    for action in found._actions:  # noqa: SLF001 - read only
+        options.update(dict.fromkeys(action.option_strings, action))
+        if isinstance(action, argparse._SubParsersAction):  # noqa: SLF001
+            commands.update(action.choices)
+    names: set[str] = set()
+    for word in words:
+        if word == "--" or word in commands:
+            break
+        if len(word) < 2 or word[0] not in found.prefix_chars:
+            continue
+        action = options.get(word) or options.get(word.partition("=")[0])
+        if action is not None:
+            names.add(long_name(action))
+            continue
+        if word[1] in found.prefix_chars:
+            continue
+        for letter in word[1:]:  # a cluster of one-letter options: each takes no value, but the last may
+            action = options.get(word[0] + letter)
+            if action is None:
+                break
+            names.add(long_name(action))
+            if action.nargs != 0:
+                break
+    return names
 
 
 class Parser(argparse.ArgumentParser):
@@ -111,6 +147,8 @@ class Parser(argparse.ArgumentParser):
         self._tokens = list(sys.argv[1:] if args is None else args)
         noting = _NOTED.begin(self)
         try:
+            if noting and _NOTED.names is not None:
+                _NOTED.names.update(given(self, self._tokens))
             for screen in self.screens:
                 try:
                     screen(list(self._tokens))
@@ -120,13 +158,6 @@ class Parser(argparse.ArgumentParser):
         finally:
             if noting:
                 _NOTED.depth -= 1
-
-    def _get_values(self, action: argparse.Action, arg_strings: list[str]) -> Any:
-        """argparse takes each action it matched here, an option by one of its spellings: noted, by its long name,
-        where this parse is noted (``note``)."""
-        if _NOTED.depth and action.option_strings and _NOTED.names is not None:
-            _NOTED.names.add(long_name(action))
-        return super()._get_values(action, arg_strings)
 
     def parse_args(self, args: Sequence[str] | None = None, namespace: Any = None) -> Any:  # type: ignore[override]
         parsed, extras = self.parse_known_args(args, namespace)

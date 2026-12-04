@@ -340,6 +340,56 @@ class RunIsCountedAsItHandsOverTest(_State):
         self.assertEqual(self.counted(), [])
 
 
+class TheOptionsGivenAreArgparsesTest(unittest.TestCase):
+    """``given`` reads a command line's options as the running Python's argparse does, with no abbreviation: each
+    form of option, held against what argparse itself took (a parser whose options default to nothing, so that only
+    an option given is in what it parsed)."""
+
+    @staticmethod
+    def made(**options: object) -> argparse.ArgumentParser:
+        found = cli_parser.parser("cad example", **options)
+        found.add_argument("-y", "--yes", action="store_true")
+        found.add_argument("-v", "--verbose", action="count")
+        found.add_argument("-o", "--out")
+        found.add_argument("--layer", action="append")
+        found.add_argument("--json", action="store_true")
+        found.add_argument("rest", nargs="*")
+        return found
+
+    def test_each_form_names_what_argparse_took(self) -> None:
+        for argv in (["--yes"], ["-y"], ["-yv"], ["-vv"], ["-yvv"], ["-ovalue"], ["-yovalue"], ["-yo", "x"],
+                     ["-o=x"], ["--out=x"], ["--out", "x"], ["--out", "-1"], ["-o", "-"], ["--out=--json"],
+                     ["--layer", "a", "--layer", "b"], ["--out x"], ["-1"], [f"{SECRET_FOLDER}/a.step", "--json"],
+                     ["--", "--json", "-y"], ["--json", "--", "--yes"], ["-"], [], ["--yes", "--json", "-v", "x"]):
+            with self.subTest(argv=argv):
+                parsed, extras = self.made(argument_default=argparse.SUPPRESS).parse_known_args(argv)
+                self.assertEqual(extras, [])
+                found = self.made()
+                took = {cli_parser.long_name(action) for action in found._actions  # noqa: SLF001
+                        if action.option_strings and action.dest in vars(parsed) and action.dest != "help"}
+                self.assertEqual(cli_parser.given(found, argv), took)
+
+    def test_a_word_it_does_not_take_names_nothing(self) -> None:
+        found = self.made()
+        self.assertEqual(cli_parser.given(found, ["--made-up-option", "made-up-value", "-z", "-yz"]), {"--yes"})
+        self.assertEqual(cli_parser.given(found, ["--ye", "--js", "-Y", "--out-file", "--json-x"]), set())
+
+    def test_a_subcommand_s_words_are_its_own(self) -> None:
+        found = cli_parser.parser("cad example")
+        found.add_argument("--json", action="store_true")
+        found.add_argument("-y", "--yes", action="store_true")
+        commands = found.add_subparsers(dest="action")
+        chosen = commands.add_parser("prune")
+        chosen.add_argument("--json", action="store_true")
+        chosen.add_argument("--older-than")
+        self.assertEqual(cli_parser.given(found, ["-y", "prune", "--older-than", "3", "--yes"]), {"--yes"})
+        self.assertEqual(cli_parser.given(chosen, ["--older-than", "3", "--json", "-y"]), {"--json", "--older-than"})
+        cli_parser.note("cad example")
+        self.addCleanup(cli_parser.note, None)
+        found.parse_known_args(["--yes", "prune", "--older-than", SECRET_NUMBER, "--json"])
+        self.assertEqual(cli_parser.noted(), ["--json", "--older-than", "--yes"])
+
+
 class RecorderTest(_State):
     """The recorder takes a command's count only in the shapes the receiver reads, and adds runs alike."""
 

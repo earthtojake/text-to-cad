@@ -435,8 +435,8 @@ receiver to delete what was sent under the install id.
 
 **Each `cad` command is counted once, as it ends** (`_cli`'s `_count`, `recorder.ran`), where telemetry is on,
 as every count is: one `command` event, the command's words as the dispatcher resolved them (`export`, `kicad drc`),
-the long names of the options its own first parse matched (`_cli/parser.py`'s `note` and `noted`: `-y` is `--yes`;
-a subcommand's options with its command's), sorted, and whether it ended with a non-zero exit status. Never an
+the long names of the options its command line gave its own first parse, read as argparse reads them
+(`_cli/parser.py`'s `note`, `given` and `noted`: `-y` is `--yes`; a subcommand's options with its command's), sorted, and whether it ended with a non-zero exit status. Never an
 option's value, a positional, a word the parser did not take, a path, a file name or the model. `cad run` is
 counted as it hands its process to the program it runs (`handing_over`), help and `cad doctor` not at all: they
 write nothing. A command with no parser of its own (`cad run`, `cad mcp`) names no options. The count is spooled
