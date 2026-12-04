@@ -59,8 +59,12 @@ CORE=packages/libcad
 # or exported. The count moves with the machine.
 MOST_TRAPS_XBF=0.006 MOST_HANGS_XBF=0.009 MOST_TRAPS_STEP=0.22 MOST_HANGS_STEP=0.002
 # ... and for cad's sample parts under their seeds, which reach more (measured, of 720 reads each: .xbf 3, 3 and 2
-# traps, under the ceiling it had, and 18, 19 and 12 hangs on those three samples; STEP 0.249 traps and 0.0014 hangs).
-SAMPLE_TRAPS_XBF=0.010 SAMPLE_HANGS_XBF=0.035 SAMPLE_TRAPS_STEP=0.27 SAMPLE_HANGS_STEP=0.004
+# traps, under the ceiling it had, and 18, 19 and 12 hangs on those three samples; STEP 0.0014 hangs). The STEP
+# traps' ceiling was measured again when `cad export` began writing a STEP's canonical text (a direction's -0. is 0.):
+# every sample STEP's length moved, so the same seeds damage other bytes. The reader did not change -- on the earlier
+# bytes it traps 179 of 720 again, exactly as it did -- and on the new ones 196, to which the ceiling adds two reads,
+# as the .xbf ceilings do.
+SAMPLE_TRAPS_XBF=0.010 SAMPLE_HANGS_XBF=0.035 SAMPLE_TRAPS_STEP=0.275 SAMPLE_HANGS_STEP=0.004
 # ... and for the DXF fixtures (tools/dxf_fixtures.py), whose reader calls OCCT for its B-splines alone: none traps or
 # hangs (measured: 2400 reads, 270 open, 2130 refused, 0 trapped, 0 hung).
 MOST_TRAPS_DXF=0 MOST_HANGS_DXF=0
