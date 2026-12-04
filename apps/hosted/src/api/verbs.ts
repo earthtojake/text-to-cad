@@ -60,10 +60,18 @@ function typed(value: unknown, schema: Argument["schema"]): boolean {
   }
 }
 
+/** A document as a read places it: its owner's file at a revision, placed at `as`; and the share it was named by. */
+export interface Placed {
+  owner: string;
+  file: string;
+  revision: number;
+  as: string;
+  share: string | null;
+}
+
 /** The document a read places: the caller's own file by name, id or `/d/` link, or a share's revision by its `/s/`
  * link (anyone's, for any signed-in caller). */
-async function documentOf(context: Context, source: string):
-  Promise<{ owner: string; file: string; revision: number; as: string } | Response> {
+export async function documentOf(context: Context, source: string): Promise<Placed | Response> {
   const storage = storageOf(context);
   const account = accountOf(context);
   const share = /^https?:\/\/[^/]+\/s\/([A-Za-z0-9_-]{22})$/.exec(source)?.[1];
@@ -72,14 +80,14 @@ async function documentOf(context: Context, source: string):
       "SELECT s.account, s.file, s.revision, f.name FROM shares s JOIN files f ON f.id = s.file WHERE s.id = ?1",
     ).bind(share).first<{ account: string; file: string; revision: number; name: string }>();
     if (!row) return refuse("not_found", "No share has this link: it was deleted, or never existed.");
-    return { owner: row.account, file: row.file, revision: row.revision, as: row.name.split("/").at(-1)! };
+    return { owner: row.account, file: row.file, revision: row.revision, as: row.name.split("/").at(-1)!, share };
   }
   const id = /^https?:\/\/[^/]+\/d\/([A-Za-z0-9_-]{22})$/.exec(source)?.[1] ?? (ID.test(source) ? source : null);
   const row = id !== null ? await storage.fileById(account, id)
     : "problem" in named(source) ? null : await storage.file(account, source);
   if (!row) return refuse("not_found", `You have no document ${JSON.stringify(source)}.`);
   if (row.kind === "py") return refuse("bad_request", `${row.name} is a module: read a document it builds.`);
-  return { owner: account, file: row.id, revision: row.revision, as: row.name };
+  return { owner: account, file: row.id, revision: row.revision, as: row.name, share: null };
 }
 
 /** The command's words for a read of `command` with `input`, its document placed at `placed`; or why the input is
@@ -153,7 +161,7 @@ function verb(command: "inspect" | "snapshot" | "dfm" | "export") {
       if (typeof given.source !== "string") return refuse("bad_request", "source is a file's name, its id or a link.");
       const found = await documentOf(context, given.source);
       if (found instanceof Response) return found;
-      place = found;
+      place = { owner: found.owner, file: found.file, revision: found.revision, as: found.as };
     }
     const argv = argvOf(command, given, place?.as ?? null);
     if (typeof argv === "string") return refuse("bad_request", argv);

@@ -4,7 +4,8 @@
  * path no route has, 405 (with `Allow`) for a method its route has not -- asks who calls where a route needs an
  * account (401 for no one, 403 for a credential without the route's scope), and gives every answer the headers every
  * answer carries. The browser's session cookie signs in only where a route takes it: a read of a route that takes
- * the cookie, and a route that takes a session (and nothing else).
+ * the cookie, and a route that takes a session (and nothing else). The MCP server's host, `MCP_ORIGIN`, is its own
+ * (src/mcp/server.ts).
  */
 
 import { LEGACY_ROUTES, MACHINE_ROUTES, STORAGE_ROUTES } from "./api/routes";
@@ -12,6 +13,7 @@ import { authenticate, type Authenticate, type Caller, type Scope } from "./auth
 import { AUTH_ROUTES } from "./auth/routes";
 import type { Env } from "./env";
 import { finished, refuse } from "./http";
+import { mcpFetch } from "./mcp/server";
 import { sweep } from "./sweep";
 
 export { Account } from "./objects/account";
@@ -153,8 +155,13 @@ export function router(routes: Route[], who: Authenticate = authenticate) {
   };
 }
 
+const routed = router(ROUTES);
+
 export default {
-  fetch: router(ROUTES),
+  // Two hosts: the MCP server's (src/mcp/server.ts), and the service's, every other route.
+  fetch(request: Request, env: Env, ctx: ExecutionContext): Promise<Response> {
+    return new URL(request.url).host === new URL(env.MCP_ORIGIN).host ? mcpFetch(request, env, ctx) : routed(request, env, ctx);
+  },
   // Daily (wrangler.jsonc's `triggers`): what no account keeps any longer is deleted.
   scheduled(controller, env, ctx) {
     ctx.waitUntil(sweep(env, controller.scheduledTime));
