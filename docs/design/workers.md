@@ -27,8 +27,13 @@ build that writes a model's `.xbf` adds its id and path to `ids.jsonl`, so an id
 - **Memory.** The workers' resident memory is held to `CAD_WORKER_RSS_MB` together (default: a quarter of
   the machine's memory, at least 2 GiB; `0` for none). Over it, the workers nobody watches go first, then the
   watched ones, the least recently used first, never the last worker and never a busy one: each works the order
-  out from the same files (`record.shed_order`) and those in it retire themselves. A worker alone over the cap
-  after a build is retired once it has answered, and its report says so (`retired`).
+  out from the same files (`record.shed_order`) and those in it retire themselves. A worker works it out once its
+  build is answered too, itself idle and just used: where it is in the order it goes once it has answered, and its
+  report says so (`retired`). Alone it never is, however much it holds: the order keeps the last worker, so a lone
+  worker's memo stays warm, held while it builds by the ceiling below. Idle after a request, and once it has written
+  what a page reads of a version, a worker hands back to the system the pages its allocator freed (glibc keeps them
+  resident otherwise, each thread's apart: about 1 GB of the worker of a 166 MB document), so the memory it says is
+  what it holds.
 - **A ceiling on a busy worker.** A build in native code cannot stop itself, so a worker past
   `CAD_WORKER_CEILING_MB` (default: half the machine's memory, at least 4 GiB; `0` for none) stops its own
   work: the build fails as one out of memory, saying at what size and past which setting.
