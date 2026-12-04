@@ -32,6 +32,9 @@
     "workerd@1.20261201.1": true
   },
   "devDependencies": {
-    "gltf-validator": "2.0.0-dev.3.10"
+    "@babel/parser": "^8.1.3",
+    "@babel/traverse": "^8.1.4",
+    "gltf-validator": "2.0.0-dev.3.10",
+    "three-mesh-bvh": "0.10.0"
   }
 }
