@@ -37,7 +37,7 @@
      "required": true,
      "schema": {
       "type": "string",
-      "description": "the file, its type by its suffix: .xbf, .step, .stp, .glb, .urdf or .srdf, a model's .xbf read as the file it is; or a share's link (https://cad.fun/<id>): this computer's copy of it, the file it shared or the copy in the folder cad import wrote it into. A path is absolute."
+      "description": "the file, its type by its suffix: .xbf, .step, .stp, .glb, .urdf or .srdf, a model's .xbf read as the file it is; or a share's link (https://cad.fun/<id>): this computer's copy of it, the file it shared or the copy in the folder cad clone wrote it into. A path is absolute."
      }
     },
     {
@@ -320,7 +320,7 @@
      "required": false,
      "schema": {
       "type": "string",
-      "description": "the file, its type by its suffix: .xbf, .step, .stp, .stl, .glb, .3mf, .dxf, .urdf or .srdf, a model's .xbf read as the file it is; or a share's link (https://cad.fun/<id>): this computer's copy of it, the file it shared or the copy in the folder cad import wrote it into; with --job, drawn in place of every job's input. A path is absolute."
+      "description": "the file, its type by its suffix: .xbf, .step, .stp, .stl, .glb, .3mf, .dxf, .urdf or .srdf, a model's .xbf read as the file it is; or a share's link (https://cad.fun/<id>): this computer's copy of it, the file it shared or the copy in the folder cad clone wrote it into; with --job, drawn in place of every job's input. A path is absolute."
      }
     },
     {
@@ -549,7 +549,7 @@
      "required": true,
      "schema": {
       "type": "string",
-      "description": "the file, its type by its suffix: .xbf, .step, .stp, .stl, .glb, .3mf, .kicad_pcb or .kicad_sch, a model's .xbf read as the file it is; or a share's link (https://cad.fun/<id>): this computer's copy of it, the file it shared or the copy in the folder cad import wrote it into. A path is absolute."
+      "description": "the file, its type by its suffix: .xbf, .step, .stp, .stl, .glb, .3mf, .kicad_pcb or .kicad_sch, a model's .xbf read as the file it is; or a share's link (https://cad.fun/<id>): this computer's copy of it, the file it shared or the copy in the folder cad clone wrote it into. A path is absolute."
      }
     },
     {

@@ -251,7 +251,7 @@ export default {
   "settings.gridInfo": "3B modellerin altındaki zemin ızgarası.",
   "settings.languageInfo": "Otomatik, tarayıcınızı ya da uygulamanızı izler.",
   "settings.sharing": "Bağlantıyla paylaş",
-  "settings.sharingInfo": "Ajanınızın bir modeli, bağlantıya sahip herkesin açabileceği şekilde yüklemesine izin verir. Kapalıyken hiçbir şey yüklenmez.",
+  "settings.sharingInfo": "Ajanınızın bir modeli, bağlantıya sahip herkesin açabileceği bir bağlantıyla paylaşmasına izin verir. Kapalıyken hiçbir paylaşım yapılmaz.",
   "settings.autoUpdate": "Otomatik güncellemeler",
   "settings.autoUpdateInfo": "cad'in yeni bir sürümünü saatte bir arar ve çalışan bir cad komutu ya da ekranda görünen bir görüntüleyici sayfası yokken yükler.",
   "settings.version": "Sürüm",

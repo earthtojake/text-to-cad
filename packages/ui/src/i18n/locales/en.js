@@ -257,7 +257,7 @@ export default {
   "settings.gridInfo": "The floor grid under 3D models.",
   "settings.languageInfo": "Automatic follows your browser or app.",
   "settings.sharing": "Share by link",
-  "settings.sharingInfo": "Lets your agent upload a model for a link anyone with it can open. Off, nothing is uploaded.",
+  "settings.sharingInfo": "Lets your agent share a model by a link anyone with it can open. Off, no share is made.",
   "settings.autoUpdate": "Automatic updates",
   "settings.autoUpdateInfo": "Check for a new release of cad every hour and install it once no cad command runs and no viewer page is in view.",
   "settings.version": "Version",

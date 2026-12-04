@@ -245,7 +245,7 @@ export default {
   "settings.gridInfo": "3D モデルの下の床グリッドです。",
   "settings.languageInfo": "「自動」はブラウザーまたはアプリに従います。",
   "settings.sharing": "リンクで共有",
-  "settings.sharingInfo": "エージェントがモデルをアップロードし、リンクを知っている人なら誰でも開けるようにします。オフにすると何もアップロードされません。",
+  "settings.sharingInfo": "エージェントがモデルを、リンクを知っている人なら誰でも開けるリンクで共有できるようにします。オフにすると共有は作られません。",
   "settings.autoUpdate": "自動アップデート",
   "settings.autoUpdateInfo": "cad の新しいリリースを1時間ごとに確認し、cad のコマンドが実行中でなく、ビューアーのページも表示されていないときにインストールします。",
   "settings.version": "バージョン",

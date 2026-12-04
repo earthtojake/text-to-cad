@@ -265,9 +265,12 @@ plugin install` installs, is `latest`, the newest of all.
 - `api.texttocad.dev`: anything beyond its documented behaviour (version feed,
   consented analytics), including a way to make the feed name a release it should
   not.
-- The share service (`cad.fun`, [apps/share](apps/share/README.md)): a way to read a
-  share without its link, to replace or delete one without its secrets, to make it keep
-  or log a link, a key or a secret, or to make its page fetch from another origin.
+- The hosted service (`cad.fun` and `mcp.cad.fun`, [apps/hosted](apps/hosted/README.md)):
+  a way to read an account's files or builds without its sign-in, a share without its
+  link, or an earlier share-service link without that link; to act for an account
+  without its sign-in or a token it made; to make it keep or log a token, a code or a
+  secret; to reach beyond an account's own machine from it; or to make its pages fetch
+  from another origin.
 - A share that `cad clone` writes outside the folder it names, or whose files make a
   command later run in that folder, which the person did not choose to run, run code: a
   version control's folder (`.git` and the like, which `git status` reads) or a
