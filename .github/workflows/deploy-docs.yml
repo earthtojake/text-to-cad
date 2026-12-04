@@ -146,6 +146,7 @@ jobs:
 
       - name: Deploy the docs site to Cloudflare
         working-directory: apps/docs
+        shell: bash
         env:
           PREVIEW: ${{ inputs.preview && 'true' || 'false' }}
           REF: ${{ inputs.ref }}
