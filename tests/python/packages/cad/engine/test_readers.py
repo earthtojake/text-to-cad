@@ -292,6 +292,22 @@ class ReadersTest(unittest.TestCase):
                                    "keys": list(parts)})
         self.assertEqual(again, {"done": {"holds": True}})
 
+    def test_a_version_taken_is_given_back_to_the_system_once_the_reader_is_idle_as_a_read_is(self) -> None:
+        from cad._engine import api, readers
+
+        from tests.python.packages.cad.engine.test_worker_channel import awaited
+
+        self.put(0)
+        api.inspect(self.document, query="summary", progress=False)
+        awaited(lambda: self.reader_state()["released"], 30.0, "what the read allocated, given back")
+        reader = readers.reach(self.document, start=False)
+        self.addCleanup(reader.close)
+        found = self.handed(1, reader)
+        self.assertTrue(found["take"]["done"]["taken"], found)
+        self.assertEqual((self.reader_state()["taken"], self.reader_state()["released"]), (1, False),
+                         "what the version before held, to give back")
+        awaited(lambda: self.reader_state()["released"], 30.0, "given back once idle")
+
     def test_a_version_not_the_file_s_or_a_part_of_another_key_is_refused_and_a_read_is_the_file_s(self) -> None:
         from cad._engine import api, readers
 

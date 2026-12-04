@@ -122,8 +122,9 @@ the parts it `meshed` and the `structure`'s name).
 
 - **A count.** At most `CAD_ENGINE_READERS` readers (default: the machine's cores); a read's start at the cap asks
   the least recently used idle reader to retire, and a run's hand-off starts none there.
-- **Memory.** Idle five seconds, a reader gives back what its stills and facts allocated (about 40 MB left of a
-  reader that drew); it counts in the memory order among the readers as a worker does among the workers, and past
+- **Memory.** Idle five seconds after a read or a version it took, a reader gives back what its stills and facts
+  allocated, and the pages the version before held (about 40 MB left of a reader that drew; about 370 MB given back by
+  one that took a 166 MB document's next version); it counts in the memory order among the readers as a worker does among the workers, and past
   `CAD_WORKER_CEILING_MB` while it reads it exits, the command reading the file itself.
 - **Idle.** A reader exits after `CAD_READER_IDLE_SECONDS` without a request (20 minutes).
 

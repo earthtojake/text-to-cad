@@ -48,9 +48,9 @@ state says how it holds its version
 (``held``: ``parts`` or ``file``), the versions it took (``taken``), the parts it was given (``given``) and how often
 it read its file (``filesRead``).
 
-**Idle**: ``RELEASE_SECONDS`` after its last request, what its stills allocated is given back (``Holding.idle``: the
-renderer's frame samples and the process's light, the parts its facts opened, and the heap's free pages on
-Linux); ``KERNEL_IDLE_SECONDS`` after its kernel process's last job (or its own idle, where that is shorter), that
+**Idle**: ``RELEASE_SECONDS`` after its last request or the last version it took, what its stills allocated is given
+back (``Holding.idle``: the renderer's frame samples and the process's light, the parts its facts opened, and the
+heap's free pages on Linux, the version before's among them); ``KERNEL_IDLE_SECONDS`` after its kernel process's last job (or its own idle, where that is shorter), that
 process is ended; ``IDLE_SECONDS`` after its last request (``CAD_READER_IDLE_SECONDS``), with no
 lease watching it, it exits. It goes too as a worker goes (``worker.goes``): asked to (``retire``, ``cad stop``,
 cad's update), marked by an admission past the readers' cap, its record gone, or first in the memory rule's order
@@ -376,8 +376,11 @@ class Reading:
                 self.coming = None
             self.changes += 1
             self.arrived.notify_all()
+        # What the version before held, and what opening this one allocated, is let go of: given back to the system
+        # once it is idle (``tend``), as after a read.
+        self.released = False
         self.set(lastUsed=time.time(), version=self.kept.version, parts=len(self.kept.shapes), held="parts",
-                 taken=self.state["taken"] + 1)
+                 taken=self.state["taken"] + 1, released=False)
         return {"taken": True, "parts": len(self.kept.shapes), "given": given, "openMs": opened,
                 "takeMs": taken.get("readMs")}
 
