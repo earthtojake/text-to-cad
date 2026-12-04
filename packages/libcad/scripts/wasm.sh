@@ -4,7 +4,8 @@
 # folder outside the checkout, then the core linked (scripts/core.sh) and the module checked (tools/modules.mjs).
 # OCCT for the key is taken from that cache; else from the archive a release of this repository carries for it
 # (Publish Release attaches one to the release where the key changed), its SHA-256 checked; else, with one line
-# saying why, built (scripts/occt.sh: 15 to 30 minutes on four cores) and kept. A warm cache only links.
+# saying why, built (scripts/occt.sh: 15 to 30 minutes on four cores) and kept. A warm cache only links. zlib is
+# Emscripten's port, else, where its download is refused, a git checkout (zlib(), below).
 #
 # Usage: wasm.sh [--cache DIR]                  the module
 #        wasm.sh fetch [--cache DIR]            OCCT for the key from the cache or a release alone, its folder printed
@@ -143,6 +144,21 @@ build_occt() {
   echo "$CACHE/occt-wasm-$KEY"
 }
 
+# zlib: the link takes zlib from Emscripten's port, as CI's does, which Emscripten downloads from GitHub's archive
+# once. Where that download is refused (a proxy that lets git through and not the archive) and the port is not in
+# Emscripten's cache, zlib is compiled from a git checkout at the port's tag instead (ZLIB_SRC, scripts/core.sh), said
+# in one line: the module answers the same, and its bytes are not CI's.
+zlib() {
+  local tag port url
+  [ -z "${ZLIB_SRC:-}" ] || return 0
+  tag=$(source "$HERE/scripts/occt-config.sh" && echo "$ZLIB_TAG")
+  port=$EMSDK/upstream/emscripten/cache/ports/zlib url=https://github.com/madler/zlib/archive/refs/tags/$tag.tar.gz
+  [ -d "$port" ] || curl -fsIL -o /dev/null "$url" 2>/dev/null && return 0
+  say "Emscripten's zlib port cannot be downloaded from $url: zlib compiled from a git checkout instead (ZLIB_SRC)"
+  "$HERE/scripts/fetch.sh" zlib "$CACHE/zlib-$tag" >&2
+  export ZLIB_SRC=$CACHE/zlib-$tag
+}
+
 # pack OCCT_DIR OUT_DIR: the install's headers and libraries, OCCT's licence texts and a note of its source, as
 # occt-wasm-KEY/ in OUT_DIR/occt-wasm-KEY.tar.gz, beside its .sha256; the archive's path printed.
 pack() {
@@ -178,6 +194,7 @@ case "$COMMAND" in
     EMSDK=$(emsdk)
     FALLBACK=": building it here (15 to 30 minutes on four cores)"
     OCCT=$(fetch) || OCCT=$(build_occt "$EMSDK")
+    zlib
     "$HERE/scripts/core.sh" "$EMSDK" "$OCCT"
     node "$HERE/tools/modules.mjs" "$HERE/dist/libcad.wasm" ;;
   *) echo "wasm.sh: no command $COMMAND (fetch, released, pack; --help)" >&2; exit 2 ;;

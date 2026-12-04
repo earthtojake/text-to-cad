@@ -852,7 +852,8 @@ It sets Emscripten up at the release `scripts/wasm-key.sh` names, then takes OCC
 (`scripts/wasm-key.sh`: that release, OCCT's tag, `occt.sh` and `occt-config.sh`; CI's cache is keyed by it too):
 from its cache; else from the archive a release of this repository carries for the key (Publish Release attaches
 `occt-wasm-<key>.tar.gz` and its `.sha256` to the release where the key changed), its SHA-256 checked; else, saying
-why in one line, built with `occt.sh` and kept. The cache is outside the checkout (`~/.cache/libcad`,
+why in one line, built with `occt.sh` and kept. Where Emscripten cannot download its zlib port, zlib is compiled from
+a git checkout instead (`ZLIB_SRC`, below), said in one line. The cache is outside the checkout (`~/.cache/libcad`,
 `~/Library/Caches/libcad` on macOS; `--cache DIR`); `--help` says the rest. Step by step, as CI runs them:
 
 ```bash

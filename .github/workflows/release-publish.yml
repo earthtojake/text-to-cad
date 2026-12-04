@@ -364,8 +364,8 @@ jobs:
 
       # OCCT for WebAssembly, which the module above was linked from, archived for developers: their
       # packages/libcad/scripts/wasm.sh takes it from the release that carries its key (wasm-key.sh) rather than
-      # build it for most of an hour. Only the release where the key changed carries it: where an earlier release
-      # carries the archive already, nothing is packed. Nothing ships it to a user; it is not cad's.
+      # build it (15 to 30 minutes on four cores). Only the release where the key changed carries it: where an
+      # earlier release carries the archive already, nothing is packed. Nothing ships it to a user; it is not cad's.
       - name: Archive OCCT for WebAssembly where no release carries its key
         id: occt-archive
         env:
