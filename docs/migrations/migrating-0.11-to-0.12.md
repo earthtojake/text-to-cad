@@ -83,6 +83,9 @@ Where the viewer carried them, `cad status` says what it did in one line while i
   them before it switches. A reader exits after 20 idle minutes (`CAD_READER_IDLE_SECONDS`), at most
   `CAD_ENGINE_READERS` run at once (the processor count), and `CAD_READER=0` reads every file in the command's own
   process instead.
+- **A run starts the reader of each `.xbf` it wrote**, where fewer than `CAD_ENGINE_READERS` run (it never asks
+  another to stop for it), and from then on hands it each version the run writes, so the still or inspection asked
+  next reads no file. `CAD_READER=0` in the run's environment starts and hands nothing.
 - **The stills' cache keeps each part's mesh by its geometry, not each file's read.** `documents/<id>/stills/` is
   no longer written: `cad cache prune` removes it (kind `parts`, beside the parts' meshes of another mesher and
   this one's past 1 GiB, those used longest ago first), and the cache's `parts/` folder holds them now. Every

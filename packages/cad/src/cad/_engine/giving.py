@@ -11,8 +11,10 @@ build gave libcad first (``document.fresh``).
 
 **How** (``Giver``): on a thread of the worker's own (``cad-give``), never the line's, so a build asked meanwhile
 runs at once and its run is answered first; per file only the newest version waits, and one the next build rewrote
-before its turn is the reader's to refuse (``stale``). The thread dials the file's reader (none alive: nothing is
-handed, and the file is read by the reader the next read starts), asks what it ``lacking`` of the version, and sends
+before its turn is the reader's to refuse (``stale``). The thread dials the file's reader, or, where none is alive,
+starts one where there is room (``readers.begin``: under the readers' cap, asking none to retire, and under the
+memory rule's; with no room nothing is handed, and the file is read by the reader the next read starts), asks what
+it ``lacking`` of the version (a reader just started holds nothing, and reads the file, which is it), and sends
 the description with the parts it lacks, each in libcad's canonical form (``cad._libcad.canonical``: the reader keeps
 it with no second read), in ``take``, or first in ``parts`` frames of ``PARTS_BYTES`` or ``PARTS_COUNT`` parts at most
 where they do not fit. A reader that holds the version, or lacks a part this build did not make (one dropped since,
@@ -77,21 +79,25 @@ def rows(reports: list[dict[str, Any]], fresh: dict[str, bytes]) -> list[Row]:
 
 
 def hand(row: Row) -> str:
-    """``row`` handed to its file's reader where one is alive (the module docstring): what came of it -- ``taken``,
-    ``holds``, ``no reader``, ``lacks parts``, or the reader's refusal's code."""
+    """``row`` handed to its file's reader, started where none is alive and there is room (the module docstring): what
+    came of it -- ``taken``, ``holds``, ``read`` (a reader started, which read the file), ``no room``, ``lacks
+    parts``, or the reader's refusal's code."""
     import cad._libcad
 
     from cad._engine import readers, record, workers
 
     reader = workers._dial(record.entry(readers.key(row.path), record.READERS))
+    started = reader is None
+    if started:
+        reader = readers.begin(row.path)
     if reader is None:
-        return "no reader"
+        return "no room"
     with reader:
         answer, _ = reader.request({"op": "lacking", "version": row.version, "rule": "canonical", "keys": row.keys})
         if "done" not in answer:
             return str(answer.get("code") or "failed")
         if answer["done"].get("holds"):
-            return "holds"
+            return "read" if started else "holds"
         lacking = [str(key) for key in answer["done"].get("lacking") or []]
         if any(key not in row.fresh for key in lacking):
             return "lacks parts"

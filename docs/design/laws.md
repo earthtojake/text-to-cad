@@ -275,7 +275,8 @@ renumbers the list and every citation in the same change.
     the command that asked, never in the viewer. A document's file (an `.xbf`, a STEP) is read for a still, an
     inspection or an export at the default mesh by its reader, one process per file and no kernel, else by the
     command that asked; never by a build's
-    worker, which hands each `.xbf` its build wrote on to that file's reader once the run is answered. An id is found from its path alone (the design page **Architecture**, **Starting and updating** and **The
+    worker, which hands each `.xbf` its build wrote on to that file's reader once the run is answered, starting it where
+    none runs and there is room. An id is found from its path alone (the design page **Architecture**, **Starting and updating** and **The
     workers and the viewer**).
 20. **Operations on documents are the verbs the CLI exposes; process control is the CLI's alone.**
     *Every document.* What is done to a document is a verb, one function of the library's root

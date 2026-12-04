@@ -21,9 +21,10 @@ is in another:
 
 - ``{"op": "lacking", "version", "rule", "keys"}``: which of the version's parts (their geometry keys, ``rule``
   ``canonical``) libcad does not keep here (``cad._libcad.parts_lacking``), ``{"done": {"lacking": [...], "holds":
-  false}}``; or ``{"done": {"holds": true}}`` where it holds that version already. Before it answers, the parts of the
-  version it holds are given to libcad where they were not (a version read from its file holds its parts' bytes
-  alone), so what it lacks is what changed. Holding nothing yet, it reads the file, which is that version.
+  false}}``; or ``{"done": {"holds": true}}`` where it holds that version already. Before it answers, either way, the
+  parts of the version it holds are given to libcad where they were not (a version read from its file holds its
+  parts' bytes alone), so what it lacks of this version or the next is what changed. Holding nothing yet, it reads
+  the file, which is that version.
 - ``{"op": "parts", "version", "parts": [[key, size], ...]}`` and the parts' bytes end to end: each given to libcad
   (``part_give``, any bytes of the part), ``{"done": {"given": n}}``; a part whose bytes make another key than the one
   named is refused ``key``.
@@ -262,16 +263,18 @@ class Reading:
                 self.kept.read()
                 self.set(version=self.kept.version, parts=len(self.kept.shapes), held=self.kept.held_from,
                          filesRead=self.kept.files_read, lastUsed=time.time())
-        if self.kept.version == version:
-            return {"holds": True}
-        self.taking = True
+        holds = self.kept.version == version
+        if not holds:
+            self.taking = True
+        # Given even where it holds the version (a reader just started, which read it): the next version handed
+        # finds them kept, and pays for none of them.
         shapes = self.kept.shapes  # replaced, never changed, by a new version: read as it is now
-        given = 0
         for key, shape in shapes.items():
             if key not in self.pooled:
-                if cad._libcad.part_give(shape, canonical=True) == key:
-                    given += 1
+                cad._libcad.part_give(shape, canonical=True)
                 self.pooled.add(key)  # a key a file's claims made is no part's: never given again
+        if holds:
+            return {"holds": True}
         lacking = cad._libcad.parts_lacking(keys, canonical=True)
         coming = Coming(version, len(lacking), len(keys))
         self.dropped(mine.get("coming"), prune=False)

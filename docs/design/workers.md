@@ -80,16 +80,19 @@ lacks at most half its parts and its last frame came under two seconds ago, and 
 was given (`given`) and its file's reads (`filesRead`); `awaiting` while a read waits for a version handed.
 
 **The hand-off.** Once a build is answered, the script's worker hands each document the run asked for whose `.xbf`
-that build wrote on to its file's reader where one is alive (`cad._engine.giving`): it dials the reader, asks what it
-lacks of the file's version, and sends the description libcad saved the file of and the parts the reader lacks, each
+that build wrote on to its file's reader (`cad._engine.giving`): it dials the reader, or, where none is alive,
+starts one where there is room -- under the cap with no reader asked to retire (`record.room`), and the readers under
+the memory rule's cap -- which reads the file, the version the build left; with no room nothing is handed, and the
+next read starts the reader as a read does. It asks the reader what it lacks of the file's version, and sends the description libcad saved the file of and the parts the reader lacks, each
 in libcad's canonical form, from the bytes the build gave libcad them in. It runs on a thread of the worker's own,
 never its line: no run waits on it, a build asked meanwhile runs at once, and per file only the newest version waits.
 A model taken whole from its `.xbf` writes nothing and hands nothing; a file another process rewrote since is not
 handed; `CAD_READER=0` in the run's environment hands nothing. The worker's `state.json` says what came of each
-(`handed`: by file, the version and `taken`, `holds`, `no reader`, `lacks parts` or the reader's refusal).
+(`handed`: by file, the version and `taken`, `holds`, `read` (a reader started, which read the file), `no room`,
+`lacks parts` or the reader's refusal).
 
-- **A count.** At most `CAD_ENGINE_READERS` readers (default: the machine's cores); a start at the cap asks the
-  least recently used idle reader to retire.
+- **A count.** At most `CAD_ENGINE_READERS` readers (default: the machine's cores); a read's start at the cap asks
+  the least recently used idle reader to retire, and a run's hand-off starts none there.
 - **Memory.** Idle five seconds, a reader gives back what its stills and facts allocated (about 40 MB left of a
   reader that drew); it counts in the memory order among the readers as a worker does among the workers, and past
   `CAD_WORKER_CEILING_MB` while it reads it exits, the command reading the file itself.

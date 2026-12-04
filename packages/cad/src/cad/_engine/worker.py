@@ -33,9 +33,9 @@ or ``busy`` while a build runs or waits) is answered ``{"failed", "code", "hint"
 A worker builds and answers no read: a still, an inspection, an element's facts or an export of a document its build
 wrote is its file's, read by that file's reader (``cad._engine.readers``), and any other request is answered
 ``{"failed": "unknown request ..."}``. Once a build is answered, each document it wrote is handed on to its file's
-reader where one is alive (``giving``: the description libcad saved it of and the parts the reader lacks), on a
-thread of its own, so the reader holds the new version with no file read and no build waits on it; its state says
-what came of each (``handed``).
+reader, started where none is alive and there is room (``giving``: the description libcad saved it of and the parts
+the reader lacks), on a thread of its own, so the reader holds the new version with no file read and no build waits
+on it; its state says what came of each (``handed``).
 
 A build runs with the cyclic collector off, and the worker collects once it is idle: the memo
 keeps every live result of the last builds, millions of objects, and a full collection walks
@@ -1059,10 +1059,10 @@ class Serving:
         send(answer)
         from cad._engine import document, giving
 
-        fresh = document.fresh()  # the parts this build gave libcad first
+        made = document.fresh()  # the parts this build gave libcad first
         if "done" in answer and not self.retiring.is_set():
             try:
-                self.giver.give(giving.rows(reports, fresh))
+                self.giver.give(giving.rows(reports, made))
             except Exception:  # noqa: BLE001 - a document not handed on is read from its file
                 traceback.print_exc()
         try:

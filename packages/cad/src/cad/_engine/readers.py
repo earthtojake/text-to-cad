@@ -35,8 +35,8 @@ from typing import Any, Callable
 from cad._state import places
 from cad._engine import record
 
-__all__ = ["OPT_OUT", "DOCUMENTS", "ask", "draw", "export", "here", "interpreter", "kernel", "key", "last_reason", "listed",
-           "reach", "retire_all"]
+__all__ = ["OPT_OUT", "DOCUMENTS", "ask", "begin", "draw", "export", "here", "interpreter", "kernel", "key", "last_reason",
+           "listed", "reach", "retire_all"]
 
 # ``CAD_READER=0`` reads every document in the asking process, with no reader.
 OPT_OUT = "CAD_READER"
@@ -119,6 +119,17 @@ def reach(path: str | os.PathLike, *, start: bool = True) -> Any:
         admitted = record.admit(item.key, kind=record.READERS)
         if admitted.retire is not None:
             workers.retire(admitted.retire)
+    except OSError as error:
+        return _none(f"no reader could start: {error.strerror or error}")
+    return _started(path, item, python, env)
+
+
+def _started(path: Path, item: record.Entry, python: str, env: dict[str, str]) -> Any:
+    """The reader of the admitted entry ``item`` started for ``path`` and awaited (``workers.spawn``,
+    ``workers.awaited``); None, why kept in ``last_reason``, where it does not start or answer."""
+    from cad._engine import workers
+
+    try:
         process = workers.spawn(path, item, module=MODULE, python=python, env=env)
     except OSError as error:
         return _none(f"no reader could start: {error.strerror or error}")
@@ -126,6 +137,34 @@ def reach(path: str | os.PathLike, *, start: bool = True) -> Any:
     if found is None:
         _none(workers.last_reason or "no reader answered")
     return found
+
+
+def begin(path: str | os.PathLike) -> Any:
+    """``path``'s reader started behind a build's answer (``giving``), where none is alive or starting and there is
+    room: under the readers' cap with no reader asked to retire (``record.room``), and the readers under the memory
+    rule's cap (``record.over``, as a reader looks at it). In the environment a command's start gives it, never
+    marked a worker's (``CAD_IN_WORKER`` and its earlier spelling taken out), so the reader and its kernel process
+    are the same whoever started them. Its connection, or None."""
+    from cad._engine import workers
+    from cad._engine.worker import _pressure, rss_cap_mb
+
+    path = Path(path).resolve()
+    if workers._record_folder() is not None:
+        return None
+    python, prefix, env = interpreter()
+    for name in ("CAD_IN_WORKER", "CAD_ENGINE_WORKER"):
+        env.pop(name, None)
+    item = record.entry(key(path, python, prefix), record.READERS)
+    try:
+        record.sweep(kind=record.READERS)
+        cap = rss_cap_mb()
+        if cap is not None and record.over(record.survey(kind=record.READERS), cap, bool(_pressure()())):
+            return None
+        if not record.room(item.key, kind=record.READERS):
+            return None
+    except OSError:
+        return None
+    return _started(path, item, python, env)
 
 
 def ask(path: str | os.PathLike, message: dict[str, Any],
