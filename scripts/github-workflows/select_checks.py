@@ -10,8 +10,8 @@ reads a file to decide.
 
 One flag, one job: a job runs whole on its flag or is skipped. `static` needs none: the
 version and tree checks, the light contracts (every policy test but HEAVY_POLICY, and
-LIGHT_SKILL_TESTS: tests that need nothing installed), the API's and the share service's tests run on every change,
-so a path only they read selects nothing. The release tier (`floor`, `installer`) runs on a
+LIGHT_SKILL_TESTS: tests that need nothing installed), the API's handler's and the share service's tests run on every
+change, so a path only they read selects nothing. The release tier (`floor`, `installer`) runs on a
 full run: a VERSION change, the nightly schedule, a dispatch, Publish Release's call.
 
 Outputs (GITHUB_OUTPUT): a flag per job (FLAGS, and `packages`, `skills`), the test paths the
@@ -47,7 +47,7 @@ PACKAGES_SUITE = "tests/python/packages"
 POLICY_SUITE = "tests/python/global"
 SKILL_SUITES = "tests/python/skills"
 FLAGS = ("core_js", "web_ui", "web_client", "web_viewer", "mcp", "docs", "packaging", "kicad", "fea", "bpy", "floor",
-         "installer", "libcad", "libcad_build", "hosted")
+         "installer", "libcad", "libcad_build", "hosted", "api")
 # The jobs that take what test.yml's libcad-build makes for the run: the view core's module (the libcad-wasm
 # action) -- the view core's check, the wheel's (packaging), the bundled viewer's (web_viewer) and the installers'
 # rehearsals (installer), which build wheels -- and libcad's native library for the job's system (the
@@ -213,8 +213,10 @@ RULES: tuple[Rule, ...] = (
         "mesh.py", "mesh_format.py", "document.py", "mechanism.py", "kernel/bounds.py", "export/**",
         "step_style.py")),
         select(flags=["libcad"])),
-    Rule(("apps/api/**",), NOTHING),  # its tests need no install: static runs them on every change
-    Rule(("apps/share/**",), NOTHING),  # likewise the share service's
+    # The API: its handler's tests need no install, and static runs them on every change; its Worker's entry is
+    # tested in workerd.
+    Rule(("apps/api/**", "scripts/test/test-api-worker.sh"), select(flags=["api"])),
+    Rule(("apps/share/**",), NOTHING),  # the share service's tests need no install: static runs them on every change
     # The hosted service: its tests in workerd, which hold its names to the share service's table of them and read
     # the earlier share links that service's Worker writes, its zips held to that Worker's.
     Rule(("apps/hosted/**", "scripts/test/test-hosted.sh", "apps/share/src/share-names.json",

@@ -9,6 +9,7 @@
     "apps/web",
     "apps/mcp",
     "apps/docs",
+    "apps/api",
     "apps/hosted"
   ],
   "scripts": {

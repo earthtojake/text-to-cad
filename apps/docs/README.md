@@ -313,7 +313,7 @@ as well.
 
 ## api.texttocad.dev
 
-The version feed and the telemetry receiver are their own Vercel project:
+The version feed and the telemetry receiver are their own Cloudflare Worker:
 [`apps/api/README.md`](../api/README.md). This site's part is the privacy policy
 (`src/app/privacy-policy/page.tsx`), which describes every event the receiver passes
 on: a new field is a change to it in the same PR.

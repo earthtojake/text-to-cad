@@ -61,6 +61,7 @@ two it leaves out.
    | What only WebGL in a real browser shows | browser spec | `packages/ui/src/**/*.browser.test.mjs` | `js-ui (browser)` |
    | The bundled viewer through the real backend | end to end | `tests/browser/viewer-e2e.mjs`, the one file there | `viewer-e2e` |
    | The version feed, the telemetry receiver | Node test | `apps/api/src/*.test.mjs` | `static` |
+   | The API's Worker entry | Vitest in workerd | `apps/api/test/*.test.mjs` | `api` |
    | The share service | Node test | `apps/share/src/*.test.mjs` | `static` |
    | The hosted service | Vitest in workerd | `apps/hosted/test/*.test.ts` | `hosted` |
 
@@ -185,7 +186,7 @@ In the table, the packages are `packages/cad`, `packages/aliases` and `scripts/b
 
 | Tier | Job | Runs on a change to | What it runs |
 | --- | --- | --- | --- |
-| static | `static` | anything | The version check (on a pull request, [what merging it releases](releases.md#shipping-a-release)), the tracked tree's rules, the light contracts (every policy test not in the selector's `HEAVY_POLICY`, and the `render` and `sendcutsend` skill suites), the API's tests and the share service's |
+| static | `static` | anything | The version check (on a pull request, [what merging it releases](releases.md#shipping-a-release)), the tracked tree's rules, the light contracts (every policy test not in the selector's `HEAVY_POLICY`, and the `render` and `sendcutsend` skill suites), the API's handler's tests and the share service's |
 | unit | `packages (Linux I/2)` | the packages; a file under their suites | The library's, the engine's, the viewer service's and the CAD app's suites (no display: the stills are drawn in software), or the files of them the change selected |
 | unit | `skills` | the packages; `skills/fea`; a heavy policy test or skill suite | The policy tests and skill suites that load the CAD kernel or the built runtime |
 | unit | `js-core` | `packages/core`, which starts a full run; `apps/docs` (the dependency check walks it); the board's and the schematic's renderer fixtures and their writer | `@cad/core`'s units, the KiCad reader's goldens current (`scripts/generated/kicad-goldens.mjs --check`), the dependency and kit-boundary checks |
@@ -193,6 +194,7 @@ In the table, the packages are `packages/cad`, `packages/aliases` and `scripts/b
 | unit | `js-web` | the UI; `apps/web` and what its Markdown links to | The viewer client's type check and units |
 | unit | `js-mcp` | the UI; `apps/mcp` | The CAD app's type check, units and one-file build |
 | unit | `hosted` | `apps/hosted`; the share service's table of names, which its names are held to, and its Worker, which writes the earlier links its tests read | The hosted service's type check, and its Vitest suite in workerd with every binding local and in memory |
+| unit | `api` | `apps/api` | The API Worker's entry, its Vitest suite in workerd with every binding local and in memory |
 | unit | `docs` | `apps/docs`; `docs/install.md` and `docs/migrations`, which the site shows as they are; `scripts/brand`; the one-line installers, which the site serves | Lint, the Next build, which resolves every link of the documentation, icon verification |
 | platform | `packages (Windows I/3)` | as `packages (Linux)` | The same suites on Windows |
 | integration | `fea` | the packages; its suite | `test-fea.sh`, with netgen and CalculiX installed (the lock's `fea` group) |
@@ -215,11 +217,11 @@ What the table leaves out:
   reads every kernel file through its library, and the page reads every model with its module. Its suite
   (`tests/python/packages/libcad/`) and `test-libcad.sh` are that job's alone.
 - Prose and metadata run `static` alone: root prose, `docs/`, the plugin manifests and configs,
-  `skills/` but for `skills/fea`, the release scripts and workflows, `apps/api`, `apps/share`, `models/`, and
+  `skills/` but for `skills/fea`, the release scripts and workflows, `apps/share`, `models/`, and
   Markdown under `packages/` and `apps/`. The exceptions are what ships in a wheel
   (`packages/cad/README.md`, its `LICENSE` and the aliases' READMEs: `packaging`) and `apps/web`'s
   Markdown, whose links its tests resolve (`js-web`).
-- `scripts/test/test.sh` is not what CI runs. It chains `test-js.sh`, `test-api.sh`, `test-share.sh`, `test-hosted.sh`,
+- `scripts/test/test.sh` is not what CI runs. It chains `test-js.sh`, `test-api.sh`, `test-api-worker.sh`, `test-share.sh`, `test-hosted.sh`,
   `test-python.sh` and `test-global.sh` on one machine, and leaves out the suites with a job of their own, the docs
   checks, `packaging`, `viewer-e2e` and the release tier.
 

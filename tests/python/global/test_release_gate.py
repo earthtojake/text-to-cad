@@ -289,12 +289,13 @@ class PublishGate(unittest.TestCase):
         self.assertNotIn("PUBLISH_PUSH_TOKEN", WORKFLOW)
 
     def test_nothing_purges_the_version_feed(self):
-        # The feed (apps/api) names a release only once every file of it has been on PyPI an hour, and its edge keeps
-        # an answer five minutes: a purge when the release ships finds the feed not naming it yet, and one later saves
-        # minutes at most. No job purges it, and no job holds the Vercel API project's id for that.
+        # The feed (apps/api) names a release only once every file of it has been on PyPI an hour, and each location
+        # keeps an answer five minutes: a purge when the release ships finds the feed not naming it yet, and one later
+        # saves minutes at most. No job purges it, and no job deploys the API's Worker for that.
         self.assertNotIn("feed", JOBS)
-        self.assertNotIn("vercel cache purge", WORKFLOW)
-        self.assertNotIn("VERCEL_API_PROJECT_ID", WORKFLOW)
+        self.assertNotIn("cache purge", WORKFLOW)
+        self.assertNotIn("purge_cache", WORKFLOW)
+        self.assertNotIn("deploy-api", WORKFLOW)
 
     def test_the_release_carries_the_installer_and_its_checksums(self):
         # releases/download/v<VERSION>/ keeps the release's installer files for the record, checked against the

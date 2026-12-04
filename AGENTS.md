@@ -139,7 +139,7 @@ Run the smallest check that covers the change, then the broader one before hand-
 | Python | `scripts/test/test-python.sh <test files>`; `--select packages\|viewer\|skills\|all` for a suite |
 | Shared JS or the viewer | `npm run build:packages`, then `scripts/test/test-js.sh --select core\|ui\|web\|mcp\|all` |
 | What the bundlers consume | `scripts/bundle/bundle.sh --check` |
-| The docs site, the API, the share service | `npm --prefix apps/docs run check`, `npm --prefix apps/api test`, `npm --prefix apps/share test` |
+| The docs site, the API, the share service | `npm --prefix apps/docs run check`, `npm --prefix apps/api test` and `run test:worker`, `npm --prefix apps/share test` |
 | The hosted service | `scripts/test/test-hosted.sh` (after `npm ci`) |
 | A skill's behaviour | `scripts/bench/skill_ab.py` ([Writing a skill](docs/contributing/writing-a-skill.md#test-a-large-change-ab)) |
 | The JS, API, share, hosted, Python and policy suites in one run | `scripts/test/test.sh` (CI runs more: [Testing](docs/contributing/testing.md#ci)) |
