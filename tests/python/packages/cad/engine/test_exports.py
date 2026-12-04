@@ -453,6 +453,23 @@ class HeldTest(unittest.TestCase):
         self.assertNotEqual(export.Held(b"other bytes", "plate", path=Path("plate.xbf")), held)
 
 
+class LeftUnmeshedTest(unittest.TestCase):
+    def test_faces_left_without_triangles_are_said_in_a_whole_sentence_at_any_tolerance(self) -> None:
+        from types import SimpleNamespace
+
+        said = [export.left_unmeshed("part.stl", 1, "rim", 0.01, 5.0),
+                export.left_unmeshed("part.stl", 2, "rim", None, None)]
+        self.assertEqual(said, [
+            "part.stl: 1 face of rim left without triangles meshing to within 0.01 mm and 5 degrees",
+            "part.stl: 2 faces of rim left without triangles meshing at the viewer's tolerance"])
+        # A file libcad wrote at the viewer's tolerance says it so (``told_meshed``).
+        document = SimpleNamespace(unmeshed=lambda index: '{"3": "no triangles", "7": "no triangles"}')
+        told: list[str] = []
+        export.told_meshed(document, {"prototypes": [{"index": 0, "name": "rim"}]}, Path("part.stl"), False,
+                           told.append)
+        self.assertEqual(told, [said[1]])
+
+
 class RobotExportTest(unittest.TestCase):
     """``cad export`` of a robot description: ``--zero`` reaches the engine, and what the file holds is said
     after its line, on stderr, and under ``--json`` as the row's ``robot``."""

@@ -271,6 +271,14 @@ def within(tolerance: float | None, angle: float | None) -> str:
                         + ([] if angle is None else [f"{angle:g} degree{'' if angle == 1 else 's'}"]))
 
 
+def left_unmeshed(target: str, faces: int, name: Any, tolerance: float | None, angle: float | None) -> str:
+    """The line an export says of a part's ``faces`` its mesher left without triangles in the file ``target``: meshing
+    to within the export's own tolerance and angle (``within``), or, at neither, at the viewer's tolerance."""
+    to = within(tolerance, angle)
+    return (f"{target}: {faces} face{'s' if faces != 1 else ''} of {name} left without triangles meshing "
+            + (f"to within {to}" if to else "at the viewer's tolerance"))
+
+
 def zero_of(zero: Any, destinations: Any = ()) -> str | None:
     """An export's ``zero`` state checked, or None: a mechanism state's name, and every destination a
     robot description (an MJCF or a URDF), refused by name before anything is written. Whether the
@@ -730,8 +738,7 @@ class Prepared:
                 told(line)
         if told is not None and view is not None:
             for name, faces in (view.unmeshed or {}).items():
-                told(f"{path.name}: {faces} face{'s' if faces != 1 else ''} of {name} left without triangles "
-                     f"meshing to within {within(self.tolerance, self.angle)}")
+                told(left_unmeshed(path.name, faces, name, self.tolerance, self.angle))
             if kind in LOOKS:  # a file of looks writes each part's scalar look, its texture maps left out
                 from cad._engine.document import untextured_said
 
@@ -907,8 +914,7 @@ def told_meshed(document: Any, structure: dict[str, Any], target: Path, looks: b
     for prototype in structure.get("prototypes") or []:
         faces = len(json.loads(document.unmeshed(prototype["index"])) or {})
         if faces:
-            told(f"{target.name}: {faces} face{'s' if faces != 1 else ''} of {prototype.get('name')} left without "
-                 f"triangles meshing to within {within(None, None)}")
+            told(left_unmeshed(target.name, faces, prototype.get("name"), None, None))
     if looks:
         from cad._engine.document import untextured_said
 
