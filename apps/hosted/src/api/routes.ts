@@ -4,6 +4,7 @@ import { refuse } from "../http";
 import { ID, legacyPage, legacyZip } from "../legacy/share";
 import type { Route } from "../worker";
 import { cancelBuild, getBuild, listBuilds, startBuild } from "./builds";
+import { cloneRoute } from "./clone";
 import { documentManifest, documentPack, documentZip } from "./documents";
 import { exportFile } from "./exports";
 import { deleteFile, fileContent, getFile, listFiles, putFile } from "./files";
@@ -13,8 +14,8 @@ import { newUpload, putUpload } from "./uploads";
 import { dfmRoute, exportRoute, inspectRoute, snapshotRoute } from "./verbs";
 import { documentPage, sharePage } from "../pages/viewer";
 
-/** `/v1/files`, `/v1/packs`, `/v1/uploads`, `/v1/documents` and `/v1/shares`, a share's zip, and the viewer's pages of
- * a document and a share. */
+/** `/v1/files`, `/v1/packs`, `/v1/uploads`, `/v1/documents` and `/v1/shares`, a share's zip, `/v1/clone`, and the
+ * viewer's pages of a document and a share. */
 export const STORAGE_ROUTES: Route[] = [
   { path: "/v1/files", methods: { GET: { access: "cad:read", handler: listFiles } } },
   // Before the file's own route, whose name would take `/content` too.
@@ -48,6 +49,8 @@ export const STORAGE_ROUTES: Route[] = [
     PUT: { access: "public", handler: shareUploadGone },
   } },
   { path: "/v1/shares/:id/zip", methods: { GET: { access: "public", handler: shareZip } } },
+  // A share's document and source copied into the caller's account.
+  { path: "/v1/clone", methods: { POST: { access: "cad:build", handler: cloneRoute } } },
   // The viewer's pages: an account's own document (the browser's session, else sign in first), and a share, or its
   // zip (`/s/<id>.zip`).
   { path: "/d/:id", methods: { GET: { access: "public", cookie: true, handler: documentPage } } },

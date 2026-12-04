@@ -24,6 +24,7 @@ src/api/routes.ts           # the storage routes (files, packs, uploads, documen
 src/api/builds.ts           # /v1/builds
 src/api/verbs.ts            # /v1/inspect, /v1/snapshot, /v1/dfm, /v1/export
 src/api/exports.ts          # export links: signed, an hour, /x/<export>/<name>
+src/api/clone.ts            # POST /v1/clone: a share copied into the account
 src/api/zip.ts              # a document's zip, the share service's byte for byte
 src/auth/routes.ts          # the routes of signing in, the authorization server and the account
 src/auth/authenticate.ts    # who calls: a personal token, an access token, or the session

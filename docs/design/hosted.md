@@ -126,6 +126,15 @@ share's revision is kept as long as it pins it.
 
 Public reads count in `LIMIT_PUBLIC`, by the client's address (`CF-Connecting-IP`), `429` past it.
 
+**A share cloned** (`src/api/clone.ts`): `POST /v1/clone {"link": "<origin>/s/<id>", "folder"?}` (build) copies the
+share's revision into the caller's account under `folder` (the manifest's name by default): its document at its
+file's path under the folder, its manifest as shared (without `source` where it was shared without it), and where it
+was shared with its source each file of the source on its own, a module or a document, at its path under the folder.
+The packs are copied from the owner's in the service; a name taken is `409 conflict` (naming it) before anything is
+made. `201 {"folder", "files": [Entry], "modules": [{"name", "code"}], "left_out"}`: each module's text, 200,000
+characters at most (cut short, it says `"truncated": true`), so an agent can edit it and build it. An earlier share
+service's link is not cloned here (`400`: `cad clone` reads it on a computer), nor a document of one's own.
+
 ## The zip
 
 `src/api/zip.ts`, ported from the share service's Worker as it is: one folder named for the manifest's name made safe,
@@ -391,7 +400,7 @@ keychain in memory.
 
 - The daily sweep of expired sessions, tokens and the provider's expired grants; remembering an app's consent
   (`COOKIE_KEY`); files and shares on `/account`, and deleting the account there.
-- `POST /v1/clone`; the CAD app's page built for the hosted MCP server (`cad_open`'s view).
+- The CAD app's page built for the hosted MCP server (`cad_open`'s view).
 - R2's lifecycle rule that deletes `x/` after a day (a setting of the bucket); `GET /v1/account`'s usage counts
   the time the machine has been awake since its last run's end only once the object adds it (at its sleep).
 - The MCP server on `mcp.cad.fun` and tasks for long builds. Its verb tools' catalogue is made: read off the
