@@ -208,10 +208,11 @@ them. Show a page with the first of these you have:
    Claude desktop app, the Browser pane's `preview_start` with the page's `url`, or its `navigate`):
    open the page there yourself, and give the person the link as well.
 3. Neither, and the person is at this computer: give them the link, to open in their browser.
-4. They are not (you run in a cloud sandbox, or they are on a phone): share it, `cad share FILE` (a
-   model's `.xbf`), and give them the view link it prints; share it again after each change. The first
-   share on a computer is refused until the person agrees: pass on what it says, and run it again with
-   `--yes` once they have.
+4. They are not (you run in a cloud sandbox, or they are on a phone): share it, `cad push FILE --share`
+   (a model's `.xbf`) or `cad run --share SCRIPT.py`, and give them the view link it prints; share it
+   again after each change. The first share on a computer is refused until the person agrees: pass on
+   what it says, and run it again with `--yes` once they have. A board, a schematic or a robot
+   description is not shared from `cad`: say so (`cad clone` still takes an earlier link of one).
 
 The page follows every run of the model. A file you export is a download: give its path. Showing is
 for the person: to check your own work, review with `cad snapshot`, never a screenshot
@@ -220,7 +221,7 @@ of the page. If it fails to launch, say so.
 `cad snapshot` draws no board or schematic: look at your own with KiCad's plots ([look at it](#look-at-it)).
 
 A board's page is flat. For its 3D, run `cad export board.kicad_pcb board.glb`, then open or share `board.glb`.
-An import of the board's share gets the whole project, its 3D models included.
+A `cad clone` of the board's earlier link gets the whole project, its 3D models included.
 
 What the board and schematic pages offer the person (layers, selection, part models), and what
 they approximate, is in [views](references/views.md).
