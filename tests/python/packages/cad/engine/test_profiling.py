@@ -25,8 +25,9 @@ class ProfilingTest(unittest.TestCase):
         state = tempfile.TemporaryDirectory(prefix="eng-", dir="/tmp" if os.name != "nt" else None)
         cls.addClassCleanup(state.cleanup)
         cls.enterClassContext(mock.patch.dict(os.environ, {"CAD_RUNTIME_DIR": state.name}))
-        # A script's worker holds its lock in the engine folder until it goes, and Windows removes no open file:
-        # this class's own viewer and workers are stopped, and the workers awaited gone, before any folder goes.
+        # A script's worker, and a document's reader, holds its lock in the engine folder until it goes, and Windows
+        # removes no open file: this class's own viewer, workers and readers are stopped, and awaited gone, before any
+        # folder goes.
         cls.addClassCleanup(cls.stop_everything)
         from tests.python.support import viewer_service
 
@@ -37,6 +38,7 @@ class ProfilingTest(unittest.TestCase):
         import time
 
         from cad._engine import record, workers
+        from tests.python.packages.cad.engine.test_worker_channel import no_reader_left
 
         stop()
         workers.retire_all()
@@ -45,6 +47,8 @@ class ProfilingTest(unittest.TestCase):
             if time.monotonic() > deadline:
                 raise AssertionError(f"workers left running: {[item.key for item in record.entries()]}")
             time.sleep(0.05)
+        # Each document a worker wrote is handed to its file's reader behind the run's answer.
+        no_reader_left(60.0)
 
     def setUp(self) -> None:
         self.folder = self.root / self._testMethodName

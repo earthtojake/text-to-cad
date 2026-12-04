@@ -93,18 +93,6 @@ class DocumentWorkerTest(WorkerCase):
         patched = mock.patch.dict(os.environ, {"CAD_READER": ""})  # whatever the run's own environment says of it
         patched.start()
         self.addCleanup(patched.stop)
-        self.addCleanup(self.no_reader_left)
-
-    def no_reader_left(self) -> None:
-        from cad._engine import readers, record
-
-        def gone() -> bool:
-            # Asked again until none is left: a reader a run started behind its answer may still be starting, its
-            # door not open yet, when a test ends.
-            readers.retire_all()
-            return not record.alive(kind=record.READERS)
-
-        awaited(gone, 30.0, "every reader gone")
 
     def built(self, name: str, text: str, **more) -> Path:
         from cad._engine import api
