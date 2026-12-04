@@ -48,7 +48,7 @@ _KINDS = {"face": 0, "edge": 1, "vertex": 2}
 _EXPORTS = {"step": "cad_step", "stl": "cad_stl", "3mf": "cad_3mf", "glb": "cad_glb"}
 # The mesh files one is converted between (``convert``).
 MESHES = ("stl", "3mf", "glb")
-_PARTS = ("cad_shape_bytes", "cad_mesh", "cad_unmeshed", "cad_groups", "cad_elements", "cad_measure")
+_PARTS = ("cad_shape_bytes", "cad_mesh", "cad_unmeshed", "cad_elements", "cad_measure")
 _ANSWERS = ("cad_structure", *_PARTS, "cad_fact", *_EXPORTS.values(), "cad_drawing")
 # A checkout of the package (an editable install, ``uv sync``'s): the built files are where its scripts leave them.
 _TREE = _HERE.parents[3] / "libcad" if (_HERE.parents[3] / "libcad" / "include" / "libcad.h").is_file() else None
@@ -475,10 +475,6 @@ class Document:
         if kind not in _KINDS:
             raise ValueError(f"no kind {kind!r}: face, edge or vertex")
         return self._answer("cad_fact", _int32(part, "a part"), _KINDS[kind], _int32(ordinal, "an ordinal"))
-
-    def groups(self, part: int) -> bytes:
-        """A part's groups, JSON: each face's tangent group, each edge's chain."""
-        return self._answer("cad_groups", _int32(part, "a part"))
 
     def elements(self, part: int) -> bytes:
         """A part's whole table, JSON."""

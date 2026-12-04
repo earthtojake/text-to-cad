@@ -5,7 +5,7 @@
     python tools/profile.py table OUT.json [...]
 
 `run` opens each document, then per stage asks every distinct key in turn (a bundle's order: mesh, elements, measure;
-then groups alone and the picks of a page, each on a fresh document) and records the stage's wall time and the
+then the picks of a page, on a fresh document) and records the stage's wall time and the
 profile's seconds per category (each category its own time: they add up to the stage). `diff` says, field by field,
 how a variant's answers (tools/smoke.py's folder) differ from the default's: values that differ, the largest
 difference, keys missing or added. `table` prints each category's seconds and share per stage, the runs' median.
@@ -53,15 +53,6 @@ def run(core, path: Path, picks: int) -> dict:
             for index, body in bodies.items():
                 table = json.loads(body)
                 sizes[index] = [len(table[kind]) for kind in ("faces", "edges", "vertices")]
-    core.call("cad_close", doc)
-    # groups alone, as a page asks them, on a document of its own (nothing kept from the stages above)
-    doc = core.open(data)
-    profile(core)
-    t = time.perf_counter()
-    for index in parts:
-        core.result("cad_groups", doc, index)
-    stages["groups"] = time.perf_counter() - t
-    found["groups"] = profile(core)
     core.call("cad_close", doc)
     # a page's picks on a fresh document: random elements of random parts, a part's first pick reading its topology
     doc = core.open(data)
@@ -118,7 +109,7 @@ def diff_values(a, b, path: str, out: dict) -> None:
 def diff(base: Path, variant: Path, models: list[str]) -> dict:
     report = {}
     for model in models:
-        for name in ("elements.json", "groups.json", "measure.json"):
+        for name in ("elements.json", "measure.json"):
             fields: dict = defaultdict(lambda: defaultdict(int))
             for part in (base / model / "parts").iterdir():
                 a = json.loads((part / name).read_bytes())
@@ -146,7 +137,7 @@ def table(results: list[dict]) -> None:
         by[(r["file"], tuple(r["switches"]), r.get("host", "?"))].append(r)
     for (file, switches, host), runs in by.items():
         print(f"\n== {file} {host} {' '.join(switches) or 'default'} ({len(runs)} runs)")
-        for stage in ("open",) + STAGES + ("groups", "picks"):
+        for stage in ("open",) + STAGES + ("picks",):
             wall = [r["stages"].get(stage) for r in runs if stage in r["stages"]]
             cats = defaultdict(list)
             for r in runs:

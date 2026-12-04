@@ -19,7 +19,7 @@ Per document, in OUT_DIR/<file stem>/:
                             document of the canonical rule (xbf/10); blake2b-128 of it is the key
   parts/<index>/mesh.xbm    mesh.mesh_shape(bytes, parallel=False).to_bytes()
   parts/<index>/unmeshed.json  that mesh's unmeshed faces (Mesh.unmeshed), each ordinal as text with what is said of it
-  parts/<index>/elements.json, groups.json, measure.json   facts.Topology(bytes).elements(), .groups(), .measured()
+  parts/<index>/elements.json, measure.json   facts.Topology(bytes).elements(), .measured()
 Parts are numbered by document.Loaded.prototypes; parts sharing a key hold the same files.
 """
 import hashlib, json, os, sys, time
@@ -90,7 +90,7 @@ def step_read(path: Path) -> tuple[dict, list[tuple[int, str, bytes]]]:
 
 
 # What each part's folder holds, the same files in every layout (tools/smoke.py's, tools/dump.mjs's).
-PART_FILES = ("shape.bin", "mesh.xbm", "unmeshed.json", "elements.json", "groups.json", "measure.json")
+PART_FILES = ("shape.bin", "mesh.xbm", "unmeshed.json", "elements.json", "measure.json")
 
 
 def dump(path: Path, out: Path) -> dict:
@@ -131,7 +131,6 @@ def dump(path: Path, out: Path) -> dict:
         (folder / "unmeshed.json").write_text(json.dumps({str(k): v for k, v in meshed.unmeshed.items()}, separators=(",", ":")))
         t = time.perf_counter(); topology = Topology(data); elements = topology.elements(); stages["elements_s"] += time.perf_counter() - t
         (folder / "elements.json").write_text(json.dumps(elements, separators=(",", ":")))
-        (folder / "groups.json").write_text(json.dumps(elements["groups"], separators=(",", ":")))
         # As the engine measures a part after its table: from the table's topology (the same answer as measured()).
         t = time.perf_counter(); facts = topology.measured(); stages["measure_s"] += time.perf_counter() - t
         (folder / "measure.json").write_text(json.dumps(facts, separators=(",", ":")))

@@ -1,7 +1,7 @@
 # libcad bench
 
 Reference outputs, the host runs and the comparison. All outputs share one folder layout (`reference.py`'s):
-`<out>/<model>/{structure.json, timing.json, parts/<index>/{key, shape.bin, mesh.xbm, elements.json, groups.json, measure.json}}`.
+`<out>/<model>/{structure.json, timing.json, parts/<index>/{key, shape.bin, mesh.xbm, elements.json, measure.json}}`.
 Parts sharing a key are computed once and their files copied. Sample inputs: `.xbf` files; the module: `dist/libcad.wasm`.
 
 **reference.py** runs cad's own engine (native, one thread) and writes the reference outputs. With cad's environment:
@@ -16,13 +16,13 @@ The core's own answers in that layout: the native build's by `tools/smoke.py --n
 
 **compare.py** compares two such folders per model: `.venv/bin/python compare.py LEFT_DIR RIGHT_DIR [--json OUT] [--models a,b]`
 (cad's Python, for numpy). It prints a table per aspect (structure, shape bytes and keys, mesh header / face and edge
-tables / areas / points, elements, groups, measure, byte-identical counts) and writes `compare.json` (default beside
+tables / areas / points, elements, measure, byte-identical counts) and writes `compare.json` (default beside
 RIGHT_DIR's contents). Use it for reference vs core and for Node vs browser. Comparing a folder with itself reports
 everything identical.
 
 **web_bench.mjs** drives headless Chromium (Playwright, no install step) with a local server: per model a fresh page and a
 Worker running `hosts/web/libcad.js`. It measures fetch, compile, instantiate, open, structure, first mesh (and the cold
-total to it), all shape bytes / meshes / elements / groups / measures, per-pick `cad_fact` latency (core time and round
+total to it), all shape bytes / meshes / elements / measures, per-pick `cad_fact` latency (core time and round
 trip, median / p95) and the peak renderer-process RSS (sampled with `ps` every 50 ms), and POSTs the core's bytes back
 to Node so the folder layout is written for compare.py. `node web_bench.mjs OUT_DIR [--wasm PATH] [--throttle 4]
 [--picks N] [--files DIR] juno centrifugal_impeller ...` (names resolve to `--files`, default the package's

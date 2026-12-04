@@ -92,7 +92,6 @@ window.runBench = async (model, xbfUrl, wasmUrl, picks) => {
   await stage("mesh_s", "mesh", "mesh.xbm", true); T.mesh_s += T.first_mesh_s || 0; // all meshes = first + the rest
   core.mesh_core_s += core.first_mesh_core_s || 0;
   await stage("elements_s", "elementsBytes", "elements.json");
-  await stage("groups_s", "groupsBytes", "groups.json");
   await stage("measure_s", "measureBytes", "measure.json");
   // picks: seeded random face/edge facts
   const pool = [];

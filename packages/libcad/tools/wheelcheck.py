@@ -19,7 +19,7 @@ sources; its metadata requires no libcad; a manylinux wheel is one auditwheel (o
 by tools/compare.py, the bars the modules are held to: an .xbf's answers by the parity bar, a STEP's with --libm
 (the two platforms' C maths libraries may round OCCT's STEP transfer apart in a last bit: a part's shape bytes
 counted, not failed). Beside that verdict, the largest relative difference of any number two answers hold at the same
-place (the structure's, the elements', groups' and measures' JSON; a mesh's node positions and normals where the two
+place (the structure's, the elements' and measures' JSON; a mesh's node positions and normals where the two
 meshes hold the same triangles; every number of a STEP export where the two hold the same text between them), so
 what the bars let pass is said, not only that it passed. One rule is compare.py's but for another platform: a STEP
 export compare.py holds byte for byte may differ there in a number's last bits (STEP_APART). Standard library
@@ -248,7 +248,7 @@ def spread(ref: Path, out: Path) -> Spread:
         found.json(json.loads((model / "structure.json").read_bytes()), json.loads((other / "structure.json").read_bytes()),
                    f"{name} structure")
         for part in sorted((model / "parts").iterdir(), key=lambda p: int(p.name)):
-            for file in ("elements.json", "groups.json", "measure.json"):
+            for file in ("elements.json", "measure.json"):
                 found.json(json.loads((part / file).read_bytes()), json.loads((other / "parts" / part.name / file).read_bytes()),
                            f"{name} part {part.name} {file}")
             found.mesh((part / "mesh.xbm").read_bytes(), (other / "parts" / part.name / "mesh.xbm").read_bytes(),
@@ -280,7 +280,7 @@ def compare_answers(ref: Path, out: Path) -> dict:
                     record["step_export_largest"] = max(record["step_export_largest"], apart)
                     # compare.py's verdict, with the STEP export so held.
                     report["ok"] = (report["structure"] == "ok" and (libm or report["shape_bytes"] == "identical")
-                                    and not report["mesh"]["failing"] and report["elements_groups"] == "ok"
+                                    and not report["mesh"]["failing"] and report["elements"] == "ok"
                                     and report["measure"] == "ok" and all(v != "differ" for v in exports.values()))
             record["models"] += 1
             record["shape_bytes_apart"] += report.get("shape_bytes_apart", 0)

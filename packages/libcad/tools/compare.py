@@ -7,7 +7,7 @@ fails. --exact holds every part's files byte-identical and the structure equal a
 build against cad's engine, which run the same OCCT. Without it, the parity bar: the structure equal (matrices within
 1e-9); shape bytes identical; each mesh's header, face ordinals and edge table identical, edge points and vertices
 within POINT, and where its triangles are not the same bytes, each face's triangles held to the bars below (an
-interior laid otherwise is allowed, nothing else); elements and groups equal but floats within 1e-6 relative (1e-9
+interior laid otherwise is allowed, nothing else); elements equal but floats within 1e-6 relative (1e-9
 absolute near zero); measures' floats within 1e-9 relative, a measure's box within the positional bar. Where
 both folders hold a model's exports (exports/:
 tools/smoke.py's and tools/dump.mjs's --exports), the STEP must be byte-identical and
@@ -426,7 +426,7 @@ def compare(ref: Path, out: Path, exact: bool = False, libm: bool = False) -> di
             shape.append(part.name)
         ok, note = compare_mesh((part / "mesh.xbm").read_bytes(), (other / "mesh.xbm").read_bytes())
         meshes.append((part.name, ok, note))
-        for name in ("elements.json", "groups.json", "unmeshed.json"):
+        for name in ("elements.json", "unmeshed.json"):
             found = diff(json.loads((part / name).read_bytes()), json.loads((other / name).read_bytes()), 1e-6, 1e-9)
             if found:
                 elements.append((part.name, name, found))
@@ -452,11 +452,11 @@ def compare(ref: Path, out: Path, exact: bool = False, libm: bool = False) -> di
     bad = [m for m in meshes if not m[1]]
     triangulated = [m for m in meshes if "identical" not in m[2]]
     report["mesh"] = {"parts": len(meshes), "failing": bad[:5], "other_triangles": len(triangulated)}
-    report["elements_groups"] = "ok" if not elements else elements[:5]
+    report["elements"] = "ok" if not elements else elements[:5]
     report["measure"] = "ok" if not measures else measures[:5]
     if exact:
         names = tuple(f"parts/{part.name}/{name}" for part in (ref / "parts").iterdir()
-                      for name in ("shape.bin", "mesh.xbm", "unmeshed.json", "elements.json", "groups.json", "measure.json"))
+                      for name in ("shape.bin", "mesh.xbm", "unmeshed.json", "elements.json", "measure.json"))
         differ = [name for name in names if (ref / name).read_bytes() != (out / name).read_bytes()]
         if sa != sb:
             differ.append("structure.json")
@@ -466,7 +466,7 @@ def compare(ref: Path, out: Path, exact: bool = False, libm: bool = False) -> di
                                                     exact) if (out / "exports" / path.name).exists() else "differ"
                              for path in sorted((ref / "exports").iterdir())}
     report["ok"] = (report["structure"] == "ok" and (libm or report["shape_bytes"] == "identical") and not bad
-                    and report["elements_groups"] == "ok" and report["measure"] == "ok"
+                    and report["elements"] == "ok" and report["measure"] == "ok"
                     and report.get("bytes", "identical") == "identical"
                     and all(v != "differ" for v in report.get("exports", {}).values()))
     return report

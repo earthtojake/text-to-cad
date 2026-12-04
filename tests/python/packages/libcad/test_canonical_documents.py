@@ -107,10 +107,10 @@ def described(tree, stem: str) -> tuple[dict, dict[str, str], dict[str, bytes]]:
 
 def answers(doc) -> dict[str, bytes]:
     """Everything a document answers, by what was asked: its structure, each part's shape bytes, mesh, unmeshed faces,
-    table, groups, measures and the facts of the first and last element of each kind, and its exports."""
+    table, measures and the facts of the first and last element of each kind, and its exports."""
     found = {"structure": doc.structure()}
     for part in range(len(json.loads(found["structure"])["prototypes"])):
-        for name in ("shape_bytes", "mesh", "unmeshed", "elements", "groups", "measure"):
+        for name in ("shape_bytes", "mesh", "unmeshed", "elements", "measure"):
             found[f"part {part} {name}"] = getattr(doc, name)(part)
         table = json.loads(found[f"part {part} elements"])
         for kind in ("face", "edge", "vertex"):

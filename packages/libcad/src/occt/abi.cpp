@@ -176,8 +176,8 @@ T guarded(T fallback, F&& call) {
   return answer;
 }
 
-// The geometry's topology kept for its picks and, under CAD_SHARED_PART (the default), its whole table, groups and
-// measures: its lock held by the caller.
+// The geometry's topology kept for its picks and, under CAD_SHARED_PART (the default), its whole table and measures:
+// its lock held by the caller.
 static cad::Topology& kept(cad::Geometry& g) {
   if (!g.topology) g.topology = std::make_unique<cad::Topology>(g.bytes);
   return *g.topology;
@@ -510,13 +510,6 @@ uint8_t* cad_fact(int32_t doc, int32_t index, int32_t kind, int32_t ordinal, uin
       default: throw std::invalid_argument("no element kind " + std::to_string(kind));
     }
     return result(out.out, out_len);
-  });
-}
-
-uint8_t* cad_groups(int32_t doc, int32_t index, uint32_t* out_len) {
-  return guarded<uint8_t*>(nullptr, [&] {
-    CAD_SCOPE(groups_rest);
-    return with_topology(doc, index, out_len, [](cad::Topology& t, cad::Json& out, cad::Geometry&) { t.groups(out); });
   });
 }
 

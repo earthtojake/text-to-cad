@@ -10,7 +10,7 @@ Per model it checks:
   mesh.xbm    header (version, counts, offsets) equal, face table ordinals/order, faces whose index count differs,
               edge table (ordinal, point count, class) identical, edge points / vertex table max abs diff, per-face
               area (from the triangles) max relative diff, total triangles each side, deflections
-  elements/groups/measure   same keys and list lengths, ints and strings identical, floats: max abs / max rel diff and
+  elements/measure   same keys and list lengths, ints and strings identical, floats: max abs / max rel diff and
               the count beyond (abs > 1e-9 AND rel > 1e-6)
   bytes       how many parts' files are byte-identical, per file
 A part present on one side only (or unreadable) counts as missing. Exit status 0 always; read the table.
@@ -23,7 +23,7 @@ import numpy as np
 HEADER = struct.Struct("<4sI6I7I2f3I")
 PROTO_KEYS = ("index", "key", "name", "color", "faceNames", "edgeNames", "vertexNames", "faceColors")
 INST_KEYS = ("prototype", "path", "color")
-FILES = ("key", "shape.bin", "mesh.xbm", "elements.json", "groups.json", "measure.json")
+FILES = ("key", "shape.bin", "mesh.xbm", "elements.json", "measure.json")
 ABS_TOL, REL_TOL = 1e-9, 1e-6
 
 
@@ -183,8 +183,8 @@ def compare_model(L: Path, R: Path):
     ident = {f: 0 for f in FILES}; present = {f: 0 for f in FILES}
     shape = dict(identical=0, total=0, key_l_ok=0, key_r_ok=0, missing=0)
     mesh_all, mesh_agg = [], {}
-    fl = {n: Float() for n in ("elements", "groups", "measure")}
-    missing = {n: 0 for n in ("mesh.xbm", "elements.json", "groups.json", "measure.json")}
+    fl = {n: Float() for n in ("elements", "measure")}
+    missing = {n: 0 for n in ("mesh.xbm", "elements.json", "measure.json")}
     memo = {}
     tri = [0, 0]
     for i in parts:
@@ -200,7 +200,7 @@ def compare_model(L: Path, R: Path):
             for side, bb, k in (("l", bl, "key_l_ok"), ("r", br, "key_r_ok")):
                 key = (bb["key"] or b"").decode().strip()
                 shape[k] += hashlib.blake2b(bb["shape.bin"], digest_size=16).hexdigest() == key
-        for name, acc in (("elements.json", "elements"), ("groups.json", "groups"), ("measure.json", "measure")):
+        for name, acc in (("elements.json", "elements"), ("measure.json", "measure")):
             if bl[name] is None or br[name] is None: missing[name] += 1; continue
             mk = (name, hashlib.md5(bl[name]).digest(), hashlib.md5(br[name]).digest())
             if mk not in memo:
@@ -263,7 +263,7 @@ def main():
             f"{r['mesh']['faces_differ']} ({r['mesh']['parts_with_face_diff']})", r["mesh"]["edge_table_identical"], g(r["mesh"]["pos_max_abs"]), g(r["mesh"]["normal_max_abs"]), r["mesh"]["indices_identical"], r["mesh"]["triangles_same_set"], g(r["mesh"]["edge_points_max_abs"]),
             g(r["mesh"]["vertex_max_abs"]), g(r["mesh"]["area_max_rel"]), "{}/{}".format(*r["mesh"]["tri"]),
             f"{r['mesh']['errors']}/{r['missing']['mesh.xbm']}"] for n, r in results.items()])
-    for k in ("elements", "groups", "measure"):
+    for k in ("elements", "measure"):
         table(k + ".json", ["model", "floats", "max abs", "max rel", "beyond tol", "shape diffs", "int diffs", "str diffs", "missing"],
               [[n, r[k]["floats"], g(r[k]["max_abs"]), g(r[k]["max_rel"]), r[k]["beyond"], r[k]["shape_diffs"], r[k]["int_diffs"], r[k]["str_diffs"], r["missing"][k + ".json"]]
                for n, r in results.items()])

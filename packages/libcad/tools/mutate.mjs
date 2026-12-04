@@ -6,7 +6,7 @@
 //
 // Mutations, in turn, of each file: bits flipped (one to eight), the file cut short, four 32-bit fields made huge
 // (0x7fffffff), and for a STEP or a DXF its numbers changed now and then (one in fifty given another of up to nine
-// digits). Each read opens the document and asks for its structure, then of every part its mesh, table, groups and
+// digits). Each read opens the document and asks for its structure, then of every part its mesh, table and
 // measure, then the four exports; a DXF's, its drawing. An outcome is one of:
 //   ok       it opened and every answer read as JSON
 //   refused  the module said why in one line
@@ -48,7 +48,6 @@ if (!isMainThread) {
       for (let part = 0; part < structure.prototypes.length; part += 1) {
         doc.mesh(part);
         doc.elements(part);
-        doc.groups(part);
         doc.measure(part);
       }
       for (const kind of ["stl", "glb", "threemf", "step"]) doc.exportBytes(kind);

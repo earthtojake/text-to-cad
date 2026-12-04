@@ -336,8 +336,6 @@ export class Doc {
     return this.core.result("cad_fact", this.h, int32(part, "a part"), code, int32(ordinal, "an ordinal"));
   }
   fact(part, kind, ordinal) { return json(this.factBytes(part, kind, ordinal)); }
-  groupsBytes(part) { return this.core.result("cad_groups", this.h, int32(part, "a part")); }
-  groups(part) { return json(this.groupsBytes(part)); }
   elementsBytes(part) { return this.core.result("cad_elements", this.h, int32(part, "a part")); }
   elements(part) { return json(this.elementsBytes(part)); }
   measureBytes(part) { return this.core.result("cad_measure", this.h, int32(part, "a part")); }

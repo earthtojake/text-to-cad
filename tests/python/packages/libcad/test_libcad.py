@@ -42,8 +42,8 @@ def answers(doc: cad._libcad.Document) -> list[bytes]:
     structure = doc.structure()
     out = [structure]
     for part in range(len(json.loads(structure)["prototypes"])):
-        out += [doc.shape_bytes(part), doc.mesh(part), doc.unmeshed(part), doc.elements(part), doc.groups(part),
-                doc.measure(part), doc.fact(part, "face", 1), doc.fact(part, "edge", 1), doc.fact(part, "vertex", 1)]
+        out += [doc.shape_bytes(part), doc.mesh(part), doc.unmeshed(part), doc.elements(part), doc.measure(part),
+                doc.fact(part, "face", 1), doc.fact(part, "edge", 1), doc.fact(part, "vertex", 1)]
     out += [doc.export(format) for format in ("step", "stl", "3mf", "glb")]
     return out
 
@@ -171,7 +171,7 @@ class CadOcct(unittest.TestCase):
                 structure = json.loads(doc.structure())
                 self.assertEqual(len(structure["prototypes"]), 2)
                 self.assertEqual(doc.mesh(0)[:4], b"XBM2")
-                for answer in (doc.elements(0), doc.groups(0), doc.measure(0), doc.fact(0, "face", 1)):
+                for answer in (doc.elements(0), doc.measure(0), doc.fact(0, "face", 1)):
                     json.loads(answer)
                 self.assertEqual(json.loads(doc.unmeshed(0)), {}, "every face of a fixture's part meshes")
                 self.assertTrue(doc.shape_bytes(0))
@@ -189,7 +189,7 @@ class CadOcct(unittest.TestCase):
                         data = doc.shape_bytes(index)
                         with cad._libcad.open_shape(data) as part:
                             self.assertEqual(part.shape_bytes(0), data)
-                            for answer in ("mesh", "unmeshed", "elements", "groups", "measure"):
+                            for answer in ("mesh", "unmeshed", "elements", "measure"):
                                 self.assertEqual(getattr(part, answer)(0), getattr(doc, answer)(index), answer)
                             for kind in ("face", "edge", "vertex"):
                                 self.assertEqual(part.fact(0, kind, 1), doc.fact(index, kind, 1), kind)
