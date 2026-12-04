@@ -1010,8 +1010,6 @@ export default {
   "tree.model": "모델",
   "menu.zoomToFit": "화면에 맞추기",
   "menu.zoomToSelection": "선택 항목으로 확대/축소",
-  "menu.selectTangentFaces": "접하는 면 선택",
-  "menu.selectTangentEdges": "접하는 모서리 선택",
   "zoom.label": "확대/축소",
   "zoom.current": "확대/축소 {percent}",
   "zoom.in": "확대",

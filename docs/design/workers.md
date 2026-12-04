@@ -60,7 +60,7 @@ file first), is asked of that file's reader (`cad._engine.readers`, the caller's
 reader's; `cad._engine.holding`, the reads it answers of the document it holds): one process per document file, its key the digest of the file's canonical path, the Python it runs in
 and cad's release. It lives in the same record, under `readers/` (`record.READERS`): its own folder, the lock it
 holds for its life, its door, `record.json` and `state.json` (its file, its state, its memory, its file's version and
-parts, its requests, the version whose pieces for a page it has seen to), started, dialled, admitted under a cap and retired as a worker is. It runs cad's own code in
+parts, its requests), started, dialled, admitted under a cap and retired as a worker is. It runs cad's own code in
 the Python of the installation the caller belongs to -- the `cad` command's, or, for a model's script `cad run` runs,
 that installation's -- never the script's environment, and imports `cad._libcad` and no kernel. It serves one request
 at a time; before each it looks at the file's state and takes the digest of its bytes only where that changed, then
@@ -83,31 +83,6 @@ Where no reader can be had -- `CAD_READER=0`, a record folder refused, a start o
 goes before it answers twice, or a process that is itself a reader or a worker -- the command reads the file in its
 own process with the same component, the same bytes. No command asks a build's worker for a still, an inspection or
 an export.
-
-**What a reader writes for a page.** A page reads a kernel document itself, and looks for each piece it needs of one
-in the viewer service's store before it derives it ([wire format](wire-format.md), **What a page derived**). Two of
-those pieces libcad makes here the very bytes the page's own module makes -- the document's structure, and each
-part's groups (which of its faces and edges are one: whole numbers alone) -- and those the reader of an `.xbf`
-writes of each version it read (`reading.Reading.write_pieces`, `render/pieces.py`): from the document it holds
-open, which is read no second time and meshed not at all for them, into the folder of the cache it keeps its parts'
-meshes in, by the names a page asks for them by (a structure by the file's state and stem, a part's groups by its
-geometry key, for a part keyed by its own geometry). So a page that opens a file its reader has read derives
-neither. Only the process that holds a document for reading writes them; a script's worker, which builds, writes
-none. A reader writes them once it is idle -- half a second after its last request, at its next look around, never
-on a read's way to its answer: it begins only where no request reads or waits, asks before each part whether one has
-come, and stops there if so, the rest written from the next look around, so a request waits for no more than the one
-piece being made (a structure, or one part's groups: milliseconds). It is no use of the reader: its idle exit and
-its memory's release count from its last request as before. Each piece is of the version the reader read, named by
-the state the file was read in, and written only while the file is still in that state; its state says the version
-it has seen to (`pieces`). A version costs its structure; a part costs its groups once, when its key is new, and
-nothing after, whichever version or reader holds it; the structure of the version before is removed as the next is
-written. A piece is kept for speed alone: where the cache cannot be written, or the reader goes before it is idle,
-none is written and the page derives its own. **A part's mesh is not written, nor anything of a STEP.** The page's
-module and the library do not mesh a part to the same bytes (the same points and normals, on some faces joined into
-other triangles, across another diagonal, or the same ones listed in another order), so a reader meshes nothing for
-a page: the page meshes the parts no command meshed, and reads from the store the ones a still or an export meshed
-for the commands, as it did before. A STEP's pieces the two are not known to make the same bytes, so none of a STEP
-is written.
 
 **The reader's kernel process.** What of a document needs the kernel -- the manufacturing check (`cad dfm`), the
 interference check (`cad inspect --interference`), the joint stops (`--ranges`) and an export by the kernel's

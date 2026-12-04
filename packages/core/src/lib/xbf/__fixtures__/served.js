@@ -24,8 +24,7 @@ let made = 0;
  * promise of it): every call it was asked is in `asked` (`["mesh", index]`, `["fact", index, kind, ordinal]`...),
  * every document it opened in `opened`, and how many readers hold one now in `held`.
  */
-export function fakeCore({ partOf, id = `fake-core-${(made += 1)}`, facts = (part, kind, ordinal) => ({ kind, ordinal, area: 12.5 }),
-  groups = () => ({ faces: {}, edges: {} }) }) {
+export function fakeCore({ partOf, id = `fake-core-${(made += 1)}`, facts = (part, kind, ordinal) => ({ kind, ordinal, area: 12.5 }) }) {
   const asked = [];
   const opened = [];
   let held = 0;
@@ -58,7 +57,6 @@ export function fakeCore({ partOf, id = `fake-core-${(made += 1)}`, facts = (par
         },
         mesh: async (index) => { asked.push(["mesh", index]); return partOf(keyOf(index)); },
         fact: async (index, kind, ordinal) => { asked.push(["fact", index, kind, ordinal]); return facts(index, kind, ordinal); },
-        groups: async (index) => { asked.push(["groups", index]); return groups(index); },
         exportBytes: async (format) => { asked.push(["export", format]); return new TextEncoder().encode(format); },
         release() { if (!released) { released = true; held -= 1; } },
       };

@@ -39,8 +39,8 @@ import { MeasureIcon, SelectIcon, SelectMenu, XBF_SELECT_DEFAULT, xbfSelectBadge
 import { useXbfElementFacts, useXbfSelectionChips, xbfCopyText, xbfDescriber, xbfNodeRefs, xbfTipper } from "./xbfChips.jsx";
 import { xbfJointHandles } from "./xbfJointHandles.js";
 import { viewportMenuEntries } from "./xbfMenuItems.js";
-import { xbfModelMenu, xbfPartMenu, xbfTangentSources, xbfTopologyMenu } from "./xbfMenus.js";
-import { nextSelectionIds, tangentChain, withTangentChains, xbfGeometryPicks } from "./xbfSelectionFilter.js";
+import { xbfModelMenu, xbfPartMenu, xbfTopologyMenu } from "./xbfMenus.js";
+import { nextSelectionIds, xbfGeometryPicks } from "./xbfSelectionFilter.js";
 import { isXbfAssemblyId, presentXbfTree, xbfAssemblyIds, xbfCoveringIds, xbfPickFrontier } from "./xbfTree.js";
 import { XBF_DECLINED_LIVE_COMMANDS, XBF_TOOL, XBF_TOOL_MODES } from "./tools.js";
 import { xbfLookSubject } from "./xbfLookAt.js";
@@ -57,13 +57,12 @@ const MENU_CONTROLS = Object.freeze({
   onHideOther: "menu_hide_others", onHideAll: "menu_show_all", onHide: "menu_hide", onReveal: "menu_reveal",
   onExpandSelected: "menu_expand", onCollapseSelected: "menu_collapse", onExpandAll: "menu_expand_all", onCollapseAll: "menu_collapse_all",
   onZoomFit: "menu_zoom_fit", onZoomSelection: "menu_zoom_selection",
-  onSelectTangentFaces: "menu_select_tangent_faces", onSelectTangentEdges: "menu_select_tangent_edges",
 });
 
 // An engine document in the viewer, exactly as a STEP is: the same tools in the same order
 // (Select with its filter, Draw, Measure, Explode, Clip), the same selection (Parts, Faces and
 // Edges as the filter ticks them, a collapsed assembly picked as a unit, a part's faces and edges
-// once it is open, a face's or an edge's tangent chain from the view's menu), the same view's panel (Model tree, Joints), the
+// once it is open), the same view's panel (Model tree, Joints), the
 // same menus, the same Quick Edit chips; and, for a document with motions, the shell's routine transport playing
 // them (`useXbfMotion.js`) at the top of its Joints tab (its own Motion tab where it has no Joints; Preview's
 // playbar in Preview). What differs is
@@ -148,8 +147,8 @@ function XbfSurface({ view, data }) {
   const loaded = useDocument({ documents: client.documents, file: view.file.path, read, release: releaseXbf, adopt,
     preview: parameterPreview, opening: openingProgress(view.file.path), onGone: view.reload });
   const resource = useDocumentResource(view.file, loaded.version);
-  // The scene drawn now, and its document (a preview's while one is drawn): what a pick's facts and a part's groups are
-  // asked of, by the core in the page that read it. The document's own, on screen whatever is drawn: its parameters,
+  // The scene drawn now, and its document (a preview's while one is drawn): what a pick's facts are asked of,
+  // by the core in the page that read it. The document's own, on screen whatever is drawn: its parameters,
   // its exports, its tab's values.
   const scene = loaded.drawn?.scene || null;
   const drawn = loaded.drawn?.document || null;
@@ -570,25 +569,6 @@ function XbfSurface({ view, data }) {
     return [ref ? { part, ref } : { part }];
   }, [scene, tree, modelAt, host.promptSubject]);
 
-  // Select tangent faces and Select tangent edges (the view's menu): the kernel's groups of a part, asked for once per part.
-  const groupsRef = useRef(new Map());
-  const groupsOf = useCallback((key) => {
-    if (!drawn) return Promise.resolve(null);
-    const known = groupsRef.current.get(key);
-    if (known) return known;
-    const asked = drawn.groups(key).catch(() => null);
-    groupsRef.current.set(key, asked);
-    return asked;
-  }, [drawn]);
-  // Select tangent faces or edges: the tangent chains (`tangentChain`) of the faces or edges `ids` names (the
-  // one pressed, and those selected) added to the selection, an action of the view's menu; a click or a box
-  // never grows on its own.
-  const selectTangent = useCallback(async (kind, ids) => {
-    const elements = ids.map(id => scene?.describeElement(id)).filter(element => element?.kind === kind);
-    const chains = await Promise.all(elements.map(async element => tangentChain(element, await groupsOf(element.key))));
-    if (chains.length) setChosen(now => withTangentChains(now, chains));
-  }, [scene, groupsOf]);
-
   const handlePick = useCallback((found, modifiers) => {
     const hit = found?.press || null;
     const multiSelect = Boolean(modifiers?.multiSelect);
@@ -739,12 +719,10 @@ function XbfSurface({ view, data }) {
     onExpandAll: menu => setExpansion(now => openAllRows(now, menu.collapsedExpandableTreeNodeIds)),
     onCollapseAll: menu => setExpansion(now => shutRows(now, menu.expandedExpandableTreeNodeIds)),
     onZoomFit: () => shellRef.current?.frame.viewerRef.current?.resetZoom?.(),
-    onZoomSelection: zoomToSelection,
-    onSelectTangentFaces: menu => selectTangent("face", menu.tangentFaceIds),
-    onSelectTangentEdges: menu => selectTangent("edge", menu.tangentEdgeIds)
+    onZoomSelection: zoomToSelection
   }).map(([name, action]) => [name, (menu) => { usage.used(MENU_CONTROLS[name]); ensureSelect(); return action(menu); }])),
   [copy, exitSingleIsolate, isolate, exitIsolate, hideOthers, showAll, hideNodes, selectedNodeIds, revealNodes, toggleExpanded,
-    zoomToSelection, selectTangent, ensureSelect, usage]);
+    zoomToSelection, ensureSelect, usage]);
   const contextMenuItems = selectActive ? (press) => {
     const hit = pickAtClient(press.clientX, press.clientY);
     let menu = null;
@@ -756,9 +734,7 @@ function XbfSurface({ view, data }) {
     }
     menu ||= xbfModelMenu({ tree, assembly, expandedIds, hiddenCount: hiddenIds.length, zoomSelectionAvailable, shape,
       copyText: assembly ? "" : singleChip([tree.roots[0]?.selectionId].filter(Boolean)) });
-    // Select tangent faces or edges where it applies: the face or edge pressed, and those of its kind selected.
-    return viewportMenuEntries({ ...menu, ...xbfTangentSources({ pressed: hit?.kind ? hit.id : "", selectedElementIds }) },
-      { actions: partMenuActions, t });
+    return viewportMenuEntries(menu, { actions: partMenuActions, t });
   } : null;
 
   // ---- the strip --------------------------------------------------------------------------------

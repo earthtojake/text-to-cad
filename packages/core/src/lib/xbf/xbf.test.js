@@ -184,15 +184,13 @@ test("what the core derived is kept in the browser: a document opened again read
   assert.deepEqual(picks[0], { kind: "edge", ordinal: 2, area: 12.5 }, "a pick is the core's");
   assert.deepEqual([again.asked, first.core.opened.length, first.core.held], [["abc123.xbf"], 1, 1], "which reads the file and holds the document for it");
   assert.deepEqual(first.core.asked, [["fact", 1, "edge", 2], ["fact", 1, "face", 1]], "each element asked once");
-  // An element's facts and a part's groups are pieces too: asked again (the same part in a document read later), they
-  // are the store's, and that document is never opened for them.
-  assert.deepEqual(await v2.groups(PLATE.key), { faces: {}, edges: {} });
+  // An element's facts are pieces too: asked again (the same part in a document read later), they are the store's,
+  // and that document is never opened for them.
   await cache.flush();
   const later = engine({ core: first.core });
   first.core.asked.length = 0;
   const v2b = await read(later, { cache });
   assert.deepEqual(await v2b.facts(PEG.key, "edge", 2), { kind: "edge", ordinal: 2, area: 12.5 });
-  assert.deepEqual(await v2b.groups(PLATE.key), { faces: {}, edges: {} });
   assert.deepEqual([later.asked, first.core.asked, first.core.held], [[], [], 1], "read from the store: the file not read, the core not asked");
   await v2b.facts(PEG.key, "vertex", 1);
   assert.deepEqual([later.asked, first.core.asked], [["abc123.xbf"], [["fact", 1, "vertex", 1]]], "one not asked before is the core's");
@@ -293,18 +291,15 @@ test("each piece is looked for on its own: an edit's document reads the parts a 
   assert.deepEqual(first.core.asked, [["structure"], ["mesh", 0]], "the core derived what nothing held, and no more");
   await new Promise(resolve => setTimeout(resolve, 150));
   assert.deepEqual(disk.asked.filter(([op]) => op === "write"), [["write", "structure", ["xbf:2-2:abc123"]], ["write", "mesh", [`edited-plate@${STRUCTURE.tessellation ?? ""}`]]]);
-  // An element's facts and a part's groups are kept there as their JSON, and are another browser's without the core.
+  // An element's facts are kept there as their JSON, and are another browser's without the core.
   assert.deepEqual(await v2.facts(PEG.key, "edge", 2), { kind: "edge", ordinal: 2, area: 12.5 });
-  assert.deepEqual(await v2.groups(PEG.key), { faces: {}, edges: {} });
   await new Promise(resolve => setTimeout(resolve, 20));
   assert.deepEqual(JSON.parse(new TextDecoder().decode(disk.held.get(`${producer}/fact/${PEG.key}/edge/2`))), { kind: "edge", ordinal: 2, area: 12.5 });
-  assert.ok(disk.held.has(`${producer}/groups/${PEG.key}`));
   v2.release();
   const third = engineWith(disk, { structure: edited, core: first.core });
   first.core.asked.length = 0;
   const v3 = await read(third, { cache: browser() });
   assert.deepEqual(await v3.facts(PEG.key, "edge", 2), { kind: "edge", ordinal: 2, area: 12.5 });
-  assert.deepEqual(await v3.groups(PEG.key), { faces: {}, edges: {} });
   assert.deepEqual([third.asked, first.core.asked, v3.load.opened], [[], [], false], "the file never read");
   v3.release();
 });

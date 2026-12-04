@@ -65,8 +65,7 @@ export function xbfSelectBadge(filter, { assembly, posable }) {
  * An engine document's Select menu, a STEP's (`kit/tools/select/SelectFilterMenu.jsx`): its "Selection
  * tool" section, its two tools (`SELECT_TOOLS`), one chosen, since how a pick is made is a choice apart
  * from what it takes; then its one row, "Filter", its kinds ticked (`xbfSelectKinds`) and Position after
- * them. A face's or an edge's tangent chain is the view's menu's to take (Select tangent faces, Select
- * tangent edges), never a setting here.
+ * them.
  *
  * @param {{ value: readonly string[], onChange(filter: readonly string[]): void, assembly: boolean, posable: boolean,
  *   tool?: "select" | "box", onToolChange?(tool: "select" | "box"): void, disabled?: boolean }} props

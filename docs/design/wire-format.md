@@ -107,13 +107,13 @@ all it names. What it names stays watched for ten seconds after each read. The w
 makes for a caller's read, run as no caller: what it finds is every reader's.
 
 **What a page derived.** A page reads a kernel document (an `.xbf`, a STEP) itself, and what it derives of one -- its
-structure, a part's mesh, a part's groups, an element's facts -- it looks for first in what it holds, then in its
+structure, a part's mesh, an element's facts -- it looks for first in what it holds, then in its
 browser's store, then here, on this computer's disk, before it derives it (`@cad/core`'s `lib/xbf/derivedStore.js`);
 what it derives it puts here, so the next browser, profile or port reads it. The route is a store and nothing more
 (`viewer/derived.py`): bytes by name, got and put. It reads no document, starts and asks no process, and holds
 nothing of a reader. A piece is named by its `producer` (the SHA-256 of the module that derived it, the one this
 viewer serves its pages: any other is a 409, so a page an earlier release left open reads and writes nothing), its
-`kind` (`structure`, `mesh`, `groups` or `fact`: any other a 400) and its `id`, text of up to 512 characters that the
+`kind` (`structure`, `mesh` or `fact`: any other a 400) and its `id`, text of up to 512 characters that the
 page makes of what the piece was derived from (a mesh's is `<geometry key>@<tessellation>`).
 
 - `POST /api/derived` with `{"producer", "kind", "ids": [name, ...]}`, up to 256 names: every piece asked for in
@@ -121,20 +121,14 @@ page makes of what the piece was derived from (a mesh's is `<geometry key>@<tess
   `0xFFFFFFFF` where none is held, or `0xFFFFFFFE` for one the answer left out because it already carries 32 MiB,
   which the page asks for again -- then that many bytes.
 - `PUT /api/derived?producer=<module>&kind=<kind>&id=<name>`, its body the piece: `{"kept": true}`, or `false`
-  where the cache cannot be written. A body over its kind's size (256 MiB a structure or a mesh, 64 MiB a part's
-  groups, 1 MiB a fact) is a 413, refused before it is read.
+  where the cache cannot be written. A body over its kind's size (256 MiB a structure or a mesh, 1 MiB a
+  fact) is a 413, refused before it is read.
 
 A page's pieces are kept as the command line keeps a part's mesh (`parts/` in the cache folder: one file a piece,
 written whole and moved into place, a file that is not whole no piece, each read a use), in a folder of the pages'
 own that no command reads: a still never depends on what a page wrote. A mesh is looked for first among the ones
 this install's own reader kept (what a still, an export or an inspection meshed), by the part's geometry key at the
-reader's tessellation, so a page meshes no part a command meshed; those are read here and never written. A
-structure and a part's groups are looked for first in that same folder of the reader's, where the reader of an
-`.xbf` writes them of each version it read, by the page's own names for them (`structure/xbf:<the file's
-state>:<its stem>`, `groups/<geometry key>`: [the workers](workers.md), **What a reader writes for a page**), so a
-page that opens a file its reader has read derives neither; a page's own put of one is kept in the pages' folder and
-read where no reader's is. Those two the reader makes the same bytes as the page's module does; a mesh the two do not
-(the same points, some faces' triangles other ones or in another order), so none is written for a page. `cad cache
+reader's tessellation, so a page meshes no part a command meshed; those are read here and never written. `cad cache
 prune` holds both folders to one size together, the least recently used first, and removes any other reader's.
 
 **The home.** The home shows one place at a time beside the projects, and reads it in one request

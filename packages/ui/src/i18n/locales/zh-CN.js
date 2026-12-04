@@ -1011,8 +1011,6 @@ export default {
   "tree.model": "模型",
   "menu.zoomToFit": "缩放至适合",
   "menu.zoomToSelection": "缩放至所选",
-  "menu.selectTangentFaces": "选择相切面",
-  "menu.selectTangentEdges": "选择相切边",
   "zoom.label": "缩放",
   "zoom.current": "缩放 {percent}",
   "zoom.in": "放大",

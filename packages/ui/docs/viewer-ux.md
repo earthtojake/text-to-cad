@@ -930,8 +930,7 @@ is none of them: the page keeps what it shows, marked "Not live" ([The navbar](#
   draws a box anywhere. The box takes what it touches, even in part, and in 3D only what is visible. Shift adds;
   otherwise the box replaces the selection. Escape or a second finger drops it.
 - **The view's menu** (a right click; a long press on touch) is one list in every view: Copy Reference; Select,
-  Isolate, Exit all isolates (on a 3D view, Select tangent faces or edges where they apply); Hide others, Show all,
-  Hide; the view's own items; and last, Zoom to fit and Zoom to selection.
+  Isolate, Exit all isolates; Hide others, Show all, Hide; the view's own items; and last, Zoom to fit and Zoom to selection.
 - **Touch.** One finger orbits a 3D view, two fingers pan and zoom, and a tap picks. A tap adds to the selection (a
   finger has no Shift), a tap on a selected item takes it out (after the double-tap window), and a tap on empty space
   clears at once, in every view. A tap takes a measurement or ink the same way. A double tap is a
@@ -962,7 +961,6 @@ a schematic. On a STEP or .xbf, Measure carries one too.
 - **The badge.** The tool's tile shows its filter: no badge when everything is ticked, the one kind's glyph when one
   is, Position's knobs when only Position is, else a funnel. Why: what a click will take shows on the strip, not only
   in a closed menu.
-- Select tangent faces and Select tangent edges are actions of the view's menu, never a setting of the filter.
 
 ## Tools
 

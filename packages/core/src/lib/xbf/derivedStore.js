@@ -9,8 +9,8 @@
 //
 // A piece is its bytes, named by the module that derived it (`producer`, its SHA-256: one build's pieces are never
 // another's), its kind and an id that says what it was derived from and how: a document's structure by its file and
-// the name it is read under, a part's mesh by its geometry key and tessellation, a part's groups by its geometry key,
-// an element's facts by its part's key, its kind and its ordinal. Each piece is looked for on its own: a document
+// the name it is read under, a part's mesh by its geometry key and tessellation, an element's facts by its part's
+// key, its kind and its ordinal. Each piece is looked for on its own: a document
 // some of whose parts are held reads those and derives the rest.
 //
 // A piece found is kept in every place nearer than the one that held it, and one the page derived in all of them
@@ -75,7 +75,7 @@ export function createDerivedStore({ producer, cache = null, remote = null }) {
 }
 
 const encoder = new TextEncoder();
-/** A piece that is a value (a part's groups, an element's facts) as its bytes: its JSON. */
+/** A piece that is a value (an element's facts) as its bytes: its JSON. */
 export const derivedJsonBytes = value => encoder.encode(JSON.stringify(value)).buffer;
 /** The value of a piece that is one, or undefined where its bytes are none (a torn file, another page's). */
 export function derivedJsonValue(bytes) {

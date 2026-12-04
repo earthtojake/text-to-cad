@@ -14,9 +14,9 @@ test("an entry is read back by its kind and id, and only under the core that mad
   const mesh = bytes(8);
   cache.put("mesh", "k1@0.25-28.5", mesh);
   assert.equal(await cache.get("mesh", "k1@0.25-28.5"), mesh, "the same buffer: no copy in memory");
-  assert.equal(await cache.get("groups", "k1@0.25-28.5"), undefined, "another kind is another entry");
-  cache.putMany("groups", [["k1", { faces: { 1: 1 } }], ["k2", { faces: {} }]]);
-  assert.deepEqual(await cache.getMany("groups", ["k2", "k3", "k1"]), [{ faces: {} }, undefined, { faces: { 1: 1 } }]);
+  assert.equal(await cache.get("fact", "k1@0.25-28.5"), undefined, "another kind is another entry");
+  cache.putMany("fact", [["k1/face/1", { area: 1 }], ["k2/face/1", { area: 2 }]]);
+  assert.deepEqual(await cache.getMany("fact", ["k2/face/1", "k3/face/1", "k1/face/1"]), [{ area: 2 }, undefined, { area: 1 }]);
   assert.deepEqual([cache.stats.hits, cache.stats.misses], [3, 2]);
   await cache.flush();
   // Another build of the core names its entries apart: a mesh it made is never read as this one's.

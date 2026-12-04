@@ -270,8 +270,7 @@ the client's fetch, so the CAD app reads it through its tunnel a range at a time
 renderers consume documents and what their readers make of them.
 
 A kernel document is read in the page (`loadXbfDocument(document, { core })`) a piece at a time: its structure, each
-part's XBM2 buffer (a part once per geometry key across versions, previews and documents), a part's groups and an
-element's facts. Each piece is looked for where it may be held, nearest first, and derived by the view core only where
+part's XBM2 buffer (a part once per geometry key across versions, previews and documents) and an element's facts. Each piece is looked for where it may be held, nearest first, and derived by the view core only where
 none holds it (`lib/xbf/derivedStore.js`):
 
 1. the page's memory;
@@ -286,14 +285,14 @@ none holds it (`lib/xbf/derivedStore.js`):
 
 A piece is its bytes, named by the core's build (the module's SHA-256), its kind and what it was derived from: a
 structure by its file's version and the name it is read under, a part's buffer by its geometry key and tessellation,
-its groups by its geometry key, a fact by its part's key, its kind and its ordinal. One found is kept in every place
+a fact by its part's key, its kind and its ordinal. One found is kept in every place
 nearer than the one that held it, and one the core derived in all of them. The file is read and the core opened only
 at the first piece no place holds, or at an export, which needs the document: a document whose every piece is held is
 on screen without its file being read, and one read again meshes nothing it meshed before. A DXF is read alike
 (`loadDrawingDocument(document, { core })`): its own file's `read`, then the core opens it in an instance of its own (`cad_open_dxf`, its
 budget the module's for a DXF's read) and answers its drawing (`cad_drawing`, schema 4), and lets it go; the drawing
-is kept by the file's SHA-256, so the same bytes are drawn again without the core. An element's facts and a part's
-groups are asked of the core when a person asks (the document's `facts(key, kind, ordinal)`, `groups(key)`). The
+is kept by the file's SHA-256, so the same bytes are drawn again without the core. An element's facts are asked
+of the core when a person asks (the document's `facts(key, kind, ordinal)`). The
 core runs in Workers (`libcad.js`): the first holds every open document and answers picks; a document's parts
 are meshed by as many as there are parts waiting, up to one fewer than the device's cores (at most 4; one on a
 device of 2 GB or less) and only while every copy of the document together takes no more than a quarter of the

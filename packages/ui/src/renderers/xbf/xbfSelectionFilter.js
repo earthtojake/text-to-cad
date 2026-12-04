@@ -48,26 +48,7 @@ export function xbfGeometryPicks(filter, { assembly }) {
 }
 
 /**
- * A face's or an edge's tangent chain, what the view's menu's Select tangent faces and Select tangent
- * edges take: the faces joined across tangent edges, the edges that continue one another at a shared
- * vertex, as its part's groups say (a document's `groups`, the view core's: each face's and each edge's
- * group by ordinal); itself alone where they say nothing of it.
- *
- * @param {{ id: string, kind: "face" | "edge", instance: number, ordinal: number }} element
- * @param {{ faces?: Record<string, number>, edges?: Record<string, number> } | null} groups
- */
-export function tangentChain(element, groups) {
-  const table = groups?.[element.kind === 'face' ? 'faces' : 'edges'];
-  const group = table?.[String(element.ordinal)];
-  if (group == null) return [element.id];
-  return Object.entries(table).filter(([, value]) => value === group).map(([ordinal]) => `i${element.instance}/${element.kind}/${ordinal}`);
-}
-
-/** The selection with tangent `chains` added to it: what was selected, in its order, then each chain's own. */
-export const withTangentChains = (selected, chains) => [...new Set([...selected, ...chains.flat()])];
-
-/**
- * The selection after a pick of `ids` (one element, a tangent chain, a folded row's parts): replaced, or
+ * The selection after a pick of `ids` (one element, or a folded row's parts): replaced, or
  * with `additive` the group added -- or taken away where every one of it is selected already. A plain
  * pick of the one thing selected already, exactly, lets it go, as every selecting view does: one element,
  * or the group it is (pressed again, a folded row's parts are let go of, as a part's row's part is).

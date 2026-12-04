@@ -1,8 +1,8 @@
 // The page's own store of what it derives from a document with the view core -- its memory, then the browser's -- so
 // that a document opened again, another version of it, a preview or a share of the same geometry reads it instead
-// of deriving it again: a part's mesh by its geometry key and tessellation, a part's groups by its geometry key, an
-// element's facts by its part's key, a whole document's structure by its file's version and the name it is read
-// under (`xbfDocument.js`), a drawing by its file's digest. These are the two nearest of the places a kernel
+// of deriving it again: a part's mesh by its geometry key and tessellation, an element's facts by its part's key, a
+// whole document's structure by its file's version and the name it is read under (`xbfDocument.js`), a drawing by
+// its file's digest. These are the two nearest of the places a kernel
 // document's pieces are looked for in (`derivedStore.js`, which says the others). Every entry is named under the
 // core that made it (`core`, its module's SHA-256), so a core of another build never reads an entry this one made,
 // and an entry of an earlier one ages out.

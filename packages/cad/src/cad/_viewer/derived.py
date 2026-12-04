@@ -1,7 +1,7 @@
 """What a page derived of a kernel document, kept on this computer's disk: the store behind ``/api/derived``.
 
 A page reads a kernel document (an ``.xbf``, a STEP) itself, with the module it was served, and looks for each piece
-it needs of one -- the document's structure, a part's mesh, a part's groups, an element's facts -- in what it holds,
+it needs of one -- the document's structure, a part's mesh, an element's facts -- in what it holds,
 then in the browser's store, then here; only what none of them holds does it derive, and that it writes here. This is
 a store and nothing more: bytes by name, got and put. It opens no document, starts and asks no process, and holds
 nothing of a reader; what a piece's bytes are is the page's to check as it reads them, as it checks its own.
@@ -21,16 +21,6 @@ names no geometry by digest (a STEP's), else the key and the digest of the bytes
 reader's tessellation finds exactly the meshes the reader kept by their own geometry, and a key a file's claims made
 of several geometries finds none, and is the page's to mesh and keep in its own folder.
 
-**What a file's reader wrote is read the same way.** The process that holds an ``.xbf`` for reading writes, of
-each version it read, the document's structure and each part's groups (``cad._engine.render.pieces``), in the same
-folder of the reader's, by the names a page asks for them by; a structure and a part's groups are looked for there
-first, so a page that opens a file its reader has read derives neither. These two the reader and the module make the
-same bytes, which is why they may stand for the page's own; a mesh they do not (the same points, some faces'
-triangles other ones or in another order), so none is written for a page, and the only meshes of the reader's a page
-is answered are the ones a command meshed for itself. Nothing ties the library to the module but the release that
-carries both: a checkout whose library was built from other sources than its module was is the one place the two
-could differ.
-
 **Whose pieces.** A request names its producer, the SHA-256 of the module that derived the piece or would read it; one
 that is not the module this viewer serves (a page an earlier release left open) is refused, so nothing a page of
 another module wrote is ever answered and the cache holds one page reader's folder.
@@ -44,9 +34,9 @@ from typing import Any
 
 __all__ = ["ANSWER_BYTES", "IDS", "KINDS", "LATER", "NONE", "Store", "answer"]
 
-#: The pieces a page keeps, each with the most bytes one may be: a document's structure, a part's mesh, a part's
-#: groups and an element's facts.
-KINDS = {"structure": 256 * 2**20, "mesh": 256 * 2**20, "groups": 64 * 2**20, "fact": 2**20}
+#: The pieces a page keeps, each with the most bytes one may be: a document's structure, a part's mesh and an
+#: element's facts.
+KINDS = {"structure": 256 * 2**20, "mesh": 256 * 2**20, "fact": 2**20}
 #: The most pieces one read may ask for, and the longest name one may have.
 IDS = 256
 ID_LENGTH = 512
@@ -56,8 +46,6 @@ ANSWER_BYTES = 32 * 2**20
 NONE = 0xFFFFFFFF
 LATER = 0xFFFFFFFE
 _LENGTH = struct.Struct("<I")
-#: The kinds a file's reader writes for the pages that open the file (``cad._engine.render.pieces``).
-_WRITTEN_BY_READERS = ("structure", "groups")
 
 
 def named(kind: Any, ident: Any) -> str:
@@ -66,9 +54,7 @@ def named(kind: Any, ident: Any) -> str:
         raise ValueError(f"a piece is one of {', '.join(KINDS)}: {kind!r} is none")
     if not isinstance(ident, str) or not ident or len(ident) > ID_LENGTH:
         raise ValueError(f"a piece is named by text of up to {ID_LENGTH} characters")
-    from cad._engine.render import pieces
-
-    return pieces.named(kind, ident)
+    return f"{kind}/{ident}"
 
 
 class Store:
@@ -95,23 +81,16 @@ class Store:
         return self._own or None
 
     def get(self, kind: str, ident: str) -> bytes | None:
-        """Piece ``ident`` of ``kind``: a mesh the command line's reader kept, a structure or a part's groups a
-        file's reader wrote, else the pages' own; None for none."""
+        """Piece ``ident`` of ``kind``: a mesh the command line's reader kept, else the pages' own; None for none."""
         name = named(kind, ident)
         if kind == "mesh":
             key, mark, tessellation = ident.rpartition("@")
-            # A name with a ``~`` is the reader's own for a claimed key's mesh, never a page's: it finds none here;
-            # nor does one with a ``/``, which is a reader's piece of another kind, never a part's key.
-            reader = self._reader() if mark and "~" not in key and "/" not in key else None
+            # A name with a ``~`` is the reader's own for a claimed key's mesh, never a page's: it finds none here.
+            reader = self._reader() if mark and "~" not in key else None
             if reader is not None and tessellation == reader[1]:
                 found = reader[0].get(key)
                 if found is not None:
                     return found[0]
-        elif kind in _WRITTEN_BY_READERS:
-            reader = self._reader()
-            found = reader[0].get(name) if reader is not None else None
-            if found is not None:
-                return found[0]
         found = self.page.get(name)
         return None if found is None else found[0]
 
