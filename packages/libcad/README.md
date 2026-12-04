@@ -833,6 +833,7 @@ picture comes from the browser's store at 845 ms, before the module is ready, ag
 | `scripts/fetch.sh` | OCCT or zlib cloned at the commit `occt-config.sh` pins |
 | `scripts/sources.py` | The digest of the sources the binaries are built from, which cad's wheel carries (`cad._libcad.SOURCES`) |
 | `scripts/occt.sh`, `scripts/core.sh` | OCCT for WebAssembly; the core linked into `dist/libcad.wasm` |
+| `scripts/wasm.sh`, `scripts/wasm-key.sh` | The module in one command, OCCT for WebAssembly kept, and found on a release, by its key; the key |
 | `scripts/occt-native.sh`, `scripts/library.sh` | OCCT natively, static; the core linked into `dist/libcad.so` (`.dylib`, `libcad.dll`) |
 | `hosts/web/` | Loading a module in a page, and the Worker that runs it |
 | `hosts/node/` | The same loader reading the module from a file, for the checks |
@@ -841,6 +842,20 @@ picture comes from the browser's store at 845 ms, before the module is ready, ag
 | `licenses/` | OCCT's licence: the GNU LGPL 2.1 and the Open CASCADE exception, shipped beside every binary; and the notice that the module uses OCCT (`NOTICE.txt`), shipped beside the module |
 
 ## Building and checking
+
+The module, in one command:
+
+```bash
+scripts/wasm.sh            # dist/libcad.wasm, linked and checked (tools/modules.mjs); a warm cache only links
+```
+
+It sets Emscripten up at the release `scripts/wasm-key.sh` names, then takes OCCT for WebAssembly by its key
+(`scripts/wasm-key.sh`: that release, OCCT's tag, `occt.sh` and `occt-config.sh`; CI's cache is keyed by it too):
+from its cache; else from the archive a release of this repository carries for the key (Publish Release attaches
+`occt-wasm-<key>.tar.gz` and its `.sha256` to the release where the key changed), its SHA-256 checked; else, saying
+why in one line, built with `occt.sh` and kept. Where Emscripten cannot download its zlib port, zlib is compiled from
+a git checkout instead (`ZLIB_SRC`, below), said in one line. The cache is outside the checkout (`~/.cache/libcad`,
+`~/Library/Caches/libcad` on macOS; `--cache DIR`); `--help` says the rest. Step by step, as CI runs them:
 
 ```bash
 scripts/fetch.sh occt OCCT_SRC                           # OCCT at the commit occt-config.sh pins
@@ -889,7 +904,7 @@ each as `.xbf` and as STEP: the package's library answers byte for byte what the
 answer, every part's files and the four exports, though its OCCT is built apart from the one in cad's wheel; the
 module differs from it as from the native build (on 12 of the 13 `.xbf`, meshes and tables within the bars; of the
 STEPs, 3 parts' shape bytes by a last bit, every STEP export identical). Last, the damaged files above. CI's
-`libcad` job runs it, OCCT's WebAssembly build cached by Emscripten's release, OCCT's tag and its scripts, on the
+`libcad` job runs it, OCCT's WebAssembly build cached by its key (`scripts/wasm-key.sh`), on the
 run's library for Linux x86_64, linked in the `manylinux_2_28` image as the published wheel's is
 (`.github/actions/libcad-native`, which every workflow links the library with); a release's publish job runs it
 again (without a wheel) on the module built from the release's tree, which every wheel of the release carries,

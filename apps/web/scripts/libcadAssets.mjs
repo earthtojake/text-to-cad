@@ -31,7 +31,7 @@ export function viewCoreAssets(repoRoot, env = process.env) {
   const wasm = viewCoreModulePath(repoRoot);
   if (!fs.existsSync(wasm)) {
     if (env.CAD_VIEWCORE === "required") {
-      throw new Error(`${wasm} is not built, and this build must ship the view core: run packages/libcad/scripts/core.sh`);
+      throw new Error(`${wasm} is not built, and this build must ship the view core: build it with packages/libcad/scripts/wasm.sh`);
     }
     return null;
   }
