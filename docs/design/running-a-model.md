@@ -210,9 +210,10 @@ than 90 s watching it (`worker.IDLE_SECONDS`, `CAD_WORKER_IDLE_SECONDS`), when t
 (`record.shed_order`, every 2 s while idle and once a build is answered, itself idle then and just used: the
 workers' resident memory together over `CAD_WORKER_RSS_MB`, half of it under memory pressure, the least recently
 used unwatched first, never a busy one and never the last, so a worker alone over the cap stays warm; a build after
-which it goes says so, `retired`), and past the memory
-ceiling of one build (`CAD_WORKER_CEILING_MB`, read twice a second apart: its state says `overMemory`
-and it exits 70; the run says the worker passed its memory ceiling). A worker that exits under a build is said
+which it goes says so, `retired`), once a build is answered where it holds more than three quarters of its memory
+ceiling, alone or not, so the next build has a quarter of it to grow in (`worker.CEILING_SHARE`; `retired` too),
+and past the memory ceiling of one build (`CAD_WORKER_CEILING_MB`, read twice a second apart: its state says
+`overMemory` and it exits 70; the run says the worker passed its memory ceiling). A worker that exits under a build is said
 with the last lines it printed (`workers.WorkerLost`); a build is never asked twice.
 
 **With no worker** -- `CAD_WORKER=0`, no script file (a notebook, `-c`), a record folder the system refuses, a

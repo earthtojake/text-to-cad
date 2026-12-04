@@ -1,8 +1,8 @@
 """A script's worker over its door (``cad._engine.worker --serve``, ``cad._engine.workers``), against a real worker
 process: a build and its relayed prints, no read answered (a ``read`` is an unknown request), ``cad run``'s prestart where the worker answers already, one line of builds in the order asked, a preview and a ``parameters``
 question answered while a build runs, ``retire``, the exit of an idle worker nobody watches, the memory rule a worker
-asks after its build (alone over the cap it stays warm), the memory ceiling, a crash, the line a
-build with no worker says, and a build of another environment refused. Every test's record is a folder of its own,
+asks after its build (alone over the cap it stays warm, near its memory ceiling it goes), the memory ceiling, a
+crash, the line a build with no worker says, and a build of another environment refused. Every test's record is a folder of its own,
 and its teardown retires every worker there and fails on any left."""
 
 from __future__ import annotations
@@ -307,6 +307,30 @@ class LeaveTest(WorkerCase):
         self.assertTrue(alive(worker.pid))
         self.assertEqual([each.key for each in record.entries()], [item.key])
 
+    def test_a_worker_alone_near_its_memory_ceiling_after_its_build_goes_and_says_so(self) -> None:
+        from cad._engine import record, workers
+
+        measured = self.script("measured")
+        worker = self.reached(measured)
+        worker.request(self.order(worker, measured))
+        [item] = record.entries()
+        held = float((item.state() or {})["rssMb"])
+        worker.request({"op": "retire"})
+        awaited(lambda: not alive(worker.pid), what="the measuring worker gone")
+        record.sweep()
+        # A worker of the same model alone, its ceiling a fifth over what that one held: its build stays within it,
+        # and leaves it holding more than three quarters of it.
+        script = self.script("near")
+        near = self.reached(script, CAD_WORKER_CEILING_MB=str(round(held * 1.2)))
+        answer, _ = near.request(self.order(near, script))
+        self.assertTrue(answer["done"] and all(report["ok"] for report in answer["done"]), answer)
+        for report in answer["done"]:
+            self.assertIn("memory ceiling (CAD_WORKER_CEILING_MB)", report.get("retired", ""), report)
+        awaited(lambda: not alive(near.pid), what="the worker near its ceiling gone")
+        record.sweep()
+        self.assertEqual(record.entries(), [])
+        workers.last_reason = None
+
     def test_a_build_past_the_memory_ceiling_stops_the_worker_and_says_so(self) -> None:
         from cad._engine import record, workers
 
@@ -331,7 +355,8 @@ class LeaveTest(WorkerCase):
 
 
 class AfterBuildTest(unittest.TestCase):
-    """The memory rule a worker asks once its build is answered (``worker.sheds``), itself idle and just used."""
+    """The rule a worker asks once its build is answered (``worker.sheds``), itself idle and just used: near its memory
+    ceiling it goes, alone or not; otherwise the workers' memory rule decides."""
 
     def test_a_worker_goes_after_its_build_only_where_the_rule_puts_it_in_its_order(self) -> None:
         from cad._engine.record import Entry, Seen
@@ -360,12 +385,37 @@ class AfterBuildTest(unittest.TestCase):
             with self.subTest(others=[each.entry.key for each in others], resident=resident, cap=cap):
                 self.assertIs(sheds(mine, resident, cap, pressure, False, others), expected)
         reports = [{"ok": True}]
-        self.assertFalse(retirement(reports, 5000, 1000, lambda _resident: False))
+        self.assertFalse(retirement(reports, 5000, 1000, None, lambda _resident: False))
         self.assertEqual(reports, [{"ok": True}])
-        self.assertTrue(retirement(reports, 900, 1000, lambda resident: resident == 900))
+        self.assertTrue(retirement(reports, 900, 1000, None, lambda resident: resident == 900))
         self.assertEqual(reports[0]["retired"], "the workers held more than their 1000 MB cap together "
                                                 "(CAD_WORKER_RSS_MB), this one 900 MB after the build, and it was the "
                                                 "one to go: the next build starts a fresh one")
+
+    def test_a_worker_near_its_ceiling_after_its_build_goes_even_alone(self) -> None:
+        from cad._engine.record import Entry
+        from cad._engine.worker import CEILING_SHARE, retirement, sheds
+
+        self.assertEqual(CEILING_SHARE, 0.75, "the next build has a quarter of the ceiling to grow in")
+        mine = Entry("mine", Path("mine"))
+        table = [
+            # (this one's memory after its build, cap, ceiling, whether it goes), alone
+            (3500, 4000, 8000, False),   # a 166 MB document's worker on a 16 GB machine: it stays warm
+            (3500, 1000, 8000, False),   # over the cap alone: the last worker stays
+            (6000, 1000, 8000, False),   # three quarters exactly: a quarter left
+            (6100, 1000, 8000, True),    # past three quarters: the next build might pass the ceiling
+            (6100, None, 8000, True),    # with no cap too
+            (9000, 1000, None, False),   # no ceiling, no such rule
+            (None, 1000, 8000, False),   # its memory unknown
+        ]
+        for resident, cap, ceiling, expected in table:
+            with self.subTest(resident=resident, cap=cap, ceiling=ceiling):
+                self.assertIs(sheds(mine, resident, cap, False, False, [], ceiling), expected)
+        reports = [{"ok": True}, {"ok": True}]
+        self.assertTrue(retirement(reports, 6100, 1000, 8000, lambda _resident: True))
+        said = ("this worker held 6100 MB after the build, more than three quarters of its 8000 MB memory ceiling "
+                "(CAD_WORKER_CEILING_MB), which the next build could pass: the next build starts a fresh one")
+        self.assertEqual([report["retired"] for report in reports], [said, said])
 
 
 class AloneTest(WorkerCase):

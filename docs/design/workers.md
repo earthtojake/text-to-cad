@@ -29,14 +29,18 @@ build that writes a model's `.xbf` adds its id and path to `ids.jsonl`, so an id
   watched ones, the least recently used first, never the last worker and never a busy one: each works the order
   out from the same files (`record.shed_order`) and those in it retire themselves. A worker works it out once its
   build is answered too, itself idle and just used: where it is in the order it goes once it has answered, and its
-  report says so (`retired`). Alone it never is, however much it holds: the order keeps the last worker, so a lone
-  worker's memo stays warm, held while it builds by the ceiling below. Idle after a request, and once it has written
+  report says so (`retired`). Alone it never is: the order keeps the last worker, so a lone worker's memo stays warm
+  over the cap, held while it builds by the ceiling below. Idle after a request, and once it has written
   what a page reads of a version, a worker hands back to the system the pages its allocator freed (glibc keeps them
   resident otherwise, each thread's apart: about 1 GB of the worker of a 166 MB document), so the memory it says is
   what it holds.
 - **A ceiling on a busy worker.** A build in native code cannot stop itself, so a worker past
   `CAD_WORKER_CEILING_MB` (default: half the machine's memory, at least 4 GiB; `0` for none) stops its own
-  work: the build fails as one out of memory, saying at what size and past which setting.
+  work: the build fails as one out of memory, saying at what size and past which setting. So a worker that holds
+  more than three quarters of its ceiling once its build is answered goes too, alone or not, and says so
+  (`retired`): the next build, a fresh worker's, always has a quarter of the ceiling to grow in. A worker of a
+  166 MB document holds about 3.5 GB between its edits, well under three quarters of a 16 GB machine's 8 GB: it stays
+  warm.
 - **Idle.** A worker nobody watches exits after `CAD_WORKER_IDLE_SECONDS` without a request (20 minutes). A
   document a page watches keeps its worker, and its file's reader where one is alive (never one started for it: a
   lease in each's `watch/`), and no timer retires either (law 18).

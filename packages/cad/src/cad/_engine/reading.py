@@ -477,7 +477,7 @@ def serve(key: str, path: str) -> int:
     out, exits 0), opens its door, and serves until it goes."""
     os.environ["CAD_ENGINE_READER"] = "1"
     from cad._engine import door
-    from cad._engine.worker import _neutral_folder, _pressure, watch_ceiling
+    from cad._engine.worker import _neutral_folder, _pressure, memory_ceiling_mb, watch_ceiling
 
     held = record.claim(key, record.READERS)
     if held is None:
@@ -506,8 +506,8 @@ def serve(key: str, path: str) -> int:
         reading.set(overMemory=True)
         os._exit(OVER_MEMORY)
 
-    threading.Thread(target=watch_ceiling, args=(lambda: reading.busy or reading.taking, stop), name="cad-ceiling",
-                     daemon=True).start()
+    threading.Thread(target=watch_ceiling, args=(lambda: reading.busy or reading.taking, stop, memory_ceiling_mb()),
+                     name="cad-ceiling", daemon=True).start()
     pressure = _pressure()
     while not reading.retiring.wait(TEND_SECONDS):
         if reading.tend(pressure):
