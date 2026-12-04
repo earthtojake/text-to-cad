@@ -520,12 +520,16 @@ def given(tree: Tree, stem: str) -> dict[str, Any]:
     return description
 
 
-def saved_bytes(tree: Tree, stem: str, remade: list[int] | None = None) -> bytes:
+def saved_bytes(tree: Tree, stem: str, remade: list[int] | None = None, described: list[bytes] | None = None) -> bytes:
     """The ``.xbf`` of a tree whose parts are named, as libcad saves it of the tree's description and its parts
     (``given``, ``cad._libcad.xbf_parts``). libcad keeps the document a description of ``stem`` made, and patches it to
     the next description of it; ``remade``, where given, is told how many prototypes' labels the save made (every one
-    where it made it whole)."""
-    return _libcad().xbf_parts(given(tree, stem), remade)
+    where it made it whole); ``described``, where given, the description's JSON as libcad took it (what a document's
+    reader opens the same document of, ``cad._libcad.open_parts``)."""
+    text = json.dumps(given(tree, stem), separators=(",", ":"), allow_nan=False).encode("utf-8")
+    if described is not None:
+        described.append(text)
+    return _libcad().xbf_parts(text, remade)
 
 
 def part_bytes(shape: Any, writer: str | None) -> bytes:

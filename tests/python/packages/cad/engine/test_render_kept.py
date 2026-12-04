@@ -1,11 +1,13 @@
 """A document held in memory for reading (`engine/render/kept.py`): a version of the file meshes only the parts whose
 geometry keys are new, a file in the state held reads nothing, the parts kept on disk let a fresh holder mesh nothing
 it meshed before, every still drawn from it is the same bytes as a file's still drawn in the process that asks
-(`stills.draw_each`), an inspection's reads mesh nothing and measure each part once by its geometry, and a document
-given from memory (`Kept.take`) is drawn, measured and exported as the file its bytes are written to, no file read."""
+(`stills.draw_each`), an inspection's reads mesh nothing and measure each part once by its geometry, and a version
+taken from a build's description and parts (`Kept.take`) is drawn, measured and exported as the file that build wrote,
+no file read, pulling and meshing only its new parts, while the file is in the state it was taken as."""
 
 from __future__ import annotations
 
+import json
 import os
 import shutil
 import tempfile
@@ -262,13 +264,17 @@ class KeptTest(unittest.TestCase):
                 kept.measured([block, "nope"])
             meshing.assert_not_called()
 
-    def test_a_document_taken_from_memory_draws_measures_and_exports_as_its_file_does(self) -> None:
-        # What the process that made a document gives its holder: the bytes an ``.xbf`` holds of it, and the state
-        # they are held as. Every read of it is the read of the file those bytes are written to, with no file there
-        # to open; and the next one taken meshes its new part alone.
+    def test_a_version_taken_from_parts_draws_measures_and_exports_as_its_file_does(self) -> None:
+        # What a document's reader is handed after a build: the document libcad opens of the build's description and
+        # the parts given to it, and the state of the file that build wrote. Every read of it is the read of that file,
+        # with no file read; the next version pulls and meshes its new part alone; and once the file is in another
+        # state, the next look reads the file.
+        import cad._libcad
+
+        from cad._engine import build as engine_build
         from cad._engine.ids import stamp
+        from cad._engine.render import stills as engine_stills
         from cad._engine.render.kept import Kept, Parts
-        from cad._engine.render.stills import draw_each
         from cad._engine.serve import MeshCache
 
         def exported(found) -> list:
@@ -279,38 +285,52 @@ class KeptTest(unittest.TestCase):
             return {"structure": structure, "measured": kept.measured(), "summary": kept.summary(),
                     "exported": exported(kept.export(targets))}
 
+        def described(xbf: Path) -> tuple[bytes, str | None]:
+            return next((written.description, written.record) for written in engine_build._WRITTEN.values()
+                        if written.declared is not None and Path(written.declared).resolve() == xbf.resolve())
+
         targets = [self.work / "out" / name for name in ("two.glb", "two.stl", "two.3mf", "two.step")]
         stills = self.stills()
         taken = Kept(self.document, parts=Parts(self.work / "taken"), meshes=MeshCache(), open_document=True)
-        files, given = [], []
+        opened = mock.Mock(side_effect=engine_stills.open_shapes)
         for version in (0, 1):
-            self.put(version)
-            given.append((self.document.read_bytes(), stamp(self.document.stat())))
-            theirs = self.kept(open_document=True)
-            peg = theirs.inspected()["prototypes"][1]["key"]
-            files.append({**read(theirs), "fact": theirs.fact(peg, "face", 1), "peg": peg,
-                          "stills": draw_each(self.document, stills)})
-        os.remove(self.document)  # nothing to open: what is read from now on is what was given
-        for version, (data, state) in enumerate(given):
             with self.subTest(version=version):
-                self.assertEqual(taken.take(data, state)["changed"], True)
-                self.assertEqual((taken.version, taken.state()), (state, state))
-                found = taken.update()
-                self.assertEqual((found["parts"], found["meshed"], found["reused"]),
-                                 (2, 2 - version, {"memory": version, "disk": 0}), "the part whose key is new alone")
-                self.assertEqual(taken.read(), {"changed": False}, "a look at it reads nothing")
-                drawn = taken.draw(stills)
-                self.assertEqual([png for png, _report in drawn], [png for png, _report in files[version]["stills"]])
-                for (_png, report), (_their_png, their_report) in zip(drawn, files[version]["stills"]):
-                    self.assertEqual({key: value for key, value in report.items() if key != "timings"},
-                                     {key: value for key, value in their_report.items() if key != "timings"})
-                self.assertEqual(read(taken), {key: files[version][key] for key in ("structure", "measured",
-                                                                                   "summary", "exported")})
-        self.assertEqual(taken.take(*given[1]), {"changed": False, "readMs": mock.ANY}, "the bytes it holds")
-        # What made an element is the file's record to say, of a document given from memory too.
-        self.put(1)
-        self.assertEqual(taken.fact(files[1]["peg"], "face", 1), files[1]["fact"])
-        self.assertEqual(taken.version, given[1][1], "the file there again changes nothing of what was given")
+                self.put(version)
+                theirs = self.kept(open_document=True)
+                peg = theirs.inspected()["prototypes"][1]["key"]
+                files = {**read(theirs), "fact": theirs.fact(peg, "face", 1),
+                         "stills": engine_stills.draw_each(self.document, stills)}
+                # Its parts given as its reader gives them: any bytes of each, here those the file answers.
+                with cad._libcad.open(self.document.read_bytes()) as doc:
+                    for prototype in json.loads(doc.structure())["prototypes"]:
+                        cad._libcad.part_give(doc.shape_bytes(prototype["index"]), canonical=True)
+                state = stamp(self.document.stat())
+                with mock.patch.object(engine_stills, "open_shapes", opened):
+                    description, closure = described(self.versions[version])
+                    found = taken.take(cad._libcad.open_parts(description), state, closure)
+                    self.assertEqual((found["changed"], found["pulled"]), (True, 2 - version),
+                                     "the part whose key is new alone is pulled")
+                    self.assertEqual((taken.version, taken.state()), (state, state))
+                    done = taken.update()
+                    self.assertEqual((done["parts"], done["meshed"], done["reused"]),
+                                     (2, 2 - version, {"memory": version, "disk": 0}), "and meshed")
+                    self.assertEqual(taken.read(), {"changed": False}, "a look at it reads nothing")
+                    drawn = taken.draw(stills)
+                    self.assertEqual([png for png, _report in drawn], [png for png, _report in files["stills"]])
+                    for (_png, report), (_their_png, their_report) in zip(drawn, files["stills"]):
+                        self.assertEqual({key: value for key, value in report.items() if key != "timings"},
+                                         {key: value for key, value in their_report.items() if key != "timings"})
+                    self.assertEqual(read(taken), {key: files[key] for key in ("structure", "measured", "summary",
+                                                                               "exported")})
+                    self.assertEqual(taken.fact(peg, "face", 1), files["fact"], "what made it, the file's record")
+                opened.assert_not_called()
+        # The file in another state: what was taken stands no more, and the next look reads the file.
+        self.put(0)
+        with mock.patch.object(engine_stills, "open_shapes", opened):
+            again = taken.read()
+        self.assertEqual((again["changed"], opened.call_count), (True, 1))
+        self.assertEqual(taken.version, stamp(self.document.stat()))
+        self.assertEqual(taken.update()["meshed"], 0, "both of its parts' meshes held")
 
     def test_a_step_changed_is_meshed_whole(self) -> None:
         from cad._engine.api import export

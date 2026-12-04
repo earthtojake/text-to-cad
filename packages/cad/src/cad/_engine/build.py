@@ -91,6 +91,9 @@ class _Written:
     # The parameters the document records (``parameters.record``, as text), or None: a model whose script
     # declares others now is built again, though its key stands (``_taken``).
     parameters: str | None = None
+    # The description libcad saved ``made`` of (``document.saved_bytes``), its JSON: what the file's reader opens the
+    # same document of (``giving``). None for a document taken from its ``.xbf``.
+    description: bytes | None = None
 
 
 @dataclass
@@ -941,12 +944,14 @@ def _write(model: Any, plan: list, tree: Any, signature: tuple, report: dict[str
     remembered = _WRITTEN.get(key)
     xbf = next((target.path for target in plan if target.kind == "xbf"), None)
     if remembered is not None and remembered.signature == signature and remembered.made is not None:
-        data, made_from = remembered.made, remembered.tree
+        data, made_from, described = remembered.made, remembered.tree, remembered.description
     else:
         clock = time.perf_counter()
         _say("stage", "document")
         remade: list[int] = []
-        data = document.saved_bytes(tree, Path(xbf).stem if xbf is not None else model.name, remade)
+        said: list[bytes] = []
+        data = document.saved_bytes(tree, Path(xbf).stem if xbf is not None else model.name, remade, said)
+        described = said[0]
         timings["document"] = round(time.perf_counter() - clock, 4)
         # How many prototypes' labels libcad made: every one where it made the document whole (``patched`` false).
         report["converted"] = {"prototypes": len(tree.order), "converted": remade[0], "patched": remade[0] < len(tree.order)}
@@ -960,7 +965,7 @@ def _write(model: Any, plan: list, tree: Any, signature: tuple, report: dict[str
 
     _outputs(plan, report, log, lambda path: document.write_bytes(path, data, made_from), source, kept=True)
     _WRITTEN[key] = _Written(signature, xbf, data, tree.closure, made_from, xbf=data if xbf is not None else None,
-                             parameters=tree.parameters)
+                             parameters=tree.parameters, description=described)
     document.keep_parts(part.key for written in _WRITTEN.values() if written.tree is not None
                         for part in written.tree.parts if part.key)
     report["id"] = model.id

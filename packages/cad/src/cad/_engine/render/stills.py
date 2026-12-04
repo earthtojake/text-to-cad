@@ -28,7 +28,7 @@ import time
 from pathlib import Path
 from typing import Any
 
-__all__ = ["draw_each", "measure_part", "mesh_parts", "meshed_structure", "read_shapes"]
+__all__ = ["draw_each", "measure_part", "mesh_parts", "meshed_structure", "parts_structure", "read_shapes"]
 
 DOCUMENTS = (".xbf", ".step", ".stp")
 DRAWING = ".dxf"
@@ -94,8 +94,7 @@ def read_shapes(where: Path, data: bytes, digest: str, state: tuple[str, int]) -
 def open_shapes(where: Path, data: bytes, digest: str, state: tuple[str, int]) -> tuple[dict[str, Any], dict[str, bytes], Any]:
     """``read_shapes``, with the document libcad read left open (``cad._libcad.Document``, the caller's to close): what
     an export writes from without reading the file again. Read from ``data`` alone, an ``.xbf``'s build closure with
-    it (its head's): no file is opened, so ``data`` may be a document's bytes given from memory (``Kept.take``),
-    ``where`` naming it."""
+    it (its head's): no file is opened."""
     import cad._libcad
 
     from cad._engine import serve
@@ -118,6 +117,16 @@ def open_shapes(where: Path, data: bytes, digest: str, state: tuple[str, int]) -
     if not step:
         structure = serve._closed(structure, where, data)
     return structure, shapes, doc
+
+
+def parts_structure(where: Path, document: Any, version: str, closure: str | None) -> dict[str, Any]:
+    """The structure, as a page reads it, of ``document``: one libcad opened of a description and its parts
+    (``cad._libcad.open_parts``) for the ``.xbf`` at ``where`` in the state ``version``, made as a file's is
+    (``open_shapes``), its build closure the description's (``closure``, its text) where a file's is its head's."""
+    from cad._engine import serve
+
+    structure = serve._as_loaded(json.loads(document.structure()), where, (version, 0))
+    return {**structure, "closure": json.loads(closure) if closure else None}
 
 
 def mesh_parts(where: Path, shapes: dict[str, bytes]) -> dict[str, tuple[bytes, dict[str, str]]]:
