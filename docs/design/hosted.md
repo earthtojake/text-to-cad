@@ -32,7 +32,10 @@ one comes (a share's delete) asks the router's `who` itself, which asks once a r
 router does. The session cookie is a caller only where a route takes it: on a `session` route, which takes nothing
 else, and on a read (`GET`, `HEAD`) of a method marked `cookie` (a page's reads: `GET /v1/account` and the
 documents'). Everywhere else a caller is a bearer token's, and the cookie alone is `401`. `GET /` is a `302` to
-`https://www.texttocad.dev`; the routes of signing in are below (`src/auth/routes.ts`), the storage routes and the
+`https://www.texttocad.dev`; `GET /privacy` is the project's privacy policy, which the sign-in providers' consent
+screens link to: the docs site's own page (`apps/docs/src/app/privacy-policy/page.tsx`), rendered to plain HTML by
+the deploy's build (`build.mjs`, `privacy.mjs`) into the assets as `privacy.html`, served as one of the service's
+pages and at no other path; the routes of signing in are below (`src/auth/routes.ts`), the storage routes and the
 machine's are `src/api/routes.ts`'s, and the earlier share service's pages come last, since any path of one segment is theirs. A
 request to `MCP_ORIGIN`'s host never reaches the router: it is the MCP server's (below).
 

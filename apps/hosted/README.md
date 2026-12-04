@@ -8,12 +8,16 @@
 service's table of names (`apps/share/src/share-names.json`), which its names are held to, and the share service's
 Worker (`apps/share/src/worker.mjs`), which writes the earlier links its tests read and makes the zips its zips are
 held to; and the verb tools' catalogue (`src/mcp/tools.generated.json`), which `scripts/generated/regenerate.py`
-writes from cad's command parsers. Its own code imports nothing of any other app or package.
+writes from cad's command parsers. Its own code imports nothing of any other app or package. Its build
+(`build.mjs`) copies in the viewer's built client (`apps/web/dist`) and renders the privacy policy from the docs
+site's page (`apps/docs/src/app/privacy-policy/page.tsx` and the components it is written with), with TypeScript.
 
 **DEPENDED ON BY** — nothing in the repo imports it.
 
 ```
 wrangler.jsonc              # the Worker, every binding, production and staging
+build.mjs                   # the assets a deploy builds: the viewer, and privacy.html (privacy.mjs) beside it
+privacy.mjs                 # the docs site's privacy policy rendered to plain HTML; privacy.test.mjs, its tests
 migrations/0001_init.sql    # D1's tables
 src/worker.ts               # the router and the route table
 src/http.ts                 # answers: JSON, refusals, the headers every answer carries
@@ -35,7 +39,7 @@ src/auth/github.ts, google.ts, email.ts   # each way to sign in
 src/auth/accounts.ts        # which account a sign-in is, made on a first sign-in
 src/auth/sessions.ts        # the session cookie
 src/auth/tokens.ts          # personal tokens
-src/pages/                  # the sign-in, consent, device and account pages: plain HTML, no script; and
+src/pages/                  # the sign-in, consent, device, account and privacy pages: plain HTML, no script; and
                             # viewer.ts, the viewer's pages of a document (/d/<id>) and a share (/s/<id>)
 src/storage.ts              # the storage interface, and its implementation over R2 and D1
 src/legacy/share.ts         # the share service's links, read and deleted until they expire
@@ -58,7 +62,8 @@ test/                       # Vitest in workerd; browser.ts and computer.ts driv
 
 ```bash
 npm ci                                   # at the root: the workspaces, this one among them
-npm --prefix apps/hosted test            # or scripts/test/test-hosted.sh, the type check first (CI's hosted job)
+npm --prefix apps/hosted test            # or scripts/test/test-hosted.sh, the type check first (CI's hosted job);
+                                         # then the privacy policy's render (node --test privacy.test.mjs)
 npm --prefix apps/hosted run typecheck
 scripts/test/test-hosted.sh              # both, then the machine's runner's tests (uv sync, libcad's native library)
 ```

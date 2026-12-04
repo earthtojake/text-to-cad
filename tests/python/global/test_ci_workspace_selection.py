@@ -105,6 +105,7 @@ class EveryTestRunsInCI(unittest.TestCase):
             r"^apps/api/test/[^/]*\.test\.mjs$",                        # test-api-worker.sh (apps/api vitest.config.mjs)
             r"^apps/share/src/[^/]*\.test\.mjs$",                       # test-share.sh (node --test)
             r"^apps/hosted/test/[^/]*\.test\.ts$",                       # test-hosted.sh (apps/hosted vitest.config.ts)
+            r"^apps/hosted/privacy\.test\.mjs$",                         # test-hosted.sh (apps/hosted's test: node --test)
             r"^tests/python/hosted/test_[^/]*\.py$",                     # test-hosted.sh (the machine's runner)
             r"^scripts/test/check-(dependencies|kit-boundaries|ui-strings)\.test\.mjs$",  # test-js.sh
             r"^tests/python/packages/cad(_server|_mcp)?/(.*/)?test_[^/]*\.py$",  # test-python.sh, test-floor.sh

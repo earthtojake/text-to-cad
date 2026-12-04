@@ -1,7 +1,9 @@
+import { createExecutionContext } from "cloudflare:test";
 import { env } from "cloudflare:workers";
 import { describe, expect, it } from "vitest";
 
 import { pageHeaders } from "../src/pages/viewer";
+import worker from "../src/worker";
 import { call, refusal } from "./hosted";
 
 const ID = "AbCdEfGhIjKlMnOpQrSt_-";
@@ -54,5 +56,36 @@ describe("the viewer's pages", () => {
     // No viewer is built into the tests' Worker.
     await refusal(await call(`/s/${ID}`), 404, "not_found");
     await refusal(await call(`/s/${ID}`, { bindings: withViewer("<!doctype html><body></body>") }), 404, "not_found");
+  });
+});
+
+describe("the privacy policy", () => {
+  const POLICY = "<main><h1>Privacy Policy</h1><section><h2>1. What</h2><p>Text &#38; more</p></section></main>";
+  /** The bindings with the policy built into the assets, or none: what each asked of them kept in `asked`. */
+  const withPolicy = (asked: string[], built = true) => ({ ...env, ASSETS: { fetch: async (request: Request) => {
+    asked.push(new URL(request.url).pathname);
+    return new URL(request.url).pathname === "/privacy.html" && built
+      ? new Response(POLICY, { headers: { "Content-Type": "text/html" } }) : new Response("Not Found", { status: 404 });
+  } } }) as unknown as typeof env;
+
+  it("serves the policy the deploy built, on the service's address and on staging's, as one of its pages", async () => {
+    for (const origin of ["https://cad.fun", "https://staging.cad.fun"]) {
+      const asked: string[] = [];
+      const answer = await worker.fetch(new Request(`${origin}/privacy`), withPolicy(asked), createExecutionContext());
+      expect(answer.status, origin).toBe(200);
+      expect(asked).toEqual(["/privacy.html"]);
+      expect(answer.headers.get("Content-Type")).toBe("text/html; charset=utf-8");
+      expect(answer.headers.get("Content-Security-Policy")).toMatch(/^default-src 'none'; style-src 'unsafe-inline'/);
+      expect(answer.headers.get("X-Robots-Tag")).toBe("noindex, nofollow");
+      const html = await answer.text();
+      expect(html).toContain("<title>Privacy Policy · cad.fun</title>");
+      expect(html).toContain(`<body>${POLICY}</body>`);
+    }
+  });
+
+  it("answers 404 where the deploy built none, and serves its built file at no other path", async () => {
+    await refusal(await call("/privacy", { bindings: withPolicy([], false) }), 404, "not_found");
+    await refusal(await call("/privacy.html", { bindings: withPolicy([]) }), 404, "not_found");
+    await refusal(await call("/privacy", { method: "POST", bindings: withPolicy([]) }), 405, "method_not_allowed");
   });
 });

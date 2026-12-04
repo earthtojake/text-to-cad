@@ -4,7 +4,8 @@
   "type": "module",
   "version": "0.11.22",
   "scripts": {
-    "test": "vitest run",
+    "build": "node build.mjs",
+    "test": "vitest run && node --test privacy.test.mjs",
     "typecheck": "tsc -p tsconfig.json"
   },
   "devDependencies": {
