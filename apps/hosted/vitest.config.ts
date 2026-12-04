@@ -55,22 +55,26 @@ async function mailbox(request: Request): Promise<Response> {
 }
 
 // The tests run in workerd, every binding of wrangler.jsonc local and in memory: no account, no network, no
-// container. The migrations are handed to the tests, which apply them (test/setup.ts). GitHub's and Google's
-// clients are placeholders: their endpoints are answered by the tests' own fetch.
+// container. The Worker's module is test/main.ts, which adds the stub machine that BUILDER names here in place of
+// the container. The migrations are handed to the tests, which apply them (test/setup.ts). GitHub's and Google's
+// clients are placeholders: their endpoints are answered by the tests' own fetch; the export key is the tests' own.
 export default defineConfig(async () => {
   const migrations = await readD1Migrations(path.join(import.meta.dirname, "migrations"));
   return {
     plugins: [
       cloudflareTest({
         wrangler: { configPath: "./wrangler.jsonc" },
+        main: "./test/main.ts",
         remoteBindings: false,
         miniflare: {
+          durableObjects: { BUILDER: "StubBuilder" },
           bindings: {
             TEST_MIGRATIONS: migrations,
             GITHUB_CLIENT_ID: "test-github-client",
             GITHUB_CLIENT_SECRET: "test-github-secret",
             GOOGLE_CLIENT_ID: "test-google-client",
             GOOGLE_CLIENT_SECRET: "test-google-secret",
+            EXPORT_KEY: "test-export-key",
           },
           serviceBindings: { TEST_MAILBOX: mailbox },
         },

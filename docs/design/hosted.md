@@ -32,8 +32,8 @@ one comes (a share's delete) asks the router's `who` itself, which asks once a r
 router does. The session cookie is a caller only where a route takes it: on a `session` route, which takes nothing
 else, and on a read (`GET`, `HEAD`) of a method marked `cookie` (a page's reads: `GET /v1/account` and the
 documents'). Everywhere else a caller is a bearer token's, and the cookie alone is `401`. `GET /` is a `302` to
-`https://www.texttocad.dev`; the routes of signing in are below (`src/auth/routes.ts`), the storage routes are
-`src/api/routes.ts`'s, and the earlier share service's pages come last, since any path of one segment is theirs.
+`https://www.texttocad.dev`; the routes of signing in are below (`src/auth/routes.ts`), the storage routes and the
+machine's are `src/api/routes.ts`'s, and the earlier share service's pages come last, since any path of one segment is theirs.
 
 **Answers.** A refusal is `{"error": <word>, "hint": <a sentence>}` with its word's one status (`src/http.ts`,
 `REFUSALS`: `bad_request` and `bad_pack` 400 (and the earlier share service's `bad_id`, `bad_pack_id` and
@@ -186,6 +186,63 @@ the engine's workers and readers go too, the warm ones with them), SIGKILL 5 s l
 together are refused whole (`too_large`), none sent; a stopped run sends none. The image sets a run's processes to
 512 and its files to 2 GiB each.
 
+**The `Builder` object** (`src/objects/builder.ts`) is the container's Durable Object, one an account (named
+`<account>:0`): `standard-1`, `enableInternet: false`, asleep 90 s after its last request (`sleepAfter`). The Worker
+speaks to it in tars (`src/tar.ts`: ustar, a pax header for a long or non-ASCII name, written as a stream of a
+length known before it starts, read as it comes) and never sends it two requests at once: the account's object
+holds its lease.
+
+## Builds and reads
+
+**The `Account` object** (`src/objects/account.ts`), one an account, is its machine's queue, lease and meter, over
+RPC from the Worker:
+
+- **The queue**: builds and reads, first in first out, one running at a time, 8 waiting behind it at most; one
+  more is `429 busy` (`Retry-After: 30`). A job is kept in the object's SQLite as it waits. A build's row in D1
+  (`builds`) is its state as anyone reads it (`queued`, `running`, `done`, `failed`, `cancelled`), and its result
+  once it ends; the object writes it. A submit the object already holds, or ran, is answered its state and queues
+  nothing, so the Worker sends one again where its answer was lost (once). A build running when the object starts
+  again (a deploy) fails `machine`; the reads, whose callers went with it, are dropped; the builds waiting go on.
+- **The cap**: the runner stops a run past its `BUILD_SECONDS` itself; a machine whose answer has not begun 15 s
+  later is destroyed and its run fails `timeout`. A build cancelled while it waits leaves the queue; one running is
+  stopped by its runner (`/stop`), and its machine destroyed where the runner does not answer within 10 s.
+- **The meter**: the machine is awake from the first run that finds it asleep to `IDLE_SECONDS` after the last
+  run's end (or its destruction), and that time is added to `usage`, a row a calendar month (UTC), at each run's
+  end and at its sleep (the object's alarm). Past `FREE_BUILDER_SECONDS` a month, new builds and reads are `403
+  quota_exceeded` (`used`, `limit`); one waiting fails `quota_exceeded` when its turn comes; one running finishes.
+
+**Builds** (`src/api/builds.ts`, `src/objects/runs.ts`):
+
+| Route | What |
+|---|---|
+| `POST /v1/builds?wait=S` | `{"name", "code"?, "inputs"?}`: the code committed as the module's next revision (none: its current one runs), queued with up to 64 of the account's files as its inputs (no module among them). `202 {"build", "state"}`, or `200` and its result where it ends within S seconds (200 at most). `cad:build`, 30 a minute an account |
+| `GET /v1/builds/<id>?wait=S` | Its result, or its state so far |
+| `DELETE /v1/builds/<id>` | `202 {"build", "state": "cancelled"}`; `409 conflict` for one that has ended |
+| `GET /v1/builds?limit=` | The account's builds, the newest first, 50 at most |
+
+A build places the module, its inputs and every document the module's last build wrote, each at its name, and runs
+the module. Each document it wrote or changed is committed as its file's next revision, made by the build: a
+model's `.xbf` with its `source`, the module and each placed file its build record names. A module that raised
+keeps what it wrote before; a run stopped (`timeout`, `cancelled`) or past its bytes (`too_large`) keeps nothing,
+nor one past the account's stored bytes (`quota_exceeded`). A file whose name is not a name is in `left_out`. A
+failed run's words that name a file of the account not given as an input say to name it in `inputs`. The result is
+`{"build", "state", "name", "revision", "seconds", "warm", "exit", "models", "files", "left_out", "stdout",
+"stderr", "error"}`, each model's report with its `document` (`id`, `name`, `revision`, `link`).
+
+**Reads** (`src/api/verbs.ts`): `POST /v1/inspect`, `/v1/snapshot`, `/v1/dfm` and `/v1/export` (`cad:read`), each
+with its tool's input as the hosted server offers it (`src/mcp/tools.generated.json`), run in the account's queue
+and within the cap, the document placed at its name: the caller's own by name, id or `/d/` link, or any share's
+revision by its `/s/` link (placed at its base name). A module is no document. The answer is the command's JSON;
+its own refusals (`wrong_type`, `invalid_argument`, `not_found`, `usage`) are `400` with their word, anything else
+it fails `422 failed`. A snapshot answers `{"report", "images": [{"name", "png"}]}` (base64, 8 pictures of 4 MiB at
+most); an export, `{"download": {"url", "expires", "name", "format", "bytes", "sha256"}, "said"}`.
+
+**Export links** (`src/api/exports.ts`): the exported file is kept at `x/<export>/<name>` in R2, its row in
+`exports`; the link is `<origin>/x/<export>/<name>?e=<unix seconds>&s=<hex>`, `s` the HMAC-SHA256 under
+`EXPORT_KEY` of `<export>\n<name>\n<e>`, valid an hour. `GET` it with no caller: the file as an attachment
+(`Cache-Control: private, no-store`); `403 forbidden` for a signature that does not hold, `410 gone` past its hour
+or once the file is gone.
+
 ## Signing in, sessions and tokens
 
 `src/auth/` and `src/pages/`. Every secret the service hands out (a session, a code, a token) is random and kept
@@ -292,6 +349,13 @@ The runner's tests (`tests/python/hosted/test_runner.py`) start it as the machin
 port, on this checkout's `cad`, its working folder and the engine's folders in a temporary folder: real builds and
 reads, a cap and a stop, no container. The image itself is built only by the deploy.
 
+The Worker's tests reach no container either: their Worker module (`test/main.ts`) is the Worker's with a stub
+`StubBuilder`, which `vitest.config.ts` binds as `BUILDER`. It speaks the runner's tars with the answers a test
+plans, holds one until it is released, stopped or destroyed, and keeps what it was sent. The builds' tests hold the
+queue's order and size, the cap (its margin shortened through `timing`), cancelling, the meter (its clock through
+`timing` and the alarm run by hand) and the month's limit, and a lost submit's retry; the reads' tests, each verb's
+words, placement and answers, and the export link's signature and expiry under the tests' own `EXPORT_KEY`.
+
 ## The account on a computer
 
 `cad login`, `cad logout` and `cad status`'s account line (`packages/cad/src/cad/_account`; the CLI's side is in
@@ -306,8 +370,8 @@ keychain in memory.
 - The daily sweep of expired sessions, tokens and the provider's expired grants; remembering an app's consent
   (`COOKIE_KEY`); files and shares on `/account`, and deleting the account there.
 - The documents' and shares' pages (`/d/<id>`, `/s/<id>`), and `POST /v1/clone`.
-- The machine's `Account` object (its queue, lease and meters), builds, reads (`inspect`, `snapshot`, `dfm`,
-  `export`) and export links.
+- R2's lifecycle rule that deletes `x/` after a day (a setting of the bucket); `GET /v1/account`'s usage counts
+  the time the machine has been awake since its last run's end only once the object adds it (at its sleep).
 - The MCP server on `mcp.cad.fun` and tasks for long builds. Its verb tools' catalogue is made: read off the
   commands' parsers, the one `cad mcp` lists its own from ([mcp.md](mcp.md)), each argument marked with the servers
   that offer it, in the copy the Worker will import (`src/mcp/tools.generated.json`).

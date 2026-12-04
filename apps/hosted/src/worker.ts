@@ -7,7 +7,7 @@
  * the cookie, and a route that takes a session (and nothing else).
  */
 
-import { LEGACY_ROUTES, STORAGE_ROUTES } from "./api/routes";
+import { LEGACY_ROUTES, MACHINE_ROUTES, STORAGE_ROUTES } from "./api/routes";
 import { authenticate, type Authenticate, type Caller, type Scope } from "./auth/authenticate";
 import { AUTH_ROUTES } from "./auth/routes";
 import type { Env } from "./env";
@@ -58,6 +58,7 @@ export const ROUTES: Route[] = [
   { path: "/", methods: { GET: { access: "public", handler: () => Response.redirect("https://www.texttocad.dev", 302) } } },
   ...AUTH_ROUTES,
   ...STORAGE_ROUTES,
+  ...MACHINE_ROUTES,
   // Last: any path of one segment is the earlier share service's.
   ...LEGACY_ROUTES,
 ];

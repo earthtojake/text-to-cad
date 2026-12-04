@@ -14,6 +14,7 @@
     "vitest": "5.1.1"
   },
   "dependencies": {
+    "@cloudflare/containers": "0.3.7",
     "@cloudflare/workers-oauth-provider": "1.4.0"
   }
 }

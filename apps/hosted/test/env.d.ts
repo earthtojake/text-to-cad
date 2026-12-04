@@ -6,7 +6,7 @@ declare global {
   namespace Cloudflare {
     interface Env extends ProvidedEnv {}
     interface GlobalProps {
-      mainModule: typeof import("../src/worker");
+      mainModule: typeof import("./main");
     }
   }
 }

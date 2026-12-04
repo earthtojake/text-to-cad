@@ -1,11 +1,14 @@
+import type { Account } from "./objects/account";
+import type { Builder } from "./objects/builder";
+
 /** The Worker's bindings (wrangler.jsonc), by the names the code reads them by. */
 export interface Env {
   /** The viewer's built client. */
   ASSETS: Fetcher;
   /** One object an account: its build queue, its machine's lease, its meters and waits. */
-  ACCOUNT: DurableObjectNamespace;
+  ACCOUNT: DurableObjectNamespace<Account>;
   /** One machine an account, which its builds and reads run on. */
-  BUILDER: DurableObjectNamespace;
+  BUILDER: DurableObjectNamespace<Builder>;
   /** Accounts, sign-ins, files, revisions, packs, shares, builds and usage (migrations/). */
   DB: D1Database;
   /** The authorization server's grants and tokens, device records, email codes and upload tokens. */
@@ -32,6 +35,8 @@ export interface Env {
   /** The Google OAuth client's, for signing in with Google; unset, the sign-in page offers no Google. */
   GOOGLE_CLIENT_ID?: string;
   GOOGLE_CLIENT_SECRET?: string;
+  /** The key an export link is signed with (HMAC-SHA256); unset, no export is made. */
+  EXPORT_KEY?: string;
   FREE_BUILDER_SECONDS: string;
   FREE_STORED_BYTES: string;
   BUILD_SECONDS: string;

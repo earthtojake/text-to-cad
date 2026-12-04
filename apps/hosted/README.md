@@ -4,7 +4,7 @@
 [docs/design/hosted.md](../../docs/design/hosted.md); this page is how to work on it.
 
 **MAY DEPEND ON** — Cloudflare Workers' runtime and the bindings `wrangler.jsonc` declares, and
-`@cloudflare/workers-oauth-provider` (pinned); for its tests, Vitest and `@cloudflare/vitest-plugin`, the share
+`@cloudflare/workers-oauth-provider` and `@cloudflare/containers` (pinned); for its tests, Vitest and `@cloudflare/vitest-plugin`, the share
 service's table of names (`apps/share/src/share-names.json`), which its names are held to, and the share service's
 Worker (`apps/share/src/worker.mjs`), which writes the earlier links its tests read and makes the zips its zips are
 held to; and the verb tools' catalogue (`src/mcp/tools.generated.json`), which `scripts/generated/regenerate.py`
@@ -20,7 +20,10 @@ src/http.ts                 # answers: JSON, refusals, the headers every answer 
 src/api/names.ts            # a file's name
 src/api/account.ts          # GET and DELETE /v1/account
 src/api/manifest.ts         # a revision's manifest, cad-file/1
-src/api/routes.ts           # the storage routes: files, packs, uploads, documents, shares
+src/api/routes.ts           # the storage routes (files, packs, uploads, documents, shares) and the machine's
+src/api/builds.ts           # /v1/builds
+src/api/verbs.ts            # /v1/inspect, /v1/snapshot, /v1/dfm, /v1/export
+src/api/exports.ts          # export links: signed, an hour, /x/<export>/<name>
 src/api/zip.ts              # a document's zip, the share service's byte for byte
 src/auth/routes.ts          # the routes of signing in, the authorization server and the account
 src/auth/authenticate.ts    # who calls: a personal token, an access token, or the session
@@ -36,10 +39,13 @@ src/storage.ts              # the storage interface, and its implementation over
 src/legacy/share.ts         # the share service's links, read and deleted until they expire
 src/sweep.ts                # the daily sweep
 src/mcp/tools.generated.json  # the verb tools' catalogue, generated: never edited by hand
-src/objects/                # the Durable Objects: Account, Builder
+src/objects/                # the Durable Objects: Account (queue, lease, meter), Builder (the container); runs.ts,
+                            # what a build or a read sends the machine and keeps of its answer
+src/tar.ts                  # the tar the Worker and the runner speak
 builder/                    # the machine's image (Dockerfile) and its runner (runner.py, the standard library alone)
 test/                       # Vitest in workerd; browser.ts and computer.ts drive the Worker as a browser and as cad,
-                            # hosted.ts calls its routes as a test caller and packs files as cad does
+                            # hosted.ts calls its routes as a test caller and packs files as cad does; main.ts is
+                            # the Worker with a stub machine, StubBuilder, that machine.ts drives
 ```
 
 ```bash

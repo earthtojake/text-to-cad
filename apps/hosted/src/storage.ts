@@ -203,6 +203,15 @@ export class HostedStorage implements Storage {
     ).bind(account).first<number>("bytes")) ?? 0;
   }
 
+  /** The bytes the account would keep once revisions naming `packs` were committed: its stored bytes and those of
+   * the packs it holds of them that no revision names yet. */
+  async storedAfter(account: string, packs: string[]): Promise<number> {
+    return (await this.env.DB.prepare(
+      "SELECT COALESCE(SUM(p.bytes), 0) AS bytes FROM packs p WHERE p.account = ?1 AND (p.id IN (SELECT value FROM json_each(?2)) "
+      + "OR EXISTS (SELECT 1 FROM revision_packs r WHERE r.account = ?1 AND r.pack = p.id))",
+    ).bind(account, JSON.stringify(packs)).first<number>("bytes")) ?? 0;
+  }
+
   async commit(account: string, name: string, manifest: Manifest, expect: Expect,
                build?: { build: string; module: string }): Promise<Committed> {
     const given = named(name);
@@ -225,10 +234,7 @@ export class HostedStorage implements Storage {
     const limits = limitsOf(this.env);
     const bytes = [...sizes.values()].reduce((sum, size) => sum + size, 0);
     if (bytes > limits.commitBytes) return { ok: false, reason: "too_large", bytes, limit: limits.commitBytes };
-    const after = (await this.env.DB.prepare(
-      "SELECT COALESCE(SUM(p.bytes), 0) AS bytes FROM packs p WHERE p.account = ?1 AND (p.id IN (SELECT value FROM json_each(?2)) "
-      + "OR EXISTS (SELECT 1 FROM revision_packs r WHERE r.account = ?1 AND r.pack = p.id))",
-    ).bind(account, packs).first<number>("bytes")) ?? 0;
+    const after = await this.storedAfter(account, [...checked.packs.keys()]);
     if (after > limits.storedBytes) {
       return { ok: false, reason: "quota_exceeded", used: await this.storedBytes(account), limit: limits.storedBytes };
     }

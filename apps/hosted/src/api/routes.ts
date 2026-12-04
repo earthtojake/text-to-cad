@@ -3,11 +3,14 @@
 import { refuse } from "../http";
 import { ID, legacyPage, legacyZip } from "../legacy/share";
 import type { Route } from "../worker";
+import { cancelBuild, getBuild, listBuilds, startBuild } from "./builds";
 import { documentManifest, documentPack, documentZip } from "./documents";
+import { exportFile } from "./exports";
 import { deleteFile, fileContent, getFile, listFiles, putFile } from "./files";
 import { missingPacks, putPack } from "./packs";
 import { deleteShare, listShares, makeShare, readShare, readSharePack, shareUploadGone, shareZip, shareZipPage } from "./shares";
 import { newUpload, putUpload } from "./uploads";
+import { dfmRoute, exportRoute, inspectRoute, snapshotRoute } from "./verbs";
 
 /** `/v1/files`, `/v1/packs`, `/v1/uploads`, `/v1/documents` and `/v1/shares`, and a share's zip. */
 export const STORAGE_ROUTES: Route[] = [
@@ -44,6 +47,24 @@ export const STORAGE_ROUTES: Route[] = [
   } },
   { path: "/v1/shares/:id/zip", methods: { GET: { access: "public", handler: shareZip } } },
   { path: "/s/:file", methods: { GET: { access: "public", handler: shareZipPage } } },
+];
+
+/** The machine's: builds, the reads of a document, and export links. */
+export const MACHINE_ROUTES: Route[] = [
+  { path: "/v1/builds", methods: {
+    GET: { access: "cad:read", handler: listBuilds },
+    POST: { access: "cad:build", handler: startBuild },
+  } },
+  { path: "/v1/builds/:id", methods: {
+    GET: { access: "cad:read", handler: getBuild },
+    DELETE: { access: "cad:build", handler: cancelBuild },
+  } },
+  { path: "/v1/inspect", methods: { POST: { access: "cad:read", handler: inspectRoute } } },
+  { path: "/v1/snapshot", methods: { POST: { access: "cad:read", handler: snapshotRoute } } },
+  { path: "/v1/dfm", methods: { POST: { access: "cad:read", handler: dfmRoute } } },
+  { path: "/v1/export", methods: { POST: { access: "cad:read", handler: exportRoute } } },
+  // Public: the link is the capability.
+  { path: "/x/:id/:name", methods: { GET: { access: "public", handler: exportFile } } },
 ];
 
 /** The earlier share service's pages: `/<id>` (the viewer) and `/<id>.zip`. Last of the routes: any path of one
