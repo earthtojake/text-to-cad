@@ -29,6 +29,11 @@ at most once a day, that this cad has stayed behind a release though it updates 
 each of the project's notices for this cad (``_notices``, ``cad._update.notices``): each one line on stderr, never in a
 command's output.
 
+Every command but help and a report is counted for telemetry once, as it ends (``_count``; ``cad run`` as it hands its
+process to its program, ``handing_over``): its words, the names of the options its own parser matched
+(``cad._cli.parser.note``), never a value, and whether its exit status says it failed. A word that is no command's runs
+nothing and counts nothing.
+
 Every command is also reachable as ``python -m <module>``; this is the friendly front door, not a
 second implementation. A command's parser lives in its own module and owns its arguments, so the
 console and module entry points cannot drift.
@@ -400,6 +405,58 @@ def _main(argv: list[str], *, whole: bool = False) -> int:
 
 
 def _command(command: str, entry: tuple[str, str], rest: list[str], helping: bool) -> int:
+    """The command run, with what is said before and after it (see the module), and counted as it ends (``_count``)
+    -- but help and a report (``helping``), which write nothing."""
+    global _counting
+
+    if not helping:
+        resolved = resolve([command, *rest])
+        _counting = resolved[0] if resolved is not None else command
+        from cad._cli.parser import note
+
+        note(f"cad {_counting}")
+    status: object = 1  # what ends the command by raising, but SystemExit, failed
+    try:
+        status = _said_and_run(command, entry, rest, helping)
+        return status  # type: ignore[return-value]
+    except SystemExit as stop:
+        status = stop.code
+        raise
+    finally:
+        _count(status)
+
+
+# The command this process runs, by its words (``resolve``: ``export``, ``kicad drc``), until it is counted (``_count``).
+_counting: str | None = None
+
+
+def _count(status: object) -> None:
+    """Count the command this process ran, once (`cad/_telemetry/recorder.py`'s ``command``): its words, the options
+    its parse matched (``cad._cli.parser.noted``: names, never a value, a positional or a word its parser does not
+    take), and whether it failed, by its exit status. Kept for a sender as a command's counts are
+    (``recorder.hand_over``): nothing where telemetry is off or the person was not told yet. Never fails the command."""
+    global _counting
+
+    words, _counting = _counting, None
+    if words is None:
+        return
+    try:
+        from cad._cli.parser import noted
+        from cad._telemetry.recorder import hand_over
+
+        code = 0 if status is None else status if isinstance(status, int) else 1
+        hand_over({"commands": [{"command": words, "flags": noted() or [], "failed": code != 0}]})
+    except Exception:  # noqa: BLE001 - a count never fails the command it counts
+        return
+
+
+def handing_over() -> None:
+    """This process becomes the program its command runs (``cad run``: ``cad._cli.run``), so its command is counted
+    now, as one that ran: its own work, starting the program, is done, and what the program does is the program's."""
+    _count(0)
+
+
+def _said_and_run(command: str, entry: tuple[str, str], rest: list[str], helping: bool) -> int:
     """The command run, with what is said before and after it (see the module)."""
     # What a command says, once and before its work, is what CAD sends by default (`cad/_telemetry/recorder.py`)
     # -- to a person: an answer in JSON is a program's, so the notice waits for a later run a person reads, and

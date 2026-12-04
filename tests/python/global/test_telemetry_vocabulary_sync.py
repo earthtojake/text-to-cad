@@ -134,6 +134,34 @@ class TheInstallWordsAreOneVocabulary(unittest.TestCase):
         self.assertEqual(fields["install_failure"], ["plugin_app", "reason", "seconds", "count"], "no status")
 
 
+class TheCommandShapesAreOne(unittest.TestCase):
+    def test_cadgen_and_the_receiver_read_a_command_and_its_options_by_the_same_shapes(self) -> None:
+        # A command that ran (schema 14's ``command``): its words and its options' long names, read by their shapes at
+        # both ends, never against a list -- a shape the receiver does not read refuses the batch; one cadgen does not
+        # send is a command never counted.
+        sender, receiver = CADGEN.read_text(encoding="utf-8"), RECEIVER.read_text(encoding="utf-8")
+        for name in ("COMMAND", "FLAG"):
+            ours = re.search(rf'(?m)^{name} = re\.compile\(r"([^"]+)"\)$', sender)
+            theirs = re.search(rf"(?m)^const {name} = /\^(.+)\$/;$", receiver)
+            self.assertIsNotNone(ours and theirs, name)
+            self.assertEqual(ours.group(1), theirs.group(1), name)
+        ours = re.search(r"(?m)^MAX_FLAGS = ([0-9_]+)", sender)
+        theirs = re.search(r"(?m)^const MAX_FLAGS = ([0-9_]+);$", receiver)
+        self.assertEqual(int(ours.group(1)), int(theirs.group(1)))
+        # Both name the event by the same fields, and the sender's schema is the receiver's first to read it.
+        tree = ast.parse(sender)
+        table = next(node.value for node in tree.body
+                     if isinstance(node, ast.AnnAssign) and getattr(node.target, "id", "") == "EVENTS")
+        names, counted = next(ast.literal_eval(value) for key, value in zip(table.keys, table.values)
+                              if key.value == "command")
+        fields = re.findall(r"'([a-z_]+)'", receiver.split("\n  command: [", 1)[1].split("]", 1)[0])
+        self.assertEqual([*names, *counted], fields)
+        schema = next(ast.literal_eval(node.value) for node in tree.body if isinstance(node, ast.Assign)
+                      and any(getattr(target, "id", "") == "SCHEMA" for target in node.targets))
+        schemas = receiver.split("const SCHEMAS = new Map([", 1)[1]
+        self.assertIn("'command'", schemas.split(f"[{schema}, {{", 1)[1].split("}],", 1)[0])
+        self.assertNotIn("'command'", schemas.split(f"[{schema}, {{", 1)[0])
+
 
 class TheUpdateWordsAreOneVocabulary(unittest.TestCase):
     def test_cadgen_the_receiver_and_the_update_s_record_name_the_same_outcomes_and_causes(self) -> None:

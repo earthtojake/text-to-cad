@@ -17,6 +17,11 @@ speaks the failure contract (``cli_errors``).
   for what a shell did to them that argparse would misread or refuse in other words (Windows PowerShell 5.1's
   JSON with its double quotes taken out, split at its spaces), and a ``Failure`` one raises is said as a
   check's is.
+- **It notes which of its options a command line gave.** The command a process runs (``note``: the dispatcher
+  names it by its parser's ``prog``) has its first parse noted, with the parses of the subcommands it chose: each
+  option argparse matched, by its long name whatever spelling matched it (``-y`` is ``--yes``), never its value, a
+  positional or a word the parser does not take (``noted``). Telemetry counts the command by them
+  (``cad._telemetry.recorder``'s ``command``).
 
 Every parser of the ``cad`` command's is made here; a policy test holds that none is made otherwise.
 """
@@ -31,10 +36,47 @@ from typing import Any
 
 from cad._cli.errors import Failure, wants_json, write
 
-__all__ = ["Parser", "parser", "suggest", "unrecognized"]
+__all__ = ["Parser", "long_name", "note", "noted", "parser", "suggest", "unrecognized"]
 
 # argparse names the closest choice itself from Python 3.14 (``suggest_on_error``); the packages' floor is 3.11.
 _SUGGESTS = sys.version_info >= (3, 14)
+
+
+class _Noted:
+    """The parse ``note`` asked for, and the options it matched (see the module)."""
+
+    def __init__(self) -> None:
+        self.prog: str | None = None  # the prog of the parser whose parse is noted; None: none is
+        self.depth = 0  # parses under way inside the noted one, itself included (a subcommand's runs inside it)
+        self.names: set[str] | None = None  # the long names it matched; None until it begins
+
+    def begin(self, found: argparse.ArgumentParser) -> bool:
+        """Whether ``found``'s parse is noted: the first by the noted prog, or one inside it."""
+        if self.depth:
+            self.depth += 1
+            return True
+        if self.names is None and self.prog is not None and found.prog == self.prog:
+            self.names, self.depth = set(), 1
+            return True
+        return False
+
+
+_NOTED = _Noted()
+
+
+def note(prog: str | None) -> None:
+    """Note the next parse a parser of ``prog`` makes in this process (``noted``), and no other; None notes none."""
+    _NOTED.prog, _NOTED.depth, _NOTED.names = prog, 0, None
+
+
+def noted() -> list[str] | None:
+    """The long names of the options the noted parse matched, sorted; None where no such parse began."""
+    return None if _NOTED.names is None else sorted(_NOTED.names)
+
+
+def long_name(action: argparse.Action) -> str:
+    """An option's own name: its first long spelling (``--yes`` for ``-y, --yes``), else its first."""
+    return next((name for name in action.option_strings if name.startswith("--")), action.option_strings[0])
 
 
 class Parser(argparse.ArgumentParser):
@@ -67,12 +109,24 @@ class Parser(argparse.ArgumentParser):
 
     def parse_known_args(self, args: Sequence[str] | None = None, namespace: Any = None) -> Any:  # type: ignore[override]
         self._tokens = list(sys.argv[1:] if args is None else args)
-        for screen in self.screens:
-            try:
-                screen(list(self._tokens))
-            except Failure as failure:
-                self.fail(failure, as_json=self.answers_json())
-        return super().parse_known_args(args, namespace)
+        noting = _NOTED.begin(self)
+        try:
+            for screen in self.screens:
+                try:
+                    screen(list(self._tokens))
+                except Failure as failure:
+                    self.fail(failure, as_json=self.answers_json())
+            return super().parse_known_args(args, namespace)
+        finally:
+            if noting:
+                _NOTED.depth -= 1
+
+    def _get_values(self, action: argparse.Action, arg_strings: list[str]) -> Any:
+        """argparse takes each action it matched here, an option by one of its spellings: noted, by its long name,
+        where this parse is noted (``note``)."""
+        if _NOTED.depth and action.option_strings and _NOTED.names is not None:
+            _NOTED.names.add(long_name(action))
+        return super()._get_values(action, arg_strings)
 
     def parse_args(self, args: Sequence[str] | None = None, namespace: Any = None) -> Any:  # type: ignore[override]
         parsed, extras = self.parse_known_args(args, namespace)

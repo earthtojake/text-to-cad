@@ -554,7 +554,11 @@ def main(argv: list[str] | None = None) -> int:
 
 def _start(command: list[str]) -> int:
     """Run ``command`` in this process's place (a child on Windows, which has no exec, and its exit code).
-    A command that cannot start is said in one line and exits 1, on every platform."""
+    A command that cannot start is said in one line and exits 1, on every platform. ``cad run`` is counted as it
+    hands over (``cad._cli.handing_over``), on every platform alike: the process is the program's from here."""
+    from cad._cli import handing_over
+
+    handing_over()
     try:
         if os.name == "nt":
             import subprocess
