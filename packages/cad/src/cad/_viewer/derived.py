@@ -1,7 +1,7 @@
 """What a page derived of a kernel document, kept on this computer's disk: the store behind ``/api/derived``.
 
 A page reads a kernel document (an ``.xbf``, a STEP) itself, with the module it was served, and looks for each piece
-it needs of one -- the document's structure, a part's mesh, a part's groups, an element's facts -- in what it holds,
+it needs of one -- the document's structure, a part's mesh, an element's facts -- in what it holds,
 then in the browser's store, then here; only what none of them holds does it derive, and that it writes here. This is
 a store and nothing more: bytes by name, got and put. It opens no document, starts and asks no process, and holds
 nothing of a reader; what a piece's bytes are is the page's to check as it reads them, as it checks its own.
@@ -34,9 +34,9 @@ from typing import Any
 
 __all__ = ["ANSWER_BYTES", "IDS", "KINDS", "LATER", "NONE", "Store", "answer"]
 
-#: The pieces a page keeps, each with the most bytes one may be: a document's structure, a part's mesh, a part's
-#: groups and an element's facts.
-KINDS = {"structure": 256 * 2**20, "mesh": 256 * 2**20, "groups": 64 * 2**20, "fact": 2**20}
+#: The pieces a page keeps, each with the most bytes one may be: a document's structure, a part's mesh and an
+#: element's facts.
+KINDS = {"structure": 256 * 2**20, "mesh": 256 * 2**20, "fact": 2**20}
 #: The most pieces one read may ask for, and the longest name one may have.
 IDS = 256
 ID_LENGTH = 512

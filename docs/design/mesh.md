@@ -92,10 +92,7 @@ answered by libcad from the part's shape bytes, by the file's reader (**The read
 a face, as `cad inspect` asks it, is its
 area, centroid, surface type, exact bounding box and `BRepCheck` verdict (and a round face's radii) -- an inspection meshes nothing;
 `.../edge/<ordinal>` its length, curve type, class, faces and endpoints (and a
-circle's radius and sweep); `.../vertex/<ordinal>` its position;
-a part's groups (libcad's `cad_groups`, which a page asks) how a pick of one face or edge grows, as a STEP's
-selector table says: each face's tangent group (faces joined across tangent edges of one
-solid) and each edge's chain (edges that run on through a shared vertex). An element of a model's document also answers `made_by`: the element's name, the feature that made
+circle's radius and sweep); `.../vertex/<ordinal>` its position. An element of a model's document also answers `made_by`: the element's name, the feature that made
 it (its name's last step), that feature's operation, the function, file and line
 of its call, whether that file `changed` since the build, and, for a name that folds its derivation, the
 derivation spelled out. It comes from the file (`cad._engine.provenance`): the build writes, on each named part's

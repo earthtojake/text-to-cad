@@ -74,10 +74,10 @@ test("a place that fails, or answers what is no piece, answers nothing: never an
   assert.equal(text(await store.get("mesh", "a@t")), "a", "kept in the page's own all the same");
   // Anything but bytes under a piece's name (an older page's value in the browser, a store's odd answer) is none.
   const cache = pageCache();
-  await cache.put("groups", "k1", { faces: {}, edges: {} });
-  const odd = remote({ "m1/groups/k2": "text", "m1/groups/k3": new Uint8Array(2) });
+  await cache.put("fact", "k1/face/1", { kind: "face", ordinal: 1 });
+  const odd = remote({ "m1/fact/k2/face/1": "text", "m1/fact/k3/face/1": new Uint8Array(2) });
   const mixed = createDerivedStore({ producer: "m1", cache, remote: odd });
-  assert.deepEqual(await mixed.find("groups", ["k1", "k2", "k3"]), { values: [undefined, undefined, undefined], from: [undefined, undefined, undefined] });
+  assert.deepEqual(await mixed.find("fact", ["k1/face/1", "k2/face/1", "k3/face/1"]), { values: [undefined, undefined, undefined], from: [undefined, undefined, undefined] });
   // With no place at all, nothing is held and nothing fails.
   const none = createDerivedStore({ producer: "m1" });
   none.put("mesh", "a@t", bytes("a"));
@@ -90,11 +90,11 @@ test("a place that fails, or answers what is no piece, answers nothing: never an
 });
 
 test("a piece that is a value is its JSON's bytes, and bytes that are no value are none", () => {
-  const groups = { faces: { 1: 2 }, edges: {} };
-  const kept = derivedJsonBytes(groups);
+  const fact = { kind: "face", ordinal: 2, area: 12.5 };
+  const kept = derivedJsonBytes(fact);
   assert.ok(kept instanceof ArrayBuffer);
-  assert.deepEqual(derivedJsonValue(kept), groups);
-  for (const none of [undefined, bytes('{"faces":'), bytes("7"), bytes("null"), { faces: {} }, new Uint8Array(2)]) {
+  assert.deepEqual(derivedJsonValue(kept), fact);
+  for (const none of [undefined, bytes('{"kind":'), bytes("7"), bytes("null"), { kind: "face" }, new Uint8Array(2)]) {
     assert.equal(derivedJsonValue(none), undefined);
   }
 });

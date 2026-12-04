@@ -955,8 +955,6 @@ export default {
   "tree.model": "Model",
   "menu.zoomToFit": "Zoom to fit",
   "menu.zoomToSelection": "Zoom to selection",
-  "menu.selectTangentFaces": "Select tangent faces",
-  "menu.selectTangentEdges": "Select tangent edges",
   "zoom.label": "Zoom",
   "zoom.current": "Zoom {percent}",
   "zoom.in": "Zoom in",

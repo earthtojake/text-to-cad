@@ -1010,8 +1010,6 @@ export default {
   "tree.model": "モデル",
   "menu.zoomToFit": "全体表示",
   "menu.zoomToSelection": "選択範囲にズーム",
-  "menu.selectTangentFaces": "接線面を選択",
-  "menu.selectTangentEdges": "接線エッジを選択",
   "zoom.label": "ズーム",
   "zoom.current": "ズーム {percent}",
   "zoom.in": "ズームイン",

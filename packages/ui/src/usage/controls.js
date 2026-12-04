@@ -32,8 +32,8 @@ export const CONTROLS = Object.freeze(/** @type {const} */ ([
   // `shapes`, the two tools it was, no view sends now, but older releases do.
   'select', 'pencil', 'shapes', 'measure', 'explode', 'clip', 'preview', 'draw',
   // Select's and Measure's filters, a press on each box of their Filter (`selectFilter.js`'s `filterControl`:
-  // All, then each kind and extra of every file's); Group faces and Group edges, settings of Select's menu until
-  // the view's menu's Select tangent faces and edges replaced them: no view sends them now, but older releases do.
+  // All, then each kind and extra of every file's); Group faces and Group edges, settings of Select's menu
+  // once: no view sends them now, but older releases do.
   'select_filter_all', 'select_filter_parts', 'select_filter_faces', 'select_filter_edges', 'select_filter_position',
   'select_filter_links', 'select_group_faces', 'select_group_edges',
   'select_filter_annotations', 'select_filter_measurements', 'select_filter_texts', 'select_filter_tracks', 'select_filter_vias',
@@ -75,7 +75,8 @@ export const CONTROLS = Object.freeze(/** @type {const} */ ([
   // lists are one vocabulary. Then the trees.
   'sidebar_tree', 'sidebar_position', 'sidebar_animation', 'sidebar_layers', 'sidebar_sdf',
   'tree_filter', 'tree_visibility', 'layer_visibility',
-  // A part's menu, over the model or in its tree, and the view's menu's Select tangent faces and edges.
+  // A part's menu, over the model or in its tree; Select tangent faces and edges, items of the view's menu
+  // once: no view sends them now, but older releases do.
   'menu_copy_reference', 'menu_select', 'menu_isolate', 'menu_exit_all_isolates', 'menu_hide_others', 'menu_show_all',
   'menu_hide', 'menu_reveal', 'menu_expand', 'menu_collapse', 'menu_expand_all', 'menu_collapse_all', 'menu_zoom_fit',
   'menu_zoom_selection',

@@ -107,13 +107,13 @@ all it names. What it names stays watched for ten seconds after each read. The w
 makes for a caller's read, run as no caller: what it finds is every reader's.
 
 **What a page derived.** A page reads a kernel document (an `.xbf`, a STEP) itself, and what it derives of one -- its
-structure, a part's mesh, a part's groups, an element's facts -- it looks for first in what it holds, then in its
+structure, a part's mesh, an element's facts -- it looks for first in what it holds, then in its
 browser's store, then here, on this computer's disk, before it derives it (`@cad/core`'s `lib/xbf/derivedStore.js`);
 what it derives it puts here, so the next browser, profile or port reads it. The route is a store and nothing more
 (`viewer/derived.py`): bytes by name, got and put. It reads no document, starts and asks no process, and holds
 nothing of a reader. A piece is named by its `producer` (the SHA-256 of the module that derived it, the one this
 viewer serves its pages: any other is a 409, so a page an earlier release left open reads and writes nothing), its
-`kind` (`structure`, `mesh`, `groups` or `fact`: any other a 400) and its `id`, text of up to 512 characters that the
+`kind` (`structure`, `mesh` or `fact`: any other a 400) and its `id`, text of up to 512 characters that the
 page makes of what the piece was derived from (a mesh's is `<geometry key>@<tessellation>`).
 
 - `POST /api/derived` with `{"producer", "kind", "ids": [name, ...]}`, up to 256 names: every piece asked for in
@@ -121,8 +121,8 @@ page makes of what the piece was derived from (a mesh's is `<geometry key>@<tess
   `0xFFFFFFFF` where none is held, or `0xFFFFFFFE` for one the answer left out because it already carries 32 MiB,
   which the page asks for again -- then that many bytes.
 - `PUT /api/derived?producer=<module>&kind=<kind>&id=<name>`, its body the piece: `{"kept": true}`, or `false`
-  where the cache cannot be written. A body over its kind's size (256 MiB a structure or a mesh, 64 MiB a part's
-  groups, 1 MiB a fact) is a 413, refused before it is read.
+  where the cache cannot be written. A body over its kind's size (256 MiB a structure or a mesh, 1 MiB a
+  fact) is a 413, refused before it is read.
 
 A page's pieces are kept as the command line keeps a part's mesh (`parts/` in the cache folder: one file a piece,
 written whole and moved into place, a file that is not whole no piece, each read a use), in a folder of the pages'

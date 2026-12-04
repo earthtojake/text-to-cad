@@ -66,7 +66,7 @@ interface CadDocumentParameters {
 - **`derived`** is there only for a kernel document (an `.xbf`, a STEP) whose backend keeps what pages derive of
   one: a local viewer's, over its disk cache (`createEngineDerived`, `client/engineDerived.js`); a preview has none.
   It is bytes by name and nothing more: `read` answers each of `ids`' pieces of `kind` (`structure`, `mesh`,
-  `groups`, `fact`) that `producer` (the view core's module, by its SHA-256) derived, undefined for one not held;
+  `fact`) that `producer` (the view core's module, by its SHA-256) derived, undefined for one not held;
   `write`, where the backend takes pieces, keeps the ones the page derived. It never fails a document: one that
   cannot answer answers nothing, and the page derives the piece. The reader looks in it after the page's own cache
   and before it opens the document (`lib/xbf/derivedStore.js`); a backend adds a place by giving its documents one,

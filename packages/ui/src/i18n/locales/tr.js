@@ -949,8 +949,6 @@ export default {
   "tree.model": "Model ağacı",
   "menu.zoomToFit": "Sığacak biçimde yakınlaştır",
   "menu.zoomToSelection": "Seçime yakınlaştır",
-  "menu.selectTangentFaces": "Teğet yüzleri seç",
-  "menu.selectTangentEdges": "Teğet kenarları seç",
   "zoom.label": "Yakınlaştırma",
   "zoom.current": "%{percent} yakınlaştırma",
   "zoom.in": "Yakınlaştır",

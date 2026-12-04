@@ -773,17 +773,16 @@ every face and edge is to hand from the start, so nothing waits on topology: und
 every part is pickable at once, and with Parts and Faces or Edges ticked a part's faces and edges are once its row is open
 (its menu's Expand), the part (or the collapsed assembly holding it) elsewhere. The tree is the
 engine's (`xbfTree.js`): the document's wrapper is no row, and sibling parts of one prototype
-sharing a name's stem fold, as a STEP's repeated components do. The view's menu's Select tangent faces
-and Select tangent edges add the kernel's groups of the part to the selection (the drawn document's `groups`, the
-view core's), and a chip's card reads the kernel's facts of the element, measured on the exact shape (its `facts`). The Joints tab's rows are the mechanism's
+sharing a name's stem fold, as a STEP's repeated components do. A chip's card reads the kernel's facts of the
+element, measured on the exact shape (the drawn document's `facts`, the view core's). The Joints tab's rows are the mechanism's
 pairs (core's `lib/xbf/xbfKinematics.js`), a geared pair written through its gear, and its knobs are Select's as
 a STEP's are (`xbfJointHandles.js`). A pair the engine could not keep a value for is said in the
 tab, under the rows.
 
 A document with no `watch` (a share's, [the host's side](viewer-host.md#a-shared-documents-host), or a
 file's in the page's hands) is read once and waits on no next version: there is no engine to build one. Everything else is the same: its
-structure, parts, look and mechanism are derived from its file by the view core, and a chip's facts and Select
-tangent faces' groups are asked of the core as on the engine's page.
+structure, parts, look and mechanism are derived from its file by the view core, and a chip's facts are asked of
+the core as on the engine's page.
 
 A document with motions plays them from the shell's routine transport, named by its runtime's
 `noun`, over `useXbfMotion.js`: the top of its Joints tab (`kit/tools/playbar/AnimationSection.jsx`'s
@@ -1086,8 +1085,8 @@ selected entities, without attaching a source filename or source line.
 ## Selection and inspection tools
 
 An engine document's Select picks what its menu's Filter ticks — any of Parts, Faces, Edges,
-Annotations and Measurements, with Position's knobs beside them — and the view's menu adds a face's or
-an edge's tangent chain (`xbf/xbfSelectionFilter.js`, `kit/tools/select/selectFilter.js`); Measure's
+Annotations and Measurements, with Position's knobs beside them (`xbf/xbfSelectionFilter.js`,
+`kit/tools/select/selectFilter.js`); a click or a box takes the face or edge it lands on, never more. Measure's
 Filter ticks any of vertices, edges and faces, which a press takes whole (none: the free point). Explicit filters never fall
 back to a different entity type. Every face and edge is to hand from the start, so nothing waits
 on topology.
@@ -1157,19 +1156,6 @@ every other tool.
 Clip caps the cut with core's section fill (`sceneClip.js`, [Clip and Explode on any
 scene](#clip-and-explode-on-any-scene)): a non-pickable display fill, not new topology or an
 edit to the document. Open/non-manifold meshes cannot guarantee a solid section fill.
-
-**Select tangent faces and Select tangent edges.** Actions of the view's menu, not settings: a click
-or a box takes the face or edge it lands on, never more. Over a face, or while faces are selected,
-the menu offers Select tangent faces; over an edge, or while edges are selected, Select tangent edges
-(`xbfMenus.js`'s `xbfTangentSources`, `kit/shell/viewMenu.js`'s `tangentGroup`). Running one adds to
-the selection the tangent chain of the face or edge pressed and of each one of its kind selected
-(`xbf/xbfSelectionFilter.js`'s `tangentChain`, `withTangentChains`): the kernel's groups, read off the
-part's shape (the drawn document's `groups`, the view core's, kept in the browser by geometry key; asked for once per part when an action first needs it: faces
-joined across tangent edges, edges that continue one another at a shared vertex), the members of the
-same group in the same instance. Selection never crosses instances. A plain click on a chain that is,
-exactly, what is selected lets it go, as a plain click on the one face or edge selected does
-(`nextSelectionIds`). The resulting faces use the existing highlight and Copy Reference controls. This
-changes selection only, not CAD geometry.
 
 ### Engine document panels
 
@@ -1371,8 +1357,7 @@ controlled state as viewport picking. A collapsed assembly is
 picked as a unit; expanding it exposes its children. A part is expanded in the host
 alone, never in the tree: by its menu's Expand (Expand all), so that a press with every box ticked picks
 its faces and edges (`xbfTree.js`'s `xbfPickFrontier`). Viewport hits select individual faces
-and edges with every box ticked, Faces and Edges; the view's menu's Select tangent faces and Select tangent
-edges add tangent face groups and edge chains. Double-clicking empty space exits isolation, or, with nothing isolated, fits the model.
+and edges with every box ticked, Faces and Edges. Double-clicking empty space exits isolation, or, with nothing isolated, fits the model.
 
 Isolation restricts the selectable subtree without propagating an excluded
 ancestor's disabled state into the isolated descendants. Hidden geometry stays

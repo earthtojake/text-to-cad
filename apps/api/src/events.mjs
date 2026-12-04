@@ -201,7 +201,8 @@ export const CONTROLS = new Set([
   // The floating sidebar's sections (which older releases send), and the trees.
   'sidebar_tree', 'sidebar_position', 'sidebar_animation', 'sidebar_layers', 'sidebar_sdf',
   'tree_filter', 'tree_visibility', 'layer_visibility',
-  // A part's menu, over the model or in its tree, and the view's menu's Select tangent faces and edges.
+  // A part's menu, over the model or in its tree, and the view's menu's Select tangent faces and edges (which older
+  // releases send).
   'menu_copy_reference', 'menu_select', 'menu_isolate', 'menu_exit_all_isolates', 'menu_hide_others', 'menu_show_all',
   'menu_hide', 'menu_reveal', 'menu_expand', 'menu_collapse', 'menu_expand_all', 'menu_collapse_all', 'menu_zoom_fit',
   'menu_zoom_selection',

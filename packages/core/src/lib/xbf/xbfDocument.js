@@ -1,14 +1,14 @@
 // A kernel document -- a model's `.xbf`, a bare `.xbf`, a STEP -- read in the page: everything the viewer draws and
 // asks of it -- its structure (prototypes with their names, geometry keys, colours and element names by ordinal;
 // instances with world matrices; the tree; the mechanism; the parameters), one XBM2 buffer per prototype, read as
-// views over its bytes (`xbm.js`), and, when a person asks, an element's facts and a part's groups -- each a piece
+// views over its bytes (`xbm.js`), and, when a person asks, an element's facts -- each a piece
 // the page looks for where it may be held already (`derivedStore.js`: the page's memory, the browser's store, the
 // document's own store) and derives with the view core in this page (`libcad.js`) only where none holds it. The
 // viewer's xbf renderer and the parity bench's headless stage both load through here, so they draw the same bytes.
 //
 // THE DOCUMENT IS OPENED ON NEED. Only the view core reads the document's file, and the page reads the file for it
-// alone: at the first piece nothing holds (a structure not derived before, a part to mesh, a fact or a part's groups
-// not asked before), an export, or a harness's `ready`. A document whose every piece is held is drawn without its file
+// alone: at the first piece nothing holds (a structure not derived before, a part to mesh, a fact not asked before),
+// an export, or a harness's `ready`. A document whose every piece is held is drawn without its file
 // being read, and one of whose parts a few are missing is opened for those. Its structure is named by its own file's
 // version, as its backend names it (`CadDocumentFile.version`: what says the bytes are these), so it is found before
 // the file is read; a file its backend gives no version is opened every time.
@@ -138,7 +138,6 @@ export function cacheOf(core) {
  * @property {object} look  The look of the regular display modes (`xbfLookOf`).
  * @property {(key: string, kind: "face" | "edge" | "vertex", ordinal: number) => Promise<object>} facts
  *   What the kernel measures of one element of a part (`placeXbfFacts` places them).
- * @property {(key: string) => Promise<{ faces: Record<string, number>, edges: Record<string, number> }>} groups
  * @property {(format: string) => Promise<Uint8Array>} exportBytes  The document as a STEP, an STL, a 3MF or a GLB.
  * @property {() => Promise<void>} ready  Opens the document in the core, and settles once the core holds it.
  * @property {{ derived: string[], cached: string[], kept: string[], fetched: string[],
@@ -401,9 +400,8 @@ function coreDocument(core, document, own, { stem, format }) {
  */
 function heldDocument({ source, structure, parts, look, load, indexOf, kept, inCore }) {
   const open = () => inCore.open();
-  // Facts and groups, by geometry key: an element's facts are the same in every document that holds its part.
+  // Facts, by geometry key: an element's facts are the same in every document that holds its part.
   const facts = new Map();
-  const groups = new Map();
   let released = false;
   /** A piece that is a value (`kind` `id`): what a store holds of it, else what `derive` answers of the document in the core, then kept. */
   async function valueOf(kind, id, derive) {
@@ -436,10 +434,6 @@ function heldDocument({ source, structure, parts, look, load, indexOf, kept, inC
       const id = `${key}/${kind}/${Number(ordinal)}`;
       return once(facts, id, () => valueOf("fact", id, found => found.fact(indexOf.get(String(key)), kind, Number(ordinal))));
     },
-    groups(key) {
-      if (!indexOf.has(String(key))) return Promise.reject(Object.assign(new Error(`no part ${key} in this document`), { status: 404 }));
-      return once(groups, String(key), () => valueOf("groups", String(key), found => found.groups(indexOf.get(String(key)))));
-    },
     async exportBytes(format) { return (await open()).exportBytes(format); },
     /**
      * `listener(error)` if the page's reader of this document fails (its bytes trapped it, it stopped twice), from
@@ -454,7 +448,6 @@ function heldDocument({ source, structure, parts, look, load, indexOf, kept, inC
       for (const part of parts.values()) part.release();
       parts.clear();
       facts.clear();
-      groups.clear();
       inCore.letGo();
     }
   };

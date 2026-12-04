@@ -124,13 +124,11 @@ class DerivedRouteTestCase(unittest.TestCase):
         self.assertEqual(self.served.put("mesh", "k1@0.25-28.5", mesh)[2], b'{"kept":true}')
         self.assertEqual(json.loads(self.served.put("structure", "xbf:arm:1-2-3", b'{"prototypes":[]}')[2]), {"kept": True})
         self.assertEqual(self.served.put("fact", "k1/face/3", b'{"area":2}')[0], 200)
-        self.assertEqual(self.served.put("groups", "k1", b"{}")[0], 200)
         # In the order asked, each its own bytes, and a name of another kind is none of this one's.
         self.assertEqual(self.served.held("mesh", ["nope@0.25-28.5", "k1@0.25-28.5", "xbf:arm:1-2-3", "k1"]),
                          [None, mesh, None, None])
         self.assertEqual(self.served.held("structure", ["xbf:arm:1-2-3"]), [b'{"prototypes":[]}'])
         self.assertEqual(self.served.held("fact", ["k1/face/3", "k1/face/4"]), [b'{"area":2}', None])
-        self.assertEqual(self.served.held("groups", ["k1"]), [b"{}"])
         self.assertEqual(self.served.held("mesh", []), [])
         # Put again, a piece is the bytes put last.
         self.served.put("fact", "k1/face/3", b'{"area":3}')

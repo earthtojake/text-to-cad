@@ -1,6 +1,6 @@
 // The view core in this page: the WebAssembly module (`packages/libcad`, OCCT inside) that reads a document's file
 // (an `.xbf` or a STEP) and answers what the viewer draws and asks of it -- its structure, each
-// part's mesh, an element's facts, a part's groups, the document as a STEP, an STL, a 3MF or a GLB -- and draws a
+// part's mesh, an element's facts, the document as a STEP, an STL, a 3MF or a GLB -- and draws a
 // DXF (its drawing, the 2D view's payload), run in Workers (the module's web host,
 // `packages/libcad/hosts/web/worker.js`, and its protocol).
 //
@@ -557,7 +557,7 @@ export function createViewCore({ load, workers: most = defaultViewCoreWorkers(),
   { code: VIEW_CORE_TOO_LARGE, ...(cause ? { cause } : {}) });
 
   /** A request (not the document) past the budget: what it asked for is too large for this device. */
-  const REQUEST_WORDS = { exportBytes: "Writing it as a file", mesh: "Meshing one of its parts", groupsBytes: "Reading one of its parts' faces",
+  const REQUEST_WORDS = { exportBytes: "Writing it as a file", mesh: "Meshing one of its parts",
     elementsBytes: "Reading one of its parts' elements", measureBytes: "Measuring one of its parts", factBytes: "Measuring what was picked", fact: "Measuring what was picked" };
   const requestTooLarge = (entry, op, cause) => Object.assign(new Error(`${REQUEST_WORDS[op] || "This request"} of ${entry.stem || "this document"} `
     + `needs more memory than the viewer's CAD reader may take on this device (${Math.round(budget / MB)} MB): ${cause.message}.`),
@@ -767,7 +767,6 @@ export function createViewCore({ load, workers: most = defaultViewCoreWorkers(),
           }).then(bytes => (bytes.byteOffset === 0 && bytes.byteLength === bytes.buffer.byteLength ? bytes.buffer : bytes.slice().buffer));
         },
         fact: (part, kind, ordinal) => first("fact")({ part, kind: KIND[kind], ordinal: Number(ordinal) }),
-        groups: part => first("groups")({ part }),
         /** The document as a file (`format`: step, stl, threemf, glb; xbf for a STEP's, its writer record naming
          * `release`; a mesh file's as another mesh kind), as the core wrote it. */
         exportBytes: (format, release) => first("exportBytes")({ format, ...(release ? { release } : {}) }),
