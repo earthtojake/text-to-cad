@@ -120,8 +120,8 @@ changed or new one fails in one line naming the folder and its mode.
   the record an xbf carries (**Animations**); **3MF**: an object per prototype, a build item per
   placement, looks through the materials extension (base materials, `pbmetallic` display
   properties, painted triangles naming their own); **STL**: binary, every placed triangle.
-  Their meshes are the process's one mesh cache's (`serve.MESHES`), the viewer's: a part the
-  build meshed for the viewer is not meshed again for a GLB, nor the other way round. A GLB, an STL
+  Their meshes are the process's one mesh cache's (`serve.MESHES`), the viewer's, each made by libcad
+  (`export/mesh.py`): a part the build meshed for the viewer is not meshed again for a GLB, nor the other way round. A GLB, an STL
   or a 3MF at an export's own tolerance or angle (**Mesh**) is meshed again for that file and says
   so: the GLB's `asset.extras.cad` holds `meshedWithin` (mm) and `angle` (degrees), each only where
   the export gave it, the STL's header ends `(meshed within 0.01 mm and 5 degrees)`, the 3MF's

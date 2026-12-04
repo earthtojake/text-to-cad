@@ -13,8 +13,9 @@ deflection; every other knob stays at its default). `BRepMesh_IncrementalMesh`
 is used as it is: no check before it, no second pass, no finer retry, no other
 tessellator. This is the engine's mesh, which a snapshot and a mesh export draw. A document's reader meshes a part
 with libcad (`cad._libcad`, **The readers**), whose native library runs this mesher by this rule on the same OCCT
-release and answers the kernel's buffer byte for byte; an export and a worker drawing a document itself mesh with the
-kernel. A page meshes a kernel document itself, in the browser, with libcad's WebAssembly build of the same mesher
+release and answers the kernel's buffer byte for byte; so does an export at the engine's mesh, and a worker drawing a
+document itself (`render.stills.mesh_parts`), and an export at its own tolerance or angle meshes with the kernel
+(`mesh.mesh_shape`, which alone takes them). A page meshes a kernel document itself, in the browser, with libcad's WebAssembly build of the same mesher
 and the same constants (**Wire format**), so the two agree to within a few triangles of a large part, and no buffer
 of the engine's is a page's. A face it leaves
 without triangles is left out and named: the part's structure, as the engine's own reads answer it once a snapshot

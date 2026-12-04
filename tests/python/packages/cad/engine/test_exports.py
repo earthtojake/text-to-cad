@@ -400,7 +400,10 @@ class ExportTest(unittest.TestCase):
 
         keys = {p.key for p in self.loaded.prototypes}
         self.assertTrue(keys <= set(MESHES.keys()), "the build's exports left their meshes in the process's cache")
-        with mock.patch.object(mesh, "mesh_shape", side_effect=AssertionError("meshed again")):
+        import cad._libcad
+
+        with mock.patch.object(mesh, "mesh_shape", side_effect=AssertionError("meshed again")), \
+                mock.patch.object(cad._libcad, "open_shape", side_effect=AssertionError("meshed again")):
             translate(self.xbf, None, self.folder / "again.stl")
             translate(self.xbf, None, self.folder / "again.3mf")
 

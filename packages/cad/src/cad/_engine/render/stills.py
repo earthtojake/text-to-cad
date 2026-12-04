@@ -134,12 +134,12 @@ def parts_structure(where: Path, document: Any, version: str, closure: str | Non
     return {**structure, "closure": json.loads(closure) if closure else None}
 
 
-def mesh_parts(where: Path, shapes: dict[str, bytes],
+def mesh_parts(where: Path | None, shapes: dict[str, bytes],
                kept: Any = None) -> dict[str, tuple[bytes, dict[str, str]]]:
     """Each of ``shapes`` (a part's shape bytes, by key) meshed by libcad, at once on threads (each part's mesh the
     same bytes alone or not): its mesh and the faces its mesher left without triangles, by key; or, where ``kept``
     (a key's mesh kept elsewhere, or None) finds it as its turn comes, that. A part libcad refuses is refused in its
-    words, the file at ``where`` named."""
+    words, the file at ``where`` named (a still's refusal); with no ``where`` (an export's), in libcad's own."""
     import cad._libcad
 
     def meshed(key: str) -> tuple[bytes, dict[str, str]]:
@@ -156,6 +156,8 @@ def mesh_parts(where: Path, shapes: dict[str, bytes],
         with concurrent.futures.ThreadPoolExecutor(max(1, min(len(keys), os.cpu_count() or 1))) as threads:
             return dict(zip(keys, threads.map(meshed, keys)))
     except cad._libcad.Refused as error:
+        if where is None:
+            raise
         raise _refused(f"{where.name}: {error}") from None
 
 

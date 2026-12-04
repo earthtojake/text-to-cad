@@ -1,11 +1,13 @@
 """The mesh exports' common ground: each placed prototype's tessellation, from the one cache.
 
 A part is meshed once per geometry key, wherever it is placed, from its shape bytes
-(``Source.shape_data``) at the engine's one tolerance (``engine.mesh``), and held in the
+(``Source.shape_data``) at the engine's one tolerance by libcad, as a document's reader and a still mesh it
+(``render.stills.mesh_parts``: the bytes ``engine.mesh`` makes, on threads), and held in the
 process's mesh cache (``serve.MESHES``), so a part one process writes to more than one mesh
 file is meshed once. An export's own tolerance or angle
-(``View.tolerance``, ``View.angle``: a GLB's, an STL's or a 3MF's) meshes each part again to within it,
-for that file alone: the cache holds the engine's tolerance and nothing else. A source that holds its
+(``View.tolerance``, ``View.angle``: a GLB's, an STL's or a 3MF's) meshes each part again to within it
+(``engine.mesh``, which alone takes them), for that file alone: the cache holds the engine's tolerance and
+nothing else. A source that holds its
 parts' meshes already (``Source.meshes``: libcad's reference conversion of a mesh file) is not meshed,
 and nothing is cached.
 
@@ -38,20 +40,22 @@ def meshes(view: Any) -> dict[int, Any]:
 
     found: dict[int, Any] = {}
     tolerance, angle = view.tolerance, view.angle
-    for index in view.used():
-        key = view.prototypes[index]["key"]
-        if tolerance is not None or angle is not None:
+    if tolerance is not None or angle is not None:
+        for index in view.used():
+            key = view.prototypes[index]["key"]
             found[index] = made = mesh_shape(view.source.shape_data(key), parallel=True, tolerance=tolerance, angle=angle)
             if made.unmeshed:
                 view.unmeshed = {**(view.unmeshed or {}), view.prototypes[index]["name"]: len(made.unmeshed)}
-            continue
-        data = MESHES.get(key)
-        if data is None:
-            made = mesh_shape(view.source.shape_data(key), parallel=True)
-            data = made.to_bytes()
-            MESHES.put(key, data, made.unmeshed)
-        found[index] = Mesh.from_bytes(data)
-    return found
+        return found
+    from cad._engine.render.stills import mesh_parts
+
+    keys = {index: view.prototypes[index]["key"] for index in view.used()}
+    held = {key: MESHES.get(key) for key in dict.fromkeys(keys.values())}
+    meshed = mesh_parts(None, {key: view.source.shape_data(key) for key, data in held.items() if data is None})
+    for key, (data, unmeshed) in meshed.items():
+        MESHES.put(key, data, {int(ordinal): said for ordinal, said in unmeshed.items()})
+        held[key] = data
+    return {index: Mesh.from_bytes(held[key]) for index, key in keys.items()}
 
 
 def placed_points(points: np.ndarray, matrix: np.ndarray) -> np.ndarray:
