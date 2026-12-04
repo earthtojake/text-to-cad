@@ -69,6 +69,8 @@ unset CAD_WORKER_IDLE_SECONDS
 share_pidfile="$project/share.pid"
 cleanup() {
   "$PYTHON" -m cad._cli.engine_verbs stop >/dev/null 2>&1 || true
+  CAD_RUNTIME_DIR="$project/fixture-engine" CAD_CACHE_DIR="$project/fixture-cache" \
+    "$PYTHON" -m cad._cli.engine_verbs stop >/dev/null 2>&1 || true
   if [ -f "$share_pidfile" ]; then kill "$(cat "$share_pidfile")" 2>/dev/null || true; fi
   rm -rf "$project" "$log"
 }
@@ -195,7 +197,10 @@ def smoke():
 if __name__ == "__main__":
     smoke()
 XBF
-if ! (cd "$project" && "$PYTHON" smoke_xbf.py && rm smoke_xbf.py) >"$log" 2>&1 \
+# Built by an engine and a cache of its own: a build meshes its new parts into its cache behind its answer, and this
+# document's page must read and mesh it itself (the format gate), as it does a file built elsewhere.
+if ! (cd "$project" && CAD_RUNTIME_DIR="$project/fixture-engine" CAD_CACHE_DIR="$project/fixture-cache" \
+        "$PYTHON" smoke_xbf.py && rm smoke_xbf.py) >"$log" 2>&1 \
    || [ ! -f "$project/smoke.xbf" ]; then
   echo "FAIL: the engine document fixture did not build" >&2
   sed 's/^/    /' "$log" >&2
