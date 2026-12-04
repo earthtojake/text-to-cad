@@ -613,13 +613,19 @@ and the release that carries it, production cannot be redeployed from `main`, fo
 either. A release's own deploy passes; a preview is not asked, nor is a ref from before the check (a
 past release's tag).
 
-To look at a branch's site before it merges, deploy it as a preview: a URL of its own behind Vercel
-Authentication, with production untouched. Dispatch from the branch, so the run uses its workflow
-and scripts; the run's summary gives the URL:
+To look at a branch's site before it merges, deploy it as a preview: a version of the docs Worker at a
+preview address of its own (on workers.dev, open to anyone who has it unless Cloudflare Access guards the
+Worker's preview addresses), with production untouched. Dispatch from the branch, so the run uses its
+workflow and scripts; the run's summary gives the URL. No pull request deploys one: a fork's would build its
+own code beside the deploy's token.
 
 ```bash
 gh workflow run deploy-docs.yml --ref my-branch -f ref=my-branch -f preview=true
 ```
+
+`Deploy Docs` deploys the site to its Cloudflare Worker (`apps/docs`, [Build and
+deploy](../../apps/docs/README.md#build-and-deploy)); a past release's tag from before the site moved to
+Cloudflare cannot be deployed.
 
 `Deploy API` (`.github/workflows/deploy-api.yml`) deploys `api.texttocad.dev`, a Cloudflare Worker, on
 every change to `apps/api` on `main`, and redeploys `main` on dispatch (`gh workflow run deploy-api.yml`).
@@ -785,7 +791,7 @@ What a release depends on:
 
 ## Repository settings
 
-What the workflows count on, in GitHub's, PyPI's, Vercel's and Cloudflare's settings and not in the tree:
+What the workflows count on, in GitHub's, PyPI's and Cloudflare's settings and not in the tree:
 
 - **`main`** requires a pull request with one status check, `CI` ([the gate](testing.md#the-gate)),
   from GitHub Actions as its source, and strict: up to date with `main`, which is what makes a merged
@@ -822,9 +828,11 @@ What the workflows count on, in GitHub's, PyPI's, Vercel's and Cloudflare's sett
   deploy key is their one bypass). A new install branch needs both rulesets extended to it before
   its first release, the owner's change once in the repository's settings: without it the branch is
   not protected, though the release's push still succeeds.
-- **`Deploy API`** takes two secrets, `CLOUDFLARE_API_TOKEN` (a token that may edit the account's Workers)
-  and `CLOUDFLARE_ACCOUNT_ID`, which `Deploy Share` takes too, and the repository variable `API_ORIGIN`
-  (`https://api.texttocad.dev`), the origin its check after the deploy asks. The API's PostHog settings are
+- **The deploys to Cloudflare** (`Deploy Docs`, `Deploy API`, `Deploy Share`) take two secrets,
+  `CLOUDFLARE_API_TOKEN` (a token that may edit the account's Workers) and `CLOUDFLARE_ACCOUNT_ID`, and each
+  a repository variable, the origin its check after the deploy asks: `DOCS_ORIGIN`
+  (`https://www.texttocad.dev`), `API_ORIGIN` (`https://api.texttocad.dev`) and `SHARE_ORIGIN`. The
+  Workers' custom domains are attached in Cloudflare, not in the tree, and the API's PostHog settings are
   secrets of its Worker ([its set-up](../../apps/api/README.md#build-and-deploy)).
 - **The source map upload** needs three more secrets: `POSTHOG_CLI_API_KEY`, a PostHog personal API
   key scoped to the telemetry project with `error_tracking:write` alone (not the receiver's, which

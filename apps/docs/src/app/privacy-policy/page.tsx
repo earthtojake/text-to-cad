@@ -10,7 +10,7 @@ export const metadata: Metadata = {
 
 export default function PrivacyPolicyPage() {
   return (
-    <LegalPage title="Privacy Policy" updated="December 3, 2026">
+    <LegalPage title="Privacy Policy" updated="December 4, 2026">
       <LegalSection>
         <p>
           This policy describes how Thompson Labs LLC (“we”, “us”) handles personal data for
@@ -143,8 +143,8 @@ export default function PrivacyPolicyPage() {
             install script where it happened -- never the error’s message, a path or a file name. Our
             server adds the country the request comes from, which it works out from your IP address; it
             keeps neither the address nor anything finer than the country (to refuse a flood of reports,
-            it counts those from one address for ten minutes, under a scrambled form of the address held
-            only in memory). Like any request, it reaches our host with your IP address, the time and the
+            it counts those from one address for a minute, under a scrambled form of the address, never
+            the address itself). Like any request, it reaches our host with your IP address, the time and the
             user agent of the program that sent it (curl, wget, PowerShell or Python). When you run the
             install command, it says in a line near its start that it may send this report, wherever it
             could. When text-to-cad itself runs it (releases 0.11.12 and 0.11.13 do, and an earlier
@@ -183,10 +183,8 @@ export default function PrivacyPolicyPage() {
             long it is kept.
           </li>
           <li>
-            <strong>This website:</strong> page views, with the referring page, browser, device type
-            and country, and which product on the Shop page you click through to a store, through
-            Vercel Web Analytics, which sets no cookies. Each request also
-            includes standard metadata: your IP address, the time and the user agent.
+            <strong>This website:</strong> nothing of your visit is counted, and it sets no cookies. Each
+            request includes standard metadata: your IP address, the time and the user agent.
           </li>
         </ul>
         <p>
@@ -201,8 +199,7 @@ export default function PrivacyPolicyPage() {
             Request metadata: only to deliver, secure and troubleshoot api.texttocad.dev and this
             website.
           </li>
-          <li>Page-view and Shop-click statistics: only to understand, in aggregate, how this website is used.</li>
-          <li>Version checks: only to answer them; we keep nothing from them beyond our host’s request logs.</li>
+          <li>Version checks: only to answer them; we keep nothing from them.</li>
           <li>
             Telemetry: only to understand, in aggregate, how many people use text-to-cad and how
             often, how many files they work on and in which formats, what they build and how long it
@@ -227,7 +224,7 @@ export default function PrivacyPolicyPage() {
       <LegalSection title="3. Who receives it">
         <ul>
           <li>
-            <strong>Vercel Inc.</strong>, which hosts this website and api.texttocad.dev
+            <strong>Cloudflare, Inc.</strong>, which hosts this website and api.texttocad.dev
             and processes their requests for us, and <strong>PostHog, Inc.</strong>, which stores and
             analyzes telemetry and the install command’s failure reports for us. PostHog never sees your
             IP address: only our server sends them to it, with the country it worked out and PostHog’s
@@ -249,7 +246,7 @@ export default function PrivacyPolicyPage() {
           </li>
         </ul>
         <p>
-          <strong>Cloudflare, Inc.</strong> runs cad.fun and keeps the files you share (section 6), which
+          Cloudflare also runs cad.fun and keeps the files you share (section 6), which
           are sealed so that it cannot open them without your link.
         </p>
         <p>We share personal data with no one else, except where the law requires it.</p>
@@ -258,19 +255,16 @@ export default function PrivacyPolicyPage() {
       <LegalSection title="4. How long we keep it">
         <ul>
           <li>
-            Vercel, our host, records each request to api.texttocad.dev and this website
-            in its request logs, with the IP address, time and user agent it arrived with. We use those
-            logs only to run and secure the services, and they are deleted within 30 days.
-          </li>
-          <li>
-            Website analytics are kept as aggregate page-view statistics. The visitor identifier
-            Vercel derives from a request is discarded after 24 hours.
+            Cloudflare, our host, receives each request to api.texttocad.dev and this website with the
+            IP address, time and user agent it arrived with, and uses them only to deliver and protect the
+            services. We keep no request logs: api.texttocad.dev’s log holds only the lines our server
+            writes (below), never an IP address, and they are deleted within 7 days.
           </li>
           <li>
             Telemetry is kept by PostHog for as long as our plan with it keeps events, currently one
             year, then deleted. We do not store IP addresses with it. Your install ID travels in the
-            body of each request, which our host’s request logs do not record, and we never combine
-            telemetry with those logs. The exceptions are a batch our server refuses, as malformed or
+            body of each request, which no log records, and we never combine telemetry with request
+            metadata. The exceptions are a batch our server refuses, as malformed or
             as newer than it reads, and a crash report it leaves out as never text-to-cad’s bug: its logs then
             keep the name of the rule the batch broke, or of what it left out and how many, with the
             text-to-cad version that sent it, never your install ID or any other value from it. Turning telemetry off deletes everything stored under your

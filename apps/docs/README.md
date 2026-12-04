@@ -23,8 +23,7 @@ static GLB with core's GLB path, the viewer's, and plays its clip with core's
 GLB animation runtime. It needs no FileViewer host or Python backend.
 
 Install from the repository root with `npm ci` (or the docs-only workspace
-filter), then `npm run build:docs`. `apps/docs/vercel.json` runs the root
-workspace install and build from Vercel's `apps/docs` root directory. Shared
+filter), then `npm run build:docs`. Shared
 package outputs are built first; production uses the same package exports as
 local development.
 
@@ -37,15 +36,37 @@ npm run build --workspace @cad/core
 npm --prefix apps/docs run check    # the CI gate: lint + typecheck + build
 ```
 
-Deployment is the `Deploy Docs` workflow only. It deploys a ref of this
-repository (default `main`; a release passes its own commit, and a past release
-is redeployed from its tag). The Vercel project's Root Directory setting (in
-Vercel, not this repo) must point at `apps/docs`.
+The site is static: `next build` exports every page and route into `out/` (`output: "export"`), and
+the Cloudflare Worker `texttocad-docs` serves that folder as its assets, with no script of its own
+(`wrangler.jsonc`): a page `/docs/install` is `out/docs/install.html`, and a path that is no file is
+the site's own 404 page. What a server did for the site, the build writes beside the pages:
+
+- **Redirects** are `out/_redirects` (`src/app/%5Fredirects/route.ts`): `/install` to the hero's install
+  box, the earlier `/docs/reference/commands`, and the Shop's `/go/<product>` links to their stores.
+- **Headers** are `out/_headers` (`src/app/%5Fheaders/route.ts`): `install.sh`, `install.ps1` and
+  `install.py` as plain text kept five minutes, and the build's own scripts and styles kept for good.
+- **Each page as Markdown** is written as `out/docs-md/<page>.md` (`src/app/docs-md`) and moved to its
+  address, `out/docs/<page>.md`, after the build (`scripts/markdown-pages.mjs`); `/docs.md` is its own route.
+  `next dev` serves them at `/docs-md/<page>.md` alone.
+- **The GitHub star count** in the header and the hero is read as the site builds, so it is the deploy's;
+  where GitHub does not answer, the page shows none.
+- **Images** are served as the files they are (`images.unoptimized`): the one `next/image`, the header's
+  logo, already was, and the rest are plain `<img>` of small SVGs, PNGs and WebPs.
+
+To look at the built site as Cloudflare serves it: `npx wrangler dev` in `apps/docs` after the build.
+
+Deployment is the `Deploy Docs` workflow only: `wrangler deploy` of the built site. It deploys a ref of this
+repository (default `main`; a release passes its own commit, and a past release from after the move to
+Cloudflare is redeployed from its tag). Set-up, once: the GitHub secrets `CLOUDFLARE_API_TOKEN` and
+`CLOUDFLARE_ACCOUNT_ID`, and the repository variable `DOCS_ORIGIN`, the origin its check after a deploy asks
+(the Worker's workers.dev address until the domains are attached, then `https://www.texttocad.dev`); after
+the first deploy, attach the custom domains `www.texttocad.dev` and `texttocad.dev` to the Worker (Workers &
+Pages, `texttocad-docs`, Settings, Domains & Routes), deleting any earlier DNS record of either name first.
 
 The hero is one GLB, `public/hero/planetary.glb`: the planetary gear model
 (`models/assemblies/src/planetary_gear_assembly/`) exported from its document by
 `cad export`, its parts, colours and its `meshCycle` motion, which the export bakes
-into a clip. It is committed as a PLAIN file (never LFS: Vercel serves it statically
+into a clip. It is committed as a PLAIN file (never LFS: the site serves it statically
 with no backend), one of the few CAD files Git holds
 (`tests/python/global/test_no_cad_assets_tracked.py` lists it, with a size cap). The page
 draws it in the hero's background as a faint technical drawing, each part's folds and outline
@@ -249,7 +270,7 @@ the site shows at `/docs/install`, and
 the telemetry in full is the privacy policy. The site has the hero and the agents carousel. The page's copy lives in
 `src/lib/content.ts`, which `/llms.txt`
 (`src/app/llms.txt/route.ts`, the homepage as markdown for agents) renders too.
-`/install` redirects to the hero's install box (`/#install`, `next.config.ts`): the stable address
+`/install` redirects to the hero's install box (`/#install`, `src/app/%5Fredirects/route.ts`): the stable address
 of the install instructions.
 `tests/python/global/test_plugin_manifests.py` holds the description, the install
 commands, what they do and the link to installing by hand to one text, and holds the `#install`

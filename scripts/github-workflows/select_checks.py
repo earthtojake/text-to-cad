@@ -314,7 +314,7 @@ RULES: tuple[Rule, ...] = (
     # sources a light contract alone reads.
     Rule((
         "scripts/test/test-api.sh", "scripts/test/test-share.sh", "scripts/test/test.sh",
-        "scripts/release/**", "scripts/github-workflows/deploy-vercel-app.sh", "scripts/look/**",
+        "scripts/release/**", "scripts/look/**",
         "scripts/git-hooks/**", "scripts/bench/**", "scripts/generated/**", "scripts/README.md",
         ".github/workflows/release-publish.yml", ".github/workflows/release-prepare.yml",
         ".github/workflows/deploy-docs.yml", ".github/workflows/deploy-api.yml", ".github/workflows/deploy-share.yml",

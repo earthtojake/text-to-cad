@@ -27,14 +27,18 @@ export function normalizeDiscordUrl(value: string | undefined = process.env.DISC
   }
 }
 
-/** The repository's star count, or null when GitHub does not answer. Cached for an hour, so a build
- * fetches it once however many components ask. */
+/** The repository's star count as the site builds, or null when GitHub does not answer: the site is static, so
+ * the count shown is the deploy's, and a page shows none where the build got none. Kept an hour, so a build
+ * fetches it once however many pages ask. The deploy hands the build its workflow's token (`GITHUB_TOKEN`), so a
+ * runner's shared address is not held to GitHub's limit for anonymous requests. */
 export async function getGitHubStars() {
   try {
+    const token = process.env.GITHUB_TOKEN;
     const response = await fetch(GITHUB_REPO_API_URL, {
       headers: {
         Accept: "application/vnd.github+json",
         "User-Agent": "cad-skills-docs",
+        ...(token ? { Authorization: `Bearer ${token}` } : {}),
       },
       next: { revalidate: 60 * 60 },
     });

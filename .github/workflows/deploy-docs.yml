@@ -1,17 +1,25 @@
 name: Deploy Docs
 
-# Deploys the docs site from a ref of this repository -- main by default.
+# Deploys the docs site from a ref of this repository -- main by default -- as its Cloudflare Worker:
+# the static site `next build` exports, served as the Worker's assets (apps/docs/wrangler.jsonc).
 #
 # The docs app is a website, not something anyone installs. It builds against
 # compiled @cad/core exports, built through the root npm workspace. It
 # needs the shared source tree and root lockfile, which every ref
 # of main is. Releases pass the release commit itself, which carries the bumped
 # VERSION and the stamped apps/docs/package.json the site header reads. To
-# redeploy a past release, pass its tag (`v0.5.0`; bare `0.4.28` before 0.5.0).
+# redeploy a past release, pass its tag (`v0.5.0`); a ref from before the site moved to
+# Cloudflare has no apps/docs/wrangler.jsonc, and cannot be deployed here.
 #
-# `preview` deploys the ref as a Vercel preview instead (a branch, to look at before it
-# merges): a URL of its own behind Vercel Authentication, production untouched. Dispatch it
-# from the branch itself, so the run uses that branch's workflow and scripts.
+# `preview` uploads the ref as a version of the Worker at a preview address of its own instead (a
+# branch, to look at before it merges), production untouched. Dispatch it from the branch itself,
+# so the run uses that branch's workflow and scripts. No pull request deploys a preview: one from a
+# fork would build its own code where the deploy's token is.
+#
+# The account's settings live in GitHub: the secrets CLOUDFLARE_API_TOKEN and CLOUDFLARE_ACCOUNT_ID,
+# and the repository variable DOCS_ORIGIN, the origin the deployed site answers on
+# (https://www.texttocad.dev, or until that domain is attached its workers.dev address), which the
+# check after a production deploy asks.
 #
 # The site serves the install command too (scripts/install/, copied in as it builds), which
 # hands the agent apps to PyPI's newest cad. A production deploy asks that cad first whether
@@ -52,6 +60,23 @@ jobs:
     runs-on: ubuntu-latest
 
     steps:
+      - name: Check the deploy's settings
+        env:
+          CLOUDFLARE_API_TOKEN: ${{ secrets.CLOUDFLARE_API_TOKEN }}
+          CLOUDFLARE_ACCOUNT_ID: ${{ secrets.CLOUDFLARE_ACCOUNT_ID }}
+          DOCS_ORIGIN: ${{ vars.DOCS_ORIGIN }}
+        run: |
+          for name in CLOUDFLARE_API_TOKEN CLOUDFLARE_ACCOUNT_ID; do
+            if [ -z "${!name:-}" ]; then
+              echo "Missing GitHub Actions secret: $name" >&2
+              exit 1
+            fi
+          done
+          if ! [[ "${DOCS_ORIGIN:-}" =~ ^https://[A-Za-z0-9.-]+$ ]]; then
+            echo "Missing or malformed GitHub Actions variable: DOCS_ORIGIN (https://<host>, no path)" >&2
+            exit 1
+          fi
+
       - name: Check out deploy ref
         uses: actions/checkout@v7
         with:
@@ -60,7 +85,8 @@ jobs:
 
       # A tag from before main carried the source tree has neither, and the
       # failure would otherwise surface as an opaque module-resolution error
-      # deep in `next build`.
+      # deep in `next build`; a tag from before the site moved to Cloudflare has
+      # no Worker to deploy it as.
       - name: Check this ref can build the docs site
         run: |
           missing=""
@@ -72,6 +98,11 @@ jobs:
             echo "Deploy main, or a release tag from after the cutover." >&2
             exit 1
           fi
+          if [ ! -f apps/docs/wrangler.jsonc ]; then
+            echo "This ref cannot be deployed to Cloudflare: it has no apps/docs/wrangler.jsonc." >&2
+            echo "Deploy main, or a release tag from after the site moved to Cloudflare." >&2
+            exit 1
+          fi
 
       # A production deploy serves this ref's install command, which gets PyPI's newest cad and
       # hands the agent apps to its `cad plugin install` (on a computer whose cad has none, by
@@ -80,10 +111,9 @@ jobs:
       # command's help (scripts/release/newest_cad.py: nothing of an install runs), and a no
       # stops the job here, before anything is built. A release's own deploy passes: Publish
       # Release calls this once PyPI lists the release.
-      # Not asked: a preview, which serves no install command a person is given (its URL is
-      # behind Vercel Authentication, and install.sh fetches install.py from production), and
-      # is how a branch is looked at before its release; and a ref from before the hand-over
-      # (a past release's tag), which carries no check and needs none.
+      # Not asked: a preview, which is how a branch is looked at before its release (install.sh fetches
+      # install.py from production, whatever address serves it); and a ref from before the hand-over (a past
+      # release's tag), which carries no check and needs none.
       - name: Set up uv
         if: ${{ !inputs.preview && hashFiles('scripts/release/newest_cad.py') != '' }}
         uses: astral-sh/setup-uv@v10.4.0
@@ -99,31 +129,69 @@ jobs:
         uses: actions/setup-node@v7
         with:
           node-version: "22"
+          cache: npm
+          cache-dependency-path: package-lock.json
 
-      - name: Install Vercel CLI
-        run: npm install --global vercel@50.28.0
+      - name: Install the docs site's workspaces
+        timeout-minutes: 10
+        run: npm ci --workspace packages/core --workspace apps/docs
 
-      - name: Deploy docs app to Vercel
+      # The static site, into apps/docs/out. The header's star count is read from GitHub as it builds, with
+      # this run's token.
+      - name: Build the docs site
+        env:
+          GITHUB_TOKEN: ${{ github.token }}
+          NEXT_TELEMETRY_DISABLED: "1"
+        run: npm run build:docs
+
+      - name: Deploy the docs site to Cloudflare
+        working-directory: apps/docs
         env:
           PREVIEW: ${{ inputs.preview && 'true' || 'false' }}
-          VERCEL_TOKEN: ${{ secrets.VERCEL_TOKEN }}
-          VERCEL_ORG_ID: ${{ secrets.VERCEL_ORG_ID }}
-          VERCEL_DOCS_PROJECT_ID: ${{ secrets.VERCEL_DOCS_PROJECT_ID }}
+          REF: ${{ inputs.ref }}
+          CLOUDFLARE_API_TOKEN: ${{ secrets.CLOUDFLARE_API_TOKEN }}
+          CLOUDFLARE_ACCOUNT_ID: ${{ secrets.CLOUDFLARE_ACCOUNT_ID }}
         run: |
-          for name in VERCEL_TOKEN VERCEL_ORG_ID VERCEL_DOCS_PROJECT_ID; do
-            if [ -z "${!name:-}" ]; then
-              echo "Missing GitHub Actions secret: $name" >&2
-              exit 1
-            fi
-          done
           if [ "$PREVIEW" = "true" ]; then
-            scripts/github-workflows/deploy-vercel-app.sh \
-              --label "Docs app preview" \
-              --project-id "$VERCEL_DOCS_PROJECT_ID" \
-              --preview
+            # The ref as a preview's alias: lower case, letters, digits and dashes, starting with a letter.
+            alias="$(printf '%s' "$REF" | tr 'A-Z' 'a-z' | sed -e 's/[^a-z0-9]\{1,\}/-/g' -e 's/^-//' | cut -c1-30 | sed -e 's/-$//')"
+            [[ "$alias" =~ ^[a-z] ]] || alias="ref-$alias"
+            npx --yes wrangler@4.167.0 versions upload --preview-alias "$alias" --message "Preview of $REF" | tee upload.log
+            url="$(grep -Eo 'https://[^ ]+workers\.dev' upload.log | tail -n 1)"
+            if [ -n "${GITHUB_STEP_SUMMARY:-}" ]; then
+              {
+                echo "### Docs site preview"
+                echo
+                echo "Preview of \`$REF\`: ${url:-see the log above}"
+                echo
+                echo "> A preview is a version of the Worker at an address of its own; production is unchanged."
+              } >> "$GITHUB_STEP_SUMMARY"
+            fi
             exit 0
           fi
-          scripts/github-workflows/deploy-vercel-app.sh \
-            --label "Docs app" \
-            --project-id "$VERCEL_DOCS_PROJECT_ID" \
-            --public-urls "https://www.texttocad.dev https://texttocad.dev"
+          npx --yes wrangler@4.167.0 deploy
+
+      # The new version reaches every location within moments, not at once: each check is asked
+      # again, a few seconds apart, for at most a minute, until it answers what the deploy should.
+      - name: Check the deployed site
+        if: ${{ !inputs.preview }}
+        env:
+          DOCS_ORIGIN: ${{ vars.DOCS_ORIGIN }}
+        run: |
+          check() {
+            local label="$1" expected="$2" url="$3" got=""
+            for _ in $(seq 1 20); do
+              got="$(curl -sS -o /dev/null -w '%{http_code} %{content_type} %{redirect_url}' "$url" || true)"
+              if [ "$got" = "$expected" ]; then
+                echo "$label: $got"
+                return 0
+              fi
+              sleep 3
+            done
+            echo "$label: expected '$expected', got '$got' from $url" >&2
+            return 1
+          }
+          check "The homepage" "200 text/html; charset=utf-8 " "$DOCS_ORIGIN/"
+          check "A page as Markdown" "200 text/markdown; charset=utf-8 " "$DOCS_ORIGIN/docs/install.md"
+          check "The install command, as text" "200 text/plain; charset=utf-8 " "$DOCS_ORIGIN/install.sh"
+          check "The short link to it" "307  $DOCS_ORIGIN/#install" "$DOCS_ORIGIN/install"
