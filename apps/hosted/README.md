@@ -118,3 +118,6 @@ Google among them.
 6. `gh workflow run deploy-hosted.yml --ref main -f environment=staging`; then `production`.
 
 No id of the account's resources is in the repository, and none is a setting: each is found by its name.
+
+Every record, secret, permission and cost the deploys bring, and what is left to decide, is in
+[DEPLOY-REVIEW.md](DEPLOY-REVIEW.md).
