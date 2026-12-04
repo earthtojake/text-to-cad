@@ -1053,6 +1053,10 @@ def _render_sheet(sheet: Sheet, *, index: int, count: int, label: str, warnings:
             values.append(value)
             height = float(entity.dxf.char_height or sheet.text_height)
             width, tall = _mtext_extent(value, height)
+            # A vertical dimension's value is drawn turned 90 degrees: its box is the turned text's.
+            turn = math.radians(entity.get_rotation())
+            width, tall = (abs(width * math.cos(turn)) + abs(tall * math.sin(turn)),
+                           abs(width * math.sin(turn)) + abs(tall * math.cos(turn)))
             insert = entity.dxf.insert
             claim(value, (insert.x - width / 2, insert.y - tall / 2,
                           insert.x + width / 2, insert.y + tall / 2))
