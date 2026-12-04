@@ -117,6 +117,45 @@ class TheCatalogueIsTheCommands(unittest.TestCase):
         self.assertFalse(local["cad_export"]["annotations"]["readOnlyHint"])
         self.assertTrue(local["cad_inspect"]["annotations"]["readOnlyHint"])
 
+    def test_cad_snapshot_alone_answers_its_pictures_as_images(self) -> None:
+        # On either server: an agent that cannot open a file of the computer that drew the picture still sees it.
+        images = {entry["name"]: entry["images"] for entry in catalog.catalog()}
+        self.assertEqual(images, {"cad_inspect": None, "cad_snapshot": catalog.IMAGES, "cad_export": None,
+                                  "cad_dfm": None})
+        self.assertEqual(catalog.IMAGES, {"mimeType": "image/png", "maxCount": 8, "maxBytes": 3 * 2**20})
+        for server in catalog.SERVERS:
+            described = {tool["name"]: tool["description"] for tool in catalog.listed(server)}
+            self.assertIn("each picture it drew as an image (PNG; at most 8, each at most 3 MiB", described["cad_snapshot"])
+            self.assertNotIn("as an image", described["cad_inspect"])
+
+
+class APicturesBound(unittest.TestCase):
+    def test_each_picture_within_the_bound_is_an_image_and_any_other_is_named(self) -> None:
+        import base64
+
+        from cad._mcp.server import pictures
+
+        png = b"\x89PNG\r\n\x1a\n" + b"\0" * 8
+        with tempfile.TemporaryDirectory() as folder:
+            for name, data in (("a.png", png), ("b.png", png + b"\0" * 16), ("c.png", b"not a picture"),
+                               ("d.png", png), ("e.png", png)):
+                (Path(folder) / name).write_bytes(data)
+            bound = {"mimeType": "image/png", "maxCount": 2, "maxBytes": len(png)}
+            # One picture, by the path its command named, relative to where it ran.
+            self.assertEqual(pictures({"ok": True, "output": "a.png"}, folder, bound),
+                             [{"type": "image", "data": base64.b64encode(png).decode("ascii"), "mimeType": "image/png"}])
+            # A job's: too large, no PNG, gone, past the count -- each named in the text after the images.
+            answer = {"ok": True, "pictures": [{"output": str(Path(folder) / name)}
+                                               for name in ("a.png", "b.png", "c.png", "gone.png", "d.png", "e.png")]}
+            found = pictures(answer, None, bound)
+            self.assertEqual([item["type"] for item in found], ["image", "image", "text"])
+            self.assertEqual(base64.b64decode(found[1]["data"]), png)
+            said = found[-1]["text"]
+            for name, why in (("b.png", f"over {len(png)} bytes"), ("c.png", "no PNG"), ("gone.png", "not there"),
+                              ("e.png", "past 2 pictures")):
+                self.assertIn(f"{Path(folder) / name} ({why})", said)
+            self.assertNotIn("a.png", said)
+
 
 class CadMcpListsTheCatalogue(unittest.TestCase):
     def test_the_codex_app_is_listed_the_verb_tools_as_the_catalogue_gives_them(self) -> None:

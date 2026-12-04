@@ -291,6 +291,8 @@ test runs the CLI against the Worker itself.
   `snapshot`, `dfm`, `export`) and export links.
 - The MCP server on `mcp.cad.fun` and tasks for long builds. Its verb tools' catalogue is made: read off the
   commands' parsers, the one `cad mcp` lists its own from ([mcp.md](mcp.md)), each argument marked with the servers
-  that offer it, in the copy the Worker will import (`src/mcp/tools.generated.json`).
+  that offer it, in the copy the Worker will import (`src/mcp/tools.generated.json`). Its `cad_snapshot` entry says the
+  tool answers each picture it drew as image content beside its JSON (`images`: PNG, at most 8, each at most 3 MiB),
+  as `cad mcp`'s does, so an agent with no file of the machine's sees the picture.
 - The end-to-end run under `wrangler dev` (the CLI's push and clone against the Worker itself, and a browser gate on
   the shares' page opened from it), and the deploy workflow.

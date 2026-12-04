@@ -13,6 +13,12 @@ means something (``servers``): a path of the computer's (``dst``, ``--out``, a r
 ``--urdf``, a printer's settings file) and a KiCad file's ``--as`` locally alone, and hosted a source names a file of
 the account's, and an export takes its ``format`` (``--as``'s kinds the account keeps) in place of a ``dst``.
 
+A tool answers its command's JSON, as its result's structured content and its text; ``cad_snapshot`` answers beside
+it each picture the command drew, as MCP image content (``images``: a PNG, base64), so an agent that cannot open a
+file of the computer that drew it still sees the picture. A result carries at most ``IMAGES["maxCount"]`` pictures,
+each of at most ``IMAGES["maxBytes"]`` bytes of PNG (its base64 a third more, under the 5 MB an image most hosts
+take); one past either is left out of the result, said in its text by its path, and is still the file it is.
+
 ``command_line`` turns a call's arguments into the command line the tool runs (``cad inspect SOURCE ... --json``),
 refusing what the tool does not take in words (``Refused``); ``listed`` is a server's ``tools/list`` entries. ``python
 -m cad._mcp.catalog --json`` prints the whole catalogue as the JSON the hosted service's Worker imports, which
@@ -26,7 +32,8 @@ import json
 import sys
 from typing import Any
 
-__all__ = ["HOSTED_FORMATS", "Refused", "SERVERS", "VERBS", "as_json", "catalog", "command_line", "listed", "tool"]
+__all__ = ["HOSTED_FORMATS", "IMAGES", "Refused", "SERVERS", "VERBS", "as_json", "catalog", "command_line", "listed",
+           "tool"]
 
 #: The servers that offer the verb tools: the ``cad mcp`` an agent app starts, and the remote's.
 SERVERS = ("local", "hosted")
@@ -35,6 +42,10 @@ SERVERS = ("local", "hosted")
 VERBS = ("inspect", "snapshot", "export", "dfm")
 #: The kinds a hosted export writes: the document kinds an account keeps, of ``--as``'s.
 HOSTED_FORMATS = ("step", "glb", "stl", "3mf", "dxf", "xbf")
+#: The pictures a tool's result carries as image content beside its JSON (see the module): ``cad_snapshot``'s, each a
+#: PNG, at most 8 of them and each at most 3 MiB.
+IMAGES = {"mimeType": "image/png", "maxCount": 8, "maxBytes": 3 * 2**20}
+_ANSWERS_IMAGES = frozenset({"snapshot"})
 
 # What no tool takes: what every run gives (``--json``) and the parser's own help.
 _UNTAKEN = frozenset({"-h", "--help", "--json"})
@@ -149,19 +160,23 @@ def _description(verb: str) -> str:
 
     summary = SUMMARIES[verb]
     forms = "; ".join(USAGES[verb])
-    return (f"{summary[0].upper()}{summary[1:]}. Runs `cad {verb}` with --json and answers its JSON. Its forms: "
-            f"{forms}. Each option is the argument of its name (--min-volume is min_volume), one that repeats an "
-            "array.")
+    pictures = (f", and each picture it drew as an image (PNG; at most {IMAGES['maxCount']}, each at most "
+                f"{IMAGES['maxBytes'] // 2**20} MiB, any other named in the text)" if verb in _ANSWERS_IMAGES else "")
+    return (f"{summary[0].upper()}{summary[1:]}. Runs `cad {verb}` with --json and answers its JSON{pictures}. Its "
+            f"forms: {forms}. Each option is the argument of its name (--min-volume is min_volume), one that repeats "
+            "an array.")
 
 
 def catalog() -> list[dict[str, Any]]:
     """Every verb tool, read off its command's parser: ``{"name", "title", "command", "description", "servers",
-    "annotations": {server: ...}, "outputSchema", "arguments"}``."""
+    "annotations": {server: ...}, "outputSchema", "images", "arguments"}``, ``images`` the pictures its result
+    carries as image content beside its JSON (``IMAGES``), or None."""
     return [{
         "name": f"cad_{verb}", "title": f"cad {verb}", "command": verb, "description": _description(verb),
         "servers": list(SERVERS),
         "annotations": {"local": _ANNOTATIONS[verb], "hosted": _READS},
         "outputSchema": _OUTPUT,
+        "images": dict(IMAGES) if verb in _ANSWERS_IMAGES else None,
         "arguments": _arguments(verb),
     } for verb in VERBS]
 

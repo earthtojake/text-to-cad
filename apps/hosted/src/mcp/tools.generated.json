@@ -26,6 +26,7 @@
    "outputSchema": {
     "type": "object"
    },
+   "images": null,
    "arguments": [
     {
      "name": "source",
@@ -282,7 +283,7 @@
    "name": "cad_snapshot",
    "title": "cad snapshot",
    "command": "snapshot",
-   "description": "Draw a file as the viewer does, into a PNG. Runs `cad snapshot` with --json and answers its JSON. Its forms: cad snapshot SRC OUT.png [options]; cad snapshot --job PACKET [SRC] [--out DIR] [options]. Each option is the argument of its name (--min-volume is min_volume), one that repeats an array.",
+   "description": "Draw a file as the viewer does, into a PNG. Runs `cad snapshot` with --json and answers its JSON, and each picture it drew as an image (PNG; at most 8, each at most 3 MiB, any other named in the text). Its forms: cad snapshot SRC OUT.png [options]; cad snapshot --job PACKET [SRC] [--out DIR] [options]. Each option is the argument of its name (--min-volume is min_volume), one that repeats an array.",
    "servers": [
     "local",
     "hosted"
@@ -303,6 +304,11 @@
    },
    "outputSchema": {
     "type": "object"
+   },
+   "images": {
+    "mimeType": "image/png",
+    "maxCount": 8,
+    "maxBytes": 3145728
    },
    "arguments": [
     {
@@ -532,6 +538,7 @@
    "outputSchema": {
     "type": "object"
    },
+   "images": null,
    "arguments": [
     {
      "name": "source",
@@ -687,6 +694,7 @@
    "outputSchema": {
     "type": "object"
    },
+   "images": null,
    "arguments": [
     {
      "name": "source",

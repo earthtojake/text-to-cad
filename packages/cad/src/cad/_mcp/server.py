@@ -309,6 +309,41 @@ def _data(structured: dict[str, Any]) -> dict[str, Any]:
     return {"content": [], "structuredContent": structured}
 
 
+_PNG = b"\x89PNG\r\n\x1a\n"
+
+
+def pictures(answer: dict[str, Any], folder: str | None, images: dict[str, Any]) -> list[dict[str, Any]]:
+    """The pictures a verb tool's command wrote, as its result carries them beside its JSON (``catalog.IMAGES``):
+    each file its answer names (``output``, or each of ``pictures``' ``output``; a relative one in ``folder``, where
+    the command ran) as MCP image content, base64. One past the count or the size, one gone, and one that is no PNG
+    is left out, and a text item after the images names each by its path and why."""
+    named = [answer.get("output")] if "output" in answer else [
+        picture.get("output") for picture in answer.get("pictures") or [] if isinstance(picture, dict)]
+    content: list[dict[str, Any]] = []
+    left: list[str] = []
+    for path in (item for item in named if isinstance(item, str) and item):
+        found = os.path.join(folder or os.getcwd(), path)
+        if len(content) == images["maxCount"]:
+            left.append(f"{found} (past {images['maxCount']} pictures)")
+            continue
+        try:
+            with open(found, "rb") as file:
+                data = file.read(images["maxBytes"] + 1)
+        except OSError:
+            left.append(f"{found} (not there)")
+            continue
+        if len(data) > images["maxBytes"]:
+            left.append(f"{found} (over {images['maxBytes']} bytes)")
+        elif not data.startswith(_PNG):
+            left.append(f"{found} (no PNG)")
+        else:
+            content.append({"type": "image", "data": base64.b64encode(data).decode("ascii"),
+                            "mimeType": images["mimeType"]})
+    if left:
+        content.append({"type": "text", "text": "Not attached, each still the file it is: " + "; ".join(left)})
+    return content
+
+
 class Server:
     def __init__(self, *, router, caller, page: AppPage | None = None, viewer_url=None, browser_opener=None,
                  in_browser=lambda model: False, browser_opened=lambda model: None,
@@ -955,13 +990,14 @@ class Server:
         """A verb tool's call (``catalog.py``): its ``cad`` command run with ``--json``, as the agent's shell would run
         it, in a process of its own, from the agent's folder (``caller.start``, where any other path an option names
         is read from), and answered with what it printed -- its JSON as the result's structured content, and as its
-        text. A refusal of the command's own (``{"ok": false, "error", "reason"}``, its failure contract) is an
+        text, and after it, where the tool answers its pictures (``cad_snapshot``), each picture the command wrote as
+        image content (``pictures``). A refusal of the command's own (``{"ok": false, "error", "reason"}``, its failure contract) is an
         error result with that JSON. The source and the file it writes are named by absolute path, as every tool of
         this server names a model; a document id or a share's link is the command's to read."""
         from cad._cli.errors import REASONS
         from cad._engine.ids import is_id
 
-        from .catalog import Refused, command_line
+        from .catalog import Refused, command_line, tool
 
         given = dict(arguments)
         for key in ("source", "dst"):
@@ -994,7 +1030,11 @@ class Server:
                              + (":\n" + "\n".join(told) if told else "."), "bug")
         if answer.get("ok") is False and isinstance(answer.get("error"), str) and answer.get("reason") in REASONS:
             raise CommandRefused(said, answer)
-        return _text(said, answer)
+        result = _text(said, answer)
+        images = tool(name)["images"]
+        if images and answer.get("ok") is True:
+            result["content"] += pictures(answer, folder, images)
+        return result
 
     # the page's tools -----------------------------------------------------------
 

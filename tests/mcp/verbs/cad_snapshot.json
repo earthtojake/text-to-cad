@@ -1,5 +1,5 @@
 {
- "about": "cad_snapshot runs `cad snapshot SOURCE DST --json` (or with --job): what it drew and how, or its refusal.",
+ "about": "cad_snapshot runs `cad snapshot SOURCE DST --json` (or with --job): what it drew and how, and each picture it wrote as an image beside it (`images`), or its refusal.",
  "files": {
   "cube.stl": "solid cube\nfacet normal 0 0 -1\nouter loop\nvertex 0 0 0\nvertex 0 20 0\nvertex 20 20 0\nendloop\nendfacet\nfacet normal 0 0 -1\nouter loop\nvertex 0 0 0\nvertex 20 20 0\nvertex 20 0 0\nendloop\nendfacet\nfacet normal 0 0 1\nouter loop\nvertex 0 0 20\nvertex 20 0 20\nvertex 20 20 20\nendloop\nendfacet\nfacet normal 0 0 1\nouter loop\nvertex 0 0 20\nvertex 20 20 20\nvertex 0 20 20\nendloop\nendfacet\nfacet normal 0 -1 0\nouter loop\nvertex 0 0 0\nvertex 20 0 0\nvertex 20 0 20\nendloop\nendfacet\nfacet normal 0 -1 0\nouter loop\nvertex 0 0 0\nvertex 20 0 20\nvertex 0 0 20\nendloop\nendfacet\nfacet normal 0 1 0\nouter loop\nvertex 0 20 0\nvertex 0 20 20\nvertex 20 20 20\nendloop\nendfacet\nfacet normal 0 1 0\nouter loop\nvertex 0 20 0\nvertex 20 20 20\nvertex 20 20 0\nendloop\nendfacet\nfacet normal -1 0 0\nouter loop\nvertex 0 0 0\nvertex 0 0 20\nvertex 0 20 20\nendloop\nendfacet\nfacet normal -1 0 0\nouter loop\nvertex 0 0 0\nvertex 0 20 20\nvertex 0 20 0\nendloop\nendfacet\nfacet normal 1 0 0\nouter loop\nvertex 20 0 0\nvertex 20 20 0\nvertex 20 20 20\nendloop\nendfacet\nfacet normal 1 0 0\nouter loop\nvertex 20 0 0\nvertex 20 20 20\nvertex 20 0 20\nendloop\nendfacet\nendsolid cube\n"
  },
@@ -38,7 +38,87 @@
     "warnings": [],
     "timings": "<object>",
     "bytes": "<number>"
-   }
+   },
+   "images": [
+    {
+     "type": "image",
+     "data": "<string>",
+     "mimeType": "image/png"
+    }
+   ]
+  },
+  {
+   "call": {
+    "name": "cad_snapshot",
+    "arguments": {
+     "job": "{\"input\":\"{work}/cube.stl\",\"outputs\":[{\"path\":\"{work}/top.png\",\"width\":160,\"height\":120,\"camera\":\"top\"},{\"path\":\"{work}/side.png\",\"width\":160,\"height\":120,\"camera\":\"front\"}]}"
+    }
+   },
+   "isError": false,
+   "structuredContent": {
+    "ok": true,
+    "pictures": [
+     {
+      "document": "{work}/cube.stl",
+      "ok": true,
+      "output": "{work}/top.png",
+      "width": 160,
+      "height": 120,
+      "camera": "top",
+      "settledCamera": "<object>",
+      "projection": "orthographic",
+      "displayMode": "solid",
+      "preview": false,
+      "parts": 1,
+      "instances": 1,
+      "unmeshed": {},
+      "pose": null,
+      "exploded": null,
+      "renderer": "<string>",
+      "samples": "<number>",
+      "kind": "stl",
+      "warnings": [],
+      "timings": "<object>",
+      "bytes": "<number>"
+     },
+     {
+      "document": "{work}/cube.stl",
+      "ok": true,
+      "output": "{work}/side.png",
+      "width": 160,
+      "height": 120,
+      "camera": "front",
+      "settledCamera": "<object>",
+      "projection": "orthographic",
+      "displayMode": "solid",
+      "preview": false,
+      "parts": 1,
+      "instances": 1,
+      "unmeshed": {},
+      "pose": null,
+      "exploded": null,
+      "renderer": "<string>",
+      "samples": "<number>",
+      "kind": "stl",
+      "warnings": [],
+      "timings": "<object>",
+      "bytes": "<number>"
+     }
+    ],
+    "timings": "<object>"
+   },
+   "images": [
+    {
+     "type": "image",
+     "data": "<string>",
+     "mimeType": "image/png"
+    },
+    {
+     "type": "image",
+     "data": "<string>",
+     "mimeType": "image/png"
+    }
+   ]
   },
   {
    "call": {

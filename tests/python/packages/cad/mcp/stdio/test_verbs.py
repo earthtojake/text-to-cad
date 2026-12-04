@@ -1,16 +1,18 @@
 """The verb tools' contract, as data: each ``tests/mcp/verbs/<tool>.json`` holds the tool's exchanges -- a call, then
-whether it is an error and the structured content it answers, what changes from run to run masked -- and here ``cad
-mcp`` answers each over stdio as the Codex app calls it, on folders of the test's own. Each answer is also the one its
+whether it is an error, the structured content it answers, what changes from run to run masked, and the images it
+answers beside it (``images``, none where it says nothing: each the picture the command wrote, byte for byte) -- and
+here ``cad mcp`` answers each over stdio as the Codex app calls it, on folders of the test's own. Each answer is also the one its
 command prints with ``--json`` (``catalog.command_line``), run as a person runs it: the tool is its command. The remote's
 MCP server is held to the same exchanges.
 
-The data: ``files`` are written into the test's folder first, by name; ``{work}`` in a call's arguments is that folder,
-and in an answer a path under it, with ``/`` between its names on every system. In an expected value ``"<any>"``
+The data: ``files`` are written into the test's folder first, by name; ``{work}`` in a call's arguments is that folder
+(inside a JSON packet, as JSON spells it), and in an answer a path under it, with ``/`` between its names on every system. In an expected value ``"<any>"``
 matches anything, and ``"<number>"``, ``"<string>"``, ``"<object>"`` and ``"<array>"`` any value of that kind.
 """
 
 from __future__ import annotations
 
+import base64
 import json
 import os
 import shutil
@@ -69,9 +71,9 @@ class VerbTools(unittest.TestCase):
         self.work.mkdir()
 
     def _in(self, value: Any) -> Any:
-        """A call's arguments with ``{work}`` this test's folder."""
+        """A call's arguments with ``{work}`` this test's folder, as JSON spells it inside a packet."""
         if isinstance(value, str):
-            return value.replace(WORK, str(self.work))
+            return value.replace(WORK, json.dumps(str(self.work))[1:-1] if value.startswith("{") else str(self.work))
         if isinstance(value, list):
             return [self._in(item) for item in value]
         if isinstance(value, dict):
@@ -116,9 +118,16 @@ class VerbTools(unittest.TestCase):
                     arguments = self._in(call["arguments"])
                     before = set(self.work.iterdir())
                     answered = stdio.tool(call["name"], arguments)
+                    error, structured = bool(answered.get("isError")), answered.get("structuredContent")
+                    # Each image is the picture the command wrote, in the order its answer names them.
+                    images = answered["content"][1:]
+                    self.assertEqual(mismatches(exchange.get("images", []), images), [])
+                    written = [structured.get("output")] if "output" in (structured or {}) else [
+                        picture["output"] for picture in (structured or {}).get("pictures", [])]
+                    for image, picture in zip(images, written):
+                        self.assertEqual(base64.b64decode(image["data"]), Path(picture).read_bytes())
                     for made in set(self.work.iterdir()) - before:  # the command writes it again, as it did
                         made.unlink()
-                    error, structured = bool(answered.get("isError")), answered.get("structuredContent")
                     self.assertEqual(error, exchange["isError"], answered)
                     self.assertEqual(json.loads(answered["content"][0]["text"]), structured)
                     self.assertEqual(mismatches(exchange["structuredContent"], self._out(structured)), [])
