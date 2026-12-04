@@ -336,8 +336,10 @@ class StatusLine(_Signing):
         self.assertTrue(account_text(found, why).endswith("· usage not read (no answer in 0.3 s)"))
 
     def test_by_cad_token_it_says_so(self) -> None:
+        # A refused connection is said at once on Linux and macOS, after about 2 s of retries on Windows: the bound is
+        # past both, so the line says the refusal, not the bound.
         with mock.patch.dict(os.environ, {"CAD_TOKEN": "cad_pt_1", "CAD_REMOTE_URL": "http://127.0.0.1:9"}):
-            found, why = client.summary()
+            found, why = client.summary(seconds=10)
         self.assertTrue(account_text(found, why).startswith(
             "account   by CAD_TOKEN at http://127.0.0.1:9 · usage not read (127.0.0.1:9 could not be reached"))
         self.assertEqual("env", found["store"])

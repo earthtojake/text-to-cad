@@ -71,9 +71,11 @@ class VerbTools(unittest.TestCase):
         self.work.mkdir()
 
     def _in(self, value: Any) -> Any:
-        """A call's arguments with ``{work}`` this test's folder, as JSON spells it inside a packet."""
+        """A call's arguments with ``{work}`` this test's folder, as JSON spells it inside a packet (a JSON object's
+        text, which a path that starts with ``{work}`` is not)."""
         if isinstance(value, str):
-            return value.replace(WORK, json.dumps(str(self.work))[1:-1] if value.startswith("{") else str(self.work))
+            packet = value.startswith("{") and not value.startswith(WORK)
+            return value.replace(WORK, json.dumps(str(self.work))[1:-1] if packet else str(self.work))
         if isinstance(value, list):
             return [self._in(item) for item in value]
         if isinstance(value, dict):

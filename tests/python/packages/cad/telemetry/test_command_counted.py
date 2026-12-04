@@ -190,7 +190,7 @@ class EveryOptionOfEveryCommandTest(_State):
         self.assertGreater(len(tried), 80)
         self.assertGreater(len({name for _, name in tried}), 60)
         self.assertLessEqual({("cache", "--json"), ("server", "--yes"), ("export", "--as"), ("kicad drc", "--json"),
-                              ("snapshot", "--camera"), ("server", "--rotate-token"), ("share", "--no-source")}, tried)
+                              ("snapshot", "--camera"), ("server", "--rotate-token"), ("push", "--no-source")}, tried)
 
     def test_what_is_sent_of_each_is_the_command_and_its_option_names_alone(self) -> None:
         self.maxDiff = None

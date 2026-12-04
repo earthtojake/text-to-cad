@@ -2259,9 +2259,10 @@ def change(request: dict[str, Any]) -> dict[str, Any]:
 def answer(request: dict[str, Any]) -> dict[str, Any]:
     """The server's answer to ``{"op": "share", ...}``: the change made for a command (``change``), so a shell
     whose sandbox may not write cad's state folder (an agent app's) keeps a push or a clone with no permission
-    asked."""
+    asked. The request's own words (its ``op``, and the ``token`` a Windows client sends with each) are not the
+    change."""
     try:
-        return change({name: value for name, value in request.items() if name != "op"})
+        return change({name: value for name, value in request.items() if name not in ("op", "token")})
     except OSError as error:
         return {"failed": f"could not keep it: {error.strerror or error}"}
 

@@ -448,6 +448,17 @@ class PushTest(unittest.TestCase):
         self.assertEqual(len(self.remote.shares), 1)
         self.assertEqual(json.loads(self.cad("status", "--json").stdout)["sharing"], {"on": True, "agreed": True})
 
+    def test_the_server_keeps_a_change_asked_with_the_words_of_its_request(self) -> None:
+        # A Windows client sends its token in each request: the server's change is the rest, as this process's is.
+        from cad._share import sharing
+
+        self.assertEqual(sharing.answer({"op": "share", "token": "t", "set": "sideways"}),
+                         {"failed": "sharing is set on or off"})
+        self.assertEqual(sharing.answer({"op": "share", "token": "t", "set": "off"})["ok"], True)
+        self.assertEqual(sharing.settings()["on"], False)
+        self.assertEqual(sharing.answer({"op": "share", "set": "on", "agree": True}),
+                         {"failed": "a change of what sharing keeps is one of set, agree, remote or origin"})
+
     def test_a_push_needs_a_sign_in_and_names_cad_login_before_anything_goes(self) -> None:
         for args in (("tetra.stl",), ("tetra.stl", "--share", "--yes")):
             with self.subTest(args=args):
