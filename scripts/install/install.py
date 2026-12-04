@@ -76,13 +76,14 @@ could not be installed), ``plugin`` (no cad could run the plugin's step) and ``s
 and a line; never a file's name, a path or a message), after which Python prints its traceback and exits as it
 would have. ``install.sh`` and ``install.ps1`` send the stages before this program runs (``uv``, ``fetch``,
 ``python``), and know it ran by the file it leaves as it starts (``MARK_ENV``). At most one a run, ``REPORT_SECONDS``
-at most, never a line printed, never a change to the exit status. Nothing is sent where ``DO_NOT_TRACK`` is on or
-``CAD_TELEMETRY`` is off (cad's own spellings), in CI, where cad's kept settings say no (``telemetry`` in the state
-folder's ``settings.json``), or from a checkout (``development``); everywhere else a person's run says so first, in
-one line (``NOTICE``), said by whichever of the shell and this program ran first. A run cad started (``BY_CAD``) is
+at most, never a line printed, never a change to the exit status. It is opt-in, as cad's telemetry is: nothing is
+sent unless the person said yes -- ``CAD_TELEMETRY=1`` in the environment, or ``cad telemetry on`` kept in cad's
+settings (``telemetry`` in the state folder's ``settings.json``) -- and never where ``DO_NOT_TRACK`` is on or
+``CAD_TELEMETRY`` is off (cad's own spellings), in CI, where cad's kept settings say no, or from a checkout
+(``development``). Where it may be sent, a person's run says so first, in one line (``NOTICE``), said by whichever
+of the shell and this program ran first. A run cad started (``BY_CAD``) is
 read by nobody, its output a log's or thrown away: it says no such line, and sends its report only where cad's kept
-settings show the person was told already what cad sends, or said yes to it, as cad itself decides (``kept``:
-nothing is sent before a person was told); ``install.sh`` and ``install.ps1``, which read no settings so closely,
+settings show the person said yes to it, as cad itself decides (``kept``: nothing is sent without a yes); ``install.sh`` and ``install.ps1``, which read no settings so closely,
 send nothing for such a run.
 
 **Older releases, and why nothing loops.** Who runs this command: a person, the one it is made for; and, unattended,
@@ -213,10 +214,10 @@ REPORT_SECONDS = 2.0
 # The file this program leaves as it starts, where the shell that ran it names one: by it `install.sh` and
 # `install.ps1` tell a run uv could not start (theirs to report) from one that failed here.
 MARK_ENV = "CAD_INSTALL_MARK"
-# Said once, near the start, by a person's run that could send a report: `install.sh` and `install.ps1` say the
-# same line.
-NOTICE = ("If the install fails before cad can run, one anonymous report of where it failed is sent to texttocad.dev "
-          "(DO_NOT_TRACK=1 turns it off).")
+# Said once, near the start, by a person's run that could send a report -- only where the person said yes to cad's
+# telemetry: `install.sh` and `install.ps1` say the same line.
+NOTICE = ("You turned telemetry on for cad, so if the install fails before cad can run, one anonymous report of "
+          "where it failed is sent to texttocad.dev (DO_NOT_TRACK=1 turns it off).")
 
 
 # --- the computer ---------------------------------------------------------------------------------
@@ -1013,17 +1014,16 @@ def development(here: Here) -> bool:
     return bool(here.environ.get("CAD_INSTALL_PY")) or Path(__file__).with_name("dev_install.py").exists()
 
 
-# What cad's kept settings must reach to count as a person told, and as a yes to what is sent now: cad's own numbers
-# (its ``analytics.NOTICE`` and ``analytics.DISCLOSURE``, which a test holds these to).
-TOLD, AGREED = 1, 1
+# What cad's kept settings must reach to count as a yes to what is sent now: cad's own number (its
+# ``analytics.DISCLOSURE``, which a test holds this to). Being told (``notifiedAt``) is not a yes.
+AGREED = 1
 
 
 def kept(settings: Path) -> Optional[bool]:
     """What cad's settings file says of telemetry, as cad decides it (its ``analytics._decide``, by the
     ``telemetry`` section): False where the person said no (``choice`` is ``off``); True where they said yes to what
-    is sent now (``choice`` is ``on``, its ``disclosure`` at ``AGREED``), or were told what is sent by default
-    (``notifiedAt``, its ``notice`` at ``TOLD``); None where nothing is decided and nobody was told. A file that is
-    there and cannot be read now is no yes: False."""
+    is sent now (``choice`` is ``on``, its ``disclosure`` at ``AGREED``); None where nothing is decided -- being told
+    is not a yes. A file that is there and cannot be read now is no yes: False."""
     try:
         text = settings.read_text(encoding="utf-8")
     except FileNotFoundError:
@@ -1039,16 +1039,17 @@ def kept(settings: Path) -> Optional[bool]:
         return None
     if section.get("choice") == "off":
         return False
-    disclosure, when, notice = section.get("disclosure"), section.get("notifiedAt"), section.get("notice")
+    disclosure = section.get("disclosure")
     if section.get("choice") == "on" and isinstance(disclosure, int) and disclosure >= AGREED:
         return True
-    return True if isinstance(when, (int, float)) and isinstance(notice, int) and notice >= TOLD else None
+    return None
 
 
 def reporting(here: Here) -> bool:
-    """Whether this run may send its one report (see the module): never against the environment's no, in CI, from
-    a checkout, or against a no cad keeps; and, where cad started the run, only where cad keeps that the person
-    was told or said yes: this run's own line would be read by nobody."""
+    """Whether this run may send its one report (see the module): only with the person's yes -- ``CAD_TELEMETRY`` on
+    in the environment, or a yes cad keeps -- and never against the environment's no, in CI, from a checkout, or
+    against a no cad keeps. Where cad started the run, only a yes cad keeps counts: the environment it handed over is
+    cad's, not the person's."""
     def said(name: str) -> str:
         return str(here.environ.get(name) or "").strip().lower()
 
@@ -1057,7 +1058,9 @@ def reporting(here: Here) -> bool:
     if development(here):
         return False
     answers = [kept(folder / "settings.json") for folder in here.state_dirs()]
-    return False not in answers and (True in answers or not by_cad(here))
+    if False in answers:
+        return False
+    return True in answers or (said("CAD_TELEMETRY") in _ON and not by_cad(here))
 
 
 def exit_status(code: int) -> int:

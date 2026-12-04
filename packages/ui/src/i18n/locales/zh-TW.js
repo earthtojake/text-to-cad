@@ -234,6 +234,10 @@ export default {
   "consent.shareUsage": "遙測",
   "consent.shareUsageEnvironment": "遙測（由你的環境設定）",
   "consent.telemetryInfo": "匿名使用資料與當機報告，用於改善 text-to-cad。你的提示詞、模型與檔案絕不會被傳送。",
+  "consent.ask.title": "協助改善 text-to-cad？",
+  "consent.ask.later": "你可以隨時在選單的「遙測」中變更此設定。",
+  "consent.ask.yes": "分享",
+  "consent.ask.no": "不用了",
 
   "appearance.system": "跟隨系統",
   "appearance.light": "淺色",

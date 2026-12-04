@@ -151,10 +151,10 @@ export default function App({ client, server, tabStore, language: chosenLanguage
   const { locale, language } = useLanguage(client.language, { preferred: navigator.languages ?? [navigator.language], initial: chosenLanguage });
   useEffect(() => { document.documentElement.lang = locale; }, [locale]);
   sayRef.current = translator(locale);
-  // The usage stats text-to-cad sends (its telemetry), the same as the CAD app's: nothing asks here (a
-  // cad command says it once), and the app menu's switch changes it. The answer is the person's,
-  // shared with the CAD app.
-  const { appSettings } = useAnalyticsConsent(client.consent, locale);
+  // The usage stats text-to-cad can send (its telemetry, opt-in), the same as the CAD app's: asked once where
+  // nobody has answered (`ask`, after What's new), and the app menu's switch changes it. The answer is the
+  // person's, shared with the CAD app.
+  const { appSettings, ask } = useAnalyticsConsent(client.consent, locale);
   // What's new: once after a release with notes is installed, over the home or a file's view, kept
   // seen in the person's settings for every CAD view (`@cad/ui/whats-new`).
   const whatsNew = useWhatsNew(client.whatsNew);
@@ -227,6 +227,7 @@ export default function App({ client, server, tabStore, language: chosenLanguage
       colorScheme={colorScheme} language={language}
       update={updater.shown ? <UpdateButton state={updater.state} phase={updater.phase} onUpdate={updater.update} /> : null}
       alert={updater.alert}
-      whatsNew={engineGone || updating ? undefined : { entry: whatsNew.entry, onDismiss: whatsNew.dismiss }} />
+      whatsNew={engineGone || updating ? undefined : { entry: whatsNew.entry, onDismiss: whatsNew.dismiss }}
+      consent={engineGone || updating ? undefined : { open: ask.open, onAnswer: ask.answer, onLater: ask.later }} />
   </div></div>;
 }

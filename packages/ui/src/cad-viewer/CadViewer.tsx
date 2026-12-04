@@ -19,6 +19,7 @@ import { isDocumentId } from '@cad/core/lib/cadRefs.js';
 import { MissingCadFile } from './MissingCadFile.js';
 import { ControlUsageProvider } from '../usage/controls.js';
 import { WhatsNewDialog } from '../whats-new/WhatsNewDialog.js';
+import { ConsentDialog } from '../consent/ConsentDialog.js';
 import { hostAlertSlot } from './hostAlert.js';
 import { useNavigationGizmo, useShowGrid } from '../renderers/kit/camera/useNavigationGizmo.js';
 
@@ -114,6 +115,12 @@ export interface CadViewerProps<Model extends LibraryModel = LibraryModel> {
    * A host leaves it out where a dialog has no room, or while a notice of its own covers the view.
    */
   whatsNew?: { entry: string | null; onDismiss(): void };
+  /**
+   * The telemetry question (`@cad/ui/consent`'s `useAnalyticsConsent`, its `ask`), asked once something is on
+   * screen, as What's new is, and after it: never both dialogs at once. A host leaves it out where What's new
+   * has no room.
+   */
+  consent?: { open: boolean; onAnswer(share: boolean): void; onLater(): void };
   onError?(error: Error): void;
 }
 
@@ -131,7 +138,7 @@ const reportError = (error: Error) => console.error(error);
  * navigates: showing a file, or the home, is the host's `onShow`.
  */
 export function CadViewer<Model extends LibraryModel = LibraryModel>({ client, host, tabStore, live, file, name, onShow, onShown,
-  library, onThumbnail, colorScheme, language, appSettings, notice, fullSize, update, alert = null, history, whatsNew, onError = reportError }: CadViewerProps<Model>) {
+  library, onThumbnail, colorScheme, language, appSettings, notice, fullSize, update, alert = null, history, whatsNew, consent, onError = reportError }: CadViewerProps<Model>) {
   // The language the host names: the pages drawn here (the home, a file that will not open) read in it.
   const locale = host.environment.locale;
   const t = translator(locale);
@@ -283,6 +290,7 @@ export function CadViewer<Model extends LibraryModel = LibraryModel>({ client, h
       colorScheme={colorScheme} language={language} appSettings={appSettings} history={history} recent={recent} explorerFolder={explorerFolder} onExplorerFolderChange={homed ? keepExplorerFolder : undefined} notice={notice} onError={onError} presentation={presentation} />}</ExportControls>
     </ControlUsageProvider>
     {whatsNew && onScreen ? <WhatsNewDialog entry={whatsNew.entry} onDismiss={whatsNew.onDismiss} /> : null}
+    {consent && onScreen ? <ConsentDialog open={consent.open && !whatsNew?.entry} onAnswer={consent.onAnswer} onLater={consent.onLater} /> : null}
     {drawing && !path ? <OffscreenPicture key={drawing.source.file} source={drawing.source} host={host} preferences={preferences} onDone={drawn} /> : null}
   </I18nProvider>;
 }

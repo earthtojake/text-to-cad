@@ -277,14 +277,14 @@ export default function App({ bridge, server, launch: initial, presentation = 't
     return () => { lifetime.abort(); stop(); window.removeEventListener('pointerdown', touched, true); window.removeEventListener('focus', touched); };
   }, [bridge, sync, superseded, direct]);
 
-  // The usage stats text-to-cad sends (its telemetry), the same as the browser viewer's: nothing asks here (a
-  // cad command says it once), and the app menu's switch changes it.
+  // The usage stats text-to-cad can send (its telemetry, opt-in), the same as the browser viewer's: asked once where
+  // the view has the page (a tab), after What's new, and the app menu's switch changes it.
   // The person's language: inferred from the host's locale (its context's `locale`), else the frame's
   // browser languages, until they choose one in the app menu, which their settings keep for every CAD
   // view (`useLanguage`, the same as the browser viewer's).
   const { locale, language } = useLanguage(client.language, { preferred: [context.locale, ...(navigator.languages ?? [navigator.language])] });
   useEffect(() => { document.documentElement.lang = locale; }, [locale]);
-  const { appSettings } = useAnalyticsConsent(client.consent, locale);
+  const { appSettings, ask } = useAnalyticsConsent(client.consent, locale);
   // What's new, once after a release with notes is installed, where the view has the page (a tab):
   // never in a card, whose few hundred pixels in a chat are no place for a dialog, nor while the
   // card says its server is gone.
@@ -332,6 +332,7 @@ export default function App({ bridge, server, launch: initial, presentation = 't
     <ModelView launch={launch} sequence={showing.sequence} alone={alone} bridge={bridge} client={client} tunnel={tunnel}
       tabStore={tabStore} live={live} links={links} appSettings={appSettings}
       whatsNew={presentation === 'tabs' && !lost && !updating ? { entry: whatsNew.entry, onDismiss: whatsNew.dismiss } : undefined}
+      consent={presentation === 'tabs' && !lost && !updating ? { open: ask.open, onAnswer: ask.answer, onLater: ask.later } : undefined}
       update={updater.shown ? <UpdateButton state={updater.state} phase={updater.phase} onUpdate={updater.update} /> : null}
       alert={updater.alert}
       fullSize={inline && context.availableDisplayModes?.includes('fullscreen') !== false ? <FullSizeButton bridge={bridge} /> : null}
