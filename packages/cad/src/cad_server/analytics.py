@@ -116,7 +116,7 @@ typed. A batch with nothing in it is never sent: a process the host started and 
 for nothing. The receiver (``cad_server/_internal/api.py``) is ours, so the service behind it can change
 without a release.
 
-It is sent by default once the person has been told, and never after their no. Strongest first:
+It is opt-in: nothing is sent until the person says yes, and nothing after their no. Strongest first:
 
 1. The environment: ``DO_NOT_TRACK=1`` or ``CAD_TELEMETRY=0`` turns it off,
    ``CAD_TELEMETRY=1`` on, over the person's choice -- for the process it is set in, but never written
@@ -126,15 +126,17 @@ It is sent by default once the person has been told, and never after their no. S
    ``settings.json`` in the state folder) and shared by every process: either app's menu,
    or ``cad telemetry on|off``. A yes sends all of
    the above; a no, nothing.
-3. Otherwise the default: all of the above, from the moment the person has been told -- one line,
-   said once by the first ``cadgen`` command that may (``notify``). What a running process noted
-   before that is never sent, and turning it off deletes what was. Nothing is sent by default in CI
-   or from a development install (``_here``), where nobody is told, even where a person was told
-   elsewhere: what runs there is a machine, or a developer at work.
+3. Otherwise nothing. The first ``cadgen`` command that may (``notify``) asks a person at a terminal,
+   once (``question_text``: y or n, kept as their choice), and elsewhere says, once, in one line, what
+   could be sent and the command that turns it on; saying it is not a yes. The CAD views ask once too
+   (``@cad/ui/consent``'s ``ConsentDialog``), and either app's menu changes the answer. (Through 0.11.22 the
+   default was on from that line, ``NOTICE`` 1; those told then hear the new line once, and send
+   nothing until they say yes.) Nothing is said in CI or from a development install (``_here``),
+   where nobody would read it.
 
 A no is kept and never undone: not by a restart, an update, or more being sent. When more is
-sent, a yes to less (``DISCLOSURE``) counts as no answer, and a default that grew (``NOTICE``)
-is said again before it is sent. Nothing in a CAD app asks: the telling is the CLI's.
+sent, a yes to less (``DISCLOSURE``) counts as no answer, and nothing is sent under it until the
+person says yes again. Either app's menu, or ``cad telemetry on``, is where a yes is given.
 
 Before telemetry, cadgen 0.7.7 to 0.7.15 kept these answers as ``analytics`` (the settings section,
 ``cadgen analytics``), for a few days. No answer kept there carries over (``LEGACY``). One may
@@ -258,14 +260,20 @@ SCHEMA = 13
 DISCLOSURE = 1
 # What the notice told (``notify``): what is sent by default, without a yes. Raise it when that grows,
 # and the next ``cadgen`` command says it again; nothing is sent by default until it has.
-NOTICE = 1
+# 2: telemetry became opt-in. Those told under 1 ("cad now sends...") hear, once, that it no longer does.
+NOTICE = 2
 
 
 def notice_text() -> str:
-    """The notice (``notify``), its command to turn telemetry off the one that runs this installation
-    (``off_command``)."""
-    return ("cad now sends usage stats and crash reports, tagged with a random ID — never your files, paths or "
-            f"prompts. Turn off: {off_command()} · {PRIVACY_URL}")
+    """The notice (``notify``): what could be sent, that nothing is unless the person turns it on, and the
+    command that does, the one that runs this installation (``on_command``)."""
+    return ("cad can send anonymous usage stats and crash reports to help improve it, tagged with a random ID — "
+            f"never your files, paths or prompts. It is off unless you turn it on: {on_command()} · {PRIVACY_URL}")
+
+
+def on_command() -> str:
+    """``cad telemetry on``, as ``off_command`` spells its command for this installation."""
+    return off_command()[: -len("off")] + "on"
 
 
 def off_command() -> str:
@@ -888,17 +896,22 @@ def _here(env: Any = None) -> bool:
 
 
 def _decide(kept: dict[str, Any], forced: bool | None, here: bool = True) -> tuple[bool, str | None]:
-    """Whether to share, and why (``None``: nothing decided and nobody told -- or not ``here`` -- so
-    nothing is sent)."""
+    """Whether to share, and why (``None``: the person has not said yes or no, so nothing is sent).
+    Telemetry is opt-in: only the environment or the person's own yes turns it on. ``here`` is kept for
+    callers; it no longer changes the answer, since there is no default left to withhold."""
     if forced is not None:
         return forced, "environment"
     if kept.get("choice") == "off":
         return False, "choice"
     if kept.get("choice") == "on" and _disclosure(kept) >= DISCLOSURE:
         return True, "choice"
-    if here and _told(kept) is not None:
-        return True, "default"
-    return False, None
+    return False, None  # no yes, no telemetry: being told (``notify``) is not a yes
+
+
+def _answered(kept: dict[str, Any]) -> bool:
+    """Whether there is nothing to tell: the person said yes or no (``_decide``), or was told already
+    (``_told``). Telling is said once; it is never a yes."""
+    return _decide(kept, None)[1] is not None or _told(kept) is not None
 
 
 def _answer(kept: dict[str, Any]) -> tuple[Any, Any]:
@@ -1056,11 +1069,29 @@ def forget_pending(*, path: Path | None = None, forget: Callable[[str], bool] | 
     return heard
 
 
-def notify(stream: Any = None, *, path: Path | None = None) -> bool:
-    """Tell the person, once, what is sent by default: ``notice_text()``, a line on ``stream`` (stderr)
-    from the first ``cadgen`` command that may say it, kept as said (``notifiedAt``): every process
-    sends from then on, never what it noted before. Nothing is said where nothing would be sent by
-    default: where the environment or the person decided, in CI or from a development install
+def question_text() -> str:
+    """The question a person at a terminal is asked in place of the notice (``notify``)."""
+    return ("Help improve cad? Share anonymous usage stats and crash reports, tagged with a random ID — never your "
+            f"files, paths or prompts ({PRIVACY_URL}). Change it any time: cad telemetry on|off. Share? [y/N] ")
+
+
+def _interactive(stream: Any, reader: Any) -> bool:
+    """Whether a person can answer here: the question's stream and the reader are both a terminal."""
+    try:
+        return bool(stream.isatty() and reader.isatty())
+    except Exception:  # noqa: BLE001 - a stream that cannot say is no terminal
+        return False
+
+
+def notify(stream: Any = None, *, path: Path | None = None, reader: Any = None) -> bool:
+    """Tell the person, once, what could be sent and how to turn it on (nothing is sent until they do):
+    where a person can answer at once (``stream`` and ``reader``, stderr and stdin by default, both a
+    terminal), ask them (``question_text``): ``y`` keeps a yes, ``n`` a no, as ``cad telemetry on|off``
+    would; anything else, an empty line or no answer, keeps neither, and is not asked again. Elsewhere --
+    an agent's command, a pipe, a log -- ``notice_text()``, a line on ``stream`` (stderr)
+    from the first ``cadgen`` command that may say it, kept as said (``notifiedAt``) so it is not said
+    again. It sends nothing and turns nothing on. Nothing is said where there is no one to tell, or
+    nothing to ask: where the environment or the person decided, in CI or from a development install
     (``_here``), from a launch whose output reaches nobody (``NOTICE_ENV``), or where it could not be
     kept as said -- it would be said on every command. ``True`` when it was said. Never raises: the
     command it rides on comes first."""
@@ -1069,18 +1100,40 @@ def notify(stream: Any = None, *, path: Path | None = None) -> bool:
             return False
         path = path or settings_path()
         kept = _read(path)
-        if kept is None or _decide(kept, None)[1] is not None or not _can_keep(path):
+        if kept is None or _answered(kept) or not _can_keep(path):
             return False
         out = stream if stream is not None else sys.stderr
-        out.write(notice_text() + "\n")
-        out.flush()
+        source = reader if reader is not None else sys.stdin
+        answer = None
+        if _interactive(out, source):
+            out.write(question_text())
+            out.flush()
+            try:
+                answer = (source.readline() or "").strip().lower()
+            except (OSError, ValueError, KeyboardInterrupt):
+                answer = ""
+                out.write("\n")
+        else:
+            out.write(notice_text() + "\n")
+            out.flush()
 
         def tell(section: dict[str, Any]) -> dict[str, Any]:
-            if _decide(section, None)[1] is not None:  # decided or told meanwhile: as it is now
+            if _answered(section):  # decided or told meanwhile: as it is now
                 return section
             return {**section, "notifiedAt": time.time(), "notice": NOTICE}
 
-        return _update(path, tell) is not None
+        if _update(path, tell) is None:
+            return False
+        if answer in ("y", "yes"):
+            _choose(True, by="cli", path=path)
+            out.write("Thanks: telemetry is on. `cad telemetry off` turns it off.\n")
+        elif answer in ("n", "no"):
+            _choose(False, by="cli", path=path)
+            out.write("Telemetry stays off. `cad telemetry on` turns it on.\n")
+        elif answer is not None:
+            out.write("Telemetry stays off. `cad telemetry on` turns it on.\n")
+        out.flush()
+        return True
     except Exception:  # noqa: BLE001 - the notice never fails the command it rides on
         LOG.debug("telemetry notice failed", exc_info=True)
         return False

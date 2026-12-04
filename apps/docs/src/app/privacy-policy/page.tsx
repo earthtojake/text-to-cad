@@ -141,11 +141,12 @@ export default function PrivacyPolicyPage() {
             only in memory). Like any request, it reaches our host with your IP address, the time and the
             user agent of the program that sent it (curl, wget, PowerShell or Python). When you run the
             install command, it says in a line near its start that it may send this report, wherever it
-            could. When text-to-cad itself runs it (releases 0.11.12 and 0.11.13 do, and an earlier
+            could. It sends this report only if you turned telemetry on (section 5). When text-to-cad
+            itself runs it (releases 0.11.12 and 0.11.13 do, and an earlier
             release as it moves your computer to the current one), nobody reads what it prints, so it
-            says no such line: it then sends a report only if text-to-cad had already told you on that
-            computer what it sends, or you had said yes, and never for a failure before the script’s
-            Python part runs. Section 5 says when none is sent.
+            says no such line: it then sends a report only if you had said yes to telemetry on that
+            computer, and never for a failure before the script’s Python part runs. Section 5 says when
+            none is sent.
           </li>
           <li>
             <strong>The version check and automatic updates:</strong> at most once an hour, text-to-cad’s
@@ -274,15 +275,17 @@ export default function PrivacyPolicyPage() {
             automatic updates are on, the downloads that install an update (section 1).
           </li>
           <li>
-            <strong>Telemetry is on once text-to-cad has told you.</strong> The first <code>cad</code>{" "}
-            command you or your agent run says, once, in its output, that text-to-cad sends usage stats and
-            crash reports and how to turn them off, and nothing is sent before that but the install
-            command&rsquo;s failure report, which that command announces itself (below).{" "}
+            <strong>Telemetry is off unless you turn it on.</strong> The viewer and the CAD app ask you once,
+            with Share and No thanks; closing the question answers nothing, and it is asked again later. The
+            first <code>cad</code> command you run in a terminal asks you the same, once; one your agent runs
+            says it in a line of its output instead. Being asked or told turns nothing on, and nothing is sent,
+            the install command&rsquo;s failure report included, until you say yes.{" "}
             <code>cad plugin install</code>, which our install command runs, says it before it starts on
             your apps. A command&rsquo;s help, and a
-            command whose answer is JSON for a program to read, say nothing of it: the next one does. If we ever send more than this
-            policy describes, text-to-cad says so again before it does. Nothing is sent by default in CI or
-            from a development install. Your choice is kept on your computer, as the{" "}
+            command whose answer is JSON for a program to read, say nothing of it: the next one does. If we ever send more than you
+            said yes to, text-to-cad asks again and sends nothing more until you say yes. Releases before
+            opt-in sent telemetry once they had told you; if you never answered then, they and this release
+            send nothing until you turn it on. Your choice is kept on your computer, as the{" "}
             <code>telemetry</code> setting in text-to-cad’s settings file, through restarts and updates, and
             one choice counts for every part of text-to-cad; a no stays a no. Turning telemetry off turns it
             off in every version of text-to-cad on your computer, and asks our server to delete everything
@@ -293,9 +296,10 @@ export default function PrivacyPolicyPage() {
             telemetry off deletes those files too.
           </li>
           <li>
-            To turn telemetry off, run <code>cad telemetry off</code>, use{" "}
-            <strong>Telemetry</strong> in the menu of the CAD app or the viewer (the logo
-            at the top left, over any open model), or ask your agent to turn off CAD telemetry.
+            To turn telemetry on, run <code>cad telemetry on</code> or use <strong>Telemetry</strong> in the
+            menu of the CAD app or the viewer (the logo at the top left, over any open model). To turn it
+            off, run <code>cad telemetry off</code>, use the same menu item, or ask your agent to turn off
+            CAD telemetry.
             Turning it off deletes the install ID on your computer and asks our server to delete
             everything stored under it. Turning it on again starts a new install ID, so nothing links
             the two. <code>cad telemetry on</code> turns it on, and{" "}
@@ -311,13 +315,15 @@ export default function PrivacyPolicyPage() {
             own, a viewer started in the background and the short-lived sender, go by your setting.
           </li>
           <li>
-            The install command’s failure report is not sent where <code>DO_NOT_TRACK=1</code> or{" "}
+            The install command’s failure report is sent only where you turned telemetry on (on that
+            computer before, or with <code>CAD_TELEMETRY=1</code> where you run the command), and never where{" "}
+            <code>DO_NOT_TRACK=1</code> or{" "}
             <code>CAD_TELEMETRY=0</code> is set where you run the command (for example{" "}
             <code>curl -fsSL https://texttocad.dev/install.sh | DO_NOT_TRACK=1 sh</code>), where you turned
             telemetry off on that computer before (<code>cad telemetry off</code>, which the install command
             reads from text-to-cad’s settings file), or in CI. Set that way, the same variables also keep
             the plugin’s install it runs from being counted. Where text-to-cad itself runs the install
-            command, no report is sent unless text-to-cad had told you first (section 1).
+            command, no report is sent unless you had said yes on that computer (section 1).
           </li>
           <li>
             To turn automatic updates off, run <code>cad update auto off</code>;{" "}

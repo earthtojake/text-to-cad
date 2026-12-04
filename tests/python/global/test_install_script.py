@@ -145,9 +145,10 @@ class InstallScriptTests(AgentApps):
 
     def reporting(self, **extra: str) -> dict:
         """The computer's environment with the stand-in receiver in the service's place, reached past the closed
-        proxies."""
+        proxies, on a computer whose person said yes to telemetry (``CAD_TELEMETRY=1``: reports are opt-in).
+        ``CAD_TELEMETRY=""`` makes it one where nobody did."""
         return self.environ(**{"CAD_API_URL": self.receiver.url, "no_proxy": "127.0.0.1", "NO_PROXY": "127.0.0.1",
-                               **extra})
+                               "CAD_TELEMETRY": "1", **extra})
 
     def run_hosted(self, **extra: str) -> subprocess.CompletedProcess:
         """install.py as the hosted one is run: a copy alone in a folder, which may report a failure."""
@@ -942,13 +943,13 @@ class InstallScriptTests(AgentApps):
                 self.assertEqual(self.receiver.posts, [])
                 self.assertEqual(done.stdout.count(install.NOTICE), 1)
 
-    def test_a_run_cad_started_says_no_line_and_reports_only_where_cad_has_told_the_person(self) -> None:
+    def test_a_run_cad_started_says_no_line_and_reports_only_where_the_person_said_yes(self) -> None:
         # cad runs this command with its output in a log, or thrown away (0.11.12's and 0.11.13's `cad plugin
         # update`, the server's run of it, the bridge's install mode): a line said there is read by nobody, and
-        # nothing is sent before a person was told. What cad told them, it keeps in its settings.
+        # nothing is sent without the person's yes, which cad keeps in its settings. Being told is not a yes.
         from cad_server import analytics
 
-        self.assertEqual((install.TOLD, install.AGREED), (analytics.NOTICE, analytics.DISCLOSURE))
+        self.assertEqual(install.AGREED, analytics.DISCLOSURE)
         self.tools(cad="0.11.13")
         failing = {"FAKE_PLUGIN_EXIT_CAD": "2", "FAKE_PLUGIN_EXIT_UV": "1"}
         started = ({"CAD_INSTALL_BY_CAD": "1"}, {"CAD_INSTALL_ATTEMPT": "1763500000.5"},
@@ -961,9 +962,12 @@ class InstallScriptTests(AgentApps):
                 {"plugin": {"auto_update": True}, "telemetry": telemetry}, indent=2, sort_keys=True))
 
         told = {"notifiedAt": 1763500000.5, "notice": analytics.NOTICE}
-        # A computer nobody was told on (no settings; settings that say nothing of it): nothing said, nothing sent,
-        # by each of the three variables cad's releases set. The same run, a person's, says its line and reports.
-        for kept in (None, {}):
+        agreed = {"choice": "on", "disclosure": analytics.DISCLOSURE, "by": "cli", "decidedAt": 1.5, "id": "x"}
+        # A computer nobody said yes on (no settings; settings that say nothing of it; told only): nothing said,
+        # nothing sent, by each of the three variables cad's releases set -- even with CAD_TELEMETRY=1 in the
+        # environment cad handed over, which is cad's, not the person's. The same run, a person's with
+        # CAD_TELEMETRY=1, says its line and reports; without it, neither.
+        for kept in (None, {}, told):
             for by in started:
                 with self.subTest(kept=kept, by=by):
                     settings.unlink(missing_ok=True)
@@ -971,12 +975,14 @@ class InstallScriptTests(AgentApps):
                         keep(kept)
                     done = self.run_hosted(**failing, **by)
                     self.assertEqual((1, [], False), (done.returncode, self.receiver.posts, install.NOTICE in done.stdout))
+        done = self.run_hosted(**failing, FAKE_UPDATE_EXIT="1", CAD_TELEMETRY="")
+        self.assertEqual((1, [], False), (done.returncode, self.receiver.posts, install.NOTICE in done.stdout))
         done = self.run_hosted(**failing, FAKE_UPDATE_EXIT="1")
         self.assertEqual(done.stdout.count(install.NOTICE), 1)
         self.report("plugin", 1)
-        # Told by cad, or having said yes to what is sent now: the report goes, as cad's own counts do, and still no
-        # line is said where nobody reads it.
-        for kept in (told, {"choice": "on", "disclosure": analytics.DISCLOSURE, "by": "cli", "decidedAt": 1.5, "id": "x"}):
+        # Having said yes to what is sent now: the report goes, as cad's own counts do, and still no line is said where
+        # nobody reads it.
+        for kept in (agreed, {**told, **agreed}):
             for by in started:
                 with self.subTest(kept=kept, by=by):
                     keep(kept)
@@ -997,8 +1003,8 @@ class InstallScriptTests(AgentApps):
         done = self.run_hosted(**failing, CAD_INSTALL_BY_CAD="1")
         self.assertEqual((1, [], False), (done.returncode, self.receiver.posts, install.NOTICE in done.stdout))
         settings.rmdir()
-        # Told in one of cad's state folders and refused in another: the no holds.
-        keep(told)
+        # A yes in one of cad's state folders and a no in another: the no holds.
+        keep(agreed)
         elsewhere = self.root / "state"
         elsewhere.mkdir()
         (elsewhere / "settings.json").write_text(json.dumps({"telemetry": {"choice": "off"}}), encoding="utf-8")
@@ -1007,7 +1013,7 @@ class InstallScriptTests(AgentApps):
         # A crash of the script on a run cad started goes by the same rule.
         (elsewhere / "settings.json").unlink()
         with mock.patch.object(install, "development", lambda here: False):
-            for kept, sends in ((told, True), ({}, False)):
+            for kept, sends in ((agreed, True), (told, False), ({}, False)):
                 keep(kept)
                 here = install.Here(self.reporting(CAD_INSTALL_BY_CAD="1"))
                 self.assertEqual(install.Reports(here).on, sends, kept)
@@ -1038,24 +1044,31 @@ class InstallScriptTests(AgentApps):
             with mock.patch.object(install, "development", lambda here: bool(here.environ.get("CAD_INSTALL_PY"))):
                 return install.reporting(install.Here(self.environ(**environ)))
 
-        self.assertTrue(may())
-        self.assertFalse(install.reporting(install.Here(self.environ())), "a checkout's file")
+        self.assertFalse(may(), "no yes: reports are opt-in")
+        self.assertTrue(may(CAD_TELEMETRY="1"))
+        self.assertFalse(install.reporting(install.Here(self.environ(CAD_TELEMETRY="1"))), "a checkout's file")
         for off in ({"DO_NOT_TRACK": "1"}, {"DO_NOT_TRACK": " True "}, {"DO_NOT_TRACK": "yes"}, {"DO_NOT_TRACK": "on"},
                     {"CAD_TELEMETRY": "0"}, {"CAD_TELEMETRY": "OFF"}, {"CAD_TELEMETRY": "no"},
                     {"CAD_TELEMETRY": "false"}, {"CI": "true"}, {"CI": "1"}, {"CAD_INSTALL_PY": "x"}, named):
-            self.assertFalse(may(**off), off)
-        for on in ({"DO_NOT_TRACK": "0"}, {"DO_NOT_TRACK": ""}, {"CAD_TELEMETRY": "1"}, {"CI": "false"}, {"CI": ""}):
+            self.assertFalse(may(**off, **({} if "CAD_TELEMETRY" in off else {"CAD_TELEMETRY": "1"})), off)
+        for on in ({"DO_NOT_TRACK": "0"}, {"DO_NOT_TRACK": ""}, {"CI": "false"}, {"CI": ""}):
+            self.assertTrue(may(**on, CAD_TELEMETRY="1"), on)
+            self.assertFalse(may(**on), f"{on}: no yes")
+        for on in ({"CAD_TELEMETRY": "1"}, {"CAD_TELEMETRY": " ON "}, {"CAD_TELEMETRY": "yes"}, {"CAD_TELEMETRY": "true"}):
             self.assertTrue(may(**on), on)
-        # A yes kept there, settings that say nothing of it, or a file that is no JSON, is no no; one that cannot be
-        # read now is no yes.
-        for text, sent in ((json.dumps({"telemetry": {"choice": "on", "id": "x"}, "other": {"choice": "off"}}), True),
-                           (json.dumps({"plugin": {"auto_update": True}}), True), ("[]", True), ("{", True),
-                           (json.dumps({"telemetry": {"choice": "off"}}), False)):
+        # A yes kept there is a yes; settings that say nothing of it, a telling, or a file that is no JSON, is
+        # neither (no report without CAD_TELEMETRY=1); a no, or one that cannot be read now, is a no even with it.
+        for text, alone, with_yes in (
+                (json.dumps({"telemetry": {"choice": "on", "disclosure": 1, "id": "x"}, "other": {"choice": "off"}}),
+                 True, True),
+                (json.dumps({"telemetry": {"notifiedAt": 1763500000.5, "notice": 2}}), False, True),
+                (json.dumps({"plugin": {"auto_update": True}}), False, True), ("[]", False, True), ("{", False, True),
+                (json.dumps({"telemetry": {"choice": "off"}}), False, False)):
             settings.write_text(text, encoding="utf-8")
-            self.assertEqual(may(), sent, text)
+            self.assertEqual((may(), may(CAD_TELEMETRY="1")), (alone, with_yes), text)
         settings.unlink()
         settings.mkdir()
-        self.assertFalse(may())
+        self.assertFalse(may(CAD_TELEMETRY="1"))
 
     def test_a_report_never_changes_what_the_run_says_or_how_it_ends(self) -> None:
         failing = {"FAKE_FAIL": "uv:cad", "FAKE_PLUGIN_EXIT_UV": "1"}
@@ -1233,8 +1246,20 @@ class InstallScriptTests(AgentApps):
                 script = self.run_sh_hosted(**failing, **off)
                 self.assertEqual((1, [], False),
                                  (script.returncode, self.receiver.posts, install.NOTICE in script.stderr))
+        # No yes -- no settings, or a person only told -- is no report and no line: reports are opt-in.
+        for told in (None, {"telemetry": {"notifiedAt": 1763500000.5, "notice": 2}}):
+            with self.subTest(told=told):
+                if told is not None:
+                    settings.write_text(json.dumps(told), encoding="utf-8")
+                else:
+                    settings.unlink()
+                script = self.run_sh_hosted(**failing, CAD_TELEMETRY="")
+                self.assertEqual((1, [], False),
+                                 (script.returncode, self.receiver.posts, install.NOTICE in script.stderr))
+        # A yes kept in cad's settings is a yes, with nothing in the environment.
         settings.write_text(json.dumps({"telemetry": {"choice": "on", "id": "x"}, "other": {"choice": "off"}}), encoding="utf-8")
-        self.run_sh_hosted(**failing)
+        script = self.run_sh_hosted(**failing, CAD_TELEMETRY="")
+        self.assertIn(install.NOTICE, script.stderr)
         self.report("fetch", 1)
         settings.unlink()
         for off in ({"DO_NOT_TRACK": "1"}, {"DO_NOT_TRACK": " True "}, {"DO_NOT_TRACK": "yes"}, {"CAD_TELEMETRY": "0"},
@@ -1268,7 +1293,10 @@ class InstallScriptTests(AgentApps):
                         script = self.run_sh_hosted(**failing, **by)
                         self.assertEqual((code, [], False), (script.returncode, self.receiver.posts,
                                                              install.NOTICE in script.stdout + script.stderr))
-        # install.py, run by it on a computer cad told: cad could not be installed, reported once, by cad, unsaid.
+        # install.py, run by it on a computer whose person said yes: cad could not be installed, reported once, by cad,
+        # unsaid.
+        self.write(".local/state/cad/settings.json", json.dumps(
+            {"telemetry": {"choice": "on", "disclosure": 1, "by": "cli", "decidedAt": 1.5, "id": "x"}}))
         script = self.run_sh_hosted(FAKE_UV_RUNS="1", FAKE_FAIL="uv:cad", FAKE_EXIT="3", FAKE_PLUGIN_EXIT_UV="1",
                                     CAD_INSTALL_BY_CAD="1")
         self.assertEqual((1, False), (script.returncode, install.NOTICE in script.stdout + script.stderr))

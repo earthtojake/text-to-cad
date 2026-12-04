@@ -83,8 +83,10 @@ text-to-cad is MIT-licensed and built in the open.
   anywhere. [CONTRIBUTING.md](CONTRIBUTING.md) has the local setup, how to
   test in the agent apps, and the guidance for agents working in the repository.
 
-By default, text-to-cad sends usage stats and crash reports, tagged with a random
-ID and never including your files, paths or prompts. The
+text-to-cad can send usage stats and crash reports, tagged with a random ID and
+never including your files, paths or prompts. Nothing is sent unless you say yes:
+the viewer asks once, and so does `cad` the first time you run it in a terminal.
+You can change it any time (`cad telemetry on|off`, or Telemetry in the viewer's menu). The
 [privacy policy](https://www.texttocad.dev/privacy-policy) says what is sent and
-how to turn it off, and the [terms of service](https://www.texttocad.dev/terms-of-service)
+how to turn it on and off, and the [terms of service](https://www.texttocad.dev/terms-of-service)
 govern using text-to-cad.

@@ -35,7 +35,7 @@ export interface ViewReporter {
  * tree is its navigation, so it has no home, no explorer and no Back or Forward, and no Open in › Browser; its navbar
  * holds the file's name, its ⋯, the panels' toggles and Full size where the host offers it.
  */
-export default function ModelView({ launch, sequence, alone = false, bridge, client, tunnel, tabStore, live, links, colorScheme, theme, locale, language, platform, reporter, sync, chat, appSettings, fullSize, update, alert, whatsNew, openInBrowser, engineOrigin }: {
+export default function ModelView({ launch, sequence, alone = false, bridge, client, tunnel, tabStore, live, links, colorScheme, theme, locale, language, platform, reporter, sync, chat, appSettings, fullSize, update, alert, whatsNew, consent, openInBrowser, engineOrigin }: {
   launch: Launch; sequence: number; bridge: Bridge; tabStore: TabStore; live: LiveRegistry; links: ViewerLinks;
   /**
    * The view shows the one file its host opened, and nothing else (Codex's file handler): no home,
@@ -61,6 +61,8 @@ export default function ModelView({ launch, sequence, alone = false, bridge, cli
   appSettings?: readonly AppSetting[];
   /** What's new, where the view has the page to say it over (a tab): `CadViewerProps.whatsNew`. */
   whatsNew?: { entry: string | null; onDismiss(): void };
+  /** The telemetry question, where What's new is said: `CadViewerProps.consent`. */
+  consent?: { open: boolean; onAnswer(share: boolean): void; onLater(): void };
   /** Inline, the card's way to full size, where the host can show it so: in the navbar; the corner's in the file handler. */
   fullSize?: ReactNode;
   /** The update button (`@cad/ui/update`), outermost in the navbar: `CadViewerProps.update`. */
@@ -163,7 +165,7 @@ export default function ModelView({ launch, sequence, alone = false, bridge, cli
   // The file on screen joins the library every CAD view shares, with its picture.
   return <CadViewer client={client} host={host} tabStore={tabStore} live={live} file={file} onShow={navigate}
     onShown={path => { if (path) void client.changeRecents({ action: 'open', path }).catch(() => {}); }}
-    library={library} appSettings={appSettings} colorScheme={theme} language={language} history={viewerHistory} whatsNew={whatsNew}
+    library={library} appSettings={appSettings} colorScheme={theme} language={language} history={viewerHistory} whatsNew={whatsNew} consent={consent}
     fullSize={fullSize} update={update} alert={alert}
     onThumbnail={(png, pictured) => client.keepThumbnail(png, pictured)} />;
 }

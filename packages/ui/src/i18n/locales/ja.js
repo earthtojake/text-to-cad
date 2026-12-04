@@ -233,6 +233,10 @@ export default {
   "consent.shareUsage": "テレメトリ",
   "consent.shareUsageEnvironment": "テレメトリ（環境で設定済み）",
   "consent.telemetryInfo": "text-to-cad の改善に役立つ匿名の利用データとクラッシュレポートです。プロンプト、モデル、ファイルが送信されることはありません。",
+  "consent.ask.title": "text-to-cad の改善に協力しますか？",
+  "consent.ask.later": "メニューの「テレメトリ」でいつでも変更できます。",
+  "consent.ask.yes": "共有する",
+  "consent.ask.no": "共有しない",
 
   "appearance.system": "システム",
   "appearance.light": "ライト",

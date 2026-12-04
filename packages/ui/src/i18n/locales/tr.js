@@ -240,6 +240,10 @@ export default {
   "consent.shareUsage": "Telemetri",
   "consent.shareUsageEnvironment": "Telemetri (ortamınız tarafından ayarlanmış)",
   "consent.telemetryInfo": "text-to-cad'ın geliştirilmesine yardımcı olan anonim kullanım verileri ve çökme raporları. İstemleriniz, modelleriniz ve dosyalarınız hiçbir zaman gönderilmez.",
+  "consent.ask.title": "text-to-cad'ın gelişmesine yardım etmek ister misiniz?",
+  "consent.ask.later": "Bunu istediğiniz zaman menüdeki Telemetri'den değiştirebilirsiniz.",
+  "consent.ask.yes": "Paylaş",
+  "consent.ask.no": "Hayır, teşekkürler",
 
   // The colour schemes (the app menu's Theme, the web home's appearance button).
   "appearance.system": "Sistem",

@@ -1,10 +1,10 @@
-"""``cad telemetry`` -- show or change the usage stats and crash reports cad sends: from CAD's apps
+"""``cad telemetry`` -- show or change the usage stats and crash reports cad can send: from CAD's apps
 (``cad-mcp`` and ``cad viewer``) and its build daemon.
 
-They are sent by default once a ``cad`` command has said so (``cad_server/analytics.py``). ``status`` (the
-default) says what is sent and why, and says that notice itself if no command has yet; ``on`` and ``off``
-keep the person's choice in the state folder, which every process of the server's reads: ``on`` sends what the
-default does, as the person's own answer, and ``off`` sends nothing. ``DO_NOT_TRACK=1`` or
+Nothing is sent until the person turns it on (``cad_server/analytics.py``: opt-in). ``status`` (the
+default) says what would be sent and whether it is, and says the notice itself if no command has yet; ``on`` and
+``off`` keep the person's choice in the state folder, which every process of the server's reads: ``on`` sends the
+counts and crash reports below, and ``off`` sends nothing. ``DO_NOT_TRACK=1`` or
 ``CAD_TELEMETRY=0`` in a process's environment turns it off for that process, and ``CAD_TELEMETRY=1``
 on, without changing the choice kept here.
 """
@@ -22,8 +22,8 @@ DEFAULT_PROG = "cad telemetry"
 _REASONS = {
     "environment": "set by DO_NOT_TRACK or CAD_TELEMETRY in this environment",
     "choice": "your choice",
-    "default": "by default, since cad said so{when}",
-    "untold": "not until a cad command says so, which none does in CI or from a development install",
+    "default": "by default, since cad said so{when}",  # releases before opt-in; never decided now
+    "untold": "nothing is sent until you turn it on",
     "unavailable": "the telemetry setting could not be read",
 }
 
@@ -44,12 +44,12 @@ def build_parser(prog: str = DEFAULT_PROG) -> argparse.ArgumentParser:
     parser = command_parser(
         prog=prog,
         description=(
-            "Show or change the usage stats and crash reports cad sends from CAD's apps (the CAD app in an agent "
-            "app, and the viewer) and its build daemon. By default, once a cad command has said so: a random "
+            "Show or change the usage stats and crash reports cad can send from CAD's apps (the CAD app in an agent "
+            "app, and the viewer) and its build daemon. Off unless you turn it on; `on` sends: a random "
             "install id, versions, the OS and agent app, counts of CAD tool calls, view activity, which of the "
             "viewer's tools and settings are used (never a value or a name), files shown by format, builds and "
             "snapshots, how they ended and how long they took, and where cad's own code failed (never a "
-            "message). `off` sends nothing. Never file names, paths, contents or prompts."
+            "message). `off`, like no answer, sends nothing. Never file names, paths, contents or prompts."
         ),
     )
     parser.add_argument("action", nargs="?", choices=("status", "on", "off"), default="status")
@@ -58,7 +58,7 @@ def build_parser(prog: str = DEFAULT_PROG) -> argparse.ArgumentParser:
 
 def main(argv: Sequence[str] | None = None, *, prog: str = DEFAULT_PROG) -> int:
     args = build_parser(prog).parse_args(argv)
-    from cad_server.analytics import PRIVACY_URL, choose, notify, off_command, request_deletion, status
+    from cad_server.analytics import PRIVACY_URL, choose, notify, off_command, on_command, request_deletion, status
     from cad_server.settings import settings_path
 
     if args.action in ("on", "off"):
@@ -80,9 +80,12 @@ def main(argv: Sequence[str] | None = None, *, prog: str = DEFAULT_PROG) -> int:
     found = status()
     if args.action != "off":
         print(f"Telemetry is {describe(found)}.")
-        if found["reason"] == "default":
+        if found["sharing"] and found["reason"] != "environment":
             print("It counts CAD's tool calls, views, files shown, builds and snapshots, and reports where cad's "
                   f"own code failed -- never what they hold: `{off_command()}` turns it off.")
+        elif found["reason"] == "untold":
+            print("If turned on, it counts CAD's tool calls, views, files shown, builds and snapshots, and reports "
+                  f"where cad's own code failed -- never what they hold: `{on_command()}` turns it on.")
         if found["id"]:
             print(f"Install id: {found['id']}")
     if found["reason"] == "environment" and args.action in ("on", "off"):

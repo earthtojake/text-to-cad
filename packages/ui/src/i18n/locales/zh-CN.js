@@ -234,6 +234,10 @@ export default {
   "consent.shareUsage": "遥测",
   "consent.shareUsageEnvironment": "遥测（由你的环境设置）",
   "consent.telemetryInfo": "匿名使用数据和崩溃报告，用于改进 text-to-cad。你的提示词、模型和文件绝不会被发送。",
+  "consent.ask.title": "帮助改进 text-to-cad？",
+  "consent.ask.later": "你可以随时在菜单的“遥测”中更改此设置。",
+  "consent.ask.yes": "分享",
+  "consent.ask.no": "不用了",
 
   "appearance.system": "跟随系统",
   "appearance.light": "浅色",

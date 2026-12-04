@@ -233,6 +233,10 @@ export default {
   "consent.shareUsage": "원격 분석",
   "consent.shareUsageEnvironment": "원격 분석(환경에서 설정됨)",
   "consent.telemetryInfo": "text-to-cad 개선에 도움이 되는 익명 사용 데이터와 오류 보고서입니다. 프롬프트, 모델, 파일은 절대 전송되지 않습니다.",
+  "consent.ask.title": "text-to-cad 개선에 도움을 주시겠어요?",
+  "consent.ask.later": "메뉴의 원격 분석에서 언제든지 변경할 수 있습니다.",
+  "consent.ask.yes": "공유",
+  "consent.ask.no": "공유 안 함",
 
   "appearance.system": "시스템",
   "appearance.light": "라이트",

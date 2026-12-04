@@ -6,6 +6,7 @@ again on the computer is heard from all the same, with no server and no later co
 from __future__ import annotations
 
 import http.server
+import io
 import json
 import os
 import shutil
@@ -47,11 +48,9 @@ class ArrivalTest(unittest.TestCase):
         self.addCleanup(spawn.stop)
 
     def tell(self) -> None:
-        """The person told what is sent by default, by a command (``notify``), on a computer whose last sender started
+        """The person said yes (telemetry is opt-in: being told is not enough), on a computer whose last sender started
         long ago (the time of the data folder's lock)."""
-        import io
-
-        self.assertTrue(analytics.notify(io.StringIO(), path=self.settings))
+        analytics.choose(True, by="cli", path=self.settings)
         long_ago = time.time() - 2 * analytics.FLUSH_SECONDS
         os.utime(self.settings.with_name(file_lock.STATE_LOCK), (long_ago, long_ago))
 
@@ -135,11 +134,15 @@ class ArrivalTest(unittest.TestCase):
         def arrive() -> bool:
             return analytics.arrival("setup", route="setup", earlier=None, outcome="ok")
 
-        self.assertFalse(arrive(), "nobody told yet: a computer with nothing older that no command told")
+        self.assertFalse(arrive(), "no yes yet: a computer with nothing older that nobody said yes on")
         self.assertEqual(analytics.status(path=self.settings)["reason"], "untold")
+        self.assertTrue(analytics.notify(io.StringIO(), path=self.settings))
+        self.assertFalse(arrive(), "told is not a yes: telemetry is opt-in")
+        for switches in ({"CI": "true"}, {"CAD_INSTALLATION_VERSION": f"{RELEASE}-dev.20261115120000"}):
+            with mock.patch.dict(os.environ, switches):
+                self.assertFalse(arrive(), switches)
         self.tell()
-        for switches in ({"DO_NOT_TRACK": "1"}, {"CAD_TELEMETRY": "0"}, {"CI": "true"},
-                         {"CAD_INSTALLATION_VERSION": f"{RELEASE}-dev.20261115120000"}):
+        for switches in ({"DO_NOT_TRACK": "1"}, {"CAD_TELEMETRY": "0"}):
             with mock.patch.dict(os.environ, switches):
                 self.assertFalse(arrive(), switches)
         self.assertEqual((self.kept(), self.started), ([], []))
