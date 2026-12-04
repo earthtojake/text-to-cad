@@ -41,6 +41,9 @@ What a release builds, and where it goes:
 - **The plugin ZIP**, `cad-openai-plugin-<version>.zip`, to the GitHub Release
   ([Submitting the plugin to OpenAI](#submitting-the-plugin-to-openai)).
 - **The pages' source maps**, to PostHog and the GitHub Release.
+- **OCCT for WebAssembly**, `occt-wasm-<key>.tar.gz` with its `.sha256`, to the GitHub Release where no earlier
+  release carries its key: a developer's `packages/libcad/scripts/wasm.sh` takes it rather than build it
+  ([libcad](../../packages/libcad/README.md#building-and-checking)). No user gets it.
 - **The docs site**, deployed from the release commit.
 
 ## Versions a release cannot take
@@ -473,8 +476,10 @@ On the merge commit, in this order (the workflow's comments say why each step is
    `cad`'s wheels as PyPI serves them (the `pypi` job's artifact,
    `dist-<version>-released`; the aliases' are empty, and PyPI keeps them), the plugin ZIP, the
    source maps (`text-to-cad-sourcemaps-<version>.zip`, to upload a version's maps again) and the
-   one-line installer, `install.sh`, `install.ps1` and `install.py`, with their `SHA256SUMS`. The
-   installer files are kept for the record and install no particular release: wherever they are run
+   one-line installer, `install.sh`, `install.ps1` and `install.py`, with their `SHA256SUMS`; and, where
+   no earlier release carries its key (`packages/libcad/scripts/wasm-key.sh`), the OCCT for WebAssembly the
+   module was linked from (`wasm.sh pack`: `occt-wasm-<key>.tar.gz`, its `.sha256`, OCCT's licence texts and
+   a note of its tag and commit), for developers. The installer files are kept for the record and install no particular release: wherever they are run
    from, `install.sh` and `install.ps1` download the newest `install.py` from texttocad.dev. Then
    `Deploy Docs`, whose header names the release: it starts once that job ends, and runs where the
    branches moved though the tag failed; PyPI lists the release by then, so its check of PyPI's newest

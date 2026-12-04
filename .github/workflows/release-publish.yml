@@ -279,6 +279,8 @@ jobs:
     timeout-minutes: 205
     permissions:
       contents: read
+    outputs:
+      occt_archive: ${{ steps.occt-archive.outputs.packed }}
 
     steps:
       - name: Check out release commit
@@ -359,6 +361,32 @@ jobs:
           libs=$(python -c 'import sysconfig; print(sysconfig.get_paths()["purelib"])')/cadquery_ocp_novtk.libs
           packages/libcad/tools/native.sh "$RUNNER_TEMP/occt-wasm/include/opencascade" "$libs" "$RUNNER_TEMP/libcad-engine.so"
           scripts/test/test-libcad.sh packages/libcad/dist/libcad.wasm "$RUNNER_TEMP/libcad-engine.so"
+
+      # OCCT for WebAssembly, which the module above was linked from, archived for developers: their
+      # packages/libcad/scripts/wasm.sh takes it from the release that carries its key (wasm-key.sh) rather than
+      # build it for most of an hour. Only the release where the key changed carries it: where an earlier release
+      # carries the archive already, nothing is packed. Nothing ships it to a user; it is not cad's.
+      - name: Archive OCCT for WebAssembly where no release carries its key
+        id: occt-archive
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          if packages/libcad/scripts/wasm.sh released --releases "$GITHUB_API_URL/repos/$GITHUB_REPOSITORY/releases"; then
+            echo "an earlier release carries OCCT for WebAssembly at this key"
+          else
+            packages/libcad/scripts/wasm.sh pack "$RUNNER_TEMP/occt-wasm" "$RUNNER_TEMP/occt-archive"
+            ls -l "$RUNNER_TEMP/occt-archive"
+            echo "packed=true" >>"$GITHUB_OUTPUT"
+          fi
+
+      - name: Hand the OCCT archive to the release
+        if: steps.occt-archive.outputs.packed == 'true'
+        uses: actions/upload-artifact@v7
+        with:
+          name: occt-wasm-${{ needs.gate.outputs.version }}
+          path: ${{ runner.temp }}/occt-archive/
+          if-no-files-found: error
+          retention-days: 7
 
       - name: Bundle production outputs
         env:
@@ -523,8 +551,8 @@ jobs:
           mkdir -p "$RUNNER_TEMP/installer"
           cp scripts/install/install.sh scripts/install/install.ps1 scripts/install/install.py "$RUNNER_TEMP/installer/"
           (cd "$RUNNER_TEMP/installer" && sha256sum install.sh install.ps1 install.py > SHA256SUMS)
-          for file in dist/cad-*.whl "$RUNNER_TEMP"/plugin/*.zip "$RUNNER_TEMP"/installer/*; do
-            args+=(--asset "$file")
+          for file in dist/cad-*.whl "$RUNNER_TEMP"/plugin/*.zip "$RUNNER_TEMP"/installer/* "$RUNNER_TEMP"/occt-archive/*; do
+            [ -f "$file" ] && args+=(--asset "$file")
           done
           scripts/release/publish-github-release.sh "${args[@]}"
 
@@ -847,6 +875,14 @@ jobs:
           name: cad-openai-plugin-${{ needs.gate.outputs.version }}
           path: ${{ runner.temp }}/plugin
 
+      # OCCT for WebAssembly, where the publish job archived it: no earlier release carries its key.
+      - name: Download the OCCT archive
+        if: needs.publish.outputs.occt_archive == 'true'
+        uses: actions/download-artifact@v8
+        with:
+          name: occt-wasm-${{ needs.gate.outputs.version }}
+          path: ${{ runner.temp }}/occt-archive
+
       # The pages' source maps the publish job uploaded to PostHog: kept on the release, so this
       # version's can be uploaded again (a new PostHog project, or past its retention).
       - name: Download the pages' source maps
@@ -868,8 +904,8 @@ jobs:
 
       # A push-triggered run has no `publish` input: it publishes. Only a manual
       # dispatch can ask for a draft. cad's wheels (the aliases' are empty, and PyPI keeps them),
-      # the plugin ZIP, the source maps and the installer's scripts are attached to the release; a resumed
-      # run attaches them to the release that already exists.
+      # the plugin ZIP, the source maps, the installer's scripts and, where the publish job made one, the OCCT
+      # archive are attached to the release; a resumed run attaches them to the release that already exists.
       - name: Create release tag and GitHub Release
         env:
           GH_TOKEN: ${{ github.token }}
@@ -880,9 +916,10 @@ jobs:
             args+=(--publish)
           fi
           ls -l "$RUNNER_TEMP/dist" "$RUNNER_TEMP/plugin" "$RUNNER_TEMP/sourcemaps" "$RUNNER_TEMP/installer"
+          ls -l "$RUNNER_TEMP/occt-archive" 2>/dev/null || true
           for file in "$RUNNER_TEMP"/dist/cad-*.whl "$RUNNER_TEMP"/plugin/*.zip "$RUNNER_TEMP"/sourcemaps/*.zip \
               "$RUNNER_TEMP"/installer/install.sh "$RUNNER_TEMP"/installer/install.ps1 "$RUNNER_TEMP"/installer/install.py \
-              "$RUNNER_TEMP"/installer/SHA256SUMS; do
+              "$RUNNER_TEMP"/installer/SHA256SUMS "$RUNNER_TEMP"/occt-archive/*; do
             [ -f "$file" ] && args+=(--asset "$file")
           done
           scripts/release/publish-github-release.sh "${args[@]}"

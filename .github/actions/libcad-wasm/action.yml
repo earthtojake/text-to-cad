@@ -3,11 +3,14 @@ description: >-
   libcad's WebAssembly module (packages/libcad/dist/libcad.wasm), which the viewer's page reads every model,
   .xbf and STEP with, so every build of the page and every wheel needs it: this run's (the libcad-wasm artifact
   test.yml's libcad-build job uploads) where the run has it, else built here
-  -- Emscripten, OCCT for WebAssembly restored from the cache its pins key (built when the cache has none, and saved),
+  -- Emscripten, OCCT for WebAssembly restored from the cache its key names (built when the cache has none, and saved),
   then the core's link. Linux only where it builds.
 
 # Every install here is a download, and the OCCT build is long: a caller bounds the step with a `timeout-minutes` of its
-# own (a composite's steps take none), 70 minutes where the cache may be cold.
+# own (a composite's steps take none), 70 minutes where the cache may be cold. The same build runs on a developer's
+# machine with packages/libcad/scripts/wasm.sh, which keeps OCCT by the same key (packages/libcad/scripts/wasm-key.sh:
+# Emscripten's release, OCCT's tag and the two scripts that build it) and takes it from the release whose archive
+# carries that key (Publish Release attaches one where the key changed) before it builds it.
 
 inputs:
   build:
@@ -16,9 +19,6 @@ inputs:
   occt:
     description: Leave OCCT's WebAssembly build at $RUNNER_TEMP/occt-wasm too (its headers build the core natively).
     default: "false"
-  emsdk-version:
-    description: The Emscripten release the module is built with (packages/libcad/README.md).
-    default: "7.0.1"
 
 runs:
   using: composite
@@ -52,14 +52,15 @@ runs:
         fi
         echo "build=$build" >>"$GITHUB_OUTPUT"
         echo "occt=$occt" >>"$GITHUB_OUTPUT"
-        # The OCCT tag the build fetches: the release packages/libcad/VERSION names.
-        echo "tag=$(packages/libcad/scripts/version.sh --tag)" >>"$GITHUB_OUTPUT"
+        # OCCT's build is kept by its key, and built with the Emscripten release the key names.
+        echo "key=$(packages/libcad/scripts/wasm-key.sh)" >>"$GITHUB_OUTPUT"
+        echo "emsdk=$(packages/libcad/scripts/wasm-key.sh --emsdk)" >>"$GITHUB_OUTPUT"
 
     - name: Set up Emscripten
       if: steps.plan.outputs.occt == 'true'
       shell: bash
       env:
-        EMSDK_VERSION: ${{ inputs.emsdk-version }}
+        EMSDK_VERSION: ${{ steps.plan.outputs.emsdk }}
       run: |
         git clone --depth 1 --branch "$EMSDK_VERSION" https://github.com/emscripten-core/emsdk.git "$RUNNER_TEMP/emsdk"
         "$RUNNER_TEMP/emsdk/emsdk" install "$EMSDK_VERSION"
@@ -71,7 +72,7 @@ runs:
       uses: actions/cache/restore@v4
       with:
         path: ${{ runner.temp }}/occt-wasm
-        key: libcad-wasm-${{ inputs.emsdk-version }}-${{ steps.plan.outputs.tag }}-${{ hashFiles('packages/libcad/scripts/occt.sh', 'packages/libcad/scripts/occt-config.sh') }}
+        key: libcad-wasm-${{ steps.plan.outputs.key }}
 
     - name: Build OCCT for WebAssembly
       if: steps.plan.outputs.occt == 'true' && steps.occt.outputs.cache-hit != 'true'
