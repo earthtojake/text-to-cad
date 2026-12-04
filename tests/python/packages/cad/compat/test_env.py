@@ -29,6 +29,7 @@ EARLIER = {
     "CAD_IN_WORKER": "CAD_ENGINE_WORKER",
     "CAD_CHECK_SECONDS": "CAD_ENGINE_CHECK_SECONDS",
     "CAD_CHECK_RSS_MB": "CAD_ENGINE_CHECK_RSS_MB",
+    "CAD_REMOTE_URL": "CAD_SHARE_URL",
 }
 
 
@@ -114,6 +115,25 @@ class EachReaderReadsTheEarlierSpelling(unittest.TestCase):
         with only(CAD_ENGINE_WORKER="1"):
             self.assertIsNone(readers.reach(__file__, start=False))
             self.assertEqual(readers.last_reason, "a reader or a worker reads in its own process")
+
+    def test_the_remote_s_origin_said_once(self) -> None:
+        import contextlib
+        import io
+
+        from cad._state import services
+
+        told = io.StringIO()
+        with only(CAD_SHARE_URL="http://127.0.0.1:9/"), mock.patch.object(services, "_TOLD", set()), \
+                contextlib.redirect_stderr(told):
+            self.assertEqual(services.remote_url(), "http://127.0.0.1:9")
+            self.assertEqual(services.remote_url(), "http://127.0.0.1:9")
+        self.assertEqual(told.getvalue(), "cad: CAD_SHARE_URL is CAD_REMOTE_URL now; it is read for one more minor "
+                                          "release\n")
+        told = io.StringIO()
+        with only(CAD_SHARE_URL="http://127.0.0.1:9", CAD_REMOTE_URL="http://127.0.0.1:8"), \
+                mock.patch.object(services, "_TOLD", set()), contextlib.redirect_stderr(told):
+            self.assertEqual(services.remote_url(), "http://127.0.0.1:8")
+        self.assertEqual(told.getvalue(), "")
 
 
 if __name__ == "__main__":

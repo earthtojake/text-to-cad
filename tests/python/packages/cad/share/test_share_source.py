@@ -1,7 +1,7 @@
-"""A model's source, as ``cad share`` chooses it and every reader of a build record judges it, with no engine: what goes
+"""A model's source, as ``cad push`` chooses it and every reader of a build record judges it, with no engine: what goes
 is exactly what made the model -- each file its ``.xbf``'s build record names, inside its project (found from the
 ``.xbf`` and its script alone), of the bytes the record holds for it -- and nothing beside it, whatever the record
-names; no reader of a record (a share, an import, ``cad inspect``) touches a path outside the folder it judges by, nor
+names; no reader of a record (a push, a clone, ``cad inspect``) touches a path outside the folder it judges by, nor
 reads anything but a regular file, never waiting; and each check the choice makes is one a test here fails without: the
 project's own rules, a link, the judged read, a file of more than one name, a repository's bare form, a name Windows
 cannot hold.
@@ -356,7 +356,7 @@ class SourceTest(unittest.TestCase):
             with self.subTest(path=path):
                 self.assertEqual((sharing.sharable(path), bool(sharing.sharable(path) and sharing.source_name(path))),
                                  (taken, source))
-        # One key two paths are one file by, the sender's, the import's, the service's and the page's alike.
+        # One key two paths are one file by, the sender's, the clone's, the remote's and the page's alike.
         self.assertGreater(len(table["collisions"]), 10)
         for first, second, collide in table["collisions"]:
             with self.subTest(first=first, second=second):
@@ -424,7 +424,7 @@ class SourceTest(unittest.TestCase):
         self.assertIn(f"  missing     {inside}", lines)  # a pipe is no file to read
         self.assertIn("  outside     /dev/zero", [line.split("  (")[0] for line in lines])
 
-    def test_the_run_an_import_and_inspect_print_is_quoted_for_the_shell(self) -> None:
+    def test_the_run_a_clone_and_inspect_print_is_quoted_for_the_shell(self) -> None:
         from cad._engine import previous
 
         folder = _write(self.base / "a folder", {"my plate.py": ""})

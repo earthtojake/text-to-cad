@@ -30,8 +30,8 @@ function shared(method: string, path: string, { body, headers = {}, now = Date.n
 
 const secret = () => base64url(crypto.getRandomValues(new Uint8Array(32)));
 
-/** A share as `cad share` made one with the earlier service: its packs, then its manifest (`cad-share/3`), committed
- * at `now`. */
+/** A share as an earlier release's share command made one with the earlier service: its packs, then its manifest
+ * (`cad-share/3`), committed at `now`. */
 async function legacyShare(packs: Pack[], manifest: object, now = Date.now()) {
   const share = { id: base64url(crypto.getRandomValues(new Uint8Array(16))).replace(/^-/, "A"), write: secret(), delete: secret() };
   const writing = async (body: Uint8Array) => ({ Authorization: `Bearer ${share.write}`, "Cad-Delete-Hash": await sha256(share.delete),

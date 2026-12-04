@@ -4,38 +4,39 @@ api.texttocad.dev: telemetry (``cad/_telemetry/recorder.py``: ``/events`` and ``
 (``cad/_update/newest.py``: ``/releases``). It is ours, so the service behind it can change without a release.
 ``CAD_API_URL`` points both at another -- a local receiver -- when it is http(s).
 
-cad.fun: the share service ``cad share`` uploads a document's files to and deletes them from
-(``cad/_share/sharing.py``), asked only by that command, which a person runs by name. ``CAD_SHARE_URL`` points it at
-another origin when it is http(s): a test's stand-in, a local run of the service.
-
-The remote, ``https://cad.fun`` too: the hosted service ``cad login`` signs in to and the account's commands reach
-(``cad/_account``), asked only by those commands and by ``cad status``'s account line. ``CAD_REMOTE_URL`` points them
-at another origin when it is http(s) (a test's stand-in, staging), else the ``remote`` setting does
-(``cad/_state/remote.py``).
+The remote, ``https://cad.fun``: the hosted service ``cad login`` signs in to and the account's commands reach
+(``cad/_account``; ``cad push``, ``cad run --share`` and ``cad clone``: ``cad/_share/sharing.py``), asked only by those
+commands, which a person runs by name, and by ``cad status``'s account line. ``CAD_REMOTE_URL`` points them at another
+origin when it is http(s) (a test's stand-in, staging), else the ``remote`` setting does (``cad/_state/remote.py``).
+The variable's earlier name, from when cad.fun was a share service alone, is still read in its place
+(``cad._compat.env``), with one line on stderr naming the current one.
 """
 
 from __future__ import annotations
 
-import os
+import sys
 
 API = "https://api.texttocad.dev/v1"
-SHARE = "https://cad.fun"
 REMOTE = "https://cad.fun"
 
 
+_TOLD: set[str] = set()
+
+
 def _override(name: str) -> str | None:
-    given = str(os.environ.get(name) or "").strip().rstrip("/")
+    from cad._compat import env
+
+    given = str(env.get(name) or "").strip().rstrip("/")
+    spelled = env.named(name)
+    if given and spelled != name and spelled not in _TOLD:
+        _TOLD.add(spelled)
+        print(f"cad: {spelled} is {name} now; it is read for one more minor release", file=sys.stderr, flush=True)
     return given if given.startswith(("https://", "http://")) else None
 
 
 def api_url() -> str:
     """The service's base: ``CAD_API_URL`` when it is http(s), else ours."""
     return _override("CAD_API_URL") or API
-
-
-def share_url() -> str:
-    """The share service's origin: ``CAD_SHARE_URL`` when it is http(s), else ours."""
-    return _override("CAD_SHARE_URL") or SHARE
 
 
 def remote_url() -> str:

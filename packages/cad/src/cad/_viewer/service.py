@@ -509,7 +509,7 @@ def switch_plugin(request: dict[str, Any]) -> dict[str, Any]:
 SERVING = frozenset({"serve", "viewer", "http", "warm"})
 # The requests that are no command's, which the last command's time (``Service.worked``) never counts
 # (``Service.ended``): who answers, a page token read again, an app's hold, cad's own update or the plugin's switched,
-# cad's update asked for (``cad update``, and its looks while it waits), what sharing keeps written for ``cad share``, or
+# cad's update asked for (``cad update``, and its looks while it waits), what sharing keeps written for ``cad push``, or
 # whether a page shows a document (``cad mcp``'s ask). Besides these, any request marked
 # ``internal`` (what one server asks another) and an ``http`` that names a port (an updater handing the pages' port on,
 # 0.11.10's among them) are not counted either.
@@ -860,7 +860,7 @@ class Service:
         elif op == "plugin_auto_update":
             send(switch_plugin(request))
         elif op == "share":
-            # What ``cad share`` and ``cad import`` keep -- the agreement, the setting, a share or an import in its file's
+            # What ``cad push`` and ``cad clone`` keep -- the agreement, the setting, a push or a clone in its file's
             # entry of the library -- written for them, as a switch is (``switch_auto_update``): a sandboxed shell may
             # not write the state folder.
             from cad._share import sharing

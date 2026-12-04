@@ -87,8 +87,8 @@ By default, text-to-cad sends usage stats and crash reports, tagged with a rando
 ID and never including your files, paths or prompts. The
 [privacy policy](https://www.texttocad.dev/privacy-policy) says what is sent and
 how to turn it off, and the [terms of service](https://www.texttocad.dev/terms-of-service)
-govern using text-to-cad. Sharing is separate: `cad share` uploads the file you name and
+govern using text-to-cad. Publishing is separate: `cad push` uploads the file you name and
 the assets its view needs (of a model, its `.xbf` and the source that made it, unless you
-say `--no-source`), and only once you have
-said yes, to cad.fun, where anyone with its link can open it and download it until 7 days
-after it was last shared; `cad share off` turns it off.
+say `--no-source`) to your cad.fun account, which only you can read; `--share` (and
+`cad run SCRIPT.py --share`), only once you have said yes, makes a link anyone can open it
+and download it with until the share is deleted. The viewer's share setting turns sharing off.
