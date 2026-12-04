@@ -1,6 +1,6 @@
 /**
  * Where each Shop product is bought: a card links `/go/<slug>`, and the site redirects it to the
- * product's page on its store (next.config.ts). A store's address is written once, here, so it can
+ * product's page on its store (app/%5Fredirects). A store's address is written once, here, so it can
  * change without touching the page. `/go/` is kept from crawlers (app/robots.ts).
  */
 export const shopLinks = {

@@ -1,6 +1,6 @@
 """No environment file, key or certificate is committed by accident: the repository's ignore rules
-keep them out of `git add`, in the root and in the deployed API's folder (its Vercel link pulls the
-PostHog keys into one), while an example file that only names the variables stays addable. And none
+keep them out of `git add`, in the root and in the deployed API's folder (a local run of its Worker reads
+its PostHog keys from one), while an example file that only names the variables stays addable. And none
 is tracked now."""
 
 from __future__ import annotations
@@ -22,7 +22,7 @@ def ignored(*paths: str) -> set[str]:
 
 class SecretFilesIgnoredTest(unittest.TestCase):
     def test_environment_files_keys_and_certificates_are_ignored_everywhere(self) -> None:
-        secrets = [".env", ".env.local", "apps/api/.env", "apps/api/.env.production.local",
+        secrets = [".env", ".env.local", "apps/api/.env", "apps/api/.env.production.local", "apps/api/.dev.vars",
                    "apps/web/.env.development", "packages/cad/signing.key", "deploy/server.pem"]
         self.assertEqual(ignored(*secrets), set(secrets))
 

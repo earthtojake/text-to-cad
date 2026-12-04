@@ -102,6 +102,7 @@ class EveryTestRunsInCI(unittest.TestCase):
             r"^apps/web/(src|scripts)/.*\.test\.[cm]?js$",              # apps/web/scripts/run-tests.mjs
             r"^apps/mcp/src/.*\.test\.tsx?$",                          # apps/mcp vitest.config.mjs
             r"^apps/api/src/[^/]*\.test\.mjs$",                         # test-api.sh (node --test)
+            r"^apps/api/test/[^/]*\.test\.mjs$",                        # test-api-worker.sh (apps/api vitest.config.mjs)
             r"^apps/share/src/[^/]*\.test\.mjs$",                       # test-share.sh (node --test)
             r"^apps/hosted/test/[^/]*\.test\.ts$",                       # test-hosted.sh (apps/hosted vitest.config.ts)
             r"^tests/python/hosted/test_[^/]*\.py$",                     # test-hosted.sh (the machine's runner)
@@ -582,7 +583,7 @@ class ChangesRunWhatCanBreak(unittest.TestCase):
         for path in ("README.md", "CONTRIBUTING.md", "AGENTS.md", "docs/contributing/testing.md",
                      "skills/cad/SKILL.md", ".claude-plugin/plugin.json", "models/README.md",
                      "docs/design/README.md",
-                     "docs/design/kinematics.md", "apps/api/package.json", "apps/share/package.json",
+                     "docs/design/kinematics.md", "apps/api/README.md", "apps/share/package.json",
                      ".github/workflows/release-publish.yml", "scripts/release/bump-version.sh"):
             with self.subTest(path=path):
                 self.assertEqual(jobs_for(path), set())
@@ -663,6 +664,9 @@ class ChangesRunWhatCanBreak(unittest.TestCase):
             "apps/hosted/src/worker.ts": jobs_on("hosted"),
             "apps/hosted/builder/runner.py": jobs_on("hosted"),
             "tests/python/hosted/test_runner.py": jobs_on("hosted"),
+            # The API's Worker is tested in workerd; its handler's tests are static's, which runs on every change.
+            "apps/api/src/worker.mjs": jobs_on("api"),
+            "apps/api/package.json": jobs_on("api"),
             # Its copy of the verb tools' catalogue is the catalogue's test's too, and their exchanges `cad mcp`'s.
             "apps/hosted/src/mcp/tools.generated.json": jobs_on("hosted", "packages"),
             "tests/mcp/verbs/cad_inspect.json": jobs_on("packages"),

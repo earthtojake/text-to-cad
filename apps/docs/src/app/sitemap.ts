@@ -2,6 +2,8 @@ import type { MetadataRoute } from "next";
 import { docHref, docPages } from "@/lib/docs/nav";
 import { absoluteUrl } from "@/lib/site";
 
+export const dynamic = "force-static";
+
 export default function sitemap(): MetadataRoute.Sitemap {
   return [
     {

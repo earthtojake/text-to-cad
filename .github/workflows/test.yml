@@ -6,8 +6,8 @@
 #
 # The tiers:
 #   static     every change, nothing installed: the version and tree checks, the light contracts,
-#              the API's and the share service's tests.
-#   unit       the packages' suites on Linux (packages), the JS workspaces (js-*), docs, skills, hosted.
+#              the API's handler's and the share service's tests.
+#   unit       the packages' suites on Linux (packages), the JS workspaces (js-*), docs, skills, hosted, api.
 #   platform   the packages' suites on Windows.
 #   integration  fea, kicad, blender, packaging, viewer-e2e: each with what it drives installed.
 #   release    a full run only (and a change to the thing itself): the packages' suites on their
@@ -90,6 +90,7 @@ jobs:
       floor: ${{ steps.select.outputs.floor }}
       installer: ${{ steps.select.outputs.installer }}
       hosted: ${{ steps.select.outputs.hosted }}
+      api: ${{ steps.select.outputs.api }}
       packages: ${{ steps.select.outputs.packages }}
       packages_tests: ${{ steps.select.outputs.packages_tests }}
       linux_shards: ${{ steps.select.outputs.linux_shards }}
@@ -911,6 +912,31 @@ jobs:
       - name: Run the hosted service's tests
         run: scripts/test/test-hosted.sh
 
+  # The API's Worker (apps/api): its entry's tests in workerd, every binding local. Its handler's tests are static's.
+  api:
+    name: api
+    needs: changes
+    if: needs.changes.outputs.api == 'true'
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+
+    steps:
+      - name: Check out repository
+        uses: actions/checkout@v7
+        with:
+          ref: ${{ inputs.ref }}
+
+      - name: Set up dependencies
+        timeout-minutes: 10
+        uses: ./.github/actions/setup-deps
+        with:
+          python: "false"
+          playwright: "false"
+          npm: apps/api
+
+      - name: Run the API Worker's tests
+        run: scripts/test/test-api-worker.sh
+
   # What libcad (packages/libcad) makes for the run, once, each part on a runner of its own and handed to every job
   # that takes it: the view core's WebAssembly module (`modules`), which every job that builds the viewer's page or
   # packages it takes (`.github/actions/libcad-wasm`), and libcad's native library for each system a job that
@@ -1195,6 +1221,7 @@ jobs:
       - js-mcp
       - docs
       - hosted
+      - api
       - packaging
       - libcad-build
       - libcad
