@@ -164,11 +164,9 @@ class Tree {
 
 }  // namespace
 
-namespace {
-
 // document.to_bytes: the document's bytes by the application's stream write, its parts' shapes written as a save
 // writes them (document.unchecked), under the written date.
-std::string saved(const occ::handle<TDocStd_Document>& xdoc, const std::vector<TopoDS_Shape>& shapes) {
+std::string saved_xbf(const occ::handle<TDocStd_Document>& xdoc, const std::vector<TopoDS_Shape>& shapes) {
   occ::handle<TDocStd_Application> app = xbf_application();
   std::ostringstream stream(std::ios::out | std::ios::binary);
   classic(stream);
@@ -199,8 +197,6 @@ std::string saved(const occ::handle<TDocStd_Document>& xdoc, const std::vector<T
   return data;
 }
 
-}  // namespace
-
 std::string xbf_bytes(Document& doc, const std::string& given_release) {
   if (doc.loose || doc.xcaf.IsNull()) throw std::runtime_error("the document holds nothing to write as an .xbf");
   if (doc.described && doc.canonical) {
@@ -213,7 +209,7 @@ std::string xbf_bytes(Document& doc, const std::string& given_release) {
       TopoDS_Shape held;
       if (!part->label.IsNull() && XCAFDoc_ShapeTool::GetShape(part->label, held) && !held.IsNull()) shapes.push_back(held);
     }
-    return saved(doc.xcaf, shapes);
+    return saved_xbf(doc.xcaf, shapes);
   }
   if (!doc.foreign)
     throw std::runtime_error("the document is an .xbf already: its .xbf is its own file, which is not written again");
@@ -233,7 +229,7 @@ std::string xbf_bytes(Document& doc, const std::string& given_release) {
   std::vector<TopoDS_Shape> shapes;
   for (const Conversion::Prototype& prototype : tree.made.order)
     if (prototype.part) shapes.push_back(prototype.shape);
-  return saved(xdoc, shapes);
+  return saved_xbf(xdoc, shapes);
 }
 
 }  // namespace cad

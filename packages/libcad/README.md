@@ -75,7 +75,7 @@ own test of its reads holds the server's answers through `cad._libcad` to them b
 (`bench/meshes.py`), which `tests/python/packages/cad/engine/test_mesh_conversion.py` holds `cad._libcad.convert` to. `include/libcad.h` is the ABI (version 4, the module's and the
 native library's alike): a host refuses a module of another (`hosts/web/libcad.js`), and the package a library of
 another (`cad/_libcad`), or one that lacks a function the header declares. A function added keeps the number
-(`cad_open_shape`, `cad_unmeshed`, `cad_open_dxf`, `cad_drawing`, `cad_render`, `cad_convert_mesh`, `cad_xbf`, `cad_zip`, `cad_give_mesh`, `cad_part_give`, `cad_parts_lacking`, `cad_parts_keep`, `cad_open_parts`, `cad_canonical`, `cad_part_give_canonical`, `cad_parts_lacking_canonical` and `cad_parts_keep_canonical` were); a change to what one takes or answers bumps it. Every build exports every
+(`cad_open_shape`, `cad_unmeshed`, `cad_open_dxf`, `cad_drawing`, `cad_render`, `cad_convert_mesh`, `cad_xbf`, `cad_zip`, `cad_give_mesh`, `cad_part_give`, `cad_parts_lacking`, `cad_parts_keep`, `cad_open_parts`, `cad_canonical`, `cad_part_give_canonical`, `cad_parts_lacking_canonical`, `cad_parts_keep_canonical` and `cad_xbf_parts` were); a change to what one takes or answers bumps it. Every build exports every
 function the header declares.
 
 ## A document from parts
@@ -273,6 +273,15 @@ What each call does under the canonical rule:
   it was: `ToolsKept`, `src/occt/step.cpp`), and it opens to the document it was saved from: every answer the same
   bytes, every key it claims the key of its part. A document of the other rule's parts is refused, as an `.xbf`'s
   own document is: its file would hold shapes a reader reads a second time.
+- `cad_xbf_parts(description)` saves the same file of the description with no document opened, for a host that saves
+  a build's `.xbf` and reads nothing of it: the conversion's document is saved as it is made, with no walk of it and
+  no read of its parts. The document is kept, by the stem the description names, for the next description of that
+  stem, eight stems at most (the one saved longest ago let go, with its shapes), and the next is that document
+  patched as the engine patches the document it keeps (`KeptConversion`, `src/occt/convert.hpp`): each prototype the
+  next describes as the last did keeps its label untouched, every other one is cleared and made again at its tag,
+  and the references a whole conversion orders by its labels' places are put back in that order, so the patched
+  document is the whole one, label for label, and saves to its bytes. Another number of prototypes, other colours,
+  materials or looks, or other records on the main label make it whole. A refused or failed save keeps nothing.
 
 The engine writes and reads `xbf/9` alone: no process of cad writes an `xbf/10` or asks for a canonical key yet.
 Until it does, `cad._libcad.open` reads an `xbf/10` the engine's own reader refuses as a later format, in the words
@@ -289,6 +298,8 @@ cores, a load average of 1.9 as it began):
 | every part given as the library answers it | | 0.07 s, 0.56 s (the form already: read once) |
 | the document opened from parts | 0.10 s, 0.80 s | 0.08 s, 0.68 s |
 | that document saved as an `.xbf` | | 0.08 s, 0.94 s |
+| the same file saved of the description alone (`cad_xbf_parts`), the model's first | | 0.12 s, 1.27 s (a load of 7) |
+| that again after one part renamed: the kept document patched | | 0.09 s, 1.01 s (a load of 7) |
 | the file opened; the process's peak memory | 0.15 s, 1.48 s; 55.1 MB, 286.3 MB | 0.14 s, 1.54 s; 55.4 MB, 286.6 MB |
 | its first STEP; peak memory | 1.37 s, 12.6 s; 205 MB, 1 361 MB | 1.50 s, 14.1 s (the document settled); 205 MB, 1 359 MB |
 
@@ -304,7 +315,11 @@ and painted faces, mechanisms, a part far from the origin, turned solids of ever
 apart and placements that are chains of datums): the `.xbf` libcad saves of a build's parts is the engine's own file
 of that build with its shapes and placements taken out, byte for byte, under the canonical writer record and keys;
 its labels hold the same kinds of shape, each element's label the same element, placed where the engine's file
-places it; and it opens to the document it was saved from. Then through generations (`Generations`): the build's
+places it; and it opens to the document it was saved from. The same file is saved of the description with no
+document opened (`cad_xbf_parts`), and of the model's kept document patched through descriptions each one change past
+the last (a part renamed, given another's geometry and its own again, a component moved, a face named, a part painted
+a colour no other is, another writer record, closure and mechanism, then the first again), each the file a document
+opened of that description alone saves. Then through generations (`Generations`): the build's
 parts given, the document opened from them and saved, the file opened and every part given again as the file holds
 it, three times over, every key holds, the file is the same bytes each time, and the structure, every part's shape
 bytes, mesh, facts, groups, table and measures and the STEP, STL, 3MF and GLB are the same bytes from parts and from

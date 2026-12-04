@@ -5,6 +5,7 @@
 #include <cstdio>
 #include <set>
 #include <stdexcept>
+#include <tuple>
 
 #include <BRepBuilderAPI_Copy.hxx>
 #include <Graphic3d_AlphaMode.hxx>
@@ -18,9 +19,13 @@
 #include <TDataStd_AsciiString.hxx>
 #include <TDataStd_Name.hxx>
 #include <TDataStd_NamedData.hxx>
+#include <TDataStd_TreeNode.hxx>
+#include <TDF_ChildIterator.hxx>
+#include <TDF_TagSource.hxx>
 #include <TopAbs_ShapeEnum.hxx>
 #include <TopExp.hxx>
 #include <UnitsMethods_LengthUnit.hxx>
+#include <XCAFDoc.hxx>
 #include <XCAFDoc_ColorTool.hxx>
 #include <XCAFDoc_ColorType.hxx>
 #include <XCAFDoc_DocumentTool.hxx>
@@ -272,21 +277,137 @@ struct Materials {
 
 }  // namespace
 
-occ::handle<TDocStd_Document> convert(const Conversion& conversion, std::vector<TDF_Label>* made_labels) {
-  occ::handle<TDocStd_Document> xdoc = new TDocStd_Document(TCollection_ExtendedString("BinXCAF"));
-  XCAFDoc_DocumentTool::SetLengthUnit(xdoc, 1.0, UnitsMethods_LengthUnit_Millimeter);
-  occ::handle<XCAFDoc_ShapeTool> shapes = XCAFDoc_DocumentTool::ShapeTool(xdoc->Main());
-  occ::handle<XCAFDoc_ColorTool> colors = XCAFDoc_DocumentTool::ColorTool(xdoc->Main());
-  Materials materials{XCAFDoc_DocumentTool::MaterialTool(xdoc->Main()), XCAFDoc_DocumentTool::VisMaterialTool(xdoc->Main()),
-                      {}, {}};
-  record(xdoc->Main(), WRITER, conversion.writer);
-  if (conversion.closure) record(xdoc->Main(), CLOSURE, *conversion.closure);
-  if (conversion.animations) record(xdoc->Main(), ANIMATIONS, *conversion.animations);
-  if (conversion.parameters) record(xdoc->Main(), PARAMETERS, *conversion.parameters);
+namespace {
 
-  std::set<const TopoDS_TShape*> labelled;  // the TShapes an earlier part's label holds
+bool same(const Conversion::Component& a, const Conversion::Component& b) {
+  // A placement by its datums and powers: the kept conversion's datums are the next one's where their numbers are
+  // (Conversion::datums), so one placement is the same location in both.
+  return a.prototype == b.prototype && a.placed.IsEqual(b.placed) && a.name == b.name && a.color == b.color;
+}
+
+// Whether a prototype converts to what another converted to, its shape aside (the caller's).
+bool same(const Conversion::Prototype& a, const Conversion::Prototype& b) {
+  if (a.part != b.part || a.name != b.name || a.key != b.key || a.color != b.color || a.material != b.material ||
+      a.declarations != b.declarations || a.provenance != b.provenance || a.face_names != b.face_names ||
+      a.edge_names != b.edge_names || a.vertex_names != b.vertex_names || a.face_colors != b.face_colors ||
+      a.face_materials != b.face_materials || a.components.size() != b.components.size())
+    return false;
+  for (size_t at = 0; at < a.components.size(); ++at)
+    if (!same(a.components[at], b.components[at])) return false;
+  return true;
+}
+
+// The colours, materials and looks a conversion makes, each at its first use, in the order it makes them
+// (document._tables): a patch keeps the labels the kept document made of them, so it patches only where they agree.
+struct Tables {
+  std::vector<Rgba> colours;
+  std::vector<std::string> physical;
+  std::vector<std::pair<std::string, Rgba>> visual;
+
+  explicit Tables(const Conversion& conversion) {
+    auto colour = [&](const Rgba& rgba) {
+      if (std::find(colours.begin(), colours.end(), rgba) == colours.end()) colours.push_back(rgba);
+    };
+    auto material = [&](int at, const Rgba& rgba) {
+      const std::string& key = conversion.materials.at(at).key;
+      if (std::find(physical.begin(), physical.end(), key) == physical.end()) physical.push_back(key);
+      if (std::find(visual.begin(), visual.end(), std::make_pair(key, rgba)) == visual.end()) visual.emplace_back(key, rgba);
+    };
+    for (const Conversion::Prototype& prototype : conversion.order) {
+      for (const Conversion::Component& component : prototype.components)
+        if (component.color) colour(*component.color);
+      if (!prototype.part) continue;
+      if (prototype.color) colour(*prototype.color);
+      if (prototype.material >= 0) material(prototype.material, prototype.color ? *prototype.color : DEFAULT_COLOR);
+      // The faces a conversion labels, by ordinal: those named, coloured or given a material.
+      std::set<int> ordinals;
+      for (const auto& entry : prototype.face_names) ordinals.insert(entry.first);
+      for (const auto& entry : prototype.face_colors) ordinals.insert(entry.first);
+      for (const auto& entry : prototype.face_materials) ordinals.insert(entry.first);
+      for (int ordinal : ordinals) {
+        auto rgba = prototype.face_colors.find(ordinal);
+        if (rgba != prototype.face_colors.end()) colour(rgba->second);
+        auto found = prototype.face_materials.find(ordinal);
+        if (found != prototype.face_materials.end())
+          material(found->second, rgba != prototype.face_colors.end() ? rgba->second : DEFAULT_COLOR);
+      }
+    }
+  }
+  bool operator==(const Tables& other) const {
+    return colours == other.colours && physical == other.physical && visual == other.visual;
+  }
+};
+
+// A label's place in its document: its entry's tags.
+std::vector<int> place(const TDF_Label& label) {
+  std::vector<int> tags;
+  for (TDF_Label at = label; !at.IsNull() && !at.IsRoot(); at = at.Father()) tags.push_back(at.Tag());
+  std::reverse(tags.begin(), tags.end());
+  return tags;
+}
+
+// document._reorder: the references of tree `guid` to `label` in the order a whole conversion leaves them, by their
+// labels' places, `descending` where the kernel puts each new one first.
+void reorder(const TDF_Label& label, const Standard_GUID& guid, bool descending) {
+  occ::handle<TDataStd_TreeNode> father;
+  if (!label.FindAttribute(guid, father) || !father->HasFirst()) return;
+  std::vector<std::pair<std::vector<int>, occ::handle<TDataStd_TreeNode>>> children;
+  for (occ::handle<TDataStd_TreeNode> child = father->First(); !child.IsNull(); child = child->Next())
+    children.emplace_back(place(child->Label()), child);
+  if (children.size() < 2) return;
+  std::stable_sort(children.begin(), children.end(), [&](const auto& a, const auto& b) {
+    return descending ? b.first < a.first : a.first < b.first;
+  });
+  for (auto& [where, child] : children) {
+    child->Remove();
+    father->Append(child);
+  }
+}
+
+}  // namespace
+
+// What a conversion's document is made of and holds, kept to be patched to the next conversion (KeptConversion).
+struct KeptConversion::State {
+  Conversion conversion;
+  occ::handle<TDocStd_Document> xdoc;
+  occ::handle<XCAFDoc_ShapeTool> shapes;
+  occ::handle<XCAFDoc_ColorTool> colors;
+  Materials materials;
   std::vector<TDF_Label> labels;
-  for (const Conversion::Prototype& prototype : conversion.order) {
+  std::vector<bool> apart;  // whether each part's label holds its own topology over its shape's geometry
+  Tables tables;
+
+  explicit State(Conversion made)
+      : conversion(std::move(made)),
+        xdoc(new TDocStd_Document(TCollection_ExtendedString("BinXCAF"))),
+        materials{}, tables(conversion) {
+    XCAFDoc_DocumentTool::SetLengthUnit(xdoc, 1.0, UnitsMethods_LengthUnit_Millimeter);
+    shapes = XCAFDoc_DocumentTool::ShapeTool(xdoc->Main());
+    colors = XCAFDoc_DocumentTool::ColorTool(xdoc->Main());
+    materials = Materials{XCAFDoc_DocumentTool::MaterialTool(xdoc->Main()),
+                          XCAFDoc_DocumentTool::VisMaterialTool(xdoc->Main()), {}, {}};
+    record(xdoc->Main(), WRITER, conversion.writer);
+    if (conversion.closure) record(xdoc->Main(), CLOSURE, *conversion.closure);
+    if (conversion.animations) record(xdoc->Main(), ANIMATIONS, *conversion.animations);
+    if (conversion.parameters) record(xdoc->Main(), PARAMETERS, *conversion.parameters);
+    apart = sharing(conversion);
+    labels.reserve(conversion.order.size());
+    for (size_t at = 0; at < conversion.order.size(); ++at) labels.push_back(make(at));
+    shapes->UpdateAssemblies();
+  }
+
+  // Which parts hold a shape an earlier part's label holds: each of those is added as its own topology.
+  static std::vector<bool> sharing(const Conversion& conversion) {
+    std::set<const TopoDS_TShape*> labelled;
+    std::vector<bool> found;
+    for (const Conversion::Prototype& prototype : conversion.order)
+      found.push_back(prototype.part && !labelled.insert(prototype.shape.TShape().get()).second);
+    return found;
+  }
+
+  // Prototype `at`'s label, made at the shape tool's next tag.
+  TDF_Label make(size_t at) {
+    const Conversion::Prototype& prototype = conversion.order[at];
     if (!prototype.part) {
       TDF_Label label = shapes->NewShape();
       name(label, prototype.name);
@@ -295,11 +416,9 @@ occ::handle<TDocStd_Document> convert(const Conversion& conversion, std::vector<
         name(placed, component.name);
         if (component.color) colors->SetColor(placed, quantity(*component.color), XCAFDoc_ColorSurf);
       }
-      labels.push_back(label);
-      continue;
+      return label;
     }
-    const bool shared = !labelled.insert(prototype.shape.TShape().get()).second;
-    const TopoDS_Shape shape = shared ? apart(prototype.shape) : prototype.shape;
+    const TopoDS_Shape shape = apart[at] ? cad::apart(prototype.shape) : prototype.shape;
     TDF_Label label = shapes->AddShape(shape, false, false);
     name(label, prototype.name);
     if (prototype.color) colors->SetColor(label, quantity(*prototype.color), XCAFDoc_ColorSurf);
@@ -336,11 +455,93 @@ occ::handle<TDocStd_Document> convert(const Conversion& conversion, std::vector<
         if (shapes->AddSubShape(label, elements.FindKey(ordinal), sub) || !sub.IsNull()) name(sub, text);
       }
     }
-    labels.push_back(label);
+    return label;
   }
-  shapes->UpdateAssemblies();
-  if (made_labels) *made_labels = labels;
-  return xdoc;
+
+  // document._patch: this document made the one a whole conversion makes of `next`, each prototype whose label holds
+  // what that conversion would make of it untouched and every other one cleared and made again at its tag, then the
+  // references a whole conversion orders by its labels' places put back in that order. False, the document
+  // untouched, where only a whole conversion makes it: another number of prototypes, other colours, materials or
+  // looks, or other records on the main label than its own.
+  bool patch(Conversion& next, std::vector<size_t>& dirty) {
+    if (next.order.size() != conversion.order.size() || next.materials.size() != conversion.materials.size() ||
+        next.closure.has_value() != conversion.closure.has_value() ||
+        next.animations.has_value() != conversion.animations.has_value() ||
+        next.parameters.has_value() != conversion.parameters.has_value())
+      return false;
+    for (size_t at = 0; at < next.materials.size(); ++at)
+      if (next.materials[at].key != conversion.materials[at].key) return false;
+    Tables made(next);
+    if (!(made == tables)) return false;
+    const std::vector<bool> shared = sharing(next);
+    // An assembly placing a prototype made again is made again: its components hold their prototypes' shapes.
+    std::vector<bool> marked(next.order.size(), false);
+    for (size_t at = 0; at < next.order.size(); ++at) {
+      const Conversion::Prototype& now = next.order[at];
+      bool again = !same(now, conversion.order[at]) || shared[at] != apart[at] ||
+                   (now.part && !now.shape.IsSame(conversion.order[at].shape));
+      for (const Conversion::Component& component : now.components) again = again || marked[component.prototype];
+      if (again) marked[at] = true, dirty.push_back(at);
+    }
+    for (auto [guid, text, held] : {std::tuple<const char*, const std::optional<std::string>*, std::optional<std::string>*>{
+                                        CLOSURE, &next.closure, &conversion.closure},
+                                    {ANIMATIONS, &next.animations, &conversion.animations},
+                                    {PARAMETERS, &next.parameters, &conversion.parameters}})
+      if (*text && **text != **held) record(xdoc->Main(), guid, **text);
+    if (next.writer != conversion.writer) record(xdoc->Main(), WRITER, next.writer);
+    conversion = std::move(next);
+    apart = shared;
+    if (dirty.empty()) return true;
+    for (size_t at : dirty) labels[at].ForgetAllAttributes(true);
+    occ::handle<TDF_TagSource> tags = TDF_TagSource::Set(shapes->Label());
+    for (size_t at : dirty) {
+      // The tag before this prototype's: the shape tool makes its label at the next one.
+      tags->Set((int)at);
+      TDF_Label label = make(at);
+      if (label != labels[at]) throw std::logic_error("a prototype made again landed at another tag than its own");
+    }
+    tags->Set((int)conversion.order.size());
+    shapes->UpdateAssemblies();
+    for (const TDF_Label& label : held(colors->Label())) reorder(label, XCAFDoc::ColorRefGUID(XCAFDoc_ColorSurf), true);
+    for (const auto& [key, label] : materials.physical_labels) reorder(label, XCAFDoc::MaterialRefGUID(), false);
+    for (const auto& [key, label] : materials.visual_labels) reorder(label, XCAFDoc::VisMaterialRefGUID(), true);
+    for (size_t at = 0; at < labels.size(); ++at)
+      if (!marked[at]) reorder(labels[at], XCAFDoc::ShapeRefGUID(), false);
+    return true;
+  }
+
+  // The children of `label` that hold an attribute.
+  static std::vector<TDF_Label> held(const TDF_Label& label) {
+    std::vector<TDF_Label> found;
+    for (TDF_ChildIterator child(label, false); child.More(); child.Next())
+      if (child.Value().HasAttribute()) found.push_back(child.Value());
+    return found;
+  }
+};
+
+KeptConversion::KeptConversion() = default;
+KeptConversion::~KeptConversion() = default;
+
+const occ::handle<TDocStd_Document>& KeptConversion::make(Conversion conversion, std::vector<TDF_Label>& labels,
+                                                          bool& again) {
+  std::vector<size_t> dirty;
+  again = true;
+  if (state_ && state_->patch(conversion, dirty)) {
+    again = !dirty.empty();
+  } else {
+    state_.reset();
+    state_ = std::make_unique<State>(std::move(conversion));
+  }
+  labels = state_->labels;
+  return state_->xdoc;
+}
+
+const Conversion& KeptConversion::conversion() const { return state_->conversion; }
+
+occ::handle<TDocStd_Document> convert(const Conversion& conversion, std::vector<TDF_Label>* made_labels) {
+  KeptConversion::State made(conversion);
+  if (made_labels) *made_labels = made.labels;
+  return made.xdoc;
 }
 
 }  // namespace cad

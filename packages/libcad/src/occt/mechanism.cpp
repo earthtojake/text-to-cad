@@ -643,6 +643,11 @@ void write_state(const TDF_Label& label, const std::vector<TDF_Label>& pairs, co
 
 }  // namespace
 
+void forget_mechanism(const occ::handle<TDocStd_Document>& xdoc) {
+  TDF_Label root = xdoc->Main().FindChild(TAG, false);
+  if (!root.IsNull()) root.ForgetAllAttributes(true);
+}
+
 void write_mechanism(const occ::handle<TDocStd_Document>& xdoc, const Value& mechanism,
                      const std::function<std::vector<TDF_Label>(const std::vector<int>&)>& occurrence) {
   if (mechanism.kind != Value::OBJECT) unread("is no object");

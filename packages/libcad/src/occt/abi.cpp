@@ -577,6 +577,17 @@ uint8_t* cad_xbf(int32_t doc, const char* release, uint32_t release_len, uint32_
   });
 }
 
+uint8_t* cad_xbf_parts(const char* description, uint32_t description_len, uint32_t* out_len) {
+  return guarded<uint8_t*>(nullptr, [&] {
+    if (!description || !description_len) throw std::invalid_argument("no description");
+    cad::allow_read(read_budget(description_len, XBF_TIMES));
+    // Made of shapes other documents hold too, by a shape tool whose naming is the process's, and saved through the
+    // application a read and a STEP written use: under their lock, as cad_open_parts and cad_xbf are.
+    std::lock_guard<std::mutex> making(exchange);
+    return result(cad::xbf_of_parts(description, description_len), out_len);
+  });
+}
+
 uint8_t* cad_convert_mesh(const uint8_t* data, uint32_t size, const char* from, const char* to, const char* name,
                          uint32_t name_len, uint32_t* out_len) {
   return guarded<uint8_t*>(nullptr, [&] {

@@ -10,7 +10,9 @@ part and every placement holds numbers a read makes again). Per HOLES, one line 
   once        the read-once rule: given (cad_part_give of every part as the build wrote it), opened (cad_open_parts)
   canonical   the canonical rule: given (cad_part_give_canonical of the same bytes), again (the same of the bytes the
               library answers for each part, as a file's part or another holder's is given), opened, saved (cad_xbf of
-              that document) and the bytes of the file it saved
+              that document) and the bytes of the file it saved; described (the same file saved of the description
+              with no document opened, cad_xbf_parts, the model's first) and patched (that again of the description
+              with one part renamed: the model's kept document patched)
   file        the build's .xbf under each rule (`once`: the engine's file; `canonical`: the one saved above), each
               opened in a process of its own, the best of --runs: opened (cad_open_xbf), step (the first cad_step,
               which settles a canonical file's document), stl (cad_stl after it: every part meshed), and the process's
@@ -126,6 +128,12 @@ def measure(parts: int, holes: int, runs: int) -> dict:
         held = [doc.shape_bytes(at) for at, entry in enumerate(description["order"]) if "part" in entry]
         saved, wrote = timed(doc.xbf)
         doc.close()
+        whole, described = timed(lambda: cad._libcad.xbf_parts(description))
+        last = max(at for at, entry in enumerate(description["order"]) if "part" in entry)
+        description["order"][last]["name"] += " again"
+        _patched, patched = timed(lambda: cad._libcad.xbf_parts(description))
+        if whole != saved:
+            raise SystemExit("the file saved of the description is not the file saved of its document")
         cad._libcad.parts_keep([], canonical=True)
         again, regiven = timed(lambda: [cad._libcad.part_give(data, canonical=True) for data in held])
         if sorted(set(again)) != sorted(set(keys.values())):
@@ -133,7 +141,8 @@ def measure(parts: int, holes: int, runs: int) -> dict:
         cad._libcad.parts_keep([], canonical=True)
         (folder / "canonical.xbf").write_bytes(saved)
         canonical = {"given": round(given, 4), "again": round(regiven, 4), "opened": round(opened, 4),
-                     "saved": round(wrote, 4), "bytes": len(saved)}
+                     "saved": round(wrote, 4), "bytes": len(saved), "described": round(described, 4),
+                     "patched": round(patched, 4)}
         return {"parts": len(written), "holes": holes, "bytes_given": sum(len(data) for data in written.values()),
                 "once": once, "canonical": canonical,
                 "file": {"once": file(folder / "bench.xbf", runs), "canonical": file(folder / "canonical.xbf", runs)}}

@@ -187,6 +187,11 @@ std::unique_ptr<Document> open_xbf(const uint8_t* data, size_t size, const std::
 // no file: the document a conversion of the description makes (convert.cpp), read as an .xbf's is. Text that is no
 // description, and one naming a part not given, are refused by what they are.
 std::unique_ptr<Document> open_parts(const char* description, size_t size);
+// The .xbf cad_xbf saves of the document open_parts opens of a description of the canonical rule, the same bytes,
+// saved of the document the description's conversion makes with no document read of it (cad_xbf_parts): the one
+// kept from the last description of its stem, patched (KeptConversion, convert.hpp). A description of the other rule
+// is refused, as cad_xbf refuses its document.
+std::string xbf_of_parts(const char* description, size_t size);
 // A part's shape bytes opened by themselves, as the engine hands a part to a process of its own: one part
 // (index 0) whose bytes are those given, keyed by their digest; no structure, nothing to export.
 std::unique_ptr<Document> open_shape(const uint8_t* data, size_t size);
@@ -283,11 +288,16 @@ std::string utf8(const TCollection_ExtendedString& text);
 // component's down to it, by its component places from the root.
 void write_mechanism(const occ::handle<TDocStd_Document>& xdoc, const Value& mechanism,
                      const std::function<std::vector<TDF_Label>(const std::vector<int>&)>& occurrence);
+// The mechanism a document holds, written by write_mechanism, gone from it: its subtree's attributes forgotten.
+void forget_mechanism(const occ::handle<TDocStd_Document>& xdoc);
 
 // xbf.cpp: a STEP's document as the .xbf `cad export FILE.step OUT.xbf` writes (export/tree.py, document.to_xcaf,
 // document.save), its writer record naming `release` (cad's; none given, 0+unknown). The BinXCAF application the
 // document's reads and writes go through (document.cpp).
 std::string xbf_bytes(Document& doc, const std::string& release);
+// The bytes an XCAF document is saved as (document.to_bytes): the application's stream write, `shapes` (its parts')
+// written as a save writes them (document.unchecked), the creation date 01/01/2000. The document is closed after.
+std::string saved_xbf(const occ::handle<TDocStd_Document>& xdoc, const std::vector<TopoDS_Shape>& shapes);
 occ::handle<TDocStd_Application> xbf_application();
 // step.cpp: the document's STEP, as cad's export/step.py writes it.
 std::string step_bytes(Document& doc);

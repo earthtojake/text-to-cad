@@ -6,7 +6,8 @@ placements that are chains of datums). Run by scripts/test/test-libcad.sh beside
 cad's wheel installed.
 
 ``Saved``: the ``.xbf`` libcad writes of a document it opened from the build's parts, held to the file the engine's
-own writer saved of the same build, label for label.
+own writer saved of the same build, label for label; and the same file saved of the description with no document
+opened (``xbf_parts``), its model's document kept and patched from one description to the next.
 
 ``Generations``: the build's parts given, the document opened from them and saved, the file opened and every part's
 bytes given again as the file holds them, the document opened from those and saved, three times over: every key holds
@@ -262,6 +263,64 @@ class Saved(unittest.TestCase):
                     with self.assertRaisesRegex(cad._libcad.Refused, r"^the document is an \.xbf already"):
                         doc.xbf()
 
+    def test_a_file_of_parts_is_the_file_of_the_document_opened_of_them(self) -> None:
+        for name, (tree, _engine) in BUILT.items():
+            with self.subTest(name):
+                description = described(tree, name)[0]
+                with cad._libcad.open_parts(description) as doc:
+                    saved = doc.xbf()
+                self.assertEqual(cad._libcad.xbf_parts(description), saved)
+                self.assertEqual(cad._libcad.xbf_parts(description), saved, "and again, of the model's kept document")
+        cad._libcad.parts_keep([], canonical=True)
+        description = described(BUILT["fixture"][0], "fixture")[0]
+        cad._libcad.parts_keep([], canonical=True)
+        with self.assertRaisesRegex(cad._libcad.Refused, r"^the description names \d+ parts? not given: "):
+            cad._libcad.xbf_parts(description)
+
+    def test_a_model_s_kept_document_patched_to_each_next_description_saves_the_file_of_that_one(self) -> None:
+        # Each description one change past the last, the way a model's builds follow each other: what each saves of
+        # its model's kept document is the file a document opened of it alone saves.
+        for name, (tree, _engine) in BUILT.items():
+            with self.subTest(name):
+                first = described(tree, name)[0]
+                parts = [at for at, entry in enumerate(first["order"]) if "part" in entry]
+                assemblies = [at for at, entry in enumerate(first["order"]) if "assembly" in entry]
+                steps = []
+                now = json.loads(json.dumps(first))
+
+                def step(said: str, change) -> None:
+                    change(now)
+                    steps.append((said, json.loads(json.dumps(now))))
+
+                step("the same", lambda d: None)
+                step("a part renamed", lambda d: d["order"][parts[-1]].update(name=d["order"][parts[-1]]["name"] + "x"))
+                step("what made a part's elements", lambda d: d["order"][parts[0]].update(provenance=None))
+                if len(parts) > 1:
+                    step("a part of another's geometry", lambda d: d["order"][parts[-1]].update(part=d["order"][parts[0]]["part"]))
+                    step("and its own again", lambda d: d["order"][parts[-1]].update(part=first["order"][parts[-1]]["part"]))
+                if assemblies and first["order"][assemblies[-1]]["components"]:
+                    def moved(d):
+                        d["datums"].append([1, 0, 0, 2.5, 0, 1, 0, -1.25, 0, 0, 1, 0.5])
+                        component = d["order"][assemblies[-1]]["components"][0]
+                        component["at"] = [[len(d["datums"]) - 1, 1], *component["at"]]
+                    step("a component moved", moved)
+                def named(d):
+                    faces = d["order"][parts[0]].setdefault("faces", {})
+                    faces["names"] = ["named", *(faces.get("names") or [None])[1:]]
+                step("a face named", named)
+                step("a part painted a colour no other part is", lambda d: d["order"][parts[0]].update(color=[0.25, 0.5, 0.75, 1.0]))
+                step("its writer another release's", lambda d: d.update(writer=d["writer"].replace("(cadgen ", "(cadgen 0.")))
+                if first.get("closure") is not None:
+                    step("another closure", lambda d: d.update(closure=d["closure"] + "\n"))
+                if first.get("mechanism") is not None:
+                    step("no mechanism", lambda d: d.update(mechanism=None))
+                    step("the mechanism again", lambda d: d.update(mechanism=first["mechanism"]))
+                step("the first", lambda d: (d.clear(), d.update(json.loads(json.dumps(first)))))
+                for said, description in steps:
+                    with cad._libcad.open_parts(description) as doc:
+                        whole = doc.xbf()
+                    self.assertEqual(cad._libcad.xbf_parts(description), whole, f"{name}: {said}")
+
     def test_a_document_of_parts_of_the_other_rule_is_not_written(self) -> None:
         self.addCleanup(cad._libcad.parts_keep, [])
         tree, engine = BUILT["fixture"]
@@ -276,6 +335,8 @@ class Saved(unittest.TestCase):
                 refusals.append(str(refused.exception))
         self.assertEqual(refusals[0], refusals[1])
         self.assertRegex(refusals[0], r"^the document is an \.xbf already: .* not written again$")
+        with self.assertRaisesRegex(cad._libcad.Refused, r"^the description's parts are keyed by the read-once rule: "):
+            cad._libcad.xbf_parts(description)
 
 
 class Generations(unittest.TestCase):
