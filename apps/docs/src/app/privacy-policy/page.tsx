@@ -10,7 +10,7 @@ export const metadata: Metadata = {
 
 export default function PrivacyPolicyPage() {
   return (
-    <LegalPage title="Privacy Policy" updated="December 3, 2026">
+    <LegalPage title="Privacy Policy" updated="December 4, 2026">
       <LegalSection>
         <p>
           This policy describes how Thompson Labs LLC (“we”, “us”) handles personal data for
@@ -85,6 +85,13 @@ export default function PrivacyPolicyPage() {
                 want of memory);
               </li>
               <li>
+                which <code>cad</code> commands were run and how many of those failed, each by the command&rsquo;s
+                name (such as <code>export</code> or <code>kicad drc</code>), with the names of the command&rsquo;s own
+                options each run was given (such as <code>--json</code>), each a name text-to-cad gave that option --
+                never the value given to an option, a file or folder name, a path, or anything else on the command
+                line. A command&rsquo;s help and <code>cad doctor</code> are not counted;
+              </li>
+              <li>
                 when an earlier release of text-to-cad updates your computer to the current one, or text-to-cad
                 updates itself: whether that finished, and if it did not, which step failed and why, each as one
                 of a few fixed words, with how many tries it took and the version your computer came from; for
@@ -118,9 +125,11 @@ export default function PrivacyPolicyPage() {
             adds the country each request comes
             from, which it works out from your IP address; it keeps neither the address nor anything
             finer than the country. Nothing is sent while text-to-cad sits unused. Telemetry never includes
-            your files, models, file or folder names, prompts, tool arguments or anything you type. A{" "}
+            your files, models, file or folder names, prompts, tool arguments or anything you type, beyond which{" "}
+            <code>cad</code> command you ran and the names of the options you gave it. A{" "}
             <code>cad</code> command or model script sends nothing itself, and the CAD app and the viewer send
-            nothing as they stop: each keeps what it counted (a build, an export, a snapshot, a drawing, a crash)
+            nothing as they stop: each keeps what it counted (a command that ran, a build, an export, a snapshot, a
+            drawing, a crash)
             on your computer for the next part of text-to-cad that sends; when nothing has sent it for five
             minutes, the next <code>cad</code> command, or the viewer as it looks after itself, starts a
             short-lived sender in the background, which sends it and exits; how an update of text-to-cad went, and how a run that installed or updated the plugin in your agent apps
@@ -206,7 +215,7 @@ export default function PrivacyPolicyPage() {
           <li>
             Telemetry: only to understand, in aggregate, how many people use text-to-cad and how
             often, how many files they work on and in which formats, what they build and how long it
-            takes, where in the world it is used, which features are used, which of the CAD views’ tools
+            takes, where in the world it is used, which features, commands and options are used, which of the CAD views’ tools
             and settings are used and for how long (so we know which to improve and which matter
             less), which agent apps and
             operating systems to support, how often tools, builds and snapshots fail, and how often

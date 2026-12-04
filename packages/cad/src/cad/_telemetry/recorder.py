@@ -4,7 +4,7 @@ command, whose exports and snapshots the engine runs, and the engine's daemon, w
 it answers (a model's own process counts nothing): how many people use
 CAD, how often, what they make, how it goes and where cadgen's own code fails -- counts, times,
 metadata and crash signatures, never what anything says. A ``cadgen`` command sends nothing itself:
-it keeps what it counted (a build, a snapshot, a drawing, a crash) beside the settings, and says, once,
+it keeps what it counted (itself, a build, a snapshot, a drawing, a crash) beside the settings, and says, once,
 what is sent (``notify``).
 
 What is sent, at most every five minutes while there is something new and once more as a process
@@ -51,6 +51,11 @@ exits, each batch under an id of its own and stamped with the time it was made:
 - ``feature``: how many builds made an assembly or declared mesh exports, snapshots posed joints or
   played an animation, engineering drawings were made, and CAD views' Quick Edits were sent
   (``FEATURES``);
+- ``command`` (the ``cad`` command, ``cad._cli``'s ``_count``, schema 14's): each command that ran, once, as its process
+  ends it (``cad run`` as it hands its process to the program it runs) -- its words as the command names it
+  (``export``, ``kicad drc``: ``COMMAND``), the options its own parser matched on its command line, each by its long
+  name (``--json``; ``cad._cli.parser.noted``: a name of the parser's own, never the value given, a positional or a
+  word the parser does not take), sorted and joined by ``,``, and how many such runs failed, by their exit status;
 - ``health`` (the engine's daemon, counted with the build it answered, or with the export or the snapshot whose
   answer it came with): warm workers started, crashed and retired (``refusals``, builds refused for want of
   memory, is always 0: nothing is refused);
@@ -93,7 +98,7 @@ exits, each batch under an id of its own and stamped with the time it was made:
   word chosen where it failed, never its message), and the whole seconds it took. An app installed, updated, cleaned
   up or skipped is never named: cad does not say which agent apps a computer has.
 
-A command sends nothing itself. What it counts -- a build, a snapshot, a drawing, a crash -- is kept beside
+A command sends nothing itself. What it counts -- itself, a build, a snapshot, a drawing, a crash -- is kept beside
 the settings for the next process that sends (``spool``): only while sharing is on, under the answer in
 force, capped, and deleted by a no. The engine's verbs (``cad._engine.api``: a ``cad export`` or
 ``snapshot``, ``cadgen.export()``) are counted into it by cadgen's observer of them, and each model build the
@@ -111,8 +116,8 @@ install (``install``), in a file of its own again (``INSTALLS``), which no sende
 may be the last thing cad does on the computer for a long while -- the hosted install command's hand-over on a computer
 where no server runs, a release run once from uv's cache.
 
-Never a path or a file name of the person's, a model, an argument, a message, a prompt or anything
-typed. A batch with nothing in it is never sent: a process the host started and nobody used counts
+Never a path or a file name of the person's, a model, an argument, a message, a prompt or anything else
+typed: of a command line, only the command's words and the names of the options it gave (``command``). A batch with nothing in it is never sent: a process the host started and nobody used counts
 for nothing. The receiver (``cad/_state/services.py``) is ours, so the service behind it can change
 without a release.
 
@@ -204,6 +209,7 @@ LOG = logging.getLogger("cad._telemetry.recorder")
 OWN = frozenset({"cad", "cadgen", "cad_server"})
 
 PRIVACY_URL = "https://www.texttocad.dev/privacy-policy"
+# 14: each ``cad`` command that ran, by its words and the options its parser matched, and whether it failed (``command``);
 # 13: why an update did not install a newer cad (``update``'s ``cause``), and the updates that never said how they
 # ended (``lost``) or could not begin (``blocked``);
 # 12: each run of the plugin's install in the agent apps, which cad runs itself (``install``), and each app where one
@@ -219,7 +225,7 @@ PRIVACY_URL = "https://www.texttocad.dev/privacy-policy"
 # engine's documents (kind ``xbf``) and a command's sender (process ``cli``); 5: why builds and snapshots
 # failed, and each batch's id and time; 4: why tool calls failed; 3: the old build daemon's counts, and files as
 # numbers; 2: the install's channel replaced `source`
-SCHEMA = 13
+SCHEMA = 14
 # What a yes agreed to: the fields and events this module sends. Raise it when that grows, and a yes
 # to less counts as no answer again; a no stays a no. Restarts and updates that send nothing new keep
 # the answer: it lives in the state folder, which every release reads, not in its code. Neither schema 4, 5 nor 6 raised it
@@ -254,7 +260,11 @@ SCHEMA = 13
 # reach the index, the disk was full, a setting of the installer's hid the release -- told from which settings are
 # there, by name, never their values), and the updates whose helper died (``lost``) or that could not begin
 # (``blocked``: no installer, no Python to run the update with) -- cad working or not, as ``update`` said already;
-# never the installer's words, a path or a setting's value, under the same ids.
+# never the installer's words, a path or a setting's value, under the same ids. Nor schema 14's ``command``: which of
+# cad's commands ran and whether each failed, and which of its own options each was given, by the name cad gave the
+# option -- the use ``feature``, ``build`` and ``snapshot`` count already, told apart by command and option, words of
+# cad's own as a control's are, never a value, a path, a file's name or anything else of the command line, under the
+# same ids.
 DISCLOSURE = 1
 # What the notice told (``notify``): what is sent by default, without a yes. Raise it when that grows,
 # and the next ``cadgen`` command says it again; nothing is sent by default until it has.
@@ -642,7 +652,16 @@ EVENTS: dict[str, tuple[tuple[str, ...], tuple[str, ...]]] = {
     "install": (("by", "outcome", "logo", "colour", "seconds", "found", "failed"), ("count",)),
     # Only an app whose install failed: an app done well is counted in its run's ``found``, never named.
     "install_failure": (("app", "reason", "seconds"), ("count",)),
+    # ``flags`` the options matched, joined by ``,`` (empty for none): runs alike in both are one row, counted.
+    "command": (("command", "flags"), ("count", "failed")),
 }
+# A ``cad`` command that ran (``command``, schema 14's): its words, the command's and, for an integration's operation,
+# the operation's (``kicad drc``); and each option its parser matched, by its long name (``cad._cli.parser.long_name``).
+# Words and names of cad's own, read by their shapes at both ends: a release that adds a command or an option is
+# counted by a receiver that has never heard of it, as an app is (``_APP``).
+COMMAND = re.compile(r"[a-z][a-z0-9_-]{0,31}(?: [a-z][a-z0-9_-]{0,31})?")
+FLAG = re.compile(r"--[a-z0-9][a-z0-9-]{0,39}")
+MAX_FLAGS = 32  # a command line's options past this many are no command's: its run is not counted
 MAX_EVENTS = 256  # a batch's most (the receiver's too, from schema 7): any more wait for the next batch
 # A crash (``signature``): where it happened -- a CAD tool's call, a viewer's route, another request a
 # server answered (the CAD app's), a build a worker ran, a ``cadgen`` command, or a page --
@@ -1550,8 +1569,8 @@ def source(env: Mapping[str, str] | None = None) -> dict[str, str]:
 
 
 def spool(counts: dict[str, Any], *, path: Path | None = None, env: Mapping[str, str] | None = None) -> bool:
-    """Keep a command's counts for the next process that sends (``Recorder.take``, by way of its flush): its
-    crashes and drawings (``hand_over``) and what the engine's verbs count, and the builds the daemon answers
+    """Keep a command's counts for the next process that sends (``Recorder.take``, by way of its flush): the
+    command itself, its crashes and drawings (``hand_over``) and what the engine's verbs count, and the builds the daemon answers
     (``cad._telemetry.observers``). One line, under the
     answer in force (``_answer``), stamped with when it was kept (``at``: how long the spool has waited,
     ``cad._telemetry.send``) and with who counted it (``source``: the version and the app ``env``
@@ -1561,7 +1580,7 @@ def spool(counts: dict[str, Any], *, path: Path | None = None, env: Mapping[str,
     write under the state folder's one lock, safe from any thread. Never raises."""
     try:
         if not isinstance(counts, dict) or not any(counts.get(name) for name in ("builds", "snapshots", "features",
-                                                                                  "crashes", "health")):
+                                                                                  "crashes", "health", "commands")):
             return False  # nothing counted, nothing to keep
         path = path or settings_path()
         if not status(path=path, probe=False, env=env)["sharing"]:
@@ -2217,6 +2236,16 @@ class Recorder:
             self._note("feature", (feature,), {"count": 1})
 
     @_guarded(lambda: None)
+    def ran(self, command: Any, flags: Any, failed: Any) -> None:
+        """A ``cad`` command ran (``command``): its words (``COMMAND``), the long names of the options its parser
+        matched (``FLAG``, ``MAX_FLAGS`` at most), and whether it failed. Anything else -- a word or a name of another
+        shape, a value among the names, a ``failed`` that is not true or false -- is not counted."""
+        if (isinstance(command, str) and COMMAND.fullmatch(command) and isinstance(flags, list)
+                and len(flags) <= MAX_FLAGS and all(isinstance(flag, str) and FLAG.fullmatch(flag) for flag in flags)
+                and isinstance(failed, bool)):
+            self._note("command", (command, ",".join(sorted(set(flags)))), {"count": 1, "failed": failed})
+
+    @_guarded(lambda: None)
     def controlled(self, control: Any, count: Any, seconds: Any = 0) -> None:
         """A CAD view's page says a person used one of ``CONTROLS`` ``count`` times since it last said, and that a
         tool that stays on was on ``seconds`` whole seconds meanwhile. Anything else -- a name not on the list, a
@@ -2249,8 +2278,8 @@ class Recorder:
 
     @_guarded(lambda: None)
     def take(self, counts: Any) -> None:
-        """A command's counts, kept for the next process that sends (``spool``): the snapshots it rendered,
-        the features it used, its crashes, the builds an earlier cadgen's command made itself, and the engine's
+        """A command's counts, kept for the next process that sends (``spool``): the command itself (``ran``), the
+        snapshots it rendered, the features it used, its crashes, the builds an earlier cadgen's command made itself, and the engine's
         builds and the health of its workers (``cad._telemetry.observers``). Anything else in it, or
         past ``HANDED`` of any, is not counted."""
         if not isinstance(counts, dict):
@@ -2270,6 +2299,9 @@ class Recorder:
                               snapshot.get("part"))
         for feature in each("features"):
             self.used(feature)
+        for run in each("commands"):
+            if isinstance(run, dict):
+                self.ran(run.get("command"), run.get("flags"), run.get("failed"))  # checked there
         for crash in each("crashes"):
             self.crashed(crash)  # checked there: a command is another process
         health = counts.get("health")

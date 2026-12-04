@@ -63,7 +63,7 @@ test("the build daemon's counts are PostHog events of their own, each a window's
     channel: 'claude', app: 'claude-code', legacy_channel: 'claude-directory', platform: 'linux', arch: 'x86_64', country: 'NZ' };
   const countsOf = event => Object.fromEntries(Object.entries(event).filter(([key]) => key !== 'name'));
   assert.deepEqual(batch.map(event => event.properties), DAEMON.events.map(event => ({ ...context, ...countsOf(event) })));
-  assert.deepEqual(Object.keys(EVENTS).sort(), ['arrival', 'build', 'build_failure', 'control', 'exception', 'feature', 'files',
+  assert.deepEqual(Object.keys(EVENTS).sort(), ['arrival', 'build', 'build_failure', 'command', 'control', 'exception', 'feature', 'files',
     'health', 'install', 'install_failure', 'snapshot', 'snapshot_failure', 'tool', 'tool_failure', 'update', 'view']);
   // Schemas before 5 name no batch: PostHog makes up each event's uuid and stamps it as it arrives, as ever.
   assert.ok(batch.every(event => !('uuid' in event) && !('timestamp' in event)));
@@ -174,6 +174,21 @@ test("a run of the plugin's install is PostHog's plugin_installed, and each app 
   // The app where the install failed is `plugin_app`; `app` stays the app running cad, as on every event. No status.
   assert.deepEqual(failed.properties, { ...context, plugin_app: 'codex', reason: 'timeout', seconds: 30, count: 1 });
   assert.ok([run, failed].every(event => event.uuid && event.timestamp === '2026-10-09T11:59:00.000Z'),
+    'named, so a batch sent again counts once');
+});
+
+test("each cad command that ran is PostHog's command_ran: its words, the names of its options, runs and failures to add up", async () => {
+  const [plain, checked] = await at(JSON.parse(JSON.stringify({ ...NAMED, schema: 14, process: 'cli', channel: undefined, app: 'codex', events: [
+    { name: 'command', command: 'export', flags: '', count: 4, failed: 1 },
+    { name: 'command', command: 'kicad drc', flags: '--json,--verbose', count: 1, failed: 0 },
+  ] })));
+  const context = { distinct_id: INSTALL, session: SESSION, $session_id: SESSION, $geoip_disable: true, process: 'cli', version: '0.8.0',
+    app: 'codex', platform: 'linux', arch: 'x86_64' };
+  assert.deepEqual([plain.event, checked.event], ['command_ran', 'command_ran']);
+  // A command line that gave no option has its flags empty, a value to group by as any other.
+  assert.deepEqual(plain.properties, { ...context, command: 'export', flags: '', count: 4, failed: 1 });
+  assert.deepEqual(checked.properties, { ...context, command: 'kicad drc', flags: '--json,--verbose', count: 1, failed: 0 });
+  assert.ok([plain, checked].every(event => event.uuid && event.timestamp === '2026-10-09T11:59:00.000Z'),
     'named, so a batch sent again counts once');
 });
 

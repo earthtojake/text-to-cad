@@ -44,10 +44,11 @@ def build_parser(prog: str = DEFAULT_PROG) -> argparse.ArgumentParser:
     parser = command_parser(
         prog=prog,
         description=(
-            "Show or change the usage stats and crash reports cad sends from CAD's apps (the CAD app in an agent "
-            "app, and the viewer) and its build daemon. By default, once a cad command has said so: a random "
-            "install id, versions, the OS and agent app, counts of CAD tool calls, view activity, which of the "
-            "viewer's tools and settings are used (never a value or a name), files shown by format, builds and "
+            "Show or change the usage stats and crash reports cad sends from its commands, CAD's apps (the CAD app "
+            "in an agent app, and the viewer) and its build daemon. By default, once a cad command has said so: a random "
+            "install id, versions, the OS and agent app, which cad commands ran and the names of the options they "
+            "were given (never a value, a path or a file name), counts of CAD tool calls, view activity, which of "
+            "the viewer's tools and settings are used (never a value or a name), files shown by format, builds and "
             "snapshots, how they ended and how long they took, and where cad's own code failed (never a "
             "message). `off` sends nothing. Never file names, paths, contents or prompts."
         ),
@@ -81,8 +82,8 @@ def main(argv: Sequence[str] | None = None, *, prog: str = DEFAULT_PROG) -> int:
     if args.action != "off":
         print(f"Telemetry is {describe(found)}.")
         if found["reason"] == "default":
-            print("It counts CAD's tool calls, views, files shown, builds and snapshots, and reports where cad's "
-                  f"own code failed -- never what they hold: `{off_command()}` turns it off.")
+            print("It counts cad's commands and the names of their options, CAD's tool calls, views, files shown, "
+                  f"builds and snapshots, and reports where cad's own code failed -- never what they hold: `{off_command()}` turns it off.")
         if found["id"]:
             print(f"Install id: {found['id']}")
     if found["reason"] == "environment" and args.action in ("on", "off"):

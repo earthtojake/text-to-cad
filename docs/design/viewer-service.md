@@ -433,6 +433,15 @@ detected (the MCP handshake's client name, else the markers an app sets in its s
 no, wherever it is said (`cad telemetry off`, the viewer's Settings), is kept in the settings and asks the
 receiver to delete what was sent under the install id.
 
+**Each `cad` command is counted once, as it ends** (`_cli`'s `_count`, `recorder.ran`), where telemetry is on,
+as every count is: one `command` event, the command's words as the dispatcher resolved them (`export`, `kicad drc`),
+the long names of the options its command line gave its own first parse, read as argparse reads them
+(`_cli/parser.py`'s `note`, `given` and `noted`: `-y` is `--yes`; a subcommand's options with its command's), sorted, and whether it ended with a non-zero exit status. Never an
+option's value, a positional, a word the parser did not take, a path, a file name or the model. `cad run` is
+counted as it hands its process to the program it runs (`handing_over`), help and `cad doctor` not at all: they
+write nothing. A command with no parser of its own (`cad run`, `cad mcp`) names no options. The count is spooled
+as a command's counts are (`recorder.hand_over`), and a failure to count fails nothing.
+
 **A run of `cad plugin install` is counted as it ends** (`_cli/plugin.py`'s `_count`,
 `analytics.install`), where telemetry is on, as every count is. One `install` event: who began the run (a
 person, the hosted install command handing over, cad's server), how it ended (`ok`: well; `failed`: every app it
