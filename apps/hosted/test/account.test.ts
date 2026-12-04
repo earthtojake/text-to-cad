@@ -32,7 +32,27 @@ async function pushed(token: string, name: string, content: string) {
   return { entry: await answer.json<{ id: string }>(), packs };
 }
 
+async function usage(token: string): Promise<{ stored_bytes: number }> {
+  const answer = await api("/v1/account", { token });
+  expect(answer.status).toBe(200);
+  return (await answer.json<{ usage: { stored_bytes: number } }>()).usage;
+}
+
 describe("the account", () => {
+  it("says the bytes its files keep, as its quota counts them: not a pack no revision names", async () => {
+    const { browser } = await person();
+    const token = await tokenOf(browser);
+    expect((await usage(token)).stored_bytes).toBe(0);
+    const { packs } = await pushed(token, "kept.xbf", "a document's bytes");
+    const kept = packs.reduce((sum, pack) => sum + pack.bytes.byteLength, 0);
+    expect((await usage(token)).stored_bytes).toBe(kept);
+    // A pack uploaded and not yet committed is held, but not kept.
+    await uploaded(token, (await packed([["loose.xbf", "never committed"]])).packs);
+    expect((await usage(token)).stored_bytes).toBe(kept);
+    const page = await (await browser.fetch("/v1/account")).json<{ usage: { stored_bytes: number } }>();
+    expect(page.usage.stored_bytes).toBe(kept);
+  });
+
   it("lets the browser's session read its documents and itself, and nothing else of its storage", async () => {
     const { browser } = await person();
     const token = await tokenOf(browser);

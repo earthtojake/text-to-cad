@@ -81,10 +81,10 @@ replaces only revision n, `If-None-Match: *` makes only a new file, neither repl
 commit's win is `409 conflict`), the revision, and a row for each pack it names, each of which must still be held (a
 pack the sweep took meanwhile is `missing_packs`). A commit that fails takes its manifest back.
 
-**Stored bytes** are the distinct packs the account's revisions name, together: what the quota counts and `GET
-/v1/account` will say. A revision no longer current is counted until the sweep takes it; a file deleted stops counting
-at once. Packs no revision names are not counted, but an account holds at most one commit's worth of them past its
-stored bytes (`PUT /v1/packs` refuses `quota_exceeded` beyond).
+**Stored bytes** are the distinct packs the account's revisions name, together (`HostedStorage.storedBytes`): what
+the quota counts and `GET /v1/account` says. A revision no longer current is counted until the sweep takes it; a file
+deleted stops counting at once. Packs no revision names are not counted, but an account holds at most one commit's
+worth of them past its stored bytes (`PUT /v1/packs` refuses `quota_exceeded` beyond).
 
 **Routes.** Every one of these is the caller's own account's; a bearer token reads and writes them, and the browser's
 session cookie only the documents' reads (their methods marked `cookie`). An `Entry` is `{id, name, kind, bytes,
