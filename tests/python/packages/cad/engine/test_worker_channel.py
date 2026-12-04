@@ -373,13 +373,15 @@ class AfterBuildTest(unittest.TestCase):
             ([seen("mine", state="building", rss=9000)], 5000, 1000, True, False),  # its own build's state not read
             ([seen("old", rss=600)], 900, 1000, False, False),                   # the older one goes, enough
             ([seen("old", rss=50)], 5000, 1000, False, False),                   # both idle: the last stays
-            ([seen("busy", state="building", rss=600)], 900, 1000, False, True),  # its memory for a build running
-            ([seen("busy", state="building", rss=600)], 300, 1000, False, False),  # under the cap together
-            ([seen("busy", state="building", rss=600)], 300, 1000, True, True),  # half of it under pressure
+            ([seen("busy", state="previewing", rss=600)], 900, 1000, False, True),  # its memory for a preview running
+            ([seen("busy", state="previewing", rss=600)], 300, 1000, False, False),  # under the cap together
+            ([seen("busy", state="previewing", rss=600)], 300, 1000, True, True),  # half of it under pressure
             ([seen("kept", rss=600, watched=True)], 900, 1000, False, True),     # unwatched before watched
+            ([seen("ending", state="building", rss=600)], 900, 1000, False, False),  # seen idle: the older, first
+            ([seen("ending", state="building", rss=600, watched=True)], 900, 1000, False, True),  # watched: after
             ([seen("going", state="retiring", rss=900)], 900, 1000, False, False),  # a retiring one counts nothing
-            ([seen("busy", state="building", rss=600)], None, 1000, False, False),  # its memory unknown
-            ([seen("busy", state="building", rss=600)], 900, None, False, False),  # no cap
+            ([seen("busy", state="previewing", rss=600)], None, 1000, False, False),  # its memory unknown
+            ([seen("busy", state="previewing", rss=600)], 900, None, False, False),  # no cap
         ]
         for others, resident, cap, pressure, expected in table:
             with self.subTest(others=[each.entry.key for each in others], resident=resident, cap=cap):
@@ -416,6 +418,22 @@ class AfterBuildTest(unittest.TestCase):
         said = ("this worker held 6100 MB after the build, more than three quarters of its 8000 MB memory ceiling "
                 "(CAD_WORKER_CEILING_MB), which the next build could pass: the next build starts a fresh one")
         self.assertEqual([report["retired"] for report in reports], [said, said])
+
+    def test_of_two_workers_whose_builds_end_together_at_most_one_goes(self) -> None:
+        from cad._engine.record import Entry, Seen
+        from cad._engine.worker import sheds
+
+        first, second = Entry("first", Path("first")), Entry("second", Path("second"))
+
+        def building(entry: Entry, watched: bool = False) -> Seen:
+            return Seen(entry, {"state": "building", "rssMb": 600, "lastUsed": time.time() - 5}, watched)
+
+        # Each over the cap only beside the other, each reading the record while the other still says it builds.
+        for watched in ((False, False), (True, False), (False, True)):
+            with self.subTest(watched=watched):
+                goes = [sheds(first, 600, 1000, False, watched[0], [building(second, watched[1])]),
+                        sheds(second, 600, 1000, False, watched[1], [building(first, watched[0])])]
+                self.assertLessEqual(sum(goes), 1, "never the last worker")
 
 
 class AloneTest(WorkerCase):

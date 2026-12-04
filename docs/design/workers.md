@@ -28,8 +28,10 @@ build that writes a model's `.xbf` adds its id and path to `ids.jsonl`, so an id
   the machine's memory, at least 2 GiB; `0` for none). Over it, the workers nobody watches go first, then the
   watched ones, the least recently used first, never the last worker and never a busy one: each works the order
   out from the same files (`record.shed_order`) and those in it retire themselves. A worker works it out once its
-  build is answered too, itself idle and just used: where it is in the order it goes once it has answered, and its
-  report says so (`retired`). Alone it never is: the order keeps the last worker, so a lone worker's memo stays warm
+  build is answered too, itself idle and just used, another that builds seen as it will be once its own build is
+  answered, idle as of its last use (so of two whose builds end together, each over the cap only beside the other,
+  one goes at most): where it is in the order it goes once it has answered, and its report says so (`retired`).
+  Alone it never is: the order keeps the last worker, so a lone worker's memo stays warm
   over the cap, held while it builds by the ceiling below. Idle after a request, and once it has written
   what a page reads of a version, a worker hands back to the system the pages its allocator freed (glibc keeps them
   resident otherwise, each thread's apart: about 1 GB of the worker of a 166 MB document), so the memory it says is

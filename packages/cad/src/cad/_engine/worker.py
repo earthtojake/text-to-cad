@@ -380,7 +380,10 @@ def sheds(entry: Any, resident: float | None, cap: float | None, pressure: bool,
     a build's, is not read). It goes, alone or not, where it holds more than three quarters of its memory ``ceiling``
     (``near_ceiling``; None: no such rule), so the next build has a quarter of the ceiling to grow in; and where the
     workers' memory rule (``record.shed_order``, under ``cap``, halved under ``pressure``) puts it in its order, never
-    as the last worker."""
+    as the last worker. Another worker that says it builds is seen as it will be once its build is answered, idle as
+    of its last use, judging itself by this same rule: of two workers whose builds end together, each over the cap
+    only beside the other, at most one goes, where each taking the other, busy, for the one that stays would retire
+    both."""
     from cad._engine import record
 
     if near_ceiling(resident, ceiling):
@@ -388,7 +391,9 @@ def sheds(entry: Any, resident: float | None, cap: float | None, pressure: bool,
     if resident is None or cap is None:
         return False
     mine = record.Seen(entry, {"state": record.IDLE, "rssMb": resident, "lastUsed": time.time()}, watched)
-    members = [each for each in others if each.entry.key != entry.key]
+    members = [record.Seen(each.entry, {**each.state, "state": record.IDLE}, each.watched)
+               if each.state.get("state") == "building" else each
+               for each in others if each.entry.key != entry.key]
     return any(each.key == entry.key for each in record.shed_order([*members, mine], cap, pressure))
 
 
@@ -1091,9 +1096,9 @@ class Serving:
                                 profile=bool(request.get("profile")), run=request.get("run"), take=True)
             said.attach(reports)
             cap = rss_cap_mb()
-            goes = self.sheds(cap)
-            resident = resident_after_build(goes)
-            if retirement(reports, resident, cap, self.ceiling, goes):
+            resident = resident_after_build(self.sheds(cap))
+            # The record read again once the collection is paid: what the other workers say now.
+            if retirement(reports, resident, cap, self.ceiling, self.sheds(cap)):
                 self.retiring.set()  # near its ceiling, or in the memory rule's order: it answers, then goes
             self.book.built(reports, request)
             self.built += 1
