@@ -2,8 +2,9 @@ import { createExecutionContext } from "cloudflare:test";
 import { env, exports } from "cloudflare:workers";
 import { describe, expect, it } from "vitest";
 
+import { LEGACY_ROUTES } from "../src/api/routes";
 import { REFUSALS } from "../src/http";
-import { router, type Route } from "../src/worker";
+import { ROUTES as WORKER_ROUTES, router, type Route } from "../src/worker";
 import { headerAuthenticate } from "./auth";
 
 const echo = (name: string) => ({ params, caller }: { params: Record<string, string>; caller: unknown }) =>
@@ -124,6 +125,27 @@ describe("the Worker", () => {
     }
     // An account's routes ask who calls, and no one is signed in.
     await refusal(await exports.default.fetch("https://cad.fun/v1/files"), 401, "unauthorized");
+    await refusal(await exports.default.fetch("https://cad.fun/v1/account"), 401, "unauthorized");
+  });
+
+  it("gives a path of one segment to the earlier share service's pages only where no route of its own takes it", async () => {
+    expect(WORKER_ROUTES.at(-1)).toBe(LEGACY_ROUTES.at(-1));
+    const fetched = (path: string, init: RequestInit = {}) =>
+      exports.default.fetch(`https://cad.fun${path}`, { redirect: "manual", ...init });
+    expect((await fetched("/signin")).status).toBe(200);
+    for (const path of ["/device", "/account"]) {
+      const answer = await fetched(path);
+      expect(answer.status, path).toBe(302);
+      expect(answer.headers.get("Location"), path).toMatch(/^\/signin\?next=/);
+    }
+    // A route of its own that takes no GET answers 405, where the earlier pages would answer 404.
+    await refusal(await fetched("/signout"), 405, "method_not_allowed");
+    expect((await fetched("/.well-known/oauth-authorization-server")).status).toBe(200);
+    // Every other path of one segment is the earlier service's: a share's id, its zip, or nothing.
+    for (const path of ["/AAAAAAAAAAAAAAAAAAAAAA", "/AAAAAAAAAAAAAAAAAAAAAA.zip", "/signins"]) {
+      await refusal(await fetched(path), 404, "not_found");
+    }
+    await refusal(await fetched("/AAAAAAAAAAAAAAAAAAAAAA", { method: "POST" }), 405, "method_not_allowed");
   });
 
   it("binds every resource the service uses", () => {
