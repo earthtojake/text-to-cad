@@ -14,12 +14,6 @@ only the parts whose geometry keys are new meshed). What the reader cannot read 
 ``refused`` (and the refusal's ``part``); what it hits otherwise, ``code`` ``error`` (``holding.failed``). A request
 that comes while it goes is ``failed`` with ``code`` ``retiring``.
 
-**The pieces a page reads** (``render.pieces``): ``PIECES_SECONDS`` after its last request, where it read a new
-version of an ``.xbf`` since it last wrote them, it writes that version's structure and each new part's groups from
-the document it holds open, by the names a page asks the viewer service's store for them by, so a page that opens
-the file derives neither. Never on a read's way to its answer: it begins only with no request come, asks before
-each part whether one has, and stops there if so, the rest written from its next look around.
-
 **Idle**: ``RELEASE_SECONDS`` after its last request, what its stills allocated is given back (``Holding.idle``: the
 renderer's frame samples and the process's light, the parts its facts opened, and the heap's free pages on
 Linux); ``KERNEL_IDLE_SECONDS`` after its kernel process's last job (or its own idle, where that is shorter), that
@@ -51,8 +45,6 @@ IDLE_SECONDS = 20 * 60.0
 IDLE_VARIABLE = "CAD_READER_IDLE_SECONDS"
 # How often an idle reader looks at its memory, the other readers' and its idleness.
 TEND_SECONDS = 1.0
-# Its last request this long ago, a reader writes the pieces a page reads of the version it holds (``write_pieces``).
-PIECES_SECONDS = 0.5
 # Its exit past its memory ceiling.
 OVER_MEMORY = 70
 RETIRING = "retiring"
@@ -69,7 +61,6 @@ class Reading:
     def __init__(self, held: Any, key: str, path: str) -> None:
         from cad._engine.previous import version
         from cad._engine.render.kept import Kept, Parts
-        from cad._engine.render.pieces import Pieces
         from cad._engine.serve import MeshCache
         from cad._engine.worker import idle_seconds
 
@@ -85,14 +76,12 @@ class Reading:
         self.kept = self.holding.hold(str(self.path), Kept(self.path, parts=Parts(), meshes=MeshCache(), prune=True,
                                                            open_document=True))
         self.child = self.holding.child
-        self.pieces = Pieces(self.kept)  # what a page reads of the version it holds, written when idle
-        self.asked = 0  # the requests that read come and not answered yet, under ``self.lock``
         self.busy = False
         self.released = True
         self.door: Any = None
         self.state: dict[str, Any] = {"state": "idle", "lastUsed": time.time(), "rssMb": None, "path": str(self.path),
                                       "version": None, "parts": None, "requests": 0, "released": True,
-                                      "overMemory": False, "kernelMb": None, "pieces": None}
+                                      "overMemory": False, "kernelMb": None}
         self.written = 0.0
 
     # --- the door ------------------------------------------------------------------------------------------
@@ -109,27 +98,21 @@ class Reading:
         if op not in READS:
             send({"failed": f"unknown request {op!r}"})
             return
-        with self.lock:
-            self.asked += 1  # said before it waits its turn: what is written when idle stops for it (``write_pieces``)
-        try:
-            with self.serial:
-                if self.retiring.is_set():
-                    send({"failed": "the reader is retiring", "code": RETIRING})
-                    return
-                self.busy = True
-                self.set(state="reading", lastUsed=time.time())
-                try:
-                    answer, data = self.holding.answer(str(self.path), request, payload, send)
-                finally:
-                    self.busy = False
-                    self.released = False
-                self.set(state=RETIRING if self.retiring.is_set() else "idle", lastUsed=time.time(),
-                         version=self.kept.version, parts=len(self.kept.shapes), released=False,
-                         requests=self.state["requests"] + 1)
-                send(answer, data)
-        finally:
-            with self.lock:
-                self.asked -= 1
+        with self.serial:
+            if self.retiring.is_set():
+                send({"failed": "the reader is retiring", "code": RETIRING})
+                return
+            self.busy = True
+            self.set(state="reading", lastUsed=time.time())
+            try:
+                answer, data = self.holding.answer(str(self.path), request, payload, send)
+            finally:
+                self.busy = False
+                self.released = False
+            self.set(state=RETIRING if self.retiring.is_set() else "idle", lastUsed=time.time(),
+                     version=self.kept.version, parts=len(self.kept.shapes), released=False,
+                     requests=self.state["requests"] + 1)
+            send(answer, data)
 
     def retire(self) -> None:
         """Asked to go: no request taken from now on, the door closed; it goes once the request it reads is done."""
@@ -146,11 +129,9 @@ class Reading:
         """An idle reader's look around, every ``TEND_SECONDS``: what its stills allocated given back once it has
         been idle ``RELEASE_SECONDS``; its kernel process once its last job was ``KERNEL_IDLE_SECONDS`` ago (its own
         idle, where that is shorter), and first under the memory rule (``shed_kernel``); whether it goes now
-        (``worker.goes``); and, first, the pieces a page reads of a version it has not written them of
-        (``write_pieces``)."""
+        (``worker.goes``)."""
         from cad._engine.worker import goes
 
-        self.write_pieces()
         self.shed_kernel(pressure)
         if self.child.process is not None and time.monotonic() - self.child.used >= min(KERNEL_IDLE_SECONDS, self.idle):
             with self.serial:
@@ -164,31 +145,6 @@ class Reading:
                     self.released = True
             self.set(released=True)
         return goes(self, pressure, record.READERS)
-
-    def write_pieces(self) -> None:
-        """The pieces a page reads of the version it holds written (``render.pieces``: its structure and each new
-        part's groups), where it holds one it has not seen to and no request has come for ``PIECES_SECONDS``. It
-        is the idle reader's own work, on the thread that looks around, in a read's turn: it begins only where no
-        request reads or waits, and before each part it stops for one that has come, which then waits for no more
-        than the one piece being made; the rest is written from the next look around. No request's answer waits
-        for it otherwise, and it counts as no use of the reader. Its state says the version seen to (``pieces``).
-        What it cannot write (a document libcad cannot read the groups of) is left unwritten for that version: a
-        piece is kept for speed alone, and the page derives its own."""
-        if not self.pieces.due() or self.asked or self.retiring.is_set():
-            return
-        if time.time() - float(self.snapshot().get("lastUsed") or 0) < PIECES_SECONDS:
-            return
-        if not self.serial.acquire(blocking=False):
-            return
-        try:
-            self.pieces.write(lambda: not self.asked and not self.retiring.is_set())
-        except Exception as error:  # noqa: BLE001 - a piece not written is the page's to derive
-            self.pieces.done = self.kept.version
-            print(f"cad: the reader wrote no pieces of {self.path.name}: {error}", file=sys.stderr, flush=True)
-        finally:
-            self.serial.release()
-        if self.pieces.done != self.state["pieces"]:
-            self.set(pieces=self.pieces.done)
 
     def shed_kernel(self, pressure: Any) -> None:
         """Its kernel process's memory written to its state (``kernelMb``), and the process ended, idle, where the

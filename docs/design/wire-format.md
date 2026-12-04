@@ -128,13 +128,7 @@ A page's pieces are kept as the command line keeps a part's mesh (`parts/` in th
 written whole and moved into place, a file that is not whole no piece, each read a use), in a folder of the pages'
 own that no command reads: a still never depends on what a page wrote. A mesh is looked for first among the ones
 this install's own reader kept (what a still, an export or an inspection meshed), by the part's geometry key at the
-reader's tessellation, so a page meshes no part a command meshed; those are read here and never written. A
-structure and a part's groups are looked for first in that same folder of the reader's, where the reader of an
-`.xbf` writes them of each version it read, by the page's own names for them (`structure/xbf:<the file's
-state>:<its stem>`, `groups/<geometry key>`: [the workers](workers.md), **What a reader writes for a page**), so a
-page that opens a file its reader has read derives neither; a page's own put of one is kept in the pages' folder and
-read where no reader's is. Those two the reader makes the same bytes as the page's module does; a mesh the two do not
-(the same points, some faces' triangles other ones or in another order), so none is written for a page. `cad cache
+reader's tessellation, so a page meshes no part a command meshed; those are read here and never written. `cad cache
 prune` holds both folders to one size together, the least recently used first, and removes any other reader's.
 
 **The home.** The home shows one place at a time beside the projects, and reads it in one request

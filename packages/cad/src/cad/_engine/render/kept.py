@@ -36,9 +36,7 @@ the spare one, ``places.spare_cache_dir``), its reader the digest of libcad's ve
 tessellation (``stills._reader``), so a mesh is read back only by the reader that would make it. Written whole beside
 its place and moved over it; a file not whole, or of another key, is no mesh. A process that starts with them meshes no
 part one before it meshed. ``cad cache prune`` removes another reader's folders, and the parts used longest ago past
-``PARTS_BYTES`` (``cad._cli.cache``). The same folder keeps, the same way and by names no part's key is
-(``structure/...``, ``groups/...``), the pieces a file's reader writes of the document it holds for the pages that
-open it (``render.pieces``).
+``PARTS_BYTES`` (``cad._cli.cache``).
 """
 
 from __future__ import annotations
@@ -141,15 +139,6 @@ class Parts:
                 continue
             return True
         return False
-
-    def drop(self, key: str) -> None:
-        """What is kept by ``key`` removed, from the cache folder and the spare one: nothing where none is kept."""
-        for folder in (self.folder, self.spare):
-            if folder is not None:
-                try:
-                    self.path(key, folder).unlink()
-                except OSError:
-                    pass
 
 
 def reader_folder(named: bytes) -> str:

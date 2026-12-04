@@ -1,10 +1,9 @@
 """What a page derived, kept on disk through ``/api/derived`` (``cad._viewer.derived``), against a live server of this
 test's own: a piece put is read back by its name and kind in one answer with the ones not held; it is kept in the
 pages' own folder of the cache and never where the command line's reader keeps its meshes; a mesh that reader kept is
-read by the name a page gives it, at the reader's tessellation alone, and a page's put never replaces it; a
-structure and a part's groups a file's reader wrote there (``cad._engine.render.pieces``) are read by the names a
-page asks for them by, ahead of a page's own; a page of another module, a kind that is none and a put a cross-site
-form could send are refused; and the store opens nothing: it is files under the cache folder.
+read by the name a page gives it, at the reader's tessellation alone, and a page's put never replaces it; a page of
+another module, a kind that is none and a put a cross-site form could send are refused; and the store opens nothing:
+it is files under the cache folder.
 """
 
 from __future__ import annotations
@@ -172,41 +171,6 @@ class DerivedRouteTestCase(unittest.TestCase):
         # With the reader's gone (pruned), the page's own is what is held.
         reader.path(key).unlink()
         self.assertEqual(self.served.held("mesh", [f"{key}@{TESSELLATION}"]), [b"the page's mesh"])
-
-    def test_a_structure_and_a_part_s_groups_a_file_s_reader_wrote_are_read_by_the_page_s_names(self) -> None:
-        from cad._engine.mesh_format import TESSELLATION
-        from cad._engine.render import pieces
-        from cad._engine.render.kept import Parts
-
-        # What a file's reader writes of the document it holds once it is idle (``pieces.Pieces.write``), where it
-        # writes it: in the folder this install's reader keeps its parts in, by the names a page asks for them by.
-        reader = Parts()
-        key = "0123456789abcdef0123456789abcdef"
-        structure = pieces.named("structure", pieces.structure_id(Path("models/arm.xbf"), "1-2-3"))
-        self.assertTrue(reader.put(structure, b'{"prototypes":[],"instances":[]}', {}))
-        self.assertTrue(reader.put(pieces.named("groups", key), b'{"faces":{"1":1}}', {}))
-        # The structure by the file's state and stem, as a page names it, and of no other state, stem or format.
-        self.assertEqual(self.served.held("structure", ["xbf:1-2-3:arm", "xbf:1-2-4:arm", "xbf:1-2-3:leg", "step:1-2-3:arm"]),
-                         [b'{"prototypes":[],"instances":[]}', None, None, None])
-        self.assertEqual(self.served.held("groups", [key, key[::-1]]), [b'{"faces":{"1":1}}', None])
-        # Each by its own kind alone: a mesh's name finds neither, nor does a fact's.
-        self.assertEqual(self.served.held("groups", ["xbf:1-2-3:arm"]), [None])
-        self.assertEqual(self.served.held("structure", [key]), [None])
-        self.assertEqual(self.served.held("fact", [key, f"groups/{key}"]), [None, None])
-        self.assertEqual(self.served.held("mesh", [f"groups/{key}@{TESSELLATION}", f"{structure}@{TESSELLATION}",
-                                                   f"{key}@{TESSELLATION}"]), [None, None, None])
-        # A page's put of the same piece is kept in the pages' folder: the reader's file is as it was, and is the one
-        # read; with the reader's gone (the next version's took its place, or it was pruned), the page's own is.
-        before = reader.path(structure).read_bytes()
-        self.served.put("structure", "xbf:1-2-3:arm", b"the page's structure")
-        self.served.put("groups", key, b"the page's groups")
-        self.assertEqual(reader.path(structure).read_bytes(), before)
-        self.assertEqual(self.served.held("structure", ["xbf:1-2-3:arm"]), [b'{"prototypes":[],"instances":[]}'])
-        self.assertEqual(self.served.held("groups", [key]), [b'{"faces":{"1":1}}'])
-        reader.drop(structure)
-        reader.drop(pieces.named("groups", key))
-        self.assertEqual(self.served.held("structure", ["xbf:1-2-3:arm"]), [b"the page's structure"])
-        self.assertEqual(self.served.held("groups", [key]), [b"the page's groups"])
 
     def test_a_file_not_whole_is_no_piece(self) -> None:
         self.served.put("mesh", "k1@0.25-28.5", b"0123456789" * 50)

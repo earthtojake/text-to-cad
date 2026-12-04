@@ -136,7 +136,7 @@ renumbers the list and every citation in the same change.
    files a person opened, starred, built, shared or imported); never geometry or source),
    cache (the views it derived of a document, keyed by its bytes, a file's count and picture, valid for the file
    as it is, a shared file's last view bundle (none of a model, an `.xbf`, a STEP or a DXF, whose page reads the
-   file itself, or the pieces of it a page or the file's reader derived and kept here) and where the service keeps its files, bytecode and the environments it
+   file itself) and where the service keeps its files, bytecode and the environments it
    installs, every one regenerable; never a copy of a model's `.xbf`) and the record folder in the temporary
    folder (each worker's and each reader's door, lock and state, and the viewer's). The code stays the only source of truth: a document is what its last run made,
    and nothing reruns (the server's **Folders**; `cad._state.places`).
