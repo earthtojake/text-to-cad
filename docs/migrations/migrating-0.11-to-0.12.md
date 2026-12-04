@@ -122,6 +122,13 @@ A spelling 0.11 had runs nothing now: it answers in one line with the one that d
 | `cad export <id> arm.step` | `cad export arm.xbf arm.step` (the id still works) |
 | `cad snapshot BOARD.kicad_pcb OUT.png` (`--display MODE`, `--window X0,Y0,X1,Y1`), `cad snapshot SCHEMATIC.kicad_sch OUT.png` (`--sheet PATH`, `--border`), and `cad snapshot --job` of a board's Quick Edit packet | none in cad: KiCad's own plot, `cad run kicad-cli pcb export png ...` (a schematic's `sch export png ...`), which the line names ([What cad drew and read of a board or a schematic](#what-cad-drew-and-read-of-a-board-or-a-schematic)) |
 | `cad inspect BOARD.kicad_pcb`, `cad inspect SCHEMATIC.kicad_sch [REF]` | none in cad: KiCad's own summary of a board, `cad run kicad-cli pcb export stats ...`, and KiPy, which reads a board or a schematic inside its edit, which the line names |
+| `cad share FILE [--yes] [--no-source]` (a development build of 0.12's) | `cad push FILE --share [--yes] [--no-source]`, the file kept in your cad.fun account (`cad login` first) and its link anyone can open; or `cad run SCRIPT.py --share`, which pushes and shares each model the run makes once it exits 0 |
+| `cad share status`, `cad share on`, `cad share off` (the same build's) | `cad status`'s sharing line, and the viewer's share setting |
+| `cad share delete FILE\|LINK` (the same build's) | the account's page, `https://cad.fun/account` |
+| `cad import LINK [FOLDER]` (the same build's) | `cad clone LINK [FOLDER]`: a share's link (`/s/<id>`), your own document's (`/d/<id>`), or an earlier share link while it lives |
+
+`CAD_SHARE_URL`, which that build's sharing read, is `CAD_REMOTE_URL` now, the remote `cad login`, `cad push` and
+`cad clone` use; the old name is read for one more minor release, said once in a line on stderr when it is.
 
 `cad export a.xbf b.xbf`, refused in 0.11, writes a copy of the document, its build closure with it.
 `cad dfm` of a KiCad board or schematic is refused, naming `cad kicad drc` or `cad kicad erc`; `cad snapshot` of one,

@@ -5,8 +5,8 @@
   folder's lock, the rotated pair written back. A refused refresh removes the sign-in; either way, with none the
   command fails ``signin_required`` (exit 2), naming ``cad login`` -- or, for a refused ``CAD_TOKEN``, the account page
   that makes a new one.
-- **A request** (``call``): JSON in and out, a 429 waited out by its ``Retry-After`` as the share client waits, a
-  connection that cannot be made ``Unreachable`` in one line naming the remote's host. A request a sign-in's access
+- **A request** (``call``): JSON, a form or bytes (a push's packs) out and JSON in, a 429 waited out by its
+  ``Retry-After``, a connection that cannot be made ``Unreachable`` in one line naming the remote's host. A request a sign-in's access
   token is refused for (401) is made once more after a refresh.
 - **``cad status``'s account** (``summary``): who is signed in, read from ``account.json`` alone, and the account's
   usage, asked of the remote within 2 seconds at most.
@@ -102,18 +102,18 @@ def _parsed(raw: bytes) -> dict[str, Any] | None:
 
 
 def call(origin: str, method: str, path: str, *, form: dict[str, str] | None = None, body: Any = None,
-         token: str | None = None, timeout: float | None = None, waits: int = WAITS,
-         sleep: Callable[[float], None] = time.sleep) -> Answer:
-    """One request of the remote, at ``<origin><path>``: a form (``form``) or JSON (``body``) sent, with ``token`` as
-    its bearer; asked again after each 429's ``Retry-After``, ``waits`` times at most and never past
-    ``LONGEST_WAIT``. A refusal whose answer is no JSON object, as a proxy's is, is ``Unreachable``."""
-    headers: dict[str, str] = {"Accept": "application/json"}
-    data: bytes | None = None
+         data: bytes | None = None, headers: dict[str, str] | None = None, token: str | None = None,
+         timeout: float | None = None, waits: int = WAITS, sleep: Callable[[float], None] = time.sleep) -> Answer:
+    """One request of the remote, at ``<origin><path>``: a form (``form``), JSON (``body``) or bytes (``data``, with
+    the ``headers`` that say them) sent, with ``token`` as its bearer; asked again after each 429's ``Retry-After``,
+    ``waits`` times at most and never past ``LONGEST_WAIT``. A refusal whose answer is no JSON object, as a proxy's
+    is, is ``Unreachable``."""
+    headers = {"Accept": "application/json", **(headers or {})}
     if form is not None:
         data = urlencode(form).encode("ascii")
         headers["Content-Type"] = "application/x-www-form-urlencoded"
     elif body is not None:
-        data = json.dumps(body).encode("utf-8")
+        data = json.dumps(body, separators=(",", ":")).encode("utf-8") if not isinstance(body, bytes) else body
         headers["Content-Type"] = "application/json"
     if token:
         headers["Authorization"] = f"Bearer {token}"
@@ -187,20 +187,23 @@ def credential(origin: str, *, timeout: float | None = None, now: Callable[[], f
     return Credential(_refreshed(origin, None, timeout, now), found[1])
 
 
-def request(method: str, path: str, *, origin: str | None = None, body: Any = None, timeout: float | None = None,
-            now: Callable[[], float] = time.time) -> Answer:
-    """A request of the API as the signed-in account: ``path`` under ``<origin>/v1``."""
+def request(method: str, path: str, *, origin: str | None = None, body: Any = None, data: bytes | None = None,
+            headers: dict[str, str] | None = None, timeout: float | None = None,
+            sleep: Callable[[float], None] = time.sleep, now: Callable[[], float] = time.time) -> Answer:
+    """A request of the API as the signed-in account: ``path`` under ``<origin>/v1``, JSON (``body``) or bytes
+    (``data``, with their ``headers``) sent (``call``)."""
     from cad._state.services import remote_url
 
     origin = origin or remote_url()
     given = credential(origin, timeout=timeout, now=now)
-    answer = call(origin, method, f"/v1{path}", body=body, token=given.token, timeout=timeout)
+    sent = {"body": body, "data": data, "headers": headers, "timeout": timeout, "sleep": sleep}
+    answer = call(origin, method, f"/v1{path}", token=given.token, **sent)
     if answer.status != 401:
         return answer
     if given.kind == "env":
         raise token_refused(origin)
     token = _refreshed(origin, given.token, timeout, now)
-    answer = call(origin, method, f"/v1{path}", body=body, token=token, timeout=timeout)
+    answer = call(origin, method, f"/v1{path}", token=token, **sent)
     if answer.status == 401:
         kept.drop_tokens(origin)
         raise signin_required(origin, f"the sign-in to {host(origin)} has ended: cad login")

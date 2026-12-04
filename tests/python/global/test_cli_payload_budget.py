@@ -29,10 +29,10 @@ class CompactStdoutTests(unittest.TestCase):
         "packages/cad/src/cad/_cli/errors.py",
         # The checks' Result dataclasses.
         "packages/cad/src/cad/results.py",
-        # `cad share --json`: a share's links and what travelled; `status`, `on`, `off` and `delete`'s answers.
-        "packages/cad/src/cad/_cli/share.py",
-        # `cad import --json`: the files it wrote, the script that builds them, and what built them.
-        "packages/cad/src/cad/_cli/import_.py",
+        # `cad push --json`: each file's name, revision and links on the remote, and what travelled.
+        "packages/cad/src/cad/_cli/push.py",
+        # `cad clone --json`: the files it wrote, the script that builds them, and what built them.
+        "packages/cad/src/cad/_cli/clone.py",
         # `cad login --json` and `cad logout --json`: the account signed in to or out of, or the sign-in pending.
         "packages/cad/src/cad/_cli/login.py",
         "packages/cad/src/cad/_cli/logout.py",

@@ -258,6 +258,7 @@ class Model:
                 _told(error, f"the run stopped at {self.name}" + (": a model it calls after this one is not built"
                                                                     if _calls_after(caller) else ""))
             raise error
+        _ran(self)
         return api.Document(self.name, self.script, built.models[0], Path.cwd())
 
     def _path(self, kind: str, out: Any) -> Path:
@@ -520,6 +521,29 @@ class Memo:
         if build is None:
             return self.function(*args, **kwargs)
         return build.memo(self, args, kwargs)
+
+
+# The file ``cad run --share`` names for its run's program (``cad._cli.run``): each model call that builds whole adds a
+# line to it, the path of the ``.xbf`` the model is (``_ran``), for the run to push once it exits 0.
+RUN_MODELS = "CAD_RUN_MODELS"
+
+
+def _ran(model: Model) -> None:
+    """``model``'s ``.xbf``, where it declares one, added to the file ``RUN_MODELS`` names, a JSON line, where the
+    environment names one: a model kept whole (nothing to build again) is the run's as much as one built. Nothing
+    where it cannot be written: the run then pushes what the others name."""
+    sink = os.environ.get(RUN_MODELS)
+    if not sink:
+        return
+    import json
+
+    for kind, path in model.targets():
+        if kind == "xbf":
+            try:
+                with open(sink, "a", encoding="utf-8") as handle:
+                    handle.write(json.dumps({"xbf": str(path)}) + "\n")
+            except OSError:
+                pass
 
 
 def memo(function: Any = None, /, **options: Any) -> Any:

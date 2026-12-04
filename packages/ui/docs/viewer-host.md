@@ -321,7 +321,7 @@ No page offers files in hand yet: which entry (a drop, a picker, an address) ope
 ## A shared document's host
 
 A shared document is its files a share service keeps, sealed, for anyone with its link, which is the share's address
-alone (beside them, where it travels with them, the source that made the document, which no page reads; `cad import
+alone (beside them, where it travels with them, the source that made the document, which no page reads; `cad clone
 <link>` gets both). Its host is the host with no engine above, unchanged: the web's share mode (`/<id>`,
 [apps/web](../../../apps/web/README.md#a-shared-document)) opens it with `openShare(id, service)`
 (`@cad/core/client`), which reads the share's manifest from the page's own origin, then each file it reads from the

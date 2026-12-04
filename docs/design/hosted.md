@@ -268,6 +268,20 @@ grant of `POST /oauth/token` (RFC 8628, client `cad-cli`), its refresh grant, wh
 "usage"}`). Their tests run against a stand-in for those routes (`tests/python/packages/cad/remote_stub.py`) and a
 keychain in memory.
 
+## Publishing from a computer
+
+`cad push FILE... [--name NAME] [--share] [--no-source] [--yes]`, `cad run SCRIPT.py --share` and `cad clone LINK
+[FOLDER]` (`packages/cad/src/cad/_cli/push.py`, `clone.py`, `run.py`; the client is `cad._share.sharing`, its
+requests the account's, `cad._account.client`) speak the files' and shares' routes above: `POST /v1/packs/missing`,
+`PUT /v1/packs/<hex>` for those missing, `PUT /v1/files/<name>` with a `cad-file/1` manifest (a commit's
+`missing_packs` packed again and a `conflict` committed again, once each), and with `--share` `POST /v1/shares`. A
+clone downloads `/s/<id>.zip`, `/v1/documents/<id>/zip` with the bearer, or an earlier share's `/<id>.zip`, and asks
+`GET /v1/files` and `GET /v1/shares` whether the account owns what it cloned. The library keeps a push's file there
+(`remote`: its id, name, revision and share) and a clone's link (`origin`), so the next push of either commits to the
+same file; the design page **Sharing** says what goes, what is said and what is kept. Their tests run against
+`tests/python/packages/cad/remote_stub.py`, which answers those routes as the Worker's tests hold them; no test runs
+the CLI against the Worker itself.
+
 ## Not built yet
 
 - The daily sweep of expired sessions, tokens and the provider's expired grants; remembering an app's consent
@@ -276,5 +290,7 @@ keychain in memory.
 - The machine: its image and runner, the `Account` object's queue, lease and meters, builds, reads (`inspect`,
   `snapshot`, `dfm`, `export`) and export links.
 - The MCP server on `mcp.cad.fun`, its tools generated from the commands' parsers, tasks for long builds.
-- The end-to-end run under `wrangler dev`, and the deploy
-  workflow.
+- The end-to-end run under `wrangler dev` (the CLI's push and clone against the Worker itself, and the browser gate's
+  shares opened from it), and the deploy workflow.
+- Signing in from a command that needs it: `cad push` and `cad clone` fail `signin_required`, naming `cad login`,
+  rather than starting the device flow themselves.
