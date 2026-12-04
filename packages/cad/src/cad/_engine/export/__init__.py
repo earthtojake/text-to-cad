@@ -297,9 +297,10 @@ class Source:
     prototypes with names, colours, materials and element names, the instances with world
     matrices, the tree, the mechanism as ``kinematics``), each part's shape by its key, the
     XCAF document when one is held, each assembly occurrence's placement, and the
-    mechanism itself. ``live`` shapes are a build's (written and read once to be meshed,
-    as saving their document does: ``mesh.shape_bytes``); the others were read from a file
-    and are meshed from their bytes as read. A mesh file's source (``mesh``: its kind) has no
+    mechanism itself. ``live`` shapes are a build's, meshed from the canonical bytes of the
+    parts their keys name, as the document saved of them holds them; the others were read from
+    a file and are meshed from their bytes as read, by the rule its writer record says
+    (``shape_data``). A mesh file's source (``mesh``: its kind) has no
     shapes: each part's mesh is held as the file has it (``meshes``, by key)."""
 
     def __init__(self, structure: dict[str, Any], shapes: dict[str, Any], *, live: bool, xcaf: Any = None,
@@ -401,22 +402,20 @@ class Source:
         return None if found is None else np.asarray(_numpy(found), dtype=float)
 
     def shape_data(self, key: str) -> bytes:
-        """A part's shape bytes, the ones it is keyed and meshed from: of a document read, by the rule its writer
-        record says (``document.part_bytes``); of a build's own, its shape written and read once (``mesh.shape_bytes``)."""
+        """A part's shape bytes, the ones it is keyed and meshed from (``document.part_bytes``): of a document read, by
+        the rule its writer record says; of a build's own, libcad's canonical form, the bytes of the part its key
+        names."""
         with self._lock:
             found = self._bytes.get(key)
         if found is None:
-            from cad._engine.mesh import shape_bytes
-
             shape = self.shapes[key]
             if isinstance(shape, (bytes, bytearray)):
                 found = bytes(shape)
-            elif self.live:
-                found = shape_bytes(shape)
             else:
                 from cad._engine import document
 
-                found = document.part_bytes(shape, self.loaded.writer if self.loaded is not None else None)
+                writer = document._writer() if self.live else self.loaded.writer if self.loaded is not None else None
+                found = document.part_bytes(shape, writer)
             with self._lock:
                 self._bytes[key] = found
         return found

@@ -227,9 +227,9 @@ caller raised writes all the same. A child writes what its decorators declare. A
 nor did its children: it writes its own declared files, and a child's are written when the child
 itself runs or is taken. The target's report holds each child's under its identity
 (`child_models`: its files, parts and timings), and a
-child whose file cannot be written fails the build. A part is written free
-(`document.unchecked`): OCCT marks a shape put in a compound as no longer free, which would
-make a child's part, placed in its caller's assembly, other bytes than its own build's.
+child whose file cannot be written fails the build. A part's bytes in the file are libcad's
+canonical form of it (`document.part_key`), whatever flags the kernel left on the shape, so a
+child's part placed in its caller's assembly is the bytes of its own build's.
 
 The xbf is saved first, then each derived file. Nothing of them is sent to a page: one serving
 a declared file follows that file's bytes (**Document lifetime**).

@@ -13,6 +13,7 @@ import urllib.error
 from pathlib import Path
 
 from tests.python.support import store_fixtures
+from tests.python.support.documents import kernel_bytes
 from tests.python.support.store_fixtures import await_
 
 # The saved-format fixtures, the library's tests' (an old release's document).
@@ -70,7 +71,7 @@ class StoreKeepingTest(store_fixtures.StoreCase):
         doc = document.read_bytes((FIXTURES / "xbf8_materials.xbf").read_bytes())
         TDataStd_AsciiString.Set_s(doc.Main(), Standard_GUID(document.WRITER_GUID),
                                  TCollection_AsciiString("cadgen.engine xbf/99 (cadgen 99.0.0)"))
-        self.refused_across_restarts(document.to_bytes(doc), "was written in xbf/99 by cadgen 99.0.0, and this cad "
+        self.refused_across_restarts(kernel_bytes(doc), "was written in xbf/99 by cadgen 99.0.0, and this cad "
                                                              "reads xbf/10 alone: update cad (`cad update`) to read it")
 
     def test_every_document_out_of_memory_is_read_again_from_its_xbf_and_the_cache_folder_is_not_touched(self) -> None:

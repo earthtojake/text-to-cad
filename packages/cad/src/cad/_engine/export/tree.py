@@ -69,7 +69,7 @@ def tree_of(view: Any) -> Any:
             key = prototype["key"]
             if source.foreign:
                 shape = document.direct(shape)
-                key = document.geometry_key(shape)
+                key = document.part_key(shape)
             found = parts[index] = document.Part(
                 shape, prototype["name"], tuple(prototype["color"]) if prototype.get("color") else None,
                 {int(ordinal): tuple(rgba) for ordinal, rgba in (prototype.get("faceColors") or {}).items()},

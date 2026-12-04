@@ -1,8 +1,8 @@
 // mechanism.cpp: a document's mechanism read as cad's mechanism.read reads it, and written as the structure's
 // "kinematics" (mechanism.block): the subtree under Main() marked by mechanism.GUID, of standard attributes only
 // (names, NamedData, reference lists, real and integer arrays, assembly item references). See mechanism.py's module
-// docstring for the layout. And that subtree written into a document made of a description (write_mechanism), as
-// mechanism.write writes it.
+// docstring for the layout. And that subtree written into a document made of a description (write_mechanism), the
+// one mechanism.read reads back.
 #include <algorithm>
 #include <cmath>
 #include <deque>

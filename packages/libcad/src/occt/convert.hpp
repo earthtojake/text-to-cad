@@ -1,5 +1,5 @@
-// convert.hpp: a document made of prototypes (convert.cpp), as cad's engine makes one of a build's tree
-// (document._convert): what an opened STEP's .xbf is written from (xbf.cpp).
+// convert.hpp: a document made of prototypes (convert.cpp): what a build's .xbf (description.cpp) and an opened STEP's
+// (xbf.cpp) are written from.
 #pragma once
 
 #include <map>
@@ -61,10 +61,10 @@ struct Conversion {
   int material(const Value& record);
 };
 
-// document._convert: the XCAF document of the conversion, its labels in a conversion's order: the length unit
+// The XCAF document of the conversion, its labels in a conversion's order: the length unit
 // (millimetres), the shape, colour, material and look tools, the records on the main label, then each prototype in
 // order at the tag a conversion gives it; a colour, a material and a look are each made at their first use. A part
-// whose shape an earlier part's label holds is added as its own topology on the same geometry (document._apart).
+// whose shape an earlier part's label holds is added as its own topology on the same geometry (apart, convert.cpp).
 // `labels`, where asked, takes each prototype's label. The caller holds XCAFDoc_ShapeTool's naming off (xbf.cpp).
 occ::handle<TDocStd_Document> convert(const Conversion& conversion, std::vector<TDF_Label>* labels = nullptr);
 
@@ -96,8 +96,8 @@ class KeptConversion {
   std::unique_ptr<State> state_;
 };
 
-// document.unchecked: each shape's root free and every sub-shape's Checked flag cleared while it lasts, set back
-// after, so what is written of a shape is one value on every path.
+// Each shape's root free and every sub-shape's Checked flag cleared while it lasts, set back after, so what is written
+// of a shape is one value on every path.
 class Unchecked {
  public:
   explicit Unchecked(const std::vector<TopoDS_Shape>& shapes);
@@ -109,7 +109,7 @@ class Unchecked {
   std::vector<occ::handle<TopoDS_TShape>> cleared_, held_;
 };
 
-// document.direct: every face on a right-handed surface (ShapeCustom.DirectFaces), the shape itself where none moves.
+// Every face on a right-handed surface (cad's document.direct makes a build's part so) (ShapeCustom.DirectFaces), the shape itself where none moves.
 TopoDS_Shape direct(const TopoDS_Shape& shape);
 
 // document.material_key: a material's content key, json.dumps(record, sort_keys=True, separators=(",", ":")).

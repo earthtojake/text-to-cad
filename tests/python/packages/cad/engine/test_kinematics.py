@@ -946,8 +946,12 @@ class ReaderTest(unittest.TestCase):
             {"a": (10.0,), "b": (0.0,)}, {"up": {"a": (45.0,), "b": (30.0,)}},
             motions={"wave": mechanism.Motion("wave", [(0.0, "up", {}), (1.0, None, {"a": (5.0,), "b": (6.0,)})], "linear")},
             couplings={"pair": mechanism.Coupling("pair", {"a": (1.0,), "b": (-2.0,)})})
-        doc = document._new_document()
-        mechanism.write(doc, written, lambda path: [])
+        # Written into a document by libcad, as a build's is (``document.saved_bytes``), and read back by the kernel.
+        import build123d as bd
+
+        tree = document.collect(bd.Box(1, 1, 1), "arm")
+        tree.mechanism = written
+        doc = document.read_bytes(document.saved_bytes(tree, "arm"))
         iterate = List_TDF_Label.__iter__
 
         def refused(_self: Any) -> Any:

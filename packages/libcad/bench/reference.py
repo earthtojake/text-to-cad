@@ -67,7 +67,7 @@ def foreign(path: Path, digest: str) -> dict:
     structure["prototypes"] = [{**prototype, "key": keys[prototype["key"]]} for prototype in structure["prototypes"]]
     shapes = {}
     for p in loaded.prototypes:
-        shapes[keys[p.key]] = shape_bytes(p.shape, read=True)
+        shapes[keys[p.key]] = shape_bytes(p.shape)
     free = Sequence_TDF_Label()
     XCAFDoc_DocumentTool.ShapeTool_s(loaded.doc.Main()).GetFreeShapes(free)
     if free.Length() != 1:  # several free shapes: the document is named by its file

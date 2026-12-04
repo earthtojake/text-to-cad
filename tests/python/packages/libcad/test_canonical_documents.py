@@ -6,8 +6,8 @@ placements that are chains of datums). Run by scripts/test/test-libcad.sh beside
 cad's wheel installed.
 
 ``Saved``: the ``.xbf`` libcad writes of a document it opened from the build's parts, held label for label to the file
-the build saved (libcad's, of the description with no document opened: ``xbf_parts``) and to the document the
-engine's own writer makes of the same tree; and that file of the description, its model's document kept and patched
+the build saved (libcad's, of the description with no document opened: ``xbf_parts``), and read by the engine as
+the structure it makes of the build's tree; and that file of the description, its model's document kept and patched
 from one description to the next.
 
 ``Generations``: the build's parts given, the document opened from them and saved, the file opened and every part's
@@ -30,6 +30,8 @@ from pathlib import Path
 import cad._libcad
 from cad._engine import build as engine_build
 from cad._engine import document
+from tests.python.support.canonical import differences
+from tests.python.support.documents import kernel_bytes
 
 REPO = Path(__file__).resolve().parents[4]
 FIXTURES = REPO / "packages" / "libcad" / "tools" / "fixtures"
@@ -149,7 +151,7 @@ def without_shapes(data: bytes, writer: str | None = None, keys: dict[str, str] 
             TDataStd_AsciiString.Set_s(label, Standard_GUID(document.KEY_GUID), TCollection_AsciiString(keys[claim]))
         label.ForgetAttribute(TNaming_NamedShape.GetID_s())
         label.ForgetAttribute(XCAFDoc_Location.GetID_s())
-    return document.to_bytes(doc, [])
+    return kernel_bytes(doc)
 
 
 def shapes_of(data: bytes) -> tuple[list, list]:
@@ -221,7 +223,7 @@ class Saved(unittest.TestCase):
             _description, keys, written = described(tree, name)
             self.assertFalse(set(keys) & {cad._libcad.part_give(data) for data in written.values()}, name)
 
-    def test_a_document_of_parts_is_saved_as_the_xbf_the_engine_s_writer_saves_of_the_build(self) -> None:
+    def test_a_document_of_parts_is_saved_as_the_xbf_the_build_saved(self) -> None:
         for name, (tree, engine) in BUILT.items():
             with self.subTest(name):
                 description, keys, _written = described(tree, name)
@@ -238,10 +240,15 @@ class Saved(unittest.TestCase):
                 self.assertEqual(records(saved), (description["writer"], [entry["key"] for entry in parts]))
                 self.assertRegex(description["writer"], r"^cadgen\.engine xbf/10 \(cadgen [0-9A-Za-z.+-]+\)$")
                 self.assertEqual(without_shapes(saved), without_shapes(engine, description["writer"], keys))
-                # The same of the document the engine's own writer makes of the build's tree.
-                written = document.to_bytes(document.to_xcaf(tree))
-                self.assertEqual(without_shapes(saved), without_shapes(written, description["writer"], keys))
-                self.assertEqual(shapes_of(written)[0], shapes_of(saved)[0])
+                # Read by the engine, it is the document of the build's tree: the structure the engine makes of the
+                # tree in memory is the one it reads from the file, every number to the canonical form's reach.
+                file = _FOLDER / f"{name}.saved.xbf"
+                file.write_bytes(saved)
+                found, tree_made = document.Loaded(file).structure(), document.tree_structure(tree, file)
+                for asked in (found, tree_made):
+                    asked.pop("path", None), asked.pop("version", None)
+                found, tree_made = (json.loads(json.dumps(asked, sort_keys=True)) for asked in (found, tree_made))
+                self.assertEqual(differences(found, tree_made), [])
                 # The shapes: the same labels hold the same kinds of shape, of as many sub-shapes, each element's
                 # label the same element of its part, placed where the engine's file places it.
                 ours, theirs = shapes_of(saved), shapes_of(engine)
@@ -431,7 +438,7 @@ class Generations(unittest.TestCase):
                 for times in (1, 2, 3):
                     # The kernel's own reader and writer, as the engine reads a document and saves one: whatever
                     # they move in the file's numbers, the document libcad opens of it is the same.
-                    again = document.to_bytes(document.read_bytes(again))
+                    again = kernel_bytes(document.read_bytes(again))
                     self.assertEqual(records(again), records(saved), "the writer record and every claimed key kept")
                     with cad._libcad.open(again, stem=name) as doc:
                         self.same(answers(doc), first, f"{name}: read and saved by the kernel {times} times")

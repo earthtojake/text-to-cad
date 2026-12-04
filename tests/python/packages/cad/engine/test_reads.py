@@ -31,6 +31,7 @@ from pathlib import Path
 from cad._engine import build as engine_build
 from cad._engine import serve
 from cad._engine.mesh import mesh_shape, shape_bytes
+from tests.python.support.documents import kernel_bytes
 
 REPO = Path(__file__).resolve().parents[5]
 sys.path.insert(0, str(REPO / "packages" / "libcad" / "bench"))
@@ -173,7 +174,7 @@ def rewritten(source: Path, target: Path, writer: str | None) -> Path:
         doc.Main().ForgetAttribute(Standard_GUID(document.WRITER_GUID))
     else:
         TDataStd_AsciiString.Set_s(doc.Main(), Standard_GUID(document.WRITER_GUID), TCollection_AsciiString(writer))
-    target.write_bytes(document.to_bytes(doc))
+    target.write_bytes(kernel_bytes(doc))
     return target
 
 
@@ -202,7 +203,7 @@ def one_key(source: Path, target: Path) -> Path:
         found.Next()
     claim = document._label_text(keyed[0], document.KEY_GUID)
     TDataStd_AsciiString.Set_s(keyed[1], Standard_GUID(document.KEY_GUID), TCollection_AsciiString(claim))
-    target.write_bytes(document.to_bytes(doc))
+    target.write_bytes(kernel_bytes(doc))
     return target
 
 
@@ -222,7 +223,7 @@ def claimed(source: Path, target: Path, claim: str) -> Path:
         if document._label_text(found.Value(), document.KEY_GUID):
             TDataStd_AsciiString.Set_s(found.Value(), Standard_GUID(document.KEY_GUID), TCollection_AsciiString(claim))
         found.Next()
-    target.write_bytes(document.to_bytes(doc))
+    target.write_bytes(kernel_bytes(doc))
     return target
 
 

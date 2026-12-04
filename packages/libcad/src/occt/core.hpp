@@ -71,7 +71,7 @@ constexpr const char* TESSELLATION = "0.25-28.5";
 
 // --- shapes and their bytes (document.cpp)
 std::string write_shape(const TopoDS_Shape& shape);           // mesh._write
-std::string shape_bytes(const TopoDS_Shape& shape);           // mesh.shape_bytes(shape, read=True)
+std::string shape_bytes(const TopoDS_Shape& shape);           // mesh.shape_bytes(shape)
 TopoDS_Shape read_shape(const std::string& data);             // mesh.read_shape
 TopoDS_Shape read_shape(const uint8_t* data, size_t size);    // the same, of bytes read where they lie
 
@@ -289,20 +289,20 @@ std::optional<std::string> kinematics(const TDF_Label& main, const std::map<std:
                                       const std::vector<Occurrence>& instance_paths,
                                       const std::map<Occurrence, std::array<double, 16>>& worlds);
 std::string utf8(const TCollection_ExtendedString& text);
-// mechanism.cpp: mechanism.write, of a description's mechanism (mechanism.described: every label's name, entity,
-// numbers and references, in its labels' order). `occurrence` is an occurrence's labels, the root's then each
-// component's down to it, by its component places from the root.
+// mechanism.cpp: a description's mechanism written as the subtree mechanism.read reads (mechanism.described: every
+// label's name, entity, numbers and references, in its labels' order). `occurrence` is an occurrence's labels, the
+// root's then each component's down to it, by its component places from the root.
 void write_mechanism(const occ::handle<TDocStd_Document>& xdoc, const Value& mechanism,
                      const std::function<std::vector<TDF_Label>(const std::vector<int>&)>& occurrence);
 // The mechanism a document holds, written by write_mechanism, gone from it: its subtree's attributes forgotten.
 void forget_mechanism(const occ::handle<TDocStd_Document>& xdoc);
 
-// xbf.cpp: a STEP's document as the .xbf `cad export FILE.step OUT.xbf` writes (export/tree.py, document.to_xcaf,
-// document.save), its writer record naming `release` (cad's; none given, 0+unknown). The BinXCAF application the
+// xbf.cpp: a STEP's document as the .xbf `cad export FILE.step OUT.xbf` writes (export/tree.py,
+// document.saved_bytes), its writer record naming `release` (cad's; none given, 0+unknown). The BinXCAF application the
 // document's reads and writes go through (document.cpp).
 std::string xbf_bytes(Document& doc, const std::string& release);
-// The bytes an XCAF document is saved as (document.to_bytes): the application's stream write, `shapes` (its parts')
-// written as a save writes them (document.unchecked), the creation date 01/01/2000. The document is closed after.
+// The bytes an XCAF document is saved as: the application's stream write, `shapes` (its parts') written each the one
+// way (Unchecked, convert.hpp), the creation date 01/01/2000. The document is closed after.
 std::string saved_xbf(const occ::handle<TDocStd_Document>& xdoc, const std::vector<TopoDS_Shape>& shapes);
 occ::handle<TDocStd_Application> xbf_application();
 // step.cpp: the document's STEP, as cad's export/step.py writes it.

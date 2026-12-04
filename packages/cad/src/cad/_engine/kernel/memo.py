@@ -2312,16 +2312,16 @@ class _Leaf:
 
 
 def _brep(shape: Any) -> bytes:
-    """A shape's binary BRep as a document writes it (``document.unchecked``): one shape's
-    bytes, compared with another's in this process, never a key."""
+    """A shape's binary BRep with its bookkeeping flags at one value (``mesh._settled``): one shape's bytes, compared
+    with another's in this process, never a key."""
     import io
 
     from OCP.BinTools import BinTools, BinTools_FormatVersion_VERSION_4
 
-    from cad._engine.document import unchecked
+    from cad._engine.mesh import _settled
 
     stream = io.BytesIO()
-    with unchecked([shape]):
+    with _settled(shape):
         BinTools.Write_s(shape, stream, False, False, BinTools_FormatVersion_VERSION_4)
     return stream.getvalue()
 

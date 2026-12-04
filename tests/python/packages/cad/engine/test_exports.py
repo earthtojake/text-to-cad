@@ -664,7 +664,7 @@ class StepTest(unittest.TestCase):
 
         path = self.folder / f"{name}.step"
         tree = result if isinstance(result, document.Tree) else document.collect(result, name)
-        write_document(document.to_xcaf(tree), path)
+        write_document(document.read_bytes(document.saved_bytes(tree, name)), path)
         return path
 
     def test_a_colour_written_to_step_reads_back_as_written(self) -> None:
@@ -750,20 +750,39 @@ class StepTest(unittest.TestCase):
         from dataclasses import replace
         import build123d as bd
         from bd_materials import FinishedMaterial
-        from OCP.XCAFDoc import XCAFDoc_DocumentTool
+        from OCP.Quantity import Quantity_Color, Quantity_ColorRGBA, Quantity_TOC_RGB
+        from OCP.TCollection import TCollection_AsciiString, TCollection_HAsciiString
+        from OCP.XCAFDoc import XCAFDoc_DocumentTool, XCAFDoc_VisMaterial
         from cad._engine.export.step import write_document
 
         physical = replace(metals.aluminum().material, name="compound metal")
         smooth = FinishedMaterial(physical, pbr=metals.aluminum().pbr.override(roughness=.1))
         rough = FinishedMaterial(physical, pbr=metals.aluminum().pbr.override(roughness=.7))
         first, second = bd.Box(2, 2, 2), bd.Pos(5, 0, 0) * bd.Box(2, 2, 2)
+        # Another program's document: one product, a compound of two solids, each solid's label given its own look
+        # and the product a physical material and a look, by XCAF's own tools.
         source = document._new_document()
         tool = XCAFDoc_DocumentTool.ShapeTool_s(source.Main())
         product = tool.AddShape(bd.Compound(children=[first, second]).wrapped, False)
-        materials = document._Materials(source)
-        materials.set(product, smooth, (.2, .3, .4, 1.))
-        for shape, look in ((first, smooth), (second, rough)):
-            materials.set(tool.AddSubShape(product, shape.wrapped), look, (.2, .3, .4, 1.))
+        physical_tool = XCAFDoc_DocumentTool.MaterialTool_s(source.Main())
+        visual_tool = XCAFDoc_DocumentTool.VisMaterialTool_s(source.Main())
+        named = physical_tool.AddMaterial(
+            TCollection_HAsciiString(physical.name), TCollection_HAsciiString(""), physical.density / 1000.0,
+            TCollection_HAsciiString("density"), TCollection_HAsciiString("MASS_DENSITY_MEASURE"))
+
+        def look(material):
+            made = XCAFDoc_VisMaterial()
+            pbr = made.ConvertToPbrMaterial()
+            pbr.BaseColor = Quantity_ColorRGBA(Quantity_Color(.2, .3, .4, Quantity_TOC_RGB), 1.)
+            pbr.Metallic, pbr.Roughness = material.pbr.values.metalness, material.pbr.values.roughness
+            pbr.IsDefined = True
+            made.SetPbrMaterial(pbr)
+            return visual_tool.AddMaterial(made, TCollection_AsciiString(material.name))
+
+        physical_tool.SetMaterial(product, named)
+        visual_tool.SetShapeMaterial(product, look(smooth))
+        for shape, given in ((first, smooth), (second, rough)):
+            visual_tool.SetShapeMaterial(tool.AddSubShape(product, shape.wrapped), look(given))
         path = self.folder / "compound.step"
         write_document(source, path)
         prototype = document.Loaded(path).prototypes[0]
@@ -1006,7 +1025,7 @@ class StepUsagesTest(unittest.TestCase):
     def setUpClass(cls) -> None:
         cls.folder = Path(tempfile.mkdtemp(prefix="engine-step-usages-")).resolve()
         cls.xbf, cls.step = cls.folder / "arms.xbf", cls.folder / "arms.step"
-        cls.xbf.write_bytes(document.to_bytes(document.to_xcaf(document.collect(_arms(), "robot"))))
+        cls.xbf.write_bytes(document.saved_bytes(document.collect(_arms(), "robot"), "arms"))
         cls.held = document.load(cls.xbf)
         cls.placements = cls.components()
         translate(cls.xbf, None, cls.step)

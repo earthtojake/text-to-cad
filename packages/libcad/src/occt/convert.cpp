@@ -1,5 +1,5 @@
-// convert.cpp: a document made of prototypes, as cad's engine converts a build's tree (document._convert,
-// document._Converter, document._Materials): the XCAF document an .xbf is saved from (xbf.cpp).
+// convert.cpp: a document made of prototypes, the XCAF document a build's .xbf and an opened STEP's are saved from
+// (description.cpp, xbf.cpp).
 #include <algorithm>
 #include <cmath>
 #include <cstdio>
@@ -87,7 +87,7 @@ void record(const TDF_Label& label, const char* guid, const std::string& text) {
 }
 
 
-// document._apart: the topology made again over the same geometry, every Checked flag cleared.
+// A part's topology made again over the same geometry, every Checked flag cleared: a second label for one shape.
 TopoDS_Shape apart(const TopoDS_Shape& shape) {
   TopoDS_Shape made = BRepBuilderAPI_Copy(shape, false, false).Shape();
   ShapeMap mapped;
@@ -222,8 +222,8 @@ void name(const TDF_Label& label, const std::string& text) {
   TDataStd_Name::Set(label, TCollection_ExtendedString(text.c_str(), true));
 }
 
-// document._Materials: each material written once, an XCAFDoc_Material (its name, density in g/cm^3 and the record
-// beside it) and an XCAFDoc_VisMaterial per material and base colour.
+// Each material written once, an XCAFDoc_Material (its name, density in g/cm^3 and the record beside it) and an
+// XCAFDoc_VisMaterial per material and base colour.
 struct Materials {
   occ::handle<XCAFDoc_MaterialTool> physical;
   occ::handle<XCAFDoc_VisMaterialTool> visual;
@@ -244,7 +244,7 @@ struct Materials {
                                            new TCollection_HAsciiString(""), grams / 1000.0,
                                            new TCollection_HAsciiString("density"),
                                            new TCollection_HAsciiString("MASS_DENSITY_MEASURE"));
-    // document._write_extra: the whole record, which XCAF's subset has no place for.
+    // The whole record (cad's document._read_extra reads it), which XCAF's subset has no place for.
     TDataStd_NamedData::Set(made)->SetString(TCollection_ExtendedString("bd_materials"),
                                              TCollection_ExtendedString(key.c_str(), true));
     return physical_labels[key] = made;
@@ -307,10 +307,10 @@ bool same(const Conversion::Prototype& a, const Conversion& an, const Conversion
   return true;
 }
 
-// The colours, materials and looks a conversion makes, each at its first use, in the order it makes them
-// (document._tables): a patch keeps the labels the kept document made of them, so it patches only where they agree. A
-// colour within the colour tool's tolerance of one it holds already is that one's label (XCAFDoc_ColorTool::AddColor),
-// so it makes none; `given` holds every colour asked, each once.
+// The colours, materials and looks a conversion makes, each at its first use, in the order it makes them: a patch
+// keeps the labels the kept document made of them, so it patches only where they agree. A colour within the colour
+// tool's tolerance of one it holds already is that one's label (XCAFDoc_ColorTool::AddColor), so it makes none;
+// `given` holds every colour asked, each once.
 struct Tables {
   std::vector<Rgba> colours;
   std::vector<std::string> physical;
@@ -375,7 +375,7 @@ std::vector<int> place(const TDF_Label& label) {
   return tags;
 }
 
-// document._reorder: the references of tree `guid` to `label` in the order a whole conversion leaves them, by their
+// The references of tree `guid` to `label` in the order a whole conversion leaves them, by their
 // labels' places, `descending` where the kernel puts each new one first.
 void reorder(const TDF_Label& label, const Standard_GUID& guid, bool descending) {
   occ::handle<TDataStd_TreeNode> father;
@@ -487,7 +487,7 @@ struct KeptConversion::State {
     return label;
   }
 
-  // document._patch: this document made the one a whole conversion makes of `next`, each prototype whose label holds
+  // This document made the one a whole conversion makes of `next`, each prototype whose label holds
   // what that conversion would make of it untouched and every other one cleared and made again at its tag, a
   // prototype past the next's order cleared, the colours, materials and looks made again in the next's order where
   // that is another (renumber), then the references a whole conversion orders by its labels' places put back in that
@@ -546,7 +546,7 @@ struct KeptConversion::State {
     return true;
   }
 
-  // document._renumber: the colours, materials and looks this document holds made again as `next` lists them, each
+  // The colours, materials and looks this document holds made again as `next` lists them, each
   // label at the tag a whole conversion gives it, and every reference a label kept makes to one put back on it in a
   // whole conversion's order.
   void renumber(const Tables& next) {

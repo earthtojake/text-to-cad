@@ -43,9 +43,10 @@ triangulation some earlier call left on the shape, and the caller's shape is not
 to. (A topological copy is not enough: measured on a large document, a copy and the bytes
 read back meshed 65 of 987 parts with other triangles on some planar faces. Nor is the
 round trip idempotent: bytes read and written again differ, and so can their mesh. So a
-caller hands another process the bytes, never a shape made from them.) The bytes are those
-of the part as its document reads it back: a build's live shape is written and read once
-first, so a worker and a daemon that only read the xbf mesh one key from the same bytes.
+caller hands another process the bytes, never a shape made from them.) The bytes a part is
+keyed by are libcad's canonical form of its shape's (``document.part_key``,
+``document.part_bytes``), which no read moves, so a worker and a daemon that only read the
+xbf mesh one key from the same bytes.
 
 The buffer (``Mesh.to_bytes``, format ``XBM2``) holds float32 positions and surface normals,
 uint32 triangle indices, a face table of (face ordinal, first index, index count), an edge
@@ -150,7 +151,9 @@ _BOOKKEEPING = (True, True, False, False)
 
 @contextmanager
 def _settled(shape: Any) -> Iterator[None]:
-    """``shape`` with every sub-shape's bookkeeping flags at ``_BOOKKEEPING``, set back after."""
+    """``shape`` with every sub-shape's bookkeeping flags at ``_BOOKKEEPING``, set back after: what libcad writes of
+    a part's shape, and the shape a kernel operation that clears flags as it walks (``document.direct``) or a
+    comparison of two shapes' bytes (the memo's) is given, the model's own flags left as they were."""
     from OCP.TopExp import TopExp
     from OCP.collections import IndexedMap_TopoDS_Shape_TopTools_ShapeMapHasher
 
@@ -177,30 +180,18 @@ def _settled(shape: Any) -> Iterator[None]:
             tshape.Locked(locked)
 
 
-def shape_bytes(shape: Any, *, read: bool = False) -> bytes:
-    """A part's shape as the kernel's binary shape bytes, geometry only (no triangulation),
-    at the identity: the canonical form a part is meshed from, one per geometry key -- the
-    part's bytes as its document reads it back, with its bookkeeping flags at one value.
+def shape_bytes(shape: Any) -> bytes:
+    """A part's shape as the kernel's binary shape bytes, geometry only (no triangulation), at the identity, its
+    bookkeeping flags at one value (``_settled``): the bytes a part a document read is keyed and meshed from, as libcad
+    answers them (``document.part_bytes``: of a document this engine wrote, their canonical form).
 
-    A part's mesh must be the same whether the shape comes from a build's memory or from
-    its xbf read back by a process that never built it. Neither the shape nor the round
-    trip is idempotent: reading a shape's bytes sets each sub-shape location from its
-    matrix, which moves it by a last bit (``gp_Trsf.SetValues`` normalises and
-    orthogonalises the matrix it is given), so each write and read moves it again and
-    never settles -- measured on a 987-part document, a second round trip changed 171
-    parts' bytes, and a third, a fourth and a seventh kept changing some; the live shape's
-    bytes and the read-back shape's differed in all 987 and meshed 65 parts differently.
-    But one read is one read: a live shape written and read once has, bit for bit, the
-    bytes of the same shape read from the saved xbf (all 987 parts, and every mesh
-    equal). So a live shape -- a build's part -- is written and read once here, as saving
-    and reading its document does; a shape a document read (``read``, the served
-    document's parts) already is, and is written as it is."""
-    if read:
-        with _settled(shape):
-            return _write(shape)
-    copy = read_shape(_write(shape))
-    with _settled(copy):
-        return _write(copy)
+    Neither a shape nor its bytes rest under the kernel's reader: reading a shape's bytes sets each sub-shape location
+    and direction from its numbers, which moves them by a last bit (``gp_Trsf.SetValues`` normalises and
+    orthogonalises the matrix it is given), so each write and read moves them again and some never settle. A part's
+    key and everything kept of it are therefore made of libcad's canonical form of these bytes, which no read moves
+    (packages/libcad/README.md, "Two rules for a part's key")."""
+    with _settled(shape):
+        return _write(shape)
 
 
 def read_shape(data: bytes) -> Any:

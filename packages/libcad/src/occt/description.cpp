@@ -387,7 +387,7 @@ void make(const char* description, size_t size, Made& made) {
   if (root < 0 || root >= (int)conversion.order.size()) refuse("names a root it does not hold");
 
   quiet_messages();
-  // document.to_xcaf: the shape tool names no label itself while the document is made.
+  // The shape tool names no label itself while the document is made.
   const bool naming = XCAFDoc_ShapeTool::AutoNaming();
   XCAFDoc_ShapeTool::SetAutoNaming(false);
   struct Restore { bool naming; ~Restore() { XCAFDoc_ShapeTool::SetAutoNaming(naming); } } restore{naming};
@@ -411,7 +411,7 @@ void make(const char* description, size_t size, Made& made) {
   const occ::handle<TDocStd_Document>& xdoc = made.xdoc;
   const Conversion& converted = made.made();
   if (mechanism) {
-    // document._Converter.occurrence: the root's label, then each component's down the path.
+    // An occurrence's labels: the root's, then each component's down the path.
     write_mechanism(xdoc, *mechanism, [&](const std::vector<int>& path) {
       std::vector<TDF_Label> found{labels[root]};
       int node = root;

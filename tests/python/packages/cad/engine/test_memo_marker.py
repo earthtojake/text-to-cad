@@ -271,7 +271,7 @@ class MemoTest(MemoCase):
 
         box, ball = bd.Box(4, 5, 6), bd.Pos(10, 0, 0) * bd.Sphere(2)
         one, other = compound(box, ball), compound(ball, box)
-        self.assertNotEqual(document.geometry_key(one), document.geometry_key(other), "another BRep")
+        self.assertNotEqual(document.part_key(one), document.part_key(other), "another BRep")
         self.assertTrue(memo._Leaf(one).same(memo._Leaf(other)))
         self.assertIsNone(memo._differs(memo._Leaf(one), memo._Leaf(other)))
         moved = compound(box, bd.Pos(10, 0, 0.5) * bd.Sphere(2))

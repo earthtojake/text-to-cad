@@ -10,11 +10,11 @@
 //   (document.part_key): the canonical form of its shape bytes as read, which its label holds the shape read from, so
 //   its .xbf caches like any and reads back to the keys it claims. One root part placed at the identity in no colour of
 //   its own is the document's root itself.
-// - The labels (convert.cpp), in document._convert's order: the length unit (millimetres), the shape, colour, material and look
+// - The labels (convert.cpp), in a conversion's order: the length unit (millimetres), the shape, colour, material and look
 //   tools, the writer record on the main label, then each prototype in the tree's order (each part before what places
 //   it), at the tag a conversion gives it; a colour, a material and a look are each made at their first use.
 // - The bytes: the application's stream write, every part's root free and each sub-shape's Checked flag cleared while
-//   written (document.unchecked), and the info section's creation date written 01/01/2000 (document.WRITTEN_DATE).
+//   written (Unchecked), and the info section's creation date written 01/01/2000 (cad's document.WRITTEN_DATE).
 //
 // What the writer record names as the release that wrote it is the host's to say (cad's own release); none given,
 // it says 0+unknown, as cad does where it finds none. A document read from an .xbf is its own file and is not written
@@ -170,8 +170,8 @@ class Tree {
 
 }  // namespace
 
-// document.to_bytes: the document's bytes by the application's stream write, its parts' shapes written as a save
-// writes them (document.unchecked), under the written date.
+// The document's bytes by the application's stream write, its parts' shapes written each the one way (Unchecked),
+// under the written date.
 std::string saved_xbf(const occ::handle<TDocStd_Document>& xdoc, const std::vector<TopoDS_Shape>& shapes) {
   occ::handle<TDocStd_Application> app = xbf_application();
   std::ostringstream stream(std::ios::out | std::ios::binary);
@@ -224,7 +224,7 @@ std::string xbf_bytes(Document& doc, const std::string& given_release) {
   if (release.size() > 64 || release.find_first_not_of("0123456789ABCDEFGHIJKLMNOPQRSTUVWXYZabcdefghijklmnopqrstuvwxyz.+-") != std::string::npos)
     throw std::invalid_argument("the release the .xbf's writer record names is not a release (at most 64 of 0-9, A-Z, a-z, '.', '+', '-')");
   quiet_messages();
-  // document.to_xcaf: the shape tool names no label itself (XCAFDoc_ShapeTool.SetAutoNaming(False)) while it converts.
+  // The shape tool names no label itself (XCAFDoc_ShapeTool.SetAutoNaming(False)) while it converts.
   const bool naming = XCAFDoc_ShapeTool::AutoNaming();
   XCAFDoc_ShapeTool::SetAutoNaming(false);
   struct Restore { bool naming; ~Restore() { XCAFDoc_ShapeTool::SetAutoNaming(naming); } } restore{naming};

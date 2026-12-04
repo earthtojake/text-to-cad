@@ -65,7 +65,7 @@ class BoundsTest(unittest.TestCase):
 
         tree = document.collect(result, "model")
         for part in tree.parts:
-            part.key = document.geometry_key(part.shape)
+            part.key = document.part_key(part.shape)
         return delta._walked(tree)["bounds"]
 
     @staticmethod

@@ -29,6 +29,7 @@ from pathlib import Path
 from unittest import mock
 
 import cad._libcad
+from tests.python.support.documents import kernel_bytes
 
 REPO = Path(__file__).resolve().parents[4]
 FIXTURES = REPO / "packages" / "libcad" / "tools" / "fixtures"
@@ -115,7 +116,7 @@ def resaved(data: bytes, writer: str | None = None, keys: dict | None = None) ->
         if claim in keys:
             TDataStd_AsciiString.Set_s(labels.Value(), Standard_GUID(document.KEY_GUID), TCollection_AsciiString(keys[claim]))
         labels.Next()
-    return document.to_bytes(doc)
+    return kernel_bytes(doc)
 
 
 class CadOcct(unittest.TestCase):

@@ -477,7 +477,7 @@ void refuse_unreadable_material(const Value& record) {
 }
 
 // document._label_material: the material a label refers to (XCAF's material reference tree node). A document cad
-// wrote keeps the bd_materials record beside XCAF's subset on the material's label (_write_extra), read back as
+// wrote keeps the bd_materials record beside XCAF's subset on the material's label (convert.cpp), read back as
 // material_json writes it; any other (a STEP's) is made of what XCAF holds, as the engine makes it: the physical
 // material's name and density, the label's visual material's PBR (its colour as sRGB), else, for a physical
 // material alone, the label's colour, unlit -- FinishedMaterial(RangeMaterial(...), pbr=PbrProperties.create(...))

@@ -157,7 +157,7 @@ CAD_API void cad_close(int32_t doc);
  * wrote beside XCAF's (a file cad did not write gives none). */
 CAD_API uint8_t *cad_structure(int32_t doc, uint32_t *out_len);
 
-/* A part's shape bytes: mesh.shape_bytes(shape, read=True) (BinTools format 4, geometry only, at the
+/* A part's shape bytes: mesh.shape_bytes(shape) (BinTools format 4, geometry only, at the
  * identity, bookkeeping flags settled). blake2b-128 of them is the part's geometry key. */
 CAD_API uint8_t *cad_shape_bytes(int32_t doc, int32_t part, uint32_t *out_len);
 
@@ -210,14 +210,14 @@ CAD_API uint8_t *cad_3mf(int32_t doc, uint32_t *out_len);
 CAD_API uint8_t *cad_glb(int32_t doc, uint32_t *out_len);
 
 /* A STEP's document (cad_open_step's) as the .xbf `cad export FILE.step OUT.xbf` writes (export/tree.py,
- * document.to_xcaf, document.save): BinXCAF, a part per prototype with its name, colour, face colours, materials,
+ * document.saved_bytes): BinXCAF, a part per prototype with its name, colour, face colours, materials,
  * element names and the geometry key a build gives it (its faces made direct), an assembly per assembly node, each
  * component in its parent's frame; its creation date 01/01/2000. Its writer record names `release` (UTF-8,
  * `release_len` bytes; NULL or empty for "0+unknown"), the cad release the host is, at most 64 of [0-9A-Za-z.+-].
  * And a document opened from parts of the canonical rule (cad_open_parts of an "xbf/10" description) as the .xbf of
- * its build: the document its description made, label for label what the engine's writer makes of the same tree,
- * its writer record and the keys it claims the description's (`release` is not read), its shapes each part's as read
- * from the part's canonical bytes and its placements the canonical ones. The same description and keys are the same
+ * its build: the document its description made, label for label, its writer record and the keys it claims the
+ * description's (`release` is not read), its shapes each part's as read from the part's canonical bytes and its
+ * placements the canonical ones. The same description and keys are the same
  * bytes, whatever was asked of the document before, and the file opens (cad_open_xbf) to the document it was saved
  * from, every key it claims the key of its part.
  * A document read from an .xbf is refused: its .xbf is its own file. So is one opened from parts of the other

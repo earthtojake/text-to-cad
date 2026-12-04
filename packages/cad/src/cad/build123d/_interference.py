@@ -93,7 +93,7 @@ SLACK = 1.5
 MARGIN = 0.05
 # What is kept (``_Kept``): the folder of the engine's cache, and how often it is written while a check runs.
 KEPT = "interference"
-_KEY = re.compile(r"[0-9a-f]{16,64}")  # a geometry key (``document.geometry_key``): what a kept file is named by
+_KEY = re.compile(r"[0-9a-f]{16,64}")  # a geometry key (``document.part_key``): what a kept file is named by
 RECIPE = "1"  # of a measurement and of the first pass: another makes every kept one unknown
 SAVED_EVERY = 10.0
 
@@ -265,7 +265,7 @@ class _Surface:
 
         from cad._engine import mesh
 
-        self.shape = local = mesh.read_shape(mesh.shape_bytes(shape, read=True))
+        self.shape = local = mesh.read_shape(mesh.shape_bytes(shape))
         self.linear = min(mesh.deflection(local), TOLERANCE)
         _mesh(local, self.linear)
         self.whole, self.count = True, 0
@@ -563,7 +563,7 @@ def measure(structure: dict[str, Any], shapes: list[Any], options: dict[str, Any
 
             with tempfile.TemporaryDirectory(prefix="cad-interference-") as folder:
                 for index in sorted({order[side] for order in asked for side in ("a", "b")}):
-                    (Path(folder) / f"{index}.brep").write_bytes(mesh.shape_bytes(shapes[index], read=True))
+                    (Path(folder) / f"{index}.brep").write_bytes(mesh.shape_bytes(shapes[index]))
                 crew = _Crew(Path(folder), int(options.get("jobs") or _jobs()),
                              float(options.get("pair_seconds") or PAIR_SECONDS), deadline, done)
                 answers.update(crew.run(asked))

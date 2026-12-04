@@ -14,6 +14,7 @@ from pathlib import Path
 from unittest import mock
 
 from cad._engine.snapshot import Still
+from tests.python.support.documents import kernel_bytes
 from tests.python.support.render_stills import SIZE, build
 
 TWO = """
@@ -47,7 +48,7 @@ def claimed(source: Path, target: Path, claim: str) -> Path:
         if document._label_text(found.Value(), document.KEY_GUID):
             TDataStd_AsciiString.Set_s(found.Value(), Standard_GUID(document.KEY_GUID), TCollection_AsciiString(claim))
         found.Next()
-    target.write_bytes(document.to_bytes(doc))
+    target.write_bytes(kernel_bytes(doc))
     return target
 
 

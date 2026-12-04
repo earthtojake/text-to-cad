@@ -98,8 +98,8 @@ the same under both, by each rule's three calls.
 1. `cad_parts_lacking(keys)`: which of the keys the description names the library does not hold.
 2. `cad_part_give(bytes)` for each: the part's shape at the identity as its maker wrote it (BinTools format 4, no
    triangulation) and nothing has read. The library reads it once, as a document's reader reads the part out of a
-   file, and answers its key: the blake2b-128 of the shape bytes `cad_shape_bytes` answers of it, which is the
-   engine's `document.geometry_key` of the same shape. A location the bytes give their root is none of the part's:
+   file, and answers its key: the blake2b-128 of the shape bytes `cad_shape_bytes` answers of it, the bytes the
+   engine's `mesh.shape_bytes` writes of the shape read once. A location the bytes give their root is none of the part's:
    the part kept is at the identity, as its bytes and its key are.
 3. `cad_open_parts(description)`: the document. A description naming a part not given is refused, the keys said
    (found in time that grows with their number); so is one whose assemblies nest deeper, or name more occurrences,
@@ -275,11 +275,9 @@ What each call does under the canonical rule:
   label is given the shape read from the part's canonical bytes, each component its canonical placement, each
   assembly its compound made again. A document opened from parts is made that way and settles nothing.
 - `cad_xbf` of a document opened from that rule's parts (`doc.xbf()`) writes the build's `.xbf`: the document the
-  description made, saved as the engine saves one (its parts' shapes unchecked, under the creation date cad fixes).
-  It is the file the engine's own writer saves of the same tree, label for label and byte for byte but for three
-  things: the writer record, which is the description's `xbf/10` one; the keys its parts claim, the description's
-  canonical ones; and the numbers of its shapes and placements, which are the settled ones, each part's shape as
-  read from the part's canonical bytes. So the file is a function of the description and the keys alone, whichever
+  description made, saved with its parts' shapes unchecked, under the creation date cad fixes. Its writer record is
+  the description's `xbf/10` one, the keys its parts claim the description's canonical ones, and the numbers of its
+  shapes and placements the settled ones, each part's shape as read from the part's canonical bytes. So the file is a function of the description and the keys alone, whichever
   bytes each part arrived in and whatever was asked of the document before (a STEP written leaves the document as
   it was: `ToolsKept`, `src/occt/step.cpp`), and it opens to the document it was saved from: every answer the same
   bytes, every key it claims the key of its part. A document of the other rule's parts is refused, as an `.xbf`'s

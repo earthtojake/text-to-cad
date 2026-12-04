@@ -42,4 +42,4 @@ The document keys a part by its TShape, orientation, paints and materials
 and which hold the same colour, paints and materials (`document.merge`): a helper building
 the same bracket for each place it goes is one prototype too. Placements painted or given
 materials apart are prototypes apart, the second its own topology over the same geometry
-(`document._apart`: the shape tool holds one label per shape).
+(libcad makes it so as it saves the document: the shape tool holds one label per shape).

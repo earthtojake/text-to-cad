@@ -58,7 +58,7 @@ def engine_one(path: Path, cache: Path | None = None) -> dict:
         found = reference.served(loaded, path)
         blobs: dict[str, bytes] = {}
         for p in loaded.prototypes:
-            blobs.setdefault(p.key, shape_bytes(p.shape, read=True))
+            blobs.setdefault(p.key, shape_bytes(p.shape))
         parts = [(p.index, p.key, blobs[p.key]) for p in loaded.prototypes]
     measures = []
     for _, key, data in parts:
