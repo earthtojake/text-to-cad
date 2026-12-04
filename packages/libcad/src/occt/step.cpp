@@ -141,22 +141,37 @@ class UsagesApart {
 
 // The kernel's writer asks the document for tools it may not hold (its dimensions and tolerances', a display
 // material's), and asking makes each: a label under the document's own, named, the tool on it. A label there that
-// held nothing before the STEP was written holds nothing after it, so the document is the one it was: one opened
-// from parts is saved as an .xbf of what its description made of it (xbf.cpp), whatever was asked of it before.
+// held nothing before the STEP was written, on itself or anywhere below it, holds nothing after it, so the document
+// is the one it was: one opened from parts is saved as an .xbf of what its description made of it (xbf.cpp),
+// whatever was asked of it before. (Every tool label a document holds carries its tool and its name itself, a file's
+// as read too: the subtree is looked at so that a label holding only what is below it is never taken for a new one.)
+// Nothing it does lets an exception out: it runs as a STEP's write unwinds.
 class ToolsKept {
  public:
   explicit ToolsKept(const occ::handle<TDocStd_Document>& doc) : main_(doc->Main()) {
     for (TDF_ChildIterator child(main_, false); child.More(); child.Next())
-      if (child.Value().HasAttribute()) held_.insert(child.Value().Tag());
+      if (holds(child.Value())) held_.insert(child.Value().Tag());
   }
-  ~ToolsKept() {
-    for (TDF_ChildIterator child(main_, false); child.More(); child.Next())
-      if (!held_.count(child.Value().Tag())) child.Value().ForgetAllAttributes(true);
+  ~ToolsKept() noexcept {
+    try {
+      for (TDF_ChildIterator child(main_, false); child.More(); child.Next())
+        if (!held_.count(child.Value().Tag())) child.Value().ForgetAllAttributes(true);
+    } catch (...) {
+      // A label the kernel would not clear is left as the writer made it: the STEP was written, or is being refused.
+    }
   }
   ToolsKept(const ToolsKept&) = delete;
   ToolsKept& operator=(const ToolsKept&) = delete;
 
  private:
+  // Whether a label holds an attribute, on itself or on a label below it.
+  static bool holds(const TDF_Label& label) {
+    if (label.HasAttribute()) return true;
+    for (TDF_ChildIterator below(label, true); below.More(); below.Next())
+      if (below.Value().HasAttribute()) return true;
+    return false;
+  }
+
   TDF_Label main_;
   std::set<int> held_;
 };

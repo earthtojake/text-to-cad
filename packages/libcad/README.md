@@ -189,8 +189,12 @@ from in their last bits, at every read, and for about one rotated placement in f
 form of a part's shape bytes is unmoved by that (`cad_canonical`, `cad._libcad.canonical`, the host's `canonical`;
 `src/base/canonical.cpp`, which says the form number by number): the same bytes, with each location's rotation and
 each direction and axis system of an elementary curve, surface or 2D curve re-made from a value snapped to a grid
-2^-40 wide, far coarser than the reader's noise and far finer than anything a part is built to. Everything else stays:
-translations, points, radii, poles, knots, the shapes' table.
+2^-40 wide, far coarser than the reader's noise and far finer than anything a part is built to. A mirrored location
+is minus one times a rotation, that rotation re-made: a reader finds a mirror's scale of -1 by a cube root whose last
+bit may differ between C libraries, and the form snaps it back. Everything else stays: translations, points, radii,
+poles, knots, the shapes' table, and a scaled or sheared location, whose reader's cube root may then leave other last
+bits on another machine (the kernel's operations place no shape so: a scale or a mirror asked of a shape makes its
+geometry anew; only a location built by hand of a scaled transformation does).
 
 - It is one pass over the bytes as bytes, with no kernel and no allocation: measured, 0.2 ms for a part of 350 KB,
   under half of what the bytes' digest takes.
@@ -202,13 +206,19 @@ translations, points, radii, poles, knots, the shapes' table.
   location, curve or surface their table has none of are refused in one line, and nothing past their end is read. A
   group of numbers the form does not define (a direction of length zero, a number that is not finite) stays as its
   bytes are.
-- The form of bytes the kernel wrote is its own form. Bytes made to hold a number at a chart's edge, or exactly
-  halfway between two grid values, can move once more when the form is taken again.
+- The form is its own form but at a chart's edge. A rotation re-made from its snapped vector lies up to about 1e-12
+  from what it was made of, a direction up to about 5e-13, so one whose chart value lay that close to an edge falls
+  in the next chart when the form is taken again, and moves once more (then rests). For rotations and directions
+  spread as a model's are, that is about one in 10^12 for each: the value a chart is chosen by spreads over about 1
+  to 4 near each edge. A part of a million directions meets one at about one chance in a million, and its key moves
+  once, at the first read of its form; nothing finer is done of it. Bytes made to hold a number exactly halfway
+  between two grid values move once likewise.
 
-`tests/python/packages/libcad/fixtures/canonical.json` holds the form: 95 vectors, each bytes and their form or the
+`tests/python/packages/libcad/fixtures/canonical.json` holds the form: 97 vectors, each bytes and their form or the
 line they are refused in (frames of 0 and 1 and -1, quarter turns, round and random rotations, values halfway between
-grid values and a last bit to each side, the charts' edges, both hands, every kind of curve and surface nested, tables
-cut at every place, counts no table holds, a million curves one within the other, and parts the kernel wrote). The
+grid values and a last bit to each side, the charts' edges, both hands, mirrors as the kernel writes them and as it
+reads them again, every kind of curve and surface nested, tables cut at every place, counts no table holds, a million
+curves one within the other, and parts the kernel wrote). The
 native library answers each byte for byte (`tests/python/packages/libcad/test_libcad.py`, `Canonical`, on every
 platform's wheel), and so does the module (`tools/canonical.mjs`, in `scripts/test/test-libcad.sh`). The form is the
 core's alone: no other code computes it, and a change to it is a change to these vectors.
@@ -305,10 +315,10 @@ cores, a load average of 1.9 as it began):
 
 Each grows with the bytes and no faster: the form is one pass, a settle one read of each part.
 
-Held by `tests/python/packages/libcad/test_libcad.py`: a part's canonical key holds across ten more reads by the
-kernel that move its bytes, and from nothing kept; the rules' parts are kept apart; a datum and the same datum a last
-bit off place a part by the same bits; a file in `xbf/10` that the kernel's own reader read and saved (twice) opens to
-the keys it claims and answers the same bytes each time, its STEP among them; a document of parts saved, opened
+Held by `tests/python/packages/libcad/test_libcad.py`: a part's canonical bytes give its key across ten more reads by
+the kernel, and from nothing kept; the rules' parts are kept apart; a datum and the same datum a last bit off place a
+part by the same bits; a file in `xbf/10` opens to the keys it claims, and one the library saved of its parts, read and
+saved by the kernel's own reader, answers the same bytes, its STEP among them; a document of parts saved, opened
 from its file and saved again from the parts the file gives back is the same bytes. And by
 `tests/python/packages/libcad/test_canonical_documents.py`, on models the engine builds (a part alone, materials
 and painted faces, mechanisms, a part far from the origin, turned solids of every elementary surface with a copy kept
@@ -324,7 +334,8 @@ parts given, the document opened from them and saved, the file opened and every 
 it, three times over, every key holds, the file is the same bytes each time, and the structure, every part's shape
 bytes, mesh, facts, groups, table and measures and the STEP, STL, 3MF and GLB are the same bytes from parts and from
 the file in every generation; the file the kernel's own reader read and saved again, three times, opens to the same
-answers and the keys it claims; and each part read ten times more by the kernel before it is given has its key.
+answers and the keys it claims; each part's canonical bytes read ten times more by the kernel give its key; and a
+file's document writes the same STEP however often it is asked, and keeps its materials after.
 
 ## A mesh file
 

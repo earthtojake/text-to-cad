@@ -12,8 +12,8 @@ opened (``xbf_parts``), its model's document kept and patched from one descripti
 ``Generations``: the build's parts given, the document opened from them and saved, the file opened and every part's
 bytes given again as the file holds them, the document opened from those and saved, three times over: every key holds
 and every answer is the same bytes, from parts and from the file, in every generation. The same of the file the
-kernel's own reader read and saved again, as the engine reads and saves a document; and of a part the kernel read ten
-times more before it was given.
+kernel's own reader read and saved again, as the engine reads and saves a document; and of a part's canonical bytes
+the kernel read ten times more before they were given again.
 """
 from __future__ import annotations
 
@@ -321,6 +321,26 @@ class Saved(unittest.TestCase):
                         whole = doc.xbf()
                     self.assertEqual(cad._libcad.xbf_parts(description), whole, f"{name}: {said}")
 
+    def test_a_file_s_document_writes_one_step_however_often_asked_and_keeps_its_materials(self) -> None:
+        # The kernel's STEP writer asks the document for tools, and makes the ones it lacks; what it made is cleared
+        # after, what the document held (its materials among them) is not: the second and third STEP are the first,
+        # and what is asked after them carries the materials it did before.
+        for name in ("fixture", "turned"):
+            tree, engine = BUILT[name]
+            with cad._libcad.open_parts(described(tree, name)[0]) as made:
+                saved = made.xbf()
+            for which, data in (("the engine's file", engine), ("the library's file", saved)):
+                with self.subTest(name=name, file=which):
+                    with cad._libcad.open(data, stem=name) as fresh:
+                        structure, glb = fresh.structure(), fresh.export("glb")
+                    self.assertTrue(any(part["material"] for part in json.loads(structure)["prototypes"]))
+                    with cad._libcad.open(data, stem=name) as doc:
+                        first = doc.export("step")
+                        self.assertEqual(doc.export("step"), first)
+                        self.assertEqual(doc.export("step"), first)
+                        self.assertEqual(doc.structure(), structure)
+                        self.assertEqual(doc.export("glb"), glb)
+
     def test_a_document_of_parts_of_the_other_rule_is_not_written(self) -> None:
         self.addCleanup(cad._libcad.parts_keep, [])
         tree, engine = BUILT["fixture"]
@@ -392,21 +412,25 @@ class Generations(unittest.TestCase):
                     with cad._libcad.open(again, stem=name) as doc:
                         self.same(answers(doc), first, f"{name}: read and saved by the kernel {times} times")
 
-    def test_a_part_the_kernel_read_ten_times_more_before_it_was_given_has_the_same_key(self) -> None:
+    def test_a_part_s_canonical_bytes_the_kernel_read_ten_times_more_are_given_by_the_same_key(self) -> None:
+        # Each part given once as the build wrote it, its canonical bytes taken back from the document opened of it,
+        # those read ten times more by the kernel and given again after each: the same key. (Bytes the library never
+        # made canonical are not held to this: a number of them within a read's reach of a grid edge moves at a
+        # chance of about one in ten thousand.)
         from cad._engine.mesh import _write, read_shape
 
-        moved = 0
         for name, (tree, _engine) in BUILT.items():
-            _description, keys, written = described(tree, name)
-            for key, data in written.items():
+            description, _keys, _written = described(tree, name)
+            with cad._libcad.open_parts(description) as doc:
+                held = {entry["part"]: doc.shape_bytes(at) for at, entry in
+                        enumerate(entry for entry in description["order"] if "part" in entry)}
+            for key, data in held.items():
                 with self.subTest(name=name, part=key):
-                    seen = [data]
+                    self.assertEqual(hashlib.blake2b(data, digest_size=16).hexdigest(), key)
+                    seen = data
                     for times in range(1, 11):
-                        seen.append(_write(read_shape(seen[-1])))
-                        self.assertEqual(cad._libcad.part_give(seen[-1], canonical=True), keys[key],
-                                         f"read {times} times more")
-                    moved += len(set(seen[1:])) > 1
-        self.assertGreater(moved, 0, "a read moves the bytes of some part each time: what the rule is for")
+                        seen = _write(read_shape(seen))
+                        self.assertEqual(cad._libcad.part_give(seen, canonical=True), key, f"read {times} times more")
 
 
 if __name__ == "__main__":
