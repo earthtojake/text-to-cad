@@ -141,6 +141,10 @@ src/
                    #   (a share's, a file's)
   prompt/          # typed context bundles, identity/targets and pure serialization, and
                    #   snapshotPacket (a Quick Edit's snapshot packet, made in the page)
+  connect/         # the shape of a hosted service's guide to connecting an agent app (every
+                   #   app, its one action, its steps and its first prompt): plain data the
+                   #   service makes, which a page renders and a viewer's home reads back
+                   #   from JSON (`@cad/core/connect`); it names no app
   common/          # rendering + runtime entries shared by every consumer:
                    #   renderModel/renderOptions (interactive canvases, the docs
                    #   hero), renderMeshScene (the parity page's stills),
@@ -200,7 +204,7 @@ Where the mechanism is written:
 
 ## Public modules and lifetimes
 
-Use `@cad/core/client`, `/common/*` and `/lib/*` exports.
+Use `@cad/core/client`, `/connect`, `/common/*` and `/lib/*` exports.
 A host with an engine constructs two things over the fetch it sends every request with and its ONE events port
 ([workspace services](docs/workspace-services.md)): `createCadClient({ origin, fetch, events, store, given })`, the
 renderers' service (`CadService`: its `documents`, its `exports`, its `viewCore()`), and `createWorkspace({ origin,
