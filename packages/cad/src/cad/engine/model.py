@@ -606,7 +606,7 @@ def mechanism_state(assembly: Any, name: str, **values: Any) -> Any:
     ``mechanism_state(arm, "raised", elbow=90)`` sets the joint labelled ``elbow`` to 90
     degrees in the state ``raised`` (a number per joint, or for a joint of several values a
     sequence: a cylindrical joint's angle and position, a ball joint's three angles). The
-    joints are build123d's, placed with ``connect_to``; the values they were connected at are
+    joints are build123d's, placed with ``attach``; the values they were connected at are
     the as-built state, and a joint a mechanism state does not name stays as built. The
     document keeps every mechanism state; the viewer offers them as presets, ``--pose NAME``
     draws a snapshot at one, and a configuration sequence's waypoint may name

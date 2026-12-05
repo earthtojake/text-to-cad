@@ -45,7 +45,7 @@ def bracket():
     arm.label = "bracket"
     turn = bd.RevoluteJoint("turn", block, axis=bd.Axis((0, 0, 0), (0, 0, 1)), angular_range=(-90, 90))
     bd.RigidJoint("turn", arm, turn.location)
-    turn.connect_to(arm.joints["turn"], angle=0)
+    turn.attach(arm.joints["turn"], angle=0)
     return bd.Compound(children=[block, arm], label="bracket")
 """
 

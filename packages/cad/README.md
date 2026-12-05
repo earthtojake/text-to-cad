@@ -881,7 +881,7 @@ What a model, a script or a check written for 0.11.7 meets now:
 
 - **A child turned about its joint's axis at its zero fails the run.** Where a child was built where it
   stands -- its `RigidJoint` at the joint's origin, its Z on the joint's axis, its X another way (as a
-  `bd.Plane` of the axis on a turned part gives) -- and `connect_to` turned it about that axis at the joint's
+  `bd.Plane` of the axis on a turned part gives) -- and `attach` turned it about that axis at the joint's
   zero, 0.11.7 built it turned. The run now fails, naming the joint, the turn and the frame to build the
   `RigidJoint` at: a revolute's own frame, `hinge.location`, or a slide's position in its rail's
   orientation. A `RigidJoint` whose Z is not the axis, or that stands elsewhere, places the child on the

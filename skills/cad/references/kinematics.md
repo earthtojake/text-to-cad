@@ -28,7 +28,7 @@ job, and the person could pose it in the viewer like any other joint.
 An assembly's mechanism is written in its body, and its document keeps it:
 
 - **Joints** are build123d's: `RevoluteJoint`, `LinearJoint`, `CylindricalJoint`,
-  `BallJoint` and `RigidJoint`, connected with `connect_to`. The values they are
+  `BallJoint` and `RigidJoint`, connected with `attach`. The values they are
   connected at are the **as-built state**, the pose every file of the model shows.
 - **Mechanism states** (named poses), **couplings** (joints that move together by ratio)
   and **configuration sequences** (joint values over time; the viewer calls them motions)
@@ -60,7 +60,7 @@ def hinge():
     base.label, arm.label = "base", "arm"
     elbow = bd.RevoluteJoint("elbow", base, axis=bd.Axis(*ELBOW), angular_range=(-10, 120))
     bd.RigidJoint("elbow", arm, elbow.location)   # the hinge's own frame: at 0 the arm stays put
-    elbow.connect_to(arm.joints["elbow"], angle=30)   # as built: elbow 30
+    elbow.attach(arm.joints["elbow"], angle=30)   # as built: elbow 30
     assembly = bd.Compound(children=[base, arm], label="hinge")
     mechanism_state(assembly, "closed", elbow=0)
     mechanism_state(assembly, "open", elbow=90)
@@ -73,13 +73,13 @@ if __name__ == "__main__":
 
 - **An `Axis` and a `RigidJoint`'s location are in world coordinates**, not the part's
   own frame: an axis written in the part's frame is `axis.located(part.location)`.
-  `connect_to` moves the child onto whatever axis it is given, so the run warns of a
+  `attach` moves the child onto whatever axis it is given, so the run warns of a
   moving joint whose axis passes far from the part that holds it.
 - **A revolute's `RigidJoint` is `hinge.location`, never a `bd.Plane` of the axis.** A
   plane takes its X from its Z, which on a part read turned (a STEP's leaf) or an axis read
   from geometry need not be the hinge's X, and the child then turns at 0: the run fails,
   naming the frame to use. A `RigidJoint` elsewhere, or one whose Z is not the joint's
-  axis, is a placement: `connect_to` puts the child on the joint (a wheel built at the
+  axis, is a placement: `attach` puts the child on the joint (a wheel built at the
   origin with `bd.RigidJoint("axle", wheel, bd.Location())`, put on its axle), and nothing
   is checked.
 - **A slide's `RigidJoint` is the slide's position with no rotation.** build123d's
@@ -93,14 +93,14 @@ if __name__ == "__main__":
   slide = bd.Axis((0, -50, 10), (0, 1, 0))   # +position runs the carriage along +Y
   bd.LinearJoint("slide", rail, axis=slide, linear_range=(0, 100))
   bd.RigidJoint("slide", carriage, bd.Location(slide.position))
-  rail.joints["slide"].connect_to(carriage.joints["slide"], position=20)   # as built: slide 20
+  rail.joints["slide"].attach(carriage.joints["slide"], position=20)   # as built: slide 20
   ```
 
-- **`connect_to` on the joint that stays**:
-  `parent.joints[name].connect_to(child.joints[name], angle=..., position=..., angles=...)`
+- **`attach` on the joint that stays**:
+  `parent.joints[name].attach(child.joints[name], angle=..., position=..., angles=...)`
   moves the child's part, and the document reads each joint's value from where its two
   parts then stand. So connect once both parts are placed and before they go into the
-  compound that holds them: a part moved afterwards fails the run, and a `connect_to`
+  compound that holds them: a part moved afterwards fails the run, and an `attach`
   made after the compound does not move what the compound holds.
 - **Values are degrees and millimetres.** A joint's `angular_range` or `linear_range` is
   its limits, a value on a limit within them. A mechanism state that puts a joint outside
@@ -113,8 +113,8 @@ if __name__ == "__main__":
   `cad inspect arm.xbf` lists the names a pose takes.
 - **Links are parts that move as one**: parts whose rigid joints are connected are one
   link, and a part below a jointed sub-assembly moves with it. The ground is every link
-  no `connect_to` moved, and every part no joint places.
-- **A nested assembly is paired by label.** build123d's `connect_to` cannot place a part
+  no `attach` moved, and every part no joint places.
+- **A nested assembly is paired by label.** build123d's `attach` cannot place a part
   inside a nested assembly: put each part where it stands and write the two joints there
   with one label, the `RigidJoint` at the moving joint's frame. The server pairs the
   moving joint with the `RigidJoint` of the same label nearest it in the tree. Two rigid
@@ -200,7 +200,7 @@ pitch circle's millimetres per degree (`2 * pi * r / 360`):
 for side, x, out in (("left", -30, -1), ("right", 30, 1)):
     slide = bd.LinearJoint(side, palm, axis=bd.Axis((x, 0, 10), (out, 0, 0)), linear_range=(0, 30))
     bd.RigidJoint(side, fingers[side], bd.Location((x, 0, 10)))
-    slide.connect_to(fingers[side].joints[side], position=0)
+    slide.attach(fingers[side].joints[side], position=0)
 bd.RevoluteJoint("pinion", palm, axis=bd.Axis((0, 0, 10), (0, 1, 0)), angular_range=(-360, 360))
 rack_and_pinion_pair(gripper, "grip", pinion=1, left=0.15272, right=0.15272)   # r = 8.75 mm
 ```
@@ -215,7 +215,7 @@ that turns is a pinion like any other: connect it.
 
 A linkage whose pairs close a loop (a four-bar, a slider-crank, a parallel gripper's
 fingers on two links each) is built as any mechanism: every part where it stands. Connect
-the joints that make a tree from the ground, each with `connect_to`, then pair the loop's
+the joints that make a tree from the ground, each with `attach`, then pair the loop's
 last joint by label: a moving joint on one part and a `RigidJoint` of the same label at its
 frame on the other, where both already stand. That joint closes the loop:
 
@@ -224,7 +224,7 @@ def hinge(name, holder, child, at, connect=True):
     joint = bd.RevoluteJoint(name, holder, axis=bd.Axis(at, (0, 1, 0)), angular_range=(-360, 360))
     bd.RigidJoint(name, child, joint.location)
     if connect:
-        joint.connect_to(child.joints[name], angle=0)
+        joint.attach(child.joints[name], angle=0)
 
 hinge("crank", base, crank, A)
 hinge("knee", crank, coupler, B)

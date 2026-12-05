@@ -20,7 +20,7 @@ The verbs as functions are ``cad.engine.api``'s, which the library's own (``cad.
 A function worth replaying on a later build -- an assembly's part, a derivation's stage --
 is marked ``@memo``: it writes no file, and a build whose edit does not reach it replays it
 instead of running it. A part's material is a value set on the shape: ``part.material = bd_materials.metals.aluminum()``. An assembly's mechanism is build123d's joints, placed with
-``connect_to``, as built where the joints place the parts. The functions that say more are
+``attach``, as built where the joints place the parts. The functions that say more are
 ``cad.ap242``'s and ``cad.gltf``'s, defined here (``model``, ``mechanism``, ``animations``)
 and exported there: ``mechanism_state(assembly, name, **values)`` names a state of it, ``gear_pair``, ``rack_and_pinion_pair`` and ``screw_pair(assembly,
 name, **joints)`` a constraint moving joints by ratio (their only way to move, its range their

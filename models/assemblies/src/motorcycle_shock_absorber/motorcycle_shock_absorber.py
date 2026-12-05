@@ -272,12 +272,12 @@ def _build():
     spring.label = "coil_spring"
 
     # damper stroke: the rod slides on the tube axis (static design pose = 0 travel).
-    # The moving side is a rigid frame, as build123d's LinearJoint.connect_to takes.
+    # The moving side is a rigid frame, as build123d's LinearJoint.attach takes.
     bd.LinearJoint("damper_stroke", body_module,
                    axis=bd.Axis((0.0, 0.0, GLAND_CAP_TOP_Z), (0.0, 0.0, 1.0)),
                    linear_range=(0.0, DAMPER_STROKE))
     bd.RigidJoint("damper_axis", rod_module, bd.Location((0.0, 0.0, GLAND_CAP_TOP_Z)))
-    body_module.joints["damper_stroke"].connect_to(rod_module.joints["damper_axis"], position=0.0)
+    body_module.joints["damper_stroke"].attach(rod_module.joints["damper_axis"], position=0.0)
 
     # The spring seats on the body's lower perch. Its top coil bears on the
     # rod's upper perch (SPRING_TOP_Z) where it stands, unjointed: the coil
@@ -285,7 +285,7 @@ def _build():
     # to the body.
     bd.RigidJoint("lower_perch_face", body_module, bd.Location((0.0, 0.0, SPRING_BOTTOM_Z)))
     bd.RigidJoint("spring_base_coil", spring, bd.Location((0.0, 0.0, SPRING_BOTTOM_Z)))
-    body_module.joints["lower_perch_face"].connect_to(spring.joints["spring_base_coil"])
+    body_module.joints["lower_perch_face"].attach(spring.joints["spring_base_coil"])
 
     return bd.Compound(children=[body_module, rod_module, spring], label="motorcycle_shock_absorber")
 

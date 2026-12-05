@@ -598,7 +598,7 @@ def right():
     cap.material = metals.aluminum()
     bd.RevoluteJoint("hinge", block, axis=bd.Axis((0, 0, 2), (0, 1, 0)), angular_range=(-10, 90))
     bd.RigidJoint("seat", cap)
-    block.joints["hinge"].connect_to(cap.joints["seat"], angle=20)
+    block.joints["hinge"].attach(cap.joints["seat"], angle=20)
     return bd.Compound(children=[block, cap], label="right")
 
 

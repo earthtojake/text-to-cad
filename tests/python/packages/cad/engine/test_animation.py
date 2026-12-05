@@ -62,7 +62,7 @@ def channels():
     feet[0].label, feet[1].label = "foot_1", "foot_2"
     bd.RevoluteJoint("hinge", body, axis=HINGE, angular_range=(0, 110))
     bd.RigidJoint("hinge", lid, bd.Plane(origin=HINGE.position, z_dir=HINGE.direction).location)
-    body.joints["hinge"].connect_to(lid.joints["hinge"], angle=0)
+    body.joints["hinge"].attach(lid.joints["hinge"], angle=0)
     box = bd.Compound(children=[body, lid, latch, knob, bd.Compound(children=feet, label="feet")], label="channels")
     mechanism_state(box, "open", hinge=100)
     half = (0.0, 0.0, math.sin(math.pi / 4), math.cos(math.pi / 4))
@@ -97,7 +97,7 @@ def motion_box():
     body.label, lid.label = "body", "lid"
     bd.RevoluteJoint("hinge", body, axis=HINGE, angular_range=(0, 110))
     bd.RigidJoint("hinge", lid, bd.Plane(origin=HINGE.position, z_dir=HINGE.direction).location)
-    body.joints["hinge"].connect_to(lid.joints["hinge"], angle=0)
+    body.joints["hinge"].attach(lid.joints["hinge"], angle=0)
     box = bd.Compound(children=[body, lid], label="motion_box")
     mechanism_state(box, "open", hinge=100)
     return configuration_sequence(box, "open_close", [(0, {"hinge": 0}), (1, "open"), (2, {"hinge": 0})])
@@ -128,7 +128,7 @@ def fidelity():
         foot.label = f"foot_{at + 1}"
     bd.RevoluteJoint("hinge", body, axis=HINGE, angular_range=(0, 110))
     bd.RigidJoint("hinge", lid, bd.Plane(origin=HINGE.position, z_dir=HINGE.direction).location)
-    body.joints["hinge"].connect_to(lid.joints["hinge"], angle=0)
+    body.joints["hinge"].attach(lid.joints["hinge"], angle=0)
     box = bd.Compound(children=[body, lid, knob, bd.Compound(children=feet, label="feet")], label="fidelity")
     mechanism_state(box, "open", hinge=100)
     configuration_sequence(box, "open_close", [(0, {"hinge": 0}), (1, "open"), (2, {"hinge": 0})])
