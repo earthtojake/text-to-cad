@@ -10,6 +10,11 @@
 import { serverErrorMessage } from "@cad/core/client";
 import { SHARE_GONE } from "./share.js";
 
+/** The service's own mark, which its pages' navbar draws as its logo (`ViewerHost.mark`, 16px), and the icon its pages
+ * name for a browser's tab: files the service serves (`/brand/`). */
+export const HOSTED_MARK = "/brand/cadfun-mark-small.svg";
+export const HOSTED_ICON = "/brand/favicon.svg";
+
 /** A document's read the service refused for want of a session (401): the browser is not signed in, or no longer. */
 export const SIGNED_OUT = "hosted-signed-out";
 

@@ -76,6 +76,8 @@ export const ViewerNavbar: ComponentType<{
    */
   menu?: { links?: import("../../host/types.js").ViewerLinks; appSettings?: readonly import("../types.js").AppSetting[]; colorScheme?: import("../types.js").ColorSchemeSetting; language?: import("../types.js").LanguageSetting;
     display?: { background?: ViewerHost["background"]; navigation?: ViewerHost["navigationGizmo"]; grid?: ViewerHost["showGrid"] } | null; platform?: string } | null;
+  /** The host's own mark for the logo (`ViewerHost.mark`: a picture's address, drawn at 16px), in the C's place. */
+  mark?: string | null;
   /** The view's own history, where the host keeps one: Back and Forward, each disabled where there is nowhere to go. */
   history?: import("../types.js").ViewerHistory | null;
   /** The open file, by its absolute path. */

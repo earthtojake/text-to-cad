@@ -80,13 +80,15 @@ const LOGO_CLASS = cn(NAV_ITEM_CLASS, "cad-navbar-logo w-control justify-start p
  * own menu are the browser's), a button otherwise, named "Home" and saying so in a hint. Over the home it goes to
  * Recents. It opens no menu there: the links and Settings are the panel's foot's (`../PanelFoot.jsx`).
  *
+ * The host may hand a mark of its own (`src`: a hosted service's), drawn in the same 16px in the C's place.
+ *
  * Where the host has no home (a view that shows one file alone) there is no foot, so the logo
  * opens Settings itself (`menu`: `SettingsDialog`, whose About holds the links out too), with no hint: a dialog's
  * button says what it is by opening.
  */
-function Logo({ onHome = null, href = null, menu = null }) {
+function Logo({ onHome = null, href = null, menu = null, src = null }) {
   const { t } = useI18n();
-  const mark = <img src={logo} alt="" className="cad-navbar-mark" draggable={false} />;
+  const mark = <img src={src || logo} alt="" className="cad-navbar-mark" draggable={false} />;
   if (!onHome) return <SettingsDialog {...menu} outward trigger={<button type="button" aria-label={t("menu.settings")} className={LOGO_CLASS}
     data-navbar-logo="settings" data-navbar-settings="" data-logo="mark">{mark}</button>} />;
   const label = t("home.title");
@@ -311,6 +313,7 @@ function PanelToggleButton({ toggle }) {
  *   language?: import("../types.js").LanguageSetting, display?: object | null, platform?: string } | null} [props.menu]
  *   Settings, where the host has no home (`onHome` absent): the logo opens it. A host with a home keeps it in
  *   the panel's foot (`../PanelFoot.jsx`), and the navbar draws none.
+ * @param {string | null} [props.mark] The host's own mark for the logo (`ViewerHost.mark`), in the C's place.
  * @param {import("../types.js").ViewerHistory | null} [props.history] The view's own history, where the host keeps one: Back and Forward after the logo.
  * @param {string | null} [props.file] The open file, by its absolute path (a document with no file of its own: its id).
  * @param {string} [props.name] The document's name where its path does not give it (a model's).
@@ -337,7 +340,7 @@ function PanelToggleButton({ toggle }) {
  *   (`../navbarSlots.js`'s `NavbarViewSlotContext`).
  * @param {string} [props.className]
  */
-export function ViewerNavbar({ onHome: goHome, homeHref = null, menu = null, history = null, file = null, name, project = null, fileMenu = null, trailing = null, actions = null, update = null, panels = null, homeSlots = null, viewSlot = null, className }) {
+export function ViewerNavbar({ onHome: goHome, homeHref = null, menu = null, mark = null, history = null, file = null, name, project = null, fileMenu = null, trailing = null, actions = null, update = null, panels = null, homeSlots = null, viewSlot = null, className }) {
   const { t } = useI18n();
   const usage = useControlUsage();
   const onHome = goHome ? () => { usage.used("home"); goHome(); } : goHome;
@@ -349,7 +352,7 @@ export function ViewerNavbar({ onHome: goHome, homeHref = null, menu = null, his
   const leadNav = <nav ref={lead} aria-label={t("navbar.viewer")} className={cn("flex min-w-0 items-center overflow-hidden text-sm", homing ? "shrink-0" : "flex-1")}>
     {/* The logo first, on every page, so the way home never moves; then the panel's toggle where the page has a panel
         (a file's, the home's sidebar), edge to edge with it as the row's other controls are. */}
-    {onHome || menu ? <Logo onHome={onHome} href={homeHref} menu={menu} /> : null}
+    {onHome || menu ? <Logo onHome={onHome} href={homeHref} menu={menu} src={mark} /> : null}
     {panels?.left ? <span className="flex shrink-0 items-center"><PanelToggleButton toggle={panels.left} /></span> : null}
     {/* A phone's row has no room for them: Back and Forward are a desktop's alone. */}
     {history && !mobile ? <HistoryButtons viewHistory={history} /> : null}

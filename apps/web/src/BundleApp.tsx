@@ -25,11 +25,11 @@ import { keyboardPlatform, useSystemScheme } from './App';
  * changes only where a hosted document's page follows its revisions (the client's own), and the host no file actions, no folders to name files
  * from, no Telemetry and no What's new. A Quick Edit carries its snapshot packet as on any page (the page makes it). A
  * prompt from the page names the document by the share's link, not as the view does (`promptSubject`): the host's.
- * The document's ⋯ offers a file document's files, the share's zip of the file and its assets (`sharedFiles`), where the
+ * A hosted service's share wears the service's mark as its navbar's logo (`mark`). The document's ⋯ offers a file document's files, the share's zip of the file and its assets (`sharedFiles`), where the
  * page is a share's; a kernel document's file is offered by its exports as it is.
  */
-export default function BundleApp({ client, tabStore, language: chosenLanguage = null, promptSubject, sharedFiles }: { client: CadFilesClient | HostedClient; tabStore: TabStore;
-  language?: string | null; promptSubject: PromptSubject; sharedFiles?: { url: string } }) {
+export default function BundleApp({ client, tabStore, language: chosenLanguage = null, promptSubject, sharedFiles, mark }: { client: CadFilesClient | HostedClient; tabStore: TabStore;
+  language?: string | null; promptSubject: PromptSubject; sharedFiles?: { url: string }; mark?: string }) {
   // Its one document, and nowhere else to go: a history of one step.
   const history = useMemo(() => createMemoryHistory({ document: client.file, place: { view: 'recents' } }), [client]);
   const live = useMemo(() => createLiveRegistry(), []);
@@ -40,8 +40,8 @@ export default function BundleApp({ client, tabStore, language: chosenLanguage =
   const exported = Boolean(client.document.exports);
   const downloads = useMemo(() => (exported ? createBrowserDownloads() : undefined), [exported]);
   const host = useMemo<CadViewerProps['host']>(() => ({
-    ...pageHost, promptSubject, ...(exported ? {} : { sharedFiles }), ...(downloads ? { downloads } : {}),
-  }), [pageHost, promptSubject, exported, sharedFiles, downloads]);
+    ...pageHost, promptSubject, ...(mark ? { mark } : {}), ...(exported ? {} : { sharedFiles }), ...(downloads ? { downloads } : {}),
+  }), [pageHost, promptSubject, mark, exported, sharedFiles, downloads]);
   return <div className="fixed inset-0 flex flex-col overflow-hidden">
     <div className="isolate min-h-0 flex-1">
       <CadViewer client={client} history={history} host={host} tabStore={tabStore} live={live} shell={shell} />

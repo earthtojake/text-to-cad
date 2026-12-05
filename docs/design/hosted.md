@@ -73,8 +73,8 @@ the MCP server's address for claude.ai and ChatGPT) with React, and one styleshe
 documentation site's styles for the classes they use, its dark theme the system's (`@media (prefers-color-scheme:
 dark)`). They carry no script: the guide's choices are radio buttons the stylesheet draws. The assets hold them in
 `site/` (`landing.html`, `install.html`, and `cad-fun.<hash>.css`, kept for good), the agents' pictures in `agents/`
-and the logo's files in `brand/` (both kept a day), with `favicon.ico` at the root, which the viewer's pages, naming
-no icon, get too. The Worker serves a fragment inside the frame, its first line, the stylesheet's link, moved to the
+and the logo's files in `brand/` (both kept a day), with `favicon.ico` at the root, which a browser asks for on
+any page. The Worker serves a fragment inside the frame, its first line, the stylesheet's link, moved to the
 head, and the MCP server's address the build wrote swapped for `MCP_ORIGIN`'s; the policy adds `style-src 'self'`.
 The hero's art is `brand/cadfun-hero-{light,dark}[-animated].svg`, chosen by `<picture>`: built once as it loads, or
 still for a reader who prefers less motion, at 2, 4 or 5 screen pixels to each of its own; the page's heading says
@@ -193,7 +193,8 @@ since the viewer serves its own page at any path of one segment and tells the ho
 session (a bearer token is no browser) is sent to `/signin?next=/home`.
 
 The page (`apps/web`, `HostedApp.tsx`) is the viewer's own home and sidebar over the account (`host/hostedHome.js`), set
-flat by its options: one place, Models, of every document `GET /v1/documents` lists (its first page, the newest 200,
+flat by its options, its navbar's logo the service's small mark (`brand/cadfun-mark-small.svg`, the host's `mark`) and
+its icon the service's (`brand/favicon.svg`), as on a document's and a share's page: one place, Models, of every document `GET /v1/documents` lists (its first page, the newest 200,
 said cut where more follow), the last changed first, each a card or a row by its name, its kind and when it last
 changed, and a format's glyph for a picture (the service keeps none); no Starred, no projects and no star. The list is
 asked again every 30 s while the page is seen and at once when it is seen again. A card opens the document's page

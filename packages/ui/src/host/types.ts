@@ -157,6 +157,11 @@ export interface ViewerHost {
   showGrid?: { value: boolean; onChange(value: boolean): void } | null;
   /** The navbar's links: the version, Discord, GitHub and new issues. A host with none gets none. */
   links?: ViewerLinks;
+  /**
+   * The navbar's logo, where the host's pages wear a mark of their own (a hosted service's): the address of a picture
+   * drawn at 16px square in the logo's place, doing all the logo does. Absent: the text-to-cad "C".
+   */
+  mark?: string;
   /** The account the page is signed in to, in the panel's foot beside Settings, where the host has one (`AccountPort`). */
   account?: AccountPort | null;
   /**

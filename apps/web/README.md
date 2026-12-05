@@ -690,7 +690,9 @@ Appearance (System, Light, Dark) is Settings' Theme row, the person's choice, ke
 engine (`colorScheme`, over a file and on the home; the tab's record keeps a copy for the first paint: see
 [docs/storage.md](docs/storage.md)); the page has no light/dark button of its own. Loading states are the UI package's one
 indicator, a step line over a thin bar, with no mark. The C and CAD marks are the UI package's; the favicons are this
-app's, exported alongside the docs brand assets. See
+app's, exported alongside the docs brand assets. A hosted service's pages (`/home`, `/d/<id>`, `/s/<id>`) wear the
+service's own: its small mark as the navbar's logo (the host's `mark`) and its icon, files it serves under `/brand/`
+(`host/hosted.js`). See
 [the brand recipe](../../scripts/brand/README.md).
 
 The web camera action copies only the viewport PNG through guarded

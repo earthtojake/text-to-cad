@@ -11,7 +11,7 @@ import { usePageShell } from './BundleApp';
 import { createBrowserDownloads } from './host/downloads';
 import { pageClipboard } from './host/clipboard';
 import { createNewTabOpener } from './host/newTab.js';
-import { SIGNED_OUT } from './host/hosted.js';
+import { HOSTED_MARK, SIGNED_OUT } from './host/hosted.js';
 import { HOME_PATH, hostedChanges, hostedWorkspace, readAccount, signinFor, signOut } from './host/hostedHome.js';
 
 /** Where the service's page on how to connect an agent is. */
@@ -108,7 +108,7 @@ function useLibrary(workspace: HostedWorkspace, onSignedOut: () => void): Librar
  * The hosted service's pages of an account's own: its home (`/home`: `client` null) and a document of it (`/d/<id>`,
  * its `client`), the viewer's own home and sidebar over the account (`hostedWorkspace`: its documents, flat, the last
  * changed first, no projects), and the account in the sidebar's foot beside Settings (`readAccount`: who, what it used,
- * its page, Sign out). A document opens at its own page and the logo goes home, each a page load. What else the page
+ * its page, Sign out). A document opens at its own page and the logo, the service's mark, goes home, each a page load. What else the page
  * has is a share's (`usePageShell`), and a document's exports and prompts are its, as on a share's page.
  */
 export default function HostedApp({ client, tabStore, language = null, promptSubject, sharedFiles }: {
@@ -137,7 +137,7 @@ export default function HostedApp({ client, tabStore, language = null, promptSub
   const navigation = useMemo(() => ({ openBeside: { kind: 'tab' as const, places: false,
     open: createNewTabOpener({ hrefOf: (target: NavigationTarget) => ('document' in target ? history.hrefOf!({ document: target.document, place: { view: 'recents' } }) : HOME_PATH) }) } }), [history]);
   const host = useMemo<CadViewerProps['host']>(() => ({
-    ...pageHost, account, navigation, ...(promptSubject ? { promptSubject } : {}),
+    ...pageHost, mark: HOSTED_MARK, account, navigation, ...(promptSubject ? { promptSubject } : {}),
     ...(client && !exported && sharedFiles ? { sharedFiles } : {}), ...(downloads ? { downloads } : {}),
   }), [pageHost, account, navigation, promptSubject, client, exported, sharedFiles, downloads]);
   return <div className="fixed inset-0 flex flex-col overflow-hidden">
