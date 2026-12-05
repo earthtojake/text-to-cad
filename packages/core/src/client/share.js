@@ -374,7 +374,7 @@ function shareReader(files, { key, pack: fetchPack, first }) {
     pump();
     return wanted.map(pack => pack.bytes);
   }
-  want([...new Set(files[first].at.map(([id]) => id))], false);
+  if (first) want([...new Set(files[first].at.map(([id]) => id))], false);
 
   // What the share's files have inflated to so far (`read`'s bound).
   let inflated = 0;
@@ -453,13 +453,22 @@ export async function openShareFiles(id, service, { signal } = {}) {
   try { parsed = JSON.parse(text.decode(plain)); } catch (error) { throw damaged("the share's manifest is not JSON.", error); }
   const manifest = readShareManifest(parsed);
   const reader = shareReader(manifest.files, { key, pack: (pack, options) => service.pack(pack, options), first: manifest.document.file });
+  // The source, where it travels: read only when asked (the experimental in-browser build, `browserBuild/`), by a
+  // reader of its own that fetches nothing ahead.
+  const listed = Object.entries(manifest.source ?? {});
+  let sourceReader = null;
+  const source = listed.length ? {
+    files: new Map(listed.map(([path, file]) => [path, { bytes: file.bytes, sha256: file.sha256 }])),
+    read: (path, options) => (sourceReader ??= shareReader(manifest.source, { key, pack: (pack, more) => service.pack(pack, more), first: null })).read(path, options),
+  } : null;
   return {
     id: await shareDocumentId(id),
     name: manifest.name,
     document: manifest.document,
     files: new Map(Object.entries(manifest.files).map(([path, file]) => [path, { bytes: file.bytes, sha256: file.sha256 }])),
     read: reader.read,
-    dispose: reader.dispose,
+    source,
+    dispose: () => { reader.dispose(); sourceReader?.dispose(); },
   };
 }
 
@@ -479,9 +488,11 @@ export async function openShare(id, service, { signal, viewCore = null, DOMParse
   const { kind, file, urdf, packages, references, leftOut } = shared.document;
   try {
     if (!LOCAL_DOCUMENT_KINDS.includes(kind)) throw new Error(`this viewer opens no ${kind}`);
-    return await openLocalDocument({ id: shared.id, path: file, kind, read: shared.read, list: () => shared.files.keys(),
+    const client = await openLocalDocument({ id: shared.id, path: file, kind, read: shared.read, list: () => shared.files.keys(),
       versions: shared.files, urdf, packages, references, leftOut, dispose: shared.dispose, signal, viewCore,
       ...(DOMParser ? { DOMParser } : {}) });
+    // The share's source, which no page reads but the experimental in-browser build's (`browserBuild/`).
+    return shared.source ? Object.assign(client, { source: shared.source }) : client;
   } catch (error) {
     shared.dispose();
     // The reader's own failures say what they are; whatever else stops the document opening is the document's.

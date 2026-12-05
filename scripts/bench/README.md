@@ -96,3 +96,25 @@ says what it does not establish:
 .venv/bin/python scripts/bench/skill_ab.py --base main --task pcb-place --task pcb-review
 .venv/bin/python scripts/bench/skill_ab/grade.py pcb-place tmp/skill-ab/r01/work   # PASS or FAIL per criterion
 ```
+
+## The in-browser build (experimental)
+
+A share's page opened with `?browser-build` (`?browser-build=eager` starts it as the page opens) previews its model's
+parameters by building the share's source in the page: Pyodide in a Worker, the CAD kernel's binding built for
+WebAssembly, build123d and cad's own `cad.engine.build.preview`, the `.xbf` it answers read by the page's view core
+(`packages/core/src/client/browserBuild/`). Nothing ships it: its kernel (about 85 MB, pinned in
+`browser-build/lock.mjs`) is staged beside a built viewer, which the share service run locally serves.
+
+```sh
+node scripts/bench/browser-build/stage.mjs --packages PACKAGES_DIR --out tmp/browser-build/site
+node apps/share/serve.mjs --port 8417 --assets tmp/browser-build/site --store tmp/browser-build/store
+CAD_SHARE_URL=http://127.0.0.1:8417 cad share model.xbf --yes --json        # its view link
+node scripts/bench/browser-build/measure.mjs --url VIEW_LINK --param width --values 50,52,54 [--warm-cache]
+node scripts/bench/browser-build/measure.mjs --engine --url ENGINE_PAGE --param width --values 50,52,54
+```
+
+`PACKAGES_DIR` holds the lock's files, each checked against its pin (`pyodide/`, `wheels/`). `measure.mjs` sets one
+parameter after another through the Params tab, in headless Chromium (`CHROMIUM` names a browser of its own), and
+prints the first change's time from the edit to the preview drawn (the kernel's start in it), the rest's median and
+spread, split into the build and the page's read and draw, with the bytes fetched, the page's JS heap, the kernel's
+WebAssembly memory and the renderer's memory; `--engine`, the same changes on an engine's page, its own preview.

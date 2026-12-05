@@ -126,6 +126,12 @@ export function cacheOf(core) {
 export function xbfLiveStructure(structure, live = null, version = "") {
   const found = { ...structure, version };
   if (Array.isArray(structure.parameters)) {
+    // A backend that knows its rows only from the document itself (the experimental in-browser build: from the
+    // structure's closure and the source beside it) gives them as a function of the structure; none: as no backend.
+    if (typeof live?.parameters === "function") {
+      const said = live.parameters(structure);
+      live = Array.isArray(said) ? { parameters: said } : null;
+    }
     const listed = Array.isArray(live?.parameters) ? live.parameters : [];
     const rows = Object.fromEntries(listed.filter(row => typeof row?.name === "string").map(row => [row.name, row]));
     found.parameters = structure.parameters.map(row => {

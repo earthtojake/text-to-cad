@@ -1,6 +1,6 @@
 import { StrictMode, type ReactNode } from 'react';
 import { createRoot } from 'react-dom/client';
-import { createCrashReporter, listenForCrashes, openShare, provideXbfLookEnvironment, readShareAddress } from '@cad/core/client';
+import { browserBuildRequested, createCrashReporter, listenForCrashes, openShare, provideXbfLookEnvironment, readShareAddress, withBrowserBuild } from '@cad/core/client';
 import { createTabStore } from '@cad/ui/tab-store';
 import { I18nProvider, resolveLocale } from '@cad/ui/i18n';
 import { createWebEngine } from './host/cadClient.js';
@@ -122,6 +122,10 @@ function startShare(element: HTMLElement, address: NonNullable<ReturnType<typeof
       page(<div aria-hidden="true" data-boot-navbar="" />);
       try {
         client = await openShare(id, shareService(id), { signal: controller.signal });
+        // Experimental, only where the address asks (`?browser-build`): its parameters previewed by building its
+        // source in the page.
+        const browserBuild = browserBuildRequested();
+        if (browserBuild) client = withBrowserBuild(client, { eager: browserBuild === 'eager' });
       } catch (error) {
         if (!controller.signal.aborted) page(<ShareFailed error={error} locale={locale} onRetry={() => void open()} />);
         return;
