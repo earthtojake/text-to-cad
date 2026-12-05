@@ -374,8 +374,9 @@ class Process:
             except subprocess.TimeoutExpired:
                 pass
         said = self._words("unstarted")
-        if code is not None:
-            said = f"{said}: it exited ({code}) before it was ready"
+        if code is not None:  # Windows' status of a process stopped or faulted is a 32-bit code, said as one
+            status = f"0x{code:08X}" if sys.platform == "win32" and code >= 0x80000000 else str(code)
+            said = f"{said}: it exited ({status}) before it was ready"
         error = self._gone(said, code=code)
         if code is not None and sys.platform == "win32" and str(error) in (said, f"{said}: no word from it"):
             program = self.popen.args[0] if isinstance(self.popen.args, (list, tuple)) else self.popen.args
