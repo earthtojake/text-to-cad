@@ -195,7 +195,7 @@ engine's page, as above; the engine's ids never have a share id's form.
   (`/v1/shares/<id>/packs/<pack id>`, as the browser's cache keeps them: a pack never changes) from its own
   origin (`src/host/share.js`), opens them with the key the id gives (`openShare`), fetching the packs of the
   document's own file ahead and none that only the source lies in, reads the document from its files as the page
-  reads files in hand (`openLocalDocument`), and shows it (`BundleApp`, titled by the document's name) with only the host ports that need no engine: the browser's own clipboard (a picture too, as a
+  reads files in hand (`openLocalDocument`), and shows it (`BundleApp`, titled by the document's name as the navbar labels it, a model's without its `.xbf`) with only the host ports that need no engine: the browser's own clipboard (a picture too, as a
   clipboard item: the engine's page copies one through the engine), this build's links, the tab's
   appearance and the person's language, which this browser keeps (`src/host/browserLanguage.js`,
   [storage](docs/storage.md#localstorage)). It asks nothing of `/api/`: no server description, address link,

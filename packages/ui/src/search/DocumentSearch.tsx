@@ -13,6 +13,7 @@ import { documentTarget } from "../host/addresses.js";
 import { useI18n } from "../i18n/index.js";
 import { FLOATING_SURFACE_CLASS } from "../lib/floatingSurface.js";
 import { cn } from "../lib/utils.js";
+import { fileLabels } from "../lib/fileLabel.js";
 import type { HomeRow, Workspace } from "@cad/core/client";
 import { formatLabel, type ModelLabels } from "../library/ModelLibrary.js";
 import { isDocument, placeOf } from "../library/home.js";
@@ -215,6 +216,9 @@ export function DocumentSearch({ search, workspace, onOpen, navigation, current 
   const shown = useMemo(() => (read.status === "ready" && ready ? searchGroups({ list: read.list, here: hereRows, names: read.names, query,
     project: project ? { id: project.id, name: project.name } : null }) : { groups: [] as SearchGroup[], total: 0 }),
   [read, ready, hereRows, query, project?.id, project?.name]);
+  // Each row's label (`fileLabels`): a model's name without its `.xbf`, unless that would read as another row's. The
+  // words still match the whole name and the path (`searchGroups`).
+  const labelOf = useMemo(() => fileLabels(shown.groups.flatMap(group => group.rows.map(row => row.model.name))), [shown]);
   const rows = useMemo(() => shown.groups.flatMap(group => group.rows.map(row => ({ row, group: group.id }))), [shown]);
   const drawn = rows.length;
   // The document on screen's row, by its id or its own path: marked, and never opened onto itself.
@@ -364,7 +368,7 @@ export function DocumentSearch({ search, workspace, onOpen, navigation, current 
                         row.model.gone && "opacity-50", besideShown && "pr-[calc(var(--cad-icon-button)+12px)]")}
                       data-search-row="" data-search-key={row.key}>
                       <Picture model={row.model} load={loadPicture} root={viewport} />
-                      <span className="min-w-0 flex-1 truncate"><Highlight text={row.model.name} query={query} /></span>
+                      <span className="min-w-0 flex-1 truncate"><Highlight text={labelOf(row.model.name)} query={query} /></span>
                       <span className={cn("shrink-0 truncate text-xs text-muted-foreground", besideShown && !here && "group-hover/row:invisible", besideShown && lit && !here && "invisible")}
                         data-search-detail="">{detail(row, group.id)}</span>
                     </Element>

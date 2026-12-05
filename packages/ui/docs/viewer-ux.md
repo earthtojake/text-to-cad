@@ -109,6 +109,12 @@ frosted surface ([The frosted surface](design-system.md#the-frosted-surface)).
   phone, never its ⋯ or a control at the right (a put-away alert's icon, Display, Preview, the update button), which
   keep their room at every width from 320px. Why: the name is in the page's title too, and a control that cannot be
   pressed is lost.
+- **A model's file reads without its `.xbf`** wherever a file's name is a label (`fileLabel`, `lib/fileLabel.ts`): the
+  navbar, the page's title, Preview's bar, the home's cards and rows, the search's rows and what names them ("Open
+  bracket", "Back to bracket"); every other file keeps its whole name ("bracket.step"). Where two names in one list
+  would then read alike ("bracket" beside "bracket.xbf"), both keep their whole names. A path, a link, a download's
+  name, what is copied and what an agent reads keep the real name, and a search still matches it. Why: the model is
+  what the person works on, and `.xbf` is a format they need not know.
 - **Right**, from the inside out: a put-away alert's icon (red for an error, amber for a warning; a file's first,
   then a failed update's), Display, Preview, the host's actions (the "Not live" mark, below), then, outermost, the
   update button. Over the home: a failed update's put-away icon, then the update button, after the home's own controls (the

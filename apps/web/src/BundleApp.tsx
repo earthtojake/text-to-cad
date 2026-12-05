@@ -1,5 +1,5 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
-import { CadViewer, type CadViewerProps } from '@cad/ui/cad-viewer';
+import { CadViewer, fileLabel, type CadViewerProps } from '@cad/ui/cad-viewer';
 import { createLiveRegistry, createMemoryHistory, type PromptSubject } from '@cad/ui/host';
 import { useAppearance } from '@cad/ui/shell';
 import type { TabStore } from '@cad/ui/tab-store';
@@ -34,7 +34,7 @@ export default function BundleApp({ client, tabStore, language: chosenLanguage =
   const history = useMemo(() => createMemoryHistory({ document: client.file, place: { view: 'recents' } }), [client]);
   const live = useMemo(() => createLiveRegistry(), []);
   const name = client.document.name;
-  useEffect(() => { document.title = name || 'text-to-cad'; }, [name]);
+  useEffect(() => { document.title = fileLabel(name) || 'text-to-cad'; }, [name]);
   const { shell, host: pageHost } = usePageShell(tabStore, chosenLanguage);
   // A document's exports are made in the page (its document's `exports`), and saved as any download.
   const exported = Boolean(client.document.exports);

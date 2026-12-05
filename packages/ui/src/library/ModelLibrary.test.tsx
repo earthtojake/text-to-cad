@@ -335,7 +335,7 @@ it('lists rows under a Name, Type, Last viewed and Last edited header: each its 
   expect(cells('plate.step')).toEqual([true, 'plate.step', ['type', 'STEP'], ['viewed', '5h ago'], ['edited', '1d ago']]);
   // An xbf is the engine's own document saved as a file: a model, XBF where its parts are not known. A file no page has
   // opened has a dash for Last viewed, and a time that is not known is a dash too.
-  expect(cells('arm.xbf')).toEqual([true, 'arm.xbf', ['type', 'XBF'], ['viewed', '—'], ['edited', '2h ago']]);
+  expect(cells('arm')).toEqual([true, 'arm', ['type', 'XBF'], ['viewed', '—'], ['edited', '2h ago']]);
   expect(cells('ghost.step')).toEqual([true, 'ghost.step', ['type', 'STEP'], ['viewed', '—'], ['edited', '—']]);
   // No Where, Size, Updated or Created column anywhere.
   expect([...document.querySelectorAll('[data-column]')].map(cell => cell.getAttribute('data-column'))).not.toEqual(expect.arrayContaining(['where', 'size', 'created', 'kind']));
@@ -382,14 +382,14 @@ it('gives a card no glyph, and has no kind tabs: every document of a place is li
     model('blinky.kicad_pcb'), model('arm.stl')]);
   const names = () => within(screen.getByRole('list', { name: 'Files' })).getAllByRole('listitem').map(item => within(item).getAllByRole('button')[0].getAttribute('aria-label'));
   render(<ModelLibrary library={source} onSortChange={() => {}} />);
-  const arm = await screen.findByRole('button', { name: 'Open arm.xbf' });
+  const arm = await screen.findByRole('button', { name: 'Open arm' });
   // The picture and its badge say what a card is: no glyph beside its name.
   const caption = (card: HTMLElement) => card.querySelector('[data-library-label]')!.parentElement!;
   expect([caption(arm).querySelector('svg'), caption(screen.getByRole('button', { name: 'Open bracket.step' })).querySelector('svg')]).toEqual([null, null]);
   // Nothing narrows the place by kind: no group of tabs, no "3D models" or "All" button, five cards of five kinds.
   expect([screen.queryByRole('group', { name: 'Show' }), document.querySelector('[data-library-kinds]'), ...['All', '3D models', 'Drawings', 'Boards', 'Robots'].map(name => screen.queryByRole('button', { name }))])
     .toEqual([null, null, null, null, null, null, null]);
-  expect(names().sort()).toEqual(['Open arm.stl', 'Open arm.xbf', 'Open blinky.kicad_pcb', 'Open bracket.step', 'Open plate.dxf']);
+  expect(names().sort()).toEqual(['Open arm', 'Open arm.stl', 'Open blinky.kicad_pcb', 'Open bracket.step', 'Open plate.dxf']);
 });
 
 it('has no kind tabs in Recents, Starred, a project\'s page or a search, nor any kind in the address', async () => {
@@ -449,8 +449,21 @@ it('shows a card by its last change or its last opening, whichever came last, ea
     model('arm.xbf', { opened: null, updated: now - 2 * hour }),
     model('plate.step', { opened: now - 5 * hour, updated: now - 30 * hour }),
   ])} />);
-  expect((await screen.findByRole('button', { name: 'Open arm.xbf' })).textContent).toBe('XBFarm.xbfEdited 2h ago');
+  expect((await screen.findByRole('button', { name: 'Open arm' })).textContent).toBe('XBFarmEdited 2h ago');
   expect(screen.getByRole('button', { name: 'Open plate.step' }).textContent).toBe('STEPplate.stepViewed 5h ago');
+});
+
+it('labels a model by its name without .xbf, keeps every other name whole, and keeps both whole where two would read alike', async () => {
+  const labels = () => [...document.querySelectorAll('[data-library-label]')].map(node => node.textContent).sort();
+  render(<ModelLibrary library={library([model('bracket.xbf'), model('bracket.step'), model('Plate.XBF'), model('.xbf'), model('lid'), model('lid.xbf')])} layout="list" onLayoutChange={() => {}} />);
+  await screen.findByRole('button', { name: 'Open bracket' });
+  expect(labels()).toEqual(['.xbf', 'Plate', 'bracket', 'bracket.step', 'lid', 'lid.xbf']);
+  expect(screen.getByRole('button', { name: 'Actions for bracket' })).toBeTruthy();
+  // The words match the whole name: "xbf" finds the models (lid.xbf, alone among them, reads "lid"), and "bracket.xbf" the one.
+  fireEvent.change(screen.getByRole('searchbox', { name: 'Search models' }), { target: { value: 'xbf' } });
+  await waitFor(() => expect(labels()).toEqual(['.xbf', 'Plate', 'bracket', 'lid']));
+  fireEvent.change(screen.getByRole('searchbox', { name: 'Search models' }), { target: { value: 'bracket.xbf' } });
+  await waitFor(() => expect(labels()).toEqual(['bracket']));
 });
 
 it('shows why an open failed where the library shows it', async () => {
@@ -507,7 +520,7 @@ it("counts what a person does on the home by name: a search begun, a card opened
   const reports: { control: string; count: number; seconds: number }[][] = [];
   const source = library([model('juno.xbf', { updated: 10 }), model('wheel.xbf', { updated: 5 }), model('bracket.dxf')]);
   const view = render(<ControlUsageProvider report={counts => reports.push(counts)}><ModelLibrary library={source} /></ControlUsageProvider>);
-  await screen.findByRole('button', { name: 'Open juno.xbf' });
+  await screen.findByRole('button', { name: 'Open juno' });
   const search = screen.getByRole('searchbox', { name: 'Search models' });
   for (const value of ['b', 'br', '']) fireEvent.change(search, { target: { value } });
   await act(async () => { fireEvent.click(screen.getByRole('button', { name: 'Open bracket.dxf' })); });
@@ -562,25 +575,26 @@ it("shows every card's light picture in both themes, never turned, and badges it
   expect(pictureOf('video.kicad_pcb').querySelector('img')?.getAttribute('src')).toBe('data:video.kicad_pcb:light.png');
   // A card whose row names no picture is its format's tile: nothing is asked for it, and nothing draws one.
   expect([...new Set(picture.mock.calls.map(([row]) => row.id))].sort()).toEqual(['id-plate.dxf', 'id-video.kicad_pcb']);
-  expect(pictureOf('arm.xbf').querySelector('img')).toBeNull();
+  expect(pictureOf('arm').querySelector('img')).toBeNull();
   expect(['video.kicad_pcb', 'plate.dxf'].map(name => [pictureOf(name).hasAttribute('data-drawing'), pictureOf(name).hasAttribute('data-thumbnail-variant')])).toEqual([[false, false], [false, false]]);
-  expect(['video.kicad_pcb', 'plate.dxf', 'arm.xbf'].map(name => pictureOf(name).querySelector('[data-library-format]')?.textContent)).toEqual(['KiCad PCB', 'DXF', 'XBF']);
+  expect(['video.kicad_pcb', 'plate.dxf', 'arm'].map(name => pictureOf(name).querySelector('[data-library-format]')?.textContent)).toEqual(['KiCad PCB', 'DXF', 'XBF']);
 });
 
 it('calls a model a Part or an Assembly by its parts, XBF where they are not known, and every other file by its format', async () => {
   const documents = [model('hinge.xbf', { parts: 1 }), model('rig.xbf', { parts: 3 }), model('unread.xbf', { parts: null }), model('empty.xbf', { parts: 0 }),
     model('pair.step', { parts: 2 }), model('plate.stl', { parts: 1 })];
-  const names = documents.map(item => item.name);
+  // Each as its card and its row name it: a model by its name alone.
+  const names = ['hinge', 'rig', 'unread', 'empty', 'pair.step', 'plate.stl'];
   const said = ['Part', 'Assembly', 'XBF', 'XBF', 'STEP', 'STL'];
   // On a card, its badge.
   render(<ModelLibrary library={library(documents)} />);
-  await screen.findByRole('button', { name: 'Open hinge.xbf' });
+  await screen.findByRole('button', { name: 'Open hinge' });
   const badge = (name: string) => screen.getByRole('button', { name: `Open ${name}` }).closest('.cad-library-card')!.querySelector('[data-library-format]')?.textContent;
   expect(names.map(badge)).toEqual(said);
   cleanup();
   // In the list, its Type.
   render(<ModelLibrary library={library(documents)} layout="list" onLayoutChange={() => {}} />);
-  await screen.findByRole('button', { name: 'Open hinge.xbf' });
+  await screen.findByRole('button', { name: 'Open hinge' });
   expect(names.map(name => screen.getByRole('button', { name: `Open ${name}` }).querySelector('[data-column="type"]')?.textContent)).toEqual(said);
   expect(documents.map(item => formatLabel(item, { xbf: 'XBF', part: 'Part', assembly: 'Assembly' }))).toEqual(said);
 });
@@ -591,7 +605,7 @@ it("says a card's age alone, the list saying both times", async () => {
   render(<ModelLibrary library={library([model('plate.step', { opened: now - 5 * 3600, updated: now - 30 * 3600 }),
     model('tiny.stl', { opened: now - 5 * 3600, updated: now - 30 * 3600 }), model('arm.xbf', { opened: null, updated: now - 2 * 3600 })])} />);
   const status = async (name: string) => (await screen.findByRole('button', { name: `Open ${name}` })).querySelector('[data-library-status]')!.textContent;
-  expect([await status('plate.step'), await status('tiny.stl'), await status('arm.xbf')]).toEqual(['Viewed 5h ago', 'Viewed 5h ago', 'Edited 2h ago']);
+  expect([await status('plate.step'), await status('tiny.stl'), await status('arm')]).toEqual(['Viewed 5h ago', 'Viewed 5h ago', 'Edited 2h ago']);
   expect(screen.getByRole('heading', { level: 1 }).textContent).toBe('Recents');
 });
 
@@ -718,7 +732,7 @@ it("a project's page lists its folders first, then its files, and its heading le
   // Two levels down: the path in the heading, each part but the last a way back up.
   view.rerender(page('housing/v3'));
   await screen.findByRole('button', { name: 'Open lid.step' });
-  expect(opens()).toEqual(['Open drawings', 'Open housing.xbf', 'Open lid.step']);
+  expect(opens()).toEqual(['Open drawings', 'Open housing', 'Open lid.step']);
   const crumbs = [...heading().querySelectorAll('[data-library-crumb]')].map(crumb => crumb.textContent);
   expect([crumbs, heading().querySelector('h1')?.textContent]).toEqual([['heart-tag', 'housing'], 'v3']);
   places.length = 0;
@@ -752,7 +766,7 @@ it("a project's top page leads with its files opened or built below the top, new
   // The project's files below its top, by last activity, newest first; at most five rows in the list; none of its top
   // folder (they are the listing's), none of another project and none of no project.
   const named = (list: HTMLElement) => within(list).getAllByRole('listitem').map(item => [item.querySelector('[data-library-label]')?.textContent]);
-  expect(named(recent)).toEqual([['plate.dxf'], ['housing.xbf'], ['housing.step'], ['a.dxf'], ['b.dxf']]);
+  expect(named(recent)).toEqual([['plate.dxf'], ['housing'], ['housing.step'], ['a.dxf'], ['b.dxf']]);
   // Under a header of its own, the listing's columns: no Where.
   expect([...recent.previousElementSibling!.querySelectorAll(':scope > span')].map(cell => cell.textContent)).toEqual(['Name', 'Type', 'Last viewed', 'Last edited']);
   expect(within(screen.getByRole('list', { name: 'Files' })).getAllByRole('listitem').map(item => item.querySelector('[data-library-label]')?.textContent))
@@ -762,7 +776,7 @@ it("a project's top page leads with its files opened or built below the top, new
   // A search replaces it: the search's results, with no Recent and no labels.
   fireEvent.change(screen.getByRole('searchbox', { name: 'Search models' }), { target: { value: 'hous' } });
   await waitFor(() => expect(host.folder).toHaveBeenLastCalledWith('p1', { path: '', q: 'hous' }));
-  await waitFor(() => expect(opens()).toEqual(['Open housing.xbf', 'Open housing.step']));
+  await waitFor(() => expect(opens()).toEqual(['Open housing', 'Open housing.step']));
   expect([screen.queryByRole('list', { name: 'Recent' }), main.querySelectorAll('h2').length]).toEqual([null, 0]);
   fireEvent.change(screen.getByRole('searchbox', { name: 'Search models' }), { target: { value: '' } });
   await screen.findByRole('list', { name: 'Recent' });
@@ -815,13 +829,13 @@ it("lists every file of a folder, the documents first; a press on one that is no
   for (const layout of ['grid', 'list'] as const) {
     asked.length = 0;
     const view = render(page(layout));
-    await screen.findByRole('link', { name: 'Open arm.xbf' });
+    await screen.findByRole('link', { name: 'Open arm' });
     // Every file: the documents, then the files no page opens, each in the Sort's order (here the host's: they tie).
-    expect(opens()).toEqual(['Open arm.xbf', 'Open lid.step', 'Open datasheet.pdf', 'Open build.py', 'Open Makefile', 'Open run.sh', 'Open locked.pdf']);
+    expect(opens()).toEqual(['Open arm', 'Open lid.step', 'Open datasheet.pdf', 'Open build.py', 'Open Makefile', 'Open run.sh', 'Open locked.pdf']);
     // A document is a link with its star and ⋯. A file that is none has no page, so it is a button, with its ⋯ and no
     // star; it is neither dimmed nor disabled, and never the ringed one.
-    expect([entryOf('arm.xbf').querySelector('a')?.getAttribute('href'), within(entryOf('arm.xbf')).getAllByRole('button').map(button => button.getAttribute('aria-label'))])
-      .toEqual(['/file-p1-arm.xbf', ['Star', 'Actions for arm.xbf']]);
+    expect([entryOf('arm').querySelector('a')?.getAttribute('href'), within(entryOf('arm')).getAllByRole('button').map(button => button.getAttribute('aria-label'))])
+      .toEqual(['/file-p1-arm.xbf', ['Star', 'Actions for arm']]);
     for (const name of ['datasheet.pdf', 'build.py', 'Makefile', 'run.sh']) {
       const entry = entryOf(name), button = within(entry).getByRole('button', { name: `Open ${name}` });
       expect([entry.querySelector('a'), within(entry).getAllByRole('button').map(each => each.getAttribute('aria-label')), button.hasAttribute('disabled'), button.getAttribute('aria-haspopup'),
@@ -831,7 +845,7 @@ it("lists every file of a folder, the documents first; a press on one that is no
       // In the grid, the documents' cards, then those files' tiles, in a list of their own: each its kind's glyph and its
       // name, with no picture, badge or line (it has no picture to show).
       const named = (list: string) => within(screen.getByRole('list', { name: list })).getAllByRole('listitem').map(item => item.querySelector('[data-library-label]')?.textContent);
-      expect([named('Files'), named('Other files')]).toEqual([['arm.xbf', 'lid.step'], ['datasheet.pdf', 'build.py', 'Makefile', 'run.sh', 'locked.pdf']]);
+      expect([named('Files'), named('Other files')]).toEqual([['arm', 'lid.step'], ['datasheet.pdf', 'build.py', 'Makefile', 'run.sh', 'locked.pdf']]);
       expect([entryOf('build.py').querySelector('[data-library-picture], [data-library-format], [data-library-status]'), Boolean(entryOf('build.py').querySelector('[data-glyph="file"] svg'))])
         .toEqual([null, true]);
     } else {
@@ -865,13 +879,13 @@ it("lists every file of a folder, the documents first; a press on one that is no
   }
   // Its ⋯: Open in, a submenu of the host's apps and Default app (the rows the navbar's Open in draws), looked up as the
   // menu opens; then Copy path and the file manager. No Open, Open in new tab, Copy link or Star.
-  const menuOf = async (name: string) => {
-    const open = await menu(name);
+  const menuOf = async (name: string, label = name) => {
+    const open = await menu(label);
     await waitFor(() => expect(asked.at(-1)).toBe(`file-p1-${name}`));
     return open;
   };
   let view = render(page('grid'));
-  await screen.findByRole('link', { name: 'Open arm.xbf' });
+  await screen.findByRole('link', { name: 'Open arm' });
   let open = await menuOf('build.py');
   await within(open).findByRole('menuitem', { name: 'Open in' });
   expect(items(open)).toEqual(['Open in', 'Copy path', 'Reveal in Finder']);
@@ -884,7 +898,7 @@ it("lists every file of a folder, the documents first; a press on one that is no
   view.unmount();
   // No app and no handler: Copy path and the file manager alone, both working.
   view = render(page('list'));
-  await screen.findByRole('link', { name: 'Open arm.xbf' });
+  await screen.findByRole('link', { name: 'Open arm' });
   open = await menuOf('run.sh');
   expect(items(open)).toEqual(['Copy path', 'Reveal in Finder']);
   await act(async () => { fireEvent.click(within(open).getByRole('menuitem', { name: 'Reveal in Finder' })); });
@@ -892,9 +906,9 @@ it("lists every file of a folder, the documents first; a press on one that is no
   view.unmount();
   // A document's ⋯ has Open in too, after its Open and Open in new tab.
   view = render(page('grid'));
-  await screen.findByRole('link', { name: 'Open arm.xbf' });
+  await screen.findByRole('link', { name: 'Open arm' });
   answers['arm.xbf'] = { target: 'source', kind: 'model', name: 'arm.py', present: true, apps: [{ id: 'vscode', name: 'Visual Studio Code' }], default: false };
-  open = await menuOf('arm.xbf');
+  open = await menuOf('arm.xbf', 'arm');
   await within(open).findByRole('menuitem', { name: 'Open in' });
   expect(items(open)).toEqual(['Open', 'Open in new tab', 'Open in', 'Copy path', 'Copy link', 'Reveal in Finder', 'Star']);
   view.unmount();
@@ -913,13 +927,13 @@ it("orders a folder's page in groups, each in the Sort's order: its folders, its
   const view = render(page('activity', 'list'));
   await screen.findByRole('button', { name: 'Open zeta.step' });
   // Newest first within each group: beta.pdf, the newest of all, still after the documents.
-  expect(opens()).toEqual(['Open sub', 'Open zeta.step', 'Open alpha.xbf', 'Open beta.pdf', 'Open gamma.py']);
+  expect(opens()).toEqual(['Open sub', 'Open zeta.step', 'Open alpha', 'Open beta.pdf', 'Open gamma.py']);
   view.rerender(page('name', 'list'));
-  expect(opens()).toEqual(['Open sub', 'Open alpha.xbf', 'Open zeta.step', 'Open beta.pdf', 'Open gamma.py']);
+  expect(opens()).toEqual(['Open sub', 'Open alpha', 'Open zeta.step', 'Open beta.pdf', 'Open gamma.py']);
   // The grid in the same order: the folders' tiles, the documents' cards, then the other files' tiles.
   view.rerender(page('name', 'grid'));
   expect([opens(), ['Folders', 'Files', 'Other files'].map(list => within(screen.getByRole('list', { name: list })).getAllByRole('listitem').length)])
-    .toEqual([['Open sub', 'Open alpha.xbf', 'Open zeta.step', 'Open beta.pdf', 'Open gamma.py'], [1, 2, 2]]);
+    .toEqual([['Open sub', 'Open alpha', 'Open zeta.step', 'Open beta.pdf', 'Open gamma.py'], [1, 2, 2]]);
 });
 
 it("groups a search's results as a folder's page is, the documents' cards then the other files' tiles; and while a file's tile is being opened, a spinner stands where its glyph is", async () => {
@@ -979,7 +993,7 @@ it('a file that is no document does what its host can: shown in the file manager
   view.unmount();
   // A host that can only copy a path: the tile is there, named, and is no control; its ⋯ offers Copy path.
   view = render(page({ platform: 'linux', perform: { 'copy-path': () => {} } }));
-  await screen.findByRole('button', { name: 'Open arm.xbf' });
+  await screen.findByRole('button', { name: 'Open arm' });
   let card = screen.getByText('notes.md').closest('li')!;
   expect([within(card).queryByRole('link'), within(card).getAllByRole('button').map(button => button.getAttribute('aria-label')), card.querySelector('[data-library-label]')?.textContent])
     .toEqual([null, ['Actions for notes.md'], 'notes.md']);
@@ -987,7 +1001,7 @@ it('a file that is no document does what its host can: shown in the file manager
   view.unmount();
   // A host that can do nothing with a file: no control at all.
   view = render(page());
-  await screen.findByRole('button', { name: 'Open arm.xbf' });
+  await screen.findByRole('button', { name: 'Open arm' });
   card = screen.getByText('notes.md').closest('li')!;
   expect([within(card).queryByRole('button'), within(card).queryByRole('link')]).toEqual([null, null]);
   view.unmount();
@@ -1007,7 +1021,7 @@ it("a search on a project's page asks the host and lists what is below, flat; ev
   // Words typed: once typing rests, the host is asked for everything below the folder on screen that holds them.
   fireEvent.change(screen.getByRole('searchbox', { name: 'Search models' }), { target: { value: 'hous' } });
   await waitFor(() => expect(host.folder).toHaveBeenLastCalledWith('p1', { path: 'housing', q: 'hous' }));
-  await waitFor(() => expect(opens()).toEqual(['Open housing.xbf', 'Open housing-plan.dxf']));
+  await waitFor(() => expect(opens()).toEqual(['Open housing', 'Open housing-plan.dxf']));
   expect(header()).toEqual(columns);
   fireEvent.change(screen.getByRole('searchbox', { name: 'Search models' }), { target: { value: 'nothing' } });
   expect(await screen.findByText('No matches.')).toBeTruthy();
@@ -1031,11 +1045,11 @@ it("says a card's last activity alone, as Figma's cards do: no project before it
   const view = render(home({ view: 'recents' }));
   await waitFor(() => expect(place('project:p1')).toBeTruthy());
   const second = (name: string) => screen.getByRole('button', { name: `Open ${name}` }).querySelector('[data-library-status]')?.textContent;
-  expect([second('arm.xbf'), second('loose.step')]).toEqual(['Edited 16h ago', 'Edited 16h ago']);
+  expect([second('arm'), second('loose.step')]).toEqual(['Edited 16h ago', 'Edited 16h ago']);
   view.rerender(home({ view: 'pinned' }));
   await waitFor(() => expect(screen.getByRole('main').querySelector('h1')?.textContent).toBe('Starred'));
-  await screen.findByRole('button', { name: 'Open arm.xbf' });
-  expect([second('arm.xbf'), second('loose.step')]).toEqual(['Edited 16h ago', 'Edited 16h ago']);
+  await screen.findByRole('button', { name: 'Open arm' });
+  expect([second('arm'), second('loose.step')]).toEqual(['Edited 16h ago', 'Edited 16h ago']);
 });
 
 it("sorts the place on screen by last activity, by name, by last viewed or by last edited, the host keeping the choice", async () => {
@@ -1046,9 +1060,9 @@ it("sorts the place on screen by last activity, by name, by last viewed or by la
   const home = (sort?: 'activity' | 'name' | 'viewed' | 'edited') => <ControlUsageProvider report={counts => reports.push(counts)}>
     <ModelLibrary library={library(documents)} sort={sort} onSortChange={next => sorts.push(next)} /></ControlUsageProvider>;
   const view = render(home());
-  await screen.findByRole('button', { name: 'Open arm.xbf' });
+  await screen.findByRole('button', { name: 'Open arm' });
   // Last activity, the later of viewed and edited, newest first: a starred document is not first (Starred is a place of its own).
-  expect(opens()).toEqual(['Open b10.step', 'Open Axle.dxf', 'Open arm.xbf', 'Open b9.step']);
+  expect(opens()).toEqual(['Open b10.step', 'Open Axle.dxf', 'Open arm', 'Open b9.step']);
   // One control: its glyph, the sort's name and a chevron, with no label beside it; named whole for assistive technology.
   const trigger = screen.getByRole('button', { name: 'Sort by Last activity' });
   expect([trigger.textContent, trigger.previousElementSibling, [...trigger.querySelectorAll('svg')].map(svg => svg.getAttribute('class')?.match(/lucide-[\w-]+/)?.[0]),
@@ -1062,13 +1076,13 @@ it("sorts the place on screen by last activity, by name, by last viewed or by la
   expect(sorts).toEqual(['name']);
   // By name, as a person counts: 9 before 10, whatever the case.
   view.rerender(home('name'));
-  expect(opens()).toEqual(['Open arm.xbf', 'Open Axle.dxf', 'Open b9.step', 'Open b10.step']);
+  expect(opens()).toEqual(['Open arm', 'Open Axle.dxf', 'Open b9.step', 'Open b10.step']);
   expect(screen.getByRole('button', { name: 'Sort by Name' }).textContent).toBe('Name');
   // By when a page last opened it, newest first, a file none opened last; by when it last changed.
   view.rerender(home('viewed'));
-  expect(opens()).toEqual(['Open b10.step', 'Open Axle.dxf', 'Open arm.xbf', 'Open b9.step']);
+  expect(opens()).toEqual(['Open b10.step', 'Open Axle.dxf', 'Open arm', 'Open b9.step']);
   view.rerender(home('edited'));
-  expect(opens()).toEqual(['Open b9.step', 'Open b10.step', 'Open Axle.dxf', 'Open arm.xbf']);
+  expect(opens()).toEqual(['Open b9.step', 'Open b10.step', 'Open Axle.dxf', 'Open arm']);
   expect(screen.getByRole('button', { name: 'Sort by Last edited' }).textContent).toBe('Last edited');
   // Where a time is not known the file comes last, the host's order where two tie.
   expect(sortDocuments([model('n.step', { opened: null }), model('o.step', { opened: 5 }), model('m.step', { opened: null })], 'viewed').map(item => item.name)).toEqual(['o.step', 'n.step', 'm.step']);
@@ -1077,7 +1091,7 @@ it("sorts the place on screen by last activity, by name, by last viewed or by la
   cleanup();
   // A host that keeps no order has no Sort.
   render(<ModelLibrary library={library(documents)} />);
-  await screen.findByRole('button', { name: 'Open arm.xbf' });
+  await screen.findByRole('button', { name: 'Open arm' });
   expect(screen.queryByRole('button', { name: /^Sort/ })).toBeNull();
 });
 
