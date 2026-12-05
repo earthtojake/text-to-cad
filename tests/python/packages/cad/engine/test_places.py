@@ -21,10 +21,13 @@ import unittest
 from pathlib import Path
 from unittest import mock
 
+from cad._compat import env
 from cad._engine import handoff
 from cad._state import places
 
 EVERYTHING = ["settings.json", "documents", "recents", "install-receipt.json"]
+# The runtime folder's earlier spelling, still read: named by its one table (``cad._compat.env``), never spelled here.
+EARLIER_RUNTIME = env.EARLIER["CAD_RUNTIME_DIR"]
 
 
 def write(path: Path, text: str = "") -> Path:
@@ -237,7 +240,7 @@ class RelativeFoldersTest(unittest.TestCase):
                                              "USERPROFILE": str(self.home)})
         named.start()
         self.addCleanup(named.stop)
-        os.environ.pop("CAD_ENGINE_DIR", None)  # restored with the rest
+        os.environ.pop(EARLIER_RUNTIME, None)  # restored with the rest
 
     def named(self) -> list[str]:
         return [str(self.here / "rt"), str(self.here / "st"), str(self.here / "ca")]
@@ -250,10 +253,10 @@ class RelativeFoldersTest(unittest.TestCase):
         self.assertEqual([str(places.engine_dir()), str(places.state_dir()), str(places.cache_dir())], self.named())
         # By the earlier spelling, under that spelling; a ``~`` the home folder; an absolute one as it is.
         kept = str(self.root / "ca")
-        with mock.patch.dict(os.environ, {"CAD_ENGINE_DIR": "old", "CAD_STATE_DIR": "~/st", "CAD_CACHE_DIR": kept}):
+        with mock.patch.dict(os.environ, {EARLIER_RUNTIME: "old", "CAD_STATE_DIR": "~/st", "CAD_CACHE_DIR": kept}):
             del os.environ["CAD_RUNTIME_DIR"]
             places.absolute()
-            self.assertEqual((os.environ["CAD_ENGINE_DIR"], "CAD_RUNTIME_DIR" in os.environ),
+            self.assertEqual((os.environ[EARLIER_RUNTIME], "CAD_RUNTIME_DIR" in os.environ),
                              (str(self.elsewhere / "old"), False))
             self.assertEqual((os.environ["CAD_STATE_DIR"], os.environ["CAD_CACHE_DIR"]), (str(self.home / "st"), kept))
 
