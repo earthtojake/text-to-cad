@@ -250,6 +250,12 @@ frosted surface ([The frosted surface](design-system.md#the-frosted-surface)).
     says how a file gets there.
   - It ends in the panel's foot, as a document's panel does: the app's links and Settings
     ([The panel's foot](#the-panels-foot)).
+- **A flat home** (`CadViewer`'s `library`, a `LibraryOptions` with `flat`), for a host whose documents are in no
+  folders (a service's account): one place, Models (a box), every document its Recents' read lists, with no Starred,
+  no projects and no star. Its documents' ⋯ add the host's own actions (`actions`, a destructive one after a
+  separator, one past undoing asked first in a dialog that says what goes), its cards a word of their state at the
+  host (`note`: Shared), and the home with nothing in it shows the host's welcome (`welcome`). Why: the same home, by
+  configuration, not a second one.
 - **The place** fills the rest, on the page's colour, padded by the panel's inset (16px) on all four sides, at every
   width and on a phone, its blocks (the head, the folders, the cards, a line) 16px apart. Why: the
   navbar's logo, the sidebar's rows and the place then stand on one 16px line, and a box padded alike across and down
@@ -491,6 +497,12 @@ rule below holds on both pages, but where the home's is said apart; "the view" i
   A press opens the link the host's way. Muted at rest, the foreground under the pointer.
 - **At its right corner, Settings**, a cog, which opens the Settings dialog ([Settings](#settings)), the focus back on
   the cog as it closes. The cog is lit while the dialog is open.
+- **Before Settings, the account**, where the host's pages are a service's that a person signs in to
+  (`ViewerHost.account`; `file-viewer/AccountMenu.jsx`): a round mark of the account's first letter, its hint who it
+  is. Its menu opens above it: who is signed in (the name over the email), what the account used this month against
+  what its plan allows (machine time and storage, each a line and a thin bar, drawn as a warning from 90%), then the
+  account's page and Sign out. A sign-out that fails says so in the menu, which stays open. Why here: who is signed
+  in, like Settings, is the app's and not a file's, and the bottom-left corner is where Figma, Linear and Slack keep it.
 - **On the panel's lines**: the first icon and the cog's stand on the two insets, as the head's icons do. At the
   panel's narrowest (200px) the row fits; links that would not fit wrap upward, and the cog keeps its corner.
 - **A tab's own actions row** (Params' Reset) stays in the scroller, directly over the foot's rule, flush

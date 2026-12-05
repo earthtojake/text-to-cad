@@ -12,7 +12,7 @@ import { folderPlace } from '../host/addresses.js';
 import { WorkspaceContext } from '../host/context.js';
 import { RECENTS_PLACE, useViewerHistory, type HistoryPort } from '../host/history.js';
 import type { LiveRegistry } from '../host/liveRegistry.js';
-import { ModelLibrary, sortDocuments, type LibraryListing, type LibraryOrigin, type LibraryPanel } from '../library/ModelLibrary.js';
+import { ModelLibrary, sortDocuments, type LibraryListing, type LibraryOptions, type LibraryOrigin, type LibraryPanel } from '../library/ModelLibrary.js';
 import { importer, isDocument, placeOf, usePlace } from '../library/home.js';
 import { useModelThumbnail } from '../library/thumbnails.js';
 import { cadRenderers } from './renderers.js';
@@ -62,6 +62,11 @@ export interface CadViewerProps {
    * file it shows still joins the home's Recents, with its picture.
    */
   home?: boolean;
+  /**
+   * How the host's home differs from the engine's (`LibraryOptions`): a flat one, of documents in no folders, with no
+   * Starred and no projects; its documents' own actions; and what it says with nothing in it. Absent: the engine's home.
+   */
+  library?: LibraryOptions | null;
   /**
    * Where the host keeps the view's history (`HistoryPort`): the browser's address on the web, memory in an app's
    * frame. The view is where it says, and goes elsewhere through it; a step's address, where the host has addresses,
@@ -124,7 +129,7 @@ const isPlace = (value: unknown): value is HomeLocation => {
  * by it (`CadDocument.watch`); the home is read a place at a time and followed by its revision. It keeps a picture of
  * each document it shows for the home, and says it was opened. It goes where the host's history says, and moves it.
  */
-export function CadViewer({ client, workspace = null, home: homeAllowed = true, history: historyPort, host, tabStore, live, onShown,
+export function CadViewer({ client, workspace = null, home: homeAllowed = true, library = null, history: historyPort, host, tabStore, live, onShown,
   shell = {}, notice, connected = true, onError: reported = reportError }: CadViewerProps) {
   // An action the backend did not answer is said beside its control; any other failure is the host's.
   const onError = useCallback((error: Error) => { if (!sayUnreachable(error)) reported(error); }, [reported]);
@@ -303,7 +308,7 @@ export function CadViewer({ client, workspace = null, home: homeAllowed = true, 
   const presentation = useMemo(() => ({
     home: homed && workspace ? <ModelLibrary workspace={workspace} onOpen={open} layout={layout} onLayoutChange={changeLayout} sort={sort} onSortChange={changeSort}
       fileActions={host.fileActions} place={place} onPlaceChange={home} onPlaceShown={placeShown} onListed={onListed} from={origin} onBack={back} navigation={links}
-      panel={libraryPanel ?? null} onPanelChange={changeLibraryPanel} /> : undefined,
+      panel={libraryPanel ?? null} onPanelChange={changeLibraryPanel} options={library} /> : undefined,
     // On the person's Background, as the view's own cover and its picture are: no flash between them.
     loading: <div className="relative h-full"><ViewerLoadingOverlay viewerLoading /></div>,
     // A file that is not there says so by its path, as the page names files: the one the engine says the document was,
@@ -317,7 +322,7 @@ export function CadViewer({ client, workspace = null, home: homeAllowed = true, 
         title={where ? t("file.missing") : t("file.notKnown")} description={where || t("file.notKnownDetail")} />;
     },
   }), [homed, workspace, open, layout, changeLayout, sort, changeSort, file, host.fileActions, place, home, placeShown, onListed, origin, back, links,
-    libraryPanel, changeLibraryPanel, lastPath, client, goHome, t]);
+    libraryPanel, changeLibraryPanel, library, lastPath, client, goHome, t]);
   // The search of every document (⌘K, and Search documents in a document's ⋯), over a document and the home alike,
   // where the view has the home (`search/`).
   const search = useDocumentSearch();

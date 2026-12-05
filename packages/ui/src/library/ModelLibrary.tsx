@@ -1,6 +1,8 @@
 import { Fragment, useCallback, useEffect, useId, useLayoutEffect, useMemo, useRef, useState, type ChangeEvent, type ComponentType, type ReactNode } from "react";
 import { createPortal } from "react-dom";
-import { ArrowDownUp, ArrowLeft, ChevronDown, Clock, Ellipsis, Folder, FolderOpen, LayoutGrid, List, Search, Star } from "lucide-react";
+import { ArrowDownUp, ArrowLeft, Box, ChevronDown, Clock, Ellipsis, Folder, FolderOpen, LayoutGrid, List, Search, Star } from "lucide-react";
+import { AlertDialog, AlertDialogAction, AlertDialogCancel, AlertDialogContent, AlertDialogDescription, AlertDialogFooter, AlertDialogHeader,
+  AlertDialogTitle } from "../primitives/alert-dialog.jsx";
 import { Badge } from "../primitives/badge.jsx";
 import { Button } from "../primitives/button.jsx";
 import { VALUE_DROPDOWN_LIST_CLASS } from "../primitives/value-dropdown.jsx";
@@ -322,6 +324,31 @@ export interface LibraryPanel { open?: boolean; width?: number }
 interface PlaceRow { place: HomeLocation; key: string; label: string; Icon: ComponentType<any>; missing?: boolean }
 /** What the home asks of the host's navigation: a target's address, and a target opened beside this view. */
 export type LibraryNavigation = Pick<ViewerHost["navigation"], "hrefOf" | "openBeside">;
+/**
+ * What a host adds to a document's ⋯ (`LibraryOptions.actions`): its words, and what it does. One that changes
+ * something past undoing (`confirm`) asks first, in a dialog that says what goes; `destructive` is drawn as such, after
+ * a separator. A failure is said in the place's line, as every action's is.
+ */
+export interface LibraryAction {
+  id: string;
+  label: string;
+  destructive?: boolean;
+  confirm?: { title: string; description: string; action: string };
+  perform(): void | Promise<void>;
+}
+/**
+ * How a host's home differs from the engine's, by configuration (`CadViewer`'s `library`): `flat`, one place of every
+ * document the workspace lists (its Recents' read), named Models, with no Starred, no projects and no star, for a host
+ * whose documents are in no folders (a service's account); `actions`, a document's own items after the host's file
+ * actions; `note`, a word a document's line adds (its state at the host: "Shared"); and `welcome`, what the home with
+ * nothing in it shows in place of its own welcome.
+ */
+export interface LibraryOptions {
+  flat?: boolean;
+  actions?(row: HomeRow): readonly LibraryAction[];
+  note?(row: HomeRow): string | null;
+  welcome?: ReactNode;
+}
 /** The document the person just left for a project's page: its card is ringed, and Back and Escape return to it. */
 export interface LibraryOrigin {
   /** The file's absolute path: the row's `path`. */
@@ -395,7 +422,7 @@ export interface LibraryListing { project: string; path: string; documents: read
  * library takes no other open until the host has opened it or failed to.
  */
 export function ModelLibrary({ workspace, onOpen, layout = "grid", onLayoutChange, sort = "activity", onSortChange, fileActions,
-  place: placed, onPlaceChange, onPlaceShown, onListed, from = null, onBack, navigation, panel = null, onPanelChange }: {
+  place: placed, onPlaceChange, onPlaceShown, onListed, from = null, onBack, navigation, panel = null, onPanelChange, options = null }: {
   /** The host's workspace (`@cad/core/client`): each place read from it, a place at a time, its changes heard on it. */
   workspace: Workspace;
   /**
@@ -431,6 +458,8 @@ export function ModelLibrary({ workspace, onOpen, layout = "grid", onLayoutChang
   panel?: LibraryPanel | null;
   /** The person opened or closed the sidebar, or dragged its width: the whole of what is kept. */
   onPanelChange?(panel: LibraryPanel): void;
+  /** How the host's home differs from the engine's (`LibraryOptions`): a flat one, its documents' own actions, its welcome. */
+  options?: LibraryOptions | null;
 }) {
   const [query, setQueryState] = useState("");
   // What a person does on the home, counted (`usage/controls.js`): a search begun, never what it looks for.
@@ -438,6 +467,10 @@ export function ModelLibrary({ workspace, onOpen, layout = "grid", onLayoutChang
   const setQuery = (next: string) => { if (!query.trim() && next.trim()) usage.used("home_search"); setQueryState(next); };
   const [error, setError] = useState("");
   const { t, locale } = useI18n();
+  // A flat home: one place, every document, no Starred, no projects, no star (`LibraryOptions`).
+  const flat = Boolean(options?.flat);
+  // A host's action that asks first, and the document it is of, while its dialog is up.
+  const [asking, setAsking] = useState<LibraryAction | null>(null);
   // The place on screen: the host's (`placed`), else the home's own.
   const [ownPlace, setOwnPlace] = useState<HomeLocation>(RECENTS);
   const place = placed ?? ownPlace;
@@ -573,7 +606,7 @@ export function ModelLibrary({ workspace, onOpen, layout = "grid", onLayoutChang
   useEffect(() => { if (arriving && projects?.some(project => project.id === arriving)) setArriving(null); }, [arriving, projects]);
   // A project's page before its project is listed: one Import's Folder just opened, or the first read of the projects.
   const awaited = place.view === "project" && !shownProject && (projects === null ? !projectsFailed : arriving === place.project);
-  const placeName = place.view === "project" ? shownProject?.name ?? t("home.project") : t(PLACE_NAMES[place.view]);
+  const placeName = place.view === "project" ? shownProject?.name ?? t("home.project") : flat ? t("home.place.models") : t(PLACE_NAMES[place.view]);
   // The folder on screen's path, a part a level: the project's name first, each a way back up to its folder.
   const crumbs = place.view === "project" ? [{ name: placeName, path: "" }, ...folderPath.split("/").filter(Boolean)
     .map((name, index, parts) => ({ name, path: parts.slice(0, index + 1).join("/") }))] : [];
@@ -662,12 +695,25 @@ export function ModelLibrary({ workspace, onOpen, layout = "grid", onLayoutChang
   // Where they stand: over a card's picture's corner (`card`, outline buttons on the picture's light ground), over a
   // row's right end (`row`), or centred in a file's tile's end square (`tile`).
   const ACTIONS_AT = { card: "light top-2 right-2 flex items-center gap-1", row: "top-1/2 right-2 flex -translate-y-1/2 items-center gap-1", tile: FILE_ACTIONS_CLASS } as const;
+  // A host's own action: at once, or once its dialog is answered (`LibraryAction.confirm`).
+  const runAction = (action: LibraryAction) => {
+    if (action.confirm) { setAsking(action); return; }
+    setError("");
+    void Promise.resolve().then(() => action.perform()).catch(fail);
+  };
+  const hostItems = (item: HomeRow) => {
+    const own = isDocument(item) ? options?.actions?.(item) ?? [] : [];
+    const plain = own.filter(action => !action.destructive), destructive = own.filter(action => action.destructive);
+    const entry = (action: LibraryAction) => <DropdownMenuItem key={action.id} variant={action.destructive ? "destructive" : undefined}
+      onSelect={() => runAction(action)} data-library-action={action.id}>{action.label}</DropdownMenuItem>;
+    return own.length ? <>{plain.map(entry)}{destructive.length ? <><DropdownMenuSeparator />{destructive.map(entry)}</> : null}</> : null;
+  };
   const actions = (item: HomeRow, at: keyof typeof ACTIONS_AT) => {
     const document = isDocument(item);
     const variant = at === "card" ? "outline" : "ghost";
     const starLabel = t(item.starred ? "home.unstar" : "home.star");
     return <div className={cn("absolute", ACTIONS_AT[at])} data-library-actions="">
-      {document ? <TooltipHint content={starLabel}>
+      {document && !flat ? <TooltipHint content={starLabel}>
         <Button variant={variant} size="icon-xs" className={cn(ACTION_CLASS, "text-muted-foreground aria-pressed:text-foreground")} aria-label={starLabel} aria-pressed={item.starred}
           data-library-star="" onClick={() => star(item)}><Star aria-hidden="true" fill={item.starred ? "currentColor" : "none"} /></Button>
       </TooltipHint> : null}
@@ -677,7 +723,7 @@ export function ModelLibrary({ workspace, onOpen, layout = "grid", onLayoutChang
           <DropdownMenuItem disabled={item.gone} onSelect={() => open(item)}>{t("home.menuOpen")}</DropdownMenuItem>
           {beside ? <DropdownMenuItem disabled={item.gone} onSelect={() => openBeside(targetOf(item), "home_open_new_tab")}>{besideLabel}</DropdownMenuItem> : null}
         </> : null}
-        tail={document ? <DropdownMenuItem onSelect={() => star(item)}>{starLabel}</DropdownMenuItem> : null} />
+        tail={flat ? hostItems(item) : document ? <><DropdownMenuItem onSelect={() => star(item)}>{starLabel}</DropdownMenuItem>{hostItems(item)}</> : null} />
     </div>;
   };
   // The ⋯ of a project's page: Open in new tab first, where the host opens a place beside this view; the folder on
@@ -711,12 +757,17 @@ export function ModelLibrary({ workspace, onOpen, layout = "grid", onLayoutChang
   const age = (seconds: number | null) => ageLabel(seconds, now, t, locale);
   // A card's line: its last activity with its verb, Edited or Viewed, whichever came last, and nothing before it, as
   // Figma's cards say "Edited 2 hours ago" alone. The list says both its times.
-  const status = (item: HomeRow) => item.gone ? t("home.fileUnavailable") : activityLabel(item, now, t, locale);
+  const status = (item: HomeRow) => {
+    const said = item.gone ? t("home.fileUnavailable") : activityLabel(item, now, t, locale);
+    const note = options?.note?.(item);
+    return note ? `${said} · ${note}` : said;
+  };
   // A row's name: its picture (the search's row picture, its spinner over it while it is being opened), then its name in
   // the foreground at regular weight: a list's emphasis is colour.
   const name = (item: HomeRow) => <span className={cn(NAME_COLUMN_CLASS, "group-data-missing/entry:opacity-50")} data-library-name="">
     <Picture item={item} load={load} opening={opening === item.path} row />
     <span className="truncate text-foreground" data-library-label="">{item.name}</span>
+    {options?.note?.(item) ? <span className="flex-none text-muted-foreground" data-library-note="">{options.note(item)}</span> : null}
   </span>;
   // A row's columns, muted, what a card says: its type (the card's badge), when a page last opened it and when it last
   // changed, with no verb; a dash for what is not known. A folder's type is "Folder".
@@ -841,8 +892,8 @@ export function ModelLibrary({ workspace, onOpen, layout = "grid", onLayoutChang
   // The places, as the sidebar's rows list them (`LibraryPlaces.jsx`): Recents, Starred, then each project.
   const fixed = (view: "recents" | "pinned", Icon: PlaceRow["Icon"]): PlaceRow => ({ place: { view }, key: view, label: t(PLACE_NAMES[view]), Icon });
   const places = {
-    lead: [fixed("recents", Clock), fixed("pinned", Star)],
-    projects: (projects ?? []).map((project): PlaceRow => ({ place: { view: "project", project: project.id },
+    lead: flat ? [{ ...fixed("recents", Box), label: t("home.place.models") }] : [fixed("recents", Clock), fixed("pinned", Star)],
+    projects: flat ? null : (projects ?? []).map((project): PlaceRow => ({ place: { view: "project", project: project.id },
       key: placeKey({ view: "project", project: project.id }), label: project.name, Icon: Folder, missing: project.missing })),
     current: here, onVisit: visit, onAddProject: importFolder,
     loading: projects === null && !projectsFailed,
@@ -1019,7 +1070,7 @@ export function ModelLibrary({ workspace, onOpen, layout = "grid", onLayoutChang
       : shownProject?.missing ? line("missing", t("home.projectMissing"))
         : reading ? <Placeholders layout={layout} />
           : place.view === "project" && unread ? line("failed", shown.unreachable ? t("live.needed") : t("home.folderFailed"))
-            : empty && place.view === "recents" ? welcome
+            : empty && place.view === "recents" ? options?.welcome ?? welcome
               : !inPlace.length && !folders.length ? line("empty", searching ? t("home.noMatchingModels") : nothing)
                 : !matching.length && !folders.length ? line("unmatched", t("home.noMatchingModels"), true)
                   : recentShown.length ? <>
@@ -1071,5 +1122,22 @@ export function ModelLibrary({ workspace, onOpen, layout = "grid", onLayoutChang
         {body}
       </main>
     </LibraryFrame>
+    {/* A host's action that asks first: what goes, and its one way on, or Cancel. */}
+    <AlertDialog open={Boolean(asking)} onOpenChange={open => { if (!open) setAsking(null); }}>
+      {asking?.confirm ? <AlertDialogContent data-library-confirm={asking.id}>
+        <AlertDialogHeader>
+          <AlertDialogTitle>{asking.confirm.title}</AlertDialogTitle>
+          <AlertDialogDescription>{asking.confirm.description}</AlertDialogDescription>
+        </AlertDialogHeader>
+        <AlertDialogFooter>
+          <AlertDialogCancel>{t("home.cancel")}</AlertDialogCancel>
+          <AlertDialogAction variant={asking.destructive ? "destructive" : "default"} onClick={() => {
+            const action = asking;
+            setError("");
+            void Promise.resolve().then(() => action.perform()).catch(fail);
+          }}>{asking.confirm.action}</AlertDialogAction>
+        </AlertDialogFooter>
+      </AlertDialogContent> : null}
+    </AlertDialog>
   </div>;
 }

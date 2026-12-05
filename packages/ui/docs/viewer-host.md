@@ -318,6 +318,16 @@ each already rests on, so a tool the document cannot use is absent, never drawn 
 
 No page offers files in hand yet: which entry (a drop, a picker, an address) opens them is the host's to decide.
 
+## A hosted service's host
+
+A hosted service's pages of an account's own (`apps/web`'s `HostedApp.tsx`: the home at `/home` and a document at
+`/d/<id>`) are a host with a home and no engine: `CadViewer` over a `Workspace` of the account's documents
+(`host/hostedHome.js`: one place, Recents' read, its rows the service's list, read with the session's cookie and asked
+again while the page is seen; the rest refused or empty, its `capabilities` all off), set flat by `library` (a
+`LibraryOptions`: `flat`, the host's `actions` and `note` of a document, its `welcome`), with the account in the
+panel's foot (`account`). Its history goes to each document's own page and the home by a page load: nothing moves in
+place. A share's page there stays the host with no engine below.
+
 ## A shared document's host
 
 A shared document is its files a share service keeps, sealed, for anyone with its link, which is the share's address
@@ -672,7 +682,10 @@ has a home (`navigation.home`) FileViewer hands it down (`navbarSlots.js`'s `App
 and over a document (the view's panel, and FileViewer's stand-in for it while the file loads), in the pinned panel,
 the peek and a phone's sheet alike: under a full-width rule, the host's links as icon tiles at the left (GitHub and
 Discord, each where `links` gives it, then Send feedback) and at the right corner **Settings**, a cog that opens the
-dialog. A document's navbar has none of it. Where the host has no home there is no foot, and the navbar's logo opens
+dialog, after the account where the host gives one (`account`, an `AccountPort`: `name`, `email`, `usage` (each
+`{id: "time" | "storage", used, limit}`, seconds or bytes), `manage` (the account's page) and `signOut()`), a tile
+whose menu says who is signed in, what it used against its limits, the account's page and Sign out ([The panel's
+foot](viewer-ux.md#the-panels-foot)). A document's navbar has none of it. Where the host has no home there is no foot, and the navbar's logo opens
 Settings, whose About then holds the links too: nothing is offered twice.
 
 Settings is a large dialog of sections ([viewer-ux.md](viewer-ux.md#settings)): **Appearance** (Theme, `colorScheme`;

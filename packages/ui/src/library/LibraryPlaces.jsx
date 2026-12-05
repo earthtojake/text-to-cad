@@ -21,7 +21,8 @@ import { cn } from "../lib/utils.js";
  * @property {boolean} [missing]  A project whose folder is gone: drawn muted.
  * @typedef {object} PlacesProps
  * @property {readonly PlaceRow[]} lead  Recents and Starred.
- * @property {readonly PlaceRow[]} projects  One a project, the latest activity first: its glyph and its name.
+ * @property {readonly PlaceRow[] | null} projects  One a project, the latest activity first: its glyph and its name;
+ *   null for a home with no projects (a flat one), which then has no Projects at all.
  * @property {string} current  The key of the place on screen.
  * @property {(place: Place) => void} onVisit
  * @property {(() => void) | null} [onAddProject]  Import's Folder, where the host has a chooser: the "+" by Projects.
@@ -69,7 +70,8 @@ export function PlaceLink({ href = null, label, Icon, active = false, missing = 
 }
 
 /**
- * The places: Recents and Starred, then "Projects" with its "+" over one row a project, on the panel's 16px inset (the
+ * The places: Recents and Starred (a flat home's one place, its documents), then "Projects" with its "+" over one row a
+ * project (none on a flat home), on the panel's 16px inset (the
  * surface's: its rows hanging 8px past the inset). A row is the panel's row: its glyph and its name (the first to give
  * way, whole in a hint), with no count. The place on screen is marked as an open tab is (the accent fill, medium
  * weight) and said (`aria-current`). A row is a link where the host gives the place an address (`hrefOf`): a plain
@@ -93,7 +95,7 @@ export function PlacesList({ lead, projects, current, onVisit, onAddProject = nu
   </li>;
   return <nav className={placesClass(footed)} aria-label={t("home.placesAria")} onKeyDown={walk} data-library-places="">
     <ul className={LIST_CLASS}>{lead.map(row)}</ul>
-    <div>
+    {projects ? <div>
       {/* The "+" by Projects: a small icon button, hanging 6px (its own padding) past the inset so its glyph ends on it. */}
       <div className="flex min-w-0 items-center">
         <TreeRowHeading as="h2" className="flex-1">{t("home.projects")}</TreeRowHeading>
@@ -103,6 +105,6 @@ export function PlacesList({ lead, projects, current, onVisit, onAddProject = nu
       {loading ? <TreeRowsLoading label={t("home.loadingProjects")} rows={3} />
         : note ? <TreeRowHeading as="p" className="m-0" data-library-places-note="">{note}</TreeRowHeading>
           : <ul className={LIST_CLASS} aria-label={t("home.projects")}>{projects.map(row)}</ul>}
-    </div>
+    </div> : null}
   </nav>;
 }

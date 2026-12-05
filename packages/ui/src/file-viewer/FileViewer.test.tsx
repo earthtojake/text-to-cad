@@ -110,6 +110,40 @@ it("ends the stand-in panel in the panel's foot from a document page's first fra
   expect([Boolean(document.querySelector('aside[data-panel-loading]')), foot(), screen.getByRole('button', { name: 'Settings' }) !== null]).toEqual([true, null, true]);
 });
 
+it("puts the account the host's pages are signed in to in the panel's foot, before Settings: who, what it used, its page and Sign out", async () => {
+  const ID = '906f6bff-80e7-5331-b842-dd377b720a7b';
+  let signOut = vi.fn(async () => {});
+  const account = () => ({ name: 'Ada Lovelace', email: 'ada@example.com', manage: '/account', signOut,
+    usage: [{ id: 'time' as const, used: 1800, limit: 18000 }, { id: 'storage' as const, used: 950 * 1024 ** 2, limit: 1024 ** 3 }] });
+  const pending = { ...host, links: viewerLinks({ version: '0.7.4' }), files: { id: 'slow', stat: () => new Promise(() => {}) }, navigation: { openFile() {}, home() {} } };
+  const foot = () => document.querySelector<HTMLElement>('[data-app-foot]')!;
+  const view = render(<FileViewer file={ID} host={{ ...pending, account: account() } as any} renderers={[renderer]} state={{}} onStateChange={() => {}} />);
+  const entry = within(foot()).getByRole('button', { name: 'Account: Ada Lovelace' });
+  const settings = within(foot()).getByRole('button', { name: 'Settings' });
+  expect([entry.textContent, entry.compareDocumentPosition(settings) & Node.DOCUMENT_POSITION_FOLLOWING]).toEqual(['A', Node.DOCUMENT_POSITION_FOLLOWING]);
+  const user = userEvent.setup();
+  await user.click(entry);
+  const menu = await screen.findByRole('menu');
+  expect(menu.querySelector('[data-account-who]')!.textContent).toBe('Ada Lovelaceada@example.com');
+  // What it used this month against its plan, each a line and a meter, the one near its limit drawn as a warning.
+  const meters = within(menu).getAllByRole('meter');
+  expect(meters.map(meter => [meter.getAttribute('aria-label'), meter.getAttribute('aria-valuetext')]))
+    .toEqual([['Machine time', '30 min of 5 hr'], ['Storage', '950 MB of 1 GB']]);
+  expect([meters[0].firstElementChild!.className.includes('bg-destructive'), meters[1].firstElementChild!.className.includes('bg-destructive')]).toEqual([false, true]);
+  expect(within(menu).getByRole('menuitem', { name: 'Account' }).getAttribute('href')).toBe('/account');
+  await user.click(within(menu).getByRole('menuitem', { name: 'Sign out' }));
+  expect(signOut).toHaveBeenCalledTimes(1);
+  // A sign-out that failed is said in the menu, which stays open.
+  signOut = vi.fn(async () => { throw new Error('The service answered 503.'); });
+  view.rerender(<FileViewer file={ID} host={{ ...pending, account: account() } as any} renderers={[renderer]} state={{}} onStateChange={() => {}} />);
+  await user.click(within(await screen.findByRole('menu')).getByRole('menuitem', { name: 'Sign out' }));
+  expect((await screen.findByRole('alert')).textContent).toBe('Could not sign out: The service answered 503.');
+  cleanup();
+  // A host no one signs in to has none.
+  render(<FileViewer file={ID} host={pending as any} renderers={[renderer]} state={{}} onStateChange={() => {}} />);
+  expect([foot().querySelector('[data-app-account]'), within(foot()).getByRole('button', { name: 'Settings' }) !== null]).toEqual([null, true]);
+});
+
 it('peeks the stand-in panel from a page\'s first frame, a mouse resting on the collapsed toggle, and a press there pins it as the view\'s toggle does', async () => {
   const ID = '906f6bff-80e7-5331-b842-dd377b720a7b';
   let answer = () => {};

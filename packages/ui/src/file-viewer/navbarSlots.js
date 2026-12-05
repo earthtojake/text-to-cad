@@ -32,7 +32,8 @@ export const useNavbarViewSlot = () => useContext(NavbarViewSlotContext);
  * document): its content (the host's links, the person's settings: `SettingsDialog`'s props), which the file viewer
  * hands down where the host has a home. Null where the host has no home (its logo opens Settings), where there is
  * nothing to put in it, and outside a file viewer: no foot.
- * @type {import("react").Context<{ links?: object, appSettings?: readonly object[], colorScheme?: object, language?: object, display?: object | null, platform?: string } | null>}
+ * And the account signed in, where the host has one (`account`), which the foot shows beside the cog.
+ * @type {import("react").Context<{ links?: object, appSettings?: readonly object[], colorScheme?: object, language?: object, display?: object | null, platform?: string, account?: object | null } | null>}
  */
 export const AppMenuContext = createContext(/** @type {any} */ (null));
 

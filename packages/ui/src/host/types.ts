@@ -60,6 +60,26 @@ export interface ViewerLinks {
    */
   open?(url: string): Promise<void>;
 }
+/**
+ * One measure of what an account used against what its plan allows: machine time (`time`, in seconds) or what it keeps
+ * (`storage`, in bytes), this month's.
+ */
+export interface AccountUsage { id: 'time' | 'storage'; used: number; limit: number }
+/**
+ * The account the page is signed in to, where the host's pages are a service's that people sign in to: who it is, what
+ * it used of its plan, the page where it is managed, and signing out. The panel's foot shows it beside Settings, on the
+ * home and over a document; a host with no account (an engine's page, a share opened by anyone) has none.
+ */
+export interface AccountPort {
+  /** Its name, where it has one ("" for none), and its email. */
+  name: string;
+  email: string;
+  usage?: readonly AccountUsage[];
+  /** The account's own page, an address of the host's: its tokens, files and shares, and deleting it. */
+  manage?: string | null;
+  /** Sign out, as the host signs out: the page goes where the host sends it. */
+  signOut(): Promise<void>;
+}
 /** The browser's own downloads. No picker, handle or server path crosses this port. */
 export interface DownloadPort {
   /** Hands the browser a file URL of this page to download as `filename`; where it goes is the browser's setting. */
@@ -137,6 +157,8 @@ export interface ViewerHost {
   showGrid?: { value: boolean; onChange(value: boolean): void } | null;
   /** The navbar's links: the version, Discord, GitHub and new issues. A host with none gets none. */
   links?: ViewerLinks;
+  /** The account the page is signed in to, in the panel's foot beside Settings, where the host has one (`AccountPort`). */
+  account?: AccountPort | null;
   /**
    * What the person used, for the host to count: its telemetry, never what they made. Absent, nothing is
    * counted. `quickEdit`: a Quick Edit reached its destination -- copied, queued or sent. `controls`: which of
