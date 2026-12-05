@@ -1,7 +1,9 @@
 import { env } from "cloudflare:workers";
 import { describe, expect, it } from "vitest";
 
+import { amount } from "../src/pages/account";
 import { sweep } from "../src/sweep";
+import { appToken } from "./apps";
 import { api, Browser } from "./browser";
 import { person, refresh, signedInComputer } from "./computer";
 import { manifestOf, packed, type Pack } from "./hosted";
@@ -168,7 +170,7 @@ function formsOf(page: string): { method: string; fields: Record<string, string>
   return [...page.matchAll(/<form method="(get|post)" action="\/account"[^>]*>([\s\S]*?)<\/form>/g)].map(([, method, inner]) => {
     const fields = Object.fromEntries([...inner.matchAll(/<input type="hidden" name="([^"]+)" value="([^"]*)">/g)]
       .map(([, name, value]) => [name, value]));
-    const button = /<button>([^<]*)<\/button>/.exec(inner)?.[1];
+    const button = /<button[^>]*>([^<]*)<\/button>/.exec(inner)?.[1];
     return method === "get" && button !== "Cancel" ? { method, fields } : { method, fields, button };
   });
 }
@@ -182,9 +184,9 @@ describe("the account page", () => {
     const keptShare = await shared(token, "a/kept.xbf");
     const goneShare = await shared(token, "b/gone.xbf");
     const page = await (await browser.fetch("/account")).text();
-    expect(page).toContain(`<a href="https://cad.fun/d/${kept.id}">a/kept.xbf</a></td><td>15 B</td>`);
+    expect(page).toContain(`<span><a href="https://cad.fun/d/${kept.id}">a/kept.xbf</a></span><span class="muted">15 bytes · changed `);
     expect(page).toContain(`<a href="https://cad.fun/d/${gone.id}">b/gone.xbf</a>`);
-    expect(page).toContain(`a/kept.xbf, revision 1</td>\n<td><a href="${keptShare.link}">${keptShare.link}</a>`);
+    expect(page).toContain(`<span>a/kept.xbf, revision 1</span><span class="muted"><a href="${keptShare.link}">${keptShare.link}</a></span>`);
     expect(page).toContain(goneShare.link);
     // A page of files starts where the list's own next says.
     const next = (await (await api("/v1/files?limit=1", { token })).json<{ next: string }>()).next;
@@ -318,5 +320,73 @@ describe("the account page", () => {
     expect(await env.DB.prepare("SELECT count(*) AS n FROM accounts WHERE id = ?1").bind(account).first("n")).toBe(0);
     expect((await api("/v1/account", { token })).status).toBe(401);
     expect((await api(`/v1/shares/${share.id}`)).status).toBe(404);
+  });
+
+  it("says its use in one wording, the home's account menu's: whole units of 1024, a decimal at most", async () => {
+    expect([0, 1, 512, 1023].map((bytes) => amount("storage", bytes))).toEqual(["0 bytes", "1 byte", "512 bytes", "1,023 bytes"]);
+    expect([1024, 1536, 34 * 1024 ** 2, 1024 ** 3, 1.26 * 1024 ** 3, 5 * 1024 ** 4].map((bytes) => amount("storage", bytes)))
+      .toEqual(["1 kB", "1.5 kB", "34 MB", "1 GB", "1.3 GB", "5,120 GB"]);
+    expect([0, 59, 90, 3599, 3600, 4320, 5 * 3600].map((seconds) => amount("time", seconds)))
+      .toEqual(["0 min", "1 min", "2 min", "60 min", "1 hr", "1.2 hr", "5 hr"]);
+    expect(amount("storage", Number.NaN)).toBe("0 bytes");
+
+    const { browser } = await person();
+    const token = await tokenOf(browser);
+    const account = await (await api("/v1/account", { token })).json<{ limits: { stored_bytes: number; builder_seconds: number } }>();
+    const page = await (await browser.fetch("/account")).text();
+    expect(page).toContain(`<tr><td>Storage</td><td>0 bytes of ${amount("storage", account.limits.stored_bytes)}</td></tr>`);
+    expect(page).toContain(`<tr><td>Machine time</td><td>0 min of ${amount("time", account.limits.builder_seconds)}</td></tr>`);
+    expect(page).not.toMatch(/\d (B|KiB|MiB|GiB)\b/);
+  });
+
+  it("lists each computer and app connected to the account, and disconnects one of its own after asking", async () => {
+    const { browser } = await person();
+    expect(await (await browser.fetch("/account")).text()).toMatch(/<section class="panel" id="apps"><h2>Connected apps<\/h2>[\s\S]*?<p>None yet\.<\/p>/);
+    const computer = await signedInComputer(browser);
+    const app = await appToken(browser, ["cad:read"]);
+    const grants = (await env.OAUTH_KV.list({ prefix: `grant:${await browser.account()}:` })).keys.map((key) => key.name.split(":")[2]);
+    expect(grants.length).toBe(2);
+
+    const page = await (await browser.fetch("/account")).text();
+    const listed = page.slice(page.indexOf('id="apps"'), page.indexOf("<h2>Personal tokens</h2>"));
+    // A computer is cad; an app that registered itself is named by its own word, and said to be.
+    expect(listed).toMatch(/<span>cad<\/span><span class="muted">cad:read cad:build · connected \d{4}-\d\d-\d\d<\/span>/);
+    expect(listed).toMatch(/<span>Some App<\/span><span class="muted">its own name for itself<\/span><span class="muted">cad:read · connected /);
+    expect(page).not.toContain('name="action" value="disconnect"');
+    const buttons = formsOf(listed);
+    expect(buttons.map((each) => each.fields.confirm)).toEqual(["disconnect", "disconnect"]);
+    expect(buttons.map((each) => each.fields.id).sort()).toEqual([...grants].sort());
+
+    // The computer's: its page names it, and only its form disconnects it.
+    const mine = buttons.find((each) => !listed.slice(listed.indexOf(each.fields.id) - 400, listed.indexOf(each.fields.id)).includes("Some App"))!.fields.id;
+    const asked = await (await browser.fetch(`/account?confirm=disconnect&id=${mine}`)).text();
+    expect(asked).toContain("<h1>Disconnect cad?</h1>");
+    expect(formsOf(asked)).toEqual([{ method: "post", fields: { action: "disconnect", id: mine }, button: "Disconnect" },
+                                    { method: "get", fields: {}, button: "Cancel" }]);
+    expect((await api("/v1/account", { token: computer.access_token })).status).toBe(200);
+    // Another site's page disconnects nothing.
+    expect((await browser.post("/account", { action: "disconnect", id: mine }, { origin: "https://elsewhere.example" })).status).toBe(302);
+    expect((await api("/v1/account", { token: computer.access_token })).status).toBe(200);
+
+    await browser.fetch(`/account?confirm=disconnect&id=${mine}`);
+    const done = await browser.post("/account", { action: "disconnect", id: mine });
+    expect(done.status).toBe(200);
+    expect(await done.text()).toContain("It was disconnected, and is signed out.");
+    expect((await api("/v1/account", { token: computer.access_token })).status).toBe(401);
+    expect((await refresh(computer.refresh_token)).status).toBe(400);
+    // The app is still connected, and a grant that is gone, or another account's, is no one's here.
+    const mcp = await env.OAUTH_KV.list({ prefix: `grant:${await browser.account()}:` });
+    expect(mcp.keys.length).toBe(1);
+    expect(app).toBeTruthy();
+    expect(await (await browser.post("/account", { action: "disconnect", id: mine })).text()).toContain("That app was already gone.");
+    expect(await (await browser.fetch(`/account?confirm=disconnect&id=${mine}`)).text()).toContain("That app was already gone.");
+    const other = await person();
+    const theirs = await signedInComputer(other.browser);
+    const their = (await env.OAUTH_KV.list({ prefix: `grant:${other.account}:` })).keys[0].name.split(":")[2];
+    await browser.fetch("/account");
+    expect(await (await browser.post("/account", { action: "disconnect", id: their })).text()).toContain("That app was already gone.");
+    expect(await (await browser.post("/account", { action: "disconnect", id: `${other.account}:${their}` })).text())
+      .toContain("That app was already gone.");
+    expect((await api("/v1/account", { token: theirs.access_token })).status).toBe(200);
   });
 });

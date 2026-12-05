@@ -217,3 +217,44 @@ export async function consentRoute({ request, env }: Context): Promise<Response>
     throw error;
   }
 }
+
+/** A computer or an app that acts for an account: a grant, as the account page lists it. */
+export interface Connected {
+  id: string;
+  /** What it is called: `cad` for a computer signed in by `cad login`; the domain of an app known by its metadata
+   * document; else the name the app gave itself when it registered, which nothing vouches for. */
+  name: string;
+  /** Whether `name` is the app's own word for itself. */
+  claimed: boolean;
+  scopes: string[];
+  /** When it was connected, in milliseconds. */
+  since: number;
+}
+
+/** The most grants the account page lists. */
+export const CONNECTED_SHOWN = 100;
+
+/** The computers and apps that act for `account`, the newest first, `CONNECTED_SHOWN` at most (`more` where the
+ * account has more). No app's metadata document is fetched to name it: its domain is in its id. */
+export async function connectedTo(env: Env, account: string): Promise<{ apps: Connected[]; more: boolean }> {
+  const api = await helpers(env);
+  const page = await api.listUserGrants(account, { limit: CONNECTED_SHOWN });
+  const apps = await Promise.all(page.items.map(async (grant): Promise<Connected> => {
+    const about = { id: grant.id, scopes: grant.scope, since: grant.createdAt * 1000 };
+    if (grant.clientId === CLI) return { ...about, name: "cad", claimed: false };
+    if (URL.canParse(grant.clientId) && grant.clientId.startsWith("https://")) {
+      return { ...about, name: new URL(grant.clientId).hostname, claimed: false };
+    }
+    const client = await api.lookupClient(grant.clientId).catch(() => null);
+    return { ...about, name: client?.clientName || "An app with no name", claimed: true };
+  }));
+  return { apps: apps.sort((a, b) => b.since - a.since), more: !!page.cursor };
+}
+
+/** Ends the grant `id` of `account`, and every token of it: whether the account had it (the provider keeps a
+ * grant under its account's id, so an id reaches no other account's). */
+export async function disconnect(env: Env, account: string, id: string): Promise<boolean> {
+  if (!/^[A-Za-z0-9_-]{1,64}$/.test(id) || !(await env.OAUTH_KV.get(`grant:${account}:${id}`))) return false;
+  await (await helpers(env)).revokeGrant(id, account);
+  return true;
+}
