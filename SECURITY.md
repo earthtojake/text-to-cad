@@ -292,6 +292,12 @@ plugin install` installs, is `latest`, the newest of all.
   tell whether they are on, or to read a share taken down or act for an account suspended.
   Content shared on it that breaks its rules is no vulnerability: report it at
   `cad.fun/report` or to contact@cad.fun ([ABUSE.md](apps/hosted/ABUSE.md)).
+- `cad` sending the account's credential anywhere but the origin it belongs to: a
+  personal token in `CAD_TOKEN` goes to the configured remote alone, a sign-in to the
+  origin it was made with, either only over https or to this computer itself (plain
+  http only to `localhost`, `127.0.0.0/8` or `[::1]`), and never along a redirect to
+  another origin. A link to another host that `cad clone` is given is fetched with no
+  credential at all.
 - A share that `cad clone` writes outside the folder it names, or whose files make a
   command later run in that folder, which the person did not choose to run, run code: a
   version control's folder (`.git` and the like, which `git status` reads) or a

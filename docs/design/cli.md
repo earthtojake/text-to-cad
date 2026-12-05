@@ -237,8 +237,11 @@ where no one can, it keeps the flow in `account.json` and answers `{"pending": t
 Secret Service), else, where it has no working backend, into `account.json` in the state folder (mode 0600), and the
 command says which; `account.json` holds who is signed in either way, so knowing it never opens the keychain. An
 access token that expires within a minute, or that the remote refuses once, is refreshed under the state folder's
-lock and the rotated pair written back; a refused refresh removes the sign-in. `CAD_TOKEN`, a personal token, wins
-over anything kept and is never written or refreshed. A command that needs the account and has none fails
+lock and the rotated pair written back; a refused refresh removes the sign-in. `CAD_TOKEN`, a personal token, is the
+configured remote's credential alone: it wins over anything kept for that remote, is never written or refreshed, and
+is never sent to another origin (a link `cad clone` is given to another host is cloned as anyone's). A sign-in is its
+origin's alone. No credential goes over plain http but to this computer itself (`localhost`, `127.0.0.0/8`,
+`[::1]`), and `cad login` refuses such a remote; a redirect to another origin is followed without it. A command that needs the account and has none fails
 `signin_required` (exit 2, `"userActionRequired": true`, `"next": ["cad login"]`) and never signs in itself: only
 `cad login` starts the device flow; a refused `CAD_TOKEN` names the
 account page that makes a new one. `cad status` adds one line, `account   ada@example.com (GitHub) at

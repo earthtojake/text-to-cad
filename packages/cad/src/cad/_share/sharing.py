@@ -67,7 +67,10 @@ client, ``cad._account.client``, which is too):
   writes it as it writes every change of it, and writes it itself where none answers. Nothing in the cache is needed:
   deleted, the next push packs every file again, and the account keeps each pack once.
 
-The account's token leaves this process only as a request's ``Authorization``, to the remote it was issued by.
+The account's token leaves this process only as a request's ``Authorization``, to the origin it belongs to
+(``cad._account.client.credential``: ``CAD_TOKEN`` the configured remote's alone, a sign-in the origin it was made
+with), over https or to this computer itself, never along a redirect to another origin: every request that carries it,
+a download's too (``_call``), is made by that module's one opener (``client.opened``).
 """
 
 from __future__ import annotations
@@ -1359,16 +1362,19 @@ def _call(method: str, address: str, headers: dict[str, str], timeout: float = T
     """One download, from this process, at ``address``: its status, its JSON answer where it refused (None for a
     successful one, whose body is written into ``into``: ``_streamed``) and its headers. A connection that cannot be
     made, or a refusal that is not the remote's -- no JSON ``error``, as a proxy's is -- is ``Unreachable``, and an
-    answer cut off part way ``Cut``."""
+    answer cut off part way ``Cut``. Made by the account's opener (``cad._account.client.opened``): an ``Authorization``
+    goes over https or to this computer alone, and never along a redirect to another origin."""
     import http.client
     import urllib.error
     import urllib.request
+
+    from cad._account import client
 
     host = _host(address)
     request = urllib.request.Request(address, method=method, headers={"User-Agent": "cad", **headers})
     try:
         try:
-            with urllib.request.urlopen(request, timeout=timeout) as answer:  # noqa: S310 - http(s) links only
+            with client.opened(request, timeout) as answer:  # the account's opener: its token never leaves its origin
                 try:
                     _streamed(answer, into)
                     return answer.status, None, answer.headers

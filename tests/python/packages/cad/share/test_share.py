@@ -23,8 +23,8 @@ members in reading order and then the source in packs of its own, one member for
 4 MiB with a file split over two, a ``409`` naming missing packs packing their files again once, one naming none
 committing again once, and a 429 waited out; and ``cad clone``: the files written as the zip holds them, a model's
 ``.xbf`` alone, the file it is of and the step that shows it said, nothing run, a folder that holds files refused, a
-share gone said, every entry refused that would land outside its folder, and the file kept in the library with the
-link it came from. A link wherever cad takes a document: the file this computer pushed under it, else its clone's copy
+share gone said, every entry refused that would land outside its folder, the file kept in the library with the
+link it came from, and a link of another origin cloned with none of the account's credentials sent there. A link wherever cad takes a document: the file this computer pushed under it, else its clone's copy
 of it, else refused in one line naming the clone to make. The fixtures are made in a temporary folder.
 """
 
@@ -816,7 +816,8 @@ class PushProtocolTest(unittest.TestCase):
     @classmethod
     def setUpClass(cls) -> None:
         cls.remote = remote_stub.start(cls.addClassCleanup, personal={TOKEN})
-        patch = mock.patch.dict(os.environ, {**NO_PROXY, "CAD_TOKEN": TOKEN})
+        # CAD_TOKEN is the configured remote's credential alone: the stand-in is that remote.
+        patch = mock.patch.dict(os.environ, {**NO_PROXY, "CAD_REMOTE_URL": cls.remote.url, "CAD_TOKEN": TOKEN})
         patch.start()
         cls.addClassCleanup(patch.stop)
 
@@ -1255,7 +1256,7 @@ class CloneTest(unittest.TestCase):
     @classmethod
     def setUpClass(cls) -> None:
         cls.remote = remote_stub.start(cls.addClassCleanup, personal={TOKEN})
-        patch = mock.patch.dict(os.environ, NO_PROXY)
+        patch = mock.patch.dict(os.environ, {**NO_PROXY, "CAD_REMOTE_URL": cls.remote.url})
         patch.start()
         cls.addClassCleanup(patch.stop)
 
@@ -1387,6 +1388,45 @@ class CloneTest(unittest.TestCase):
                                          "id": self.pushed.entry["id"], "name": "project/plate.xbf"})
         self.assertIn("It is your own document, project/plate.xbf: a push of plate.xbf commits its next revision",
                       self.clone(self.link, "again", CAD_TOKEN=TOKEN).stdout)
+
+    def test_cad_token_and_a_sign_in_go_to_the_origin_they_belong_to_alone(self) -> None:
+        """``CAD_TOKEN`` is the configured remote's credential, a sign-in the origin it was made with: a share of
+        another origin is cloned as anyone's, no ``Authorization`` sent there, and a document's link there needs a
+        sign-in to that origin, nothing asked of it. The configured remote is still asked as the account."""
+        other = remote_stub.start(self.addCleanup)
+        ident = "C" * 22
+        other.zips[ident] = _zipped("plate", [("plate.xbf", gzip.compress(self.files["plate.xbf"].encode(), mtime=0))])
+        other.documents[ident] = "plate.xbf"
+        elsewhere = f"{other.url}/s/{ident}"
+        # A sign-in kept for the configured remote, as ``cad login`` keeps it where no keychain answers.
+        self.state.mkdir(parents=True, exist_ok=True)
+        (self.state / "account.json").write_text(json.dumps({self.remote.url: {
+            "account": {"id": "acct_ada", "email": "ada@example.com", "name": "Ada", "via": "github"},
+            "store": "file", "tokens": {"access": "at_kept", "expires": "2999-01-01T00:00:00Z",
+                                        "refresh": "rt_kept"}}}), encoding="utf-8")
+        for name, given in (("by CAD_TOKEN", {"CAD_TOKEN": TOKEN}), ("by a sign-in", {"CAD_TOKEN": ""})):
+            with self.subTest(name):
+                other.seen.clear()
+                done = self.clone(elsewhere, f"theirs {name}", "--json", **given)
+                self.assertEqual(done.returncode, 0, done.stdout + done.stderr)
+                self.assertFalse(json.loads(done.stdout)["owned"])
+                self.assert_written(self.here / f"theirs {name}")
+                document = self.clone(f"{other.url}/d/{ident}", f"document {name}", "--json", **given)
+                self.assertEqual(document.returncode, 2, document.stdout + document.stderr)
+                self.assertEqual(json.loads(document.stdout)["error"],
+                                 f"sign in to {other.url.split('//')[1]} first: cad login")
+                self.assertFalse((self.here / f"document {name}").exists())
+                self.assertEqual([(method, path) for method, path, _headers, _when in other.seen],
+                                 [("GET", f"/s/{ident}.zip")])
+                self.assertEqual([headers for _method, _path, headers, _when in other.seen
+                                  if "authorization" in {key.lower() for key in headers}], [])
+        # The configured remote is asked as the account, by CAD_TOKEN.
+        self.remote.seen.clear()
+        ours = self.clone(self.link, "ours", "--json", CAD_TOKEN=TOKEN)
+        self.assertEqual(ours.returncode, 0, ours.stdout + ours.stderr)
+        self.assertTrue(json.loads(ours.stdout)["owned"])
+        self.assertIn(("/v1/shares", f"Bearer {TOKEN}"),
+                      [(path, headers.get("Authorization")) for _method, path, headers, _when in self.remote.seen])
 
     def origins(self) -> list[dict[str, Any]]:
         """The files the library keeps with the link they came from (``origin``), each with its path, in a file this

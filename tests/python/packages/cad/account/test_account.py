@@ -1,7 +1,8 @@
 """The remote's account on this computer (``cad._account``): ``cad login`` by the device flow, waited for at a terminal
 or kept pending and finished by the next one; the tokens in the keychain, else in ``account.json``; a refresh before
-an access token expires and after one is refused; ``cad logout``; ``CAD_TOKEN``; the ``remote`` setting; and ``cad
-status``'s account line, bounded in time. Against a stand-in remote (``remote_stub``) and a keychain in memory.
+an access token expires and after one is refused; ``cad logout``; ``CAD_TOKEN``; the ``remote`` setting; the origin a
+credential goes to (``CAD_TOKEN`` the configured remote's alone, a sign-in its own origin's, none over plain http to
+another computer, none along a redirect to another origin); and ``cad status``'s account line, bounded in time. Against a stand-in remote (``remote_stub``) and a keychain in memory.
 """
 
 from __future__ import annotations
@@ -10,10 +11,13 @@ import contextlib
 import io
 import json
 import os
+import socket
 import stat
 import tempfile
+import threading
 import time
 import unittest
+from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 from pathlib import Path
 from typing import Any
 from unittest import mock
@@ -74,6 +78,44 @@ def answered(argv: tuple[str, ...], code: int = 0) -> dict[str, Any]:
     if status != code:
         raise AssertionError(f"{argv} exited {status}, not {code}: {said!r} {err!r}")
     return json.loads(said)
+
+
+class Recorder:
+    """A server on 127.0.0.1 that keeps each request's path and headers (``seen``), and answers a path ``moves`` names
+    with a 302 to where it names, any other with the account, as JSON (a zip's route reads it as its bytes)."""
+
+    def __init__(self, cleanup: Any) -> None:
+        self.seen: list[tuple[str, dict[str, str]]] = []
+        self.moves: dict[str, str] = {}
+        recorder = self
+
+        class Handler(BaseHTTPRequestHandler):
+            def do_GET(self) -> None:  # noqa: N802
+                recorder.seen.append((self.path, dict(self.headers)))
+                moved = recorder.moves.get(self.path)
+                body = b"" if moved else json.dumps(remote_stub.ACCOUNT).encode()
+                self.send_response(302 if moved else 200)
+                if moved:
+                    self.send_header("Location", moved)
+                self.send_header("Content-Type", "application/json")
+                self.send_header("Content-Length", str(len(body)))
+                self.end_headers()
+                self.wfile.write(body)
+
+            def log_message(self, *_: Any) -> None:
+                pass
+
+        http = ThreadingHTTPServer(("127.0.0.1", 0), Handler)
+        http.daemon_threads = True
+        self.url = f"http://127.0.0.1:{http.server_address[1]}"
+        threading.Thread(target=http.serve_forever, kwargs={"poll_interval": 0.05}, daemon=True).start()
+        cleanup(http.server_close)
+        cleanup(http.shutdown)
+
+    def authorizations(self) -> list[tuple[str, str | None]]:
+        """Each request's path and its ``Authorization``, None where it came without one."""
+        return [(path, next((value for key, value in headers.items() if key.lower() == "authorization"), None))
+                for path, headers in self.seen]
 
 
 class _Signing(unittest.TestCase):
@@ -310,6 +352,92 @@ class PersonalToken(_Signing):
             with self.assertRaises(Failure) as caught:
                 client.request("GET", "/account")
         self.assertEqual("signin_required", caught.exception.reason)
+
+
+class TheCredentialsOrigin(_Signing):
+    """``CAD_TOKEN`` is the configured remote's credential alone and a sign-in its own origin's; no credential goes
+    over plain http to another computer, nor along a redirect to another origin (``client.opened``, the one opener of
+    the account's requests and a clone's download)."""
+
+    def test_cad_token_goes_to_the_configured_remote_and_no_other_origin(self) -> None:
+        self.remote.personal.add("cad_pt_1")
+        other = Recorder(self.addCleanup)
+        with mock.patch.dict(os.environ, {"CAD_TOKEN": "cad_pt_1"}):
+            self.assertEqual(("cad_pt_1", "env"), (client.credential(self.remote.url).token,
+                                                   client.credential(self.remote.url).kind))
+            self.assertEqual(200, client.request("GET", "/account").status)
+            for asked in (lambda: client.credential(other.url), lambda: client.request("GET", "/account",
+                                                                                     origin=other.url)):
+                with self.assertRaises(Failure) as caught:
+                    asked()
+                self.assertEqual((caught.exception.reason, str(caught.exception)),
+                                 ("signin_required", f"sign in to {client.host(other.url)} first: cad login"))
+            self.assertEqual((True, False), (client.signed_in(self.remote.url), client.signed_in(other.url)))
+            # Another origin named to cad login is signed in to by the device flow, not by CAD_TOKEN.
+            self.assertIsNone(client.env_token(other.url))
+        self.assertEqual([], other.seen)
+        self.assertEqual("Bearer cad_pt_1", dict(self.remote.seen[-1][2]).get("Authorization"))
+
+    def test_a_sign_in_is_its_own_origin_s_alone(self) -> None:
+        self.signed_in()
+        other = Recorder(self.addCleanup)
+        self.assertEqual(("at_1", "keychain"), (client.credential(self.remote.url).token,
+                                                client.credential(self.remote.url).kind))
+        with self.assertRaises(Failure) as caught:
+            client.request("GET", "/account", origin=other.url)
+        self.assertEqual("signin_required", caught.exception.reason)
+        self.assertEqual([], other.seen)
+        self.assertFalse(client.signed_in(other.url))
+
+    def test_no_credential_goes_over_plain_http_to_another_computer(self) -> None:
+        dialed: list[Any] = []
+        with mock.patch.object(socket, "create_connection", side_effect=lambda *a, **k: dialed.append(a) or 1 / 0), \
+                mock.patch.dict(os.environ, {"CAD_TOKEN": "cad_pt_1", "CAD_REMOTE_URL": "http://cad.example"}):
+            for asked in (lambda: client.credential("http://cad.example"),
+                          lambda: client.request("GET", "/account"),
+                          lambda: client.call("http://cad.example", "GET", "/v1/account", token="cad_pt_1")):
+                with self.assertRaises(Failure) as caught:
+                    asked()
+                self.assertEqual("invalid_argument", caught.exception.reason)
+                self.assertIn("cad sends no credential to cad.example over plain http", str(caught.exception))
+            self.assertFalse(client.signed_in("http://cad.example"))
+            found = answered(("login", "--json"), code=2)
+            self.assertEqual("invalid_argument", found["reason"])
+            found = answered(("login", "http://cad.example", "--json"), code=2)
+            self.assertEqual("invalid_argument", found["reason"])
+        self.assertEqual([], dialed)
+        self.assertEqual({"url": None}, remote_setting.read())
+        for url, secure in (("https://cad.example", True), ("https://cad.example:8443/v1/x", True),
+                            ("http://localhost:8787", True), ("http://127.0.0.1:9", True), ("http://127.9.8.7", True),
+                            ("http://[::1]:9", True), ("http://cad.example", False), ("http://10.0.0.2:80", False),
+                            ("http://127.0.0.1.cad.example", False), ("http://[::2]", False),
+                            ("ftp://cad.example", False), ("cad.example", False)):
+            with self.subTest(url):
+                self.assertEqual(secure, client.secure(url))
+
+    def test_a_redirect_to_another_origin_goes_without_the_token_and_one_to_its_own_origin_with_it(self) -> None:
+        from cad._share import sharing
+
+        remote, other = Recorder(self.addCleanup), Recorder(self.addCleanup)
+        ident = "D" * 22
+        remote.moves = {"/v1/away": f"{other.url}/v1/account", "/v1/here": f"{remote.url}/v1/account",
+                        f"/v1/documents/{ident}/zip": f"{other.url}/stored/{ident}.zip",
+                        "/v1/round": f"{other.url}/back"}
+        other.moves = {"/back": f"{remote.url}/v1/account"}
+        for path in ("/v1/away", "/v1/here", "/v1/round"):
+            self.assertEqual(200, client.call(remote.url, "GET", path, token="tok").status)
+        self.assertEqual(sharing.download(sharing.Link(remote.url, "document", ident), io.BytesIO(), token="tok"), "")
+        self.assertEqual([("/v1/away", "Bearer tok"), ("/v1/here", "Bearer tok"), ("/v1/account", "Bearer tok"),
+                          ("/v1/round", "Bearer tok"), ("/v1/account", None),
+                          (f"/v1/documents/{ident}/zip", "Bearer tok")], remote.authorizations())
+        self.assertEqual([("/v1/account", None), ("/back", None), (f"/stored/{ident}.zip", None)],
+                         other.authorizations())
+        # Over loopback by its other name, ``localhost``, the same server is another origin.
+        remote.seen.clear()
+        port = remote.url.rsplit(":", 1)[1]
+        remote.moves = {"/v1/renamed": f"http://localhost:{port}/v1/account"}
+        self.assertEqual(200, client.call(remote.url, "GET", "/v1/renamed", token="tok").status)
+        self.assertEqual([("/v1/renamed", "Bearer tok"), ("/v1/account", None)], remote.authorizations())
 
 
 class StatusLine(_Signing):

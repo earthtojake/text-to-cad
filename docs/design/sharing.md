@@ -287,7 +287,10 @@ service's link (`<origin>/<id>`, `<origin>/<id>.zip`) while that share lives; a 
 downloads the link's zip in its own process, as `cad push` uploads -- a share's `<origin>/s/<id>.zip` and an earlier
 link's `<origin>/<id>.zip`, public, and a document's `<origin>/v1/documents/<id>/zip` with the account's token (with
 none, `signin_required`, naming `cad login`) -- and writes its files and its source into FOLDER, by default `./<name>`, the folder the zip holds, as
-one tree, each at its path in the share. A FOLDER that is there and holds
+one tree, each at its path in the share. The account's token goes to the origin it belongs to alone
+(`cad._account.client`): `CAD_TOKEN` to the configured remote, a sign-in to the origin it was made with, either only
+over https or to this computer itself. A share's link of any other origin is cloned as anyone's, with no token, and a
+document's link there needs a sign-in to that origin; a redirect to another origin is followed without the token. A FOLDER that is there and holds
 anything is refused (`invalid_argument`), before anything is downloaded. Every entry is refused that would land
 outside it -- an absolute path, a `..`, a drive, a backslash, a NUL or any other control or invisible character, a
 link, anything but a file or a folder, a path twice (as any system compares names: in any case, composed or not, with
@@ -446,7 +449,9 @@ modified since its last run, each by its path here) and `kept` (whether the libr
 
 The account's routes (**The hosted service**), each under `<remote>/v1` with the account's bearer token
 (`cad._account.client.request`: refreshed where it must be, a `401` refreshed once more), JSON in and out but a
-pack's bytes. The remote is `https://cad.fun`; `CAD_REMOTE_URL`, an http or https origin, names another (a test's
+pack's bytes. Every request that carries the token, a clone's download too, is made by one opener
+(`client.opened`): refused before it is sent unless its origin is https or this computer itself (`localhost`,
+`127.0.0.0/8`, `[::1]`), and a redirect to another origin followed without it. The remote is `https://cad.fun`; `CAD_REMOTE_URL`, an http or https origin, names another (a test's
 stand-in, a staging remote). `CAD_SHARE_URL`, its earlier name, is read for one more minor release, said once on
 standard error when it is.
 

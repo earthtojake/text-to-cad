@@ -12,8 +12,11 @@
   object goes in the record's ``tokens`` (``store: "file"``).
 - **``pending``**: a device flow started where no one could wait for it (``device.Pending``), finished by the next
   ``cad login``; gone once it expires.
-- **``CAD_TOKEN``**: a personal token in the environment, which wins over anything kept, is never written anywhere and
-  never refreshed (``env_token``).
+- **``CAD_TOKEN``**: a personal token in the environment, the configured remote's alone (``client.env_token``), which
+  wins over anything kept for that remote, is never written anywhere and never refreshed (``env_token``).
+
+A record's tokens are its origin's alone: they are looked up by the exact origin a request goes to, and the request is
+made to that origin.
 
 Every change is made under the state folder's one lock (``file_lock.state``), which a refresh holds too.
 """
@@ -74,7 +77,8 @@ def seconds(text: Any) -> float | None:
 
 
 def env_token() -> str | None:
-    """``CAD_TOKEN``, a personal token, where the environment holds one."""
+    """``CAD_TOKEN``, a personal token, where the environment holds one: a credential of the configured remote alone,
+    which ``client.env_token`` gives a request of that origin and of no other."""
     token = str(os.environ.get("CAD_TOKEN") or "").strip()
     return token or None
 
