@@ -41,7 +41,8 @@
   --sidebar-ring: var(--brand);
 
   /* Beyond shadcn's set: the brand (`--brand`, the 3D selection's outline blue #3b8cf0, 3.4:1 on white
-   * and 4.2:1 on the dark background, the graphics minimum; the logo keeps its own #249ddd); `--brand-text`,
+   * and 4.2:1 on the dark background, the graphics minimum; text-to-cad's logo keeps its own #249ddd, and
+   * cad.fun's is drawn in the brand and the dark theme's lighter #6aaeff); `--brand-text`,
    * the brand where it is text, dark enough to read on the panel (a search's match: light #2a6fd0, 4.6:1
    * on #f5f7f9); `--brand-icon`, the brand where it is a glyph, the tool in hand's icon, 3:1 at least on
    * the pressed fill and on white (light #2f7de0: 3.3:1 on #e4e8ee, 4.1:1 on white), where text's 4.5:1
