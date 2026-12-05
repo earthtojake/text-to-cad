@@ -39,8 +39,11 @@ Every path is relative to the xbf's folder. `modules` lists each first-party mod
 script's load imported or the model reaches, with a digest of what the model reaches in it: its
 functions' code objects with no line tables or docstrings, its classes, the values its bindings
 hold (a path value inside the script's folder relative to it), the top-level statements of each module the
-load imported that act beyond the module's own names (a seed set, a value stored on a library: **Body
-retention**), and, for a module that falls back to its bytes, each file of its import closure by its bytes.
+load imported that act beyond the module's own names, with what they reach (a seed set, a value stored on a
+library, and a call whose callee's body does so, a binding's `READY = setup()` too, the callee found by the
+names the call is made through; not a call that only makes its value, a library's `Path(__file__).parent` or
+`bd.Box(...)`, a function's that only computes: **Body retention**, its limits **Known and accepted**), and,
+for a module that falls back to its bytes, each file of its import closure by its bytes.
 A comment or a blank line changes no digest; a module the model loads and does not reach holds the empty one.
 Beside it each module, and the script (`source.sha256`), has the SHA-256 of its bytes, which any
 edit changes: a tree of source is checked against the record by its bytes, with nothing run. They are the bytes the

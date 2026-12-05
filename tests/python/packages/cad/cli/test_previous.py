@@ -1526,6 +1526,299 @@ class LoadEffectsTest(unittest.TestCase):
         self.assertEqual(xbf.read_bytes(), written)
 
 
+BOUND = """
+import random
+from pathlib import Path
+
+import build123d as bd
+from cad._engine import model
+
+import bound_helpers
+
+{thrown}
+HERE = Path(__file__).parent
+PROFILE = bd.Box({profile}, 1, 1)
+ROWS = bound_helpers.rows({count})
+
+
+@model("XBF/holes.xbf")
+def holes():
+    return bd.Box(10 + random.randint(0, 1000), 1, 1)
+
+
+@model("XBF/profiled.xbf")
+def profiled():
+    return PROFILE
+
+
+@model("XBF/rowed.xbf")
+def rowed():
+    return bd.Box(len(ROWS) + (HERE / "XBF").name.count("X"), 1, 1)
+"""
+
+BOUND_HELPERS = """
+import random
+
+
+def setup():
+    random.seed({seed})
+    return True
+
+
+def rows(count):
+    found = []
+    for index in range(count):
+        found.append(index * {step})
+    return found
+
+
+READY = setup()
+"""
+
+
+class BoundEffectsTest(unittest.TestCase):
+    """A call whose value a top-level name is bound to acts where what it calls does: ``READY = setup()``, of a
+    ``setup`` that seeds the generator, is part of every body the load serves as ``setup()`` alone is, and so is a
+    value thrown away (``_ = random.seed(1)``): an edit to either builds every body, and the worker whose earlier
+    load ran it gives way. A binding whose call only makes its value -- a path, a shape, a helper's table -- is no
+    effect: an edit to it builds only what reads it, in the same worker."""
+
+    MODELS = ("holes", "profiled", "rowed")
+
+    def setUp(self) -> None:
+        import sys
+
+        from cad._engine.kernel import memo
+
+        self.folder = Path(tempfile.mkdtemp(prefix="engine-bound-")).resolve()
+        self.addCleanup(shutil.rmtree, self.folder, ignore_errors=True)
+        self.script = self.folder / "bound.py"
+        self.values = {"thrown": "", "profile": 2, "count": 3, "seed": 1, "step": 1}
+        self.write()
+        sys.path.insert(0, str(self.folder))
+        self.addCleanup(sys.path.remove, str(self.folder))
+        self.addCleanup(sys.modules.pop, "bound_helpers", None)
+        engine_restart.restart()
+        self.addCleanup(engine_restart.restart)
+        memo.install()
+
+    def write(self, **values: Any) -> None:
+        self.values.update(values)
+        self.script.write_text(textwrap.dedent(BOUND.format(**self.values)), encoding="utf-8")
+        (self.folder / "bound_helpers.py").write_text(textwrap.dedent(BOUND_HELPERS.format(**self.values)),
+                                                      encoding="utf-8")
+
+    def build(self, here: bool = False) -> dict[str, dict]:
+        if here:
+            reports = engine_build.build(self.script, list(self.MODELS), cwd=self.folder)
+        else:
+            reports = engine_restart.build(self.script, list(self.MODELS), cwd=self.folder)
+        for report in reports:
+            self.assertTrue(report["ok"], report)
+        return {report["model"].rpartition("::")[2]: report for report in reports}
+
+    def taken(self, reports: dict[str, dict]) -> dict[str, Any]:
+        return {name: report["cache"]["from"] if report["cache"]["used"] else report["facts"]["bounds"][0]
+                for name, report in reports.items()}
+
+    def test_a_call_bound_to_a_name_acts_where_what_it_calls_does(self) -> None:
+        values = {"holes": LoadEffectsTest.seeded(1), "profiled": 2.0, "rowed": 4.0}
+        self.assertEqual(self.taken(self.build()), values)
+        self.assertEqual(set(self.taken(self.build()).values()), {"memory"})
+        self.write(seed=2)  # in the body of the function whose value READY is bound to
+        with self.assertRaises(engine_build.Unsettled) as refused:  # seed 1 ran in it: it builds nothing
+            self.build()
+        self.assertIn("bound_helpers.py", str(refused.exception))
+        values["holes"] = LoadEffectsTest.seeded(2)
+        self.assertEqual(self.taken(self.build(here=True)), values, "the seed is in every body")
+        engine_restart.restart()  # the next run's fresh worker
+        self.assertEqual(set(self.taken(self.build()).values()), {"xbf"})
+        self.assertEqual(set(self.taken(self.build()).values()), {"memory"})
+
+    def test_a_value_thrown_away_is_a_call_made_for_what_it_does(self) -> None:
+        self.write(thrown="_ = random.seed(5)")
+        values = {"holes": LoadEffectsTest.seeded(5), "profiled": 2.0, "rowed": 4.0}
+        self.assertEqual(self.taken(self.build()), values)
+        self.write(thrown="_ = random.seed(6)")
+        with self.assertRaises(engine_build.Unsettled):
+            self.build()
+        values["holes"] = LoadEffectsTest.seeded(6)
+        self.assertEqual(self.taken(self.build(here=True)), values)
+        engine_restart.restart()
+        self.assertEqual(set(self.taken(self.build()).values()), {"xbf"})
+
+    def test_a_binding_whose_call_only_makes_its_value_builds_only_what_reads_it(self) -> None:
+        # In the same worker, each time: no edit here gives it way. A shape has no canonical form, so the body
+        # that reads one is held to its module's bytes, and those of the modules that module imports.
+        self.build()
+        self.write(profile=5)  # a shape made at the top level
+        self.assertEqual(self.taken(self.build()), {"holes": "memory", "profiled": 5.0, "rowed": "memory"})
+        self.write(count=6)  # a helper's table
+        self.assertEqual(self.taken(self.build()), {"holes": "memory", "profiled": 5.0, "rowed": 7.0})
+        self.write(step=2)  # the helper's body, which no top-level statement that acts calls
+        self.assertEqual(self.taken(self.build()), {"holes": "memory", "profiled": 5.0, "rowed": 7.0})
+        engine_restart.restart()
+        self.assertEqual(set(self.taken(self.build()).values()), {"xbf"})
+
+
+ACTS = """
+import contextlib
+import dataclasses
+import functools
+import random
+
+
+def setup():
+    random.seed(1)
+    return True
+
+
+def table(count):
+    rows = []
+    for index in range(count):
+        rows.append(index)
+    return rows
+
+
+def labelled(part):
+    part.label = "x"
+    return part
+
+
+@functools.cache
+def cached():
+    random.seed(2)
+    return 1
+
+
+@contextlib.contextmanager
+def seeded(seed):
+    random.seed(seed)
+    yield
+
+
+def passing(function):
+    @functools.wraps(function)
+    def inner(*args, **kwargs):
+        return function(*args, **kwargs)
+    return inner
+
+
+@passing
+def wrapped():
+    random.seed(3)
+
+
+class Plain:
+    def __init__(self, width):
+        self.width = width
+        self.parts = []
+        self.parts.append(width)
+
+
+class Seeding:
+    def __init__(self):
+        self.configure()
+
+    def configure(self):
+        random.seed(4)
+
+
+@dataclasses.dataclass
+class Spec:
+    width: float = 1.0
+    items: list = dataclasses.field(default_factory=list)
+
+
+@dataclasses.dataclass
+class SeededSpec:
+    width: float = 1.0
+
+    def __post_init__(self):
+        random.seed(5)
+"""
+
+
+class StatementsThatActTest(unittest.TestCase):
+    """Which of a module's top-level statements act beyond its own names (``sources.effects``), a call followed by
+    what the module's namespace binds its names to: one whose callee's body acts -- a function of the module's or
+    of another first-party module, through an import, a module's attribute, a method, a class's ``__init__`` or
+    ``__post_init__``, a decorator's wrapper, a cache, a context manager, a ``functools.partial`` --, wherever the
+    statement makes it (a binding's value, a comprehension, a test, a context, a class's body, a default, a
+    decorator); a library's call made for what it does, a value thrown away among them; a store on what the module
+    did not make. Not a call that only makes its value: a library's (a path, a shape), or one whose callee's body
+    only computes, stores on what it made or checks."""
+
+    def setUp(self) -> None:
+        import sys
+
+        self.folder = Path(tempfile.mkdtemp(prefix="engine-acts-")).resolve()
+        self.addCleanup(shutil.rmtree, self.folder, ignore_errors=True)
+        (self.folder / "acts_helpers.py").write_text(textwrap.dedent(ACTS), encoding="utf-8")
+        sys.path.insert(0, str(self.folder))
+        self.addCleanup(sys.path.remove, str(self.folder))
+        self.names = ["acts_helpers"]
+        self.addCleanup(lambda: [sys.modules.pop(name, None) for name in self.names])
+
+    def acts(self, source: str) -> bool:
+        import importlib
+        import sys
+
+        from cad._engine import sources
+
+        name = f"acts_case_{len(self.names)}"
+        self.names.append(name)
+        file = self.folder / f"{name}.py"
+        file.write_text(textwrap.dedent(source), encoding="utf-8")
+        importlib.invalidate_caches()
+        module = importlib.import_module(name)
+        code = sources.effects(file, None, namespace=vars(module))
+        self.assertIsNot(code, sources.CHANGED)
+        del sys.modules[name]
+        return code is not None
+
+    def test_a_statement_acts_where_a_call_it_makes_acts(self) -> None:
+        for source in ("import random\n_ = random.seed(1)\n",
+                       "import random\n_, __ = random.seed(1), 2\n",
+                       "import random\ndef setup():\n    random.seed(1)\n    return True\nREADY = setup()\n",
+                       "from acts_helpers import setup\nREADY = setup()\n",
+                       "import acts_helpers\nREADY: bool = acts_helpers.setup()\n",
+                       "from acts_helpers import setup\nREADY = [setup() for _ in range(2)]\n",
+                       "from acts_helpers import setup\nif setup():\n    pass\n",
+                       "from acts_helpers import setup\nassert setup()\n",
+                       "from acts_helpers import setup\nclass Holder:\n    READY = setup()\n",
+                       "from acts_helpers import setup\ndef function(ready=setup()):\n    return ready\n",
+                       "from acts_helpers import labelled\nclass Part:\n    pass\nPART = labelled(Part())\n",
+                       "from acts_helpers import cached\nONE = cached()\n",
+                       "from acts_helpers import seeded\nwith seeded(2):\n    WIDTH = 1\n",
+                       "from acts_helpers import wrapped\nDONE = wrapped()\n",
+                       "from acts_helpers import Seeding\nSEEDING = Seeding()\n",
+                       "from acts_helpers import SeededSpec\nSPEC = SeededSpec()\n",
+                       "import functools\nfrom acts_helpers import setup\nSETUP = functools.partial(setup)\nREADY = SETUP()\n",
+                       "import random\ndef outer():\n    def inner():\n        random.seed(1)\n    inner()\nDONE = outer()\n",
+                       "from acts_helpers import setup\nREADY = (lambda: setup())()\n",
+                       "import random\n[random.seed(seed) for seed in range(2)]\n",
+                       "import sys\nprint(end='', file=sys.stderr)\n",
+                       "import string\nstring.ENGINE_TEST_NAME = 'x'\n"):
+            with self.subTest(source=source):
+                self.assertTrue(self.acts(source))
+
+    def test_a_binding_whose_calls_only_make_its_value_is_none(self) -> None:
+        for source in ("from pathlib import Path\nHERE = Path(__file__).parent\n",
+                       "import build123d as bd\nPROFILE = bd.Box(1, 2, 3)\n",
+                       "import math\nfrom pathlib import Path\nNAME = Path('a').with_suffix('.b')\nROOT = math.sqrt(2)\n",
+                       "from acts_helpers import table\nROWS = table(3)\nGRID = [table(n) for n in range(3)]\n",
+                       "def helper(count):\n    found = {}\n    found['count'] = count\n    return found\nTABLE = helper(2)\n",
+                       "from acts_helpers import Plain, Spec\nPLAIN = Plain(3)\nSPEC = Spec(2.0)\n",
+                       "from acts_helpers import setup\nLATER = lambda: setup()\n",
+                       "LIMIT = 3\ndef check():\n    assert LIMIT > 0\ncheck()\nprint(end='')\n",
+                       "import argparse\nparser = argparse.ArgumentParser()\nparser.add_argument('--width')\n",
+                       "ITEMS = []\nITEMS.append(1)\nTABLE = {}\nTABLE['a'] = 2\n",
+                       "import random\nif __name__ == '__main__':\n    random.seed(2)\n"):
+            with self.subTest(source=source):
+                self.assertFalse(self.acts(source))
+
+
 class EnvironmentTest(unittest.TestCase):
     """A model's key holds what its environment adds to the release's own packages, as the environment itself is
     named by it: a local package edited, or another version asked for, is another environment and builds the

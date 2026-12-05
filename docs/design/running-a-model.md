@@ -190,8 +190,9 @@ under `if __name__ == "__main__":` is the program's: no build's load runs it, so
 names (a seed, a library's option) reaches a build in the calling process alone, never the worker's, and is no
 part of any model's key; a model that needs it sets it at the file's top level, where every load runs it and
 the key holds it (**Body retention**). A worker whose earlier load ran top-level statements of that kind that a
-run's load no longer runs as they were -- a seed edited, a value stored on a library taken out -- gives way:
-what they did may remain in it, so it builds nothing, retires, and the run builds in its own process, saying
+run's load no longer runs as they were -- a seed edited, a value stored on a library taken out, a function they
+call edited -- gives way: what they did may remain in it, so it builds nothing, retires, and the run builds in
+its own process, saying
 `cad: built in this process, with no worker (its worker ran top-level statements of seed.py that this load
 does not run as they were, ...)`; the next run starts a fresh worker (`build.Unsettled`).
 

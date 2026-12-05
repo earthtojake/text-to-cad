@@ -28,5 +28,14 @@ Why that holds, checked:
 - **`verify=True` reads it as `same`.** A leaf whose BRep differs only in order measures alike
   (**Memo functions**): a verification reports it `same`, never `differs`.
 
+One limit of a model's key is known and accepted: what a module's load does is read from its source, a call
+followed by the names it is made through (**Body retention**). A call no name reaches -- a method of what a call
+returned (`make().apply()`), a function handed to a library (`map(setup, ITEMS)`) or as an argument to one that
+calls it for its value -- is taken to make its value alone where it is made for one, and so is a library's call
+made for its value: `X = random.random()` moves the generator too, and counts by `X` where a body reads it. A load
+that acts so, and is edited, can leave a body taken that a fresh build would make otherwise. The remedy is the
+author's, and one line: the same call made for what it does (`random.seed(1)`, `setup()`, `_ = setup()`), which
+every body counts, and whose edit makes the worker that ran it give way.
+
 The snapshot's part listing (0.7's `--mode list`) is gone by decision: `xbf.read` and `step.read`
 (a document's tree) and `cad inspect DOC REF` (what a ref names) are the facts route.

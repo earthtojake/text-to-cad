@@ -755,8 +755,7 @@ def _build(script: Path, functions: list[str] | None = None, *, log: Callable[[s
             if take:
                 from cad._engine import sources
 
-                files = [getattr(sys.modules.get(name), "__file__", None) for name in sorted(context.loaded)]
-                left = sources.unsettled(script, [file for file in files if file])
+                left = sources.unsettled(script, sorted(context.loaded))
                 if left is not None:
                     raise Unsettled(f"its worker ran top-level statements of {Path(left).name} that this load does "
                                     "not run as they were, and what they did may remain there: the next run starts "
