@@ -51,7 +51,7 @@ def runtime_build_hint(path: Path | str, *, overridable: bool = True) -> str:
     """
     if _in_source_checkout():
         return (
-            "The server is running from a source checkout, where the packaged runtime is BUILT "
+            "The viewer is running from a source checkout, where the packaged runtime is BUILT "
             "and never committed: run scripts/bundle/bundle.sh to produce it. "
             f"Expected it at {path}."
         )

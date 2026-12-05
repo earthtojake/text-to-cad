@@ -12,6 +12,7 @@ import { ADMIN_ROUTES } from "./api/admin";
 import { LEGACY_ROUTES, MACHINE_ROUTES, STORAGE_ROUTES } from "./api/routes";
 import { authenticate, type Authenticate, type Caller, type Scope } from "./auth/authenticate";
 import { AUTH_ROUTES } from "./auth/routes";
+import { renewed } from "./auth/sessions";
 import type { Env } from "./env";
 import { finished, refuse } from "./http";
 import { mcpFetch } from "./mcp/server";
@@ -123,7 +124,7 @@ function decoded(segment: string): string | null {
 /** The Worker's fetch handler over `routes`, asking `who` for the caller. */
 export function router(routes: Route[], who: Authenticate = authenticate) {
   const compiled = routes.map((route) => ({ route, pattern: compile(route.path) }));
-  return async (request: Request, env: Env, ctx: ExecutionContext): Promise<Response> => {
+  const routed = async (request: Request, env: Env, ctx: ExecutionContext): Promise<Response> => {
     const url = new URL(request.url);
     const parts = url.pathname.split("/").slice(1);
     for (const { route, pattern } of compiled) {
@@ -176,6 +177,10 @@ export function router(routes: Route[], who: Authenticate = authenticate) {
     }
     return finished(refuse("not_found", `Nothing is at ${url.pathname}.`));
   };
+  // Every answer, whoever asked for the session (the router, a page): a session its request found due is renewed
+  // with it, the browser's cookie set again (src/auth/sessions.ts).
+  return async (request: Request, env: Env, ctx: ExecutionContext): Promise<Response> => (
+    renewed(request, env, await routed(request, env, ctx)));
 }
 
 const routed = router(ROUTES);

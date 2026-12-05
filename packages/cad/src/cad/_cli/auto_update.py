@@ -80,7 +80,7 @@ def _by_the_server(op: str, on: bool, **more: str | bool) -> bool | None:
     kept = answer.get("on") if op != "auto_update" else (answer.get("switches") or {}).get("on")
     if answer.get("ok") is True and isinstance(kept, bool):
         return kept
-    raise OSError(str(answer.get("failed") or "the server did not keep it"))
+    raise OSError(str(answer.get("failed") or "the viewer did not keep it"))
 
 
 # How long the server may take to keep a switch: one that never answers is not waited on.

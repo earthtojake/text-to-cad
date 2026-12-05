@@ -3,7 +3,9 @@ own does (``tests/python/packages/cad/test_atomic_replace.py`` holds that policy
 
 from __future__ import annotations
 
+import contextlib
 import os
+import re
 import tempfile
 import time
 import unittest
@@ -123,6 +125,59 @@ class StagingTest(unittest.TestCase):
         umask = os.umask(0)
         os.umask(umask)
         self.assertEqual(stat.S_IMODE(new.stat().st_mode), 0o666 & ~umask, "a new file: the mode the system gives")
+
+    def test_a_write_the_system_refuses_names_its_target_never_the_staging_file(self) -> None:
+        import errno
+
+        target = self.folder / "part.step"
+        target.write_bytes(b"before")
+        full = OSError(errno.ENOSPC, "No space left on device")
+        said = f"cannot write {target}: No space left on device"
+
+        def writes_past_a_full_disk(staged: Path) -> None:
+            staged.write_bytes(b"half")
+            raise OSError(errno.ENOSPC, "No space left on device")
+
+        def names_its_own_file(staged: Path) -> None:
+            raise OSError(errno.ENAMETOOLONG, "File name too long", str(staged))
+
+        # The staging folder, the file made in it, and its move over the target: each the target's failure, in one
+        # line, the system's reason kept; the target holds what it held, and nothing is left beside it.
+        for patched, write in ((mock.patch.object(atomic_replace, "_stage", side_effect=full), None),
+                               (mock.patch.object(atomic_replace, "replace_atomic", side_effect=full), None),
+                               (contextlib.nullcontext(), writes_past_a_full_disk),
+                               (contextlib.nullcontext(), names_its_own_file)):
+            with patched, self.assertRaises(atomic_replace.WriteFailed) as failed:
+                atomic_replace.put(target, write or (lambda staged: staged.write_bytes(b"after")))
+            self.assertRegex(str(failed.exception), rf"^cannot write {re.escape(str(target))}: [A-Z][a-z ]+$")
+            self.assertNotIn(".tmp", str(failed.exception))
+            self.assertIsInstance(failed.exception, OSError)
+            self.assertNotIsInstance(failed.exception, ValueError)
+            self.assertEqual((target.read_bytes(), sorted(path.name for path in self.folder.iterdir())),
+                             (b"before", ["part.step"]))
+        with mock.patch.object(atomic_replace, "_stage", side_effect=full):
+            with self.assertRaises(atomic_replace.WriteFailed) as failed:
+                atomic_replace.put(target, lambda staged: staged.write_bytes(b"after"))
+            self.assertEqual((str(failed.exception), failed.exception.errno), (said, errno.ENOSPC))
+            with self.assertRaises(atomic_replace.WriteFailed) as failed, atomic_replace.staging(target):
+                self.fail("no folder was made")
+            self.assertEqual(str(failed.exception), said)
+        # An error of another file than the one being written is that file's, as it is.
+        missing = FileNotFoundError(errno.ENOENT, "No such file or directory", str(self.folder / "source.step"))
+        with self.assertRaises(FileNotFoundError) as passed:
+            atomic_replace.put(target, mock.Mock(side_effect=missing))
+        self.assertIs(passed.exception, missing)
+        # A folder this user may not write in refuses the staging folder by whatever error its file system gives
+        # (a /proc answers "no such file"): the folder's refusal, an input to change, as a read-only one's is.
+        odd = FileNotFoundError(errno.ENOENT, "No such file or directory", str(self.folder / ".part.abcdefgh.tmp"))
+        with mock.patch.object(atomic_replace, "_stage", side_effect=odd), \
+                mock.patch.object(atomic_replace.os, "access", return_value=False):
+            with self.assertRaises(atomic_replace.FolderRefused) as refused:
+                atomic_replace.put(target, lambda staged: staged.write_bytes(b"after"))
+            self.assertEqual(str(refused.exception), atomic_replace.refused_folder(target))
+            self.assertEqual(atomic_replace.put(target, lambda staged: staged.write_bytes(b"before")), (False, 6))
+            with self.assertRaises(atomic_replace.FolderRefused), atomic_replace.staging(target):
+                self.fail("no folder was made")
 
     def test_a_stage_is_in_a_private_folder_of_its_own_that_goes_with_the_block(self) -> None:
         target = self.folder / "part.glb"

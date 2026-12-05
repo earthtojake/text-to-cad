@@ -2,6 +2,7 @@ import { env } from "cloudflare:workers";
 import { afterEach, describe, expect, it, vi } from "vitest";
 
 import { sha256, stamp } from "../src/auth/secrets";
+import { renewed as renewedAnswer, signedIn } from "../src/auth/sessions";
 import { clientKey } from "../src/http";
 import { codeMail } from "../src/auth/mail";
 import { authorizeUrl, consent, register } from "./apps";
@@ -775,16 +776,81 @@ describe("the session", () => {
     expect((await api("/v1/account", { headers: { Cookie: `cad_session=${token}` } })).status).toBe(401);
   });
 
-  it("lives 30 days from its last use", async () => {
+  it("lives 30 days from its last use, its row and the browser's cookie renewed together, at most once an hour", async () => {
     const browser = new Browser();
     await browser.signInByEmail(address());
-    const hash = await sha256(browser.cookies.get("cad_session")!);
-    await env.DB.prepare("UPDATE sessions SET used = '2026-01-01T00:00:00Z', expires = '2099-01-01T00:00:00Z' WHERE hash = ?").bind(hash).run();
-    expect((await browser.fetch("/v1/account")).status).toBe(200);
-    const renewed = await env.DB.prepare("SELECT used, expires FROM sessions WHERE hash = ?").bind(hash).first<{ used: string; expires: string }>();
-    expect(Date.parse(renewed!.expires) - Date.parse(renewed!.used)).toBe(30 * 86_400_000);
-    await env.DB.prepare("UPDATE sessions SET expires = '2026-01-01T00:00:00Z' WHERE hash = ?").bind(hash).run();
-    expect((await browser.fetch("/v1/account")).status).toBe(401);
+    const token = browser.cookies.get("cad_session")!;
+    const hash = await sha256(token);
+    const LONG_AGO = "2026-01-01T00:00:00Z";
+    const row = async () => (await env.DB.prepare("SELECT used, expires FROM sessions WHERE hash = ?").bind(hash)
+      .first<{ used: string; expires: string }>())!;
+    const lastUsedLongAgo = () => env.DB.prepare("UPDATE sessions SET used = ?1, expires = '2099-01-01T00:00:00Z' WHERE hash = ?2")
+      .bind(LONG_AGO, hash).run();
+    // A use within the hour of the sign-in renews nothing: the answer sets no cookie.
+    const signed = await row();
+    const soon = await browser.fetch("/v1/account");
+    expect(soon.status).toBe(200);
+    expect(soon.headers.getSetCookie()).toEqual([]);
+    expect(await row()).toEqual(signed);
+    // A use after it renews both: the row lives 30 days from now, and the answer sets the cookie as the sign-in did.
+    await lastUsedLongAgo();
+    const used = await browser.fetch("/v1/account");
+    expect(used.status).toBe(200);
+    expect(used.headers.getSetCookie()).toEqual([`cad_session=${token}; Path=/; HttpOnly; Secure; SameSite=Lax; Max-Age=2592000`]);
+    const renewed = await row();
+    expect(Date.parse(renewed.expires) - Date.parse(renewed.used)).toBe(30 * 86_400_000);
+    expect(Math.abs(Date.now() - Date.parse(renewed.used))).toBeLessThan(60_000);
+    expect((await browser.fetch("/v1/account")).headers.getSetCookie()).toEqual([]);
+    // A page that asks for the session itself renews it as a read does.
+    await lastUsedLongAgo();
+    const page = await browser.fetch("/account");
+    expect(page.status).toBe(200);
+    expect(page.headers.getSetCookie()).toEqual([`cad_session=${token}; Path=/; HttpOnly; Secure; SameSite=Lax; Max-Age=2592000`]);
+    // An answer a cache may give again carries no cookie and leaves the session due: the next use's answer renews it.
+    await lastUsedLongAgo();
+    const asked = new Request(`${ORIGIN}/v1/documents/a/packs/b`, { headers: { Cookie: `cad_session=${token}` } });
+    expect(await signedIn(asked, env)).toMatchObject({ token });
+    const pack = await renewedAnswer(asked, env, new Response("a pack", { headers: { "Cache-Control": "private, max-age=31536000, immutable" } }));
+    expect(pack.headers.getSetCookie()).toEqual([]);
+    expect((await row()).used).toBe(LONG_AGO);
+    // The MCP server's host is no place the cookie is read, or set.
+    const mcp = await call(`${env.MCP_ORIGIN}/mcp`, { method: "POST", headers: { Cookie: `cad_session=${token}` } });
+    expect(mcp.status).toBe(401);
+    expect(mcp.headers.getSetCookie()).toEqual([]);
+    expect((await row()).used).toBe(LONG_AGO);
+    expect((await browser.fetch("/v1/account")).headers.getSetCookie()).toHaveLength(1);
+    // Past its 30 days it signs in nothing, and nothing renews it.
+    await env.DB.prepare("UPDATE sessions SET used = ?1, expires = ?1 WHERE hash = ?2").bind(LONG_AGO, hash).run();
+    const late = await browser.fetch("/v1/account");
+    expect(late.status).toBe(401);
+    expect(late.headers.getSetCookie()).toEqual([]);
+    expect((await row()).expires).toBe(LONG_AGO);
+  });
+
+  it("is ended by a sign-out though due its renewal: the cookie is cleared, never set again", async () => {
+    const browser = new Browser();
+    await browser.signInByEmail(address());
+    const token = browser.cookies.get("cad_session")!;
+    const hash = await sha256(token);
+    expect((await browser.fetch("/account")).status).toBe(200);
+    await env.DB.prepare("UPDATE sessions SET used = '2026-01-01T00:00:00Z' WHERE hash = ?").bind(hash).run();
+    const out = await browser.post("/signout", {});
+    expect(out.status).toBe(302);
+    expect(out.headers.getSetCookie().filter((line) => line.startsWith("cad_session=")))
+      .toEqual(["cad_session=; Path=/; HttpOnly; Secure; SameSite=Lax; Max-Age=0"]);
+    expect(browser.cookies.has("cad_session")).toBe(false);
+    expect(await env.DB.prepare("SELECT count(*) AS n FROM sessions WHERE hash = ?").bind(hash).first("n")).toBe(0);
+    expect(await signedIn(new Request(`${ORIGIN}/v1/account`, { headers: { Cookie: `cad_session=${token}` } }), env)).toBeNull();
+    // A read that found a session due, answered after that session was ended, finds no row to renew: it sets no cookie.
+    const other = new Browser();
+    await other.signInByEmail(address());
+    const ended = other.cookies.get("cad_session")!;
+    await env.DB.prepare("UPDATE sessions SET used = '2026-01-01T00:00:00Z' WHERE hash = ?").bind(await sha256(ended)).run();
+    const read = new Request(`${ORIGIN}/v1/account`, { headers: { Cookie: `cad_session=${ended}` } });
+    expect(await signedIn(read, env)).toMatchObject({ token: ended });
+    await env.DB.prepare("DELETE FROM sessions WHERE hash = ?").bind(await sha256(ended)).run();
+    const answer = await renewedAnswer(read, env, new Response("{}", { headers: { "Cache-Control": "no-store" } }));
+    expect(answer.headers.getSetCookie()).toEqual([]);
   });
 
   it("leads the pages to /signin and back, and /signin straight on once signed in", async () => {

@@ -489,14 +489,15 @@ class WorkerProgressTest(unittest.TestCase):
         elapsed = [frame["elapsedMs"] for frame in frames]
         self.assertEqual(elapsed, sorted(elapsed))
         self.assertEqual(frames[-1]["detail"], "slow.xbf")
-        # ``python slow.py`` with its stderr no terminal: the build's log, and no bar.
+        # ``python slow.py`` with its stderr no terminal: the run's report, which names the file once, and no bar.
         self.write(size=3)
         for name in ("one", "two", "three"):
             (self.folder / f"{name}.go").touch()
         running = self.start("slow.py")
-        _out, err = viewer_service.communicate(running, self.env)
+        out, err = viewer_service.communicate(running, self.env)
         self.assertEqual(running.returncode, 0, err)
-        self.assertIn("wrote XBF/slow.xbf", err)
+        self.assertRegex(out, r"(?m)^  XBF/slow\.xbf \(written, ")
+        self.assertNotIn("slow.xbf", err)
         self.assertFalse({"\r", "▕", "✓"} & set(err), err)
 
 

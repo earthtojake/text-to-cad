@@ -298,7 +298,7 @@ class BaseTest(unittest.TestCase):
             self.assertTrue(str(first).startswith(f"uv cannot make the CAD kernel environment on "
                                                   f"{self.installation.executable}: Failed to inspect Python "
                                                   "interpreter. "), str(first))
-            self.assertTrue(str(first).endswith(". The engine does not try again until it restarts; "
+            self.assertTrue(str(first).endswith(". cad does not try again until the viewer restarts; "
                                                 '`cad run -c "import build123d"` tries again, saying each step.'))
             now[0] += 3600
             for _ in range(3):
@@ -306,7 +306,7 @@ class BaseTest(unittest.TestCase):
             self.assertEqual(asked, ["venv"], "made once: the later requests are told the failure, uv not run")
             self.assertEqual(later.cause, "python")
             self.assertIn(": Failed to inspect Python interpreter", str(later))
-            self.assertIn(" (its try 60 min ago; nothing made since). The engine does not try again until it restarts; "
+            self.assertIn(" (its try 60 min ago; nothing made since). cad does not try again until the viewer restarts; "
                           '`cad run -c "import build123d"` tries again', str(later))
             # Telemetry is told it once, however many requests are.
             self.assertEqual([making.claim(), making.claim()], [True, False])
@@ -329,11 +329,11 @@ class BaseTest(unittest.TestCase):
         with self.kernel(making, fake):
             first = self.refused()
             self.assertEqual(first.cause, "network")
-            self.assertTrue(str(first).endswith(". The engine tries again on a request 5 min from now; "
+            self.assertTrue(str(first).endswith(". cad tries again on a request 5 min from now; "
                                                 '`cad run -c "import build123d"` tries now, saying each step.'), str(first))
             now[0] = base.RETRY_SECONDS - 40
             waiting = self.refused()
-            self.assertIn("(its try 4 min ago; nothing made since). The engine tries again on a request 40 s from now",
+            self.assertIn("(its try 4 min ago; nothing made since). cad tries again on a request 40 s from now",
                           str(waiting))
             self.assertEqual(fake.asked(), ["venv", "pip --offline", "pip"], "told, not made again, within the pause")
             now[0] = base.RETRY_SECONDS

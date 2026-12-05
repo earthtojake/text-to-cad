@@ -439,6 +439,54 @@ class HandleTest(unittest.TestCase):
         self.assertEqual(done.returncode, 0, done.stderr)
         self.assertEqual(json.loads(done.stdout.rsplit("RESULT ", 1)[1]), 7.0)
 
+    def test_a_run_says_each_model_in_one_block_and_each_declared_file_under_its_model_alone(self) -> None:
+        project = self.project("blocks", {"blocks.py": """
+            import build123d as bd
+            from cad import step, xbf
+
+
+            @xbf
+            @step
+            def bracket():
+                return bd.Box(40, 20, 6)
+
+
+            @xbf
+            def plate():
+                return bd.Box(60, 60, 3)
+
+
+            @xbf
+            def stack():
+                return bd.Compound(children=[plate().shape, bracket().shape.moved(bd.Pos(0, 0, 10))], label="stack")
+
+
+            if __name__ == "__main__":
+                bracket()
+                plate()
+                stack()
+        """})
+        for said, state in (("built", "written"), ("took", "kept")):
+            done = viewer_service.run([sys.executable, "blocks.py"], cwd=project, env=self.env)
+            self.assertEqual(done.returncode, 0, done.stderr)
+            # Nothing beside the report names a file: a line said as a file landed came before its model's own
+            # line, under the model before, and said again what the report says.
+            self.assertNotRegex(done.stderr, r"(?m)^\s*(wrote|kept) ", done.stderr)
+            blocks = [block.splitlines() for block in done.stdout.replace("\ntook ", "\nbuilt ").split("\nbuilt ")]
+            self.assertEqual([block[0].removeprefix("built ").removeprefix("took ").split()[0] for block in blocks],
+                             ["blocks.py::bracket", "blocks.py::plate", "blocks.py::stack"], done.stdout)
+            self.assertTrue(all(line.startswith("  ") for block in blocks for line in block[1:]), done.stdout)
+            files = [[line.strip().split(" (")[0] + " " + line.split("(")[1].split(",")[0]
+                      for line in block if line.startswith("  ") and line.rstrip().endswith("B)")] for block in blocks]
+            if said == "built":
+                self.assertEqual(files[:2], [["bracket.xbf written", "bracket.step written"], ["plate.xbf written"]],
+                                 done.stdout)
+            self.assertEqual([file.split()[0] for file in files[0]], ["bracket.xbf", "bracket.step"], done.stdout)
+            # The assembly's own file, then, where its body ran, each child's under the child's name.
+            self.assertEqual([file.split()[0] for file in files[2]],
+                             ["stack.xbf", "plate.xbf", "bracket.xbf", "bracket.step"] if said == "built"
+                             else ["stack.xbf"], done.stdout)
+
     def test_an_export_a_program_makes_says_each_file_it_wrote_as_the_export_verb_does(self) -> None:
         project = self.project("exports", {"parts.py": PARTS, "exports.py": """
             import cad

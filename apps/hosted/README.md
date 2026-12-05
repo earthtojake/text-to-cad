@@ -73,7 +73,8 @@ src/storage.ts              # the storage interface, and its implementation over
 src/legacy/share.ts         # the share service's links, read and deleted until they expire
 src/abuse.ts                # the abuse address, whether a share is down, whether an account is suspended
 src/pages/report.ts         # GET and POST /report: the form anyone reports a share with, and its confirmation
-src/pages/rules.ts          # GET /acceptable-use: the rules, reporting, contesting, copyright notices; OWNER_FACTS
+src/pages/rules.ts          # GET /acceptable-use: the rules, reporting, contesting, copyright notices; the operator
+                            # from src/legal/facts.ts, the copyright agent its own (OWNER_FACTS)
 src/api/admin.ts            # the operator's routes, /v1/admin/... (404 without ADMIN_TOKEN): reports, takedowns,
                             # suspensions; how they are used is ABUSE.md
 src/sweep.ts                # the daily sweep

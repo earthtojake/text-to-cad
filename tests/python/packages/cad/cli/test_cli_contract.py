@@ -220,6 +220,25 @@ class TheDispatcher(unittest.TestCase):
             with self.assertRaises(RuntimeError):  # without --json, its traceback the person's
                 _cad(["server", "status"])
 
+    def test_a_file_the_system_refuses_as_it_is_written_is_the_work_s_failure_in_one_line(self) -> None:
+        # A full disk found only as the file is written: no crash and no staging file's name, but ``failed``, exit 1,
+        # in the one line that names the destination, whether the verb wrote it here or its reader did.
+        from cad._engine import api
+        from cad._engine.atomic_replace import WriteFailed
+
+        with tempfile.TemporaryDirectory() as folder:
+            source, out_file = Path(folder, "a.xbf"), Path(folder, "a.step")
+            source.write_bytes(b"")
+            said = f"cannot write {out_file}: No space left on device"
+            for raised in (WriteFailed(said), api.EngineError(said)):
+                with mock.patch.object(api, "export", side_effect=raised), mock.patch.object(cli, "_tell"), \
+                        mock.patch.object(cli, "_report") as reported:
+                    code, out, err = _cad(["export", str(source), str(out_file), "--json"])
+                    self.assertEqual((code, err), (1, ""))
+                    self.assertEqual(json.loads(out), {"ok": False, "error": said, "reason": "failed"})
+                    self.assertEqual(_cad(["export", str(source), str(out_file)]), (1, "", f"cad export: {said}\n"))
+                    reported.assert_not_called()
+
     def test_a_failure_s_words_are_on_stderr_and_stdout_keeps_the_answers(self) -> None:
         # A choice that could not be kept is the work's failure (exit 1), said on stderr as every command's is.
         from cad._telemetry import recorder as analytics

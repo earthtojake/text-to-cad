@@ -461,7 +461,7 @@ class UpdateTests(PluginRuns):
         with mock.patch.object(plugin_catch_up, "RUN_SECONDS", 0):
             done = self.cad_plugin("install", **SERVER)
         self.assertEqual((computer.STOPPED, 124, []), (done.returncode, done.returncode, self.calls()))
-        self.assertEqual(done.stderr, "cad plugin install: stopped after 0 seconds, all a run the cad server began may "
+        self.assertEqual(done.stderr, "cad plugin install: stopped after 0 seconds, all a run the viewer began may "
                                       "take; the apps it had not reached were left as they were\n")
         self.assertNotIn("update auto", done.stdout)
         self.assertEqual(ended(), ("0.0.1", "failed", 124))
@@ -537,7 +537,7 @@ class UpdateTests(PluginRuns):
         done = subprocess.run([line[0], "-c", STUCK, *line[3:]], env=environ, capture_output=True, text=True,
                               encoding="utf-8", timeout=120)
         self.assertEqual((done.returncode, done.stdout), (124, "Setting up the plugin in each agent app found here:\n"))
-        self.assertRegex(done.stderr, r"\Acad plugin install: ended after \d+ seconds, past the 0 a run the cad server "
+        self.assertRegex(done.stderr, r"\Acad plugin install: ended after \d+ seconds, past the 0 a run the viewer "
                                       r"began may take: a step of it never came back, and what it had not done was "
                                       r"left as it was\n\Z")
         kept = self.kept()

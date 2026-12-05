@@ -332,9 +332,10 @@ takes those whose expiry KV holds later than the grant's, or never, and the gran
 Anyone can report a share, and an operator acts on reports; the rules are the page `GET /acceptable-use`
 (`src/pages/rules.ts`, linked from the sign-in, account and report pages), which also says how to report, how to
 contest a removal, what a copyright notice must hold, and that apparent CSAM is reported to NCMEC. The address for
-all of it is `contact@cad.fun` (`ABUSE_ADDRESS`, `src/abuse.ts`). Facts only the owner can state (the operator's legal
-name, a postal address, a registered copyright agent) are `OWNER_FACTS` in `rules.ts`, each left off the page while
-it is null. The operator's procedure is [apps/hosted/ABUSE.md](../../apps/hosted/ABUSE.md).
+all of it is `contact@cad.fun` (`ABUSE_ADDRESS`, `src/abuse.ts`). Who operates the service, and its postal address,
+are the Terms' and the Privacy Policy's facts (`FACTS`, `src/legal/facts.ts`), read from there; the one fact of this
+page alone, a registered copyright agent, is `OWNER_FACTS` in `rules.ts`. The address and the agent are each left off
+the page while null. The operator's procedure is [apps/hosted/ABUSE.md](../../apps/hosted/ABUSE.md).
 `migrations/0002_abuse.sql` adds the tables.
 
 **The report form** (`src/pages/report.ts`): `GET /report?share=<link or path>` is the form, the share's link filled
@@ -546,7 +547,10 @@ Someone who knows an address can spend its day's mail, so that its person signs 
 end a code its person already holds.
 
 **Sessions.** Signing in sets `cad_session` (HttpOnly, Secure, SameSite=Lax), 30 days from its last use, renewed at
-most hourly (D1 `sessions`). It answers for a read from anywhere, and for a change only where `Origin` is the
+most hourly (D1 `sessions`): a use that finds the last renewal older than an hour renews the row and, on its answer,
+sets the cookie again as the sign-in set it, so the browser keeps it as long as the service does. The router does
+both, for every route. An answer that sets the cookie itself (a sign-in's, a sign-out's) or that a cache may give
+again (a pack's) renews neither, and the next use does. It answers for a read from anywhere, and for a change only where `Origin` is the
 service's own; the router takes it only where a route does (above). `POST /signout` from the service's own page ends
 it and clears the cookie (on to `/signin`, with the form's `next` where it names one); posted from anywhere else it
 changes nothing, the browser's cookie included. A sign-out that ended a session also sets `cad_signed_out`

@@ -2,19 +2,19 @@
  * report and to contest, copyright notices, and child sexual abuse material. */
 
 import { ABUSE_ADDRESS } from "../abuse";
+import { FACTS } from "../legal/facts";
 import { FOOTER, html, page } from "./page";
 
 /**
- * OWNER TO SUPPLY: facts about who runs the service that only its owner can state. Each one left null is left off the
- * page (nothing false or placeholder is shown); set each to its text once it is known.
- * - `operator`: the legal name of who operates cad.fun.
- * - `postalAddress`: the operator's postal address, for notices sent by post.
+ * OWNER TO SUPPLY: the one fact of this page alone, which only the service's owner can state. Left null, it is left
+ * off the page (nothing false or placeholder is shown); set it to its text once it is known.
  * - `dmcaAgent`: the agent designated with the U.S. Copyright Office to receive copyright notices (name, and the
  *   address it is registered at), where one is registered; notices go to the abuse address either way.
+ *
+ * Who operates the service and its postal address are the Terms' and the Privacy Policy's too: `FACTS`
+ * (`src/legal/facts.ts`), read here, the address left off while it is null there.
  */
-export const OWNER_FACTS: { operator: string | null; postalAddress: string | null; dmcaAgent: string | null } = {
-  operator: null,
-  postalAddress: null,
+export const OWNER_FACTS: { dmcaAgent: string | null } = {
   dmcaAgent: null,
 };
 
@@ -22,10 +22,11 @@ const MAIL = html`<a href="mailto:${ABUSE_ADDRESS}">${ABUSE_ADDRESS}</a>`;
 
 /** `GET /acceptable-use`. */
 export function rulesPage(): Response {
-  const { operator, postalAddress, dmcaAgent } = OWNER_FACTS;
+  const { dmcaAgent } = OWNER_FACTS;
+  const { operator, contact: { postal: postalAddress } } = FACTS;
   return page("Acceptable use and reporting", html`<h1>Acceptable use and reporting</h1>
 <p>cad.fun keeps the CAD files people publish and shares them by public link. These rules hold for everything you
-push, build or share on it${operator ? html`, which ${operator} operates` : ""}.</p>
+push, build or share on it, which ${operator} operates.</p>
 
 <h2>What may not be shared</h2>
 <ul>

@@ -503,7 +503,7 @@ class StaticDistAndSpa(HttpLayerTestCase):
                 self.assertEqual(set(answer), {"error", "hint"})
         self.assertEqual(json.loads(self.fixture.request("GET", "/api/v1/nope")[2]),
                          {"error": "no route /api/v1/nope",
-                          "hint": "the engine's routes are /api/documents, /api/derived, /api/events, /api/home, "
+                          "hint": "the viewer's routes are /api/documents, /api/derived, /api/events, /api/home, "
                                   "/api/projects, /api/server, /api/settings, /api/local and /api/look/environment"})
 
     def test_every_route_the_404_names_is_answered(self):

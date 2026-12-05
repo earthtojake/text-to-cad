@@ -57,6 +57,15 @@ async function mailbox(request: Request): Promise<Response> {
   }
 }
 
+// What the deploy asks of the service it deployed (.github/workflows/deploy-hosted.yml, "Check the deployed service":
+// each a line `check "<label>" "<status> <redirect>" "<url>" [<method>]`), handed to the tests, which ask the same
+// of the Worker (test/site.test.ts): a route that changes its answer changes the deploy's check with it.
+function deployChecks(): { label: string; expected: string; url: string; method: string }[] {
+  const workflow = fs.readFileSync(path.join(import.meta.dirname, "../../.github/workflows/deploy-hosted.yml"), "utf8");
+  return [...workflow.matchAll(/^ +check "([^"]+)" "([^"]*)" "([^"]+)"(?: ([A-Z]+))? \|\| status=1$/gm)]
+    .map(([, label, expected, url, method = "GET"]) => ({ label, expected, url, method }));
+}
+
 // The tests run in workerd, every binding of wrangler.jsonc local and in memory: no account, no network, no
 // container. The Worker's module is test/main.ts, which adds the stub machine that BUILDER names here in place of
 // the container. The migrations are handed to the tests, which apply them (test/setup.ts). GitHub's and Google's
@@ -73,6 +82,7 @@ export default defineConfig(async () => {
           durableObjects: { BUILDER: "StubBuilder" },
           bindings: {
             TEST_MIGRATIONS: migrations,
+            TEST_DEPLOY_CHECKS: deployChecks(),
             GITHUB_CLIENT_ID: "test-github-client",
             GITHUB_CLIENT_SECRET: "test-github-secret",
             GOOGLE_CLIENT_ID: "test-google-client",

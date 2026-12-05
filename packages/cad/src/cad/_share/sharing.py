@@ -63,7 +63,7 @@ client, ``cad._account.client``, which is too):
   and revision, and its share's id and link once shared (``remote_record``); and a cloned file's entry's ``origin``,
   the link it came from and, where the account owns it, the document's id and name there (``origin_record``); and in
   the file's own folder of the cache (``folder_of``, ``<cache>/documents/<id>/``): where each file of its last push
-  lives (``STORED``). A command asks the running server to write the library (``{"op": "share"}``: ``answer``), which
+  lives (``STORED``). A command asks the running viewer service to write the library (``{"op": "share"}``: ``answer``), which
   writes it as it writes every change of it, and writes it itself where none answers. Nothing in the cache is needed:
   deleted, the next push packs every file again, and the account keeps each pack once.
 
@@ -2263,7 +2263,7 @@ def change(request: dict[str, Any]) -> dict[str, Any]:
 
 
 def answer(request: dict[str, Any]) -> dict[str, Any]:
-    """The server's answer to ``{"op": "share", ...}``: the change made for a command (``change``), so a shell
+    """The viewer service's answer to ``{"op": "share", ...}``: the change made for a command (``change``), so a shell
     whose sandbox may not write cad's state folder (an agent app's) keeps a push or a clone with no permission
     asked. The request's own words (its ``op``, and the ``token`` a Windows client sends with each) are not the
     change."""
@@ -2274,8 +2274,8 @@ def answer(request: dict[str, Any]) -> dict[str, Any]:
 
 
 def keep(**asked: Any) -> dict[str, Any]:
-    """``change`` made by the running server where one answers that knows it, else in this process -- a sandboxed
-    shell's command asks the server, as ``cad update auto`` does. ``OSError`` in either's words where it could not."""
+    """``change`` made by the running viewer service where one answers that knows it, else in this process -- a sandboxed
+    shell's command asks the viewer service, as ``cad update auto`` does. ``OSError`` in either's words where it could not."""
     from cad._engine import client
 
     try:
@@ -2283,9 +2283,9 @@ def keep(**asked: Any) -> dict[str, Any]:
     except ConnectionError:
         found = None
     if isinstance(found, dict) and str(found.get("failed", "")).startswith("unknown request"):
-        found = None  # a server of a release before sharing: written here
+        found = None  # a viewer service of a release before sharing: written here
     if found is None:
         found = change(asked)
     if found.get("ok") is not True:
-        raise OSError(str(found.get("failed") or "the cad server did not keep it"))
+        raise OSError(str(found.get("failed") or "the viewer did not keep it"))
     return found

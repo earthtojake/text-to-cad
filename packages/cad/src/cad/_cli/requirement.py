@@ -1,7 +1,7 @@
 """``cad requirement [INTEGRATION ...] [--json]``: the exact requirement that installs this device's cad, for a
 program run with a Python of its own (a project's environment, a person's interpreter) -- ``cad==0.10.0``,
 ``cad[build123d]==0.10.0`` with the build123d integration, or the installation's source tree or wheel where
-it was made from one (``base.Installation.requirement``) -- so that Python's builds meet the device's engine
+it was made from one (``base.Installation.requirement``) -- so that Python's builds meet the device's cad
 at its release (the worker contract).
 
 Each integration is one of cad's extras (``cad._internal.integrations``: ``build123d``, ``kicad``), given

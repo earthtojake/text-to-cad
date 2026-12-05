@@ -941,7 +941,7 @@ def _keep(path: Path, record: dict[str, Any]) -> None:
 
 NOT_THE_TOOL = ("the cad viewer running is not a global install of cad: run `cad stop`, then `cad viewer`, then "
                 "`cad update` again")
-CHECK_OFF = ("this cad server does not look for updates (CAD_UPDATE_CHECK=0, CI, or a development build), so it does "
+CHECK_OFF = ("this cad viewer does not look for updates (CAD_UPDATE_CHECK=0, CI, or a development build), so it does "
              "not update cad")
 
 

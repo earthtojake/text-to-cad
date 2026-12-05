@@ -629,7 +629,7 @@ class TabServerTest(_Session):
             built.append(True)
             error = ImportError(refused, name="_multiprocessing")
             raise serve.KernelProcessesUnavailable(
-                f"the server has no CAD kernel environment ({type(error).__name__}: {error})", "probe") from error
+                f"cad has no CAD kernel environment ({type(error).__name__}: {error})", "probe") from error
 
         making = base.Making()
         making.state = "failed"

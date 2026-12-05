@@ -22,7 +22,7 @@ from typing import Any, Callable
 from cad._state import places
 from cad._engine.door import Connection, answering, dial, dial_port
 from cad._engine.previous import version
-from cad._engine.said import COMMAND, SERVER
+from cad._engine.said import COMMAND
 
 __all__ = ["make_way", "request", "start", "sweep"]
 
@@ -120,7 +120,7 @@ def _updated(release: str | None) -> str:
 def _connect(address: Path | None = None, *, stopping: bool = False) -> Connection | None:
     """A connection to the daemon at ``address`` (its door, on Windows its port file; by default
     the engine's), or None when none answers there or it greets in a protocol this side does not
-    speak. ``ConnectionError`` when the system refuses this process the engine's folder (a sandbox
+    speak. ``ConnectionError`` when the system refuses this process the runtime folder (a sandbox
     that forbids writing there); None instead for a daemon told to stop (``stopping``: ``wait_gone``),
     whose stop a sandbox would have refused already: Windows refuses every open of a file being removed
     until the last handle on it closes, however long that takes, so its port file refused then is
@@ -135,7 +135,7 @@ def _connect(address: Path | None = None, *, stopping: bool = False) -> Connecti
     except PermissionError as error:
         if stopping:
             return None
-        raise _denied(f"opening a pipe in the engine's folder {places.engine_dir()}: {error.strerror or error}") from None
+        raise _denied(f"opening a pipe in the runtime folder {places.engine_dir()}: {error.strerror or error}") from None
     except (OSError, ValueError):
         return None
 
@@ -157,7 +157,7 @@ def _sandboxed() -> bool:
     shell sandbox with its network off refuses it (macOS Seatbelt the bind, Linux's seccomp the socket), and a server
     started there could never serve a build. Asked of the system, never read from a variable: an app that runs a
     command outside its sandbox, approved, may still hand it the sandbox's variables (one that says its network is
-    off). A sandbox that forbids writing the engine's folder is found as its door or
+    off). A sandbox that forbids writing the runtime folder is found as its door or
     folder is (``_denied``). The port is bound and let go, as the viewer service's own check does
     (``cad._viewer.service._can_listen``)."""
     try:
@@ -174,14 +174,14 @@ def _sandboxed() -> bool:
 
 
 def _denied(cause: str) -> ConnectionError:
-    """The engine refused by the system (a sandbox that forbids writing in the engine's folder),
+    """The viewer service refused by the system (a sandbox that forbids writing in the runtime folder),
     said to the agent or person who runs the command."""
-    return ConnectionError(f"the system denies {SERVER}'s engine ({cause}); a sandbox that forbids "
+    return ConnectionError(f"the system denies the {COMMAND} viewer ({cause}); a sandbox that forbids "
                            "it does: run this command outside it, or with the sandbox's permission")
 
 
 def _refused(error: OSError) -> bool:
-    """Whether ``error`` is the system refusing a write in the engine's folder (``_denied``): permission denied, or
+    """Whether ``error`` is the system refusing a write in the runtime folder (``_denied``): permission denied, or
     the folder on a file system mounted read-only (EROFS), as a sandbox that binds it so says it."""
     return isinstance(error, PermissionError) or error.errno == errno.EROFS
 
@@ -196,7 +196,7 @@ def _lock(path: Path | None = None) -> Any:
             raise ConnectionError(str(error)) from None
         if not _refused(error):
             raise
-        raise _denied(f"taking the lock in the engine's folder {places.engine_dir()}: "
+        raise _denied(f"taking the lock in the runtime folder {places.engine_dir()}: "
                       f"{error.strerror or error}") from None
 
 
@@ -209,7 +209,7 @@ def _not_started(code: int) -> ConnectionError:
         reason, denied = f"it exited with code {code}", False
     if denied:
         return ConnectionError(f"{SANDBOXED} ({reason})")
-    return ConnectionError(f"the engine server did not start: {reason}")
+    return ConnectionError(f"the {COMMAND} viewer did not start: {reason}")
 
 
 # Switches that govern only the process they are set in -- ``DO_NOT_TRACK`` and
@@ -261,7 +261,7 @@ def _working_folder() -> str | None:
     """Where the daemon (and every child it starts) stands. On POSIX the engine's own folder, which
     is this user's alone (``places.folder_refusal``): never the shared temporary folder above it,
     where another user could leave a file a name-resolved helper would find. On Windows the
-    per-user temporary folder above it, so the engine's folder holds no process's working folder."""
+    per-user temporary folder above it, so the runtime folder holds no process's working folder."""
     folder = places.engine_dir()
     if not places.WINDOWS:
         return str(folder) if folder.is_dir() else None
@@ -327,7 +327,7 @@ def start(port: int | None = None, host: str | None = None) -> str:
     except OSError as error:
         if not _refused(error):
             raise
-        raise _denied(f"making the engine's folder: {error.strerror or error}") from None
+        raise _denied(f"making the runtime folder: {error.strerror or error}") from None
     refusal = places.folder_refusal(places.engine_dir())
     if refusal is not None:  # said now, not after waiting out a daemon that cannot start there
         raise ConnectionError(refusal)
@@ -336,7 +336,7 @@ def start(port: int | None = None, host: str | None = None) -> str:
     except OSError as error:
         if not _refused(error):
             raise
-        raise _denied(f"writing in the engine's folder: {error.strerror or error}") from None
+        raise _denied(f"writing in the runtime folder: {error.strerror or error}") from None
     process = _spawn(port, host)
     began = time.monotonic()
     deadline = began + START_SECONDS
@@ -344,7 +344,7 @@ def start(port: int | None = None, host: str | None = None) -> str:
     while (answered := _connect()) is None:
         if time.monotonic() > deadline:
             if not _leaving():
-                raise ConnectionError("the engine server did not start")
+                raise ConnectionError(f"the {COMMAND} viewer did not start")
             # cad's own update is switching away from this release, its worker beating: uv's build of the next
             # release, its upgrade and its server's start may outlast a start's wait on a slow computer. Waited for
             # while it beats (``LEAVING``), a start's wait at a time.
@@ -513,7 +513,7 @@ def _within(seconds: float, work: Callable[[], Any]) -> Any:
     thread.start()
     thread.join(seconds)
     if not done:
-        raise Unanswered(f"the {COMMAND} server did not answer within {seconds:g} s")
+        raise Unanswered(f"the {COMMAND} viewer did not answer within {seconds:g} s")
     answered, value = done[0]
     if answered:
         return value
@@ -547,7 +547,7 @@ def _exchange(connection: Connection, message: dict[str, Any], on_log: Callable[
             _cut_short()
             raise
     _cut_short()
-    raise ConnectionError("the engine server closed the connection")
+    raise ConnectionError(f"the {COMMAND} viewer closed the connection")
 
 
 def _cut_short() -> None:
@@ -644,7 +644,7 @@ def sweep(*, stop: bool, seconds: float = 60.0, leave: str | None = None) -> dic
             except ConnectionError:
                 pass  # it closed the connection unanswered: stopping already (another start told it), as asked
             if not wait_gone(seconds, endpoint=endpoint, leave=leave):
-                raise StillThere(f"the engine server at {endpoint.address} did not exit")
+                raise StillThere(f"the {COMMAND} viewer at {endpoint.address} did not exit")
             found["stopped"].append(str(endpoint.address))
             _remove_dead(endpoint)  # what it left, should it have died before removing its files
             continue

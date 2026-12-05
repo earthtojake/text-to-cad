@@ -1,6 +1,6 @@
 """``cad run [--share [--no-source] [--yes]] [uv run's options] SCRIPT.py [ARGS] | -m MODULE [ARGS] | -c CODE |
-COMMAND [ARGS]`` -- ``uv run``, with cad pinned at the device's release and the environment made by the device's
-engine.
+COMMAND [ARGS]`` -- ``uv run``, with cad pinned at the device's release and the environment this command makes for
+it.
 
 It takes ``uv run``'s options and behaves as ``uv run`` does: a script's PEP 723 header (``# /// script``,
 its ``dependencies`` and ``requires-python``), ``--with`` (repeated, or a comma-separated list),
@@ -504,7 +504,7 @@ def description() -> str:
             "script's `# /// script` header names its own packages, and cad's integrations "
             "are worked out from its imports (a header naming `cad[...]` decides them); a "
             "command an integration declares (`kicad-cli`) gets that integration and runs "
-            f"headless.{lines} The environment is made once, by the device's engine, and "
+            f"headless.{lines} The environment is made once, by this command, and "
             "used again. uv run's options are taken as uv takes them. --share, before the script: once the run "
             "exits 0, each .xbf its models made is pushed to your cad.fun account and shared, with its source "
             "unless --no-source, one line each naming its link; the first share on a computer needs the person's "

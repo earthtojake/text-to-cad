@@ -167,7 +167,7 @@ class SandboxTest(unittest.TestCase):
                                         + r" \(the viewer cannot listen on a local port: Operation not permitted\)$"):
                 client.start()
         with mock.patch.object(client, "_spawn", lambda _port, _host=None: Exited({"reason": "it broke", "denied": False})):
-            with self.assertRaisesRegex(ConnectionError, r"^the engine server did not start: it broke$"):
+            with self.assertRaisesRegex(ConnectionError, r"^the cad viewer did not start: it broke$"):
                 client.start()
 
 
@@ -227,8 +227,8 @@ class EngineFolderTest(unittest.TestCase):
             for verb in ("status", "stop"):
                 with mock.patch("sys.stderr", new_callable=io.StringIO) as said, mock.patch("sys.stdout"):
                     self.assertEqual(cli.run(verb, []), 1)
-                self.assertRegex(said.getvalue(), rf"^cad {verb}: the system denies the cad server's engine "
-                                 r"\(taking the lock in the engine's folder .+: Permission denied\); .+ "
+                self.assertRegex(said.getvalue(), rf"^cad {verb}: the system denies the cad viewer "
+                                 r"\(taking the lock in the runtime folder .+: Permission denied\); .+ "
                                  r"run this command outside it, or with the sandbox's permission\n$")
 
     @unittest.skipIf(os.name == "nt", "a dead daemon's door is a POSIX FIFO")
@@ -252,15 +252,15 @@ class EngineFolderTest(unittest.TestCase):
                 return call(path, *args, **kwargs)
             return refused
 
-        denied = r"the system denies the cad server's engine \({}: Read-only file system\); .+ sandbox's permission$"
+        denied = r"the system denies the cad viewer \({}: Read-only file system\); .+ sandbox's permission$"
         with mock.patch.object(client, "_spawn", side_effect=AssertionError("a daemon was started")):
             with mock.patch.dict(os.environ, {"CAD_RUNTIME_DIR": str(self.engine / "engine")}), \
                     mock.patch.object(os, "mkdir", side_effect=read_only(os.mkdir)):
-                with self.assertRaisesRegex(ConnectionError, "^" + denied.format("making the engine's folder")):
+                with self.assertRaisesRegex(ConnectionError, "^" + denied.format("making the runtime folder")):
                     client.start()
             with mock.patch.dict(os.environ, {"CAD_RUNTIME_DIR": inside}), \
                     mock.patch.object(os, "unlink", side_effect=read_only(os.unlink)):
-                with self.assertRaisesRegex(ConnectionError, "^" + denied.format("writing in the engine's folder")):
+                with self.assertRaisesRegex(ConnectionError, "^" + denied.format("writing in the runtime folder")):
                     client.start()
         with mock.patch.dict(os.environ, {"CAD_RUNTIME_DIR": inside}):
             os.mkfifo(places.door_path(), 0o600)  # a dead daemon's door: status sweeps it, taking the lock
@@ -269,7 +269,7 @@ class EngineFolderTest(unittest.TestCase):
                     with mock.patch("sys.stderr", new_callable=io.StringIO) as said, mock.patch("sys.stdout"):
                         self.assertEqual(cli.run(verb, []), 1)
                     self.assertRegex(said.getvalue(), rf"^cad {verb}: " + denied.format(
-                        "taking the lock in the engine's folder .+").removesuffix("$") + "\n$")
+                        "taking the lock in the runtime folder .+").removesuffix("$") + "\n$")
 
 
 @unittest.skipIf(os.name == "nt", "the per-user folders are POSIX's")
@@ -731,13 +731,13 @@ class SweepTest(unittest.TestCase):
         self.assertEqual(done.returncode, 0, done.stderr)
         self.assertEqual(done.stdout.strip(), "viewer    not running (`cad viewer` starts it)\nworkers   0 of "
                          + done.stdout.strip().rpartition(" of ")[2])
-        self.assertIn(f"removed stale engine file {path}", done.stderr)
-        self.assertIn(f"removed stale engine file {lock}", done.stderr)
+        self.assertIn(f"removed stale runtime file {path}", done.stderr)
+        self.assertIn(f"removed stale runtime file {lock}", done.stderr)
         self.assertEqual(list(self.state.iterdir()), [])
         os.mkfifo(path, 0o600)
         done = self.cli("stop")
         self.assertEqual((done.returncode, done.stdout), (0, "nothing was running\n"), done.stderr)
-        self.assertEqual(done.stderr, f"removed stale engine file {path}\n", "a swept file a line on stderr")
+        self.assertEqual(done.stderr, f"removed stale runtime file {path}\n", "a swept file a line on stderr")
 
     def test_a_command_finds_no_viewer_until_one_starts_it_and_the_earlier_spellings_still_run(self) -> None:
         """A command that needs the viewer says so in one line (exit 1; ``not_running``, and the command that starts

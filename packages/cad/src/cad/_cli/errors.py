@@ -48,8 +48,8 @@ REASONS: dict[str, int] = {
     "declined": 1,               # the person answered no to a destructive command's question, or keeps a no (sharing
                                  # turned off in the viewer): nothing was changed
     "not_running": 1,            # no viewer runs: `cad viewer` starts it (``next``)
-    "other_release": 1,          # the server that runs is another release's than this command's
-    "engine_unavailable": 1,     # the engine server could not be reached or started
+    "other_release": 1,          # the viewer that runs is another release's than this command's
+    "engine_unavailable": 1,     # the viewer could not be reached or started
     "failed": 1,                 # the work failed: a build, a render, an export, a tool it ran
     "internal_error": 1,         # a mistake in cad's own code
     # An interrupt (Ctrl-C).

@@ -49,7 +49,8 @@ A mesh never becomes an `.xbf`, `.step` or `.dxf`: it has no B-rep, so model it 
 - **`--json`** prints what was written as one object (`{"ok": true, "source", "files": [{"path",
   "kind", "bytes", "seconds", "written", "robot"?}]}`: `written` false where the file already
   held those bytes, `robot` a robot description's summary), and a failure as one `{"ok": false,
-  "error": ..., "reason": ...}` (`reason`: `usage`, `invalid_argument`, `wrong_type`, `not_found`).
+  "error": ..., "reason": ...}` (`reason`: `usage`, `invalid_argument`, `wrong_type`, `not_found`;
+  `failed` where it exits 1).
 - **A written file is a detached copy**, whatever wrote it: it changes only when it is written
   again, and a viewer page of it follows the file's bytes on disk, never the model. Give the
   person its path. A check of it as a mesh is a snapshot of that file

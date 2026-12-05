@@ -436,13 +436,13 @@ def _failed(error: BaseException) -> dict[str, Any]:
 
 def _output_failed(report: dict[str, Any], error: BaseException) -> None:
     """A file that cannot be written: the report's error, as facts (``_raised``) and its trace."""
-    from cad._engine.atomic_replace import FolderRefused
+    from cad._engine.atomic_replace import FolderRefused, WriteFailed
     from cad._engine.export import ExportRefused
 
     report["ok"] = False
-    # A path refused by name (``atomic_replace``: ``unwritable``, ``FolderRefused``) is its one line; anything else
-    # is said with its type.
-    report["error"] = (str(error) if isinstance(error, (ExportRefused, FolderRefused))
+    # A path refused by name (``atomic_replace``: ``unwritable``, ``FolderRefused``), and a write the system refused
+    # as it was made (``WriteFailed``), is its one line; anything else is said with its type.
+    report["error"] = (str(error) if isinstance(error, (ExportRefused, FolderRefused, WriteFailed))
                        else "".join(traceback.format_exception_only(type(error), error)).rstrip())
     report["raised"] = _raised(error)
     report["trace"] = traceback.format_exc()
@@ -975,7 +975,7 @@ def _write(model: Any, plan: list, tree: Any, signature: tuple, report: dict[str
             sources.append(Held(data, model.name))  # read by the kernel only for a file libcad does not write
         return sources[0]
 
-    _outputs(plan, report, log, lambda path: document.write_bytes(path, data, made_from), source, kept=True)
+    _outputs(plan, report, log, lambda path: document.write_bytes(path, data, made_from), source)
     _WRITTEN[key] = _Written(signature, xbf, data, tree.closure, made_from, xbf=data if xbf is not None else None,
                              parameters=tree.parameters, description=described)
     document.keep_parts(part.key for written in _WRITTEN.values() if written.tree is not None
@@ -985,16 +985,17 @@ def _write(model: Any, plan: list, tree: Any, signature: tuple, report: dict[str
 
 
 def _outputs(plan: list, report: dict[str, Any], log: Callable[[str], None],
-             save: Callable[[Path], tuple[bool, int]], source: Callable[[], Any], kept: bool = False) -> None:
+             save: Callable[[Path], tuple[bool, int]], source: Callable[[], Any]) -> None:
     """A model's declared files, each exactly an export of its document appended to the run: the xbf
     first (``save``: the document's own bytes), then each derived file translated from the document (``source``:
     ``export.translate``) -- every one landed only where the file does not hold its bytes already
     (``atomic_replace.put``), as ``cad export`` writes. Nothing remembers what was written: every
     run that reaches a declared file translates it and compares, so a file someone deleted or edited
     is written again from the document, and one nobody touched keeps its bytes and its time. The
-    report's ``files``: each file's kind, whether it was written, the seconds and its bytes. ``log``
-    hears each file written, and each one kept too when ``kept`` (a build's; a take says only what it
-    wrote, its run line the rest)."""
+    report's ``files``: each file's kind, whether it was written, the seconds and its bytes -- what the run
+    says of each, once, under its model's line (``said.files``), so ``log`` hears no file of a model that
+    is written whole. A model whose writing fails has no such report: ``log`` then hears each file that
+    landed before the failure, which is on the disk whatever the run says after."""
     from cad._engine import export
     from cad._engine.atomic_replace import unwritable
 
@@ -1004,22 +1005,27 @@ def _outputs(plan: list, report: dict[str, Any], log: Callable[[str], None],
             raise export.ExportRefused(why)
     timings = report.setdefault("timings", {})
     written: dict[str, Any] = {}
-    for target in sorted(plan, key=lambda target: target.kind != "xbf"):
-        clock = time.perf_counter()
-        before = _stat(target.path)
-        _say("writing", target.path)
-        if target.kind == "xbf":
-            fresh, size = save(target.path)
-        else:
-            size = export.translate(source(), target.kind, target.path, target.tolerance, log, target.angle)
-            fresh = _stat(target.path) != before
-        seconds = time.perf_counter() - clock
-        timings[target.kind] = round(seconds, 4)
-        written[str(target.path)] = {"kind": target.kind, "written": fresh, "seconds": round(seconds, 4), "bytes": size}
-        if fresh or kept:
-            from cad._engine.said import size as said
+    try:
+        for target in sorted(plan, key=lambda target: target.kind != "xbf"):
+            clock = time.perf_counter()
+            before = _stat(target.path)
+            _say("writing", target.path)
+            if target.kind == "xbf":
+                fresh, size = save(target.path)
+            else:
+                size = export.translate(source(), target.kind, target.path, target.tolerance, log, target.angle)
+                fresh = _stat(target.path) != before
+            seconds = time.perf_counter() - clock
+            timings[target.kind] = round(seconds, 4)
+            written[str(target.path)] = {"kind": target.kind, "written": fresh, "seconds": round(seconds, 4),
+                                         "bytes": size}
+    except BaseException:
+        from cad._engine.said import size as said
 
-            log(f"{'wrote' if fresh else 'kept'} {_shown(target.path, None)} ({said(size)}) in {seconds:.2f}s")
+        for path, row in written.items():
+            if row["written"]:
+                log(f"wrote {_shown(Path(path), None)} ({said(row['bytes'])}) in {row['seconds']:.2f}s")
+        raise
     report["files"] = {str(target.path): written[str(target.path)] for target in plan}
 
 

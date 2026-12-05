@@ -16,6 +16,7 @@ import tempfile
 import textwrap
 import unittest
 from pathlib import Path
+from unittest import mock
 
 from cad._engine.kernel.bounds import box_limits
 from tests.python.support import viewer_service
@@ -209,15 +210,34 @@ class DeltaTest(unittest.TestCase):
 
 
 class RunLineTest(unittest.TestCase):
-    def test_a_declared_file_written_by_a_run_is_sized_as_export_sizes_it(self) -> None:
+    def test_a_declared_file_is_said_once_by_the_report_and_by_the_log_only_where_the_writing_fails(self) -> None:
         from types import SimpleNamespace
 
-        from cad._engine import build
+        from cad._engine import build, export, said
 
+        folder = Path(tempfile.gettempdir())
+        xbf = SimpleNamespace(kind="xbf", path=folder / "sized.xbf")
+        step = SimpleNamespace(kind="step", path=folder / "sized.step", tolerance=None, angle=None)
+        # Written whole, the model's report holds each file, sized as an export sizes it: the log hears none.
         heard: list[str] = []
-        target = SimpleNamespace(kind="xbf", path=Path(tempfile.gettempdir()) / "sized.xbf")
-        build._outputs([target], {}, heard.append, lambda _path: (True, 21_990), lambda: None)
+        report: dict = {}
+        build._outputs([xbf], report, heard.append, lambda _path: (True, 21_990), lambda: None)
+        self.assertEqual(heard, [])
+        self.assertEqual([line.split(os.sep)[-1] for line in said.files(report)], ["sized.xbf (written, 21.5 KB)"])
+        # A file that fails after another landed leaves no report of either: the log says the one on the disk.
+        report = {}
+        with mock.patch.object(export, "translate", side_effect=export.ExportRefused("the kernel refused it")):
+            with self.assertRaisesRegex(export.ExportRefused, "the kernel refused it"):
+                build._outputs([step, xbf], report, heard.append, lambda _path: (True, 21_990), lambda: None)
+        self.assertEqual(len(heard), 1, heard)
         self.assertRegex(heard[0], r"^wrote .*sized\.xbf \(21\.5 KB\) in \d+\.\d\ds$")
+        self.assertNotIn("files", report)
+        # One that held its bytes already was not written, and is not said.
+        heard.clear()
+        with mock.patch.object(export, "translate", side_effect=export.ExportRefused("the kernel refused it")):
+            with self.assertRaises(export.ExportRefused):
+                build._outputs([step, xbf], {}, heard.append, lambda _path: (False, 21_990), lambda: None)
+        self.assertEqual(heard, [])
 
     def test_a_run_s_report_is_flushed_as_it_is_said(self) -> None:
         # Through a pipe stdout is block-buffered: the `id:` line would wait for whatever the script

@@ -1,11 +1,11 @@
 """The HTTP contract: both browser gates, the API's routes (``/api``), the event stream (``watcher.py``), the SPA, and
 the hand-over to an earlier release's open page (``HANDOVER_ROUTE``).
 
-The API has no version number: the page, the CAD app and the engine are one release's, and ship together. The one
+The API has no version number: the page, the CAD app and the viewer service are one release's, and ship together. The one
 address outside it is what a page of an earlier release, open in a tab while cad updates, asks to learn that the
-engine it reads is another one now (``handover``).
+viewer service it reads is another one now (``handover``).
 
-The engine authenticates network requests before this router runs. MCP calls
+The viewer service authenticates network requests before this router runs. MCP calls
 reach the same router in process through an authenticated session. Two additional
 browser gates defend against cross-origin requests:
 
@@ -20,7 +20,7 @@ browser gates defend against cross-origin requests:
 
 No ``Access-Control-*`` headers are served here, deliberately: their absence is what
 makes the same-origin policy block cross-origin reads and what makes that
-preflight fail. Do not add them; nor does the engine in front of this router.
+preflight fail. Do not add them; nor does the viewer service in front of this router.
 """
 
 from __future__ import annotations
@@ -69,7 +69,7 @@ _WATCHER_LOCK = threading.Lock()
 
 @dataclass(frozen=True)
 class Caller:
-    """Who a request on the engine's one router comes from where that is not the browser page: an MCP session's view
+    """Who a request on the viewer service's one router comes from where that is not the browser page: an MCP session's view
     (``cad._mcp``), whose requests reach the router in process. What is the session's own and not the router's:
     the recorder its use is counted by (``analytics``, its agent app's) and whose answer a telemetry change is
     (``consent_by``) and the folder its agent works in, which a Quick Edit names files from (``start``). Its reads
@@ -188,7 +188,7 @@ NOT_BUILT = "The viewer client is not built; build apps/web or install the cad w
 
 
 def identity_token(dist_dir: str) -> str:
-    """Identity of the Python runtime and exact built client this server uses.
+    """Identity of the Python runtime and exact built client this viewer service uses.
 
     Computed once per page session. It lets a page notice a changed backend
     or built client; it does not select, replace or restart a process.
@@ -220,7 +220,7 @@ def _is_ascii_digits(value: str) -> bool:
 # header in reach -- and ``nosniff`` keeps a browser from reading it as anything but its type. The
 # viewer's renderers fetch these bytes, and neither header applies to a fetch.
 RAW_FILE_HEADERS = (("x-content-type-options", "nosniff"), ("content-security-policy", "default-src 'none'; sandbox"))
-# Every page the server answers may be framed by its own origin alone.
+# Every page the viewer service answers may be framed by its own origin alone.
 PAGE_HEADERS = (("content-security-policy", "frame-ancestors 'self'"),)
 
 
@@ -238,9 +238,9 @@ CHANGING_METHODS = frozenset({"POST", "PUT", "PATCH", "DELETE"})
 # The API's families, each answered by ``_api``; a 404 names them (``_ROUTES_HINT``).
 API_ROUTES = ("/api/documents", "/api/derived", "/api/events", "/api/home", "/api/projects", "/api/server",
               "/api/settings", "/api/local", "/api/look/environment")
-_ROUTES_HINT = f"the engine's routes are {', '.join(API_ROUTES[:-1])} and {API_ROUTES[-1]}"
+_ROUTES_HINT = f"the viewer's routes are {', '.join(API_ROUTES[:-1])} and {API_ROUTES[-1]}"
 _FUNNEL_HINTS = {400: "fix the request as the error says", 404: "check the path or id", 413: "send less",
-                 500: "this is a bug in the CAD server: report it with the error"}
+                 500: "this is a bug in cad's viewer: report it with the error"}
 PREVIEW_MARK = "~preview-"
 # A preview's own part of its id (``parameters.Previewing``'s token).
 _PREVIEW_TOKEN = re.compile(r"preview-[0-9a-f]{16}")
@@ -258,11 +258,11 @@ _STREAM_LOOK = 0.5
 # run, a build of it running, a build at those values that failed.
 PARAMETER_STATUS = {"unknown_parameter": 400, "not_a_number": 400, "out_of_range": 400, "no_worker": 409,
                     "not_writable": 409, "script_changed": 409, "busy": 409, "build_failed": 409}
-# This start of the engine: a page that sees another one (``GET /api/server``'s ``instance``, the ``engine`` event's) is
-# served by an engine that restarted since it loaded. One per process, the engine's.
+# This start of the viewer service: a page that sees another one (``GET /api/server``'s ``instance``, the ``engine`` event's) is
+# served by a viewer service that restarted since it loaded. One per process, the viewer service's.
 INSTANCE = secrets.token_hex(8)
 # The hand-over to an earlier release's open page (``CadApp.handover``): the one route outside ``/api``'s own, which a
-# page of 0.11 and before, and the CAD app's card of one, read to notice that the engine came back as another release.
+# page of 0.11 and before, and the CAD app's card of one, read to notice that the viewer service came back as another release.
 HANDOVER_ROUTE = "/api/v1/server"
 
 
@@ -313,7 +313,7 @@ class ApiError(Exception):
 
 
 class CadApp:
-    """The engine's one router: ``handle(request, response)`` writes exactly one response.
+    """The viewer service's one router: ``handle(request, response)`` writes exactly one response.
 
     Unlike the Node app there is no "not mine" return: the Python server always
     serves the client itself, and the dev proxy forwards only the API (``/api``), so
@@ -329,7 +329,7 @@ class CadApp:
     are served as its own ``Caller``.
     """
 
-    # The link for the engine's page (``GET /api/local/link``): the page's own address
+    # The link for the viewer's page (``GET /api/local/link``): the page's own address
     # (``EngineApp.default_app``) and a CAD app card's Copy link (``mcp/http.py``). None: no link here.
     issue_link = None
     # Whether the web viewer's update button is offered (``engine_facts``): never by the router ``cad mcp`` serves the
@@ -418,7 +418,7 @@ class CadApp:
     @staticmethod
     @contextmanager
     def serving(caller: Caller):
-        """Serve what runs inside as ``caller``'s (``Caller``): the requests of an MCP session, on the engine's one
+        """Serve what runs inside as ``caller``'s (``Caller``): the requests of an MCP session, on the viewer service's one
         router."""
         token = _CALLER.set(caller)
         try:
@@ -563,7 +563,7 @@ class CadApp:
     # --- dispatch ---------------------------------------------------------
 
     def handle(self, request, response) -> None:
-        """Dispatch one request and record unexpected route failures. Each one is use of the engine
+        """Dispatch one request and record unexpected route failures. Each one is use of the viewer service
         (``serve.Server.touch``)."""
         self.server.touch()
         try:
@@ -571,7 +571,7 @@ class CadApp:
         except ConnectionError:
             raise  # the page left mid-request (a Response's own writes never raise it): no crash of ours
         except Exception as error:
-            # Past every route's own answer: a crash of this server's, answered as each front end answers
+            # Past every route's own answer: a crash of this viewer service's, answered as each front end answers
             # one (a 500), and counted by telemetry (``cad/_telemetry/recorder.py``).
             self._crashed(error)
             raise
@@ -604,7 +604,7 @@ class CadApp:
             if method != "GET":
                 return ApiError.method(method, pathname, ("GET",)).send(response)
             # The CAD app as one module, which a card's shell imports (``cad._viewer.assets``): the
-            # engine's release, whatever release the host kept the shell of.
+            # viewer service's release, whatever release the host kept the shell of.
             from cad._viewer.assets import cad_app_code
 
             code = cad_app_code()
@@ -628,7 +628,7 @@ class CadApp:
         """One request of the API, answered by its family; ``ApiError`` for one no route answers, or one its route
         refuses: a document's read, its files, its preview and the event stream (``_document_routes``,
         ``_events``), the home's read of a place and its changes (``home_read``, ``_change_home``, the projects opened
-        and forgotten), who the engine is (``server_read``), the person's settings, this computer's
+        and forgotten), who the viewer service is (``server_read``), the person's settings, this computer's
         actions (``_local``) and the look's environment image; and the hand-over to an earlier release's open page
         (``HANDOVER_ROUTE``), the one route outside these."""
         pathname = request.path
@@ -675,7 +675,7 @@ class CadApp:
 
     def handover(self) -> dict:
         """``GET /api/v1/server`` (``HANDOVER_ROUTE``): what a page of an earlier release, open while cad updated and
-        its engine restarted as this one, reads to reload into this release's page -- this engine's ``release`` (the
+        its viewer service restarted as this one, reads to reload into this release's page -- this viewer service's ``release`` (the
         tab that followed the update reloads once it is another), the start of it (``instance``) and the code and
         client it runs (``identityToken``: any other open tab sees another one, stops, and reloads once it reads
         another ``instance``). Nothing else: such a page asks this alone, and a page of this release never does. Frozen
@@ -683,7 +683,7 @@ class CadApp:
         return {"release": _release(), "instance": INSTANCE, "identityToken": self.identity_token}
 
     def server_read(self) -> dict:
-        """``GET /api/server``: who this engine is -- the engine's facts its event stream says (``engine_facts``:
+        """``GET /api/server``: who this viewer service is -- the facts its event stream says (``engine_facts``:
         ``instance``, ``identityToken``, ``release``, ``update``, ``notices``), the system its file manager is
         (``platform``: darwin, win32 or linux), the person's home folder (``home``: a page says a path in it from
         ``~``, and it is no project) and the folder of the most recent launch (``start``: its relative files' folder,
@@ -692,7 +692,7 @@ class CadApp:
                 "home": to_posix_path(os.path.expanduser("~")), "start": self.start, "capabilities": self.capabilities()}
 
     def capabilities(self) -> dict:
-        """What this engine does for the caller asking, as data: a chooser for the home's Import (``pick``), one that
+        """What this viewer service does for the caller asking, as data: a chooser for the home's Import (``pick``), one that
         takes a file or a folder at once (``pickAny``, a Mac's), a file manager Reveal opens (``reveal``), the page's
         link (``link``: ``GET /api/local/link``) and usage counted (``activity``: ``POST /api/local/activity``)."""
         return {"pick": self.pick, "pickAny": self.pick_any, "reveal": self.reveal, "link": self.issue_link is not None,
@@ -713,7 +713,7 @@ class CadApp:
         ``cad/_state/background.py``), the control a 3D view's corner turns the camera with
         (``navigation``, ``cad/_state/navigation.py``), whether its 3D views show the grid (``grid``,
         ``cad/_state/grid.py``), whether usage stats are shared (``telemetry``: null
-        where this server keeps none), whether cad updates itself (``auto_update``: ``{"on"}``, null where it cannot
+        where this viewer service keeps none), whether cad updates itself (``auto_update``: ``{"on"}``, null where it cannot
         -- no global install, the check turned off for this process -- and always for the CAD app, whose release
         follows the agent app's plugin), whether sharing is on (``share``: ``{"on"}``, ``cad/_share/sharing.py``), the
         releases whose What's new they have seen, with the one
@@ -731,7 +731,7 @@ class CadApp:
 
     def _auto_update(self) -> dict | None:
         """Whether cad updates itself (``auto_update.switches``' ``on``), where the caller can see it do so: a page of
-        this engine, its cad a global install with the check on (``auto_update.button``'s own rule); else None."""
+        this viewer service, its cad a global install with the check on (``auto_update.button``'s own rule); else None."""
         if not self.updates or _CALLER.get() is not None:
             return None
         from cad._update import newest as updates
@@ -747,7 +747,7 @@ class CadApp:
         ``{"auto_update": {"on"}}``, ``{"share": {"on"}}``, ``{"whats_new": {"seen"}}``,
         ``{"notices": {"dismissed"}}`` or several -- answered with the settings as they now are. It takes what ``GET``
         answers: the telemetry's read-only ``reason``, ``policy`` and ``saved`` and What's new's ``release`` ride along
-        and are ignored, a null telemetry (a server that keeps none), theme or theme mode (none chosen) or ``auto_update``
+        and are ignored, a null telemetry (a viewer service that keeps none), theme or theme mode (none chosen) or ``auto_update``
         (a cad that does not update itself) changes nothing, and What's new's ``seen`` and the
         notices' ``dismissed`` are added to what is kept, never taken from it, so a page that puts back what it read, one
         value changed, changes that value."""
@@ -805,7 +805,7 @@ class CadApp:
                     or not set(telemetry) <= {"share", "reason", "policy", "saved"}:
                 raise ValueError("a telemetry change is {\"share\": true or false}")
             if self.analytics is None:
-                raise ApiError(409, "this server keeps no usage stats", "change it in Settings on CAD's page in your browser")
+                raise ApiError(409, "this viewer keeps no usage stats", "change it in Settings on CAD's page in your browser")
             share = telemetry["share"]
         answer = self.settings(share)
         self.watcher.refresh()  # every page's stream says the settings as they are now
@@ -849,7 +849,7 @@ class CadApp:
 
     def _document_path(self, ident) -> tuple[str, str]:
         """The file and kind of document ``ident`` while its file is there; 404 for an id that names nothing, with the
-        ``path`` of the file it was where this server knows it, so a page says that file is gone."""
+        ``path`` of the file it was where this viewer service knows it, so a page says that file is gone."""
         path = self._file_of(ident) if is_id(ident) else None
         kind = file_kind(path) if path is not None else None
         if path is None or kind is None:
@@ -1043,10 +1043,10 @@ class CadApp:
 
     def _events(self, request, response) -> None:
         """``GET /api/events?doc=<id>&doc=<id>&home=<place>``: one page's event stream
-        (``text/event-stream``, ``watcher.py``): first what each thing it names is now -- the engine (``engine``), each
+        (``text/event-stream``, ``watcher.py``): first what each thing it names is now -- the viewer service (``engine``), each
         document's files (``document``) and its build where one is under way or failed (``build``), each place of the
         home's revision (``home``), the settings (``settings``) -- then each change as it comes, and a comment every
-        ``HEARTBEAT_SECONDS`` when there is none. It ends when the page leaves or the engine stops; a page that
+        ``HEARTBEAT_SECONDS`` when there is none. It ends when the page leaves or the viewer service stops; a page that
         connects again reads the current state again. Its documents are watched while it is open (law 18). A name it
         cannot watch -- an id that is no document's, a place that is none, an export job (``export=<job>``, which an
         earlier release's page names: the viewer runs none) -- is left out and said, one ``refused`` event each
@@ -1120,7 +1120,7 @@ class CadApp:
                 continue
             checked.append(place)
         for job in dict.fromkeys(exports):  # the page writes its exports itself: the viewer runs no export job
-            refuse("export", job, f"{job!r} is no export job of this engine's")
+            refuse("export", job, f"{job!r} is no export job of this viewer's")
         return documents, checked, fixed
 
     def events_since(self, idents, places, exports, cursor: str | None) -> dict:
@@ -1143,7 +1143,7 @@ class CadApp:
 
     @property
     def watcher(self):
-        """The engine's watcher (``watcher.py``): one for every application over one engine; this one's own where
+        """The viewer service's watcher (``watcher.py``): one for every application over one viewer service; this one's own where
         it has none."""
         with _WATCHER_LOCK:
             if self._watcher is None:
@@ -1153,9 +1153,9 @@ class CadApp:
             return self._watcher
 
     def engine_facts(self) -> dict:
-        """What a page's event stream says of the engine (``engine``), as ``GET /api/server`` and the update button's
+        """What a page's event stream says of the viewer service (``engine``), as ``GET /api/server`` and the update button's
         route (``POST /api/local/update``) say them: this start of it (``instance``: a page that sees another one is
-        served by an engine that restarted), the code and client it runs (``identityToken``), its ``release`` (a page
+        served by a viewer service that restarted), the code and client it runs (``identityToken``), its ``release`` (a page
         that followed an update reloads once it is another), what the update button shows (``update``:
         ``auto_update.button``, null where cad cannot update itself, and always for the CAD app -- an MCP session's
         request, or a router that serves the CAD app alone (``updates``) --, whose release follows the agent app's
@@ -1277,10 +1277,10 @@ class CadApp:
             raise ApiError(404, str(error), "preview the values again") from None
 
     def preview_parameters(self, ident, values, page) -> dict:
-        """A model's preview (``_preview_document``): the engine's own (``serve.Server.preview_parameters``, the
-        daemon's ``parameters.Previewing``); none where no daemon serves it."""
+        """A model's preview (``_preview_document``): the engine's own (``serve.Server.preview_parameters``); none where
+        no viewer service serves this page."""
         if self.server.preview_parameters is None:
-            raise ApiError(404, "previews are built by the installation's engine",
+            raise ApiError(404, "no viewer service serves this page: nothing builds a preview",
                            "open the document in the CAD Viewer: `cad viewer <file>`")
         return self.server.preview_parameters(ident, values, page)
 
@@ -1341,7 +1341,7 @@ class CadApp:
     # --- local: this computer's -------------------------------------------------
 
     def _local(self, request, response, rest) -> None:
-        """``/api/local``: what a local engine does on this computer -- Reveal, Open in, the clipboard, Import's
+        """``/api/local``: what a local viewer service does on this computer -- Reveal, Open in, the clipboard, Import's
         chooser, the page's link, the page's activity, cad's update (the update button)."""
         if rest == ["reveal"]:
             return self._methods(request, {"POST": lambda: self._reveal(request, response)})
@@ -1384,7 +1384,7 @@ class CadApp:
         """The file of document ``ident`` Open in offers, ``{target, kind, path}``: its ``source``, the document's own
         file, by its kind (``kinds.file_kind``: an ``.xbf`` is an ``xbf``). A file a project's
         folder listed that is no document is its one target, its kind its extension's (``apps.kind_of``). The paths
-        are the server's own: a request only ever names one of these. 404 for an id neither names."""
+        are the viewer service's own: a request only ever names one of these. 404 for an id neither names."""
         if ident in self._listed:
             from cad._viewer.open_in import kind_of
 
@@ -1459,7 +1459,7 @@ class CadApp:
             raise ApiError(404, "That file is no longer there.", "build the model again, or open the file from where it is now")
         try:
             apps.open_file(path, app, app_id=payload["app"])
-        except OSError as error:  # a program missing on the person's computer: not the server's fault
+        except OSError as error:  # a program missing on the person's computer: not the viewer service's fault
             raise ApiError(400, f"the app could not be started: {error}", "open the file from the file manager instead") from None
         response.send_empty(204)
 
@@ -1588,13 +1588,13 @@ class CadApp:
 
     def _update(self, request) -> tuple[int, dict]:
         """``POST /api/local/update``: the update button. ``{}``: a person's update of cad, as ``cad update`` asks it of
-        the engine (``Service.update``: PyPI asked now, the attempt underway joined, else begun at once, never past this
+        the viewer service (``Service.update``: PyPI asked now, the attempt underway joined, else begun at once, never past this
         cad's major; ``asked`` in its record, so it spends none of the automatic tries), answered ``202`` with the
-        engine's facts as they are now (``engine_facts``: what the ``engine`` event and ``GET /api/server`` say).
+        viewer service's facts as they are now (``engine_facts``: what the ``engine`` event and ``GET /api/server`` say).
         ``{"dismiss": at}``: the failure of the attempt begun at ``at`` put away (``auto_update.dismiss``), answered
         ``200`` the same way. Refused (409, its ``cause`` where it is one of ``auto_update.SAID``: ``no_installer``,
-        with what to do as its ``hint``, ``auto_update.advice``) where cad cannot update itself, or where no daemon
-        serves this engine (a test's server of its own). Behind every check a route that changes something has."""
+        with what to do as its ``hint``, ``auto_update.advice``) where cad cannot update itself, or where no viewer service
+        serves this page (a test's server of its own). Behind every check a route that changes something has."""
         from cad._update import newest as updates
         from cad._update import auto as auto_update
 
@@ -1610,7 +1610,7 @@ class CadApp:
         hint = "run `cad update` in a terminal"
         ask = self.server.update
         if ask is None:
-            raise ApiError(409, "no engine serves this page: nothing to update", hint)
+            raise ApiError(409, "no viewer service serves this page: nothing to update", hint)
         found = auto_update.global_install()
         if found is None:
             raise ApiError(409, auto_update.NOT_THE_TOOL, hint)

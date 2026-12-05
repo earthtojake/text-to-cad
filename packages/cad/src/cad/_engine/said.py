@@ -21,8 +21,9 @@ from cad._engine.bounded import plain, quoted
 __all__ = ["COMMAND", "SERVER", "describe", "files", "given", "log", "number", "plain", "quoted", "reported", "robot",
            "shown", "sink", "size", "weighed", "written"]
 
-# The server and the command, as every line of the library names them: one place to rename either. Both are cad's,
-# one package (the server names its command in its own, ``cad._update.launch``).
+# The command, as every line of the library names it: one place to rename it. ``SERVER``: what an earlier release's
+# build server was called in the lines it said of a contract (``contract.refusal`` and ``contract.notice``, which
+# nothing calls now); the one long-running process is the viewer, and a line of this release's names it so.
 SERVER, COMMAND = "the cad server", "cad"
 
 

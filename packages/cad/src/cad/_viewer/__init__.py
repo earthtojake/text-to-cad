@@ -1,6 +1,6 @@
 """The engine's viewer HTTP application and its short-lived launcher.
 
-``cad viewer [FILE ...]`` ensures the installation's engine and opens its one
+``cad viewer [FILE ...]`` ensures the installation's viewer service and opens its one
 page: the home, or each file's page. The built React client ships in
 ``cad/_static/viewer``. The page addresses every document by path, ``/<id>``; a
 request names a file by its absolute path.

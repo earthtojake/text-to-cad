@@ -7,6 +7,7 @@ fails here until the copy is regenerated, rather than leaving the page wrong.
 
 from __future__ import annotations
 
+import re
 import unittest
 
 from cad import _cli as cli
@@ -21,6 +22,15 @@ class TheCopyIsTheCommand(unittest.TestCase):
     def test_the_docs_site_reads_the_commands_parsers(self) -> None:
         self.assertEqual(reference.as_docs_json(), COPY.read_text(encoding="utf-8"),
                          "regenerate: scripts/generated/regenerate.py")
+
+    def test_no_command_s_help_names_a_process_cad_has_none_of(self) -> None:
+        # The words of docs/design/README.md: a script's models are built by its worker and the one long-running
+        # process is the viewer, so no help names a build daemon, an engine that runs (the engine is code) or a
+        # server, but for `cad server`, the earlier spelling it keeps, which says builds need none.
+        text = reference.as_docs_json()
+        self.assertNotRegex(text, r"(?i)\bdaemon\b")
+        self.assertNotRegex(text, r"(?i)\b(device|installation|computer)'s engine\b|\bengine (server|process)\b")
+        self.assertNotRegex(re.sub(r"\bcad server\b|\bneed no server\b", "", text), r"(?i)\bserver\b")
 
     def test_every_command_cad_help_lists_is_in_it(self) -> None:
         from cad.registry import types_for

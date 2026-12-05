@@ -170,7 +170,7 @@ def _steps(here: Here, facts: Facts, prog: str, seconds: Optional[float], live: 
                       for fact in _found(key, outcome, report.seconds.get(key, 0.0))]
         if report.stopped:
             facts.stopped, facts.outcome, facts.code = True, FAILED, STOPPED
-            print(f"{prog}: stopped after {seconds:g} seconds, all a run the cad server began may take; the apps it "
+            print(f"{prog}: stopped after {seconds:g} seconds, all a run the viewer began may take; the apps it "
                   "had not reached were left as they were", file=sys.stderr, flush=True)
             return
         if report.all_failed:

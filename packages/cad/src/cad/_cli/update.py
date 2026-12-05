@@ -98,7 +98,7 @@ def main(argv: Sequence[str] | None = None, *, prog: str = DEFAULT_PROG) -> int:
         answer = here(auto_update)
     except ConnectionError as error:
         return write(classify(error), prog=prog, as_json=False)
-    failed = answer.get("failed") if isinstance(answer, dict) else "the cad server gave no answer"
+    failed = answer.get("failed") if isinstance(answer, dict) else "the viewer gave no answer"
     if failed:
         return write(Failure(OLD_SERVER if str(failed).startswith("unknown request") else str(failed)), prog=prog,
                      as_json=False)
@@ -108,7 +108,7 @@ def main(argv: Sequence[str] | None = None, *, prog: str = DEFAULT_PROG) -> int:
     target, was, since = answer.get("updating"), answer.get("from"), answer.get("since")
     if not (isinstance(target, (str, type(None))) and "updating" in answer and isinstance(was, str)
             and isinstance(since, (int, float))):
-        return write(Failure(f"the cad server's answer was not understood: {answer}"), prog=prog, as_json=False)
+        return write(Failure(f"the viewer's answer was not understood: {answer}"), prog=prog, as_json=False)
     return wait(lambda: look(client, auto_update), was, float(since),
                 said=lambda words: write(Failure(words), prog=prog, as_json=False), server=not answer.get("here"))
 

@@ -69,7 +69,7 @@ def _installed() -> list[str]:
         kept = started.read()
         found += [kept[name] for name in ("before", "release") if isinstance(kept.get(name), str)]
     except Exception:  # noqa: BLE001 - a record that cannot be read is no evidence either way
-        LOG.debug("could not read the server's record of its starts", exc_info=True)
+        LOG.debug("could not read the viewer's record of its starts", exc_info=True)
     for read in (installations.records, installations.appdata, installations.earlier):
         try:
             found += [record["version"] for record in read()]

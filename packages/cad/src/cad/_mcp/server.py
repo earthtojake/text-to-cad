@@ -945,7 +945,7 @@ class Server:
         try:
             link = self._browser_url(model)
         except ViewerUnavailable as failure:
-            raise ToolFailed(f"This app cannot show CAD views, and CAD's server gave no browser page ({failure}). Run "
+            raise ToolFailed(f"This app cannot show CAD views, and CAD's viewer gave no browser page ({failure}). Run "
                              f"`cad viewer --host 127.0.0.1 --json {model}` and open the url it prints.",
                              "no_viewer") from failure
         name = os.path.basename(model)

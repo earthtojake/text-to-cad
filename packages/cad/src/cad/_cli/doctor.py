@@ -2,7 +2,7 @@
 its installer made and the release installed there: ``_install``), its data folder, its cache folder and how much ``cad cache prune`` would free
 there, whether the CAD kernel environment is made (``cad._envs.base``) and loads -- where it is not, the
 environment ``cad run`` made for a program that a build ran in, if one was (``extras.last_with_kernel``) --, where each
-integration's operations run, whether the viewer runs and its release, and cad's own update
+integration's operations run, whether the viewer runs and its release, the live workers, and cad's own update
 (``cad._update.auto``: the switches, whether this cad is a global install and by which installer, and
 whether an update can begin at all, ``blocked``; the newest release PyPI, as last read, names, and when it was last
 asked for; the uv the update runs; and the last
@@ -122,7 +122,7 @@ def _report() -> list[dict]:
               *(_check("private", WARNING, line) for line in private_folders()),
               _check("data", INFO, str(state_dir())), read("cache", _cache), _kernel(), read("reader", _reader),
               *(_check(line.split(" ", 1)[0], status, line.split(" ", 1)[1]) for status, line in _integrations()),
-              read("server", _server), read("update", _update), _newest(), *_notices(), _installer(),
+              read("viewer", _viewer), read("workers", _workers), read("update", _update), _newest(), *_notices(), _installer(),
               read("attempt", _attempt),
               read("plugin", _catch_up)]
     return checks + _fix(checks)
@@ -286,7 +286,7 @@ def _attempt() -> tuple:
             count = entry["tries"]
             said += f"; cad {wanted} has been tried {count} {'time' if count == 1 else 'times'} by itself, and is "
             if auto.given_up(wanted, auto.tries()):
-                said += "held back: its server did not start, so cad waits for the next release"
+                said += "held back: its viewer did not start, so cad waits for the next release"
                 warn, word = True, "start_failed"
             else:
                 said += ((f"tried again from {time.strftime('%Y-%m-%d %H:%M', time.localtime(at))}" if at else
@@ -362,20 +362,27 @@ def _cache() -> tuple[str, str]:
     return INFO, f"{cache.folder()}: `cad cache prune` would remove {listed} and free {cache.size(space)}"
 
 
-def _server() -> tuple[str, str]:
-    """Whether the viewer runs, asked and never started: its process, its release, and the live workers."""
-    from cad._engine import client, record
+def _workers() -> tuple[str, str]:
+    """The live workers, by their record, of how many may run at once (``cad status``'s count): each a script's own
+    process, which the viewer neither holds nor starts, so they are counted whether it runs or not."""
+    from cad._engine import record
+    from cad._viewer.live import LiveModels
+
+    return INFO, f"{len(LiveModels().models())} of {record.worker_cap()}"
+
+
+def _viewer() -> tuple[str, str]:
+    """Whether the viewer runs, asked and never started: its process and its release."""
+    from cad._engine import client
     from cad._state import places
     from cad._engine.previous import version
-    from cad._viewer.live import LiveModels
 
     where = places.address()
     answer = client.request({"op": "status"}, start=False, timeout=STATUS_SECONDS)
     if not isinstance(answer, dict):
         return INFO, f"not running ({where}): run `{client.START}`"
     release = answer.get("version")
-    workers = f"{len(LiveModels().models())} of {record.worker_cap()} workers"
-    said = f"running, pid {answer.get('pid')}, cad {release or 'of 0.11.11 or earlier'}, {workers} ({where})"
+    said = f"running, pid {answer.get('pid')}, cad {release or 'of 0.11.11 or earlier'} ({where})"
     if release != version():
         return WARNING, f"{said}: not this release; `{client.START}` runs {version()}'s"
     return OK, said
