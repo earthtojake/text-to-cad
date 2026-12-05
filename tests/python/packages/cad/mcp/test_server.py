@@ -334,6 +334,73 @@ class TabServerTest(_Session):
         (event,) = self.call("cad_sync", {"view": "v1", "surface": "tab"})["structuredContent"]["requests"]
         self.assertEqual((event["type"], event["launch"]["model"]), ("show", self.bracket))
 
+    def test_a_show_naming_a_view_that_is_not_open_says_which_are_and_goes_to_none(self) -> None:
+        now = [1000.0]
+        self.server.views._clock = lambda: now[0]
+        self.call("cad_open", {"source": self.bracket})
+        # The tab cad_open opened calls back; then a second tab, which the person closes a while later.
+        for view, surface in (("v1", "agent"), ("v2", "tab")):
+            self.call("cad_sync", {"view": view, "surface": surface})
+            now[0] += 1
+        cases = (
+            # A view that never was, while the tab cad_open opened is open (inside the time a tab takes to open).
+            ("v1-typo", "View v1-typo is not open in this thread; its open CAD views are v2, v1. Call cad_show with "
+                        "one of them, or without a view to show the model in the one the person used last."),
+            # The closed one, once it has stopped syncing: the open one is named.
+            ("v2", "View v2 is not open in this thread; its open CAD view is v1. Call cad_show with view v1, or "
+                   "without a view, to show the model there."),
+        )
+        for index, (named, said) in enumerate(cases):
+            if index:
+                now[0] += 80
+                self.call("cad_sync", {"view": "v1", "surface": "agent"})
+            with self.subTest(view=named):
+                refused = self.call("cad_show", {"source": self.loose, "view": named})
+                self.assertTrue(refused["isError"])
+                self.assertEqual([part["text"] for part in refused["content"]], [said])
+                # The model went to no view: each open view's next sync carries nothing.
+                for view in self.server.views.live("t"):
+                    self.assertEqual(self.call("cad_sync", {"view": view.id, "surface": view.surface})
+                                     ["structuredContent"]["requests"], [])
+        # Without a view, the show goes to the open one.
+        self.assertEqual(self.call("cad_show", {"source": self.loose})["structuredContent"], {"delivered": 1, "view": "v1"})
+
+    def test_a_show_naming_a_view_while_none_is_open_says_whether_a_tab_is_opening(self) -> None:
+        refused = self.call("cad_show", {"source": self.loose, "view": "v1"})
+        self.assertEqual([part["text"] for part in refused["content"]],
+                         ["View v1 is not open in this thread, and no CAD tab is. Call cad_open to open one."])
+        self.call("cad_open", {"source": self.bracket})
+        refused = self.call("cad_show", {"source": self.loose, "view": "v1"})
+        self.assertEqual([part["text"] for part in refused["content"]],
+                         ["View v1 is not open in this thread. The CAD tab cad_open opened is still opening: call "
+                          "cad_show without a view, and the tab shows the model once it opens."])
+        # Nothing was sent ahead for it: the tab opens on its own model.
+        self.assertEqual(self.call("cad_sync", {"view": "tab-1", "surface": "agent"})["structuredContent"]["requests"], [])
+
+    def test_a_show_sent_ahead_goes_to_the_tab_that_opens_within_a_minute_of_it_and_to_no_later_tab(self) -> None:
+        now = [1000.0]
+        self.server.views._clock = lambda: now[0]
+        with mock.patch("cad._mcp.server.time", mock.Mock(monotonic=lambda: now[0])):
+            def show_ahead() -> None:
+                self.assertEqual(self.call("cad_show", {"source": self.loose})["structuredContent"], {"delivered": 0, "opening": True})
+
+            self.call("cad_open", {"source": self.bracket})
+            now[0] += 50
+            show_ahead()
+            # A tab that opens within a minute of the show takes it, however long since its cad_open.
+            now[0] += 15
+            (event,) = self.call("cad_sync", {"view": "tab-1", "surface": "agent"})["structuredContent"]["requests"]
+            self.assertEqual((event["type"], event["launch"]["model"]), ("show", self.loose))
+            # That tab closed; the next one never comes, and the agent opens another a minute and more after its show:
+            # it shows its own model.
+            now[0] += 80
+            self.call("cad_open", {"source": self.bracket})
+            now[0] += 5
+            show_ahead()
+            now[0] += 61
+            self.call("cad_open", {"source": self.bracket})
+            self.assertEqual(self.call("cad_sync", {"view": "tab-2", "surface": "agent"})["structuredContent"]["requests"], [])
+
     def test_a_tabs_launches_and_shows_carry_their_page_for_open_in_browser_and_the_file_handlers_none(self) -> None:
         asked = []
 
@@ -384,9 +451,13 @@ class TabServerTest(_Session):
 
     def test_the_hosts_file_view_shows_the_file_it_opened_and_nothing_the_agent_shows(self) -> None:
         self.call("cad_sync", {"view": "f1", "surface": "file", "model": self.bracket})
-        # The agent shows nothing in it: unnamed, a show finds no viewer; named, it is refused, unless
-        # the view shows that file already.
-        self.assertEqual(self.call("cad_show", {"source": self.loose})["structuredContent"], {"delivered": 0})
+        # The agent shows nothing in it: unnamed, a show finds no tab, and says the file's view is what is open; named,
+        # it is refused, unless the view shows that file already.
+        unnamed = self.call("cad_show", {"source": self.loose})
+        self.assertEqual(unnamed["structuredContent"], {"delivered": 0})
+        self.assertEqual([part["text"] for part in unnamed["content"]],
+                         ["No CAD tab is open in this thread, only the app's own view of a file, which shows that file "
+                          "alone. Call cad_open to open a CAD tab."])
         refused = self.call("cad_show", {"source": self.loose, "view": "f1"})
         self.assertTrue(refused["isError"])
         self.assertIn("shows that file alone", refused["content"][0]["text"])

@@ -92,7 +92,10 @@ name gets Codex's catalog, and its `cad_open` says the tab opens with that answe
 tabs; until a view calls back, its answers that show a model also give the model's web page, "Until a CAD
 tab opens in this thread, give the user this link too, to open the model in their browser: <url>". The
 Codex app known by its launcher gets the tab alone. A `cad_show` right after a `cad_open` never waits for
-that tab: it says the tab is still opening, and the tab shows the model as it first syncs. A host that
+that tab: it says the tab is still opening, and the tab shows the model as it first syncs, if it does within a
+minute of the show (one that has not by then is taken never to come, and no later tab takes the show). A
+`cad_show` naming a view that is not open in its thread is refused, in words that name the thread's open views (or
+the tab still opening, or none) and what to call; the model goes to no other view. A host that
 renders apps never has a browser opened by a tool.
 `CAD_MCP_PRESENTATION=tabs|text` in `cad mcp`'s environment is the development switch: it forces that
 presentation on any client, to test the page's tabs outside Codex, or no tools.

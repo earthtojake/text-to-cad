@@ -85,7 +85,8 @@ EXTENSIONS = sorted(set(VIEWER_EXTENSIONS))
 FORMATS = ", ".join(entry.title for entry in DOCUMENT_TYPES.values())
 
 # How long after cad_open a show that finds no view takes the tab it opened to be still opening: the host loads the
-# page, then the page its model. A show never waits for it: the tab shows the model as it first syncs.
+# page, then the page its model. A show never waits for it: the tab shows the model as it first syncs, within as long
+# after the show.
 _OPENED_WITHIN = 60.0
 # How many pages a session asked its stdio peer to open are kept until the peer's word on each
 # (``Server.notify``): it answers before its host has the result, so only an ask whose word never
@@ -397,9 +398,9 @@ class Server:
         # The capability a page's launch delivers it (``_call``): the stdio peer's for its host where it
         # sends one, so it outlives this session (``shim.Proxy.app``), else this session's own.
         self._app_token = app_token or secrets.token_urlsafe(32)
-        # When cad_open last opened a tab, and a model cad_show sent it before it opened, shown once it does.
+        # When cad_open last opened a tab, and a model cad_show sent it before it opened (and when), shown once it does.
         self._opened: float | None = None
-        self._pending: str | None = None
+        self._pending: tuple[str, float] | None = None
         self._attended = False  # whether an agent's call was answered with what cad needs (``attention``), once
 
     # -- lazily built parts ----------------------------------------------------
@@ -858,17 +859,39 @@ class Server:
             return next((view for view in own if view.surface != "file"), None)
         return next((view for view in own if view.id == view_id), None)
 
+    def _not_open(self, view_id: Any, context: RequestContext, opening: bool) -> str:
+        """What a show is told where the view it names is not open in its thread: the views that are, by the id
+        ``cad_show`` takes, else the tab ``cad_open`` opened that is still opening, else none; and what to call."""
+        tabs = [view.id for view in self.views.live(context.meta.get("threadId")) if view.surface != "file"]
+        said = f"View {view_id} is not open in this thread"
+        if len(tabs) == 1:
+            return (f"{said}; its open CAD view is {tabs[0]}. Call cad_show with view {tabs[0]}, or without a view, "
+                    "to show the model there.")
+        if tabs:
+            return (f"{said}; its open CAD views are {', '.join(tabs)}. Call cad_show with one of them, or without a "
+                    "view to show the model in the one the person used last.")
+        if opening:
+            return (f"{said}. The CAD tab cad_open opened is still opening: call cad_show without a view, and the tab "
+                    "shows the model once it opens.")
+        return f"{said}, and no CAD tab is. Call cad_open to open one."
+
     def _tool_cad_show(self, arguments, context):
         if self._no_app(context):
             return self._show_in_browser(self._model_path(arguments.get("source")))
         model = self._model_path(arguments.get("source"))
         # A model shown goes beside this thread: Codex keeps the sidebar page running while the
         # person is in a thread, so a model sent there lands where nobody is looking.
-        view = self._target(context, arguments.get("view"))
-        if view is None and self._opened is not None and time.monotonic() - self._opened < _OPENED_WITHIN:
+        named = arguments.get("view")
+        view = self._target(context, named)
+        opening = self._opened is not None and time.monotonic() - self._opened < _OPENED_WITHIN
+        if view is None and named:
+            # A view the agent named that is not open (closed, or never one): said, with what is open and what to
+            # call. Never sent to another view, whose model the person may be keeping.
+            raise ToolFailed(self._not_open(named, context, opening), "no_view")
+        if view is None and opening:
             # The tab cad_open just launched, which the host creates only once that answer arrives: never waited for,
             # it shows the model as it first syncs (``_register``).
-            self._pending = model
+            self._pending = (model, time.monotonic())
             said = f"The CAD tab cad_open opened is still opening; it shows {model} once it opens."
             if self._cards(context) is None and self._viewer_url is not None:
                 from .browser import ViewerUnavailable
@@ -882,6 +905,9 @@ class Server:
             self._model = model
             LOG.info("cad_show: no viewer for thread %s in process %d; live here: %s", context.meta.get("threadId") or "none",
                      os.getpid(), [(view.id, view.surface, view.thread_id) for view in self.views.live()] or "none")
+            if any(view.surface == "file" for view in self.views.live(context.meta.get("threadId"))):
+                return _text("No CAD tab is open in this thread, only the app's own view of a file, which shows that "
+                             "file alone. Call cad_open to open a CAD tab.", {"delivered": 0})
             return _text("No CAD viewer is open in this thread. Call cad_open to open one.", {"delivered": 0})
         if view.surface == "file":
             # The host's file handler shows the file it opened, and only that: the agent shows nothing in it.
@@ -1081,9 +1107,10 @@ class Server:
             LOG.info("view %s (%s) syncs here, thread %s, process %d", view_id, surface, thread_id or "none", os.getpid())
         self.views.register(view_id, surface=surface, thread_id=thread_id, model=arguments.get("model"))
         if first and surface == "agent" and self._pending is not None:
-            # What cad_show sent the tab cad_open launched while it was still opening.
-            model, self._pending = self._pending, None
-            if model != arguments.get("model"):
+            # What cad_show sent the tab cad_open launched while it was still opening; past the time a tab takes to
+            # open, that tab is taken never to come, and the show is no later tab's.
+            (model, asked), self._pending = self._pending, None
+            if time.monotonic() - asked < _OPENED_WITHIN and model != arguments.get("model"):
                 self.views.post([view_id], {"type": "show", "launch": self._shown(model)})
         return view_id
 
