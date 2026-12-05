@@ -27,7 +27,7 @@ SRC = add_sources()
 
 from cad import _cli as cli  # noqa: E402
 from cad._cli.errors import REASONS, Failure, classify, document  # noqa: E402
-from cad._cli.parser import Parser, parser  # noqa: E402
+from cad._cli.parser import Parser, parser, suggest  # noqa: E402
 
 PACKAGE = Path(cli.__file__).resolve().parents[1]
 
@@ -113,6 +113,29 @@ class TheParser(unittest.TestCase):
         found, _out, err = _parse(made, ["--mode", "solidd"])
         self.assertEqual(found, 2)
         self.assertIn("invalid choice: 'solidd', maybe you meant 'solid'?", err)
+
+    def test_the_opposite_of_what_was_typed_is_never_suggested(self) -> None:
+        # `uninstall` is no typo of `install`, nor `--source` of `--no-source`: each was typed on purpose.
+        made = parser("cad sample")
+        commands = made.add_subparsers(dest="command", required=True)
+        commands.add_parser("install")
+        commands.add_parser("update")
+        for given in ("uninstall", "deinstall"):
+            with self.subTest(given=given):
+                found, _out, err = _parse(made, [given])
+                self.assertEqual(found, 2)
+                self.assertTrue(err.endswith(f"invalid choice: {given!r} (choose from 'install', 'update')\n"), err)
+        self.assertIn("invalid choice: 'instal', maybe you meant 'install'?", _parse(made, ["instal"])[2])
+        made = _sample()
+        made.add_argument("--no-source", action="store_true")
+        for given in ("--source", "--no-json"):
+            with self.subTest(given=given):
+                found, _out, err = _parse(made, ["a.step", given])
+                self.assertEqual(found, 2)
+                self.assertTrue(err.endswith(f"cad sample: error: unrecognized arguments: {given}\n"), err)
+        # A command too (``cad unpush``), by the one rule every suggestion goes through.
+        self.assertIsNone(suggest("unpush", ["push", "pull"]))
+        self.assertEqual(suggest("pushh", ["push", "pull"]), "push")
 
     def test_a_usage_error_under_json_is_one_document_on_stdout(self) -> None:
         found, out, err = _parse(_sample(), ["--json"])
