@@ -1,23 +1,23 @@
-"""Where cad's things are on this computer, and how a process of the engine's is started.
+"""Where cad's things are on this computer, and how a process of cad's is started.
 
 Every process reads this: a model's script and its worker, in the CAD kernel environment where only the
-library is installed; the engine's server; each client of it. So each finds the same folders, the same
-engine and the same installation by the same rules, from the standard library alone and with no kernel.
+library is installed; the viewer service; each client of it. So each finds the same folders, the same
+viewer service and the same installation by the same rules, from the standard library alone and with no kernel.
 
 - **The user's folders**: the state folder (``state_dir``: settings, the library, the
   installations' records, the page token) and the cache folder (``cache_dir``: what the engine derived of each
-  file, the bytecode the engine's processes compile, the kernel environment). One of each a user, whatever
+  file, the bytecode cad's processes compile, the kernel environment). One of each a user, whatever
   release of cad runs: the layout of 0.11.11 and earlier, kept as it was.
-- **The engine folder** (``engine_dir``): the device's one engine's door (a named pipe; on Windows a
+- **The runtime folder** (``engine_dir``): the device's one viewer service's door (a named pipe; on Windows a
   port file), lock, failure note and pages note, in a folder only this user can write (``folder_refusal``), each named
   ``engine`` (``NAME``) whatever release runs it.
 - **The installation** a process belongs to: the version it runs as (``installation``), the base's
   marker naming the installation of a process that runs in the base (``HOME``), and the current one the
   clients of 0.11.11 and earlier start (``current``).
-- **Starting a process** of the engine's: with no window on Windows (``windowless``), outliving its
-  starter (``detached``), on Windows outside any app package by Task Scheduler (``outside_package``: the server and
+- **Starting a process** of cad's: with no window on Windows (``windowless``), outliving its
+  starter (``detached``), on Windows outside any app package by Task Scheduler (``outside_package``: the viewer service and
   cad's update; its go-between, ``cad._engine.handoff``), its bytecode kept in the cache folder (``bytecode``), and
-  on the Python of the environment the kernel is in (``kernel``, which the server makes as ``KERNEL``: the installation's base,
+  on the Python of the environment the kernel is in (``kernel``, which cad makes as ``KERNEL``: the installation's base,
   the library with its ``build123d`` extra).
 """
 
@@ -46,23 +46,23 @@ __all__ = ["BYTECODE", "EXTRAS", "HOME", "KERNEL", "SEPARATE", "NAME", "RESTARTS
            "readers_dir", "registered", "spare_cache_dir", "state_dir", "tidy_handoff", "used", "windowless", "workers_dir"]
 
 WINDOWS = os.name == "nt"
-# The engine's name in its engine folder: its lock, door (on Windows its port file) and failure note
-# are ``engine.lock``, ``engine.door``, ``engine.port`` and ``engine.failed``. One engine a device: the
+# The viewer service's name in the runtime folder: its lock, door (on Windows its port file) and failure note
+# are ``engine.lock``, ``engine.door``, ``engine.port`` and ``engine.failed``. One viewer service a device: the
 # one a client finds there, whatever release it runs, and whatever release the client is. Its record in
 # the state folder (the port it rolled to) goes by the same name.
 NAME = "engine"
 # The version an installation that cannot know its own name runs as (a development install's
 # ``<version>-dev.<time>``, set by its launcher and the ``cadgen`` command): the name its records
-# and its engine's ``status`` give it (``installation``).
+# and its viewer service's ``status`` give it (``installation``).
 INSTALLATION_ENV = "CAD_INSTALLATION_VERSION"
 # What a worker's environment must share with a request's for the request to use it: what shapes
 # the import system of the interpreter it started (the interpreter itself is the engine's kernel
 # environment's, ``kernel``). A run adopts the rest of its caller's environment (``worker.adopt``), so a
 # caller whose PATH changes from one run to the next (an agent's shell) keeps its warm worker and its memo.
 RESTARTS = ("PYTHONPATH", "PYTHONHOME", "PYTHONSAFEPATH", "PYTHONNOUSERSITE", "PYTHONUSERBASE", "PYTHONPLATLIBDIR")
-# How the engine's processes treat bytecode (``bytecode``): one of the two, never a run's to change.
+# How cad's processes treat bytecode (``bytecode``): one of the two, never a run's to change.
 BYTECODE = ("PYTHONPYCACHEPREFIX", "PYTHONDONTWRITEBYTECODE")
-# The folder of the engine's bytecode in the cache folder: one folder per installation in it
+# The folder of that bytecode in the cache folder: one folder per installation in it
 # (``bytecode_tag``).
 PYCACHE = "pycache"
 # The installations' records in the state folder, and the file naming the current one's version: what the
@@ -70,7 +70,7 @@ PYCACHE = "pycache"
 INSTALLATIONS = "installations"
 CURRENT = f"{INSTALLATIONS}/current"
 VERSION = re.compile(r"[0-9][0-9A-Za-z.+_-]*")
-# The marker the server writes last in the environment it makes for the kernel (the base), naming the
+# The marker cad writes last in the environment it makes for the kernel (the base), naming the
 # installation it belongs to (``home``), and the marker's schema.
 MARKER = "cad-env.json"
 MARKER_SCHEMA = "cad env/2"
@@ -94,7 +94,7 @@ ADOPTED = (SETTINGS, "documents", "recents", "install-receipt.json")
 CACHE, EARLIER_CACHE = "cad", "cadgen"
 # On Windows, 0.10.0 kept its folders in the local application data (``appdata_state_dir`` and the
 # others), which Windows virtualizes for every process an app package (MSIX) starts -- the Claude desktop
-# app's shell, its CAD app's server and the engine that server starts --: what such a process creates
+# app's shell, its CAD app's server and the viewer service that server starts --: what such a process creates
 # there lands in the package's private ``LocalCache``, where no other app and no terminal finds it. So
 # Windows keeps them where Linux does, in the user's own folder, which no package virtualizes. What
 # 0.10.0 kept there moves once (``adopt_earlier``): ``ADOPTED`` and the page token and port the engine
@@ -258,7 +258,7 @@ def used(path: str | os.PathLike) -> None:
 def spare_cache_dir() -> Path:
     """Where what the cache folder would keep is kept instead when the cache folder refuses the write (a command in a
     sandbox, which lets it write its temporary folder alone), laid out as ``cache_dir`` is: ``cad-cache`` in the
-    folder of this user's own the engine's folder is chosen in (``_private_temp``, ``default_engine_dir``'s rule),
+    folder of this user's own the runtime folder is chosen in (``_private_temp``, ``default_engine_dir``'s rule),
     else ``/tmp/cad-cache-<uid>``; on Windows ``cad-cache`` in the user's temporary folder. Read after the cache
     folder; the system's clearing of its temporary folder empties it, ``cad cache prune`` never reads it."""
     if WINDOWS:
@@ -303,12 +303,12 @@ def _cache_dir(name: str, appdata: bool) -> Path:
     return Path.home() / ".cache" / name
 
 
-# --- the engine folder -----------------------------------------------------------------------------
+# --- the runtime folder ----------------------------------------------------------------------------
 
 
 def engine_dir() -> Path:
-    """Where the engine's door and lock live: ``CAD_RUNTIME_DIR``, else ``default_engine_dir`` -- the folder every
-    release of cad finds, 0.11.11 and earlier among them. Resolved once, here, for the client and the server
+    """Where the viewer service's door and lock live: ``CAD_RUNTIME_DIR``, else ``default_engine_dir`` -- the folder every
+    release of cad finds, 0.11.11 and earlier among them. Resolved once, here, for the client and the viewer service
     alike (``os.path.realpath``): a ``..``, a symlink or a trailing slash in either spelling names the same
     door, lock and port file. It stays in the temporary (runtime) folder, never under the state folder: a
     sandboxed client must make its pipes there (``door.CLIENTS``), and a sandbox lets it write the temporary
@@ -320,7 +320,7 @@ def engine_dir() -> Path:
 
 
 def make_engine_dir() -> Path:
-    """The engine folder (``engine_dir``) made where it is not, this user's alone (mode 700). ``PermissionError``
+    """The runtime folder (``engine_dir``) made where it is not, this user's alone (mode 700). ``PermissionError``
     when the system refuses, or an ``OSError`` of EROFS where its parent is mounted read-only."""
     folder = engine_dir()
     folder.mkdir(parents=True, exist_ok=True, mode=0o700)
@@ -328,14 +328,14 @@ def make_engine_dir() -> Path:
 
 
 def default_engine_dir() -> str:
-    """The engine's folder when ``CAD_RUNTIME_DIR`` names none, in a place no other user can make
+    """The runtime folder when ``CAD_RUNTIME_DIR`` names none, in a place no other user can make
     it first: ``$XDG_RUNTIME_DIR/cad-engine`` (Linux's per-session folder), else
     ``cad-engine`` in the user's temporary folder when it is this user's alone: on macOS the one
     the system names (``_darwin_temp``, ``/var/folders/...``), which a sandbox that sets its own
-    ``TMPDIR`` does not move, so a client in it and the engine outside find one folder; ``TMPDIR``
+    ``TMPDIR`` does not move, so a client in it and the viewer service outside find one folder; ``TMPDIR``
     only where the system names none. Else ``/tmp/cad-<uid>``, which ``folder_refusal`` still
     checks. On Windows ``cad-engine`` beside the state folder (``_local_state``): the temporary folder
-    is in the local application data an app package virtualizes, where an engine the Claude desktop
+    is in the local application data an app package virtualizes, where a viewer service the Claude desktop
     app started would leave a port file no other app finds (0.10.0's, ``appdata_engine_dir``). 0.8 kept
     its engines in ``cadgen-engine``: neither release's clients find the other's door."""
     if WINDOWS:
@@ -381,7 +381,7 @@ def _users_own(folder: str) -> bool:
 
 
 def folder_refusal(folder: Path) -> str | None:
-    """Why ``folder`` may not hold the engine's door, lock and port file, or None when it may. On
+    """Why ``folder`` may not hold the viewer service's door, lock and port file, or None when it may. On
     POSIX it must be a folder of this user's that no one else can write to: whoever owns the folder,
     or can write to it, can take the door's place, and every request carries its client's
     environment. (The default folder's name is shared by every user of a machine: another user who
@@ -393,14 +393,14 @@ def folder_refusal(folder: Path) -> str | None:
     try:
         found = os.lstat(folder)
     except OSError as error:
-        return f"the engine's folder {folder} cannot be read: {error.strerror or error}"
+        return f"the runtime folder {folder} cannot be read: {error.strerror or error}"
     if not stat.S_ISDIR(found.st_mode):
-        return f"the engine's folder {folder} is not a folder"
+        return f"the runtime folder {folder} is not a folder"
     if found.st_uid != os.getuid():
-        return (f"the engine's folder {folder} belongs to another user (uid {found.st_uid}): "
+        return (f"the runtime folder {folder} belongs to another user (uid {found.st_uid}): "
                 "set CAD_RUNTIME_DIR to a folder of your own")
     if found.st_mode & 0o022:
-        return (f"the engine's folder {folder} can be written by others (mode {stat.S_IMODE(found.st_mode):o}): "
+        return (f"the runtime folder {folder} can be written by others (mode {stat.S_IMODE(found.st_mode):o}): "
                 "run chmod go-w on it, or set CAD_RUNTIME_DIR to a folder of your own")
     return None
 
@@ -424,46 +424,46 @@ def port_path() -> Path:
 
 
 def door_path() -> Path:
-    """The daemon's door on POSIX: a named pipe beside its lock, which it reads hellos from
+    """The viewer service's door on POSIX: a named pipe beside its lock, which it reads hellos from
     (``door``). A pipe's path has no length limit but the file system's."""
     return engine_dir() / f"{NAME}.door"
 
 
 def address() -> Path:
-    """Where a client reaches the daemon: its door, on Windows its port file."""
+    """Where a client reaches the viewer service: its door, on Windows its port file."""
     return port_path() if WINDOWS else door_path()
 
 
 def failure_path() -> Path:
-    """Why the last daemon started here could not take its lock or listen, as JSON: ``reason``, and
+    """Why the last viewer service started here could not take its lock or listen, as JSON: ``reason``, and
     ``denied`` when the system refused it (a sandbox that forbids a local port). Its stderr goes
     nowhere, so this is what the client that started it reads when it exits at once."""
     return engine_dir() / f"{NAME}.failed"
 
 
 def pages_path() -> Path:
-    """The port the last server stopped here served pages on, as JSON (``{"port": N}``): noted by the client that
-    stopped it (``client.sweep``), taken by the next server as it starts, which serves pages there at once
-    (``daemon.resumed``), so a page open in a browser reconnects to the server that replaced its own."""
+    """The port the last viewer service stopped here served pages on, as JSON (``{"port": N}``): noted by the client that
+    stopped it (``client.sweep``), taken by the next one as it starts, which serves pages there at once
+    (``service.resumed``), so a page open in a browser reconnects to the viewer service that replaced its own."""
     return engine_dir() / f"{NAME}.pages"
 
 
 @dataclass(frozen=True)
 class Endpoint:
-    """Where the daemon listens and locks: its door (on Windows, its port file) and its lock."""
+    """Where the viewer service listens and locks: its door (on Windows, its port file) and its lock."""
 
     address: Path
     lock: Path
 
 
 def endpoints() -> list[Endpoint]:
-    """The engine's endpoint in its engine folder, which ``stop`` looks at."""
+    """The viewer service's endpoint in the runtime folder, which ``stop`` looks at."""
     return [Endpoint(address(), lock_path())]
 
 
 def lock(path: Path | None = None) -> Any:
-    """The daemon's lock (or the one at ``path``), held for its life; None when
-    another daemon holds it. A lock file is removed by whoever holds it (``daemon.let_go``,
+    """The viewer service's lock (or the one at ``path``), held for its life; None when
+    another one holds it. A lock file is removed by whoever holds it (``service.let_go``,
     ``client.sweep``), so a lock taken on a file whose name has gone, or names another file now,
     is no lock: it is let go and the file the name names now is taken instead (``names``). Its folder is
     made first, and must be this user's alone (``folder_refusal``)."""
@@ -496,9 +496,9 @@ def lock(path: Path | None = None) -> Any:
 
 def _opened(path: Path) -> Any:
     """The lock file opened, to take the lock on. Windows refuses to open a file (EACCES) while it is being
-    removed -- its last holder letting it go (``daemon.let_go``, ``client.sweep``) as another start opens it
+    removed -- its last holder letting it go (``service.let_go``, ``client.sweep``) as another start opens it
     -- so there that refusal waits out the ladder a rename's does (``atomic_replace``) before it is the
-    system's: starts at the same moment end with one server, none of them refused."""
+    system's: starts at the same moment end with one viewer service, none of them refused."""
     if WINDOWS:
         from cad._engine.atomic_replace import RETRY_DELAYS_SECONDS
 
@@ -526,8 +526,8 @@ def names(handle: Any, path: Path) -> bool:
 
 
 def _marker(prefix: str | None = None) -> dict[str, Any] | None:
-    """The marker the server wrote in the environment at ``prefix`` (this process's), of its schema; None
-    for an environment the server did not make."""
+    """The marker cad wrote in the environment at ``prefix`` (this process's), of its schema; None
+    for an environment cad did not make."""
     try:
         marker = json.loads((Path(prefix or sys.prefix) / MARKER).read_text(encoding="utf-8"))
     except (OSError, ValueError):
@@ -537,8 +537,8 @@ def _marker(prefix: str | None = None) -> dict[str, Any] | None:
 
 def home(prefix: str | None = None) -> dict[str, Any] | None:
     """The installation the environment at ``prefix`` (this process's, ``sys.prefix``) belongs to, as the
-    marker the server wrote in it names it (``MARKER``) -- ``executable``, ``prefix``, ``root`` and the rest
-    of what made it -- or None for an environment the server did not make."""
+    marker cad wrote in it names it (``MARKER``) -- ``executable``, ``prefix``, ``root`` and the rest
+    of what made it -- or None for an environment cad did not make."""
     marker = _marker(prefix)
     found = marker.get("installation") if marker is not None else None
     if not isinstance(found, dict) or not all(isinstance(found.get(name), str) for name in ("executable", "prefix", "root")):
@@ -548,16 +548,16 @@ def home(prefix: str | None = None) -> dict[str, Any] | None:
 
 def separate(prefix: str | None = None) -> bool:
     """Whether the environment at ``prefix`` (this process's) is one ``cad run`` made for a program beside the
-    base -- its marker naming what it holds beside the base (``with``, a list, empty or not: the server's
-    ``extras``) -- rather than the base itself, or an environment the server did not make."""
+    base -- its marker naming what it holds beside the base (``with``, a list, empty or not: ``cad._envs``'s
+    ``extras``) -- rather than the base itself, or an environment cad did not make."""
     marker = _marker(prefix)
     return marker is not None and isinstance(marker.get("with"), list)
 
 
 def extras(prefix: str | None = None) -> tuple[str, ...]:
     """The packages the environment at ``prefix`` (this process's) holds beside the base's, as its
-    marker names them (``with``: an environment ``cad run`` made for a model's own packages, the server's
-    ``extras``); ``()`` for the base, and for an environment the server did not make."""
+    marker names them (``with``: an environment ``cad run`` made for a model's own packages, ``cad._envs``'s
+    ``extras``); ``()`` for the base, and for an environment cad did not make."""
     marker = _marker(prefix)
     found = marker.get("with") if marker is not None else None
     return tuple(found) if isinstance(found, list) and all(isinstance(item, str) for item in found) else ()
@@ -566,7 +566,7 @@ def extras(prefix: str | None = None) -> tuple[str, ...]:
 # The installation this process belongs to when it runs in the base that installation made (``home``):
 # ``{"executable", "prefix", "root", ...}``; None in the installation's own environment. A process there --
 # a model's script ``cad run`` runs, its worker -- goes by its installation's name (``registered``) and,
-# with no current installation (``engine``), starts the engine with its installation's Python
+# with no current installation (``engine``), starts the viewer service with its installation's Python
 # (``client._start``).
 HOME: dict[str, Any] | None = home()
 # The packages this process's environment holds beside the base's, where ``cad run`` made it for a model's
@@ -604,7 +604,7 @@ def _read(path: Path) -> bytes | None:
 
 def current(state: Path | None = None) -> dict[str, Any] | None:
     """The current installation's record (``installations/current`` names its version), while its
-    interpreter and console script are there (``alive``): the installation whose engine every client of
+    interpreter and console script are there (``alive``): the installation whose viewer service every client of
     0.11.11 and earlier starts or attaches to. None with none current, or one that is gone."""
     folder = Path(state or state_dir())
     data = _read(folder / CURRENT)
@@ -623,7 +623,7 @@ def _home_prefix() -> str:
 
 
 def installation() -> str:
-    """The version this installation runs as -- the one name its client, its daemon and its workers
+    """The version this installation runs as -- the one name its client, its viewer service and its workers
     all go by (``status``, its bytecode): ``CAD_INSTALLATION_VERSION`` when it names one (a development
     build's name, which reports its release's version), else the version this environment is registered as
     (``registered``: a dev environment's ``python model.py`` run directly), else the release declared beside
@@ -668,7 +668,7 @@ def _registered(state: str, prefix: str, release: str) -> str | None:
     return max(found)[1] if found else None
 
 
-# --- starting a process of the engine's -----------------------------------------------------------
+# --- starting a process of cad's ------------------------------------------------------------------
 
 
 def engine_root() -> str:
@@ -683,7 +683,7 @@ CREATE_BREAKAWAY_FROM_JOB = getattr(subprocess, "CREATE_BREAKAWAY_FROM_JOB", 0x0
 
 
 def windowless() -> dict[str, Any]:
-    """How the engine starts a process -- a worker, a reader, a check's process -- on Windows: with
+    """How cad starts a process -- a worker, a reader, a check's process -- on Windows: with
     a console of its own and no window (``CREATE_NO_WINDOW``); elsewhere as it is. A console program
     started with no console gets a new one, with a window (#597): a window per process, open as long
     as it lives, and closing one ends it."""
@@ -708,7 +708,7 @@ def standard_input_aside() -> int:
 
 
 def detached(*, breakaway: bool = False) -> dict[str, Any]:
-    """How the daemon is started: outliving the command that needed it. On Windows a console of its
+    """How the viewer service is started: outliving the command that needed it. On Windows a console of its
     own with no window and a process group of its own, never no console at all (``DETACHED_PROCESS``),
     which would give each console program it starts a window of its own (#597); with ``breakaway``,
     out of the job its starter is in too (``CREATE_BREAKAWAY_FROM_JOB``: an agent app that closes the
@@ -777,7 +777,7 @@ class Started:
 def outside_package(command: list[str], **options: Any) -> Any:
     """``command`` started as ``subprocess.Popen(command, ..., **options)`` starts it -- but on Windows, from inside an
     app package (``packaged``), outside it: inside one, new files under AppData land in the app's private copy while
-    deletes are real, so a server or an update started there would leave cad broken for every other program. Task
+    deletes are real, so a viewer service or an update started there would leave cad broken for every other program. Task
     Scheduler starts it (``_hand_off``): a task's process is the scheduler's, never the app's child, so no package
     holds it. Its standard streams are the null device, as every caller's are. Where the hand-off cannot be made (no
     ``schtasks``, a policy that refuses it, no session the task can start in, a go-between that never answers), that
@@ -858,7 +858,7 @@ def _hand_off(command: list[str], *, env: dict[str, str], cwd: str | None, flags
 
 def tidy_handoff(now: float | None = None) -> list[Path]:
     """What a hand-off that crashed left in ``HANDOFF`` (a request, which can carry a proxy's credentials, a definition,
-    an answer): each file older than ``HANDOFF_STALE_SECONDS`` removed, at each hand-off and at the server's start.
+    an answer): each file older than ``HANDOFF_STALE_SECONDS`` removed, at each hand-off and at the viewer service's start.
     The paths removed. Never raises."""
     removed, now = [], time.time() if now is None else now
     try:
@@ -990,12 +990,12 @@ def _open(kernel: Any, pid: Any) -> Any:
 
 
 def bytecode(env: dict[str, str]) -> dict[str, str]:
-    """``env`` (the daemon's, or a worker's), its bytecode set as the engine's processes keep it:
+    """``env`` (the viewer service's, or a worker's), its bytecode set as cad's processes keep it:
     cached under ``pycache/`` in the cache folder (``PYTHONPYCACHEPREFIX``, ``pycache``), so a worker's start
     imports the kernel's pure-Python libraries from bytecode (a uvx installation compiles nothing
     on install: every start compiled them, seconds each) and nothing is written beside a library
     or a model. A ``PYTHONPYCACHEPREFIX`` already given is honoured. A caller's
-    ``PYTHONDONTWRITEBYTECODE`` is not: the daemon and its workers serve every later client, and
+    ``PYTHONDONTWRITEBYTECODE`` is not: the viewer service and the workers serve every later client, and
     write their bytecode in a folder of their own. With no such folder this user alone can write -- one
     others can write to, or one a sandbox refuses -- nothing is written: ``PYTHONDONTWRITEBYTECODE``. A
     model's own modules are compiled from their source whatever this says (``build._SourceOnlyLoader``)."""
@@ -1012,13 +1012,13 @@ def bytecode(env: dict[str, str]) -> dict[str, str]:
 
 def pycache() -> str | None:
     """This installation's folder under ``pycache/`` in the cache folder (``bytecode_tag``), made this user's
-    alone and marked in use (its time), which the daemon prunes; None where there is none to use."""
+    alone and marked in use (its time), which the viewer service prunes; None where there is none to use."""
     root = cache_dir() / PYCACHE
     folder = root / bytecode_tag()
     try:
         root.mkdir(parents=True, exist_ok=True, mode=0o700)
         folder.mkdir(exist_ok=True, mode=0o700)
-        os.utime(folder)  # in use: the daemon's prune leaves it
+        os.utime(folder)  # in use: the viewer service's prune leaves it
     except OSError:
         return None
     if not WINDOWS and not (_users_own(str(root)) and _users_own(str(folder))):
@@ -1034,7 +1034,7 @@ def bytecode_tag() -> str:
     return hashlib.sha256(material.encode()).hexdigest()[:12]
 
 
-# The environment the engine's kernel processes run in, as the viewer and the CAD app have it made
+# The environment cad's kernel processes run in, as the viewer and the CAD app have it made
 # (``cad._envs.base.kernel``: the installation's base): ``KERNEL(make)`` answers
 # ``{"python", "prefix", "path", "own"}``, or None when it is not made and ``make`` is false, and raises,
 # saying why, when it cannot be made. None (no ``cad`` program in this process: a model's own process, a
@@ -1043,20 +1043,20 @@ KERNEL: Callable[[bool], dict[str, Any] | None] | None = None
 
 
 def kernel(make: bool = True) -> dict[str, Any] | None:
-    """The environment the engine's kernel processes run in (``KERNEL``): ``{"python", "prefix", "path",
+    """The environment cad's kernel processes run in (``KERNEL``): ``{"python", "prefix", "path",
     "own"}`` -- ``prefix``: the environment, which a build in its caller's Python is told from (the
-    server's ``Service.caller``); ``own``: this interpreter's environment, whose engine folder a process
+    viewer service's ``Service.caller``); ``own``: this interpreter's environment, whose runtime folder a process
     started there is given and whose import path a spawned process is handed as it is -- or None when it
     is not made and ``make`` is false. ``serve.KernelProcessesUnavailable`` when it cannot be made, saying
-    why and with the cause the server gave its refusal (its ``cause``, else ``other``): no kernel process starts
-    without it. What the server remembers of a failed making is the server's (``KERNEL``)."""
+    why and with the cause its maker gave its refusal (its ``cause``, else ``other``): no kernel process starts
+    without it. What the viewer service remembers of a failed making is its own (``KERNEL``)."""
     if KERNEL is None:
         return {"python": sys.executable, "prefix": sys.prefix, "path": None, "own": True}
     try:
         return KERNEL(make)
-    except Exception as error:  # noqa: BLE001 - the server's refusal, carried in one line
+    except Exception as error:  # noqa: BLE001 - the maker's refusal, carried in one line
         from cad._engine.serve import KernelProcessesUnavailable
 
         cause = getattr(error, "cause", None)
-        raise KernelProcessesUnavailable(f"the server has no CAD kernel environment: {error}",
+        raise KernelProcessesUnavailable(f"cad has no CAD kernel environment: {error}",
                                          cause if isinstance(cause, str) else "other") from error

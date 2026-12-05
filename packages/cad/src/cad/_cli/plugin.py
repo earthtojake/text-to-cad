@@ -160,7 +160,7 @@ def _cut_off(prog: str, seconds: float | None, going: Sequence[Any], under: Any,
 
     took = time.monotonic() - began
     try:
-        print(f"{prog}: ended after {took:.0f} seconds, past the {seconds:g} a run the cad server began may take: a "
+        print(f"{prog}: ended after {took:.0f} seconds, past the {seconds:g} a run the viewer began may take: a "
               "step of it never came back, and what it had not done was left as it was", file=sys.stderr, flush=True)
     except (OSError, ValueError):
         pass

@@ -453,7 +453,7 @@ def _clean() -> int:
 
     try:
         running = client.connect(start=False)
-    except ConnectionError as error:  # a sandbox that refuses the engine's folder: whether one runs is unknown
+    except ConnectionError as error:  # a sandbox that refuses the runtime folder: whether one runs is unknown
         sys.stderr.write(f"cad cache clean: {error}\n")
         return 1
     if running is not None:

@@ -294,7 +294,7 @@ def _installation_port(host: str, remembered: int | None, token: str,
     except PortHeld as refusal:
         server = _roll(host, first, token, listen)
         return server, {"source": "rolled", "because": refusal.who if first == default else _who(default),
-                        "notice": f"the engine serves on port {server.port} and keeps it for its links: {first} "
+                        "notice": f"the viewer serves on port {server.port} and keeps it for its links: {first} "
                                   f"is in use by {refusal.who}"}
     if first == default:
         return server, {"source": "default"}
@@ -349,14 +349,14 @@ def _holder(port: int, source: str) -> PortHeld:
 
 
 def _who(port: int) -> str:
-    """Who holds ``port``, in words, as the system names it (``port_holder``): another cad server, of any release, by
+    """Who holds ``port``, in words, as the system names it (``port_holder``): another cad viewer, of any release, by
     its command line (``_CADGEN``), else its name and pid, else another process."""
     from cad._update.launch import COMMAND
 
     pid, name, command = port_holder(port)
     if pid is None:
         return "another process"
-    return f"another {COMMAND} server ({name}, pid {pid})" if _CADGEN.search(command or "") else f"{name or 'a process'} (pid {pid})"
+    return f"another {COMMAND} viewer ({name}, pid {pid})" if _CADGEN.search(command or "") else f"{name or 'a process'} (pid {pid})"
 
 
 # A command line that runs a server's engine or viewer, this release's or an earlier one's: ``-m cad._cli…`` or
@@ -462,7 +462,7 @@ def rotate_token(told: Callable[[str], None] = lambda _line: None) -> str:
     state.current().put_token(token)
     answer = request({"op": "token"}, start=False)
     if answer is not None and not answer.get("ok"):
-        told("the server that runs still admits the token before until it stops (`cad stop`); it reads the "
+        told("the viewer that runs still admits the token before until it stops (`cad stop`); it reads the "
              "new one as it starts again")
     return token
 
@@ -686,7 +686,7 @@ class Service:
         try:
             self.serve({"port": port})
         except Exception as error:  # noqa: BLE001 - a start never fails for it: it runs as one with no pages before
-            print(f"cad: pages were on port {port} before this server started, and are not served there again: {error}",
+            print(f"cad: pages were on port {port} before this viewer started, and are not served there again: {error}",
                   file=sys.stderr, flush=True)
             return False
         self.port_source = "handed"
@@ -861,7 +861,7 @@ class Service:
             return {"failed": f"the update could not begin, so cad {judged['from']} stays as it is"}
         named = "the newest release" if found["release"] == auto_update.LATEST else f"cad {found['release']}"
         if found.get("outcome") == "underway":  # else uv could not build it, and the attempt has ended
-            print(f"cad: updating cad to {named}, as `cad update` asked: this server stops, what is in flight with "
+            print(f"cad: updating cad to {named}, as `cad update` asked: this viewer stops, what is in flight with "
                   "it, and the next starts", file=sys.stderr, flush=True)
         return {**judged, "updating": found["release"], "since": found["at"]}
 
@@ -875,7 +875,7 @@ class Service:
 
         token = state.current().token()
         if not token:
-            return {"failed": "this server keeps no page token to read again"}
+            return {"failed": "this viewer keeps no page token to read again"}
         with self.serving:
             server = self.server
             if server is not None:
@@ -1389,7 +1389,7 @@ def main(argv: list[str] | None = None, *, port: int | None = None, foreground: 
         # cad's own update is between the server it stopped and the next release's: this one starts none in its
         # place, as where another service is up, and its starter waits for the server that answers (``client.start``).
         if foreground:
-            print("cad: cad is updating itself, and its update starts the next release's server in a moment: "
+            print("cad: cad is updating itself, and its update starts the next release's viewer in a moment: "
                   "`cad status` says when it runs", file=sys.stderr)
         return 0
     try:

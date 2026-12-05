@@ -976,7 +976,7 @@ def _measured(*listed: list[dict[str, Any]]) -> None:
 def _told_swept(swept: dict[str, list[str]]) -> None:
     """The stale files a sweep removed, on stderr (stdout is the answer's)."""
     for path in swept["removed"]:
-        print(f"removed stale engine file {path}", file=sys.stderr)
+        print(f"removed stale runtime file {path}", file=sys.stderr)
 
 
 def _stop(args: argparse.Namespace, prog: str) -> int:
@@ -1068,7 +1068,7 @@ def _port(serving: dict[str, Any]) -> str:
     if source == "rolled":
         return f" (rolled from {default} because {serving.get('portBecause') or 'another process'} holds it)"
     return " (" + {"--port": "the port --port named", "CAD_ENGINE_PORT": "the port CAD_VIEWER_PORT names",
-                   "handed": "the port pages were on before this server started"}.get(source, f"not the default {default}") + ")"
+                   "handed": "the port pages were on before this viewer started"}.get(source, f"not the default {default}") + ")"
 
 
 def workers_text(workers: list[dict[str, Any]], cap: Any) -> str:

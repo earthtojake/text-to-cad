@@ -84,13 +84,13 @@ every later start, whatever release it runs, so its links stay what they were. T
 stderr of the client whose request bound the port (a build's, when its page bound it; or `cad
 server start`'s) and in `cad status`, as a fact with nothing to act on (the viewer service works on the port it
 took, and whatever holds 3245 -- another installation's server, a test's -- is left running):
-`the engine serves on port 3246 and keeps it for its links: 3245 is in use by <name> (pid N)`. A remembered port
+`the viewer serves on port 3246 and keeps it for its links: 3245 is in use by <name> (pid N)`. A remembered port
 that is free is used, and one held is rolled from the same way. When 3245 is free again at a start,
 the viewer service takes it back and forgets the port it rolled to: `back on the default port 3245: links
 made on 3246 no longer work` -- the one time a link changes. Who holds a port is named as the
 system says it (`service.port_holder`: `lsof` on macOS, `/proc` on Linux, `netstat` on Windows), or
 `another process` where it does not say, and another cad server, by its command line (another
-runtime folder's, 0.8's), `another cad server (<name>, pid N)` (the words the code prints, `service._who`).
+runtime folder's, 0.8's), `another cad viewer (<name>, pid N)` (the words the code prints, `service._who`).
 
 **Starting and updating.** One viewer service a device, in one runtime folder, whatever release runs it: the layout of 0.11.11
 and earlier, kept as it was, with one state folder and one cache folder (`cad._state.places`). Only `cad viewer`

@@ -1,6 +1,6 @@
 """``cad run [--share [--no-source] [--yes]] [uv run's options] SCRIPT.py [ARGS] | -m MODULE [ARGS] | -c CODE |
-COMMAND [ARGS]`` -- ``uv run``, with cad pinned at the device's release and the environment made by the device's
-engine.
+COMMAND [ARGS]`` -- ``uv run``, with cad pinned at the device's release and the environment this command makes for
+it.
 
 It takes ``uv run``'s options and behaves as ``uv run`` does: a script's PEP 723 header (``# /// script``,
 its ``dependencies`` and ``requires-python``), ``--with`` (repeated, or a comma-separated list),

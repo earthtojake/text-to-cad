@@ -5,7 +5,7 @@ lets a process make and open files in a folder it may write (macOS Seatbelt, den
 The daemon makes one FIFO, the door (``<tag>.door``, beside its lock), and holds it open for
 reading and for writing (its own writer, so the door never reads as closed). A client:
 
-1. makes a pair of FIFOs in ``clients/`` in the engine's folder, named by a random id:
+1. makes a pair of FIFOs in ``clients/`` in the runtime folder, named by a random id:
    ``<id>.up`` (client to daemon) and ``<id>.down`` (daemon to client), and opens each for
    reading and writing, which never blocks and keeps either from reading as closed before the
    daemon has opened it;
@@ -165,7 +165,7 @@ def pair(folder: Path, ident: str) -> tuple[Path, Path]:
 
 def _private(folder: Path) -> bool:
     """Whether ``folder`` (made when missing) is a real folder, this user's, closed to everyone else.
-    A folder of this user's opened to others is closed again: it is in the engine's folder, which
+    A folder of this user's opened to others is closed again: it is in the runtime folder, which
     is this user's alone (``places.folder_refusal``), so only this user made it so."""
     folder.mkdir(mode=0o700, exist_ok=True)
     found = os.lstat(folder)
@@ -230,7 +230,7 @@ class Connection:
 def dial(door: Path, timeout: float = GREETING_SECONDS, protocol: int = DOOR_PROTOCOL) -> Connection | None:
     """A connection to the daemon reading ``door``, or None when none reads it, it never greets, or
     it greets in a protocol this side does not speak. ``protocol``: the one the hello says.
-    ``PermissionError`` when this process may not make its pair in the engine's folder (a sandbox
+    ``PermissionError`` when this process may not make its pair in the runtime folder (a sandbox
     that forbids writing there)."""
     folder = door.parent / CLIENTS
     ident = secrets.token_hex(ID_CHARACTERS // 2)

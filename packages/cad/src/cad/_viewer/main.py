@@ -143,7 +143,7 @@ def main(argv=None, *, prog=DEFAULT_PROG):
         if not answer or 'failed' in answer:
             # The engine's refusal, with its reason where it gave one (a document id it does not hold).
             reason = (answer or {}).get('reason')
-            raise Failure(str((answer or {}).get('failed', 'engine did not answer')),
+            raise Failure(str((answer or {}).get('failed', 'the viewer did not answer')),
                           reason if reason in REASONS else 'failed')
     except (OSError, ValueError, Failure) as error:
         return _failed(options, prog, error)

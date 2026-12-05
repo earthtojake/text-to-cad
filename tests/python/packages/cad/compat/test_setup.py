@@ -354,7 +354,7 @@ class Serving(Computer):
                     def start() -> str:
                         seen.append(dict(os.environ))
                         if failing:
-                            raise ConnectionError("the engine server did not start")
+                            raise ConnectionError("the cad viewer did not start")
                         return "started"
 
                     err = io.StringIO()
@@ -371,7 +371,7 @@ class Serving(Computer):
                                          (str(self.state), str(self.home)))
                         self.assertIn("PATH", environment)
                     self.assertEqual(dict(os.environ), before)
-                    self.assertEqual("cad: cad 0.12.1's server is not running: the engine server did not start\n"
+                    self.assertEqual("cad: cad 0.12.1's server is not running: the cad viewer did not start\n"
                                      if failing else "", err.getvalue())
 
 

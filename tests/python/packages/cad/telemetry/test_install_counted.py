@@ -193,8 +193,8 @@ class CountedTest(unittest.TestCase):
         err = io.StringIO()
         with mock.patch.object(sys, "stderr", err):
             command._cut_off("cad plugin update", 900.0, [going], analytics.in_force(), time.monotonic() - 961.5)
-        self.assertRegex(err.getvalue(), r"\Acad plugin update: ended after 96\d seconds, past the 900 a run the cad "
-                                         r"server began may take: a step of it never came back, and what it had not "
+        self.assertRegex(err.getvalue(), r"\Acad plugin update: ended after 96\d seconds, past the 900 a run the "
+                                         r"viewer began may take: a step of it never came back, and what it had not "
                                          r"done was left as it was\n\Z")
         [row] = kept(self.settings)
         self.assertEqual({name: row[name] for name in ("by", "outcome", "found", "failed")},

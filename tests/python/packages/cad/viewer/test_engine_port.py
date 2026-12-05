@@ -288,7 +288,7 @@ class EnginePortTest(unittest.TestCase):
         port = json.loads(done.stdout)["port"]
         self.assertTrue(default < port <= default + 64, port)
         pid = str(os.getpid()) if os.name != "nt" else r"\d+"  # the system names the holder
-        said = rf"the engine serves on port {port} and keeps it for its links: {default} is in use by (.+pid {pid}\)|another process)"
+        said = rf"the viewer serves on port {port} and keeps it for its links: {default} is in use by (.+pid {pid}\)|another process)"
         self.assertRegex(done.stderr, rf"(?m)^cad: {said}$")
         self.assertEqual(self.record()["port"], port)
         status = self.cli("status", **extra).stdout
@@ -315,7 +315,7 @@ class EnginePortTest(unittest.TestCase):
         self.addCleanup(held.socket.close)
         server, where = self.bound(default)
         self.assertGreater(server.port, remembered)
-        self.assertRegex(where["notice"], rf"^the engine serves on port {server.port} and keeps it for its links: "
+        self.assertRegex(where["notice"], rf"^the viewer serves on port {server.port} and keeps it for its links: "
                                           rf"{remembered} is in use by .+$")
         self.assertEqual(self.remembered(), server.port)
         server.socket.close()
@@ -354,11 +354,11 @@ class EnginePortTest(unittest.TestCase):
         self.assertEqual(done.returncode, 0, done.stderr)
         port = json.loads(done.stdout)["port"]
         self.assertTrue(default < port <= default + 64, port)
-        (said,) = [line for line in done.stderr.splitlines() if line.startswith("cad: the engine serves on port ")]
-        self.assertTrue(said.startswith(f"cad: the engine serves on port {port} and keeps it for its links: "
+        (said,) = [line for line in done.stderr.splitlines() if line.startswith("cad: the viewer serves on port ")]
+        self.assertTrue(said.startswith(f"cad: the viewer serves on port {port} and keeps it for its links: "
                                         f"{default} is in use by "), said)
         if os.name != "nt":  # the system names the holder by its command line
-            self.assertIn("another cad server (", said)
+            self.assertIn("another cad viewer (", said)
             self.assertIn(f"pid {theirs.pid})", said)
         self.assertIsNone(theirs.poll(), "never asked to stop: it runs on")
         self.assertTrue(listening(default))
@@ -459,7 +459,7 @@ class BuildBoundNoticeTest(unittest.TestCase):
 
         from cad._viewer import service
 
-        said = "the engine serves on port 3246 and keeps it for its links: 3245 is in use by another process"
+        said = "the viewer serves on port 3246 and keeps it for its links: 3245 is in use by another process"
 
         class Engine:
             refusal, token, unsaid = None, "ab" * 16, said
@@ -511,11 +511,11 @@ class BuildBoundNoticeTest(unittest.TestCase):
         err = io.TextIOWrapper(pipe, write_through=True)
         with mock.patch.object(sys, "stdout", out), mock.patch.object(sys, "stderr", err):
             print("structure: 270 parts")
-            client._notice("the engine serves on port 3247 and keeps it for its links: 3245 is in use by another cad-server")
+            client._notice("the viewer serves on port 3247 and keeps it for its links: 3245 is in use by another cad-server")
             print("  Base_SO101")
             out.flush()
         self.assertEqual(pipe.bytes.decode().splitlines(), [
-            "structure: 270 parts", "cad: the engine serves on port 3247 and keeps it for its links: 3245 is in use by another cad-server",
+            "structure: 270 parts", "cad: the viewer serves on port 3247 and keeps it for its links: 3245 is in use by another cad-server",
             "  Base_SO101"])
 
 
@@ -612,7 +612,7 @@ class PagesNoteTest(unittest.TestCase):
         with mock.patch.object(sys, "stderr", err):
             self.assertFalse(service.Service.resume(engine, 3247))
         engine.serve.assert_called_once_with({"port": 3247})
-        self.assertEqual(err.getvalue(), "cad: pages were on port 3247 before this server started, and are not served "
+        self.assertEqual(err.getvalue(), "cad: pages were on port 3247 before this viewer started, and are not served "
                                          "there again: port 3247 is held by another process: stop it, or pass another "
                                          "--port\n")
         self.assertEqual(engine.port_source, "")

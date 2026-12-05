@@ -1460,7 +1460,7 @@ class WorkerTest(unittest.TestCase):
         """``client.sweep`` as the switch asks it (``auto_update_helper.stop``): the server stopped at once."""
         self.calls.append(("stop", self.serving))
         if not self.gone:
-            raise ConnectionError("the engine server at door did not exit")
+            raise ConnectionError("the cad viewer at door did not exit")
         self.serving = None
         return {"stopped": ["door"], "running": [], "removed": []}
 
@@ -1492,7 +1492,7 @@ class WorkerTest(unittest.TestCase):
             return (0, f"cad {release}\n") if self.starts.get(release) else (1, "ModuleNotFoundError: cad_server")
         if command[1:] == ["server", "start"]:
             if not self.starts.get(release):
-                return 1, "cad server start: the engine server did not start: it exited with code 1"
+                return 1, "cad server start: the cad viewer did not start: it exited with code 1"
             self.serving, self.elsewhere = release, False
             return 0, f"started the cad server (cad {release})\n"
         raise AssertionError(command)
@@ -2528,13 +2528,13 @@ class FailedStartTest(Case):
 
         err = io.StringIO()
         with self.feed("0.2.0"), \
-                mock.patch.object(client, "start", side_effect=ConnectionError("the engine server did not start")), \
+                mock.patch.object(client, "start", side_effect=ConnectionError("the cad viewer did not start")), \
                 mock.patch.object(auto_update, "trigger") as trigger, \
                 redirect_stderr(err), redirect_stdout(io.StringIO()):
             code = server.main(["start"])
         self.assertEqual(code, 1)
         trigger.assert_not_called()
-        self.assertEqual(err.getvalue().splitlines(), ["cad server start: the engine server did not start"])
+        self.assertEqual(err.getvalue().splitlines(), ["cad server start: the cad viewer did not start"])
 
 class AskedTest(Case):
     """``cad update`` as the server judges it (``auto_update.asked``) and begins it (``begin``): PyPI asked now, and
@@ -2861,7 +2861,7 @@ class ServerUpdateTest(Case):
                                  {**judged, "updating": newest or "latest", "since": 5.0})
             asked.assert_called_once_with()
             begin.assert_called_once_with(newest, waiting=None)
-            self.assertIn("this server stops, what is in flight with it, and the next starts", err.getvalue())
+            self.assertIn("this viewer stops, what is in flight with it, and the next starts", err.getvalue())
         with mock.patch.object(auto_update, "asked", return_value={"ok": True, "updating": "0.2.0", "from": "0.1.0"}), \
                 mock.patch.object(auto_update, "begin", return_value={"release": "0.2.0", "at": 5.0}) as begin, \
                 redirect_stderr(io.StringIO()):
@@ -3256,7 +3256,7 @@ class DoctorTest(Case):
         status, said, more = doctor._attempt()
         self.assertEqual(status, doctor.WARNING)
         self.assertTrue(said.endswith("; cad 0.1.0 runs again; cad 0.2.0 has been tried 1 time by itself, and is held "
-                                      "back: its server did not start, so cad waits for the next release"), said)
+                                      "back: its viewer did not start, so cad waits for the next release"), said)
         self.assertNotIn("tried again", said)
         self.assertEqual(more, ["nothing to do: cad went back to the release before and takes the next release when it "
                                 "is out; `cad update` tries this one again"])
@@ -4424,11 +4424,11 @@ class SwitchingTest(Case):
         said, launched = self.start([None] * 9 + [mine], leaving=[True] * 3 + [False], exits=[1, None])
         self.assertEqual((said, launched), (f"started the cad server (cad {mine})", 2))
         said, launched = self.start([None], leaving=[True] * 3 + [False], exits=[0, 1])
-        self.assertEqual((str(said), launched), ("the engine server did not start: it exited with code 1", 2))
+        self.assertEqual((str(said), launched), ("the cad viewer did not start: it exited with code 1", 2))
         # With no switch, as ever: a daemon that left badly is said at once, one that left well is launched again a
         # second on, and a newer server that answers was another start's.
         said, launched = self.start([None], leaving=[False], exits=[1])
-        self.assertEqual((str(said), launched), ("the engine server did not start: it exited with code 1", 1))
+        self.assertEqual((str(said), launched), ("the cad viewer did not start: it exited with code 1", 1))
         said, launched = self.start([None] * 5 + [mine], leaving=[False], exits=[0, None])
         self.assertEqual((said, launched), (f"started the cad server (cad {mine})", 2))
         said, launched = self.start([None, "99.0.0"], leaving=[False], exits=[None])
@@ -4441,7 +4441,7 @@ class SwitchingTest(Case):
         self.assertEqual((said, launched), (f"started the cad server (cad 99.0.0): cad updated itself from {mine} as "
                                             "the server started", 1))
         said, launched = self.start([None] * looks + ["99.0.0"], leaving=[False], exits=[None])
-        self.assertEqual((str(said), launched), ("the engine server did not start", 1))
+        self.assertEqual((str(said), launched), ("the cad viewer did not start", 1))
         # A hook that fails is no switch, and neither is none.
         def broken() -> bool:
             raise OSError("the state folder is refused")
@@ -4554,7 +4554,7 @@ class CutShortTest(unittest.TestCase):
             with self.subTest(release=release), mock.patch.object(client, "SWITCHING", switching), \
                     mock.patch.object(client, "RELEASE", release), \
                     mock.patch.object(client, "_connect", return_value=found) as connect, \
-                    self.assertRaisesRegex(ConnectionError, "^the engine server closed the connection$"):
+                    self.assertRaisesRegex(ConnectionError, "^the cad viewer closed the connection$"):
                 client._exchange(self.closed(), {"op": "status"})
             connect.assert_not_called()
         # The switch went back, or ended with the release before still serving: nothing newer answers.

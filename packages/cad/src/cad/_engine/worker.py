@@ -411,7 +411,7 @@ def adopt(environment: dict[str, str] | None, own: dict[str, str]) -> None:
 
 
 def _neutral_folder() -> str:
-    """Where an idle worker stands: the engine's folder on POSIX when it is this user's alone,
+    """Where an idle worker stands: the runtime folder on POSIX when it is this user's alone,
     else the temporary folder (``main``)."""
     from cad._state import places
 
@@ -443,8 +443,8 @@ def _export(request: dict[str, Any], log: Callable[[str], None]) -> dict[str, An
     built: list[dict[str, Any]] = []
     if "id" in source_spec:
         # A document named by its id is its file, which the caller reads (``api._file_of``); here, none is held.
-        raise export.ExportRefused(f"no document {source_spec['id']} is held in this process: a document id is "
-                                   "the engine's, read through its server")
+        raise export.ExportRefused(f"no document {source_spec['id']} is held in this process: a document id "
+                                   "names a file, which the command that asks reads")
     if "document" in source_spec:
         source = engine_build.held_source(request.get("payload") or b"", str(source_spec.get("name") or "document"),
                                           origin=source_spec.get("origin"))

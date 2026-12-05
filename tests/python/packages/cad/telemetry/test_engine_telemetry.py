@@ -274,7 +274,7 @@ class EngineTelemetryTest(unittest.TestCase):
             return (engine_telemetry.counts(snapshot, "command")["snapshots"][0]["reason"],
                     engine_telemetry.counts(build, "command")["builds"][0]["reason"])
 
-        unavailable = KernelProcessesUnavailable("the server has no CAD kernel environment: secret")
+        unavailable = KernelProcessesUnavailable("cad has no CAD kernel environment: secret")
         cases = [
             ({"failed": str(unavailable), **frames.failed_type(unavailable)}, ("no_kernel", "no_kernel")),
             ({"failed": "secret.png: permission denied", **frames.failed_type(PermissionError())}, ("render_error", "io_error")),

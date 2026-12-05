@@ -411,8 +411,8 @@ def _next(cause: str, left: float | None) -> str:
     tries again by itself ``left`` seconds from now for a failure that can clear by itself (``PASSING``), and
     never until asked for one that cannot; ``RETRY`` tries at once."""
     if cause in PASSING and left is not None:
-        return f"The engine tries again on a request {_span(left)} from now; `{RETRY}` tries now, saying each step."
-    return f"The engine does not try again until it restarts; `{RETRY}` tries again, saying each step."
+        return f"cad tries again on a request {_span(left)} from now; `{RETRY}` tries now, saying each step."
+    return f"cad does not try again until the viewer restarts; `{RETRY}` tries again, saying each step."
 
 
 @dataclass(frozen=True)

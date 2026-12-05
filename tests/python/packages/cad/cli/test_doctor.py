@@ -137,8 +137,8 @@ class DoctorTests(unittest.TestCase):
         self.assertRegex(viewer["detail"], r"^running, pid 4242, cad 0\.11\.9 \(")
         self.assertTrue(viewer["detail"].endswith(f": not this release; `cad viewer` runs {version()}'s"))
         self.assertEqual((checks["workers"]["status"], checks["workers"]["detail"]), ("info", f"0 of {record.worker_cap()}"))
-        with mock.patch.object(client, "request", side_effect=client.Unanswered("the cad server did not answer within 10 s")):
-            self.assertIn("  viewer   unknown (Unanswered: the cad server did not answer within 10 s)\n", _run([])[1])
+        with mock.patch.object(client, "request", side_effect=client.Unanswered("the cad viewer did not answer within 10 s")):
+            self.assertIn("  viewer   unknown (Unanswered: the cad viewer did not answer within 10 s)\n", _run([])[1])
 
     def test_a_kernel_environment_not_made_is_reported_never_made_and_is_not_a_failure(self) -> None:
         # The release workflow installs the wheel --no-deps and runs doctor: no kernel environment there (no uv, no

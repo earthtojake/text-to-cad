@@ -72,8 +72,8 @@ del _observers
 # exit code. Keep this list grouped as below and the help text under ~60 chars so
 # ``cad --help`` stays a single readable column.
 #
-# A model script builds by running it (``cad run <model>.py``: ``uv run``, cad pinned, in the environment the
-# device's engine makes for it): no command takes its place.
+# A model script builds by running it (``cad run <model>.py``: ``uv run``, cad pinned, in the environment that
+# command makes for it): no command takes its place.
 _COMMANDS: dict[str, tuple[str, str]] = {
     # The verbs on a file, its type by its suffix (``cad._cli.verbs``).
     "export": ("cad._cli.export", "write a file to DST: a file by its suffix, a folder or a .zip"),

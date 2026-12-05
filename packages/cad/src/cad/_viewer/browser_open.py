@@ -85,7 +85,7 @@ def open_page(url: str, *, opener: Callable[[str], bool] = webbrowser.open) -> P
     try:
         folder.mkdir(parents=True, exist_ok=True, mode=0o700)
     except OSError as error:
-        raise CannotOpen(f"the engine's folder {folder} cannot be made: {error.strerror or error}") from error
+        raise CannotOpen(f"the runtime folder {folder} cannot be made: {error.strerror or error}") from error
     refusal = places.folder_refusal(folder)
     if refusal is not None:
         raise CannotOpen(refusal)

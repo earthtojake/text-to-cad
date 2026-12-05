@@ -40,5 +40,5 @@ def viewer_url(model: str | None = None, *, cwd: str | None = None) -> str:
     except OSError as error:
         raise ViewerUnavailable(str(error)) from error
     if not answer or 'failed' in answer:
-        raise ViewerUnavailable((answer or {}).get('failed', 'engine did not answer'))
+        raise ViewerUnavailable((answer or {}).get('failed', 'the viewer did not answer'))
     return answer['url']

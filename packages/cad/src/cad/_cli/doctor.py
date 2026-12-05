@@ -286,7 +286,7 @@ def _attempt() -> tuple:
             count = entry["tries"]
             said += f"; cad {wanted} has been tried {count} {'time' if count == 1 else 'times'} by itself, and is "
             if auto.given_up(wanted, auto.tries()):
-                said += "held back: its server did not start, so cad waits for the next release"
+                said += "held back: its viewer did not start, so cad waits for the next release"
                 warn, word = True, "start_failed"
             else:
                 said += ((f"tried again from {time.strftime('%Y-%m-%d %H:%M', time.localtime(at))}" if at else
