@@ -433,7 +433,7 @@ jobs:
   # link could fail: neither waited for nor stopped, cad healthy, the route says whether the worker repaired); back by itself from a release whose server cannot start, then held back; untouched by one uv
   # cannot install; through a source file held open and an upgrade stopped past its RECORD (the repair); while three
   # callers run `cad` every 50 ms; never against a person's own pin, never across a major; after its worker was stopped
-  # midway; from 0.11.17's own update in place; and the install command repairing a cad that does not start while a
+  # midway; from 0.11.22's own update in place and 0.11.18's; and the install command repairing a cad that does not start while a
   # process runs from its environment. And the bridge from the real shipped releases on PyPI (`bridge`: 0.11.11's update button and automatic
   # update into this build, through its server's run of the install command in install mode to the uv tool's server,
   # and the same where that run fails; a computer with no receipt of our
@@ -484,7 +484,7 @@ jobs:
         with:
           from: run
 
-      - name: cad updating itself in place (by the hourly check once no page is in view and no command runs, by the button, typed, never with updates off, beside a build worker on linked files, back from a server that cannot start, uninstallable, held open and repaired, called all along, pinned, inside its major, stopped midway, from 0.11.17; the install command's repair)
+      - name: cad updating itself in place (by the hourly check once no page is in view and no command runs, by the button, typed, never with updates off, beside a build worker on linked files, back from a server that cannot start, uninstallable, held open and repaired, called all along, pinned, inside its major, stopped midway, from 0.11.22 and from 0.11.18; the install command's repair)
         if: matrix.shard == '1/2'
         timeout-minutes: 30
         run: python scripts/test/rehearse-update.py self --uv-cache "${{ runner.temp }}/uv"

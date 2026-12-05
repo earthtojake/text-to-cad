@@ -101,9 +101,13 @@ pin written), ``cad --version`` saying it and, where a server runs, the server a
   and the worker both), before it reaches uv's upgrade: the record left underway, cad as it was; twenty minutes
   pass with no beat (its last beat set back) and the attempt is lost; the next check begins nothing (the schedule waits an hour after a try); a typed ``cad update``
   installs the release, the automatic try before kept as lost.
-- ``self-hop``: the shipped ``SHIPPED`` (0.11.18, the release most computers update from) installed from PyPI as a
-  uv tool, its server running: its own ``cad
+- ``self-hop``: the shipped ``SHIPPED`` (0.11.22, the release most computers update from) installed from PyPI as a
+  uv tool, as ``uv tool install cad`` left it while it was the newest (installed by its number, the number then
+  taken out of uv's receipt: that release leaves a pinned cad alone), its server running: its own ``cad
   update`` upgrades uv's tool in place into this tree, and this tree's ``cad update`` takes it on, in place.
+- ``self-hop-earlier``: the same from ``EARLIER`` (0.11.18, the last release whose own update reads the version feed
+  and carries a uv of its own), installed by its number, which its update takes on: the uv it carried is gone from
+  the environment once this tree is in.
 - ``self-forced``: the repair, where no upgrade can bring cad back: uv's receipt one uv cannot read (every ``uv tool
   upgrade`` fails on it) and a cad that does not start; the button: the worker's upgrade fails, and the worker itself,
   which runs from uv's cache, makes it anew in one step (``uv tool install --force cad``): healthy at the next
@@ -174,7 +178,7 @@ Usage::
 
     scripts/test/rehearse-update.py [ROUTE ...] [--old RELEASE] [--wheels DIR] [--uv-cache DIR]
 
-``all`` (the default) is every route; ``self`` the fifteen of cad updating itself and of its repair; ``bridge`` the ten from a shipped
+``all`` (the default) is every route; ``self`` the eighteen of cad updating itself and of its repair; ``bridge`` the ten from a shipped
 release; ``plugin-update`` is of neither group, and runs with ``all`` or by its name. ``--wheels``: this tree's wheels as ``scripts/release/check-wheel-contents.sh`` keeps them; without it they
 are built from the source (``tests/python/support/machine.py``, no packaged runtime: no route opens a page).
 ``--uv-cache``: one folder for uv's cache and Pythons, shared by every computer of the run (default: a new one of the
@@ -217,8 +221,14 @@ OLD = "0.11.11"
 # The newer of the two releases whose own `cad plugin update` runs the install command (0.11.12, 0.11.13): what
 # ``plugin-update`` starts on.
 RUNS_IT = "0.11.13"
-# The newest shipped release whose own update upgrades uv's tool in place: what ``self-hop`` starts on.
-SHIPPED = "0.11.18"
+# The newest shipped release, the one most computers are on the day this tree ships: what ``self-hop`` starts on.
+# And the last release of the updater before it (0.11.12 to 0.11.18: it reads the version feed, carries a uv of its
+# own and updates a cad installed by its number), for the computers still there: what ``self-hop-earlier`` starts on.
+# Each is installed by its exact number, as every shipped release here is: PyPI never takes a file's name twice, so
+# the number names fixed files, which uv checks against the hashes PyPI lists (a hash of our own could only be given
+# to uv as a constraint, which its receipt keeps and the update then reads); what each depends on resolves as on a
+# computer that installs it.
+SHIPPED, EARLIER = "0.11.22", "0.11.18"
 _BASE = 9000 + os.getpid() % 800
 # This tree as releases no index holds: the one installed first, the next, one whose server cannot start by the
 # shipped switch (the bridge's ``rollback``), one whose server cannot start by its own command, the one after them,
@@ -1841,35 +1851,55 @@ def _keep(path: Path, record: dict) -> None:
     os.replace(staged, path)
 
 
-def self_hop(box: Box) -> None:
-    """``SHIPPED``, installed from PyPI as uv's tool, updates itself the way it does (its worker upgrades uv's tool in
-    place) into this tree, and from there this tree's update takes over."""
-    box.out(SHIPPED)  # out on PyPI, whose own file it is
-    box.run(["uv", "tool", "install", "--managed-python", "--python", "3.14", f"cad=={SHIPPED}"], timeout=1500)
-    box.is_tool(SHIPPED)
+def hop(box: Box, shipped: str, *, unpin: bool) -> None:
+    """``shipped``, a release on PyPI, installed from it as uv's tool, updates itself the way it does (its worker
+    upgrades uv's tool in place) into this tree, and from there this tree's update takes over. ``unpin``: the install
+    is the one ``uv tool install cad`` made while ``shipped`` was PyPI's newest: made here by its number, which is
+    then taken out of uv's receipt, since a bare ``cad`` stops meaning ``shipped`` the day a later release is out,
+    and 0.11.19 and later update no cad a person pinned."""
+    box.out(shipped)  # out on PyPI, whose own file it is
+    box.run(["uv", "tool", "install", "--managed-python", "--python", "3.14", f"cad=={shipped}"], timeout=1500)
+    box.is_tool(shipped)
+    if unpin:
+        receipt = Tool(box).env / "uv-receipt.toml"
+        pinned = receipt.read_bytes()  # its bytes as uv wrote them: no line ending changed
+        unpinned = pinned.replace(f'{{ name = "cad", specifier = "=={shipped}" }}'.encode(), b'{ name = "cad" }')
+        if unpinned == pinned:
+            raise Failed(f"{box.label}: uv's receipt names no cad=={shipped} to unpin:\n{pinned.decode(errors='replace')}")
+        receipt.write_bytes(unpinned)
     started = box.run([box.cad(), "server", "start"]).stdout
-    if f"cad {SHIPPED}" not in started:
-        raise Failed(f"{box.label}: {SHIPPED}'s cad server start said {started!r}")
+    if f"cad {shipped}" not in started:
+        raise Failed(f"{box.label}: {shipped}'s cad server start said {started!r}")
     box.out(NEW)
     done = box.run([box.cad(), "update"], check=False, timeout=SECONDS + 300)
-    if done.returncode != 0 or f"cad {SHIPPED} updated to {NEW}" not in done.stdout:
-        raise Failed(f"{box.label}: {SHIPPED}'s cad update exited {done.returncode}:\n{done.stdout}\n{done.stderr}\n"
+    if done.returncode != 0 or f"cad {shipped} updated to {NEW}" not in done.stdout:
+        raise Failed(f"{box.label}: {shipped}'s cad update exited {done.returncode}:\n{done.stdout}\n{done.stderr}\n"
                      f"{box.said()}")
     box.is_tool(NEW)
     before = Tool(box)
     serves(box, before.env, NEW)
-    # The shipped release carried a uv of its own (the ``uv`` package, a dependency of 0.10.0 to 0.11.18); this tree
-    # uses the person's uv alone and depends on none, so uv's upgrade takes the carried one out of the environment.
+    # 0.10.0 to 0.11.18 carried a uv of their own (the ``uv`` package, a dependency); this tree uses the person's uv
+    # alone and depends on none, so uv's upgrade takes the carried one out of the environment.
     carried = lambda: sorted(path.name for path in site_packages(before.env).glob("uv-*.dist-info"))  # noqa: E731
     after_hop = carried()
-    say(f"        {SHIPPED}'s own `cad update` upgraded uv's tool in place to {NEW}, whose server answers; the uv it "
-        f"carried: {'still in the environment (' + ', '.join(after_hop) + ')' if after_hop else 'gone from the environment'}")
+    say(f"        {shipped}'s own `cad update` upgraded uv's tool in place to {NEW}, whose server answers; a uv of "
+        f"cad's own: {'still in the environment (' + ', '.join(after_hop) + ')' if after_hop else 'none in the environment'}")
     box.out(NEXT)
     typed_update(box, NEW, NEXT)
     in_place(box, before, NEXT)
     if carried():
         raise Failed(f"{box.label}: the environment still holds the uv an earlier release carried: {carried()}")
     say(f"        then this tree's `cad update`: {NEW} -> {NEXT} in place; no uv of cad's own in the environment")
+
+
+def self_hop(box: Box) -> None:
+    """The hop nearly every computer makes the day this tree ships: ``SHIPPED``'s own update into it (``hop``)."""
+    hop(box, SHIPPED, unpin=True)
+
+
+def self_hop_earlier(box: Box) -> None:
+    """The hop of a computer still on ``EARLIER``, by that release's own update (``hop``)."""
+    hop(box, EARLIER, unpin=False)
 
 
 def self_forced(box: Box) -> None:
@@ -2448,7 +2478,8 @@ def plugin_update(box: Box) -> None:
 SELF = {"self-checked": self_checked, "self-own-command": self_own_command, "self-linked": self_linked, "self-button": self_button, "self-typed": self_typed, "self-waits": self_waits,
         "self-rollback": self_rollback, "self-uninstallable": self_uninstallable, "self-held": self_held,
         "self-called": self_called, "self-pinned": self_pinned, "self-major": self_major,
-        "self-stopped-midway": self_stopped_midway, "self-hop": self_hop, "self-forced": self_forced,
+        "self-stopped-midway": self_stopped_midway, "self-hop": self_hop, "self-hop-earlier": self_hop_earlier,
+        "self-forced": self_forced,
         "self-pipx": self_pipx, "install-repair": install_repair}
 BRIDGE = {"updater": updater, "automatic": automatic, "updater-fallback": updater_fallback, "store-only": store_only,
           "rollback": rollback, "install-command": install_command, "typed": typed, "store-typed": store_typed,

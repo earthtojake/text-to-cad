@@ -178,5 +178,54 @@ class Telemetry(unittest.TestCase):
             self.assertEqual(json.loads((computer.state / "settings.json").read_text(encoding="utf-8"))["telemetry"]["choice"], "on")
 
 
+class WhatTheUpdateRoutesStartFrom(unittest.TestCase):
+    def test_the_hop_from_the_newest_release_is_an_unpinned_install_and_the_earlier_one_stays_rehearsed(self):
+        # The hop nearly every computer makes the day a release ships is the newest shipped release's own update
+        # into it. That release updates no cad a person pinned, so the install made by its number is unpinned in
+        # uv's receipt before its `cad update` runs; the updater before it (0.11.18's) keeps a route of its own.
+        import types
+
+        rehearsal = _rehearsal()
+        self.assertEqual((rehearsal.SELF["self-hop"], rehearsal.SELF["self-hop-earlier"]),
+                         (rehearsal.self_hop, rehearsal.self_hop_earlier))
+        release = lambda text: tuple(int(part) for part in text.split("."))  # noqa: E731
+        version = (REPO_ROOT / "VERSION").read_text(encoding="utf-8").strip()
+        self.assertGreaterEqual(release(rehearsal.SHIPPED), (0, 11, 22), "the newest release shipped")
+        # VERSION names the last release until a release's own pull request moves it past: never one not shipped.
+        self.assertLessEqual(release(rehearsal.SHIPPED), release(version), "a shipped release, never one past VERSION")
+        self.assertEqual(rehearsal.EARLIER, "0.11.18")
+        with temporary_directory(prefix="rehearsal-") as root:
+            env = Path(root)
+            receipt = env / "uv-receipt.toml"
+            ran = []
+
+            def run(argv, **_options):
+                ran.append((list(argv), receipt.read_text(encoding="utf-8") if receipt.exists() else None))
+                if argv[:3] == ["uv", "tool", "install"]:
+                    receipt.write_text('[tool]\nrequirements = [{ name = "cad", specifier = "==%s" }]\n'
+                                       % argv[-1].partition("==")[2], encoding="utf-8")
+                if argv[1:] == ["server", "start"]:
+                    return types.SimpleNamespace(returncode=0, stdout=f"cad {shipped} is running", stderr="")
+                return types.SimpleNamespace(returncode=0, stdout=f"cad {shipped} updated to {rehearsal.NEW}\n",
+                                             stderr="")
+
+            box = types.SimpleNamespace(label="a computer", out=lambda version: None, is_tool=lambda version: None,
+                                        cad=lambda: "cad", run=run, said=lambda: "")
+            with mock.patch.object(rehearsal, "Tool", lambda box: types.SimpleNamespace(env=env)), \
+                    mock.patch.object(rehearsal, "serves"), mock.patch.object(rehearsal, "typed_update"), \
+                    mock.patch.object(rehearsal, "in_place"), mock.patch.object(rehearsal, "say"), \
+                    mock.patch.object(rehearsal, "site_packages", lambda env: env):
+                for route, shipped, pinned in ((rehearsal.self_hop, rehearsal.SHIPPED, False),
+                                               (rehearsal.self_hop_earlier, rehearsal.EARLIER, True)):
+                    with self.subTest(shipped=shipped):
+                        del ran[:]
+                        receipt.unlink(missing_ok=True)
+                        route(box)
+                        self.assertEqual(ran[0][0][-1], f"cad=={shipped}")
+                        (at_update,) = [kept for argv, kept in ran if argv == ["cad", "update"]]
+                        self.assertEqual(f'specifier = "=={shipped}"' in at_update, pinned, at_update)
+                        self.assertIn('name = "cad"', at_update)
+
+
 if __name__ == "__main__":
     unittest.main()
