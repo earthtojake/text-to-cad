@@ -323,7 +323,8 @@ jobs:
             fi
           fi
           status=0
-          check "GET / leads to the project's site" "302 https://www.texttocad.dev/" "$ORIGIN/" || status=1
+          # The landing page is one of the assets the build made: a deploy without it answers 404 here.
+          check "The landing page" "200 " "$ORIGIN/" || status=1
           check "The privacy policy" "200 " "$ORIGIN/privacy" || status=1
           check "The account needs a caller" "401 " "$ORIGIN/v1/account" || status=1
           check "An unknown share is missing" "404 " "$ORIGIN/v1/shares/AAAAAAAAAAAAAAAAAAAAAA" || status=1

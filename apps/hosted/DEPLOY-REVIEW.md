@@ -131,7 +131,7 @@ OCCT native and wasm builds take 36 and 30 min when their caches are cold.
 
     | Check | Expect |
     |---|---|
-    | `GET $ORIGIN/` | 302 to `https://www.texttocad.dev/` |
+    | `GET $ORIGIN/` | 200: the landing page, which the build made (404 where the assets hold none) |
     | `GET $ORIGIN/privacy` | 200 |
     | `GET $ORIGIN/v1/account` | 401 |
     | `GET $ORIGIN/v1/shares/AAAAAAAAAAAAAAAAAAAAAA` | 404 |
@@ -330,7 +330,7 @@ Containers Edit, and scope its zones to exactly `cad.fun` and `texttocad.dev`.
 
 - **Legacy share reader and `apps/share`:** see D5.
 - **Remembering consent:** see D1. If it's built, it needs a new secret, which should be added to the environments and the workflow.
-- **Homepage:** Google's brand verification may ask for a homepage on the authorized domain. `cad.fun/` redirects to texttocad.dev; the terms are at `https://cad.fun/terms`.
+- **Homepage:** Google's brand verification may ask for a homepage on the authorized domain. `cad.fun/` is the service's own landing page; the terms are at `https://cad.fun/terms`.
 
 ---
 

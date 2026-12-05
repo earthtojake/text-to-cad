@@ -5,7 +5,7 @@ import { cadFunLogo } from "../src/pages/logo";
 import { DISCORD_URL, GITHUB_URL } from "../src/pages/page";
 import { ours } from "../src/pages/site";
 import { signinPage } from "../src/pages/signin";
-import { Browser, address } from "./browser";
+import { Browser, address, call as browserCall } from "./browser";
 import { call, refusal } from "./hosted";
 
 const CSS = "/site/cad-fun.0123456789abcdef.css";
@@ -130,6 +130,23 @@ describe("the landing page", () => {
     await refusal(await call("/site/landing.html", { bindings: withSite() }), 404, "not_found");
     await refusal(await call("/site/connect.json", { bindings: withSite() }), 404, "not_found");
     await refusal(await call("/", { method: "POST", bindings: withSite() }), 405, "method_not_allowed");
+  });
+});
+
+describe("the deploy's checks of the service it deployed", () => {
+  it("are each answered as the deploy expects, by a Worker with its front pages built", async () => {
+    const checks = env.TEST_DEPLOY_CHECKS;
+    expect(checks.length).toBeGreaterThanOrEqual(8);
+    for (const check of checks) {
+      const url = check.url.replace("$MCP_ORIGIN", env.MCP_ORIGIN).replace("$ORIGIN", env.ORIGIN);
+      const answer = await browserCall(url, { method: check.method }, withSite());
+      // As curl writes it: the status, then where a redirect leads.
+      const location = answer.headers.get("Location");
+      expect(`${answer.status} ${location ? new URL(location, url).href : ""}`, check.label).toBe(check.expected);
+    }
+    // And the sign-in page offers each provider whose client id the Worker holds.
+    const page = await (await browserCall(`${env.ORIGIN}/signin`, {}, withSite())).text();
+    for (const provider of ["github", "google"]) expect(page).toContain(`href="/signin/${provider}?`);
   });
 });
 
