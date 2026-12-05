@@ -21,7 +21,7 @@ from typing import Any, Callable
 from cad._viewer.http_app import Caller
 from cad._viewer.scanner import to_posix_path
 
-from .protocol import INTERNAL_ERROR, INVALID_PARAMS, INVALID_REQUEST, RequestContext, RpcError
+from .protocol import INTERNAL_ERROR, INVALID_ID, INVALID_PARAMS, INVALID_REQUEST, RequestContext, RpcError, valid_id
 from .server import Server
 from .ui import AppPage
 
@@ -57,6 +57,8 @@ class Core:
             return []  # a response: cad asks the client nothing
         request = "id" in message
         ident = message.get("id")
+        if not valid_id(ident):
+            return [_error(None, INVALID_REQUEST, INVALID_ID)]  # an object, a list, a boolean: no request's id
         method = message.get("method")
         params = message.get("params")
         params = {} if params is None else params

@@ -140,6 +140,23 @@ class ConnectionTest(unittest.TestCase):
         self.pipe.send({"jsonrpc": "2.0", "id": 3, "method": "fast"})
         self.assertEqual(self.sink.next()["id"], 3)
 
+    def test_an_id_no_request_can_have_is_refused_and_the_stream_survives(self) -> None:
+        # JSON-RPC's ids are strings and numbers. An object, a list, a boolean or a number JSON cannot write is no
+        # request's: answered as an invalid request, with no id, whether it would run on the reader (ping) or a thread
+        # of its own; a cancellation naming one names nothing. The reader never dies of either.
+        for method in ("ping", "fast"):
+            for ident in ({}, [], [1], {"a": 1}, True, float("nan")):
+                with self.subTest(method=method, id=ident):
+                    self.pipe.send({"jsonrpc": "2.0", "id": ident, "method": method})
+                    self.assertEqual(self.sink.next(), {"jsonrpc": "2.0", "id": None, "error": {
+                        "code": -32600, "message": "a request's id is a string or a number"}})
+        for ident in ({}, [], True):
+            self.pipe.send({"jsonrpc": "2.0", "method": "notifications/cancelled", "params": {"requestId": ident}})
+        self.pipe.send({"jsonrpc": "2.0", "id": 6, "method": "fast"})
+        self.assertEqual(self.sink.next()["id"], 6)
+        self.assertTrue(self.thread.is_alive())
+        self.assertTrue(self.sink.frames.empty())
+
     def test_a_cancelled_request_gets_no_response(self) -> None:
         self.pipe.send({"jsonrpc": "2.0", "id": 7, "method": "slow"})
         self.pipe.send({"jsonrpc": "2.0", "method": "notifications/cancelled", "params": {"requestId": 7}})

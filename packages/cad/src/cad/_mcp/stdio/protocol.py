@@ -4,7 +4,9 @@
 
 One reader thread parses messages. Requests the host sends run on daemon threads, a
 bounded number at once, so the process ends with its host even mid-call, and a slow request (a model's bytes, a picture) never blocks the others;
-one the system gives no thread is answered with an error, and the reader goes on; ``initialize`` and ``ping``
+one the system gives no thread is answered with an error, and the reader goes on, as it does past a message whose id
+no request can have (an object, a list, a boolean: ``protocol.valid_id``), answered as an invalid request with no id;
+``initialize`` and ``ping``
 run on the reader so a handshake is never queued behind work, and so do notifications, in arrival order. Every
 outgoing message is one line written under one lock. This side only answers: it sends no
 requests of its own, so a response that arrives is ignored; the one message it
@@ -26,7 +28,7 @@ import threading
 from collections.abc import Callable, Iterable
 from typing import Any, BinaryIO
 
-from cad._mcp.protocol import INTERNAL_ERROR, INVALID_REQUEST, PARSE_ERROR, RequestContext, RpcError
+from cad._mcp.protocol import INTERNAL_ERROR, INVALID_ID, INVALID_REQUEST, PARSE_ERROR, RequestContext, RpcError, valid_id
 
 LOG = logging.getLogger("cad._mcp.stdio")
 __all__ = ["Connection", "RequestContext", "RpcError", "claim_stdin", "claim_stdout"]
@@ -115,13 +117,19 @@ class Connection:
         method = message.get("method")
         if method is None:
             return  # a response: this side sends no requests
+        if "id" in message and not valid_id(message["id"]):
+            # An id no request can have (an object, a list, a boolean) is no request: answered so, with no id, and
+            # the reader goes on.
+            self._send({"jsonrpc": "2.0", "id": None, "error": {"code": INVALID_REQUEST, "message": INVALID_ID}})
+            return
         if "id" not in message:
             # The one notification read here: a request in flight the host gave up on gets no response (and the
             # session's server, handed it next, stops what it runs: ``Server.notify``).
             params = message.get("params")
-            if method == "notifications/cancelled" and isinstance(params, dict):
+            if method == "notifications/cancelled" and isinstance(params, dict) and "requestId" in params \
+                    and valid_id(params["requestId"]):
                 with self._ids_lock:
-                    if params.get("requestId") in self._running:
+                    if params["requestId"] in self._running:
                         self._cancelled.add(params["requestId"])
             self._run(message)
             return

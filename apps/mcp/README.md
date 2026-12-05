@@ -539,7 +539,9 @@ Quick Edit's: the composer and the sidebar's chat button float at the bottom, cl
 
 ## Transport
 
-`cad mcp` answers the host's JSON-RPC on stdio with the protocol core (`cad/_mcp/core.py`). Every document's
+`cad mcp` answers the host's JSON-RPC on stdio with the protocol core (`cad/_mcp/core.py`). A message it cannot
+read, or whose id no request can have (an object, a list, a boolean), is answered with an error of no id, and the
+messages after it as ever. Every document's
 changes come with the view's sync (what it watches), so no request of the page waits in a host call slot; there is no
 host-specific timing rule. Host-specific capability corrections live in `cad/_mcp/stdio/transport.py`. Codex's manifest
 launches `cad mcp`.

@@ -101,6 +101,23 @@ class CoreTest(_Core):
         self.assertEqual(self.send("tools/call", None)["error"]["code"], -32602)
         self.assertEqual(self.send("does/not/exist")["error"]["code"], -32601)
 
+    def test_a_message_whose_id_no_request_can_have_is_an_invalid_request_with_no_id(self) -> None:
+        refused = [{"jsonrpc": "2.0", "id": None, "error": {"code": -32600, "message": "a request's id is a string or a number"}}]
+        for ident in ({}, [], True, float("inf")):
+            with self.subTest(id=ident):
+                self.assertEqual(self.core.handle({"jsonrpc": "2.0", "id": ident, "method": "ping"}), refused)
+                self.assertEqual(self.core.handle({"jsonrpc": "2.0", "id": ident, "method": "initialize",
+                                                   "params": initialize_params(CODEX, CODEX_APP)}), refused)
+        self.assertIsNone(self.core.server, "no session opened")
+        self.initialize()
+        self.assertEqual(self.core.handle({"jsonrpc": "2.0", "id": {"a": 1}, "method": "tools/list"}), refused)
+        self.assertEqual(self.core.handle({"jsonrpc": "2.0", "method": "notifications/cancelled", "params": {"requestId": {}}}), [])
+        self.assertIn("tools", self.result("tools/list"))
+        for ident in ("a", 0, -7, 2.5, None):  # a string, a number, and JSON-RPC's null: each answered as itself
+            with self.subTest(id=ident):
+                self.assertEqual(self.core.handle({"jsonrpc": "2.0", "id": ident, "method": "ping"}),
+                                 [{"jsonrpc": "2.0", "id": ident, "result": {}}])
+
     def test_a_failure_of_cad_s_own_is_said_in_its_words_never_a_traceback(self) -> None:
         self.initialize()
         with mock.patch.object(self.core.server, "handle", side_effect=KeyError("deep inside")), \
