@@ -57,7 +57,8 @@ build123d = [
   # `Vertex.__hash__`, and its memo wraps the kernel's constructors and reads their arguments BY
   # POSITION. A minor release is free to reorder those signatures or rename those choke points, and
   # the failure mode is silent: a patch that no longer matches simply stops applying. Raise the
-  # ceiling deliberately, after re-running the suite against the new minor.
+  # ceiling deliberately, after re-running the suite against the new minor, with the line the memo
+  # refuses any other than (`cad.engine.kernel.memo.BUILD123D`: a build123d installed past this pin).
   "build123d>=0.13.0,<0.14",
   # The library imports OCP directly for STEP/XCAF, topology and BREP work. Match build123d's
   # non-VTK provider: the library does not import VTK or cadquery, and this keeps the optional

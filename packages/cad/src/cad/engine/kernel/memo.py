@@ -191,8 +191,19 @@ from cad.engine.kernel import history as kernel_history
 from cad.engine.kernel import trace as kernel_trace
 from cad.engine.kernel.trace import Trace
 
-__all__ = ["CAPACITY", "RUNS_KEPT", "clear", "enabled", "install", "listened", "motion_reads", "run", "stats",
-           "uninstall", "wrap_function"]
+__all__ = ["BUILD123D", "CAPACITY", "RUNS_KEPT", "UnsupportedBuild123d", "clear", "enabled", "install", "listened",
+           "motion_reads", "run", "stats", "uninstall", "wrap_function"]
+
+# The build123d line this layer's tables are written for: what it patches and reads by position are that
+# line's, and a minor release is free to rename or reorder them (``cad[build123d]`` pins it, a test holds
+# the two together). Any other line is refused before anything is patched (``_supported``).
+BUILD123D = (0, 13)
+
+
+class UnsupportedBuild123d(RuntimeError):
+    """The environment a model runs in holds a build123d of another line than ``BUILD123D``: one installed
+    beside cad by hand, which its pin did not decide. Its message says which, and the command that puts
+    the pinned one back."""
 
 # What a build keeps: every entry and key the last RUNS_KEPT outermost runs used, so an
 # edit, its revert and a second edit in between all find the first run's steps. The
@@ -377,14 +388,36 @@ _MAKER_FEATURES = {"BRepBuilderAPI_Transform": "transform", "BRepBuilderAPI_GTra
                    "BRepFilletAPI_MakeFillet": "fillet"}
 
 
+def _supported(build123d: Any) -> None:
+    """``UnsupportedBuild123d`` where ``build123d`` is of another line than ``BUILD123D``, in one line that
+    names it and the command that installs cad's pin in this environment (``sys.prefix``: uv takes an
+    environment's folder); nothing where its version is not said."""
+    import re
+
+    found = str(getattr(build123d, "__version__", "") or "")
+    line = re.match(r"(\d+)\.(\d+)", found)
+    if line is None or (int(line[1]), int(line[2])) == BUILD123D:
+        return
+    from cad import __version__ as release
+
+    major, minor = BUILD123D
+    raise UnsupportedBuild123d(
+        f"build123d {found} is installed where this model runs ({sys.prefix}), and cad {release} runs models on "
+        f"build123d {major}.{minor} alone: run `uv pip install --python \"{sys.prefix}\" "
+        f"\"build123d>={major}.{minor},<{major}.{minor + 1}\"` to put back the build123d cad pins")
+
+
 def install() -> bool:
-    """Patch the topology layer, once per process. Returns installed-now. A
-    target build123d no longer has is an error: the table is this version's."""
+    """Patch the topology layer, once per process. Returns installed-now. A build123d of
+    another line than ``BUILD123D`` is refused first (``_supported``), and a target the
+    line no longer has is an error: the table is this version's."""
     global _installed
     with _LOCK:
         if _installed:
             return False
         import build123d
+
+        _supported(build123d)
         from build123d import importers, topology
         from build123d.topology import two_d
 
