@@ -50,7 +50,11 @@ names the folder, `places.state_dir`), holds what a person keeps in cad and noth
 {"schema": 1,
  "projects": {"<project id>": {"root": "/abs/folder", "created": 1764000000.0, "opened": 1764000100.0}},
  "files": {"<file id>": {"path": "/abs/file.xbf", "created": 1764000000.0, "opened": 1764000100.0,
-                         "pinned": true, "reached": "/abs/as/a/page/named/it.xbf"}}}
+                         "pinned": true, "reached": "/abs/as/a/page/named/it.xbf",
+                         "remote": {"https://cad.fun": {"id": "<document id>", "name": "plate.xbf", "revision": 2,
+                                                        "share": {"id": "<share id>", "link": "https://cad.fun/s/<share id>"}}},
+                         "origin": {"link": "https://cad.fun/d/<document id>", "owned": true,
+                                    "id": "<document id>", "name": "plate.xbf"}}}}
 ```
 
 A project is a folder a person opened as one, keyed by its id (`ids.derived_id` of its canonical `root`). A
@@ -58,7 +62,9 @@ file is keyed by its id (`ids.file_id` of its canonical `path`), so an id is one
 function of the path, never read back as its authority. An entry is made when a page opens the file (`opened`),
 when a person pins it (`pinned`, kept only while true), and when a command or the viewer first finds a model's
 `.xbf` by the id its build recorded (**An id's path**), so a model a run just built answers by its id wherever its
-file is. Nothing else makes one: not an export, not a folder's listing, not a picture, not a count.
+file is, and when `cad push` pushes it (`remote`: its file on each remote and, once shared, its share) or `cad clone`
+writes it (`origin`: the link it came from) ([sharing.md](sharing.md), **What is kept**). An earlier release's `shares`
+and `imported` are still read. Nothing else makes one: not an export, not a folder's listing, not a picture, not a count.
 `reached` is kept only while a page named the file by another path that still reaches it (a file in a linked
 folder is in the project it was reached in). An entry goes once a write of the library finds its file gone, unless it is pinned or a share of it is live
 (`library._kept`): a pinned file comes back with its file (**Forgetting**).
@@ -67,9 +73,9 @@ activity, the later of a row's `opened` and `updated` (the file's time on disk),
 same one `stat`; a model's script is never read for it. Starred is the pinned entries. An entry whose file is gone is
 listed `gone`, with no version, size or time, and as it is once it is back (**The home**).
 
-The file is written whole (`state.Folder.write`: beside its target, then replaced), and a change (`Library.update`) is
+The file is written whole (`folder.Folder.write`: beside its target, then replaced), and a change (`Library.update`) is
 a read and a write under the state folder's one lock (`file_lock.state`) with the file read again under it, so the
-processes that write it -- the server, each CAD app's server, a command that shares or imports a file -- never undo one
+processes that write it -- the viewer service, each `cad mcp`, a command that pushes or clones a file -- never undo one
 another's change, whichever release they are. What a release does not know is kept as it was read: a field of the top
 level, a field of an entry or of a share, and a row that names no path or is keyed by no id. Adding a field is free;
 renaming, removing or retyping one is not (`test_state_formats.py` holds the file as it is). A file that does not read
@@ -79,7 +85,7 @@ is set aside as `library.json.unreadable`, said once on stderr, and started agai
 beside it in the cache folder (`library.Notes`): `{schema, path, version, parts?, pictured?}`. `path` is the file's
 canonical path, the one its id is of, so a folder whose file is gone is known without the library: `cad cache prune`
 removes it (one an earlier build wrote names none, and goes once nothing in it was written for a month). `version` is
-the file's when the note was written (its state: `state.file_version`, `ids.stamp`), and a note is read only while it is
+the file's when the note was written (its state: `folder.file_version`, `ids.stamp`), and a note is read only while it is
 the file's version now: a file that changed has no count and no picture until one is in hand again, which replaces the note
 whole. It is filled only with what the viewer service already holds, and nothing is ever read to fill one: a file's
 part occurrences as the page that read it counted them, of the bytes it read (`POST /api/home`'s `count`, with its `x-cad-version`: an `.xbf`, a STEP), from a build's facts
@@ -87,16 +93,17 @@ or a hand-over's structure, and from the document an export wrote an `.xbf` from
 the version it names). Every list of the home says `parts` and the picture from it. An `.xbf` exported to another path, or copied, is another file, so another document with its
 own id, note and card.
 
-**An id's path.** An id is found from its path alone (the viewer's `projects.locate`, the `cad` command's
-`api.LOCATE`), stopping at the first path that is a file now: the files the viewer was named since it started
+**An id's path.** An id is found from its path alone. The viewer (`projects.locate`) stops at the first path that
+is a file now: the files it was named since it started
 (`serve.Server.files`: by a launcher, a page, a folder's listing); the library's entry; the `.xbf` a live worker's
 `state.json` names, else the path the last build of the id recorded in the record's `ids.jsonl`
 (`_viewer.live.LiveModels.file_of`), which a build writes whether or not anything runs; then the project folders, the one opened last first,
 each by a bounded walk (**Wire format**: 1,000 files, 24 folders down, 1.5 seconds, kept 4 seconds). A path found
 is known from then on, so a folder is walked at most once for a file. A file in a project that nobody opened has
 no entry anywhere and still opens by `/<id>` after a restart; one past the walk's bounds does once its folder's
-page lists it. The folders are the application's to walk, so a verb's id the library does not know starts the
-server's listener where none is bound yet.
+page lists it. A command (`api.LOCATE`, `engine_verbs.found_here`) looks at the library's entry and the workers'
+record alone, and starts nothing: an id only a project folder holds is the viewer's to find, and a command refuses it
+until a page has opened the file.
 
 **Coming from an earlier release.** A release that kept a record per document
 (`documents/<id>/document.json` in the state folder) and per project (`projects/<id>.json`) is read once: the
@@ -123,12 +130,13 @@ as it was, so no page's stream says it, and an export of the revision it shows s
 no delta against the build before: the facts it compares are memory's.
 
 **The store.** A model's store is its `.xbf`; the viewer service keeps no copy of it. Its cache folder (`places.cache_dir`:
-`CAD_CACHE_DIR`, else `$XDG_CACHE_HOME/cad`, else `~/.cache/cad`) holds only what it derived from a document and
-can make again, under that document's folder, keyed by its bytes: a manufacturing check's kept
+`CAD_CACHE_DIR`, else `$XDG_CACHE_HOME/cad`, else `~/.cache/cad`) holds what cad makes again on demand. What it
+derived of a document is under that document's folder, keyed by its bytes: a manufacturing check's kept
 results, a model's and a file's (`documents/<id>/checks/`, `checks.Disk`), and the file's note: facts of the
-file's bytes, which outlive its library entry (**Forgetting**). The folder is shared with any 0.7 install's store: the viewer service
-reads, writes and removes only under `documents/` there (its processes' bytecode is under `pycache/`), and lists,
-counts and removes nothing else (`cad cache clean` neither).
+file's bytes, which outlive its library entry (**Forgetting**). Beside it are the parts' meshes by geometry key
+(`parts/`) and the kernel's and `cad run`'s environments, bytecode, hulls and the rest (`_cli/cache.py`'s `OWN`).
+The folder is shared with any 0.7 install's store: cad touches only `documents/` and the folders of `OWN` there;
+`cad cache clean` removes all of `OWN` and, of `documents/`, only what `cad cache prune` removes.
 
 **A document without its file.** What a worker holds of a build, its tree, says the whole document: `document.describe(tree)`
 writes it as plain values, each part named by its geometry key and each placement by the datums it is made of, and
@@ -152,7 +160,7 @@ built itself: no body runs or is replayed. A model taken writes its other declar
 of the document it took (**Exports**): each translated, compared with the file, and written only where it differs
 or is missing, so a declared file someone deleted or edited is written again from the document with nothing run.
 A verb given an `.xbf`'s path reads the file in the command's own process; a page given it serves the file, as it
-serves any file, and shows the model's parameters while a live worker holds it: its version is the file's, the page reads the file again when its bytes change (**The page's route**), and it names no model --
+serves any file, and shows the model's parameters while a live worker holds it: its version is the file's, the page reads the file again when its bytes change (**The page's stream**), and it names no model --
 no worker kept warm; `made_by` is the file's own record (`provenance`), whatever holds it.
 
 An `.xbf` cad wrote in another format than the current one is refused in one line, and its bytes are kept as they
