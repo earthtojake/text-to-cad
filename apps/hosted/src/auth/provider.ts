@@ -20,6 +20,7 @@ import { AuthorizationError, CimdFetchError, OAuthAuthorizationServer, type Auth
 
 import type { Env } from "../env";
 import { consentPage, consentFailed } from "../pages/consent";
+import { emailOf } from "./accounts";
 import { redirect } from "../pages/page";
 import type { Context } from "../worker";
 import { SCOPES, type Scope } from "./scopes";
@@ -184,10 +185,12 @@ export async function authorizeRoute({ request, env, url }: Context): Promise<Re
   const api = await helpers(env);
   const asked = await parsed(api, request);
   if (asked instanceof Response) return asked;
-  if (!(await signedIn(request, env))) return redirect(`/signin?next=${encodeURIComponent(url.pathname + url.search)}`);
+  const session = await signedIn(request, env);
+  if (!session) return redirect(`/signin?next=${encodeURIComponent(url.pathname + url.search)}`);
   const details = await api.describeConsent(asked);
   const consent = await api.beginConsent(asked);
-  return consentPage({ ...details, scope: scopesOf(details.scope) }, consent.handle, consent.headers);
+  return consentPage({ ...details, scope: scopesOf(details.scope) }, consent.handle, consent.headers,
+    (await emailOf(env, session.account)) ?? "", url.pathname + url.search);
 }
 
 /** POST /oauth/authorize: the person's answer. Allowed, the app's grant is made for the scopes they kept. */

@@ -3,8 +3,8 @@
  *
  * - `POST /oauth/device` (`client_id=cad-cli`, `scope`): a flow, kept in KV for its 10 minutes under its device
  *   code's SHA-256 (the code itself only the computer holds), and its user code's record pointing at it.
- * - `GET /device[?code=...]`, behind the session: the code, and "Sign in cad on a computer? Allow / Deny";
- *   `POST /device` records the answer.
+ * - `GET /device[?code=...]`, behind the session: the code, the account it would sign in, how long ago cad login
+ *   asked, and "Sign in cad on a computer? Allow / Deny"; `POST /device` records the answer.
  * - The device grant of `POST /oauth/token`: `authorization_pending` until the person answers, `slow_down` for an
  *   ask sooner than the interval (which grows by 5 seconds), `access_denied`, `expired_token`; once allowed, the
  *   tokens. They are made at that ask, never kept: the service completes an authorization for `cad-cli` through the
@@ -19,6 +19,7 @@ import { json, refuse } from "../http";
 import { devicePage, deviceDone } from "../pages/device";
 import { redirect } from "../pages/page";
 import type { Context } from "../worker";
+import { emailOf } from "./accounts";
 import { apiResource, authorization, CLI, cliRedirect, helpers, scopesOf, type Props } from "./provider";
 import { challenge, secret, sha256 } from "./secrets";
 import { signedIn } from "./sessions";
@@ -142,12 +143,14 @@ async function waiting(env: Env, typed: string): Promise<{ hash: string; flow: F
 
 /** GET /device: behind the session, the code to enter, or the one given and the question. */
 export async function devicePageRoute({ request, env, url }: Context): Promise<Response> {
-  if (!(await signedIn(request, env))) return redirect(`/signin?next=${encodeURIComponent(url.pathname + url.search)}`);
+  const session = await signedIn(request, env);
+  if (!session) return redirect(`/signin?next=${encodeURIComponent(url.pathname + url.search)}`);
   const typed = url.searchParams.get("code");
   if (typed === null) return devicePage({});
   const found = await waiting(env, typed);
   if (!found) return devicePage({ refusal: "That code is unknown or has expired: run cad login again.", status: 404 });
-  return devicePage({ code: found.flow.user_code });
+  return devicePage({ code: found.flow.user_code, email: (await emailOf(env, session.account)) ?? "",
+    ago: Date.now() - (found.flow.expires - DEVICE_SECONDS * 1000) });
 }
 
 /** POST /device: the person's answer to a code. */

@@ -483,22 +483,24 @@ token of one is refused by the other). A client that names no resource is given 
 and `device_authorization_endpoint`, `/oauth/device`, added), `/oauth/token` (the code and refresh grants; it also revokes, as
 `/oauth/revoke`, RFC 7009, which always answers `200`), `/oauth/register` (RFC 7591; a client may instead name
 itself by its metadata document's URL, which needs `global_fetch_strictly_public`) and `/oauth/authorize`, whose
-consent page is the service's own, behind the session: the app's name and where it sends the person, and the
-scopes, each kept or not. Access tokens live an hour; a refresh token rotates on each use, the one before good until
-the new one is used, and its grant ends 30 days after its last use. A refresh token used again after that (a copy
-someone kept) ends its whole grant: KV `refresh-used:<sha256(token)>` marks one that has worked. A grant's props are
+consent page is the service's own, behind the session: the account it is asked of ("Signed in as <email>", with a
+sign-out that comes back to it), the app's name and where it sends the person, and the scopes, each kept or not.
+Access tokens live an hour; a refresh token rotates on each use, the one before good until the new one is used, and
+its grant ends 30 days after its last use. A refresh token used again after that (a copy someone kept) ends its whole
+grant: KV `refresh-used:<sha256(token)>` marks one that has worked. A grant's props are
 `{account}`. The MCP server (below) is the provider's `OAuthResourceServer` on `mcp.cad.fun`, with
 `authorization_servers: ["https://cad.fun"]`, and checks tokens with the authorization server's `validateToken`.
 
 **The device flow** (RFC 8628, `src/auth/device.ts`), which `cad login` signs in by, for the public client
 `cad-cli` alone (made on first use, no secret). `POST /oauth/device` keeps a flow for 10 minutes in KV under
 `device:<sha256(device code)>`, with `device-user:<user code>` pointing at it; the user code is 8 consonants,
-`XXXX-XXXX`. `GET /device?code=` (behind the session) shows it with Allow and Deny, and `POST /device` records the
-answer. The device grant at `/oauth/token` answers `authorization_pending`, `slow_down` (an ask sooner than the
-interval, which grows by 5 seconds), `access_denied`, `expired_token`, and once allowed the tokens, made at that ask
-and never kept: the service completes an authorization for `cad-cli` (a PKCE pair of its own, the API's resource)
-and trades its code itself, so the answer is the provider's own. A flow answers with tokens once; each computer
-keeps a grant of its own.
+`XXXX-XXXX`. `GET /device?code=` (behind the session) shows it with Allow and Deny, the account it would sign in
+("Signed in as <email>", with a sign-out that comes back to it), how long ago `cad login` asked, and that only someone
+who has just run it themselves should allow it; `POST /device` records the answer. The device grant at `/oauth/token`
+answers `authorization_pending`, `slow_down` (an ask sooner than the interval, which grows by 5 seconds),
+`access_denied`, `expired_token`, and once allowed the tokens, made at that ask and never kept: the service
+completes an authorization for `cad-cli` (a PKCE pair of its own, the API's resource) and trades its code itself,
+so the answer is the provider's own. A flow answers with tokens once; each computer keeps a grant of its own.
 
 **Personal tokens**, for CI through `CAD_TOKEN` (which `cad` sends to the remote it is configured with alone, over
 https, never along a redirect to another origin): `cad_pat_` and 43 characters, D1 `tokens`, with a name, scopes

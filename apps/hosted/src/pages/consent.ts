@@ -2,7 +2,7 @@
 
 import type { ConsentDescription } from "@cloudflare/workers-oauth-provider";
 
-import { html, page } from "./page";
+import { html, page, signedInAs } from "./page";
 
 /** What each scope lets an app do, as the page says it. */
 const SAYS: Record<string, string> = {
@@ -10,13 +10,16 @@ const SAYS: Record<string, string> = {
   "cad:build": "change your files: build, upload, push, clone, share and delete",
 };
 
-/** The question: the app's name (and the domain that vouches for it), where access is sent, and the scopes, each
- * a box the person may untick. */
-export function consentPage(details: ConsentDescription, handle: string, headers: Headers): Response {
+/** The question: the account it is asked of (`email`, with a way to sign in as someone else, back to `asked`, the
+ * authorization's own path), the app's name (and the domain that vouches for it), where access is sent, and the
+ * scopes, each a box the person may untick. */
+export function consentPage(details: ConsentDescription, handle: string, headers: Headers, email: string,
+  asked: string): Response {
   const vouched = details.clientDomain
     ? html`Published by <strong>${details.clientDomain}</strong>.`
     : html`This app named itself: its name is not verified.`;
   return page(`Allow ${details.clientName}?`, html`<h1>Allow ${details.clientName} to use your cad.fun account?</h1>
+${signedInAs(email, asked)}
 <p>${vouched} Access is sent to <strong>${details.redirectHost}</strong>.</p>
 ${details.redirectIsLoopback ? html`<p><strong>This sends access to an app on your computer.</strong> Allow it only if you just started signing in from that app.</p>` : ""}
 <form method="post" action="/oauth/authorize">
