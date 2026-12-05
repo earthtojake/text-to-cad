@@ -265,7 +265,7 @@ renumbers the list and every citation in the same change.
     integration's operation: each works, and nothing waits on a request.
 18. **Connected means warm.** *Models.* A document a page watches keeps its worker, and its file's reader
     where one is alive, and no timer retires either; an unwatched worker exits after 20 idle minutes. The worker-count cap is exceeded rather than retire a watched
-    one. Memory is each worker's own: one that holds more than three quarters of its own memory ceiling once its
+    one, and given back once workers are idle. Memory is each worker's own: one that holds more than three quarters of its own memory ceiling once its
     build is answered goes, watched or not, and the page's next build is a fresh worker's, which has room to grow;
     no worker goes for what the others hold. A worker outlives the script that started
     it, and a page closing never stops one (the design page **The workers and the viewer**, **A script's

@@ -24,8 +24,12 @@ build that writes a model's `.xbf` adds its id and path to `ids.jsonl`, so an id
 the others hold, and two whose builds end together decide nothing about each other.
 
 - **A count.** At most `CAD_WORKERS` workers are alive (default: the machine's cores). A start at the cap
-  asks the least recently used idle worker nobody watches to retire; where every idle one is watched, the cap is
-  exceeded rather than retire one (`record.admit`). A busy worker is never asked.
+  asks the least recently used idle worker nobody watches to retire; where every worker is busy or watched, the cap
+  is exceeded rather than retire one (`record.admit`). A busy worker is never asked. The excess stands only while it
+  must: each worker whose build or preview is answered looks at the count (`record.trim`), and where it is over the
+  cap the least recently used idle workers nobody watches -- itself, where it is that one -- are marked to retire,
+  as many as it is over, each going at its next look around (two seconds), so the count is back at the cap once
+  enough are idle.
 - **A ceiling on a busy worker.** A build in native code cannot stop itself, so a worker past `CAD_WORKER_CEILING_MB`
   (default: half the machine's memory, at least 4 GiB; `0` for none) stops its own work: the build fails as one out
   of memory, saying at what size and past which setting.

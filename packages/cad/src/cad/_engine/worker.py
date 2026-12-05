@@ -1108,6 +1108,7 @@ class Serving:
                      handing=promised)
         self.drain()
         send(answer)
+        self.trim()
         self.giver.give(handing)
         try:
             from cad._engine import api
@@ -1152,6 +1153,18 @@ class Serving:
 
             document.fresh()  # a preview's parts are handed on to nobody
             self.set(state=RETIRING if self.retiring.is_set() else "idle", lastUsed=time.time(), busySince=None)
+            self.trim()
+
+    def trim(self) -> None:
+        """Idle again: where the workers' count is over its cap (exceeded while every worker was busy), the least
+        recently used idle ones nobody watches marked to retire until it is back at the cap -- this one too, where it
+        is that one (``record.trim``)."""
+        from cad._engine import record
+
+        try:
+            record.trim()
+        except OSError:
+            pass
 
     # --- idle ------------------------------------------------------------------------------------------------
 

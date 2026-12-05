@@ -25,7 +25,8 @@ never a signal: a process a sandbox cannot signal is still seen. An entry's fold
 and change, so none sees another half done.
 
 One rule decides who goes for another's sake, the count (``admit``): at the cap, the least recently used idle
-worker nobody watches is asked to retire; where there is none the cap is exceeded rather than retire one watched.
+worker nobody watches is asked to retire; where there is none the cap is exceeded rather than retire one watched or
+busy, and given back once workers are idle again (``trim``).
 Memory is each member's own: its ceiling, and what it holds after its work (``worker``), never weighed against the
 others'.
 
@@ -55,7 +56,7 @@ from cad._engine.file_lock import exclusive
 
 __all__ = ["LEASE_SECONDS", "LEAVING_SECONDS", "READERS", "STARTING_SECONDS", "WORKERS", "Admit", "Entry", "Held",
            "Lease", "Seen", "admit", "alive", "claim", "entries", "entry", "ids_append", "ids_lookup", "ids_said",
-           "lives", "read_json", "reader_cap", "sweep", "worker_cap", "write_json"]
+           "lives", "read_json", "reader_cap", "sweep", "trim", "worker_cap", "write_json"]
 
 # The kinds of member the record keeps, each in its own folder (``_members``).
 WORKERS = "workers"
@@ -379,6 +380,28 @@ def admit(key: str, *, cap: int | None = None, now: float | None = None, kind: s
         victim = min(idle)[2]
         (victim.folder / RETIRING).touch()
         return Admit(victim)
+
+
+def trim(*, cap: int | None = None, now: float | None = None, kind: str = WORKERS) -> list[Entry]:
+    """The count given back once a member is idle (its caller, a worker whose build or preview is answered): where
+    more members of ``kind`` live than the cap (``admit`` exceeded it while every one was busy or watched), the least
+    recently used idle ones nobody watches marked to retire, as many as the count is over, each going at its next look
+    around (``worker.goes``), decided under ``registry.lock``. The entries marked."""
+    cap = (worker_cap() if kind == WORKERS else reader_cap()) if cap is None else cap
+    now = time.time() if now is None else now
+    with _registry():
+        live = [item for item in entries(kind) if not _retiring(item) and _alive(item, now)]
+        if len(live) <= cap:
+            return []
+        idle = []
+        for item in live:
+            state = item.state() or {}
+            if state.get("state") == IDLE and not item.watched(now):
+                idle.append((_number(state.get("lastUsed")), item.key, item))
+        marked = [found for _used, _key, found in sorted(idle)[:len(live) - cap]]
+        for item in marked:
+            (item.folder / RETIRING).touch()
+        return marked
 
 
 def room(key: str, *, cap: int | None = None, now: float | None = None, kind: str = READERS) -> bool:

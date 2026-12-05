@@ -207,7 +207,9 @@ answered at once, during a build too. A caller that goes is dropped: its build f
 What the model prints is said line by line to `stderr.log` (1 MiB, rotated once) and to the run that asked,
 which prints it as its own. **It goes** when asked (`retire`), when idle twenty minutes with no lease younger
 than 90 s watching it (`worker.IDLE_SECONDS`, `CAD_WORKER_IDLE_SECONDS`), when a start at the cap on workers
-asks it to (`record.admit`: the least recently used idle one nobody watches), once a build is answered where it
+asks it to (`record.admit`: the least recently used idle one nobody watches), when the count is over the cap once
+a build or preview is answered (`record.trim`: the least recently used idle ones nobody watches, as many as it is
+over), once a build is answered where it
 holds more than three quarters of its memory ceiling, alone or not, so the next build has a quarter of it to grow in
 (`worker.CEILING_SHARE`; the build's report says so, `retired`; idle past a preview, the same), and past the memory
 ceiling of one build (`CAD_WORKER_CEILING_MB`, read twice a second apart: its state says

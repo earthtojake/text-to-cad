@@ -145,6 +145,22 @@ class Count(RecordCase):
         self.assertEqual(record.admit("3" * 16, cap=2), record.Admit(None, over=True))
         self.assertFalse(any((each.folder / record.RETIRING).exists() for each in record.entries()))
 
+    def test_over_the_cap_the_count_is_given_back_once_workers_are_idle_least_recently_used_first(self) -> None:
+        busy = self.worker("1" * 16, state="building", last_used=1)
+        newest = self.worker("2" * 16, last_used=300)
+        oldest = self.worker("3" * 16, last_used=100)
+        watched = self.worker("4" * 16, last_used=50)
+        record.Lease(watched.entry.folder, "viewer").renew()
+        self.assertEqual(record.trim(cap=4), [], "at the cap: nothing")
+        self.assertEqual(record.trim(cap=3), [oldest.entry], "one over: the least recently used idle one")
+        self.assertEqual(record.trim(cap=3), [], "the one retiring counts as gone: back at the cap")
+        self.assertEqual(record.trim(cap=1), [newest.entry], "over by two, one idle and unwatched left: that one")
+        self.assertEqual({each.key for each in record.entries() if (each.folder / record.RETIRING).exists()},
+                         {oldest.entry.key, newest.entry.key})
+        self.assertEqual(record.trim(cap=1), [], "the busy one and the watched one stand over the cap")
+        self.assertFalse((busy.entry.folder / record.RETIRING).exists())
+        self.assertFalse((watched.entry.folder / record.RETIRING).exists())
+
     def reader(self, key: str, last_used: float = 0.0) -> record.Held:
         """A live, idle reader of this process's: its entry claimed, its state written."""
         held = record.claim(key, record.READERS)

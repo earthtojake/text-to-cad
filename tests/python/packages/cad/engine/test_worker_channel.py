@@ -443,6 +443,31 @@ class LeaveTest(WorkerCase):
         self.assertEqual(sorted(each.key for each in record.entries()),
                          sorted([held.entry.key, *(item.key for item in items)]))
 
+    def test_past_the_cap_while_every_worker_builds_the_count_is_given_back_once_one_is_idle(self) -> None:
+        from cad._engine import record
+
+        gated = self.script("gated", GATED)
+        first = self.reached(gated, CAD_WORKERS="1")
+        at_gate, answers = threading.Event(), []
+        one = threading.Thread(target=lambda: answers.append(first.request(
+            self.order(first, gated), lambda frame: frame.get("log") == "at the gate" and at_gate.set())[0]))
+        one.start()
+        self.addCleanup(one.join, 60)
+        awaited(at_gate.is_set, what="the first build at its gate")
+        box = self.script("box")
+        second = self.reached(box, CAD_WORKERS="1")  # every worker at the cap busy: the cap exceeded
+        self.assertEqual(len(record.entries()), 2)
+        with mock.patch.dict(os.environ, {"CAD_WORKERS": "1"}):
+            answer, _ = second.request(self.order(second, box))
+        self.assertTrue(all(report["ok"] for report in answer["done"]), answer)
+        # Idle again, over the cap, and the least recently used idle one: it goes; the busy one stays.
+        awaited(lambda: not alive(second.pid), what="the worker over the cap gone once idle")
+        self.assertTrue(alive(first.pid))
+        (gated.parent / "gate").touch()
+        one.join(60)
+        self.assertTrue(all(report["ok"] for report in answers[0]["done"]), answers)
+        self.assertTrue(alive(first.pid), "back at the cap: it stays")
+
     def test_a_worker_alone_near_its_memory_ceiling_after_its_build_goes_and_says_so(self) -> None:
         from cad._engine import record, workers
 
