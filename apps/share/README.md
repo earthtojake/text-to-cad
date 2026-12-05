@@ -57,7 +57,8 @@ two limiters, which allow everything. A stand-in throws on an option it does not
 answering otherwise than R2. As Cloudflare does, it sends an answer's headers at once and its body
 as the client reads it, and cuts off a body that fails part way rather than ending it as if whole.
 `--port 0` takes any free port. When it is ready it prints its origin, and nothing else, on one
-line (`http://127.0.0.1:8787`); point `CAD_SHARE_URL` there. It stops on SIGINT or SIGTERM.
+line (`http://127.0.0.1:8787`). No cad command speaks this Worker now: its own tests and `apps/hosted`'s
+write to it directly (`CAD_REMOTE_URL`, which `CAD_SHARE_URL` was, names the hosted service's origin). It stops on SIGINT or SIGTERM.
 
 Deployment is the `Deploy Share` workflow only (`.github/workflows/deploy-share.yml`), on
 dispatch: it runs the tests, builds the viewer, copies it in, deploys with Wrangler (pinned, through

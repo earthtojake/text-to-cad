@@ -34,7 +34,7 @@ uv run cad --version         # `uv run` runs a command in that environment
   before a release ships ([CI](docs/contributing/testing.md#ci), the release tier).
 - `uv sync` installs the root `pyproject.toml`'s `dev` group, whose comments say what each entry is
   for: `cad` editable with the extras the suites need, and the repository's tooling. So the `.venv`
-  carries the CAD kernel and is its own base environment: the server makes none for a checkout.
+  carries the CAD kernel and is its own base environment: cad makes none for a checkout.
 - The fea suite's netgen and CalculiX are the `fea` group (`uv sync --group fea`); a plain `uv sync`
   takes them out again. The KiCad and Blender suites make their own environments
   (`scripts/test/test-kicad.sh`, `test-blender.sh`).

@@ -53,7 +53,7 @@ guide records what the types so far needed, and is no template for the next.
       a parser of its own gets one there. Pin the verbs' commands of the type in
       `tests/python/packages/cad/cli/test_cli_commands.py`.
 - [ ] **The viewer.** A renderer for its view in `packages/ui/src/renderers/` (or an existing one's
-      registration), listed in `cadRenderers` (`packages/ui/src/cad-viewer/OffscreenPicture.tsx`) and
+      registration), listed in `cadRenderers` (`packages/ui/src/cad-viewer/renderers.ts`) and
       designed as [Designing its viewer](#designing-its-viewer) says; its icon
       (`packages/core/src/lib/renderCapabilities.js` reads the view).
 - [ ] **The receiver.** A new kind crosses the analytics wire: add it to `apps/api/src/events.mjs`
@@ -100,9 +100,7 @@ The steps:
    shown as chips), Draw, Measure, Display (the navbar's shared card, with the type's rows), and its panel's tabs (a
    tree, layers).
 3. **Keep parity with `cad snapshot`** where it draws the type: it draws the same view in software
-   (not a KiCad board's or schematic's, whose still is KiCad's own plot, `cad run kicad-cli pcb export png`), and
-   the renderer listed in `cadRenderers` also draws the home's picture of a model, off screen
-   (`OffscreenPicture`).
+   (not a KiCad board's or schematic's, whose still is KiCad's own plot, `cad run kicad-cli pcb export png`).
 4. **Say every string in all six locales** (`scripts/test/check-ui-strings.mjs` holds it).
 5. **Respect the kit's boundaries** (`scripts/test/check-kit-boundaries.mjs`) and the design system's
    checks.

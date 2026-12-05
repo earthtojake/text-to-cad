@@ -1,34 +1,24 @@
-"""The worker contract: what a script's worker and the server say to each other, which the library and
-the server both state (``CONTRACT``), and the Python a build comes from (``interpreter``).
+"""The worker contract, and what a check is measured by.
 
-A model's script names, in each order it sends that starts or reaches a script's worker, the Python it
-runs in: its executable, its environment, this library's release and its contract (``interpreter``).
-The server builds the script in a warm worker running that Python when its environment is not the
-server's own, so the packages of the environment the script was launched from import in the worker
-too. A script in a base the server made (``cad run``'s: ``places.HOME``) names none, and is built in the
-server's own environment.
+**Measuring** (``measuring``, ``measures_for``, ``release``): what a process that measures a check is -- the
+library's code and the versions of the libraries it measures with -- kept with each result on disk and compared
+before a kept result is served (``cad._engine.checks``, ``api.check``). This is the part every check uses.
 
-The contract is three things, any of which a release may change:
+**The contract** (``CONTRACT``) is three things, any of which a release may change:
 
-- ``PROTOCOL``, the number of what a worker and the server say to each other: the requests a worker
-  answers, the frames it answers in (``worker``, ``frames``) and the reports a build answers with.
-  Bumped whenever a release changes any of them.
-- The document format the worker writes (``previous.FORMAT``, ``xbf/N``), which the server's own
-  kernel processes read.
+- ``PROTOCOL``, the number of what a script's worker answers: the requests, the frames it answers in (``worker``,
+  ``frames``) and the reports a build answers with. Bumped whenever a release changes any of them.
+- The document format the worker writes (``previous.FORMAT``, ``xbf/N``).
 - The CAD kernel it builds with: OCP's major.minor (``KERNEL``), the one the library pins
-  (``cadquery-ocp-novtk``), whose shapes and documents the server's kernel processes read back.
+  (``cadquery-ocp-novtk``).
 
-The server refuses an order whose contract is not its own before it starts any worker, in one line
-naming which package to update, and to what release, or the ``cad run`` that runs the program as one
-release (``refusal``): a refusal with a remedy, and no window in which the newer side answers the older.
-Such a caller is a process with no version of its own (a person's own environment, ``python model.py``):
-each version's server is reached by its own version's processes alone, and by the rest through the flat door
-(the server of the installation ``installations/current`` names), which never takes another version's data for a
-release number. Equal contracts of different releases build, and the
-script then says once which package to update for the other's fixes (``notice``). The library's side is
-the cad package in the caller's environment, and no installer is named: the person or the agent has
-their own way. The server's side is the computer's cad, whose server it is (the uv tool ``cad``): installing cad
-into a project's environment neither replaces nor moves the computer's.
+No build compares it now. A script's builds are its own worker's, which the library in the script's process starts,
+in that process's Python: a worker is keyed by the library's release among the rest (``cad._engine.workers``), so
+another release meets another worker and no build meets another release; an earlier release's library that asks the
+viewer service to build is answered in one line naming the release to update to (``cad._viewer.service.EARLIER``).
+``interpreter`` (the Python an order came from), ``refusal`` (the one line an order of another contract was refused
+with, naming which package to update) and ``notice`` (the line a run said once when its build came from another
+release of one contract) are those of the build server earlier releases ran; nothing in cad calls them.
 """
 
 from __future__ import annotations
@@ -44,13 +34,12 @@ from cad._engine.said import COMMAND, SERVER
 __all__ = ["CONTRACT", "KERNEL", "MEASURING", "PROTOCOL", "interpreter", "measure", "measures_for", "measuring",
            "notice", "refusal", "release", "spelled"]
 
-# The number of what a script's worker and the server say to each other. Bumped by a release that
-# changes a request a worker answers, a frame it answers in, or the reports a build answers with.
+# The number of what a script's worker answers. Bumped by a release that changes a request a worker answers, a
+# frame it answers in, or the reports a build answers with.
 PROTOCOL = 1
-# OCP's major.minor: the CAD kernel the library pins (``cadquery-ocp-novtk>=8.0,<8.1``), whose shapes
-# and documents cross between a worker and the server's own kernel processes.
+# OCP's major.minor: the CAD kernel the library pins (``cadquery-ocp-novtk>=8.0,<8.1``).
 KERNEL = "8.0"
-# The contract, as an order carries it and the server compares it, key by key.
+# The contract, as an order to an earlier release's build server carried it, key by key.
 CONTRACT: dict[str, Any] = {"protocol": PROTOCOL, "format": FORMAT, "kernel": f"OCP {KERNEL}"}
 
 
@@ -60,10 +49,10 @@ def release() -> str:
 
 
 def interpreter() -> dict[str, Any] | None:
-    """What an order says of the Python it comes from, so the server builds its script there: the
-    executable, its environment (``sys.prefix``), this library's release and its contract. None in the base
-    the server made (``places.HOME``: ``cad run``'s with no packages, and the server's own kernel processes'),
-    whose scripts the server builds in its own environment, and where Python names no executable of its own."""
+    """What an order to an earlier release's build server said of the Python it came from: the executable, its
+    environment (``sys.prefix``), this library's release and its contract. None in the base an installation made
+    (``places.HOME``: ``cad run``'s with no packages), and where Python names no executable of its own. Nothing in
+    cad calls it now: a script's worker runs in the script's own Python (``cad._engine.workers``)."""
     from cad._state import places
 
     if (places.HOME is not None and not (places.EXTRAS or places.SEPARATE)) or not sys.executable:
@@ -90,7 +79,8 @@ def spelled(contract: Any) -> str:
 
 
 def refusal(named: Any, *, ours: dict[str, Any] | None = None, server: str | None = None) -> str | None:
-    """The one line the server refuses an order with when the contract its caller names
+    """The one line an earlier release's build server refused an order with when the contract its caller named
+    (nothing in cad calls it now: no build meets another release) -- here, when the contract its caller names
     (``interpreter``'s) is not the server's own (``ours``, by default this library's, of the release
     ``server``): which package to update, and to what release -- the cad package in the caller's
     environment to the server's release, never naming an installer; or the computer's cad, which runs the server, to
@@ -119,8 +109,8 @@ def refusal(named: Any, *, ours: dict[str, Any] | None = None, server: str | Non
 
 
 def notice(server: Any, here: str | None = None) -> str | None:
-    """The line a run says once when the server that built its script is another release of one
-    contract: which side to update, and to what release, for the other's fixes; None for one release,
+    """The line a run said once when an earlier release's build server built its script as another release of
+    one contract (nothing in cad calls it now): which side to update, and to what release, for the other's fixes; None for one release,
     or two whose order cannot be told."""
     here = release() if here is None else here
     newer = _compared(here, server) if isinstance(server, str) else 0

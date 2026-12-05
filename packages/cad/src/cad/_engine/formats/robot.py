@@ -14,7 +14,7 @@ dialect keeps it (``_STILLS``).
 **Posing**: a control is a revolute or continuous joint (degrees) or a prismatic one (metres);
 a mimic joint follows its leader (``multiplier * leader + offset`` in radians or metres) and a
 four-bar input its driver (the planar linkage's closed form, on the branch its zero angles
-describe, as the viewer's ``fourBarCoupling.js`` solves it). A link moves with every joint above it:
+describe, as the page's ``robotDescription.js`` solves it, ``fourBarInputAngle``). A link moves with every joint above it:
 each joint turns its subtree about its axis through its origin (or slides it along the axis), from
 the root down, held to a golden its own code made. The robot opens as the viewer opens it -- every
 control at zero, an SRDF's ``home`` group state over that -- and ``--pose`` names a group state

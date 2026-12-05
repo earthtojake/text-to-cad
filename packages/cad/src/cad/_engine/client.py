@@ -49,7 +49,7 @@ STOPPING = (f"the {COMMAND} viewer of an earlier release was told to stop and is
 START_SECONDS = 60.0
 # The release a ``cad`` command holds the server it reaches to: its own, which the command line sets
 # (``cad._cli``). None, every other process's -- a person's own Python, a model ``cad run`` runs, a worker --
-# reaches a server of any release, whose builds the worker contract alone refuses (``contract.refusal``).
+# reaches a server of any release, which builds nothing: a build is its script's own worker's (``workers``).
 RELEASE: str | None = None
 # The release a process reaches a server of, or of a newer one (``cad mcp``, which joins a newer server).
 AT_LEAST: str | None = None
@@ -158,7 +158,8 @@ def _sandboxed() -> bool:
     started there could never serve a build. Asked of the system, never read from a variable: an app that runs a
     command outside its sandbox, approved, may still hand it the sandbox's variables (one that says its network is
     off). A sandbox that forbids writing the engine's folder is found as its door or
-    folder is (``_denied``). The port is bound and let go, as the daemon's own check does (``daemon._can_listen``)."""
+    folder is (``_denied``). The port is bound and let go, as the viewer service's own check does
+    (``cad._viewer.service._can_listen``)."""
     try:
         probe = socket.socket(socket.AF_INET, socket.SOCK_STREAM)
     except OSError:

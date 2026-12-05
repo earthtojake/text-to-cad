@@ -14,7 +14,7 @@ first to update through it.
 
 Then it waits for the update to end, saying once on stderr that cad is updating (``step``), and once where it waits for
 the ``cad`` commands running to end first (a person's ask waits for no page, but replaces no file a command runs
-from: ``auto_update_helper.quiet``), and says how it ended (a
+from: ``cad._update.updater.quiet``), and says how it ended (a
 failure: why, what to do and where its log is, ``ended``), as the server that answers afterwards tells it (``{"op":
 "update", "begin": false}``), else as the attempt's record in the state folder does; ``WAIT_SECONDS`` at most. cad's
 installer, uv, upgrades cad in place meanwhile, by the worker of the release it updates to, run from uv's
@@ -47,7 +47,7 @@ LOOK_SECONDS = 0.5
 NOT_A_TOOL = ("refused: this cad is not a global install, so it does not update itself: install it globally with "
               "`uv tool install cad` (after `pipx uninstall cad`, where pipx installed it), or update it the way it "
               "was installed (for pip, `pip install --upgrade cad`)")
-# Where cad is being installed again whole (``auto_update_helper.reinstall``: the update left no cad that runs, or a
+# Where cad is being installed again whole (``cad._update.updater.reinstall``: the update left no cad that runs, or a
 # range an earlier release wrote in uv's record kept the release out):
 # what is said of it as it begins, everywhere; and, on Windows, where the install waits for this process to leave
 # cad's environment (its own program is a file of it, which Windows lets no one remove while it runs), what the

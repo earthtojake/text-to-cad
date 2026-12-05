@@ -570,10 +570,10 @@ def extras(prefix: str | None = None) -> tuple[str, ...]:
 # (``client._start``).
 HOME: dict[str, Any] | None = home()
 # The packages this process's environment holds beside the base's, where ``cad run`` made it for a model's
-# own (``extras``): its scripts name their Python, which the engine builds them in (``contract.interpreter``).
+# own (``extras``): its scripts' workers run in its own Python (``cad._engine.workers``).
 EXTRAS: tuple[str, ...] = extras()
 # Whether this process's environment is one ``cad run`` made for a program beside the base (``separate``): its
-# scripts name their Python, which the engine builds them in (``contract.interpreter``), whatever it holds --
+# scripts' workers run in its own Python (``cad._engine.workers``), whatever it holds --
 # packages of its own, other integrations of cad's, another Python.
 SEPARATE: bool = separate()
 def installation_record(data: bytes | None) -> dict[str, Any] | None:

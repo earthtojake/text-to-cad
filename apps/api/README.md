@@ -3,7 +3,7 @@
 `api.texttocad.dev`: text-to-cad's version feed and its telemetry receiver, a Cloudflare
 Worker of its own (`texttocad-api`, `apps/api/wrangler.jsonc`).
 
-**PURPOSE** — the one service text-to-cad talks to (`cad_server/_internal/api.py` in
+**PURPOSE** — the one service text-to-cad talks to (`cad/_state/services.py` in
 `packages/cad`). Every release, 0.7.7 on (cadgen before 0.10), calls its routes, so their
 paths, methods, statuses, bodies and headers are a contract that never breaks.
 
@@ -65,7 +65,7 @@ the deploy is where the settings are checked, since a secret cannot be read back
 
 Its `/v1` routes serve the version feed the hourly check of releases 0.11.12 to 0.11.18 reads (releases 0.7.12 to
 0.11.11 read its frozen address; later releases ask PyPI themselves) and the project's notices, which later releases
-read (`cad_server/updates.py` in `packages/cad`), and receive its telemetry (`cad_server/analytics.py`): the usage
+read (`cad/_update/newest.py` in `packages/cad`), and receive its telemetry (`cad/_telemetry/recorder.py`): the usage
 counts the CAD app, the browser viewer and a `cad` command's sender (and 0.7's build
 daemon) send, which it checks and passes on to PostHog, and the one report the install command
 (`scripts/install/`) sends where a run of it failed. Clients know only
@@ -205,7 +205,7 @@ it arrives.
   keep sending what a later one learned to leave out, and each would be an issue in
   PostHog with no fix in text-to-cad. A signature goes on the list only when it can never
   be a mistake in text-to-cad's code, never because it is frequent, and in the same change
-  the client stops sending it (`failed_output` and `signature` in `cad_server/analytics.py`). Each
+  the client stops sending it (`failed_output` and `signature` in `cad/_telemetry/recorder.py`). Each
   entry matches on `where`, `type`, `status` and frames alone: any `ConnectionError` at a
   `route` (a page that left mid-reply); a `BrokenPipeError` at a `command` (its output's
   reader closed it, `| head`); an `AttributeError` whose innermost frame is

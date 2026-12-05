@@ -146,7 +146,7 @@ src/
                    #   hero), renderMeshScene (the parity page's stills),
                    #   headlessRenderEntry (that page's entrypoint), headlessScene
                    #   (a GLB, mesh, robot or engine document job read as its
-                   #   document and drawn by its family builder), articulation (the server's articulation,
+                   #   document and drawn by its family builder), articulation (the page's articulation,
                    #   played), sceneSettings (shared CAD/Render contract),
                    #   camera, themeSettings internals, displaySettings,
                    #   animationClock (the playback transport)

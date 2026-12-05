@@ -11,7 +11,7 @@ starts one per conversation) share what must be shared through files: the record
 As it starts, and never waited for (``Starting``): the viewer service is started where none runs, detached and silent
 where it cannot start (the installed ``cad``'s, where one is installed and this process is another: installed first
 with uv, once, where none is and this process runs from uv's cache, as an app's plugin line runs it); and the base,
-the environment a STEP is read in, is made where it is not. The viewer serves the web viewer's pages, which a launch
+the environment the CAD kernel runs in, is made where it is not. The viewer serves the web viewer's pages, which a launch
 links (``App.launch``), and is asked whether one of them shows a document before a browser is opened on it (its
 ``page`` op). Its release does not matter here: this process serves the CAD app at its own, the agent app's plugin's.
 
@@ -149,13 +149,14 @@ def start_viewer() -> None:
 
 def make_base() -> None:
     """The base made where it is not (``base.kernel``: the one making every process of this installation shares), so
-    the first STEP a page reads does not wait for it. Where it cannot be made, its next need says why."""
+    the first kernel work (a build, a check, an export by the kernel's writers) does not wait for it. Where it
+    cannot be made, its next need says why."""
     from cad._envs import base
 
     try:
         base.kernel(make=True)
     except Exception as error:  # noqa: BLE001 - said again by the read that needs it
-        LOG.info("the environment a STEP is read in could not be made now: %s", error)
+        LOG.info("the environment the CAD kernel runs in could not be made now: %s", error)
 
 
 class Starting:

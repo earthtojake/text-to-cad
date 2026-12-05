@@ -591,7 +591,8 @@ class Service:
         self.stamp()
 
     def base(self, request: dict[str, Any], send: Callable[[dict[str, Any]], None]) -> None:
-        """The base, asked by a client that cannot make it (``{"op": "base", "key"}``: a sandboxed ``cad run``) --
+        """The base, asked by a client that cannot make it (``{"op": "base", "key"}``: an earlier release's sandboxed
+        ``cad run``; no command of this release asks it, ``cad run`` making its environment itself) --
         or, with ``spec``, the environment ``cad run`` makes for a program beside it (its integrations, packages and
         uv's options: ``extras.Spec``, ``extras.ensure``; ``with`` alone, an earlier client's: those requirements):
         made here when it is not -- the making under way followed, or one started (``base.Making.follow``) -- each of
@@ -618,7 +619,8 @@ class Service:
     @staticmethod
     def integration(request: dict[str, Any], send: Callable[[dict[str, Any]], None]) -> None:
         """The environment of one of the library's integrations, asked by a process that lacks it
-        (``{"op": "integration", "integration": "coacd"}``): made here on first need when it is not, as the ``cad``
+        (``{"op": "integration", "integration": "coacd"}``: an earlier release's library; this release's makes it in a
+        process of its own, ``cad._engine.hulls``): made here on first need when it is not, as the ``cad``
         command's integrations are (``integration_env.made``), each line of its making a ``log`` frame, then
         ``{"ok": true, "python"}``, or ``{"failed"}`` in one line."""
         from cad._envs import integration_env

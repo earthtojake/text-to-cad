@@ -1,6 +1,8 @@
 """The environments ``cad run`` makes for a program: cad pinned at the device's release with the
-integrations the program uses, the packages it names, and the options it hands uv -- each made once,
-outside any sandbox, beside the base, and used again while the same set recurs.
+integrations the program uses, the packages it names, and the options it hands uv -- each made once, by the
+command that needs it, inside whatever sandbox that command runs in (one that refuses the making is told to let it
+run once outside it, or with its permission: ``base._cannot``, ``base._failure``), beside the base, and used again
+while the same set recurs.
 
 **What one holds** (``Spec``): ``cad[<integrations>]==<release>`` -- or the installation's source tree or
 wheel, as the base installs it (``base.Installation.requirement``) -- and beside it:
