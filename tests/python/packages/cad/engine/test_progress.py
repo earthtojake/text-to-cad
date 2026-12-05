@@ -9,6 +9,7 @@ from __future__ import annotations
 import io
 import json
 import os
+import re
 import shutil
 import subprocess
 import sys
@@ -496,7 +497,8 @@ class WorkerProgressTest(unittest.TestCase):
         running = self.start("slow.py")
         out, err = viewer_service.communicate(running, self.env)
         self.assertEqual(running.returncode, 0, err)
-        self.assertRegex(out, r"(?m)^  XBF/slow\.xbf \(written, ")
+        # Named as the report names a path: by the system's separator.
+        self.assertRegex(out, rf"(?m)^  {re.escape(os.path.join('XBF', 'slow.xbf'))} \(written, ")
         self.assertNotIn("slow.xbf", err)
         self.assertFalse({"\r", "▕", "✓"} & set(err), err)
 
