@@ -108,6 +108,97 @@ CRASH = """\
         os._exit(3)
 """
 
+# A model that starts processes of its own, which linger, then waits at its gate: ``{child}`` is how it starts them
+# and answers their process ids.
+CHILD = """\
+    import multiprocessing
+    import os
+    import subprocess
+    import sys
+    import time
+    from concurrent.futures import ProcessPoolExecutor
+    from pathlib import Path
+
+    import build123d as bd
+    from cad import xbf
+
+    HERE = Path(__file__).parent
+
+
+    def forked():
+        child = os.fork()
+        if child == 0:
+            time.sleep(600)
+            os._exit(0)
+        return [child]
+
+
+    def pooled():
+        # Two of them: each holds the other's end of the pool's pipes, so neither ends when the worker does.
+        global POOL
+        POOL = ProcessPoolExecutor(max_workers=2, mp_context=multiprocessing.get_context("fork"))
+        list(POOL.map(abs, range(8)))
+        return [each.pid for each in multiprocessing.active_children()]
+
+
+    def started():
+        return [subprocess.Popen([sys.executable, "-c", "import time; time.sleep(600)"], stdin=subprocess.DEVNULL,
+                                 stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL, close_fds=False).pid]
+
+
+    @xbf
+    def child():
+        (HERE / "child").write_text(" ".join(map(str, {child}())), encoding="utf-8")
+        print("started", flush=True)
+        given = time.monotonic() + 120
+        while not (HERE / "gate").exists() and time.monotonic() < given:
+            time.sleep(0.02)
+        return bd.Box(1, 2, 3)
+"""
+
+# A model whose forked child leaves through the worker's own code, with no ``os._exit``, and which waits for it to
+# end.
+RETURNS = """\
+    import os
+    import time
+
+    import build123d as bd
+    from cad import xbf
+
+
+    @xbf
+    def returns():
+        child = os.fork()
+        if child == 0:
+            raise SystemExit(0)
+        given = time.monotonic() + 60
+        while os.waitpid(child, os.WNOHANG) == (0, 0):
+            if time.monotonic() > given:
+                raise RuntimeError("the forked child lived on")
+            time.sleep(0.02)
+        return bd.Box(1, 2, 3)
+"""
+
+# A model that computes in a process pool started by spawn: each of its processes imports the script again.
+SPAWNS = """\
+    import multiprocessing
+
+    import build123d as bd
+    from cad import xbf
+
+
+    def double(number):
+        return number * 2
+
+
+    @xbf
+    def spawns():
+        with multiprocessing.get_context("spawn").Pool(1) as pool:
+            sizes = pool.map(double, [1, 2, 3])
+        print("sizes", sizes, flush=True)
+        return bd.Box(*sizes)
+"""
+
 
 # How ``workers.end`` says it ended a worker that was still there: asked to end and gone within the grace period,
 # but on Windows, where a process is only ever ended at once (``TerminateProcess``).
@@ -438,6 +529,93 @@ class StopTest(WorkerCase):
         self.assertEqual(row["ended"], ENDED, row)
         self.assertEqual(record.entries(), [])
         workers.last_reason = None
+
+
+class ChildrenTest(WorkerCase):
+    """A model that starts processes of its own: none of them holds what says the worker lives (its entry's lock, its
+    door, the run's connection: ``cad._engine.forked``), so a worker that dies with one left behind is lost to its
+    run at once and dead in the record; and a pool of processes works under a worker."""
+
+    building = StopTest.building
+
+    def killed_with_a_child_left(self, how: str) -> None:
+        from cad._engine import record, workers
+
+        script = self.script("child", CHILD.replace("{child}", how))
+        worker, thread, answers = self.building(script, said="started")
+        children = [int(each) for each in (script.parent / "child").read_text(encoding="utf-8").split()]
+        kill = getattr(signal, "SIGKILL", signal.SIGTERM)  # Windows: TerminateProcess
+        self.addCleanup(lambda: [os.kill(child, kill) for child in children if alive(child)])
+        self.assertFalse(worker.gone())
+        os.kill(worker.pid, kill)
+        thread.join(60)
+        self.assertFalse(thread.is_alive(), "the run still waits on a worker that is gone")
+        self.assertIsInstance(answers[0], workers.WorkerLost, answers)
+        self.assertTrue(worker.gone())
+        awaited(lambda: not record.lives(worker.entry), what="its entry dead")
+        self.assertEqual([alive(child) for child in children], [True] * len(children),
+                         "its children live on: they held nothing of the worker's")
+        self.assertEqual(workers.stop_all(grace=0.0), [], "nothing in the record to stop")
+
+    @unittest.skipUnless(hasattr(os, "fork"), "a process is copied by fork on POSIX alone")
+    def test_a_worker_killed_with_a_forked_child_left_is_lost_to_its_run_at_once_and_dead_in_the_record(self) -> None:
+        self.killed_with_a_child_left("forked")
+
+    @unittest.skipUnless(hasattr(os, "fork"), "a process is copied by fork on POSIX alone")
+    def test_a_worker_killed_with_a_pool_started_by_fork_left_is_lost_to_its_run_at_once_and_dead_in_the_record(
+            self) -> None:
+        self.killed_with_a_child_left("pooled")
+
+    def test_a_worker_killed_with_a_process_it_started_left_is_lost_to_its_run_at_once_and_dead_in_the_record(
+            self) -> None:
+        self.killed_with_a_child_left("started")
+
+    @unittest.skipUnless(hasattr(os, "fork"), "a process is copied by fork on POSIX alone")
+    def test_a_forked_child_that_comes_back_to_the_worker_s_code_ends_there_and_the_worker_serves_on(self) -> None:
+        from cad._engine import record
+
+        script = self.script("returns", RETURNS)
+        worker = self.reached(script)
+        answer, _ = worker.request(self.order(worker, script))
+        self.assertTrue(all(report["ok"] for report in answer.get("done") or [{"ok": False}]), answer)
+        [item] = record.entries()
+        awaited(lambda: (item.state() or {}).get("state") == "idle", what="the worker idle")
+        self.assertEqual((item.state() or {}).get("builds"), 1, "the child wrote nothing of the worker's state")
+        again, _ = worker.request(self.order(worker, script))
+        self.assertIs(again["worker"]["fresh"], False, again)
+
+    def test_a_model_s_pool_of_processes_started_by_spawn_works_under_a_worker(self) -> None:
+        from cad._engine import api
+
+        script = self.script("spawns", SPAWNS)
+        said: list[str] = []
+        built = api.build_script(script, log=said.append, progress=False)
+        self.assertTrue(built.ok, built.models)
+        self.assertIs(built.fresh, True, "built by the script's worker")
+        self.assertIn("sizes [2, 4, 6]", said)
+
+    def test_cad_stop_fails_and_says_which_member_it_could_not_end(self) -> None:
+        import argparse
+        import contextlib
+        import json
+
+        from cad._cli import engine_verbs
+
+        row = {"key": "k" * 16, "pid": 4242, "name": "/models/arm.py", "state": "idle", "answered": False,
+               "ended": None, "left": True}
+        line = "could not end the worker of arm.py (pid 4242), which did not answer"
+        for as_json in (False, True):
+            said = io.StringIO()
+            with mock.patch("cad._engine.workers.stop_all", return_value=[dict(row)]), \
+                    mock.patch("cad._engine.readers.stop_all", return_value=[]), contextlib.redirect_stdout(said):
+                status = engine_verbs._stop(argparse.Namespace(workers=True, json=as_json), "cad stop")
+            self.assertEqual(status, 1, said.getvalue())
+            if as_json:
+                answer = json.loads(said.getvalue())
+                self.assertEqual((answer["ok"], answer["error"], answer["reason"], [each["key"] for each in answer["left"]]),
+                                 (False, line, "failed", ["k" * 16]))
+            else:
+                self.assertEqual(said.getvalue().splitlines(), [line])
 
 
 class PrestartTest(WorkerCase):

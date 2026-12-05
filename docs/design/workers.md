@@ -16,7 +16,10 @@ was last used, the progress of a build under way, how its last build ended and t
 id, each with its `.xbf`, name and generation, what failed of one its last run failed, and the versions it hands on
 to their files' readers), and the leases of whoever watches it (`watch/<holder>.lease`,
 renewed by the file's time, `LEASE_SECONDS`). Every write is atomic, and a reader takes a missing or broken file as
-unknown. A dead worker's folder is removed by the next sweep, its last log kept beside the entries for a day. Every
+unknown. The lock, the door and each connection's pipes are the member's alone (`cad._engine.forked`): a child it
+forks -- a model's process pool started by fork, its `os.fork()` -- finds the null device where each was, and a
+process it starts otherwise inherits none, so a worker that dies with a child left behind is dead in the record and
+its run reads the end of its answer at once (**A model's own processes**, [running-a-model.md](running-a-model.md)). A dead worker's folder is removed by the next sweep, its last log kept beside the entries for a day. Every
 build that writes a model's `.xbf` adds its id and path to `ids.jsonl`, so an id is found with nothing running
 (**An id's path**).
 
@@ -212,6 +215,8 @@ process group (its kernel process among it): terminated, then killed where it is
 later, a stopped one (`SIGSTOP`) continued so that it takes the termination too; on Windows the member alone is
 terminated at once (`killed`), and its kernel process goes with it as its pipe closes; its entry is swept. `cad stop` says how many stopped,
 and a line for each it ended by force: which, its process, why (still building, or no answer) and how
-(`terminated`, `killed`). A run that meets its script's worker in a build it did not ask for (an interrupted run's,
+(`terminated`, `killed`). A member it could not end is said too (`could not end the worker of ...`), and the
+command fails then (exit 1; `--json`: `ok` false, the lines as its `error`, the members under `left`): something
+of cad's still runs. A run that meets its script's worker in a build it did not ask for (an interrupted run's,
 another run's) says so in one line, with how to end it, and waits its turn; one that meets it retiring with a build
 still under way (its door closed) builds in its own process at once, saying the same.

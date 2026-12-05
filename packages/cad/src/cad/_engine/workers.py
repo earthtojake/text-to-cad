@@ -102,12 +102,20 @@ class Worker:
         self.release = connection.release
         found = item.record() or {}
         self.pid = found.get("pid") if isinstance(found.get("pid"), int) else None
+        connection.watch(self.gone)
+
+    def gone(self) -> bool:
+        """Whether the process its record names no longer runs: what a request waiting for a frame looks at now and
+        then (``door.Patient``), since the pipe it waits on ends only when every process holding its other end has let
+        it go, and the worker is not always the only one (a child it forked). Never where its record names none."""
+        return self.pid is not None and not running(self.pid)
 
     def request(self, message: dict[str, Any], on_log: Callable[[dict[str, Any]], None] = lambda _frame: None,
                 payload: bytes = b"") -> tuple[dict[str, Any], bytes]:
         """``message`` asked (``payload`` after it), every frame before the answer given to ``on_log`` (a ``log``
         or a ``progress``), and the answer returned with the bytes after it. ``WorkerLost`` when the worker goes
-        first. Nothing is asked twice."""
+        first: its connection ended, or, with the connection still open in another process, its own process gone
+        (``gone``). Nothing is asked twice."""
         try:
             frames.write(self.connection.writer, message, payload)
             while True:

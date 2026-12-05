@@ -51,6 +51,7 @@ from pathlib import Path
 from typing import Any, Iterator
 
 from cad._state import places
+from cad._engine import forked
 from cad._engine.atomic_replace import RETRY_DELAYS_SECONDS, replace_atomic
 from cad._engine.file_lock import exclusive
 
@@ -222,7 +223,7 @@ def _alive(item: Entry, now: float) -> bool:
         return False
     if handle is None:
         return True
-    handle.close()
+    places.unlock(handle)
     return False
 
 
@@ -270,11 +271,14 @@ def sweep(now: float | None = None, kind: str = WORKERS) -> list[str]:
 
 
 class Held:
-    """An entry this process holds for its life (``claim``): its lock open and taken."""
+    """An entry this process holds for its life (``claim``): its lock open and taken, and this process's alone -- a
+    child it forks holds no copy of it (``forked.alone``), so the lock is let go when this process ends, whatever it
+    started."""
 
     def __init__(self, item: Entry, handle: Any) -> None:
         self.entry = item
         self.handle = handle
+        forked.alone(handle.fileno())
 
     def write(self, name: str, value: Any) -> None:
         """One of its files written (``RECORD``, ``STATE``): only the holder writes them."""
@@ -287,6 +291,7 @@ class Held:
         with _registry():
             if not places.WINDOWS:
                 shutil.rmtree(self.entry.folder, ignore_errors=True)
+            forked.shared(self.handle.fileno())
             self.handle.close()
             if places.WINDOWS:
                 shutil.rmtree(self.entry.folder, ignore_errors=True)

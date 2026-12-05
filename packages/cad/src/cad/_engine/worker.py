@@ -749,7 +749,9 @@ class Serving:
     def set(self, **fields: Any) -> None:
         """Fields of ``state.json`` changed and the file written (by this process alone), each time: a build's
         progress frames come ``progress.INTERVAL`` apart at most, and the last one, which a stalled build shows
-        until it moves, is never skipped."""
+        until it moves, is never skipped. A child a model forked writes nothing (``forked_child``)."""
+        if getattr(self, "clone", False):
+            return
         with self.lock:
             self.state.update(fields)
             try:
@@ -760,6 +762,27 @@ class Serving:
     def snapshot(self) -> dict[str, Any]:
         with self.lock:
             return json.loads(json.dumps(self.state))
+
+    # --- a child a model forks ------------------------------------------------------------------------------
+
+    # Whether this process is a child a model forked from the worker, not the worker (``forked_child``).
+    clone = False
+
+    def forked_child(self) -> None:
+        """In a child a model forks (its ``multiprocessing`` pool started by fork, its ``os.fork()``), which starts
+        as a copy of the worker: it is no worker. It holds no copy of the entry's lock, the door or a connection
+        (``forked``); from here it writes no state and relays no line to the run (what it prints goes to the
+        worker's log), and where it comes back to the worker's own code it ends (``only_the_worker``)."""
+        self.clone = True
+        self.listener = None
+
+    def only_the_worker(self) -> None:
+        """Past a model's code: a child the model forked that came back here -- its body returned or raised in the
+        child, with no ``os._exit`` -- ends, as it would at the end of the script under ``python SCRIPT``. Nothing
+        of the worker's is its to answer, hand on, or let go."""
+        if self.clone:
+            self.drain()
+            os._exit(0)
 
     # --- what it prints -------------------------------------------------------------------------------------
 
@@ -1055,6 +1078,7 @@ class Serving:
                 self.retiring.set()
         finally:
             self.busy = False
+        self.only_the_worker()
         if "failed" in answer:
             # No report: the documents the build was at when it failed (its last frame's files, every one before
             # any) say so, as a failed report's do.
@@ -1128,6 +1152,7 @@ class Serving:
         except BaseException as error:  # noqa: BLE001 - the worker answers every request
             send({"failed": "".join(traceback.format_exception(type(error), error, error.__traceback__))})
         finally:
+            self.only_the_worker()
             self.busy = False
             from cad._engine import document
 
@@ -1241,13 +1266,14 @@ def serve(key: str, script: str) -> int:
     unwatched, near its memory ceiling once idle, or past it while it builds. Each build and preview runs in one line, in the order
     asked; a ``state``, a ``parameters``, a ``where`` and a ``retire`` are answered at once, during a build too."""
     os.environ["CAD_IN_WORKER"] = "1"
-    from cad._engine import document, door, record
+    from cad._engine import document, door, forked, record
 
     document.note_fresh()  # the parts each build makes, handed on to its files' readers (``giving``)
     held = record.claim(key)
     if held is None:
         return 0  # another start took it: that one answers
     serving = Serving(held, key, script)
+    forked.in_child(serving.forked_child)  # a child a model forks is no worker
     try:
         os.chdir(serving.neutral)
     except OSError:

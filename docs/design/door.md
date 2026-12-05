@@ -81,10 +81,16 @@ connections' pairs in `clients/`. On Windows it is a loopback port and a token o
 `<port> <token>` into its `port` file once it listens (`door.Loopback`), the hello carrying the token as above
 and refused before anything else is read without it, and the file removed as the door closes. A bind the system
 refuses is raised to the caller, which does the work in its own process instead; a sandbox that refuses the
-port refuses no FIFO, so on POSIX the door works there.
+port refuses no FIFO, so on POSIX the door works there. A caller waiting for a frame never waits on the pipe alone
+(`door.Patient`, `Connection.watch`): a pipe ends only when every process holding its other end has let it go, so
+every half second with nothing read it asks whether the process the entry's record names still runs
+(`workers.Worker.gone`), and one gone is the worker lost, once what it wrote before is read. A loopback connection
+ends with its process, which alone holds it.
 
 - **The record.** Beside the doors are the files that say which workers live (`record`): an
-  entry's `lock`, held for its process's whole life, is its liveness, never a signal; its `record.json`, written
+  entry's `lock`, held for its process's whole life, is its liveness, never a signal, and its process's alone: no
+  child it forks holds a copy (`cad._engine.forked`, which keeps the door's descriptors and each connection's from
+  a forked child the same way); its `record.json`, written
   once, says what it is, and its `state.json` what it does now, each written whole (a temporary file synced and
   renamed over it) and read without a lock, a missing or broken one being unknown. A folder made for a worker
   about to start counts as starting for 30 seconds (`record.STARTING_SECONDS`) until its process takes the lock

@@ -981,7 +981,8 @@ def _stop(args: argparse.Namespace, prog: str) -> int:
     """``cad stop``: every script's worker and every document's reader asked to retire (each finishes what it is
     doing, then exits), each one still there after the grace period (``workers.STOP_GRACE_SECONDS``) or that does not
     answer ended, with its children (``workers.stop_all``), and the viewer stopped, whatever release runs it;
-    ``--workers``, the workers and the readers alone. What was ended by force is said, a line each."""
+    ``--workers``, the workers and the readers alone. What was ended by force is said, a line each, and so is each
+    one it could not end, which is the command's failure (exit 1): something of cad's still runs."""
     from cad._engine import readers, workers
     from cad._engine.client import sweep
 
@@ -994,14 +995,17 @@ def _stop(args: argparse.Namespace, prog: str) -> int:
         except ConnectionError as error:
             raise Failed(str(error)) from None
         _told_swept(swept)
+    left = [stop_line(noun, row) for noun, found in (("worker", stopped), ("document reader", read))
+            for row in found if row["left"]]
     if args.json:
         rows = [{"kind": kind, **{name: row[name] for name in ("key", "pid", "name", "state", "answered", "ended",
                                                                 "left")}}
                 for kind, found in (("worker", stopped), ("reader", read)) for row in found]
-        print(json.dumps({"ok": True, "stopped": swept["stopped"], "workers": [row["key"] for row in stopped],
+        print(json.dumps({"ok": not left, **({"error": "; ".join(left), "reason": "failed"} if left else {}),
+                          "stopped": swept["stopped"], "workers": [row["key"] for row in stopped],
                           "readers": [row["key"] for row in read], "ended": [row for row in rows if row["ended"]],
                           "left": [row for row in rows if row["left"]]}, indent=2))
-        return 0
+        return 1 if left else 0
     for address in swept["stopped"]:
         print(f"stopped the viewer at {address}")
     for noun, found in (("worker", stopped), ("document reader", read)):
@@ -1013,7 +1017,7 @@ def _stop(args: argparse.Namespace, prog: str) -> int:
                 print(stop_line(noun, row))
     if not swept["stopped"] and not stopped and not read:
         print("nothing was running")
-    return 0
+    return 1 if left else 0
 
 
 def stop_line(noun: str, row: dict[str, Any]) -> str:

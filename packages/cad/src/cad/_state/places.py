@@ -494,6 +494,20 @@ def lock(path: Path | None = None) -> Any:
         handle.close()  # taken as its last holder removed it: the name is another file's, or none
 
 
+def unlock(handle: Any) -> None:
+    """A lock taken only to look (``lock``'s answer) let go, and its file closed: where the system has ``fork``,
+    unlocked before it is closed, so a child this process forked in between, which holds a copy of the open file,
+    holds no lock by it. On Windows a lock is its process's own, and goes as its file is closed."""
+    if not WINDOWS:
+        import fcntl
+
+        try:
+            fcntl.flock(handle.fileno(), fcntl.LOCK_UN)
+        except OSError:
+            pass
+    handle.close()
+
+
 def _opened(path: Path) -> Any:
     """The lock file opened, to take the lock on. Windows refuses to open a file (EACCES) while it is being
     removed -- its last holder letting it go (``daemon.let_go``, ``client.sweep``) as another start opens it
