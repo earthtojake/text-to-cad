@@ -273,6 +273,7 @@ def rig():
 - `cad status` lists each script's worker and what it is doing, and each document's reader.
   Every command reads a model's `.xbf` as the file it is, its worker running or not.
 - **A build that runs away on memory is stopped.** A worker past
-  `CAD_ENGINE_WORKER_CEILING_MB` (default: half the machine's memory) at two of its own
+  `CAD_WORKER_CEILING_MB` (default: half the machine's memory, at least 4 GiB; `0` for
+  none) at two of its own
   looks, a second apart, is stopped, and the build's error says so. The worker reads
   the setting when it starts.
