@@ -18,17 +18,29 @@ recommendations (warnings). A shop's tooling and bend table move them.
   formed, not bent (`sheet.formed_surface`, a warning: not measured), so an emboss, a louver or a
   bead is quoted as a formed feature and checked by hand.
 - **A bend is two arcs.** Inside radius `r` of at least `t` (`--bend-radius` when the shop's is
-  known) and outside radius `r + t` about the same axis. Build the legs, union them and fillet both
-  edges of the corner:
+  known) and outside radius `r + t` about the same axis. Model the part as the sheet it is folded
+  from, build123d's `BuildSheet`: a sketch is the base, `flange` adds a leg and its bend, and `hem`,
+  `jog`, `corner_relief` and `bend_relief` are the other folds and cuts. Declare the sheet's numbers
+  as parameters, and keep the sheet in a function a drawing can call:
 
   ```python
-  leg_a = bd.Box(60, 40, t, align=(bd.Align.MIN, bd.Align.CENTER, bd.Align.MIN))
-  leg_b = bd.Box(t, 40, 30, align=(bd.Align.MIN, bd.Align.CENTER, bd.Align.MIN))
-  bracket = leg_a + leg_b
-  along = bracket.edges().filter_by(bd.Axis.Y)                 # the corner's edges run along Y
-  inside = [e for e in along if abs(e.center().X - t) < 1e-6 and abs(e.center().Z - t) < 1e-6]
-  outside = [e for e in along if abs(e.center().X) < 1e-6 and abs(e.center().Z) < 1e-6]
-  bracket = bracket.fillet(r, inside).fillet(r + t, outside)
+  T = xbf.param("thickness", 2.0, unit="mm")
+  R = xbf.param("bend_radius", 2.0, unit="mm")
+  K = xbf.param("k_factor", 0.42)              # the shop's bend table's
+
+
+  def sheet():
+      with bd.BuildSheet(thickness=T, bend_radius=R, k_factor=K) as folded:
+          with bd.BuildSketch():
+              bd.Rectangle(60, 40)
+          bd.flange(folded.rims().sort_by(bd.Axis.X)[-1], length=30, angle=90)
+      return folded.sheet, folded.sheet_parameters
+
+
+  @xbf
+  def bracket():
+      shell, parameters = sheet()
+      return bd.thicken(shell, sheet_parameters=parameters)
   ```
 
   Two boxes with a sharp corner, a fillet on one side only, two radii that are not concentric, or a
@@ -104,10 +116,11 @@ The result is read as [every process's](manufacturing-review.md#read-the-result)
 
 ## Review the part
 
-A projection of a bent solid is not its blank. `cad.build123d.unfold(shape, k_factor=...)` returns
-the flat pattern the check measured, a face on XY that a model can return and export as a DXF. Each
-bend adds `BA = angle * (r + K * t)`, the angle in radians. A chart's K is no production dimension:
-take K from the shop's table.
+A projection of a bent solid is not its blank: `bd.unfold` of the sheet is
+([flat patterns](2d-profiles-and-dxf.md#flat-patterns-kerf-and-curves)). Each bend adds
+`BA = angle * (r + K * t)`, the angle in radians. A chart's K is no production dimension: take K
+from the shop's table, and give the check the same `--thickness`, `--bend-radius` and `--k-factor`
+the sheet was folded with; the part does not carry them.
 
 Check by hand what the check does not measure: bend order, tooling access and collisions while
 bending; grain direction; hardware (PEMs) and its distances; box flange maxima; bump-formed, rolled

@@ -75,18 +75,16 @@ An existing `.dxf` needs no model: hand it straight to a snapshot or the viewer.
 ## Flat patterns, kerf and curves
 
 Derive contours from the part's real topology rather than redrawing them; draw an outline by hand
-only when there is no reliable 3D topology. The calls are build123d's own, with
-`cad.build123d`'s `unfold` for a bent part:
+only when there is no reliable 3D topology. The calls are build123d's own:
 
 ```python
 """Flat patterns of plate.py and bracket.py: their geometry reused, not redrawn."""
 
 import build123d as bd
 from cad import xbf
-from cad.build123d import unfold
 
-from bracket import bracket        # the models: importing builds nothing
-from plate import plate
+from bracket import sheet          # the bracket's BuildSheet: its sheet and its parameters
+from plate import plate            # the models: importing builds nothing
 
 KERF = 0.1                         # how far each edge moves: half the cut's width
 
@@ -98,8 +96,15 @@ def plate_drawing():               # a flat plate: its top face, laid on z=0
 
 
 @xbf
-def bracket_drawing():             # a bent part, unrolled, its bend lines on a layer of their own
-    return unfold(bracket().shape, k_factor=0.4, bend_lines=True)
+def bracket_drawing():             # a bent part, unfolded, its bend lines on a layer for each way they fold
+    shell, parameters = sheet()
+    flat, face_map = bd.unfold(shell, parameters, align=bd.Align.MIN)
+    bends = [face_map[face] for face in flat.faces() if face_map[face].is_bend]  # before clean merges them
+    cut = flat.clean()
+    cut.label = "CUT"
+    up = bd.Compound([b.bend_line for b in bends if b.up], label="BEND_UP")
+    down = bd.Compound([b.bend_line for b in bends if not b.up], label="BEND_DOWN")
+    return bd.Compound(children=[cut, up, down])
 
 
 if __name__ == "__main__":
@@ -111,11 +116,13 @@ if __name__ == "__main__":
   `bd.Pos(0, 0, -z) * face` for a face parallel to XY, `bd.Plane(face).to_local_coords(face)` for
   any planar face, by its own plane. A vendor STEP with no source is read with `step.read(path)`
   and flattened the same way ([inputs](model-contract.md#inputs)).
-- **A bent part is `unfold(shape, k_factor=)`**, each bend unrolled by its bend allowance: faces
-  laid flat one by one land on top of each other and are no blank. Without `bend_lines` it returns
-  the outline alone, one shape. With it, it returns the outline labelled `CUT` and the bends' centre
-  lines labelled `BEND`, each written as its own layer. Take `k_factor` from the shop
-  ([sheet metal](manufacturing-sheet-metal.md#review-the-part)).
+- **A bent part is `bd.unfold(sheet, parameters)`** of the sheet it was folded from
+  ([sheet metal](manufacturing-sheet-metal.md#design-it)), each bend developed by the shop's K-factor:
+  faces laid flat one by one land on top of each other and are no blank. Its face map gives each
+  bend's angle, radius, direction (`up`: toward +Z as the blank lies) and centre line. A part that
+  is only a solid (a STEP) unfolds the same way from `sheet, _, t = bd.sheet_shells(solid)` with
+  `bd.SheetMetalParameters(thickness=t, k_factor=K)`. A layer named `BEND`, `BEND_UP` or
+  `BEND_DOWN` is written dashed.
 - **Kerf is `bd.offset(profile, amount=...)`**, never hand-offset coordinates. Positive grows the
   profile (cut outside the line) and shrinks its holes, and the amount is how far each edge moves.
   It rounds the outer corners unless `kind=bd.Kind.INTERSECTION`, and a negative amount at or
