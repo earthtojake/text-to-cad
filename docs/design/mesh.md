@@ -43,8 +43,10 @@ reader makes a part's key again from the part it read, and takes the key the fil
 names for it only when the two agree (`document.Loaded`). Where one part naming a
 key does not make it, the parts naming it are keyed together, by the key and their
 own keys (a crafted claim over other geometries is one
-part within its file, drawn and measured as one of them). A server's caches are
-shared by every document it serves, and keep such a key's mesh and facts by the key
+part within its file, drawn and measured as one of them). The mesh caches -- a
+process's memory (`serve.MESHES`) and the parts on disk (`render/kept.py`'s `Parts`,
+one folder for every process on the computer whose mesher makes the same bytes) --
+are shared by every document they mesh, and keep such a key's mesh and facts by the key
 and the digest of the bytes held for it (`serve._kept_by`): a file never lends its
 part another document's key, and never its mesh or facts. Two parts of one shape (a placement's look kept apart)
 name one key: the second's label holds the shape made again, whose bytes are the first's, and the two share one

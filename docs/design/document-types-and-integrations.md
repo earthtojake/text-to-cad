@@ -2,7 +2,7 @@
 
 A page of [the design documentation](README.md). A name in bold in parentheses, such as (**Kinematics**), is another page or a named paragraph of one: the index says which.
 
-The words are the library README's (**Definitions**, laws 22 to 27); this is how they work.
+The words are those of [the laws](laws.md) (**Definitions**, laws 22 to 27); this is how they work.
 
 **The registry.** `cad.registry` is one table, the standard library alone: `DOCUMENT_TYPES` (each a
 `DocumentTypeEntry`: `id`, `title`, `extensions`, `mime`, `view`, `content`, `operations` -- each an
@@ -40,8 +40,8 @@ and runs what the verb runs for a source of that type (`verbs.per_type`), as a d
 is cad._engine.model.read_step` and `import cad` loads no kernel. The earlier spellings resolve through
 `cad._compat.aliases`: names through `lookup` (a module's `__getattr__`), modules through a
 meta-path finder that hands out the new module under the old name (and runs it, for `python -m`), each
-warning once per process from the lookup, at the caller's line (`skip_file_prefixes` skips the
-library's and the import system's frames). Importing `cadgen`, or any module under it, warns the same way, from
+warning once per process from the lookup, at the caller's line (the first frame outside the
+library's and the import system's files, `aliases._SKIPPED`, given to `warnings.warn_explicit`). Importing `cadgen`, or any module under it, warns the same way, from
 `cadgen`'s own import.
 
 **Producers.** A producer is `(type, matcher, writer, integration)` with what it accepts and provides
@@ -176,7 +176,7 @@ asked for; and a cache folder that cannot be written keeps nothing there, each r
 
 A part an edit left untouched is
 measured again with its document: a check is the document's whole. A mesh is read as before (an STL as it is; a 3MF or a GLB written as one STL by
-the library's readers), by its caller, in a process of its own the caller holds to a check's limits
+the library's parsers), by its caller, in a process of its own the caller holds to a check's limits
 (`cad._internal.manufacturing._watched`, `worker.check_limits`), as a B-rep's is. The process measures (`cad.build123d._dfm_<process>`, `cad.trimesh._<process>`),
 the type side judges the report against the process's rules (`cad._internal.dfm.rules.evaluate`: general
 practice, each rule cited, no shop's limits), and the result is
@@ -277,7 +277,7 @@ extra, only where CoACD has no wheel, the library is installed without the `cad`
 
 **A GLB in Blender's scene.** `cad.blender.load` is the `blender` integration's one helper, for a script that
 renders with bpy (Blender as a Python module, its extra `cad[blender]`), run by `cad run` in the environment
-**Running a model** describes; no command of the server's runs it. It reads the GLB with the library's own
+**Running a model** describes; no command of cad's runs it. It reads the GLB with the library's own
 reader, hands Blender's glTF importer a copy whose JSON tags every node with its index (in the node's
 `extras`, which the importer keeps on the object it makes, as a custom property) and names every animation by
 its index, the binary chunk a file beside it in a temporary folder, and so knows each node's object and each
