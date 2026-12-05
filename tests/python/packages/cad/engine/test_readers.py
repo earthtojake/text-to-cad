@@ -501,5 +501,53 @@ class ReadersTest(unittest.TestCase):
         self.assertEqual((self.reader_state()["filesRead"], self.reader_state()["taken"]), (4, 1), "the file read")
 
 
+class GivenUpTest(unittest.TestCase):
+    """A reader is given up on (``readers.given_up``) only where it opened its door and did not greet there: never one
+    still starting, whose door is not open yet, nor where this process may not use the door at all."""
+
+    def setUp(self) -> None:
+        engine = Path(tempfile.mkdtemp(prefix="re-", dir="/tmp" if os.name != "nt" else None))
+        self.addCleanup(shutil.rmtree, engine, True)
+        patch = mock.patch.dict(os.environ, {"CAD_RUNTIME_DIR": str(engine), "CAD_READER": ""})
+        patch.start()
+        self.addCleanup(patch.stop)
+
+    def test_a_reader_still_starting_its_door_not_open_yet_is_not_ended(self) -> None:
+        import subprocess
+        import sys
+
+        from cad._engine import readers, record
+
+        key = "0123456789abcdef"
+        # A reader as one is between writing its record and opening its door: its entry held, its record written.
+        code = ("import os, sys, time\n"
+                "from cad._engine import record\n"
+                "held = record.claim(sys.argv[1], record.READERS)\n"
+                "held.write(record.RECORD, {'pid': os.getpid(), 'key': sys.argv[1]})\n"
+                "print('held', flush=True)\n"
+                "time.sleep(60)\n")
+        starting = subprocess.Popen([sys.executable, "-c", code, key], stdout=subprocess.PIPE, text=True,
+                                    start_new_session=os.name != "nt")
+        self.addCleanup(starting.wait)
+        self.addCleanup(lambda: starting.poll() is None and starting.kill())
+        self.assertEqual(starting.stdout.readline().strip(), "held")
+        starting.stdout.close()
+        item = record.entry(key, record.READERS)
+        self.assertFalse(readers.given_up(item))
+        self.assertIsNone(starting.poll(), "a starting reader is left to start")
+
+    def test_a_read_this_process_may_not_make_its_door_pair_for_gives_up_on_no_reader(self) -> None:
+        from cad._engine import readers
+
+        with tempfile.TemporaryDirectory() as folder:
+            document = Path(folder) / "a.xbf"
+            document.write_bytes(b"x")
+            with mock.patch("cad._engine.door.dial_at", side_effect=PermissionError("sandboxed")), \
+                    mock.patch.object(readers, "given_up") as given_up, \
+                    mock.patch.object(readers, "_started", return_value=None):
+                readers.reach(document)
+        given_up.assert_not_called()
+
+
 if __name__ == "__main__":
     unittest.main()

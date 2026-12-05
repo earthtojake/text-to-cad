@@ -112,10 +112,20 @@ def reach(path: str | os.PathLike, *, start: bool = True) -> Any:
         record.sweep(kind=record.READERS)
     except OSError as error:
         return _none(f"the record folder is refused: {error.strerror or error}")
-    found = workers._dial(item)
+    from cad._engine.door import dial_at
+
+    refused = False
+    try:
+        connection = dial_at(item.folder, timeout=workers.GREETING_SECONDS)
+    except PermissionError:  # this process may not make its pair there (a sandbox's): no sign the reader is stuck
+        connection, refused = None, True
+    except OSError:
+        connection = None
+    found = None if connection is None else workers.Worker(item, connection)
     if found is not None or not start:
         return found
-    given_up(item)
+    if not refused:
+        given_up(item)
     try:
         admitted = record.admit(item.key, kind=record.READERS)
         if admitted.retire is not None:
@@ -126,17 +136,21 @@ def reach(path: str | os.PathLike, *, start: bool = True) -> Any:
 
 
 def given_up(item: record.Entry) -> bool:
-    """The reader of ``item`` given up on where it lives, its record written and not retiring, yet did not answer at
-    its door within the greeting's time (``workers.GREETING_SECONDS``; a reader greets on a thread of its own, its
+    """The reader of ``item`` given up on where it lives, its record written, its door open and not retiring, yet did
+    not answer at its door within the greeting's time (``workers.GREETING_SECONDS``; a reader greets on a thread of its own, its
     reads releasing the interpreter, so one that does not is stuck: stopped, or hung): ended with its group
     (``workers.end``) and its entry swept, so this read starts a fresh one rather than wait on it at every read.
     Whether it was."""
     from cad._engine import workers
 
+    from cad._engine import door
+
     made = item.record() or {}
     pid = made.get("pid")
     if not isinstance(pid, int) or isinstance(pid, bool) or record._retiring(item) or not record.lives(item):
         return False
+    if not (item.folder / (door.PORT if door.LOOPBACK else door.DOOR)).exists():
+        return False  # its door not open yet: still starting, and a start that fails ends by itself
     if workers.end(pid) is None:
         return False
     import time
