@@ -1433,6 +1433,20 @@ class InstallScriptTests(AgentApps):
         self.assertIn("$null = Install-Uv\n            $version = $null\n            $uv = Find-InstalledUv", text)
         self.assertNotIn("winget upgrade", text)
 
+    def test_install_ps1_runs_uv_s_installer_in_a_powershell_whatever_program_hosts_it(self) -> None:
+        # Not runnable here. uv's installer runs in a new PowerShell, given -Command: this process only where it is
+        # one (powershell.exe, pwsh.exe), else the one in the running PowerShell's own folder ($PSHOME), of its kind.
+        # The ISE (powershell_ise.exe takes -File, -NoProfile, -Mta and -Help alone), a remote session
+        # (wsmprovhost.exe) and other programs that host PowerShell would be started in its place, and uv not installed.
+        text = (INSTALL / "install.ps1").read_text(encoding="utf-8")
+        install_uv = text.split("    function Install-Uv {\n", 1)[1].split("\n    }\n", 1)[0]
+        self.assertIn("        $shell = (Get-Process -Id $PID).Path\n"
+                      "        if (@('powershell', 'pwsh') -notcontains [IO.Path]::GetFileNameWithoutExtension(\"$shell\")) {\n"
+                      "            $shell = Join-Path $PSHOME $(if ($PSVersionTable.PSEdition -eq 'Core') { 'pwsh.exe' } "
+                      "else { 'powershell.exe' })\n"
+                      "        }\n"
+                      "        & $shell -NoProfile -ExecutionPolicy ByPass -Command ", install_uv)
+
     def test_the_three_scripts_say_one_line_and_report_to_one_address_each_its_own_stages(self) -> None:
         # install.ps1 is not runnable here (the Windows install jobs run it): what it shares with the other two is
         # held by its text. One line said first, word for word; the service's one address; a stage per failure.
