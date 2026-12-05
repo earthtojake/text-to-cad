@@ -18,7 +18,12 @@ def read() -> dict[str, str]:
     return {"mode": mode if mode in MODES else "system"}
 
 
-def change(choice: object) -> None:
+def check(choice: object) -> None:
+    """``ValueError`` for anything ``change`` does not take, which it says: checked before any setting is written."""
     if not isinstance(choice, dict) or set(choice) != {"mode"} or choice["mode"] not in MODES:
         raise ValueError('a background is {"mode": "light", "dark" or "system"}')
+
+
+def change(choice: object) -> None:
+    check(choice)
     update_section("background", lambda kept: {**kept, "mode": choice["mode"]})

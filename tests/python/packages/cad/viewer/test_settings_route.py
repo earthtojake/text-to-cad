@@ -81,6 +81,27 @@ class ViewerSettingsTest(unittest.TestCase):
         self.assertEqual(self.request("PUT", {"share": {"on": True}})[1]["share"], {"on": True})
         self.assertEqual((self.kept()["share"], self.kept()["tomorrow"]), ({"agreed": "2026-12-01T10:00:00Z"}, {"on": True}))
 
+    def test_a_change_refused_for_any_part_changes_nothing(self) -> None:
+        """A change of several settings that is refused for one of them -- whichever, wherever it comes -- writes none
+        of the others: the page or agent told it failed finds every setting as it was."""
+        self.assertEqual(self.request("PUT", {"theme": {"mode": "light"}})[0], 200)
+        before = self.request("GET")[1]
+        kept = self.kept()
+        refused = [
+            {"theme": {"mode": "dark"}, "background": {"mode": "dark"}, "grid": {"show": "no"}},
+            {"share": {"on": False}, "navigation": {"gizmo": "cube"}, "language": {"locale": "xx"}},
+            {"grid": {"show": False}, "whats_new": {"seen": ["0.11"]}, "notices": {"dismissed": [1]}},
+            {"language": {"locale": "fr"}, "whats_new": {"seen": "0.11"}},
+            {"background": {"mode": "light"}, "navigation": {"gizmo": "teapot"}},
+            {"notices": {"dismissed": ["old-windows"]}, "background": {"mode": "sepia"}},
+            {"navigation": {"gizmo": "cube"}, "telemetry": {"share": "no"}},
+        ]
+        for change in refused:
+            with self.subTest(change=change):
+                self.assertEqual(self.request("PUT", change)[0], 400)
+                self.assertEqual(self.request("GET")[1], before)
+                self.assertEqual(self.kept(), kept)
+
     def test_automatic_updates_only_where_cad_updates_itself(self) -> None:
         # A development checkout, or the check turned off: no row to show, and a change is refused.
         with mock.patch.object(updates, "checking", lambda: False):

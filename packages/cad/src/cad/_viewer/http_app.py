@@ -778,6 +778,21 @@ class CadApp:
             raise ValueError(f"a theme change is {{\"mode\": one of {', '.join(theme.MODES)}}}")
         if "auto_update" in switches and self._auto_update() is None:
             raise ApiError(409, "this cad does not update itself", "it is updated the way it was installed")
+        # Every part checked before any is written: a change refused changes nothing.
+        for name, check in (("background", background.check), ("language", language.check),
+                            ("navigation", navigation.check), ("grid", grid.check), ("whats_new", whats_new.check),
+                            ("notices", notices.check)):
+            if name in payload:
+                check(payload[name])
+        share = None
+        if payload.get("telemetry") is not None:
+            telemetry = payload["telemetry"]
+            if type(telemetry) is not dict or not isinstance(telemetry.get("share"), bool) \
+                    or not set(telemetry) <= {"share", "reason", "policy", "saved"}:
+                raise ValueError("a telemetry change is {\"share\": true or false}")
+            if self.analytics is None:
+                raise ApiError(409, "this viewer keeps no usage stats", "change it in Settings on CAD's page in your browser")
+            share = telemetry["share"]
         if chosen is not None and chosen["mode"] is not None:
             theme.change(chosen)
         if "auto_update" in switches:
@@ -798,15 +813,6 @@ class CadApp:
             whats_new.change(payload["whats_new"])
         if "notices" in payload:
             notices.dismiss(payload["notices"])
-        share = None
-        if payload.get("telemetry") is not None:
-            telemetry = payload["telemetry"]
-            if type(telemetry) is not dict or not isinstance(telemetry.get("share"), bool) \
-                    or not set(telemetry) <= {"share", "reason", "policy", "saved"}:
-                raise ValueError("a telemetry change is {\"share\": true or false}")
-            if self.analytics is None:
-                raise ApiError(409, "this viewer keeps no usage stats", "change it in Settings on CAD's page in your browser")
-            share = telemetry["share"]
         answer = self.settings(share)
         self.watcher.refresh()  # every page's stream says the settings as they are now
         return answer

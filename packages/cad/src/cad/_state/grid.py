@@ -28,12 +28,17 @@ def read(*, path: Path | None = None) -> dict[str, bool]:
     return {"show": kept.get("show") is not False}
 
 
+def check(choice: Any) -> None:
+    """``ValueError`` for anything ``change`` does not take, which it says: checked before any setting is written."""
+    if not isinstance(choice, dict) or set(choice) != {"show"} or not isinstance(choice["show"], bool):
+        raise ValueError("a grid is {\"show\": true or false}")
+
+
 def change(choice: Any, *, path: Path | None = None) -> dict[str, bool]:
     """Keep whether the person's 3D views show the grid (``{"show": true|false}``) under the state folder's one
     lock, beside every other setting, and answer it as it now is. Raises ``ValueError`` for anything else, and
     ``OSError`` when the settings cannot be written."""
-    if not isinstance(choice, dict) or set(choice) != {"show"} or not isinstance(choice["show"], bool):
-        raise ValueError("a grid is {\"show\": true or false}")
+    check(choice)
     show = choice["show"]
     update_section(SECTION, lambda kept: {**kept, "show": show}, path=path)
     return read(path=path)

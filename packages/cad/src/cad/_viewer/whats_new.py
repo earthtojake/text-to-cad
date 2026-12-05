@@ -119,14 +119,19 @@ def read(*, path: Path | None = None, release: str | None = None,
     return {"seen": _seen(section.get("seen")), "release": release}
 
 
+def check(choice: Any) -> None:
+    """``ValueError`` for anything ``change`` does not take, which it says: checked before any setting is written."""
+    if not isinstance(choice, dict) or "seen" not in choice or not set(choice) <= {"seen", "release"} \
+            or not isinstance(choice["seen"], list) or not all(isinstance(item, str) and MINOR.fullmatch(item)
+                                                               for item in choice["seen"]):
+        raise ValueError('a what\'s new change is {"seen": ["<major>.<minor>", ...]}')
+
+
 def change(choice: Any, *, path: Path | None = None, release: str | None = None) -> dict[str, Any]:
     """Keep the releases a view says the person has seen (``{"seen": ["0.11"]}``; the ``release`` a
     read answered may ride along and is ignored) beside those kept, under the state folder's one lock --
     a release once seen stays seen, whichever view put back what -- and answer as ``read``. Raises
     ``ValueError`` for anything else, and ``OSError`` when the settings cannot be written."""
-    if not isinstance(choice, dict) or "seen" not in choice or not set(choice) <= {"seen", "release"} \
-            or not isinstance(choice["seen"], list) or not all(isinstance(item, str) and MINOR.fullmatch(item)
-                                                               for item in choice["seen"]):
-        raise ValueError('a what\'s new change is {"seen": ["<major>.<minor>", ...]}')
+    check(choice)
     update_section(SECTION, lambda kept: {**kept, "seen": _seen(_seen(kept.get("seen")) + choice["seen"])}, path=path)
     return read(path=path, release=release)
