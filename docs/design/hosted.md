@@ -471,7 +471,9 @@ Someone who knows an address can spend its hour's allowance, so that it signs in
 
 **Sessions.** Signing in sets `cad_session` (HttpOnly, Secure, SameSite=Lax), 30 days from its last use, renewed at
 most hourly (D1 `sessions`). It answers for a read from anywhere, and for a change only where `Origin` is the
-service's own; the router takes it only where a route does (above). `POST /signout` ends it.
+service's own; the router takes it only where a route does (above). `POST /signout` from the service's own page ends
+it and clears the cookie (on to `/signin`, with the form's `next` where it names one); posted from anywhere else it
+changes nothing, the browser's cookie included.
 
 **The authorization server.** `src/auth/provider.ts`: `@cloudflare/workers-oauth-provider` in its
 authorization-server role, issuer `ORIGIN` (`https://cad.fun`), for two protected resources: the API,

@@ -370,6 +370,13 @@ describe("the session", () => {
       expect(answer.status, String(origin)).toBe(401);
     }
     const token = browser.cookies.get("cad_session")!;
+    // Sign out posted from another site changes nothing: the browser is not told to forget its cookie either.
+    for (const origin of ["https://elsewhere.example", null]) {
+      const foreign = await browser.post("/signout", {}, { origin });
+      expect(foreign.status).toBe(302);
+      expect(foreign.headers.getSetCookie()).toEqual([]);
+      expect(browser.cookies.get("cad_session")).toBe(token);
+    }
     // Sign out, the account page's form, ends the session on the service, not only in the browser.
     expect((await browser.fetch("/account")).status).toBe(200);
     const out = await browser.post("/signout", {});

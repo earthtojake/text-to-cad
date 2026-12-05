@@ -14,7 +14,7 @@ import { suspensionOf } from "../abuse";
 import { clientAddress } from "../http";
 import type { Context } from "../worker";
 import { signIn, type Identity } from "./accounts";
-import { cookie, endSession, sessionCookie, signedIn, startSession } from "./sessions";
+import { cookie, endSession, sameOrigin, sessionCookie, signedIn, startSession } from "./sessions";
 import { secret, sha256 } from "./secrets";
 
 /** Where a sign-in goes where it names nowhere (no `next`, or one that is no path of the service): the home. */
@@ -61,11 +61,15 @@ export async function signinRoute({ request, env, url }: Context): Promise<Respo
   return signinPage({ next, github: !!env.GITHUB_CLIENT_ID, google: !!env.GOOGLE_CLIENT_ID });
 }
 
-/** POST /signout: the session ends, here and in the browser. */
+/** POST /signout, from the service's own page: the session ends, here and in the browser, and on to the sign-in page
+ * (with the form's `next`, where it names one, for a page that offers to sign in as someone else). Posted from
+ * anywhere else, it changes nothing, in the browser either. */
 export async function signoutRoute({ request, env }: Context): Promise<Response> {
+  if (!sameOrigin(request)) return redirect("/signin");
   const session = await signedIn(request, env);
   if (session) await endSession(env, session.token);
-  return redirect("/signin", { "Set-Cookie": sessionCookie(null) });
+  const next = nextPath((await fields(request)).next, "");
+  return redirect(next ? `/signin?next=${encodeURIComponent(next)}` : "/signin", { "Set-Cookie": sessionCookie(null) });
 }
 
 /** What a provider's round trip keeps between its halves. */

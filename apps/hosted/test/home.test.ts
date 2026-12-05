@@ -116,13 +116,13 @@ describe("signing in and out, from the app", () => {
     await browser.signInByEmail(address());
     // The app's account entry reads the account, as the page's reads do.
     expect((await browser.fetch("/v1/documents")).status).toBe(200);
-    // A post from another site's page, or one that says no origin, ends no session on the service (the browser is
-    // still told to forget its cookie, which it gives back here).
+    // A post from another site's page, or one that says no origin, ends no session, on the service or in the browser.
     const token = browser.cookies.get("cad_session")!;
     for (const origin of ["https://elsewhere.example", null]) {
       const refused = await browser.fetch("/signout", { method: "POST", origin });
       expect(refused.status).toBe(302);
-      browser.cookies.set("cad_session", token);
+      expect(refused.headers.getSetCookie()).toEqual([]);
+      expect(browser.cookies.get("cad_session")).toBe(token);
       expect((await browser.fetch("/v1/account")).status, String(origin)).toBe(200);
     }
     // The app's sign-out: a script's POST of the page's own origin, with nothing in its body.
