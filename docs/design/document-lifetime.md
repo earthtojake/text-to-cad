@@ -67,7 +67,8 @@ activity, the later of a row's `opened` and `updated` (the file's time on disk),
 same one `stat`; a model's script is never read for it. Starred is the pinned entries. An entry whose file is gone is
 listed `gone`, with no version, size or time, and as it is once it is back (**The home**).
 
-The file is written whole (`state.Folder.write`: beside its target, then replaced), and a change (`Library.update`) is
+The file is written whole (`state.Folder.write`: beside its target, then replaced) and read once a rename over it is
+done (`state.Folder.read`: on Windows its open is refused for that moment, never taken for no file), and a change (`Library.update`) is
 a read and a write under the state folder's one lock (`file_lock.state`) with the file read again under it, so the
 processes that write it -- the server, each CAD app's server, a command that shares or imports a file -- never undo one
 another's change, whichever release they are. What a release does not know is kept as it was read: a field of the top

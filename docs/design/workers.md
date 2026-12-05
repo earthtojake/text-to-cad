@@ -95,8 +95,9 @@ snapshot**). `cad inspect FILE` is one request: the document's summary, which th
 file's version and keeps (`Kept.summary`), the command adding only the model's state. A mesh file it exports (GLB, STL, 3MF) is written from the same parts' meshes, a still's or an earlier
 export's, the new parts alone meshed (`cad._libcad.Document.give_mesh`); a STEP meshes nothing. It answers bytes; the command writes its file. It never takes the lock the `cad` commands hold, so an
 update's switch does not wait on it; cad's update asks every reader to go before it switches, as it stops the
-viewer. A reader's document is always its file's, in the state the file is in now: read from the file, or taken at
-its door as libcad opens it of a build's description and the parts it was given
+viewer. A reader's document is always its file's, in the state the file is in now: read from the file (one a build is
+renaming over at that moment read once the rename is done, `atomic_replace.open_read`, as Windows refuses its open for
+that moment), or taken at its door as libcad opens it of a build's description and the parts it was given
 ([document-lifetime.md](document-lifetime.md), **A document without its file**; the requests,
 [running-a-model.md](running-a-model.md)). Asked what of a version it lacks (`lacking`), it first gives libcad the
 parts of the version it holds, so it lacks only what changed, and a reader holding nothing reads its file; a version

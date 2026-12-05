@@ -82,10 +82,13 @@ def stopped(reason: str, **said: Any) -> dict[str, Any]:
 
 
 def digest(path: Path | str) -> str | None:
-    """A file's version as a check's key holds it: the digest of its bytes; None when it does not read."""
+    """A file's version as a check's key holds it: the digest of its bytes; None when it does not read (a file a build
+    is renaming over at that moment is read once the rename is done: ``atomic_replace.open_read``)."""
+    from cad._engine.atomic_replace import open_read
+
     found = hashlib.blake2b(digest_size=20)
     try:
-        with open(path, "rb") as handle:
+        with open_read(path) as handle:
             for block in iter(lambda: handle.read(1 << 20), b""):
                 found.update(block)
     except OSError:

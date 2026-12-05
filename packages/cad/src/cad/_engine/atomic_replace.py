@@ -20,6 +20,13 @@ writer of that target removes it once it is an hour old (``_sweep``).
 A declared or exported file is written through ``put``: moved into place only when the file there
 does not hold its bytes already, so writing the same translation twice writes it once and an
 unchanged file keeps its bytes and its time.
+
+A reader meets that rename from the other side: on Windows a file opened just as another process
+renames over it is refused (``PermissionError``) for the milliseconds the rename takes. A file
+another process replaces is opened through ``open_read``, which opens it again after each of
+``READ_PAUSES`` (about a second in all) and only then lets the refusal through, so a read answers
+the file before the rename or after it, never the refusal. Off Windows no rename refuses a reader:
+a refusal there is a real denial, said at once.
 """
 
 from __future__ import annotations
@@ -33,11 +40,14 @@ import stat
 import tempfile
 import time
 from pathlib import Path
-from typing import Callable, Iterator
+from typing import BinaryIO, Callable, Iterator
 
+WINDOWS = os.name == "nt"
 WINDOWS_SHARING_VIOLATION = 32
 WINDOWS_ACCESS_DENIED = 5
 RETRY_DELAYS_SECONDS = (0.05, 0.1, 0.2, 0.4)
+# What a read refused while its file is renamed over waits out (``open_read``), as cad's own reader does.
+READ_PAUSES = (0.05, 0.1, 0.2, 0.3, 0.35)
 
 
 def _held(error: OSError, target: Path | str) -> bool:
@@ -233,3 +243,15 @@ def replace_atomic(source: Path | str, target: Path | str) -> None:
     finally:
         with contextlib.suppress(OSError):
             fresh.unlink(missing_ok=True)
+
+
+def open_read(path: Path | str) -> BinaryIO:
+    """The file at ``path`` open to read its bytes; on Windows opened again after each of ``READ_PAUSES`` where it is
+    refused (``PermissionError``: another process renaming over it at that moment), the last refusal raised. Any other
+    error (no file there among them), and a refusal off Windows, at once."""
+    for pause in READ_PAUSES if WINDOWS else ():
+        try:
+            return open(path, "rb")
+        except PermissionError:
+            time.sleep(pause)
+    return open(path, "rb")

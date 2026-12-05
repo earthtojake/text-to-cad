@@ -272,13 +272,15 @@ class Kept:
         """The file's version now read, nothing meshed (the module docstring): its structure (``read_structure``) and
         each part's shape bytes. What it did: ``changed`` (False: the file is in the state held, or holds the bytes
         held), and ``readMs`` where it looked at the bytes. Refused as a file's still is
-        (``snapshot.SnapshotRefused``) where libcad cannot read it; what is held then stays as it was."""
+        (``snapshot.SnapshotRefused``) where libcad cannot read it; what is held then stays as it was. A file a build
+        is renaming over at that moment is read once the rename is done (``atomic_replace.open_read``)."""
+        from cad._engine.atomic_replace import open_read
         from cad._engine.ids import stamp
         from cad._engine.render.stills import _readable
 
         _readable()
         clock = time.perf_counter()
-        with open(self.path, "rb") as handle:
+        with open_read(self.path) as handle:
             stat = os.fstat(handle.fileno())
             version = stamp(stat)
             if version == self.version:

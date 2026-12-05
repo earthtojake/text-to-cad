@@ -178,3 +178,47 @@ class StagingTest(unittest.TestCase):
         self.assertEqual((self.folder / "view.png").read_bytes(), b"\x89PNG\r\n\x1a\nfixture")
         self.assertFalse((self.folder / "view.png").is_symlink())
         self.assertEqual((self.folder / "plan.dxf").read_bytes(), b"0\nEOF\n")
+
+
+class OpenReadTest(unittest.TestCase):
+    """A reader of a file another process renames over: refused for that moment on Windows, it opens it again."""
+
+    def setUp(self) -> None:
+        folder = tempfile.TemporaryDirectory(prefix="cad-engine-read-")
+        self.addCleanup(folder.cleanup)
+        self.path = Path(folder.name) / "part.xbf"
+        self.path.write_bytes(b"new")
+
+    def read(self) -> bytes:
+        with atomic_replace.open_read(self.path) as handle:
+            return handle.read()
+
+    def test_a_file_refused_for_a_moment_on_windows_is_opened_again(self) -> None:
+        from tests.python.support.refusals import refused
+
+        with mock.patch.object(atomic_replace, "WINDOWS", True), refused(self.path, 2) as tried, \
+                mock.patch.object(atomic_replace.time, "sleep") as sleep:
+            self.assertEqual(self.read(), b"new")
+        self.assertEqual(tried, [3])
+        self.assertEqual([call.args for call in sleep.call_args_list], [(0.05,), (0.1,)])
+
+    def test_a_refusal_throughout_is_raised_after_about_a_second(self) -> None:
+        from tests.python.support.refusals import refused
+
+        with mock.patch.object(atomic_replace, "WINDOWS", True), refused(self.path, None) as tried, \
+                mock.patch.object(atomic_replace.time, "sleep") as sleep, self.assertRaises(PermissionError):
+            self.read()
+        self.assertEqual(tried, [len(atomic_replace.READ_PAUSES) + 1])
+        self.assertAlmostEqual(sum(call.args[0] for call in sleep.call_args_list), 1.0)
+
+    def test_no_file_there_and_a_refusal_off_windows_are_said_at_once(self) -> None:
+        from tests.python.support.refusals import refused
+
+        with mock.patch.object(atomic_replace.time, "sleep") as sleep:
+            with mock.patch.object(atomic_replace, "WINDOWS", False), refused(self.path, 1), \
+                    self.assertRaises(PermissionError):
+                self.read()
+            self.path.unlink()
+            with mock.patch.object(atomic_replace, "WINDOWS", True), self.assertRaises(FileNotFoundError):
+                self.read()
+        sleep.assert_not_called()
