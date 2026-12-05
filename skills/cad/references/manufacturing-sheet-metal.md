@@ -19,11 +19,15 @@ recommendations (warnings). A shop's tooling and bend table move them.
   bead is quoted as a formed feature and checked by hand.
 - **A bend is two arcs.** Inside radius `r` of at least `t` (`--bend-radius` when the shop's is
   known) and outside radius `r + t` about the same axis. Model the part as the sheet it is folded
-  from, build123d's `BuildSheet`: a sketch is the base, `flange` adds a leg and its bend, and `hem`,
-  `jog`, `corner_relief` and `bend_relief` are the other folds and cuts. Declare the sheet's numbers
+  from, build123d's `BuildSheet`: a sketch is the base, `flange` adds a leg and its bend (`length` is
+  the leg's flat past the bend), and `bend`, `hem`, `jog`, `corner_relief` and `bend_relief` are the
+  other folds and cuts. Declare the sheet's numbers
   as parameters, and keep the sheet in a function a drawing can call:
 
   ```python
+  import build123d as bd
+  from cad import xbf
+
   T = xbf.param("thickness", 2.0, unit="mm")
   R = xbf.param("bend_radius", 2.0, unit="mm")
   K = xbf.param("k_factor", 0.42)              # the shop's bend table's

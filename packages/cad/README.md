@@ -687,7 +687,7 @@ document): an option refused by name, a file of another type or not there, a doc
 - **Sheet metal** (`--thickness`, `--k-factor`, `--bend-radius`, `--kerf`, `--sheet-size`): constant
   thickness, bends, flanges, reliefs, hems, holes and their distances to edges, holes and bends (in each
   convention), notches, tabs and webs, measured on the part unfolded with its K-factor
-  (build123d's own `unfold`); a DXF's contours, overlaps, crossings, annotation and small features.
+  (the check's own unfolding); a DXF's contours, overlaps, crossings, annotation and small features.
 - **Injection molding** (`--pull`, `--cavities`): per-face draft, undercuts and the side action, lifter or
   collapsible core each needs, wall thickness and thick sections, ribs, bosses, internal corners, projected
   area and a clamp-force estimate, the parting, the mold envelope; `--candidates` ranks the pulls.

@@ -116,13 +116,13 @@ if __name__ == "__main__":
   `bd.Pos(0, 0, -z) * face` for a face parallel to XY, `bd.Plane(face).to_local_coords(face)` for
   any planar face, by its own plane. A vendor STEP with no source is read with `step.read(path)`
   and flattened the same way ([inputs](model-contract.md#inputs)).
-- **A bent part is `bd.unfold(sheet, parameters)`** of the sheet it was folded from
-  ([sheet metal](manufacturing-sheet-metal.md#design-it)), each bend developed by the shop's K-factor:
-  faces laid flat one by one land on top of each other and are no blank. Its face map gives each
-  bend's angle, radius, direction (`up`: toward +Z as the blank lies) and centre line. A part that
-  is only a solid (a STEP) unfolds the same way from `sheet, _, t = bd.sheet_shells(solid)` with
-  `bd.SheetMetalParameters(thickness=t, k_factor=K)`. A layer named `BEND`, `BEND_UP` or
-  `BEND_DOWN` is written dashed.
+- **A bent part is `bd.unfold(shell, parameters)`** of the sheet it was folded from
+  ([sheet metal](manufacturing-sheet-metal.md#design-it)), each bend unrolled by its bend allowance
+  with the shop's K-factor ([sheet metal](manufacturing-sheet-metal.md#review-the-part)): faces laid
+  flat one by one land on top of each other and are no blank. Its face map gives each bend's angle,
+  radius, direction (`up`: toward +Z as the blank lies) and centre line. A part that is only a solid
+  (a STEP) unfolds the same way from `shell, _, t = bd.sheet_shells(solid)` with
+  `bd.SheetMetalParameters(thickness=t, k_factor=K)`. A bend layer (above) is written dashed.
 - **Kerf is `bd.offset(profile, amount=...)`**, never hand-offset coordinates. Positive grows the
   profile (cut outside the line) and shrinks its holes, and the amount is how far each edge moves.
   It rounds the outer corners unless `kind=bd.Kind.INTERSECTION`, and a negative amount at or
