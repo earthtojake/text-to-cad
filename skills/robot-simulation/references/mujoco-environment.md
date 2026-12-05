@@ -56,7 +56,7 @@ def gripper():
         pivot = bd.Axis((x, 0, 20), (0, 1, 0))   # +angle turns the left finger in
         bd.RevoluteJoint(name, palm, axis=pivot, angular_range=travel)
         bd.RigidJoint(name, finger, bd.Plane(origin=pivot.position, z_dir=pivot.direction).location)
-        palm.joints[name].connect_to(finger.joints[name], angle=0)   # as built: open
+        palm.joints[name].attach(finger.joints[name], angle=0)   # as built: open
         fingers.append(finger)
     assembly = bd.Compound(children=[palm, *fingers], label="gripper")
     gear_pair(assembly, "grip", left=CLOSE, right=-CLOSE)   # 0 open, 1 closed

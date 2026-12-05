@@ -256,7 +256,7 @@ def {name}():
     arm.label = "arm"
     bd.RevoluteJoint("elbow", base, axis=bd.Axis((40, 0, 20), (0, 1, 0)), angular_range=(-10, 120))
     bd.RigidJoint("mount", arm, bd.Location())
-    base.joints["elbow"].connect_to(arm.joints["mount"], angle=30)
+    base.joints["elbow"].attach(arm.joints["mount"], angle=30)
     root = bd.Compound(children=[base, arm], label="hinge")
     mechanism_state(root, "raised", elbow=90)
     return root

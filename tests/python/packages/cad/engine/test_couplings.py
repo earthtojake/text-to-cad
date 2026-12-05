@@ -50,7 +50,7 @@ def index_finger():
         knuckle = bd.Axis(child.location.position, (0, 1, 0))
         bd.RevoluteJoint(joint, parent, axis=knuckle, angular_range=(0, CURL[joint]))
         bd.RigidJoint(joint, child, bd.Plane(origin=knuckle.position, z_dir=knuckle.direction).location)
-        parent.joints[joint].connect_to(child.joints[joint], angle=0)  # as built: straight
+        parent.joints[joint].attach(child.joints[joint], angle=0)  # as built: straight
     finger = bd.Compound(children=bones, label="index_finger")
     {coupling}
     {extra}
@@ -85,7 +85,7 @@ def hypercar():
         bd.CylindricalJoint(f"door_{side}", chassis, axis=hinge, angular_range=tuple(sorted((0, SWEEP[side]))),
                             linear_range=(0, TRAVEL))
         bd.RigidJoint(f"door_{side}", door, bd.Plane(origin=hinge.position, z_dir=hinge.direction).location)
-        chassis.joints[f"door_{side}"].connect_to(door.joints[f"door_{side}"], angle=0, position=0)  # shut
+        chassis.joints[f"door_{side}"].attach(door.joints[f"door_{side}"], angle=0, position=0)  # shut
         doors.append(door)
     car = bd.Compound(children=[chassis, *doors], label="hypercar")
     screw_pair(car, "left", door_left=360 * TRAVEL / SWEEP["left"])  # its pitch: travel per turn
@@ -113,7 +113,7 @@ def train():
         wheel.label = name
         bd.RevoluteJoint(name, plate, axis=bd.Axis(centre, (0, 0, 1)), angular_range=(-720, 720))
         bd.RigidJoint(name, wheel, bd.Plane(origin=centre, z_dir=(0, 0, 1)).location)
-        plate.joints[name].connect_to(wheel.joints[name], angle=0)
+        plate.joints[name].attach(wheel.joints[name], angle=0)
         wheels.append(wheel)
     train = bd.Compound(children=[plate, *wheels], label="train")
     gear_pair(train, "drive", **RATIOS)
@@ -140,7 +140,7 @@ def finger(name):
         knuckle = bd.Axis((at, 0, 0), (0, 1, 0))
         bd.RevoluteJoint(joint, parent, axis=knuckle, angular_range=(0, 100))
         bd.RigidJoint(joint, child, bd.Plane(origin=knuckle.position, z_dir=knuckle.direction).location)
-        parent.joints[joint].connect_to(child.joints[joint], angle=0)
+        parent.joints[joint].attach(child.joints[joint], angle=0)
     found = bd.Compound(children=bones, label=name)
     return gear_pair(found, "curl", pip=100, dip=70)
 
@@ -214,7 +214,7 @@ def gripper():
         finger.label = side
         slide = bd.LinearJoint(side, palm, axis=bd.Axis((x, 0, 10), (out, 0, 0)), linear_range=(0, 30))
         bd.RigidJoint(side, finger, bd.Location((x, 0, 10)))
-        slide.connect_to(finger.joints[side], position=0)
+        slide.attach(finger.joints[side], position=0)
         fingers.append(finger)
     bd.RevoluteJoint("pinion", palm, axis=bd.Axis((0, 0, 10), (0, 1, 0)), angular_range=(-360, 360))
     gripper = bd.Compound(children=[palm, *fingers], label="gripper")

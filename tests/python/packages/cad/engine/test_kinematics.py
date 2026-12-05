@@ -1,6 +1,6 @@
 """Kinematics: build123d's joints harvested into the xbf's mechanism (AP242's links, pairs,
 ground and configurations) and read back; a chain's links and a prismatic pair; a pair the
-built tree contradicts refused by name, and a child that ``connect_to`` turned at its joint's zero though
+built tree contradicts refused by name, and a child that ``attach`` turned at its joint's zero though
 it was built where it stands; ``posed`` by a configuration's name and by joint values
 placing a part where the closed form and the sampler say, a model of its own whose STEP carries no
 mechanism and whose xbf keeps it at the asked values; what a pose names wrong refused by name; a
@@ -54,7 +54,7 @@ def hinge():
     mechanism_state(root, "flat", {flat})
     return root
 """
-CONNECT = 'base.joints["elbow"].connect_to(arm.joints["mount"], angle=30)'
+CONNECT = 'base.joints["elbow"].attach(arm.joints["mount"], angle=30)'
 
 CHAIN = """
 import build123d as bd
@@ -74,13 +74,13 @@ def lift():
     arm.label = "arm"
     bd.LinearJoint("lift", base, axis=bd.Axis((0, 0, 5), (0, 0, 1)), linear_range=(10, 90))
     bd.RigidJoint("bore", carriage, bd.Location())
-    base.joints["lift"].connect_to(carriage.joints["bore"], position=40)
+    base.joints["lift"].attach(carriage.joints["bore"], position=40)
     bd.RigidJoint("side", carriage, bd.Location((15, 0, 0)))
     bd.RigidJoint("back", clamp, bd.Location())
-    carriage.joints["side"].connect_to(clamp.joints["back"])
+    carriage.joints["side"].attach(clamp.joints["back"])
     bd.RevoluteJoint("wrist", clamp, axis=bd.Axis((10, 0, 0), (1, 0, 0)), angular_range=(-90, 90))
     bd.RigidJoint("hub", arm, bd.Location())
-    clamp.joints["wrist"].connect_to(arm.joints["hub"], angle=0)
+    clamp.joints["wrist"].attach(arm.joints["hub"], angle=0)
     root = bd.Compound(children=[base, carriage, clamp, arm], label="lift")
     mechanism_state(root, "top", lift=90, wrist=45)
     return root
@@ -103,7 +103,7 @@ def car():
     kingpin = bd.Axis((150, 120, 0), (0, 0, 1))
     bd.RevoluteJoint("steer", body, axis=kingpin, angular_range=(-30, 30))
     bd.RigidJoint("steer", wheel, bd.Plane(origin=kingpin.position, z_dir=kingpin.direction).location)
-    body.joints["steer"].connect_to(wheel.joints["steer"], angle=0)
+    body.joints["steer"].attach(wheel.joints["steer"], angle=0)
     return mechanism_state(bd.Compound(children=[body, wheel], label="car"), "turned_left", steer={turned})
 """
 
@@ -122,7 +122,7 @@ def rotor():
     disc.label = "disc"
     bd.RevoluteJoint("spin", base, axis={axis})
     bd.RigidJoint("hub", disc, bd.Location(disc.location.position))
-    base.joints["spin"].connect_to(disc.joints["hub"], angle=0)
+    base.joints["spin"].attach(disc.joints["hub"], angle=0)
     return bd.Compound(children=[base, disc], label="rotor")
 """
 
@@ -147,12 +147,12 @@ def forearm():
     wrist = {axis}
     bd.RevoluteJoint("wrist", servo, axis=wrist, angular_range=(-90, 90))
     bd.RigidJoint("wrist", hand, bd.Plane(origin=wrist.position, z_dir=wrist.direction).location)
-    servo.joints["wrist"].connect_to(hand.joints["wrist"], angle=0)
+    servo.joints["wrist"].attach(hand.joints["wrist"], angle=0)
     return bd.Compound(children=[tube, servo, hand], label="forearm")
 """
 MOUNT = """bd.RigidJoint("mount", tube, at * bd.Location((20, 0, 15)))
     bd.RigidJoint("mount", servo, at * bd.Location((20, 0, 15)))
-    tube.joints["mount"].connect_to(servo.joints["mount"])"""
+    tube.joints["mount"].attach(servo.joints["mount"])"""
 
 
 def _arm_tip(q: float) -> np.ndarray:
@@ -262,7 +262,7 @@ class HingeTest(_Folder):
         self.assertEqual(block["asBuilt"], {"elbow": 30.0})
         self.assertEqual(block["configurations"], {"flat": {"elbow": 0.0}, "raised": {"elbow": 90.0}})
         self.assertIsNone(block["loop"])
-        # As built, the arm stands where connect_to put it.
+        # As built, the arm stands where attach put it.
         self.assertTrue(_has_point(_vertices(loaded, "arm"), _arm_tip(30)))
 
     def test_an_edit_of_a_joint_rewrites_the_xbf(self) -> None:
@@ -515,7 +515,7 @@ def nested():
     base = bd.Box(100, 60, 20)
     base.label = "base"
     # The arm sits inside a group the assembly places by a location of its own, at elbow 30: no
-    # connect_to (which composes locations in each part's own compound) places it.
+    # attach (which composes locations in each part's own compound) places it.
     group_at = bd.Location((10, 5, 0), (0, 0, 20))
     joint = bd.Axis((40, 0, 20), (0, 1, 0)).location
     arm = (group_at.inverse() * joint * bd.Rotation(0, 0, 30)) * bd.Box(
@@ -612,7 +612,7 @@ def mounted_up():
         kinematics = document.Loaded(self.folder / "XBF/nested.xbf").structure()["kinematics"]
         self.assertEqual((kinematics["pairs"], kinematics["warnings"]), ([], []))
 
-    def test_connect_to_wins_over_a_label(self) -> None:
+    def test_attach_wins_over_a_label(self) -> None:
         # The hinge connects `elbow` to the arm's `mount`; a spare's rigid `elbow` pairs with nothing.
         self.hinge(connect=CONNECT + "; " + SPARE.replace("\n    ", "; ").replace("more.append(spare)", "pass"),
                    after='root = bd.Compound(children=[base, arm, spare], label="hinge")')
@@ -628,7 +628,7 @@ from cad.engine import xbf
 
 @xbf("XBF/bike.xbf")
 def bike():
-    # Two parts placed where they stand, a revolute pair between them by label: no connect_to.
+    # Two parts placed where they stand, a revolute pair between them by label: no attach.
     frame = bd.Box(200, 40, 20)
     frame.label = "frame"
     engine = bd.Pos(60, 0, -40) * bd.Box(60, 30, 30)
@@ -688,7 +688,7 @@ def elbow():
     axis = bd.Axis((50, 0, 0), (0, 1, 0)).located(turn)
     hinge = bd.RevoluteJoint("elbow", upper, axis=axis, angular_range=(-90, 90))
     bd.RigidJoint("elbow", lower, {at})
-    hinge.connect_to(lower.joints["elbow"], angle=0)
+    hinge.attach(lower.joints["elbow"], angle=0)
     return bd.Compound(children=[upper, lower], label="elbow")
 """
 
@@ -708,13 +708,13 @@ def placed():
     wheel.label = "wheel"
     bd.RevoluteJoint("axle", base, axis=bd.Axis.X)
     bd.RigidJoint("axle", wheel, bd.Location())
-    base.joints["axle"].connect_to(wheel.joints["axle"])
+    base.joints["axle"].attach(wheel.joints["axle"])
     arm = bd.Box(120, 20, 10, align=(bd.Align.MIN, bd.Align.CENTER, bd.Align.MIN))
     arm.label = "arm"
     bd.RevoluteJoint("elbow", base, axis=bd.Axis((0, 0, 20), (0, 0, 1)), angular_range=(-10, 120))
     bd.RigidJoint("elbow", arm, bd.Location((0, 0, 20)))
-    base.joints["elbow"].connect_to(arm.joints["elbow"], angle=30)
-    base.joints["elbow"].connect_to(arm.joints["elbow"], angle=60)
+    base.joints["elbow"].attach(arm.joints["elbow"], angle=30)
+    base.joints["elbow"].attach(arm.joints["elbow"], angle=60)
     return bd.Compound(children=[base, wheel, arm], label="placed")
 """
 
@@ -761,18 +761,18 @@ class RefusalTest(_Folder):
         self.assertFalse((self.folder / "XBF/bike.xbf").exists(), "a refused document is not written")
 
     def test_a_joint_axis_far_from_the_part_holding_it_is_warned_as_a_local_axis(self) -> None:
-        # The base's own frame's Z, as if Axis were local: connect_to moves the disc to the origin.
+        # The base's own frame's Z, as if Axis were local: attach moves the disc to the origin.
         report = self.build("rotor", ROTOR.format(axis="bd.Axis((0, 0, 5), (0, 0, 1))"))
         self.assertEqual(report["kinematics"]["warnings"], [
             "joint 'spin''s axis passes 300 mm from rotor/base, which holds it, farther than the part's own size: an "
-            "Axis is in world coordinates, so a local one lands near the origin and connect_to moves the other part "
+            "Axis is in world coordinates, so a local one lands near the origin and attach moves the other part "
             "there; give the world axis, axis.located(part.location)"])
         report = self.build("rotor", ROTOR.format(axis="bd.Axis((0, 0, 5), (0, 0, 1)).located(base.location)"))
         self.assertNotIn("kinematics", report)
 
     def test_a_joint_axis_on_the_body_its_part_is_fixed_to_is_no_local_axis(self) -> None:
         world, local = "bd.Axis((680, 0, 300), (0, 1, 0))", "bd.Axis((180, 0, 0), (0, 1, 0))"
-        warning = ("Axis is in world coordinates, so a local one lands near the origin and connect_to moves the other "
+        warning = ("Axis is in world coordinates, so a local one lands near the origin and attach moves the other "
                    "part there; give the world axis, axis.located(part.location)")
         # The servo alone: the axis passes far from it.
         report = self.build("forearm", WRIST.format(mount="pass", axis=world))
@@ -861,7 +861,7 @@ def bench():
 
     def mount(joint, part, at, axis, **connect):
         bd.RigidJoint(joint.label, part, bd.Plane(origin=at, z_dir=axis).location)
-        joint.connect_to(part.joints[joint.label], **connect)
+        joint.attach(part.joints[joint.label], **connect)
         parts.append(part)
 
     for name, at, limits in (("pinion", (0, 0, 0), (-360, 360)), ("wheel", (60, 0, 0), (-720, 720)),

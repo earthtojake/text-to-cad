@@ -508,7 +508,7 @@ class Sheet:
 def _project_to_viewport(shape, origin, up, look_at):
     """Hidden-line projection, with tangent transitions left out of the hidden half.
 
-    ``Shape.project_to_viewport`` bundles three OCCT compounds into each half.
+    ``Shape.drawing_view`` reads three OCCT compounds into each half.
     For the hidden half those are sharp edges (``HCompound``), silhouettes
     (``OutLineHCompound``) and SMOOTH edges (``Rg1LineHCompound``) -- the
     tangent transition where a fillet runs into a face, or a cylinder into the
@@ -581,7 +581,7 @@ class _Projection:
         probes = []
         for axis in ((1, 0, 0), (0, 1, 0), (0, 0, 1)):
             line = Edge.make_line(Vector(0, 0, 0), Vector(*axis))
-            vis, hid = line.project_to_viewport(viewport_origin=origin, viewport_up=up, look_at=centre)
+            vis, hid = line.drawing_view(origin, up, centre)
             edges = list(vis) + list(hid)
             if not edges:
                 probes.append(((0.0, 0.0), (0.0, 0.0)))
@@ -611,7 +611,7 @@ class _Projection:
         # unambiguous: its projected start must equal the projected centre.
         for index, axis in enumerate(((1, 0, 0), (0, 1, 0), (0, 0, 1))):
             line = Edge.make_line(centre, centre + Vector(*axis) * 7.0)
-            vis, hid = line.project_to_viewport(viewport_origin=self.origin, viewport_up=self.up, look_at=self.look_at)
+            vis, hid = line.drawing_view(self.origin, self.up, self.look_at)
             edges = list(vis) + list(hid)
             if not edges:
                 continue

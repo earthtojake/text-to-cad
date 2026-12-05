@@ -3,19 +3,19 @@
 A page of [the engine's documentation](../README.md). A name in bold in parentheses, such as (**Kinematics**), is another page or a named paragraph of one: the index says which.
 
 At document time the engine harvests every joint on every part of the result and pairs them
-two ways: by `connect_to` where the author used it, and, for every joint `connect_to` did not
+two ways: by `attach` where the author used it, and, for every joint `attach` did not
 join, by label -- a moving joint and a `RigidJoint` of the same label on another part are its
 pair (the nearest in the tree; two alike are refused by name), and two rigid joints of one label,
-each the other's nearest, fasten their parts. `connect_to` wins where both would pair a joint.
-build123d's `connect_to` composes locations within each part's own compound, so it cannot place
+each the other's nearest, fasten their parts. `attach` wins where both would pair a joint.
+build123d's `attach` composes locations within each part's own compound, so it cannot place
 a part in a nested assembly: there the model puts each part where it stands, authors the two
 joints there, and the label pairs them. The engine never moves a part: every value, as built
 included, is computed from where the two joints' frames stand in the built tree. The pairs make
 a mechanism in ISO 10303-105's terms (STEP AP242's kinematics):
 
 - **Links** are occurrences that move as one: two parts whose rigid joints are connected
-  are one link. The **ground** is every link no `connect_to` moved (the joint whose
-  `connect_to` is called stays put; the other's part moves), and every part no joint places.
+  are one link. The **ground** is every link no `attach` moved (the joint whose
+  `attach` is called stays put; the other's part moves), and every part no joint places.
   A part below a jointed sub-assembly moves with it.
 - **Pairs**: a revolute joint is a `REVOLUTE_PAIR`, a linear one a `PRISMATIC_PAIR`, a
   cylindrical one a `CYLINDRICAL_PAIR`, a ball a `SPHERICAL_PAIR`, each `_WITH_RANGE` where
@@ -39,22 +39,22 @@ a mechanism in ISO 10303-105's terms (STEP AP242's kinematics):
 
 **What AP242 cannot hold is refused or left out, never patched** (law 12). A pair the built
 tree contradicts fails the build by name: one whose part stands where it cannot put it (moved
-after `connect_to`, connected after its compound was made, a rigid joint off the joint's axis)
+after `attach`, connected after its compound was made, a rigid joint off the joint's axis)
 or that joins two parts rigid joints make one body has no value the standard can hold. A moving
 joint matching two rigid joints alike, a linear joint connected to a revolute one (a pin in a
 slot, which no AP242 lower pair is) and a mechanism state's value a pair cannot take (another
 count of numbers than the joint's, a coupling's value outside the coupling's range) are left
 out and warned; pairs that close a loop are kept and not posed (a robot description closes them:
-below). A child `connect_to` turned about its joint's own axis at its zero though it was built where
+below). A child `attach` turned about its joint's own axis at its zero though it was built where
 it stands fails the build too: where a `RigidJoint` stood at its joint's origin with its Z on the
 joint's axis before the connection (a joint connected again: before its first), the child at the
 pair's zero must stand where it was built, turned by no more than 1e-9 radian times the model's
 size in millimetres (at least 1), and the refusal names the joint, the turn, how far the parts moved
 and the frame to build the `RigidJoint` at (a revolute's `joint.location`, a slide's position in its
-part's orientation). The engine records each `connect_to` as a model's body runs it
+part's orientation). The engine records each `attach` as a model's body runs it
 (`mechanism.watch`, installed with the kernel's patches); a `RigidJoint` elsewhere, or one whose Z
 the connection turns onto the axis (a wheel built at the origin, put on its axle), is a placement,
-which `connect_to` makes as build123d's joints do. The warnings are the build's
+which `attach` makes as build123d's joints do. The warnings are the build's
 report (`kinematics.warnings`), never the document's. The harvest's errors are a mechanism state,
 a configuration sequence or a coupling naming a joint its assembly does not hold, a mechanism
 state putting a joint outside the joint's range, said in one line (`mechanism state
@@ -119,7 +119,7 @@ def index_finger():
         knuckle = bd.Axis(child.location.position, (0, 1, 0))
         bd.RevoluteJoint(joint, parent, axis=knuckle, angular_range=(0, CURL[joint]))
         bd.RigidJoint(joint, child, bd.Plane(origin=knuckle.position, z_dir=knuckle.direction).location)
-        parent.joints[joint].connect_to(child.joints[joint], angle=0)  # as built: straight
+        parent.joints[joint].attach(child.joints[joint], angle=0)  # as built: straight
     finger = bd.Compound(children=bones, label="index_finger")
     gear_pair(finger, "index_curl", **CURL)                           # one control: 0 straight, 1 a fist
     return configuration_sequence(finger, "grip", [(0, {"index_curl": 0}), (1.5, {"index_curl": 1}),
@@ -139,7 +139,7 @@ def hypercar():
         bd.CylindricalJoint(f"door_{side}", chassis, axis=hinge, angular_range=tuple(sorted((0, SWEEP[side]))),
                             linear_range=(0, TRAVEL))
         bd.RigidJoint(f"door_{side}", door, bd.Plane(origin=hinge.position, z_dir=hinge.direction).location)
-        chassis.joints[f"door_{side}"].connect_to(door.joints[f"door_{side}"], angle=0, position=0)  # shut
+        chassis.joints[f"door_{side}"].attach(door.joints[f"door_{side}"], angle=0, position=0)  # shut
         doors.append(door)
     car = bd.Compound(children=[chassis, *doors], label="hypercar")
     for side in SWEEP:                                                # each door's pitch: travel per turn

@@ -8,7 +8,7 @@ identity -- except the movement, which is cased by the documented flip about
 X + MOVT_Z_OFFSET lift.
 
 Articulation is build123d's joints, placed where the parts stand and paired by
-label (no `connect_to`, which cannot place a part in a nested assembly), each rigid
+label (no `attach`, which cannot place a part in a nested assembly), each rigid
 half where its moving joint holds it at 0 (`_held`):
 
 - the watch's real degrees of freedom, the old `KINEMATICS` mates: the hands

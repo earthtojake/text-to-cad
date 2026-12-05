@@ -268,7 +268,7 @@ def _wrap_fin(h):
     a, b = WRAP_ROOT / 2.0, WRAP_TIP / 2.0
     secs = [_rrect_wire(*o, WRAP_BEVEL, h - a), _rrect_wire(*o, 0.0, h - b),
             _rrect_wire(*o, 0.0, h + b), _rrect_wire(*o, WRAP_BEVEL, h + a)]
-    return bd.Solid.make_loft(secs, ruled=True)
+    return bd.Solid.loft(secs, ruled=True)
 
 
 WRAP_CORE_STEP = 3          # fins per core terrace

@@ -86,7 +86,7 @@ def _clip_panel(ring, region):
     piece = ring & region
     solids = piece.solids()
     if len(solids) > 1:
-        piece = solids.sort_by(bd.SortBy.VOLUME)[-1]
+        piece = solids.sort_by(bd.Solid.volume)[-1]
     return _safe_fillet(piece, piece.edges(), 1.0)
 
 

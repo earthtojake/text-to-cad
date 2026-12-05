@@ -55,7 +55,7 @@ cad model snapshot "$ID" gear.png --pose half_cycle      # ID: the id: line the 
   side. The old model exported no mechanism, so a yoke left standing when its
   limb posed never showed. Each hand's palm carries `<side>_hand_mount`, and the
   wrist carrier carries its twin; the label pairs them, since the palm sits
-  inside the hand's own compound, where `connect_to` cannot place it.
+  inside the hand's own compound, where `attach` cannot place it.
 - `motorcycle_shock_absorber` seats its spring on the lower perch only. A second
   rigid seat on the rod's perch would weld the rod to the body and lock the
   stroke.

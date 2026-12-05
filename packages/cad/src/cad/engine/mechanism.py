@@ -2,22 +2,22 @@
 
 Authoring is build123d's joints and nothing else. A model puts ``RevoluteJoint``,
 ``LinearJoint``, ``CylindricalJoint``, ``BallJoint`` and ``RigidJoint`` on its parts and
-places them with ``connect_to(..., angle=, position=, angles=)``; the values it connects
+places them with ``attach(..., angle=, position=, angles=)``; the values it connects
 them at are the **as-built state**. ``mechanism_state(assembly, name, **values)`` names
 another one (AP242's ``mechanism_state_representation``). At document time the engine
 harvests every joint on every part of the result (``harvest``) and pairs them two ways: by
-``connect_to``, where the author used it; and, for every joint no ``connect_to`` joined, by
+``attach``, where the author used it; and, for every joint no ``attach`` joined, by
 label -- a moving joint and a ``RigidJoint`` of the same label on another part are a pair (the nearest in the tree, a tie refused), and so are two
-rigid joints of one label each the other's nearest. ``connect_to`` wins: a joint it joined is
-never matched by label. build123d's ``connect_to`` composes locations in each part's own
+rigid joints of one label each the other's nearest. ``attach`` wins: a joint it joined is
+never matched by label. build123d's ``attach`` composes locations in each part's own
 compound, so in a nested assembly it cannot place a part; there a model authors both joints
 where the parts stand and lets the label pair them. Either way the document places nothing:
 every value, the as-built one included, is computed from where the two frames stand in the
 built tree. The pairs make a mechanism in ISO 10303-105's terms, the kinematics of STEP AP242:
 
 - **Links** are sets of occurrences moving as one rigid body: two parts whose rigid joints
-  are connected are one link. The **ground** link is every link no ``connect_to`` moved
-  (the joint whose ``connect_to`` was called stays put; the other's part moves), with every
+  are connected are one link. The **ground** link is every link no ``attach`` moved
+  (the joint whose ``attach`` was called stays put; the other's part moves), with every
   part placed by no joint; a part below a jointed sub-assembly moves with it, the one
   holding an inner pair's moving joint (its base) too (``_enclose``).
 - **Pairs** join two links: a revolute joint is a ``REVOLUTE_PAIR``, a linear one a
@@ -61,12 +61,12 @@ built tree. The pairs make a mechanism in ISO 10303-105's terms, the kinematics 
 A link's frame is its first member occurrence's placement as built (the ground's, the
 world's when it has none). A pair the built tree contradicts -- its two joints on one rigid
 link, or its rigid joint's frame not one motion of the pair from its moving joint's -- is
-refused at document time, by name. So is a child ``connect_to`` turned about its joint's own axis at its
+refused at document time, by name. So is a child ``attach`` turned about its joint's own axis at its
 zero though it was built where it stands: where a ``RigidJoint`` stood at its joint's origin with its Z on
 the joint's axis before the connection (the first, where a joint is connected again), the child at the
 pair's zero must be where it was built, turned by no more than 1e-9 radian times the model's size in
 millimetres (``watch`` records each connection, ``_turned_at_zero`` checks it); a RigidJoint elsewhere, or
-one whose Z the connection turns onto the axis, is a placement, which ``connect_to`` makes as build123d's
+one whose Z the connection turns onto the axis, is a placement, which ``attach`` makes as build123d's
 joints do (a wheel built at the origin, put on its axle). A loop's pairs are kept
 and not posed (no solver; a robot description closes them, ``describe``), and a
 non-linear relation (a function coupling, a cam) is no part of the mechanism: a configuration
@@ -647,7 +647,7 @@ def posed(assembly: Any, state: Any) -> Any:
             compound.Orientation(own.Orientation())
             obj.__dict__["_wrapped"] = downcast(compound)
             changed.add(path)
-    # The joints say the values they now stand at, as ``connect_to`` would have left them.
+    # The joints say the values they now stand at, as ``attach`` would have left them.
     naming = {path: "/".join(_occurrence(tree, path)[1]) for _obj, path in objects}
     _rebase(objects, naming, kinematics, values)
     for obj, path in objects:
@@ -895,7 +895,7 @@ def _extract(pair: Pair, relative: np.ndarray, hint: tuple | None, scale: float)
 
 
 def _by_label(jointed: list, used: set[int], tree: Any, warnings: list[str]) -> list[tuple]:
-    """The pairings of joints no ``connect_to`` joined, by their labels: a moving joint and a
+    """The pairings of joints no ``attach`` joined, by their labels: a moving joint and a
     ``RigidJoint`` of the same label on another part are its pair (the moving joint's part stays,
     the rigid one's is placed on it), and two rigid joints of one label fasten their parts. Of
     several candidates, the nearest in the tree is taken (what a placement of a sub-assembly
@@ -916,7 +916,7 @@ def _by_label(jointed: list, used: set[int], tree: Any, warnings: list[str]) -> 
             names = " and ".join("/".join(_occurrence(tree, other)[1]) for other, _joint in ties[:2])
             warnings.append(f"joint {label!r} on {'/'.join(_occurrence(tree, path)[1])} matches the rigid joints "
                             f"{label!r} on {names} alike, so it pairs with neither: give each pair a label of its "
-                            "own, or connect it with connect_to")
+                            "own, or connect it with attach")
             return None
         return ties[0]
 
@@ -941,24 +941,24 @@ def _by_label(jointed: list, used: set[int], tree: Any, warnings: list[str]) -> 
     return found
 
 
-# Set on the joint whose part a ``connect_to`` moved (``watch``): that part's placement before the move and
+# Set on the joint whose part an ``attach`` moved (``watch``): that part's placement before the move and
 # where the pair's zero puts it, each a 4x4 in the space its ``location`` is in, and how far apart the two
 # joints' origins stood before it (mm).
 CONNECTED = "_cad_connected"
 
 
 def watch() -> bool:
-    """Record what every ``connect_to`` does (``CONNECTED``), once per process: installed with the kernel's
+    """Record what every ``attach`` does (``CONNECTED``), once per process: installed with the kernel's
     patches (``memo.install``), before a model's body runs, so the harvest can tell whether a child stands
     where it was built at its joint's zero (``_turned_at_zero``). Returns installed-now. Recording never
-    changes what ``connect_to`` does, and a record it cannot make is skipped."""
+    changes what ``attach`` does, and a record it cannot make is skipped."""
     from build123d.topology.shape_core import Joint
 
-    current = Joint.__dict__["_connect_to"]
+    current = Joint.__dict__["_attach"]
     if getattr(current, "__cad_connected__", False):
         return False
 
-    def _connect_to(self: Any, other: Any, **kwargs: Any) -> Any:
+    def _attach(self: Any, other: Any, **kwargs: Any) -> Any:
         stood = getattr(getattr(other, "parent", None), "location", None)
         before = None if stood is None else _numpy(stood)
         found = current(self, other, **kwargs)
@@ -969,9 +969,9 @@ def watch() -> bool:
                 pass
         return found
 
-    _connect_to.__cad_connected__ = True
-    _connect_to.__wrapped__ = current
-    Joint._connect_to = _connect_to
+    _attach.__cad_connected__ = True
+    _attach.__wrapped__ = current
+    Joint._attach = _attach
     return True
 
 
@@ -979,15 +979,15 @@ def unwatch() -> bool:
     """Undo ``watch``. Returns uninstalled-now."""
     from build123d.topology.shape_core import Joint
 
-    current = Joint.__dict__["_connect_to"]
+    current = Joint.__dict__["_attach"]
     if not getattr(current, "__cad_connected__", False):
         return False
-    Joint._connect_to = current.__wrapped__
+    Joint._attach = current.__wrapped__
     return True
 
 
 def _record(stays: Any, moved: Any, before: np.ndarray) -> None:
-    """What ``stays.connect_to(moved)`` did to ``moved``'s part, kept on ``moved`` (``CONNECTED``): where the
+    """What ``stays.attach(moved)`` did to ``moved``'s part, kept on ``moved`` (``CONNECTED``): where the
     part stood (``before``), where the pair's zero puts it -- the two joints' frames coinciding
     (``_local_frames``), the motion ``M(0)`` -- how far apart the joints' origins stood before, and the Z
     (the joint's axis) of the moved part's frame before and of the frame it is put on. A joint connected
@@ -1013,13 +1013,13 @@ def _record(stays: Any, moved: Any, before: np.ndarray) -> None:
 
 def _turned_at_zero(label: str, kind: str, record: tuple, sphere: tuple[np.ndarray, float] | None, moved: str,
                     holder: str, raw: str, scale: float) -> None:
-    """Refuses a pair whose ``connect_to`` turned its child about the joint's own axis at its zero, by name
+    """Refuses a pair whose ``attach`` turned its child about the joint's own axis at its zero, by name
     (``watch``'s record): the child built where it stands, its RigidJoint at the joint's origin with its Z on
     the joint's axis, and only the two frames' reference directions apart (a Plane of an axis takes its X
     from its Z, which a turned part or an axis direction's rounding changes), so angle 0 is not as built.
     Turned by more than 1e-9 radian times the model's size in millimetres (at least 1), it is refused, with
     the turn and how far its parts move. For a slide the same: its child spun about the slide's axis. A
-    RigidJoint elsewhere, or one whose Z is not the joint's axis, is a placement -- ``connect_to`` puts the
+    RigidJoint elsewhere, or one whose Z is not the joint's axis, is a placement -- ``attach`` puts the
     child on the joint, as build123d's joints do (a wheel built at the origin onto its axle, a carriage moved
     to its slide) -- and nothing is checked."""
     before, zero, apart, source_z, target_z = record
@@ -1048,7 +1048,7 @@ def _turned_at_zero(label: str, kind: str, record: tuple, sphere: tuple[np.ndarr
     raise KinematicsError(
         f"joint {label!r} turns {moved} by {math.degrees(angle):.6g} deg at its zero{far}: its RigidJoint stood at "
         f"the joint's origin on its axis, so {moved} was built where it stands, but the two frames' reference "
-        "directions differ and connect_to turned it about the axis onto the joint's (a Plane of an axis takes its "
+        "directions differ and attach turned it about the axis onto the joint's (a Plane of an axis takes its "
         f"X from its Z, which a turned part or an axis direction's rounding changes). Build the RigidJoint at the frame the joint places it at, {frame}, and "
         "snap an axis direction read from geometry (a component within 1e-9 of 0 is 0)")
 
@@ -1108,7 +1108,7 @@ def harvest(result: Any, tree: Any, root_path: tuple[int, ...]) -> Mechanism | N
         if held:
             coupled.append((path, obj, held))
 
-    # Every connect_to: (the joint called and its part, which stays; the other and its part, which moves).
+    # Every attach: (the joint called and its part, which stays; the other and its part, which moves).
     seen: set = set()
     pairings = []
     for path, joint in jointed:
@@ -1122,7 +1122,7 @@ def harvest(result: Any, tree: Any, root_path: tuple[int, ...]) -> Mechanism | N
             continue
         seen.add(key)
         pairings.append((path, joint, moved, other))
-    # The joints whose part a connect_to moved: each one's record (``watch``) is checked below.
+    # The joints whose part an attach moved: each one's record (``watch``) is checked below.
     connected = {id(other) for _path, _joint, _moved, other in pairings}
     warnings: list[str] = []
     pairings.extend(_by_label(jointed, {id(joint) for row in pairings for joint in (row[1], row[3])}, tree, warnings))
@@ -1285,9 +1285,9 @@ def harvest(result: Any, tree: Any, root_path: tuple[int, ...]) -> Mechanism | N
                 f"joint {label!r} cannot be kept: {name_of(rigid_by)} is not where it can put it"
                 f"{'' if held is None else f' (it was connected at {_shown(held)})'}: its rigid joint's frame and "
                 f"the {kind} joint's are not one {kind} motion apart within its range (a part moved after "
-                "connect_to, or connected after the compound holding it was made, or a rigid joint off the "
+                "attach, or connected after the compound holding it was made, or a rigid joint off the "
                 "joint's axis)")
-        # Connected by connect_to, the child at the pair's zero stands where it was built (``_turned_at_zero``).
+        # Connected by attach, the child at the pair's zero stands where it was built (``_turned_at_zero``).
         mover = rigid if rigid_by == moves else moving
         record = mover.__dict__.get(CONNECTED) if id(mover) in connected else None
         if record is not None:
@@ -1310,7 +1310,7 @@ def harvest(result: Any, tree: Any, root_path: tuple[int, ...]) -> Mechanism | N
             beside = ", and near no part fixed to it" if fixed else ""
             warnings.append(f"joint {label!r}'s axis passes {off:.0f} mm from {name_of(held_by)}, which holds it, "
                             f"farther than the part's own size{beside}: an Axis is in world coordinates, so a local "
-                            "one lands near the origin and connect_to moves the other part there; give the world "
+                            "one lands near the origin and attach moves the other part there; give the world "
                             "axis, axis.located(part.location)")
     # Each virtual pinion: a revolute pair from its carrier's link to its own, which no part's frame places,
     # so its frames are the joint's axis on each side at the value its joint holds (0 unless posed).
@@ -1644,7 +1644,7 @@ def _fixed(holder: tuple[int, ...], leaves: list[tuple[int, ...]], parent: dict,
     (``leaves``) outside it whose deepest joint-holding node, itself or above it, is of
     ``holder``'s class -- fastened to it by rigid joints, or carried with it -- the node
     ``block`` places an instance on a link by. The ground's other bodies, and parts no joint
-    places, are not fixed to it; nor is the pair's other part, which ``connect_to`` puts on the
+    places, are not fixed to it; nor is the pair's other part, which ``attach`` puts on the
     axis wherever the axis is."""
     own = find(holder)
     found = []

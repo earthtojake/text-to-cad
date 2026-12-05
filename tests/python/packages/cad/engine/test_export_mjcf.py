@@ -145,10 +145,10 @@ def two():
         part.material = metals.aluminum()
     bd.RevoluteJoint("shoulder", plate, axis=bd.Axis((40, 0, 20), (0, 1, 0)), angular_range=(-10, 120))
     bd.RigidJoint("shoulder", upper, bd.Location())
-    plate.joints["shoulder"].connect_to(upper.joints["shoulder"], angle=0)
+    plate.joints["shoulder"].attach(upper.joints["shoulder"], angle=0)
     bd.RevoluteJoint("elbow", upper, axis=bd.Axis((120, 0, 10), (0, 1, 0)), angular_range=(-90, 90))
     bd.RigidJoint("elbow", fore, bd.Location())
-    upper.joints["elbow"].connect_to(fore.joints["elbow"], angle=0)
+    upper.joints["elbow"].attach(fore.joints["elbow"], angle=0)
     root = free(bd.Compound(children=[plate, upper, fore], label="two"))
     mechanism_state(root, "home", shoulder=30, elbow=45)
     return mechanism_state(root, "up", shoulder=90)
@@ -342,7 +342,7 @@ def hinge():
     arm.label = "arm"
     bd.RevoluteJoint("elbow", base, axis=bd.Axis((40, 0, 20), (0, 1, 0)), angular_range=(-10, 120))
     bd.RigidJoint("mount", arm, bd.Location())
-    base.joints["elbow"].connect_to(arm.joints["mount"], angle=30)
+    base.joints["elbow"].attach(arm.joints["mount"], angle=30)
     root = bd.Compound(children=[base, arm], label="hinge")
     mechanism_state(root, "raised", elbow=90)
     mechanism_state(root, "flat", elbow=0)
@@ -376,7 +376,7 @@ def hinge(name, holder, child, at, connect=True):
     joint = bd.RevoluteJoint(name, holder, axis=bd.Axis((at[0], 0, at[1]), (0, 1, 0)), angular_range=(-360, 360))
     bd.RigidJoint(name, child, joint.location)
     if connect:
-        joint.connect_to(child.joints[name], angle=0)
+        joint.attach(child.joints[name], angle=0)
 
 
 @xbf("XBF/four_bar.xbf")
@@ -411,7 +411,7 @@ def gripper():
         finger.material = metals.aluminum()
         slide = bd.LinearJoint(side, palm, axis=bd.Axis((x, 0, 10), (out, 0, 0)), linear_range=(0, 30))
         bd.RigidJoint(side, finger, bd.Location((x, 0, 10)))
-        slide.connect_to(finger.joints[side], position=0)
+        slide.attach(finger.joints[side], position=0)
         fingers.append(finger)
     bd.RevoluteJoint("pinion", palm, axis=bd.Axis((0, 0, 10), (0, 1, 0)), angular_range=(-360, 360))
     gripper = bd.Compound(children=[palm, *fingers], label="gripper")
@@ -471,7 +471,7 @@ def wire():
     path = bd.Spline((-40, 0, 21), (0, 15, 24), (40, 0, 21))
     cable = bd.sweep(bd.Plane(origin=path @ 0, z_dir=path % 0) * bd.Circle(0.6), path)
     cable.color = "#ffffff"
-    cable = paint(cable, cable.faces().sort_by(bd.SortBy.AREA)[-1], "#cc1100")
+    cable = paint(cable, cable.faces().sort_by(bd.Face.area)[-1], "#cc1100")
     cable.label = "wire"
     return bd.Compound(children=[block, cable], label="wire")
 """
