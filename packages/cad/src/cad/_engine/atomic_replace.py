@@ -140,12 +140,40 @@ def put(target: Path | str, write: Callable[[Path], None], *, compare: bool = Tr
             if (compare or stage is None) and same_bytes(target, temporary):
                 return False, size
             if stage is None:
-                raise PermissionError(refused_folder(target))
+                raise FolderRefused(refused_folder(target))
             replace_atomic(temporary, target)
             return True, size
     finally:
         if stage is not None:
             shutil.rmtree(stage, ignore_errors=True)
+
+
+class FolderRefused(PermissionError, ValueError):
+    """A changed or new file in a folder that takes no new file (``refused_folder``): an input the call must change,
+    as a ``ValueError`` is, so a command says it in its one line."""
+
+
+def unwritable(target: Path | str) -> str | None:
+    """Why no file can be written at ``target``, by what is there now, in one line naming it; None where one can
+    be: a folder there, a file where one of the folders on its way must be, or a folder that is there but takes no
+    new folder from this user where ``target``'s must be made in it. Checked before any work, so a refused path is
+    refused at once and nothing is written. A read-only folder that holds ``target``'s folder already is ``put``'s
+    to judge: an unchanged file is taken there, a changed one refused (``FolderRefused``)."""
+    target = Path(os.path.abspath(target))
+    if target.is_dir():
+        return f"cannot write {target}: it is a folder"
+    folder = target.parent
+    while not os.path.lexists(folder) and folder.parent != folder:
+        folder = folder.parent
+    if not folder.is_dir():
+        return f"cannot write {target}: {folder} is a file, not a folder"
+    if folder != target.parent and not os.access(folder, os.W_OK | os.X_OK):
+        try:
+            mode = f"mode {stat.S_IMODE(os.stat(folder).st_mode):04o}"
+        except OSError:
+            mode = "its mode unreadable"
+        return f"cannot write {target}: the folder {folder} is not writable by this user ({mode})"
+    return None
 
 
 def refused_folder(target: Path) -> str:

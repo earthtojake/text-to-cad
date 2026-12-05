@@ -909,6 +909,7 @@ def _checked(document: Path, out: Path, source: Any = None) -> str:
     if by_id(document):
         if out.suffix.lower() != ".png":
             raise SnapshotRefused(f"a snapshot is a .png; {out.name} is not one", part="out")
+        _writable([out])
         return ".xbf"
     suffix = document.suffix.lower()
     _kicad_refused(document)
@@ -919,7 +920,19 @@ def _checked(document: Path, out: Path, source: Any = None) -> str:
         raise SnapshotRefused(f"no document {document}", part="source")
     if out.suffix.lower() != ".png":
         raise SnapshotRefused(f"a snapshot is a .png; {out.name} is not one", part="out")
+    _writable([out])
     return suffix
+
+
+def _writable(outs: list[Path]) -> None:
+    """Each picture's path one a file can be written at (``atomic_replace.unwritable``), refused before anything
+    renders."""
+    from cad._engine.atomic_replace import unwritable
+
+    for out in outs:
+        why = unwritable(out)
+        if why:
+            raise SnapshotRefused(why, part="out")
 
 
 def _kicad_refused(document: Path) -> None:
@@ -1306,6 +1319,7 @@ def job_pictures(job: Any, source: Any = None, *, folder: Any = None, display: A
     twice = sorted({str(out) for out in written if written.count(out) > 1})
     if twice:
         raise SnapshotRefused(f"--job writes {', '.join(twice)} twice: give each output a path of its own")
+    _writable(written)
     for document, _out, still in pictures:
         if document.suffix.lower() == ".dxf":
             from cad._engine.render.drawing import refusals as drawing_refusals

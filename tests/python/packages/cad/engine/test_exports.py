@@ -593,6 +593,59 @@ class BuildFilesTest(unittest.TestCase):
         self.assertIn(f"plate.xbf changed and cannot be written: {refusal}", report["error"])
         self.assertEqual({path: path.stat().st_mtime_ns for path in out.iterdir()}, stats)
 
+    def test_a_path_no_file_can_be_written_at_is_refused_in_one_line_before_anything_is_written(self) -> None:
+        # An export's, a snapshot's and a model's declared file alike: a file where a folder must be, a folder that
+        # takes no new folder, and a read-only folder a new file is put in, each refused by name, nothing written.
+        import errno
+
+        from cad._engine import atomic_replace, snapshot
+        from cad._engine.atomic_replace import FolderRefused
+
+        script = self.write("plate.py", """
+            import build123d as bd
+            from cad._engine import model, stl
+
+
+            @model("plate.xbf")
+            @stl("{stl}")
+            def plate():
+                return bd.Box(4, 5, 6)
+        """.replace("{stl}", "plate.stl"))
+        [report] = engine_build.build(script, ["plate"], cwd=self.folder)
+        self.assertTrue(report["ok"], report)
+        xbf = self.folder / "plate.xbf"
+        (self.folder / "afile").write_text("not a folder", encoding="utf-8")
+        before = self.files()
+        under = self.folder / "afile" / "a.stl"
+        said = f"cannot write {under}: {self.folder / 'afile'} is a file, not a folder"
+        with self.assertRaises(ExportRefused) as refused:
+            api.export(xbf, under, daemon=False, progress=False)
+        self.assertEqual(str(refused.exception), said)
+        with self.assertRaises(snapshot.SnapshotRefused) as refused:
+            api.snapshot(xbf, self.folder / "afile" / "a.png", daemon=False)
+        self.assertEqual(str(refused.exception), said.replace("a.stl", "a.png"))
+        with mock.patch.object(atomic_replace.os, "access", return_value=False):
+            with self.assertRaises(ExportRefused) as refused:
+                api.export(xbf, self.folder / "new" / "a.stl", daemon=False, progress=False)
+        self.assertRegex(str(refused.exception), rf"^cannot write {self.folder / 'new' / 'a.stl'}: the folder "
+                                                 rf"{self.folder} is not writable by this user \(mode \d{{4}}\)$")
+        # A folder that refuses the staging folder, as a read-only one does: a new file there is refused as an input
+        # (``FolderRefused``, a ValueError: the command's one line), never a crash.
+        refusing = mock.patch.object(atomic_replace, "_stage", side_effect=PermissionError(errno.EACCES, "denied"))
+        with refusing, self.assertRaises(FolderRefused) as refused:
+            api.export(xbf, self.folder / "b.glb", daemon=False, progress=False)
+        self.assertIsInstance(refused.exception, ValueError)
+        self.assertEqual(str(refused.exception), atomic_replace.refused_folder(self.folder / "b.glb"))
+        self.assertEqual(self.files(), before)
+        # A model whose declared file cannot be written fails in that one line, before its .xbf is written.
+        xbf.unlink()
+        self.write("plate.py", script.read_text(encoding="utf-8").replace('"plate.stl"', '"afile/plate.stl"'))
+        [report] = engine_build.build(script, ["plate"], cwd=self.folder)
+        self.assertFalse(report["ok"])
+        self.assertEqual(report["error"], f"cannot write {self.folder / 'afile' / 'plate.stl'}: "
+                                          f"{self.folder / 'afile'} is a file, not a folder")
+        self.assertFalse(xbf.exists())
+
     def test_a_verb_given_a_declared_file_reads_the_file_and_consults_no_model(self) -> None:
         """A declared file is an export of its model, never a tie to it: ``cad export
         <declared>.xbf out.step`` reads the file as a file document, though the worker that built the

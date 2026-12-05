@@ -432,8 +432,14 @@ def _failed(error: BaseException) -> dict[str, Any]:
 
 def _output_failed(report: dict[str, Any], error: BaseException) -> None:
     """A file that cannot be written: the report's error, as facts (``_raised``) and its trace."""
+    from cad._engine.atomic_replace import FolderRefused
+    from cad._engine.export import ExportRefused
+
     report["ok"] = False
-    report["error"] = "".join(traceback.format_exception_only(type(error), error)).rstrip()
+    # A path refused by name (``atomic_replace``: ``unwritable``, ``FolderRefused``) is its one line; anything else
+    # is said with its type.
+    report["error"] = (str(error) if isinstance(error, (ExportRefused, FolderRefused))
+                       else "".join(traceback.format_exception_only(type(error), error)).rstrip())
     report["raised"] = _raised(error)
     report["trace"] = traceback.format_exc()
 
@@ -986,7 +992,12 @@ def _outputs(plan: list, report: dict[str, Any], log: Callable[[str], None],
     hears each file written, and each one kept too when ``kept`` (a build's; a take says only what it
     wrote, its run line the rest)."""
     from cad._engine import export
+    from cad._engine.atomic_replace import unwritable
 
+    for target in plan:  # a path no file can be written at, refused before any file lands
+        why = unwritable(target.path)
+        if why:
+            raise export.ExportRefused(why)
     timings = report.setdefault("timings", {})
     written: dict[str, Any] = {}
     for target in sorted(plan, key=lambda target: target.kind != "xbf"):

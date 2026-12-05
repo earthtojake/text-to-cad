@@ -685,8 +685,13 @@ def _exporting(source: Any, destinations: tuple, log: Callable[[str], None] | No
     if not destinations:
         raise ExportRefused("export names at least one destination")
     resolved = [Path(os.fspath(destination)).resolve() for destination in destinations]
+    from cad._engine.atomic_replace import unwritable
+
     for destination in resolved:
         kind_of(destination)
+        why = unwritable(destination)  # a path no file can be written at: refused before anything runs
+        if why:
+            raise ExportRefused(why)
     tolerance, angle = tolerance_of(tolerance, resolved), angle_of(angle, resolved)
     zero = zero_of(zero, resolved)
     source = _called(source, daemon)
