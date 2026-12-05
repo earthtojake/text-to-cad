@@ -283,6 +283,44 @@ test('polling keeps its two-second cadence, obeys host visibility and stops with
   client.dispose();
 });
 
+test('polling backs off while the catalog is unchanged and starts over when it changes or a view refreshes', async (t) => {
+  t.mock.timers.enable({ apis: ['setTimeout'] });
+  let count = 0, title = 'a';
+  const client = createCadClient({ fetch: async () => { count++; return docs([{ id: 'd1', file: 'a.step', kind: 'model', title }]); } });
+  const settle = async () => { for (let i = 0; i < 5; i++) await new Promise((resolve) => setImmediate(resolve)); };
+  const release = client.subscribe(() => {});
+  await settle();
+  assert.equal(count, 1);
+  // Unchanged: the waits are 2, 4, 8, 16 then 30 s.
+  for (const [wait, total] of [[2000, 2], [4000, 3], [8000, 4], [16000, 5], [30000, 6], [30000, 7]]) {
+    t.mock.timers.tick(wait - 1);
+    await settle();
+    assert.equal(count, total - 1, `nothing before ${wait} ms`);
+    t.mock.timers.tick(1);
+    await settle();
+    assert.equal(count, total);
+  }
+  // A view's read starts the cadence over: the next poll is two seconds away.
+  await client.refresh();
+  assert.equal(count, 8);
+  t.mock.timers.tick(2000);
+  await settle();
+  assert.equal(count, 9);
+  // A poll that finds a change starts it over too: 4 s unchanged, then the change read at the 8 s poll.
+  t.mock.timers.tick(4000);
+  await settle();
+  assert.equal(count, 10);
+  title = 'b';
+  t.mock.timers.tick(8000);
+  await settle();
+  assert.equal(count, 11);
+  t.mock.timers.tick(2000);
+  await settle();
+  assert.equal(count, 12);
+  release();
+  client.dispose();
+});
+
 // `POST /api/v1/documents` opening a file, as the server answers it: its id, its kind and where its reads are.
 const opened = (kind, id = 'd1') => Response.json({ id, kind, api: `/api/v1/documents/${kind}/${id}` }, { status: 201 });
 
