@@ -234,7 +234,8 @@ the first build. A worker sends nothing: what it counts for telemetry waits as f
 (`cad._engine.facts`), none where the run's environment turns telemetry off.
 
 `cad run` starts the script's worker by the environment's Python as the program starts, never waiting for it
-(`workers.prestart`), so the program's first model call finds the kernel loading or loaded. A document's
+(`workers.prestart`), so the program's first model call finds the kernel loading or loaded; none for a script that
+Python cannot compile, whose program stops at its `SyntaxError` before it asks a build. A document's
 `.shape` is read in the calling process from its `.xbf`; a function with file decorators alone, which writes
 none, is built there to hand its shape over. `cad.save(shape, ...)` writes its `.xbf` in the calling process.
 

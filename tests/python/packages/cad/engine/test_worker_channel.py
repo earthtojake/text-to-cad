@@ -885,6 +885,18 @@ class PrestartTest(WorkerCase):
             workers.prestart(script, sys.executable, prefix=sys.prefix)
             started.assert_called_once()
 
+    def test_cad_run_s_prestart_starts_none_for_a_script_its_python_cannot_compile(self) -> None:
+        from cad._engine import workers
+
+        # Its program stops at Python's SyntaxError before it asks a build: a worker started for it would only hold a
+        # place under the cap until its idle time is up.
+        broken = self.script("broken", "from cad import model\n\nprint((\n")
+        with mock.patch.object(workers, "_start") as started:
+            self.assertEqual(workers.main(["--start", str(broken)]), 0)
+            started.assert_not_called()
+            self.assertEqual(workers.main(["--start", str(self.script("whole"))]), 0)
+            started.assert_called_once()
+
 
 class LeaveTest(WorkerCase):
     def test_an_idle_worker_nobody_watches_exits_and_a_watched_one_stays(self) -> None:

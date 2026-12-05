@@ -725,12 +725,18 @@ def _held(item: record.Entry) -> bool:
 
 
 def main(argv: list[str]) -> int:
-    """``python -P -m cad._engine.workers --start SCRIPT``: ``prestart``'s process."""
+    """``python -P -m cad._engine.workers --start SCRIPT``: ``prestart``'s process. It starts none for a script this
+    Python cannot compile: its program stops at Python's ``SyntaxError`` before it asks any build, and a worker started
+    for it would hold a place under the cap until its idle time is up."""
     if len(argv) != 2 or argv[0] != "--start":
         print("usage: python -P -m cad._engine.workers --start SCRIPT", file=sys.stderr)
         return 2
     script = Path(argv[1])
     if os.environ.get(OPT_OUT, "").strip() == "0" or not script.is_file() or _record_folder() is not None:
+        return 0
+    try:
+        compile(script.read_bytes(), str(script), "exec", dont_inherit=True)
+    except (SyntaxError, ValueError, OSError):
         return 0
     item = record.entry(key(script))
     try:
