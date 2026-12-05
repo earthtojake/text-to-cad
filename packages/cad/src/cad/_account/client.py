@@ -1,10 +1,19 @@
 """The remote's ``/v1`` client: who a command is signed in as, and its requests.
 
-- **The credential**: ``CAD_TOKEN`` where the environment holds one, never refreshed; else the sign-in kept for the
-  remote (``tokens``), its access token refreshed first where it expires within ``MARGIN`` seconds, under the state
-  folder's lock, the rotated pair written back. A refused refresh removes the sign-in; either way, with none the
-  command fails ``signin_required`` (exit 2), naming ``cad login`` -- or, for a refused ``CAD_TOKEN``, the account page
-  that makes a new one.
+- **The credential** of an origin (``credential``): ``CAD_TOKEN`` where the environment holds one and the origin is
+  the configured remote (``services.remote_url()``), never refreshed; else the sign-in kept for that origin
+  (``tokens``, a record per origin), its access token refreshed first where it expires within ``MARGIN`` seconds,
+  under the state folder's lock, the rotated pair written back. A refused refresh removes the sign-in; either way,
+  with none the command fails ``signin_required`` (exit 2), naming ``cad login`` -- or, for a refused ``CAD_TOKEN``,
+  the account page that makes a new one. Any other origin -- a link to another host that ``cad clone`` is given --
+  has no ``CAD_TOKEN``: it is the remote's credential alone.
+- **No credential in clear text** (``secure``): an origin is given a credential only over https, or over http to
+  this computer itself (``localhost``, ``127.0.0.0/8``, ``[::1]``: development and the tests); for any other http
+  origin ``credential`` refuses (``Insecure``), and so does every request that carries an ``Authorization`` before
+  it is sent (``opened``).
+- **One opener** (``opened``) makes every request that may carry the credential, this module's and a clone's download
+  (``cad._share.sharing``): a redirect it follows to another origin (another scheme, host or port) goes without the
+  ``Authorization``, so the credential reaches only the origin it was given for.
 - **A request** (``call``): JSON, a form or bytes (a push's packs) out and JSON in, a 429 waited out by its
   ``Retry-After``, a connection that cannot be made ``Unreachable`` in one line naming the remote's host. A request a sign-in's access
   token is refused for (401) is made once more after a refresh.
@@ -14,6 +23,8 @@
 
 from __future__ import annotations
 
+import functools
+import ipaddress
 import json
 import threading
 import time
@@ -56,6 +67,78 @@ def host(origin: str) -> str:
     return urlsplit(origin).netloc or origin
 
 
+def _site(url: str) -> tuple[str, str, int, bool] | None:
+    """``url``'s origin as it is compared: its scheme, its host in lowercase, its port (the scheme's own where it names
+    none) and whether it names a user; None for no http(s) URL."""
+    try:
+        parts = urlsplit(url)
+        port = parts.port
+    except ValueError:
+        return None
+    scheme = parts.scheme.lower()
+    if scheme not in ("http", "https") or not parts.hostname:
+        return None
+    return (scheme, parts.hostname.lower(), port if port is not None else 443 if scheme == "https" else 80,
+            parts.username is not None)
+
+
+def same_origin(one: str, other: str) -> bool:
+    """Whether two URLs are of one origin: one scheme, host and port, and neither naming a user."""
+    site = _site(one)
+    return site is not None and not site[3] and site == _site(other)
+
+
+def secure(url: str) -> bool:
+    """Whether a credential may travel to ``url``: https, or http to this computer itself (``localhost``, an address
+    of ``127.0.0.0/8``, ``[::1]``), which no network carries."""
+    site = _site(url)
+    if site is None:
+        return False
+    scheme, name, _port, _user = site
+    if scheme == "https":
+        return True
+    if name == "localhost":
+        return True
+    try:
+        return ipaddress.ip_address(name).is_loopback
+    except ValueError:
+        return False
+
+
+class Insecure(Failure):
+    """A credential that would go to an origin over plain http that is not this computer's: refused before anything
+    is sent."""
+
+    def __init__(self, url: str) -> None:
+        super().__init__(f"cad sends no credential to {host(url)} over plain http: a remote is signed in to over https "
+                         "(plain http only on this computer itself)", "invalid_argument")
+
+
+@functools.cache
+def _opener() -> Any:
+    """urllib's opener, but a redirect it follows to another origin goes without the request's ``Authorization``."""
+    import urllib.request
+
+    class Redirects(urllib.request.HTTPRedirectHandler):
+        def redirect_request(self, req, fp, code, msg, headers, newurl):  # noqa: ANN001, ANN201 - urllib's own
+            followed = super().redirect_request(req, fp, code, msg, headers, newurl)
+            if followed is not None and not same_origin(req.full_url, followed.full_url):
+                followed.remove_header("Authorization")
+            return followed
+
+    return urllib.request.build_opener(Redirects)
+
+
+def opened(request: Any, timeout: float) -> Any:
+    """``request`` (a ``urllib.request.Request``) made, as ``urllib.request.urlopen`` makes it (its answer,
+    ``HTTPError`` for a refusal), by the one opener of every request that may carry the credential: one with an
+    ``Authorization`` is refused before anything is sent (``Insecure``) unless its URL is ``secure``, and a redirect
+    it follows to another origin goes without it (``_opener``)."""
+    if request.has_header("Authorization") and not secure(request.full_url):
+        raise Insecure(request.full_url)
+    return _opener().open(request, timeout=timeout)
+
+
 def _seconds(after: str | None) -> float:
     """A ``Retry-After``'s wait: its seconds, or until its HTTP date; ``WAIT`` where it names neither."""
     text = (after or "").strip()
@@ -81,7 +164,7 @@ def _once(origin: str, method: str, path: str, data: bytes | None, headers: dict
     request = urllib.request.Request(origin + path, data=data, method=method, headers={"User-Agent": "cad", **headers})
     try:
         try:
-            with urllib.request.urlopen(request, timeout=timeout) as answer:  # noqa: S310 - http(s) only (``remote_url``)
+            with opened(request, timeout) as answer:
                 return Answer(answer.status, _parsed(answer.read(ANSWER_BYTES)), answer.headers)
         except urllib.error.HTTPError as refusal:
             return Answer(refusal.code, _parsed(refusal.read(ANSWER_BYTES)), refusal.headers)
@@ -176,9 +259,30 @@ def _refreshed(origin: str, stale: str | None, timeout: float | None, now: Calla
         return fresh.access
 
 
-def credential(origin: str, *, timeout: float | None = None, now: Callable[[], float] = time.time) -> Credential:
-    """What a request to ``origin`` is made as (see the module)."""
+def env_token(origin: str) -> str | None:
+    """``CAD_TOKEN`` where the environment holds one and ``origin`` is the configured remote
+    (``services.remote_url()``); None for every other origin, which it is no credential of."""
+    from cad._state.services import remote_url
+
     token = kept.env_token()
+    return token if token and same_origin(origin, remote_url()) else None
+
+
+def signed_in(origin: str) -> bool:
+    """Whether a request to ``origin`` goes as an account without a sign-in first: it is ``secure`` and has
+    ``CAD_TOKEN`` (``env_token``) or tokens kept for it."""
+    try:
+        return secure(origin) and (env_token(origin) is not None or kept.load(origin) is not None)
+    except OSError:
+        return False
+
+
+def credential(origin: str, *, timeout: float | None = None, now: Callable[[], float] = time.time) -> Credential:
+    """What a request to ``origin`` is made as (see the module). Raises ``Insecure`` for an origin no credential goes
+    to, and the ``signin_required`` failure where it has none."""
+    if not secure(origin):
+        raise Insecure(origin)
+    token = env_token(origin)
     if token:
         return Credential(token, "env")
     found = kept.load(origin)
@@ -215,7 +319,7 @@ def account(origin: str, token: str, *, timeout: float | None = None) -> dict[st
     ``signin_required`` failure for a token the remote refuses."""
     answer = call(origin, "GET", "/v1/account", token=token, timeout=timeout)
     if answer.status == 401:
-        raise token_refused(origin) if token == kept.env_token() else signin_required(origin)
+        raise token_refused(origin) if token == env_token(origin) else signin_required(origin)
     if answer.status != 200 or not isinstance((answer.body or {}).get("id"), str):
         raise Unreachable(f"{host(origin)} answered HTTP {answer.status} for the account")
     return answer.body  # type: ignore[return-value]
@@ -239,7 +343,7 @@ def summary(*, seconds: float = STATUS_SECONDS) -> tuple[dict[str, Any], str | N
 
     origin = remote_url()
     found: dict[str, Any] = {"remote": origin, "signedIn": False, "store": None, "usage": None}
-    env = kept.env_token()
+    env = env_token(origin)
     if env:
         found.update(signedIn=True, store="env")
     else:

@@ -357,7 +357,8 @@ and never kept: the service completes an authorization for `cad-cli` (a PKCE pai
 and trades its code itself, so the answer is the provider's own. A flow answers with tokens once; each computer
 keeps a grant of its own.
 
-**Personal tokens**, for CI through `CAD_TOKEN`: `cad_pat_` and 43 characters, D1 `tokens`, with a name, scopes
+**Personal tokens**, for CI through `CAD_TOKEN` (which `cad` sends to the remote it is configured with alone, over
+https, never along a redirect to another origin): `cad_pat_` and 43 characters, D1 `tokens`, with a name, scopes
 (`cad:read`, `cad:build`, both unless fewer are named) and an expiry (never, or 30, 90 or 365 days); at most 100 an
 account. `GET` and `POST /v1/tokens` and `DELETE /v1/tokens/:id` (`session` routes) list, make (`201`, the token in
 that answer alone) and revoke them; a token never makes another. `/account` does the same in a form.
@@ -568,7 +569,9 @@ requests the account's, `cad._account.client`) speak the files' and shares' rout
 `PUT /v1/packs/<hex>` for those missing, `PUT /v1/files/<name>` with a `cad-file/1` manifest (a commit's
 `missing_packs` packed again and a `conflict` committed again, once each), and with `--share` `POST /v1/shares`. A
 clone downloads `/s/<id>.zip`, `/v1/documents/<id>/zip` with the bearer, or an earlier share's `/<id>.zip`, and asks
-`GET /v1/files` and `GET /v1/shares` whether the account owns what it cloned. The library keeps a push's file there
+`GET /v1/files` and `GET /v1/shares` whether the account owns what it cloned: of the configured remote's links, or
+another origin's where a sign-in is kept for it; a share of any other origin is cloned with no bearer. No route here
+redirects the bearer's requests; the client follows a redirect to another origin without it. The library keeps a push's file there
 (`remote`: its id, name, revision and share) and a clone's link (`origin`), so the next push of either commits to the
 same file; the design page **Sharing** says what goes, what is said and what is kept. Neither command signs in: without a
 sign-in each fails `signin_required`, naming `cad login`, the one command that starts the device flow. Their tests run

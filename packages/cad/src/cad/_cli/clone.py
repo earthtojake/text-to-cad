@@ -7,9 +7,12 @@ account's (``<origin>/d/<id>``: a sign-in, else ``signin_required`` naming ``cad
 service's link (``<origin>/<id>``) while it lives. This process downloads the link's zip (``sharing.download``:
 ``<origin>/s/<id>.zip``, ``<origin>/v1/documents/<id>/zip`` with the account's token, ``<origin>/<id>.zip``), as
 ``cad push`` uploads, so an agent app's sandbox sees the connection and its network rules apply; the server is never
-asked. Its files go into FOLDER (``./<its name>`` by default: the folder the zip holds), which is refused where it is
-there and holds anything, and every entry is refused that would land outside it (an absolute path, a ``..``, a drive,
-a link: ``sharing.zip_entries``); a zip, or a FOLDER, that would write a version control's files (a ``.git``, its
+asked. The account's token goes only to the origin it belongs to (``cad._account.client``: ``CAD_TOKEN`` to the
+configured remote alone, a sign-in to the origin it was made with, over https or to this computer itself), so a link
+to another origin is cloned as anyone's, and a redirect to another origin is followed without it. Its files go into
+FOLDER (``./<its name>`` by default: the folder the zip holds), which is refused where it is there and holds anything,
+and every entry is refused that would land outside it (an absolute path, a ``..``, a drive, a link:
+``sharing.zip_entries``); a zip, or a FOLDER, that would write a version control's files (a ``.git``, its
 name the zip's folder's too, or a repository's bare form) is refused whole, since a later command there, such as
 ``git status``, would run what their settings name (``sharing.controlled``, ``sharing.unsafe_folder``); so is a zip
 holding any file that is neither an asset of its document's kind nor a file a source takes -- a hidden file, an
@@ -121,23 +124,15 @@ def _refused_folder(folder: Path) -> None:
         raise Failure(f"{folder} is a file: clone into a new folder, or an empty one", "invalid_argument")
 
 
-def _signed_in(origin: str) -> bool:
-    """Whether a request to ``origin`` goes as an account without a sign-in first: ``CAD_TOKEN``, or tokens kept for
-    it."""
-    from cad._account import tokens as kept
-
-    try:
-        return bool(kept.env_token()) or kept.load(origin) is not None
-    except OSError:
-        return False
-
-
 def _owner(link: Any, waiting: Any) -> tuple[str, str] | None:
     """Of a link the signed-in account owns, its document's id and its file's name there; None for any other. A
     document's link (``/d/<id>``) needs the sign-in (``signin_required``, naming ``cad login``) and is the account's
     or no one's (``not_found``): the account's files are paged through for its name. A share's is the account's where
     the account is signed in and its shares list it (``GET /v1/shares``); where the account cannot be asked, the share
-    is cloned as anyone's."""
+    is cloned as anyone's. The account is the link's origin's alone (``client.credential``): ``CAD_TOKEN`` where it is
+    the configured remote, else a sign-in kept for it, and never over plain http to another computer; a share of any
+    other origin is cloned as anyone's, nothing of the account sent there, and a document's link there needs a sign-in
+    to it."""
     from urllib.parse import urlencode
 
     from cad._account import client
@@ -166,7 +161,7 @@ def _owner(link: Any, waiting: Any) -> tuple[str, str] | None:
             if not isinstance(cursor, str) or not cursor:
                 raise Failure(f"{link.view} is no document of this account's: a document's link is its owner's "
                               "alone, signed in; a share's link (/s/<id>) is anyone's", "not_found")
-    if link.kind != "share" or not _signed_in(link.origin):
+    if link.kind != "share" or not client.signed_in(link.origin):
         return None
     try:
         _status, said = remote.ask("GET", "/shares", "the account's shares")

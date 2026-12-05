@@ -289,6 +289,12 @@ plugin install` installs, is `latest`, the newest of all.
   without its sign-in or a token it made; to make it keep or log a token, a code or a
   secret; to reach beyond an account's own machine from it; or to make its pages fetch
   from another origin.
+- `cad` sending the account's credential anywhere but the origin it belongs to: a
+  personal token in `CAD_TOKEN` goes to the configured remote alone, a sign-in to the
+  origin it was made with, either only over https or to this computer itself (plain
+  http only to `localhost`, `127.0.0.0/8` or `[::1]`), and never along a redirect to
+  another origin. A link to another host that `cad clone` is given is fetched with no
+  credential at all.
 - A share that `cad clone` writes outside the folder it names, or whose files make a
   command later run in that folder, which the person did not choose to run, run code: a
   version control's folder (`.git` and the like, which `git status` reads) or a

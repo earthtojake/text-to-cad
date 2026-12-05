@@ -312,9 +312,11 @@ class PluginRuns(AgentApps):
         self.engine = Path(tempfile.mkdtemp(prefix="eng-", dir="/tmp" if os.name != "nt" else None))
         self.addCleanup(shutil.rmtree, self.engine, ignore_errors=True)
         # In this process the closed proxies of ``environ`` are not enough: urllib keeps the proxies it first saw.
-        offline = mock.patch("urllib.request.urlopen", side_effect=urllib.error.URLError("no network in a test"))
-        offline.start()
-        self.addCleanup(offline.stop)
+        # The account's requests and a clone's download go by an opener of their own (``cad._account.client.opened``).
+        for target in ("urllib.request.urlopen", "cad._account.client.opened"):
+            offline = mock.patch(target, side_effect=urllib.error.URLError("no network in a test"))
+            offline.start()
+            self.addCleanup(offline.stop)
 
     def environ(self, **extra: str) -> dict:
         return super().environ(**{"CAD_STATE_DIR": str(self.state), "CAD_RUNTIME_DIR": str(self.engine), **extra})

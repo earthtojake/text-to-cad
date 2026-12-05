@@ -5,8 +5,10 @@ The remote is URL's origin where given (kept as the ``remote`` setting, ``cad/_s
 terminal, no ``--json``, not CI; or ``--wait``) it opens the page in a browser where one can be opened and waits for
 the person to allow it. Where no one can, it keeps the flow (``account.json``) and returns at once; the next ``cad
 login`` finishes it. Signed in, the tokens are kept in the system's keychain, else in ``account.json`` in the state
-folder (``cad/_account/tokens.py``), and the command says which. Already signed in, or signed in by ``CAD_TOKEN``, it
-says so and asks nothing. Denied: ``declined``, exit 1; expired: ``failed``, exit 1, naming ``cad login`` again.
+folder (``cad/_account/tokens.py``), and the command says which. Already signed in, or signed in by ``CAD_TOKEN`` (the
+configured remote's alone), it says so and asks nothing. A remote over plain http that is not this computer itself is
+refused before anything is asked (``client.Insecure``): no sign-in travels in clear text. Denied: ``declined``, exit
+1; expired: ``failed``, exit 1, naming ``cad login`` again.
 Under ``--json`` the page and code go to stderr and one object to stdout: ``{"ok": true, "remote", "account": {"id",
 "email", "name", "via"}, "store": "keychain"|"file"|"env"}``, or while pending ``{"ok": true, "pending": true,
 "remote", "signin": {"url", "code", "expires"}}``.
@@ -90,6 +92,8 @@ def _login(args: argparse.Namespace) -> int:
             origin = remote.origin(args.url)
         except ValueError as error:
             raise Failure(str(error), "invalid_argument") from None
+        if not client.secure(origin):
+            raise client.Insecure(origin)
         try:
             remote.change(origin)
         except OSError as error:
@@ -97,9 +101,11 @@ def _login(args: argparse.Namespace) -> int:
                   f"{remote_url()}", file=sys.stderr)
     else:
         origin = remote_url()
+    if not client.secure(origin):  # no sign-in, and no token of one, over clear text
+        raise client.Insecure(origin)
     host = client.host(origin)
 
-    env = tokens.env_token()
+    env = client.env_token(origin)
     if env:
         person = _person(client.account(origin, env))
         return _answer(args, {"remote": origin, "account": person, "store": "env"},
