@@ -109,6 +109,11 @@ CRASH = """\
 """
 
 
+# How ``workers.end`` says it ended a worker that was still there: asked to end and gone within the grace period,
+# but on Windows, where a process is only ever ended at once (``TerminateProcess``).
+ENDED = "killed" if os.name == "nt" else "terminated"
+
+
 def awaited(condition, seconds: float = 60.0, what: str = "the condition") -> None:
     """``condition`` awaited, ``seconds`` at most."""
     pause = threading.Event()
@@ -351,7 +356,7 @@ class StopTest(WorkerCase):
         [row] = workers.stop_all(grace=1.0)
         self.assertGreaterEqual(time.monotonic() - began, 1.0, "the grace period given first")
         self.assertEqual({name: row[name] for name in ("pid", "state", "answered", "ended", "left")},
-                         {"pid": worker.pid, "state": "building", "answered": True, "ended": "terminated",
+                         {"pid": worker.pid, "state": "building", "answered": True, "ended": ENDED,
                           "left": False}, row)
         self.assertFalse(alive(worker.pid))
         self.assertEqual(record.entries(), [], "its entry swept")
@@ -405,7 +410,7 @@ class StopTest(WorkerCase):
                           "`cad stop` ends it"])
         self.assertEqual((item.state() or {}).get("state"), "building", "it goes on")
         [row] = workers.stop_all(grace=0.0)
-        self.assertEqual(row["ended"], "terminated")
+        self.assertEqual(row["ended"], ENDED)
 
     def test_a_run_that_meets_its_worker_still_in_a_build_says_so_and_how_to_end_it(self) -> None:
         from cad._engine import record, workers
@@ -430,7 +435,7 @@ class StopTest(WorkerCase):
         self.assertLess(time.monotonic() - began, workers.START_SECONDS, "no start waited for")
         self.assertRegex(workers.last_reason or "", r"still in a build .* and is retiring; `cad stop` ends it$")
         [row] = workers.stop_all(grace=0.0)
-        self.assertEqual(row["ended"], "terminated", row)
+        self.assertEqual(row["ended"], ENDED, row)
         self.assertEqual(record.entries(), [])
         workers.last_reason = None
 
