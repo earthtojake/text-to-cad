@@ -15,7 +15,7 @@ import { AUTH_ROUTES } from "./auth/routes";
 import type { Env } from "./env";
 import { finished, refuse } from "./http";
 import { mcpFetch } from "./mcp/server";
-import { privacyPage } from "./pages/privacy";
+import { privacyPage, termsPage } from "./pages/legal";
 import { reportPageRoute, reportRoute } from "./pages/report";
 import { rulesPage } from "./pages/rules";
 import { sweep } from "./sweep";
@@ -62,7 +62,8 @@ export interface Route {
 export const ROUTES: Route[] = [
   // The service's own address leads to the project's site.
   { path: "/", methods: { GET: { access: "public", handler: () => Response.redirect("https://www.texttocad.dev", 302) } } },
-  // The privacy policy, which the sign-in providers' consent screens link to.
+  // The Terms of Use and the Privacy Policy, which the sign-in page and the sign-in providers' consent screens link to.
+  { path: "/terms", methods: { GET: { access: "public", handler: termsPage } } },
   { path: "/privacy", methods: { GET: { access: "public", handler: privacyPage } } },
   // What may not be shared, and how it is reported; the form that reports a share, for anyone (src/abuse.ts).
   { path: "/acceptable-use", methods: { GET: { access: "public", handler: rulesPage } } },

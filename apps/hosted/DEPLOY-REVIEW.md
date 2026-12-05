@@ -25,7 +25,7 @@ There are three Workers. Each name is fixed in its `wrangler.jsonc`, and no id i
 | `ACCOUNT` | Durable Object (SQLite) | class `Account` | same | Migration tag `v1` |
 | `BUILDER` | Durable Object + container | class `Builder`; container app `cad-fun-builder`, `standard-1`, max 100 | app `cad-fun-staging-builder-staging`, `standard-1`, max 10 | `image: "./builder/Dockerfile"`. `wrangler deploy` builds it with Docker and pushes it to the account's registry (`registry.cloudflare.com`) |
 | `LIMIT_ACCOUNT/BUILDS/SIGNIN/PUBLIC` | Rate limit | namespaces 47301–47304 | 47311–47314 | No resource to create |
-| `ASSETS` | Static assets | `apps/hosted/viewer` (built by the deploy) | same | The viewer plus `privacy.html` |
+| `ASSETS` | Static assets | `apps/hosted/viewer` (built by the deploy) | same | The viewer and the CAD app's page |
 | cron | trigger | `17 4 * * *` (the daily sweep) | same | |
 
 - **Vars:**
@@ -110,11 +110,11 @@ OCCT native and wasm builds take 36 and 30 min when their caches are cold.
 3. **Set up dependencies** (`setup-deps`): Python 3.14 and `uv sync`; npm workspaces core, ui, web and hosted; apt packages `libgl1-mesa-dri` and `fonts-dejavu-core`.
 4. **Read the environment's names from `wrangler.jsonc`.** It parses the file with TypeScript's JSONC reader and writes `WRANGLER_ENV`, `WORKER`, `ORIGIN`, `MCP_ORIGIN`, `DATABASE`, `KV_TITLE`, `FILES_BUCKET` and `SHARES_BUCKET` to `GITHUB_ENV`. It fails if the custom domains are not exactly the two origins' hosts. Run locally for both environments, it gives the names section 1 lists.
 5. **Link libcad's native library**, for Linux x86_64 in the manylinux_2_28 image (`libcad-native from: here`).
-6. **Run the hosted tests** (`scripts/test/test-hosted.sh`): typecheck, Vitest in workerd, the privacy render test, then the machine's runner tests.
+6. **Run the hosted tests** (`scripts/test/test-hosted.sh`): typecheck, Vitest in workerd, then the machine's runner tests.
 7. **Build the shared packages** (`npm run build:packages`).
 8. **Build the view core's module** (`libcad-wasm`).
 9. **Build the viewer** with `CAD_VIEWCORE=required`.
-10. **Build the Worker's assets** (`npm --prefix apps/hosted run build`). This copies `apps/web/dist` into `apps/hosted/viewer`, leaving out source maps and writing `_headers`. It also renders `privacy.html` from the docs site's policy.
+10. **Build the Worker's assets** (`npm --prefix apps/hosted run build`). This copies `apps/web/dist` into `apps/hosted/viewer`, leaving out source maps and writing `_headers`.
 11. **Build cad's wheel for the machine.** `wheel_contents.py build apps/hosted/builder/wheels --platform manylinux_2_28_x86_64` produces it. The Dockerfile installs `wheels/cad-*-manylinux*_x86_64.whl`.
 12. **Create the environment's resources**, each idempotent:
     - **D1:** `d1 list --json`, then `d1 create <name>` if missing.
@@ -296,12 +296,10 @@ Containers Edit, and scope its zones to exactly `cad.fun` and `texttocad.dev`.
   - **Recommendation:** decide whether any earlier links ever existed. If they did, they are in a bucket on another account and can't be read from here. If they didn't, remove `src/legacy`, the SHARES binding and `apps/share` in a follow-up change. The feature is not removed here.
 - **D6. `--containers-rollout immediate`.** Every running machine moves to the new image at once, instead of gradually. A build that is running is cut off; the design already says "a deploy fails `machine`". This keeps the Worker's code and the image in step.
 - **D7. The machine's wheel is built inside Deploy Hosted** (libcad-native `from: here`, then `wheel_contents.py build`), not downloaded from a wheels-workflow run, because that workflow is not reusable. Like the wheels workflow, the wheel carries no bundled viewer (`_static`); the machine never serves pages.
-- **D8. /privacy serves the whole text-to-cad privacy policy** (the one that covers cad.fun), not only a hosted section.
-  - **Source:** at build time, `apps/hosted/privacy.mjs` compiles `apps/docs/src/app/privacy-policy/page.tsx` and its `@/components/legal-page.tsx` with TypeScript into plain HTML.
-  - **What it outputs:** only the allowed prose elements; class attributes are dropped; site paths are made absolute to `https://www.texttocad.dev`; only https, mailto and # links are allowed. An unknown element or import fails the build.
-  - **What /privacy returns:** the Worker wraps it as one of its own pages (no script, CSP `default-src 'none'`). The "← text-to-cad" link goes to texttocad.dev.
+- **D8. /terms and /privacy serve cad.fun's own Terms of Use and Privacy Policy**, separate from texttocad.dev's.
+  - **Source:** `apps/hosted/src/legal/` (`terms.ts`, `privacy.ts`), filled in from `facts.ts` and rendered by the Worker (`src/pages/legal.ts`); nothing is built for them.
   - **Where:** only on `cad.fun` and `staging.cad.fun`, not on the mcp hosts, which serve MCP only.
-  - **Wording:** the page says "this website, texttocad.dev" in its opening paragraph, because the same text is served on cad.fun.
+  - **Facts still unset** in `facts.ts` (each `null`, which the documents leave out until it is set): the effective date, the headquarters' country, the governing law and venue, a postal address, and the EU and UK GDPR representatives and a data protection officer.
 - **D9. Both texttocad.dev and www.texttocad.dev serve the docs site directly.** Vercel used to redirect the apex to www; `releases.md` notes that PowerShell 5.1 does not follow that redirect. Serving both directly is better for the install commands. If you want the apex → www redirect back for SEO, add a zone Single Redirect rule; it runs before the Worker.
 - **D10. No GitHub environments and no staging for api and docs.**
   - Deploy API deploys on every push to main.
@@ -330,10 +328,9 @@ Containers Edit, and scope its zones to exactly `cad.fun` and `texttocad.dev`.
 
 ## 10. Follow-ups
 
-- **Privacy policy, export retention.** The policy (section 6, "the account's machine") says an export link lasts an hour and that "cad.fun deletes the export's record after a day". It does not say the **exported file** is deleted after a day. The lifecycle rule now does that in every deploy. Add to that sentence something like "… and the exported file itself after a day". Left for the policy's own change.
 - **Legacy share reader and `apps/share`:** see D5.
 - **Remembering consent:** see D1. If it's built, it needs a new secret, which should be added to the environments and the workflow.
-- **Terms of service:** Google's brand verification may ask for a homepage and terms on the authorized domain. `cad.fun/` redirects to texttocad.dev, and no `/terms` exists on cad.fun.
+- **Homepage:** Google's brand verification may ask for a homepage on the authorized domain. `cad.fun/` redirects to texttocad.dev; the terms are at `https://cad.fun/terms`.
 
 ---
 

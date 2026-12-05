@@ -218,11 +218,10 @@ RULES: tuple[Rule, ...] = (
     Rule(("apps/api/**", "scripts/test/test-api-worker.sh"), select(flags=["api"])),
     Rule(("apps/share/**",), NOTHING),  # the share service's tests need no install: static runs them on every change
     # The hosted service: its tests in workerd, which hold its names to the share service's table of them and read
-    # the earlier share links that service's Worker writes, its zips held to that Worker's; its machine's runner's;
-    # and its render of the docs site's privacy policy, from the page and the components it is written with.
+    # the earlier share links that service's Worker writes, its zips held to that Worker's; and its machine's runner's.
     Rule(("apps/hosted/**", "scripts/test/test-hosted.sh", "apps/share/src/share-names.json",
-          "apps/share/src/worker.mjs", "tests/python/hosted/**", "apps/docs/src/app/privacy-policy/**",
-          "apps/docs/src/components/legal-page.tsx"), select(flags=["hosted"])),
+          "apps/share/src/worker.mjs", "tests/python/hosted/**"),
+         select(flags=["hosted"])),
     # ...and its copy of the verb tools' catalogue, held to the commands' parsers by the catalogue's own test.
     Rule(("apps/hosted/src/mcp/tools.generated.json",),
          select(packages=[f"{PACKAGES_SUITE}/cad/mcp/test_catalog.py"])),

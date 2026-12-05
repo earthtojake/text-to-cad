@@ -92,3 +92,5 @@ the assets its view needs (of a model, its `.xbf` and the source that made it, u
 say `--no-source`) to your cad.fun account, which only you can read; `--share` (and
 `cad run --share SCRIPT.py`), only once you have said yes, makes a link anyone can open it
 and download it with until the share is deleted. The viewer's share setting turns sharing off.
+cad.fun is a separate service, with its own [terms of use](https://cad.fun/terms) and
+[privacy policy](https://cad.fun/privacy).

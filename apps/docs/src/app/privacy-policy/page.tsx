@@ -1,24 +1,31 @@
 import type { Metadata } from "next";
 import { IssuesLink, LegalPage, LegalSection } from "@/components/legal-page";
 
+const LINK = "underline underline-offset-4 hover:text-foreground";
+
 export const metadata: Metadata = {
   title: "Privacy Policy",
   description:
-    "How Thompson Labs LLC handles personal data for text-to-cad: what is collected, including text-to-cad's telemetry (usage counts and crash reports), its install command's failure report, its hourly version check and its automatic updates, and your cad.fun account with the files you publish and share there, why, who receives it, how long it is kept, and your controls.",
+    "How Thompson Labs LLC handles personal data for text-to-cad: what is collected, including text-to-cad's telemetry (usage counts and crash reports), its install command's failure report, its hourly version check and its automatic updates, why, who receives it, how long it is kept, and your controls.",
   alternates: { canonical: "/privacy-policy" },
 };
 
 export default function PrivacyPolicyPage() {
   return (
-    <LegalPage title="Privacy Policy" updated="December 4, 2026">
+    <LegalPage title="Privacy Policy" updated="December 5, 2026">
       <LegalSection>
         <p>
           This policy describes how Thompson Labs LLC (“we”, “us”) handles personal data for
           text-to-cad: the text-to-cad plugin and its skills, the text-to-cad software they run (the packages{" "}
           <code>cad</code>, <code>cad-server</code> and <code>cad-mcp</code>, named cadgen
-          before 0.10), this website, texttocad.dev, and cad.fun, our hosted service. text-to-cad runs on
+          before 0.10), and this website, texttocad.dev. text-to-cad runs on
           your computer. Your prompts, models, drawings and files stay there, and we do not collect
-          them, unless you sign in to cad.fun and publish them there (section 6).
+          them, unless you publish them to cad.fun.
+        </p>
+        <p>
+          cad.fun is a separate service with its own{" "}
+          <a className={LINK} href="https://cad.fun/terms">Terms of Use</a> and{" "}
+          <a className={LINK} href="https://cad.fun/privacy">Privacy Policy</a>.
         </p>
       </LegalSection>
 
@@ -26,15 +33,14 @@ export default function PrivacyPolicyPage() {
         <ul>
           <li>
             <strong>The plugin and its software:</strong> your prompts, models, drawings, file names and
-            paths never leave your computer, except for what you publish to cad.fun (below). None of it needs an
+            paths never leave your computer, except for what you publish to cad.fun. None of it needs an
             account: an account is only for cad.fun. Your agent and the local runtime
             process your work on your computer and do not send it to us. The pages that show a file -- the
-            viewer, the CAD app and a document’s or a share’s page on cad.fun -- read it in your browser, and keep what they work
+            viewer and the CAD app -- read it in your browser, and keep what they work
             out from it (and, in the CAD app, the file itself) in that browser’s own storage, up to 512 MiB, the
             longest unused going first, so a file opened again is shown without that work; the viewer on your
             computer also keeps what its pages work out in text-to-cad’s cache folder there, so another browser on
-            that computer shows the file without that work too; a page on cad.fun also keeps in the browser’s storage
-            the language you choose in it. None of that is sent anywhere.
+            that computer shows the file without that work too. None of that is sent anywhere.
           </li>
           <li>
             <strong>Telemetry: usage counts and crash reports, when it is on.</strong> text-to-cad’s
@@ -187,21 +193,13 @@ export default function PrivacyPolicyPage() {
             the check and the updates off.
           </li>
           <li>
-            <strong>cad.fun, when you use it:</strong> nothing reaches cad.fun unless you sign in to it. Signed in,
-            it keeps your account (the email address and name your sign-in gave it), the files you publish there
-            with <code>cad push</code> or <code>cad run --share</code> (for a model, the source code that made it
-            unless you say <code>--no-source</code>), the shares you make of them, which anyone with the link can
-            open, what its machine builds and reads for you, and how much of that machine and of its storage you
-            use. Section 6 says what it keeps, who can see it, how long it is kept and how to delete it.
-          </li>
-          <li>
             <strong>This website:</strong> nothing of your visit is counted, and it sets no cookies. Each
             request includes standard metadata: your IP address, the time and the user agent.
           </li>
         </ul>
         <p>
-          We do not collect payment card data, health information, government identifiers, passwords
-          (cad.fun has none: you sign in through GitHub, Google or a code mailed to you), API keys or other
+          We do not collect payment card data, health information, government identifiers, passwords,
+          API keys or other
           credentials of yours, or any sensitive category of personal data.
         </p>
       </LegalSection>
@@ -226,11 +224,6 @@ export default function PrivacyPolicyPage() {
           <li>
             The install command’s failure reports: only to see, in aggregate, where installs fail before
             text-to-cad works, and to fix that.
-          </li>
-          <li>
-            Your cad.fun account, files and usage: only to run cad.fun for you -- to sign you in, keep, show
-            and share your files as you ask, run your builds and reads, mail you a sign-in code you ask for,
-            and hold your account to its plan’s limits.
           </li>
         </ul>
         <p>
@@ -262,21 +255,6 @@ export default function PrivacyPolicyPage() {
             or your own printer on your local network. These requests send no personal data of ours;
             each service sees the request’s IP address, time and user agent.
           </li>
-          <li>
-            <strong>Cloudflare, Inc.</strong>, which runs cad.fun for us: its Workers serve it, D1 keeps
-            the accounts and their records, Workers KV keeps short-lived sign-in records and the access of the
-            computers and apps you allow, R2 keeps your files, Containers run your account’s machine, and
-            its email sending delivers sign-in codes. It also keeps the links of the earlier share service,
-            sealed so that it cannot open them without the link (section 6).
-          </li>
-          <li>
-            <strong>GitHub or Google</strong>, if you sign in to cad.fun with one of them, under their own
-            privacy policies: you sign in on their site, and they tell cad.fun who you are (section 6).
-          </li>
-          <li>
-            <strong>Anyone you give a link to:</strong> a share’s link, or an export’s link while it lasts,
-            opens the file to whoever has it (section 6).
-          </li>
         </ul>
         <p>We share personal data with no one else, except where the law requires it.</p>
       </LegalSection>
@@ -305,11 +283,6 @@ export default function PrivacyPolicyPage() {
             do not store IP addresses with them. A report carries no install ID and nothing that lasts
             beyond its one run, so turning telemetry off cannot find one that was already sent; a
             malformed report is logged as a malformed batch is, by the name of the rule it broke alone.
-          </li>
-          <li>
-            What cad.fun keeps -- your account, your files, your shares, your builds’ records and your usage -- is
-            kept until you delete it or your account; earlier revisions of a file, sign-in codes, export links and
-            the earlier share service’s links go sooner (section 6).
           </li>
           <li>Everything text-to-cad stores locally stays on your computer until you delete it.</li>
         </ul>
@@ -387,8 +360,7 @@ export default function PrivacyPolicyPage() {
             The first share on a computer is refused until you agree, and turning off{" "}
             <strong>Share by link</strong> in the viewer&rsquo;s Settings (under Privacy) refuses every share from
             that computer until you turn it on again; <code>cad status</code> says which.{" "}
-            <code>cad logout</code> signs that computer out of cad.fun. You can delete a file, a share or your
-            whole account, and revoke a personal token (section 6).
+            <code>cad logout</code> signs that computer out of cad.fun.
           </li>
           <li>
             You can uninstall the plugin at any time. Deleting text-to-cad’s cache and state folders, and
@@ -405,213 +377,19 @@ export default function PrivacyPolicyPage() {
         </ul>
       </LegalSection>
 
-      <LegalSection title="6. cad.fun: your account, your files and what you share">
-        <ul>
-          <li>
-            <strong>Nothing reaches cad.fun on its own.</strong> On your computer, only{" "}
-            <code>cad login</code>, <code>cad logout</code>, <code>cad status</code> (which, signed in, reads your
-            account and its usage), <code>cad push</code>, <code>cad run --share</code> and{" "}
-            <code>cad clone</code> reach cad.fun, each when you or your agent run it; nothing else in text-to-cad
-            does. Without a sign-in (<code>cad login</code>, or a personal token in <code>CAD_TOKEN</code>),{" "}
-            <code>cad push</code> fails before anything is uploaded. A build, an edit or a later run changes nothing on cad.fun until you push
-            or share again.
-          </li>
-          <li>
-            <strong>Signing in, and your account.</strong> You sign in on cad.fun with GitHub, with Google, or
-            with a 6-digit code mailed to your address. Anyone may make an account: the first sign-in makes one.
-            From GitHub, cad.fun asks to read your profile and your email addresses, and keeps your numeric GitHub
-            ID, your primary email address, which GitHub must have verified, and your name (your username where
-            you set none); from Google, your Google account’s ID, its email address, which Google must have
-            verified, and your name; from a code, the address it was mailed to. It keeps no password, and no
-            token of GitHub’s or Google’s. Your account holds the email address and name of its first sign-in,
-            its plan and when it was made; and each way you sign in to it, with the address that way last gave
-            and when it was first and last used. A later sign-in whose verified address is your account’s joins
-            it.
-          </li>
-          <li>
-            <strong>Sign-in codes.</strong> A code is mailed only to the address you type, from
-            login@cad.fun, through Cloudflare’s email sending. It works for 10 minutes and 5 tries; cad.fun keeps
-            only a digest of it, deleted once it is used, tried 5 times or expired. To refuse a flood, at most 5
-            codes an hour are mailed to one address and 20 from one IP address, counted under a digest of each
-            for that hour, and sign-ins by code and by <code>cad login</code> are held to 10 a minute from one IP
-            address.
-          </li>
-          <li>
-            <strong>Cookies and sessions.</strong> Signing in sets one cookie, <code>cad_session</code>{" "}
-            (HttpOnly, Secure, SameSite=Lax), which keeps your browser signed in for 30 days from its last use.
-            cad.fun keeps only a digest of it, with your account and when it was made, last used and expires, and
-            deletes it when you sign out (the account page’s Sign out); once expired it signs no one in. While you
-            sign in through GitHub or Google, a second cookie, <code>cad_signin</code>, binds that round trip to
-            your browser for at most 10 minutes, and the page where you allow an app (below) sets one of its own
-            for at most 10 minutes. cad.fun sets no other cookie, and its pages carry no analytics or advertising:
-            its sign-in, account and consent pages are plain HTML with no script, and a document’s or a
-            share’s page runs the viewer, which reaches nothing but cad.fun.
-          </li>
-          <li>
-            <strong>Computers, tokens and apps.</strong> Every session and token cad.fun hands out, and every code
-            it mails, is random, and it keeps only a digest of it (its SHA-256).
-            <ul>
-              <li>
-                <code>cad login</code> shows a code, which you allow on cad.fun, signed in. The computer then
-                keeps its access in your system’s keychain, or, where it has none, in a file only you can read in
-                text-to-cad’s state folder. That access works for an hour and is renewed with a token that changes
-                at each use; a copy of that token used after it was replaced ends the access. A computer’s access
-                ends 30 days after its last renewal, at <code>cad logout</code>, which asks cad.fun to revoke it,
-                or when you delete your account.
-              </li>
-              <li>
-                <strong>Personal tokens</strong>, for CI (<code>CAD_TOKEN</code>), are made and revoked on your
-                account page, each with a name, what it may do and when it expires (never, or after 30, 90 or 365
-                days); cad.fun shows a token once, and keeps its digest, its name, its scopes and when it was
-                made, expires and was last used.
-              </li>
-              <li>
-                <strong>Apps.</strong> An app -- such as an agent app that connects to cad.fun’s MCP server,
-                mcp.cad.fun -- asks for access through cad.fun’s own page (OAuth). Signed in, you see the app’s
-                name, whether a website vouches for it, where its access is sent, and what it asks to do, each a
-                box you may untick. <code>cad:read</code> lets it list, open and download your files, see your
-                shares and builds, and have your machine (below) inspect, snapshot, check and export your files
-                and anyone’s shares. <code>cad:build</code> lets it also upload, change and delete files, run your
-                models on your machine and cancel those runs, and make and delete shares. What it is given works
-                for one of cad.fun’s API and its MCP server, never both, for an hour at a time, renewed as a
-                computer’s is; it ends 30 days after its last renewal, when the app signs out, or when you delete
-                your account.
-              </li>
-            </ul>
-            A computer, a personal token and an app given access to the API can also read your account’s email
-            address, name, plan and usage. None of them can make a token or delete your account: only your
-            browser, signed in to cad.fun, can.
-          </li>
-          <li>
-            <strong>Your files.</strong> <code>cad push</code> keeps a file in your account under its name, its
-            path in your project (such as <code>arm/XBF/arm.xbf</code>): each push of it is its next revision,
-            and only what changed travels. cad.fun keeps the files’ bytes, compressed and named by their SHA-256,
-            in R2 under your account, and in D1 each file’s name, kind and size, when it was made and changed,
-            and which build made it, if one did. Only you can open them: on the file’s own page on cad.fun,
-            signed in, or with a computer, token or app you allowed. They are not sealed as the earlier share
-            service’s links are: the service reads them to show, share, build and export them. A file’s current
-            revision, and any revision a share pins, is kept until you delete the file or your account; an earlier
-            revision is deleted by a daily sweep once it is a day old. An account keeps 1 GiB at most. On your
-            computer, text-to-cad’s recent-files list keeps each pushed file’s name, ID and revision on cad.fun
-            and its share’s link, and its cache where each file’s bytes went, so the next push sends only what
-            changed.
-          </li>
-          <li>
-            <strong>What is uploaded.</strong> The file’s files, which its page on cad.fun draws:
-            <ul>
-              <li>
-                for a model, its <code>.xbf</code> file and, unless you run <code>cad push</code> or{" "}
-                <code>cad run --share</code> with <code>--no-source</code>, its source: the files its build used, as
-                the <code>.xbf</code> records them (its script, the modules of its project it imported, the files it
-                read and its project&rsquo;s dependency files such as <code>pyproject.toml</code>), inside its
-                project, each only where its bytes are still the ones its build recorded, less what the
-                project&rsquo;s own ignore rules skip (its <code>.gitignore</code> files, git&rsquo;s excludes, an{" "}
-                <code>export-ignore</code> attribute, another repository inside it) and any hidden file. The{" "}
-                <code>.xbf</code> names those files by their paths from its folder, with the names of its parts and
-                its parameters’ names and values, a digest of each file, and the versions of the tools that built
-                it;
-              </li>
-              <li>for a STEP, STL, 3MF, GLB or DXF file, the file itself.</li>
-            </ul>
-            A robot description, a KiCad board and a KiCad schematic are not pushed: they stay on your computer.
-            Nothing outside the project goes, and no installed library: a file outside the project is left out,
-            and said. The project is the folder you opened as one in the viewer, or the checkout the file is in,
-            else the folder that holds the files, and never your home folder itself. Beside a model&rsquo;s
-            source, a file of any other kind, such as a script, a README or a settings file, does not go, nor a
-            hidden file or folder, nor a version control&rsquo;s folder (such as <code>.git</code>); every push
-            lists each file of a model&rsquo;s source before anything is uploaded. Which files go is decided by
-            their names and kinds, and of a model&rsquo;s source by whether each file&rsquo;s bytes are still the
-            ones its build recorded; never by what a file says. A link (a symbolic link, a shortcut folder) goes
-            only where the file it points to is itself one that would go, inside the project; any other link is
-            left out, and said. The upload is made by the <code>cad</code> program on your computer.
-          </li>
-          <li>
-            <strong>Shares.</strong> <code>--share</code> gives a file a link,{" "}
-            <code>cad.fun/s/&lt;id&gt;</code>, with which anyone can open it in a browser, with no sign-in,
-            download its files as a zip (for a model, with its source, unless you shared it with{" "}
-            <code>--no-source</code>), and have their own cad.fun machine read it. A share holds the file’s name
-            and its files; cad.fun adds nothing of your account to it, not your email address nor your name. It
-            pins the revision you shared: a later push
-            changes nothing anyone with the link sees until you share again. It lasts until you delete the share,
-            the file or your account. The first share on a computer is refused until you agree: text-to-cad says
-            what goes, where, who can open it, for how long and how to delete it, and text-to-cad’s skills tell
-            your agent to ask you before it runs the command again. To refuse a flood, reads of shares are held to
-            120 a minute from one IP address.
-          </li>
-          <li>
-            <strong>Builds and reads on your machine.</strong> When you, a token or an app you allowed asks
-            cad.fun to build a model, or to inspect, snapshot, check or export a file, the job runs on your
-            account’s own machine: a container that holds no credential, reaches no network and sends no
-            telemetry, and runs one job at a time from your account’s own queue. A job is given only what it
-            needs -- a build its module, the files of yours it names and what the module last built; a read the
-            file it reads -- in a working folder emptied first, and what the machine works out stays on its disk
-            only while it is awake: it sleeps 90 seconds after its last job. Each design file a build writes or
-            changes becomes the next revision of your file of its name. cad.fun keeps a record of each build -- its module, its state,
-            when it ran and for how long, and its result, with the last 20,000 characters of its output and its
-            errors -- until you delete your account. An export answers a link with which anyone who has it can
-            download the exported file for an hour; cad.fun deletes the exported file and the export’s record after a
-            day.
-          </li>
-          <li>
-            <strong>Your usage.</strong> cad.fun measures, for your account’s plan, how long your machine is
-            awake each calendar month (UTC), kept as one number a month until you delete your account, and how
-            many bytes your files hold. The account page and <code>cad status</code> show both against the free
-            plan’s limits: 5 hours a month and 1 GiB.
-          </li>
-          <li>
-            <strong>Deleting.</strong> Deleting a file (<code>DELETE /v1/files/&lt;name&gt;</code>, with a token
-            or an app that may change files) deletes every revision and share of it at once, and its bytes, where
-            no other file of yours holds the same, within two days, at the daily sweep. Deleting a share (
-            <code>DELETE /v1/shares/&lt;id&gt;</code>, the same way) ends its link at once. Deleting your account
-            (<code>DELETE /v1/account</code>, from your browser signed in, confirmed with your account’s email
-            address) first ends the access of every computer and app you allowed, then deletes at once your
-            account, every way you sign in, your sessions, personal tokens, files, revisions, shares, builds’
-            records, usage and exports’ records; the daily sweep deletes your files’ bytes within a day. Your
-            account page, signed in, lists your files and shares and deletes each of them, and your account, the
-            same way.
-          </li>
-          <li>
-            <strong>No logs.</strong> cad.fun keeps no log of requests: the service writes nothing of a request
-            anywhere, and Cloudflare’s own record of each request is turned off. Cloudflare carries the traffic
-            under its own privacy policy, and while a request is being served, whoever runs the service could see
-            it in Cloudflare’s live view of requests. The limits a minute above are counted by Cloudflare’s rate
-            limiting, which keeps nothing in cad.fun’s storage.
-          </li>
-          <li>
-            <strong>The earlier share service’s links.</strong> Links an earlier release of text-to-cad made with{" "}
-            <code>cad share</code> (<code>cad.fun/&lt;id&gt;</code>) still open, and <code>cad clone</code> still
-            copies them, until they expire, 7 days after they were last shared: one asked for after that is
-            deleted, and a storage rule deletes every object of that service 8 days after it was stored. Each is
-            sealed at rest with AES-256-GCM under a key that the service derives from the link’s ID and keeps no
-            copy of, so someone who reads the storage alone can neither open one nor tell which link it belongs
-            to; the service unseals one only while it serves a request for it. A share’s delete link still
-            deletes it at once. Nothing new can be shared there.
-          </li>
-          <li>
-            <strong>Cloning.</strong> <code>cad clone</code> downloads a link’s files from cad.fun -- a share’s,
-            an earlier share’s while it lives, or, signed in, your own file’s -- and writes them into a new folder
-            on your computer: for a model, its <code>.xbf</code> file and the source the link holds. It runs and
-            builds nothing, and it writes nothing if the link holds a source file the model&rsquo;s build record
-            does not name byte for byte, or any file a share of its kind never holds, such as a hidden file, an
-            agent&rsquo;s settings or instructions, or a file Python runs on its own. It adds the file it wrote,
-            with the link, to text-to-cad&rsquo;s recent-files list on your computer, and, signed in, asks cad.fun
-            whether your account owns it, so that a later push of it goes to the same file.
-          </li>
-        </ul>
-      </LegalSection>
 
-      <LegalSection title="7. Children">
+      <LegalSection title="6. Children">
         <p>
           text-to-cad is not directed to children under 13, and we do not knowingly collect their
           personal data.
         </p>
       </LegalSection>
 
-      <LegalSection title="8. Changes">
+      <LegalSection title="7. Changes">
         <p>We will post any change to this policy on this page and update the date above.</p>
       </LegalSection>
 
-      <LegalSection title="9. Contact">
+      <LegalSection title="8. Contact">
         <p>
           Thompson Labs LLC. For privacy questions and requests, open an issue at <IssuesLink />.
         </p>

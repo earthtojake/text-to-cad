@@ -155,7 +155,7 @@ jobs:
       - name: Build the CAD app's page
         run: npm run build -w @cad/mcp && npm run build:hosted -w @cad/mcp
 
-      # apps/hosted/viewer: the viewer, privacy.html, the docs site's privacy policy rendered (/privacy), and mcp/, the
+      # apps/hosted/viewer: the viewer, and mcp/, the
       # CAD app's page.
       - name: Build the Worker's assets
         run: npm --prefix apps/hosted run build

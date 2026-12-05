@@ -10,17 +10,15 @@ Worker (`apps/share/src/worker.mjs`), which writes the earlier links its tests r
 held to; and the verb tools' catalogue (`src/mcp/tools.generated.json`), which `scripts/generated/regenerate.py`
 writes from cad's command parsers. Its own code imports nothing of any other app or package. Its build
 (`build.mjs`) copies in the viewer's built client (`apps/web/dist`) and the CAD app's page (`apps/mcp/dist/shell.html`
-and the hosted app, `apps/mcp/dist/hosted/app.js`, into `mcp/`), and renders the privacy policy from the docs
-site's page (`apps/docs/src/app/privacy-policy/page.tsx` and the components it is written with), with TypeScript.
+and the hosted app, `apps/mcp/dist/hosted/app.js`, into `mcp/`).
 
 **DEPENDED ON BY** — nothing in the repo imports it.
 
 ```
 wrangler.jsonc              # the Worker, every binding, production and staging
-build.mjs                   # the assets a deploy builds: the viewer, privacy.html (privacy.mjs) and mcp/, the CAD app
-privacy.mjs                 # the docs site's privacy policy rendered to plain HTML; privacy.test.mjs, its tests
+build.mjs                   # the assets a deploy builds: the viewer and mcp/, the CAD app
 migrations/                 # D1's tables: 0001_init.sql, and 0002_abuse.sql (reports, takedowns, actions, suspension)
-src/worker.ts               # the router and the route table
+src/worker.ts               # the router and the route table: /, /terms and /privacy, then the others
 src/http.ts                 # answers: JSON, refusals, the headers every answer carries
 src/api/names.ts            # a file's name
 src/api/account.ts          # GET and DELETE /v1/account
@@ -40,7 +38,10 @@ src/auth/github.ts, google.ts, email.ts   # each way to sign in
 src/auth/accounts.ts        # which account a sign-in is, made on a first sign-in
 src/auth/sessions.ts        # the session cookie
 src/auth/tokens.ts          # personal tokens
-src/pages/                  # the sign-in, consent, device, account, privacy, report and acceptable use pages: plain
+src/legal/                  # the Terms of Use (terms.ts, /terms) and the Privacy Policy with its Cookie Notice
+                            # (privacy.ts, /privacy), filled in from facts.ts, whose null is a fact not settled yet;
+                            # markdown.ts renders them
+src/pages/                  # the sign-in, consent, device, account, legal, report and acceptable use pages: plain
                             # HTML, no script; and viewer.ts, the viewer's pages of a document (/d/<id>) and a share
                             # (/s/<id>), a share's with its Report link
 src/storage.ts              # the storage interface, and its implementation over R2 and D1
@@ -70,8 +71,7 @@ test/                       # Vitest in workerd; browser.ts and computer.ts driv
 
 ```bash
 npm ci                                   # at the root: the workspaces, this one among them
-npm --prefix apps/hosted test            # or scripts/test/test-hosted.sh, the type check first (CI's hosted job);
-                                         # then the privacy policy's render (node --test privacy.test.mjs)
+npm --prefix apps/hosted test            # or scripts/test/test-hosted.sh, the type check first (CI's hosted job)
 npm --prefix apps/hosted run typecheck
 scripts/test/test-hosted.sh              # both, then the machine's runner's tests (uv sync, libcad's native library)
 ```
