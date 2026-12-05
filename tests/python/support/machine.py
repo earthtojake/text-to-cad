@@ -1,8 +1,9 @@
 """Releases of this source tree, as wheels, for the rehearsals of the install command and of cad's updates.
 
 ``release``: this source tree's library and its alias ``cad-server`` (which the updaters of 0.10.0 to 0.11.11 install a
-release by) as wheels of release ``version`` (the library's ``build123d`` extra naming nothing, and no packaged
-runtime: the kernel's install is uv's, and nothing here serves a page). ``forget`` takes what uv kept of such wheels
+release by) as wheels of release ``version``, cad's carrying the core its ``cad._libcad`` loads (the library's
+``build123d`` extra naming nothing, and no packaged runtime: the kernel's install is uv's, and nothing here serves a
+page). ``forget`` takes what uv kept of such wheels
 out of its cache again. Used by ``scripts/test/rehearse-update.py`` and ``scripts/test/real-install.py``, whose private
 computers (``scripts/test/real_computer.py``) hold the state folder, flat, as cad keeps it.
 """
@@ -23,7 +24,7 @@ from tests.python.support.paths import LIBRARY, REPO_ROOT
 # Each release's wheels, by distribution: its project, its packages, and what its wheel carries at its root (its name
 # there, and its path in the project): cad, and cad-server, its alias, which the updaters of 0.10.0 to 0.11.11 install
 # a release by.
-DISTRIBUTIONS = {"cad": (LIBRARY, ("cad", "cadgen", "cad_server", "cad_mcp"),
+DISTRIBUTIONS = {"cad": (LIBRARY, ("cad", "cadgen", "cad_server"),
                          {"cad.pth": "cad.pth", "cad.start": "cad.start"}),
                  "cad-server": (REPO_ROOT / "packages" / "aliases" / "cad-server", (), {})}
 
@@ -43,8 +44,9 @@ def _is_junction(path: Path) -> bool:
 
 def wheel(distribution: str, version: str, folder: Path, replace: dict[str, bytes] | None = None) -> Path:
     """This source tree's ``distribution`` as a wheel of release ``version``: its packages and package data
-    but the built runtime (``_runtime``: nothing here serves a page), what it carries at its root, its dependencies -- the library pinned at ``version``
-    -- and command as ``pyproject.toml`` declares them, and a ``build123d`` extra that names nothing. ``replace``: files
+    but the built runtime (``_static``: nothing here serves a page), what it carries at its root, its dependencies -- the library pinned at ``version``
+    -- and command as ``pyproject.toml`` declares them, and a ``build123d`` extra that names nothing; cad's with the core
+    (``core``). ``replace``: files
     of its packages, by their path in the wheel, given other bytes in the wheel alone (a variant of the release a
     rehearsal publishes: the source tree is never written)."""
     source, packages, roots = DISTRIBUTIONS[distribution]
@@ -56,9 +58,11 @@ def wheel(distribution: str, version: str, folder: Path, replace: dict[str, byte
         package = source / "src" / top
         for path in sorted(package.rglob("*")):
             parts = path.relative_to(package).parts
-            if (path.is_file() and parts[0] != "_runtime" and "__pycache__" not in parts and path.suffix != ".pyc"
+            if (path.is_file() and parts[0] != "_static" and "__pycache__" not in parts and path.suffix != ".pyc"
                     and not path.name.startswith(".")):
                 files["/".join((top, *parts))] = path.read_bytes()
+    if distribution == "cad":
+        files.update(core())
     for name, data in (replace or {}).items():
         if name.split("/", 1)[0] in packages:
             if name not in files:
@@ -88,6 +92,21 @@ def release(version: str, folder: Path, replace: dict[str, bytes] | None = None)
     takes it)."""
     for distribution in DISTRIBUTIONS:
         wheel(distribution, version, folder, replace)
+
+
+def core() -> dict[str, bytes]:
+    """What cad's wheel carries of libcad (``cad/_libcad/``), as this source tree's packages/libcad built it: the
+    native library its ``scripts/library.sh`` built into its ``dist/`` where there is one, and OCCT's licence texts.
+    The wheel is tagged ``py3-none-any`` though it may hold this machine's library: a rehearsal installs it on the
+    machine that built it, and no index ever holds it."""
+    source = REPO_ROOT / "packages" / "libcad"
+    files: dict[str, bytes] = {}
+    for name in ("libcad.so", "libcad.dylib", "libcad.dll"):
+        if (source / "dist" / name).is_file():
+            files[f"cad/_libcad/{name}"] = (source / "dist" / name).read_bytes()
+    for text in sorted((source / "licenses").glob("*.txt")):
+        files[f"cad/_libcad/licenses/{text.name}"] = text.read_bytes()
+    return files
 
 
 def forget(uv_cache: Path, versions: tuple[str, ...]) -> list[str]:

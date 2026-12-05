@@ -16,8 +16,8 @@ from tests.python.support.paths import add_sources
 
 SRC = add_sources()  # the three packages' sources, as PYTHONPATH names them
 
-from cad.engine import snapshot  # noqa: E402
-from cad.engine.render import drawing, text  # noqa: E402
+from cad._engine import snapshot  # noqa: E402
+from cad._engine.render import drawing, text  # noqa: E402
 
 TEXT_POINTS = [0, 0, 0, 1, 0, 0, 1, -1, 0, 0, -1, 0]
 

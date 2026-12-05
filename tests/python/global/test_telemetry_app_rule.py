@@ -1,6 +1,6 @@
 """The sender and the receiver of telemetry name an agent app by one rule (schema 11's `app`).
 
-The server detects the app a batch's counts came from (`cad_server._internal.engine_host.app`) and the receiver
+The server detects the app a batch's counts came from (`cad._viewer.host.app`) and the receiver
 works it out again for a batch of schema 10 or earlier from the MCP client's name it sent (`apps/api/src/events.mjs`,
 `appOfClient`). Both read the same table of client names and reduce any other name the same way: held equal here,
 the receiver's table read out of its source.
@@ -16,7 +16,7 @@ from tests.python.support.paths import REPO_ROOT, add_sources
 
 add_sources()
 
-from cad_server._internal import engine_host  # noqa: E402
+from cad._viewer import host as engine_host  # noqa: E402
 
 RECEIVER = REPO_ROOT / "apps" / "api" / "src" / "events.mjs"
 

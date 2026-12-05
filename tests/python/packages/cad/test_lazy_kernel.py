@@ -154,25 +154,26 @@ class PthTest(unittest.TestCase):
         none of the module's own imports, while the kernel and the engine's model stay unloaded."""
         found = self.run_python(textwrap.dedent("""
             import json, sys
-            import cad, cad.build123d, cad.engine, cad.step
+            import cad, cad.build123d, cad._engine, cad.step
             seen = {module.__name__: [name for name in dir(module) if not name.startswith("_")]
-                    for module in (cad, cad.build123d, cad.engine, cad.step)}
-            print(json.dumps([seen, [name for name in ("OCP", "build123d", "cad.engine.model")
+                    for module in (cad, cad.build123d, cad._engine, cad.step)}
+            print(json.dumps([seen, [name for name in ("OCP", "build123d", "cad._engine.model")
                                      if name in sys.modules and type(sys.modules[name]) is type(sys)]]))
         """))
         import json
 
         import cad
         import cad.build123d
-        import cad.engine
+        import cad._engine
 
         seen, loaded = json.loads(found)
         self.assertEqual(loaded, [])
         self.assertEqual(seen["cad.build123d"], sorted(cad.build123d.__all__))
-        self.assertEqual(seen["cad.step"],
-                         ["dfm", "export", "inspect", "interference", "ranges", "read", "snapshot", "solve"])
-        self.assertEqual(seen["cad.engine"], sorted(cad.engine.__all__))
-        self.assertEqual(seen["cad"], sorted({*cad.__all__, "build123d", "engine"} - {"__version__"}))
+        # A type lists its reader; what it does for a verb is the verb's (``cad.export``, ...), its own spelling of
+        # one an alias, listed nowhere.
+        self.assertEqual(seen["cad.step"], ["read"])
+        self.assertEqual(seen["cad._engine"], sorted(cad._engine.__all__))
+        self.assertEqual(seen["cad"], sorted({*cad.__all__, "build123d"} - {"__version__"}))
 
 
 if __name__ == "__main__":

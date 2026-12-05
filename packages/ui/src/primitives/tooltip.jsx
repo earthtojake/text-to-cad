@@ -75,7 +75,7 @@ function trackFocusNavigation(document) {
 /**
  * Short, noninteractive hints. Never use a native title alongside this component. A disabled control
  * has none, but for `explainsDisabled`: a hint that says why the control in it is off and what to do
- * (the Parameters tab's Save), shown while it is; its child is then a wrapper that takes the pointer
+ * (a parameter of the Parameters tab set in another file), shown while it is; its child is then a wrapper that takes the pointer
  * and the keyboard for the control (a disabled button takes neither).
  */
 /** @typedef {Omit<React.HTMLAttributes<HTMLElement>, "content" | "children"> & { content?: React.ReactNode, children: React.ReactElement, disabled?: boolean, side?: "top" | "right" | "bottom" | "left", overflowOnly?: boolean, explainsDisabled?: boolean }} TooltipHintProps */

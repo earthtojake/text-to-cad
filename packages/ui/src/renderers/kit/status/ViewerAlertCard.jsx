@@ -200,7 +200,7 @@ export default function ViewerAlertCard({ alert: shown, hasContent, onReload, fi
   const readableReason = shortReason.length > 360 ? `${shortReason.slice(0, 360)}…` : shortReason;
   const title = alertTitle(shown, t);
   // The issue is the project's, in English: the title it is filed under is the alert's own or English's.
-  // An error that is the model's to correct (`reportable: false`, `buildFailedAlert`) is no issue of the project's.
+  // An error that is no issue of the project's (`reportable: false`) offers no report.
   const report = shown.reportable === false ? "" : alertIssueUrl(host?.links?.issues, { ...shown, title: alertTitle(shown) },
     { file, version: host?.links?.version, platform: host?.environment.platform });
   return (
@@ -222,6 +222,8 @@ export default function ViewerAlertCard({ alert: shown, hasContent, onReload, fi
             ) : null}
           </div>
           <div className="space-y-2 text-xs text-muted-foreground">
+            {/* What the file looks like, where the view cannot draw it (its picture, the host's). */}
+            {shown.picture ? <img src={shown.picture} alt="" className="max-h-48 w-full rounded-sm object-contain" data-alert-picture="" /> : null}
             {shown.message ? <p className="whitespace-pre-line break-words">{shown.message}</p> : null}
             {readableReason ? <p className="break-words text-foreground">{readableReason}</p> : null}
             {shown.recovery ? <p className="break-words">{shown.recovery}</p> : null}
@@ -232,7 +234,7 @@ export default function ViewerAlertCard({ alert: shown, hasContent, onReload, fi
                 <AlertDetails key={shown.details} details={shown.details} clipboard={host?.clipboard} />
               </details>
             ) : null}
-            {shown.reload || report || shown.link || (dismissible && shown.dismissLabel) ? (
+            {shown.reload || report || shown.link || shown.action || (dismissible && shown.dismissLabel) ? (
               <div className="flex flex-wrap gap-2 pt-0.5">
                 {shown.reload ? (
                   <Button type="button" variant="outline" size="xs" onClick={onReload} disabled={!onReload}>
@@ -243,6 +245,9 @@ export default function ViewerAlertCard({ alert: shown, hasContent, onReload, fi
                   <Button asChild variant="outline" size="xs">
                     <a href={report} target="_blank" rel="noreferrer" onClick={follow} data-report-issue="">{t("alert.reportIssue")}</a>
                   </Button>
+                ) : null}
+                {shown.action ? (
+                  <Button type="button" variant="outline" size="xs" onClick={shown.action.onInvoke} data-alert-action="">{shown.action.label}</Button>
                 ) : null}
                 {shown.link ? (
                   <Button asChild variant="outline" size="xs">

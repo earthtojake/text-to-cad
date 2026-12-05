@@ -1,5 +1,6 @@
 """Write the DXF renderer's browser-test fixture: one tiny drawing, and the
-payload ``GET /api/v1/documents/dxf/<id>/drawing`` answers for it.
+drawing the view core makes of it (libcad's ``cad_drawing``, schema 4: what the page
+draws a DXF by, through the module, and the native library answers byte for byte).
 
 The drawing is deliberately one of each thing the renderer has to get right:
 
@@ -19,8 +20,10 @@ Regenerate with (from the repository root):
 
     .venv/bin/python packages/ui/src/renderers/dxf/__fixtures__/make_fixture.py
 
-Both outputs are committed: the browser test serves the JSON, and the `.dxf`
-is what makes the JSON reproducible.
+Both outputs are committed: the UI's tests hand the JSON to the page's stand-in for the
+view core (no unit test loads the module), and the `.dxf` is what makes the JSON
+reproducible; ``tests/python/packages/cad/viewer/test_drawing_fixtures.py``
+holds the JSON to what the core draws of the `.dxf`.
 """
 
 from __future__ import annotations
@@ -28,9 +31,8 @@ from __future__ import annotations
 import json
 from pathlib import Path
 
+import cad._libcad
 import ezdxf
-
-from cad.engine.drawing_payload import build_drawing_payload
 
 HERE = Path(__file__).resolve().parent
 DXF_PATH = HERE / "sample.dxf"
@@ -99,9 +101,18 @@ def build_layered_document() -> ezdxf.document.Drawing:
     return document
 
 
+def drawn(dxf_path: Path) -> dict:
+    """The drawing the view core makes of the DXF at ``dxf_path``."""
+    drawing = cad._libcad.open(dxf_path.read_bytes(), format="dxf")
+    try:
+        return json.loads(drawing.drawing())
+    finally:
+        drawing.close()
+
+
 def write(document, dxf_path: Path, payload_path: Path) -> None:
     document.saveas(dxf_path)
-    payload = build_drawing_payload(dxf_path)
+    payload = drawn(dxf_path)
     payload_path.write_text(json.dumps(payload, indent=1, sort_keys=False) + "\n", encoding="utf-8")
     print(f"{dxf_path.name}: {dxf_path.stat().st_size} bytes")
     print(f"{payload_path.name}: {len(payload['primitives'])} primitives, bounds {payload['bounds']}")

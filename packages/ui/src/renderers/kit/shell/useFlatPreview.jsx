@@ -22,7 +22,7 @@ const previewControl = (group, field) => `preview_${group}_${field.replace(/[A-Z
  * - Preview's viewport's handle (`viewRef`), for what acts on the view on screen (a live capture, a fit).
  *
  * The view brings Preview's own view (`View`, mounted only while Preview is up: where its 3D code loads) and what it
- * draws (`view`; `view.complete` false while that is still arriving). A view whose scene wears no surface look hides
+ * draws (`view`). A view whose scene wears no surface look hides
  * Part colours (`partColours: false`). Nothing is prepared ahead: the view has no viewport until Preview is entered.
  *
  * @param {object} options

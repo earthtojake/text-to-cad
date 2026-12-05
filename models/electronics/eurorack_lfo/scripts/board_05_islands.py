@@ -11,17 +11,20 @@ from shapely.geometry import Point, Polygon
 from shapely.ops import polylabel, unary_union
 
 sys.path.insert(0, str(Path(__file__).resolve().parent))
+sys.path.insert(0, str(Path(__file__).resolve().parents[2]))  # the samples' shared code (models/electronics/shared)
+from shared import facts  # noqa: E402
+from shared.facts import inside  # noqa: E402
 from boardlib import BOARD, X0, Y0  # noqa: E402
 
 from cad import kicad_pcb  # noqa: E402
-from cad.kicad_pcb import inside  # noqa: E402
 from kicode.board_types import Via  # noqa: E402
 from kicode.geometry import Vector2  # noqa: E402
 from kicode.util.units import from_mm  # noqa: E402
 
-board = kicad_pcb.read(BOARD)
+with kicad_pcb.edit(BOARD) as _b:  # a read: a block that changes nothing saves nothing
+    board = facts.read(_b, BOARD)
 vias = [v.at for v in board.vias if v.net == "GND"]
-f_fill = [Polygon(f) for z in board.zones if z.name == "GND_F" for f in z.fills]
+f_fill = [Polygon(f[0], f[1:]) for z in board.zones if z.name == "GND_F" for f in z.fills]
 adds = []
 for z in board.zones:
     if z.name != "GND_B":
@@ -30,7 +33,7 @@ for z in board.zones:
         if any(inside(v, f) for v in vias):
             continue
         # a via's 0.4 mm radius plus 0.05 inside both pours (each pour already keeps 0.25 from other copper)
-        room = Polygon(f).buffer(-0.45).intersection(unary_union([g.buffer(-0.45) for g in f_fill]))
+        room = Polygon(f[0], f[1:]).buffer(-0.45).intersection(unary_union([g.buffer(-0.45) for g in f_fill]))
         if room.is_empty:
             continue
         piece = max(getattr(room, "geoms", [room]), key=lambda g: g.area)

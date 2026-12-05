@@ -2,7 +2,7 @@ import { TooltipHint } from "@cad/ui/primitives/tooltip";
 import { useViewerMobile } from "../../../file-viewer/responsive.js";
 import { Popover, PopoverTrigger, PopoverContent } from "@cad/ui/primitives/popover";
 import { useEffect, useState } from 'react';
-import { Eye, LoaderCircle, RotateCcw } from 'lucide-react';
+import { LoaderCircle, RotateCcw } from 'lucide-react';
 import { cn } from '@cad/ui/utils';
 import { Button } from '@cad/ui/primitives/button';
 import { useI18n } from '@cad/ui/i18n';
@@ -16,10 +16,9 @@ const SHOW_AFTER_MS = 150;
 /** A newer revision of the file loading behind the one on screen: the view stays usable meanwhile. */
 export const MODEL_UPDATE_STATUS = Object.freeze({ pending: true, label: "Updating model…" });
 
-/** What loads behind the view, from the loading frame (`loadingProgress`): the engine's progress event
- * says its stage, counted where it has a count (a build's "Building geometry…", "Writing files 1/2…";
- * `progressEvent.js`); cadgen meshing parts its store lacked (a cold open, drawn as the parts arrive)
- * says so, counted; anything else is the model updating. */
+/** What loads behind the view, from the loading frame (`loadingProgress`): a progress event says its
+ * stage, counted where it has a count (`progressEvent.js`); meshing parts no store held (drawn as the
+ * parts arrive) says so, counted; anything else is the model updating. */
 export function modelUpdateStatus(progress) {
   if (isProgressKey(progress?.label)) return { pending: true, label: progress.label, counts: progress.counts || "" };
   if (progress?.label !== "Meshing parts") return MODEL_UPDATE_STATUS;
@@ -52,20 +51,5 @@ export function ViewUpdateStatus({ status, onRetry, className }) {
     {status.error ? <><TooltipHint content={status.error}><span >{t('viewUpdate.failed')}</span></TooltipHint>
       <Button size="icon-xs" variant="ghost" aria-label={t('viewUpdate.retry')} onClick={onRetry}><RotateCcw className="size-3.5" /></Button></>
       : <><LoaderCircle className="size-3.5 shrink-0 animate-spin" aria-hidden="true" /><span className="truncate">{updating}</span></>}
-  </div>;
-}
-
-/**
- * The model on screen is a build's own preview revision, not the saved file:
- * said where the update status is said, for as long as it is drawn -- through the rest of the build,
- * and under the alert of one that failed -- and gone once the saved file replaces it in place.
- */
-export function ViewPreviewLabel({ className }) {
-  const { t } = useI18n();
-  return <div className={cn('pointer-events-auto flex min-w-0 items-center gap-1.5 bg-transparent text-xs font-medium text-foreground', className)}
-    role="status" aria-live="polite" data-view-preview-label>
-    <TooltipHint content={t("status.buildPreviewHint")}>
-      <span className="flex items-center gap-1.5"><Eye className="size-3.5 shrink-0" aria-hidden="true" />{t("status.buildPreview")}</span>
-    </TooltipHint>
   </div>;
 }

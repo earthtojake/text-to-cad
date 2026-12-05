@@ -1,7 +1,7 @@
 """The routes of Orbit's board, planned as geometry, then written by board.py's route stage.
 
 Everything here is millimetres relative to the board's centre (geometry.CX, CY), y down, as geometry.py.
-`plan(board)` reads the placed board (kicad_pcb.read) for every pad and returns a Plan: tracks (polylines),
+`plan(board)` reads the placed board (shared.facts, through KiPy) for every pad and returns a Plan: tracks (polylines),
 arcs and vias, each with its net, layer and width.
 
 - The LED chain: one arc per link (DOUT of one LED to DIN of the next), from the pads' own positions.

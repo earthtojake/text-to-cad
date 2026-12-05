@@ -1,6 +1,6 @@
 // Two kinds of ref. Every document the engine draws -- an `.xbf`, a STEP (`.step`, `.stp`), a
 // document the engine holds by its id -- is named in the engine's own grammar, at the end of this
-// module ("The engine's grammar"), the one `cad <type> inspect` and `select` read. Any other file the
+// module ("The engine's grammar"), the one `cad inspect` and `select` read. Any other file the
 // viewer draws (a robot description, a mesh, a drawing) names what is picked by its renderer's own
 // name for it, a plain label a selector (`robot.urdf#upper_arm`, `bracket.dxf#h2F`, `part.glb#glb:3`).
 //
@@ -20,7 +20,7 @@ const LABEL_SELECTOR_RE = /^[A-Za-z_][A-Za-z0-9_:]*(?:\.[A-Za-z0-9_:]+)*$/;
 // labelled goes by the label (`f:lid.2`); an element no construction names (an imported file's) by
 // its geometric token, 12 hex (`f:9d2e8c1b5a70`). A name is an opaque string the grammar admits:
 // nothing here reads a derivation. Its cases are cadRefs.parity.json's `elementNameCases`, which
-// cad/engine/kernel/trace.py's `ELEMENT_NAME` reads too.
+// cad/_engine/kernel/trace.py's `ELEMENT_NAME` reads too.
 //
 // A feature is a label or `function.operationN`; segments start with a letter and numbers with a
 // digit, so the two never read as one another, and a geometric token holds no dot.
@@ -84,12 +84,16 @@ export function parseCadRefToken(copyText) {
   };
 }
 
-export function buildCadRefToken({ cadPath = "", selector = "", selectors } = {}) {
+/**
+ * `<prefix>#<selectors>`. `engine`: whether the selectors are spelled in the engine's grammar; by default, where
+ * the prefix names a document the engine draws (`isEngineRefFile`).
+ */
+export function buildCadRefToken({ cadPath = "", selector = "", selectors, engine } = {}) {
   const prefix = String(cadPath || "").trim();
   const given = selectors !== undefined ? selectors : selector ? [selector] : [];
   // An engine document's selectors keep their order (`select` answers one shape per selector, in
   // order), and a comma inside a quoted label never splits one.
-  const selectorList = isEngineRefFile(prefix) ? engineSelectorList(given) : labelSelectorList(given);
+  const selectorList = (engine ?? isEngineRefFile(prefix)) ? engineSelectorList(given) : labelSelectorList(given);
   // `<prefix>#` with no selectors is meaningful -- it names a whole file.
   const encodedPrefix = /[\s#"\\]/.test(prefix) ? JSON.stringify(prefix) : prefix;
   return `${encodedPrefix}#${selectorList.join(",")}`;
@@ -98,9 +102,9 @@ export function buildCadRefToken({ cadPath = "", selector = "", selectors } = {}
 // ---- The engine's grammar -----------------------------------------------------------------------
 //
 // A document the engine draws (an `.xbf`, a STEP, a document by its id) is named as the engine names
-// it, in the grammar `cad <type> inspect` and `select` read: cad/engine/refs.py's `parse`, mirrored
+// it, in the grammar `cad inspect` and `select` read: cad/_engine/refs.py's `parse`, mirrored
 // here case for case. The `refCases` of cadRefs.parity.json are asserted against both parsers, and
-// its `spellingCases` against `spellEngineRefs` here and the resolution `cad <type> inspect` runs there.
+// its `spellingCases` against `spellEngineRefs` here and the resolution `cad inspect` runs there.
 //   REF      = [FILE "#"] SELECTOR ("," SELECTOR)*     a bare ELEMENT after an owner is that owner's
 //   SELECTOR = OWNER | [OWNER "/"] ELEMENT              no OWNER: the document's root
 //   OWNER    = SEGMENT ("/" SEGMENT)*                   an occurrence's path, or its last segments
@@ -126,7 +130,7 @@ const isBlank = character => character === " " || character === "\t";
 const DOCUMENT_ID_RE = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/;
 
 /**
- * Whether `value` is a document's id (`cad.engine.ids`): a lower-case canonical UUID, as the
+ * Whether `value` is a document's id (`cad._engine.ids`): a lower-case canonical UUID, as the
  * engine prints it -- a model's, or a file's. A ref's FILE may be one.
  */
 export function isDocumentId(value) {
@@ -350,7 +354,7 @@ function engineSegmentOf(text) {
 }
 
 /**
- * The canonical refs of a served engine document's occurrences and elements, as `cad <type> inspect`
+ * The canonical refs of a served engine document's occurrences and elements, as `cad inspect`
  * answers them and `select` labels what it selects (`refs.owner_text`, `refs.path_text`): an
  * occurrence by its label where that names it alone in the document (`palm`), else by its path from
  * the root, each segment its label numbered among the siblings that share it (`hand/finger.2`); an

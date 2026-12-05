@@ -1,6 +1,6 @@
 // Runtime imports stay inside the app or use shared packages' public exports.
 // Development documentation may link to the packages and repository guidance it
-// describes. The separate cadgen Markdown isolation check protects the wheel's
+// describes. The separate cad Markdown isolation check protects the wheel's
 // ships-alone documentation; this private workspace app is not that distribution.
 import assert from "node:assert/strict";
 import fs from "node:fs";
@@ -15,7 +15,6 @@ const SKIPPED_DIRS = new Set([
   "dist",
   "dist-verify",
   ".vite",
-  ".vercel",
   "coverage",
   "tmp",
   "__pycache__",

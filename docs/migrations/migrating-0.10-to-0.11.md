@@ -5,7 +5,7 @@ command, what `cad run` runs a program in, and setting up and updating as 0.11.0
 How text-to-cad installs and updates today is in [docs/install.md](../install.md); the releases after
 0.11.11 need no migration.
 
-Each change names its tier of the compatibility law ([law 14](../../packages/cad/README.md#the-design-laws),
+Each change names its tier of the compatibility law ([law 14](../design/laws.md#the-design-laws),
 "Compatibility, by who pays for a break"), which says what a change of its kind keeps working.
 
 ## The skills (tier 1)
@@ -100,7 +100,7 @@ The shape is `cad <document_type> <operation> <file>`, the type the file's (`cad
 | `cad inspect <file or id> [REF]` | `cad model inspect <id> [REF]`, `cad step inspect <file>`, `cad glb inspect <file>` |
 | `cad urdf validate robot.urdf`, `cad sdf validate world.sdf`, `cad srdf validate robot.srdf` | unchanged (`--urdf robot.urdf` names an SRDF's URDF) |
 | `cad pcb drc board.kicad_pcb` (the KiCad pull request's) | `cad kicad_pcb drc board.kicad_pcb`; a schematic's ERC, `cad kicad_sch erc board.kicad_sch` |
-| `python -m cad_server.cli.export ...`, `.snapshot`, `.inspect` | `python -m cad_server.cli.<type> <operation> ...` |
+| `python -m cad_server.cli.export ...`, `.snapshot`, `.inspect` | `python -m cad_server.cli.<type> <operation> ...` (in 0.12, `python -m cad_server.cli.<verb> ...` again: [Migrating from 0.11 to 0.12](migrating-0.11-to-0.12.md#the-command-line-tier-1)) |
 | `python -m cad_server.cli.urdf_validate ...` (and `sdf_`, `srdf_`) | `python -m cad_server.cli.urdf validate ...` |
 
 The operations are named for what they do: `export` and `snapshot` are every type's that has them, and

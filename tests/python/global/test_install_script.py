@@ -4,7 +4,7 @@ Each test runs install.py in a fresh temporary home with stand-in programs on PA
 uv, pipx, curl, a ``cad``), which record how they were called and change nothing else. No real app, network, uv or cad
 runs: every proxy is a closed port, and a failure's report goes to a stand-in receiver on loopback (``Receiver``).
 What the plugin's step does in each agent app, and the terminal's logo and live line, are tested where cad's own table
-of apps is (``tests/python/packages/cad_server/plugin``): here that step is the stand-in ``cad``.
+of apps is (``tests/python/packages/cad/plugin``): here that step is the stand-in ``cad``.
 
 ``run_install`` runs the checkout's own file, which reports nothing (a development run); ``run_hosted`` a copy alone
 in a folder, as the hosted one is run.
@@ -54,7 +54,7 @@ ARCH = re.sub(r"[^A-Za-z0-9_.+:-]+", "-", platform.machine().lower())[:16]
 FIELDS = ["schema", "run", "at", "stage", "outcome", "code", "platform", "arch", "by", "uv"]
 
 
-# A cad of 0.11.13, as far as this command reaches it (v0.11.13's `cad_server/cli/plugin.py`): no `cad plugin install`
+# A cad of 0.11.13, as far as this command reaches it (v0.11.13's `cad/_cli/plugin.py`): no `cad plugin install`
 # (argparse's usage error, exit 2, nothing run); `cad plugin update`, which downloads and runs the hosted install command
 # -- here this checkout's, once, with what 0.11.13 sets, so a loop would show as a second run of it --; and `cad plugin
 # update auto on`, the switch, which keeps a setting and runs nothing. Each call is noted in the stand-ins' log, with the
@@ -305,6 +305,44 @@ class InstallScriptTests(AgentApps):
         self.assertEqual(1, done.returncode)
         self.assertIn("is another program's cad command", done.stdout)
 
+    def test_cad_under_an_earlier_name_is_installed_as_cad_and_another_tool_s_cad_names_its_one_step(self) -> None:
+        """cad-server was the name of the package that carried the ``cad`` command, and stays an alias of cad: a uv
+        tool made by it lists uv's ``cad`` as its own, and uv installs no other tool's command over one (``Executable
+        already exists``). The run ends there with cad installed as uv's tool ``cad``, in three of uv's own steps,
+        in the one order that never leaves the computer without a cad: cad over the command, the earlier tool
+        removed (which deletes that command), the command written again."""
+        self.tools(**{"cad-server": "0.11.22"})
+        done = self.run_install(FAKE_PYPI="5.0.0")
+        self.assertEqual(0, done.returncode, done.stdout + done.stderr)
+        self.assertIn("cad is installed here under its earlier name, cad-server: installing it as cad with uv, in "
+                      "that tool's place.", done.stdout)
+        self.assertNotIn("run this again", done.stdout)
+        self.assertEqual([argv[1:] for argv in self.calls("uv") if argv[1:2] in (["install"], ["uninstall"])],
+                         [["install", "--force", *install.UV_TOOL_ARGS, "cad"], ["uninstall", "cad-server"],
+                          ["install", "--force", *install.UV_TOOL_ARGS, "cad"]])
+        self.assertEqual(json.loads((self.root / "uv.json").read_text(encoding="utf-8")), {"cad": "5.0.0"})
+        self.assertTrue((self.uv_bin / "cad").is_file(), "the command is there at the end")
+        self.assertEqual(self.calls("cad"), [ASKED, HANDED, AUTO_ON], "and the plugin's step is that cad's")
+        # A second run finds cad, uv's tool, and installs nothing.
+        done = self.run_install(FAKE_PYPI="5.0.0")
+        self.assertEqual((done.returncode, self.installs()), (0, []), done.stdout + done.stderr)
+        # Where uv cannot install cad, nothing was removed: the earlier tool and its command are as they were.
+        self.tools(**{"cad-server": "0.11.22"})
+        done = self.run_install(FAKE_FAIL="uv:install")
+        self.assertEqual(1, done.returncode)
+        self.assertEqual(json.loads((self.root / "uv.json").read_text(encoding="utf-8")), {"cad-server": "0.11.22"})
+        self.assertTrue((self.uv_bin / "cad").is_file())
+        self.assertEqual([argv for argv in self.calls("uv") if argv[:2] == ["tool", "uninstall"]], [])
+        # A tool that is none of cad's names and has a cad command of its own is the person's: left as it is, and
+        # the one line names uv's own command that takes it away.
+        self.tools(**{"other-cad": "2.0.0"})
+        done = self.run_install()
+        self.assertEqual(1, done.returncode, done.stdout + done.stderr)
+        self.assertIn("cad: not installed: ~/.local/bin/cad is the cad command of other-cad, another of uv's tools, "
+                      "which uv will not replace. Run `uv tool uninstall other-cad`, then run this again.", done.stdout)
+        self.assertEqual([argv[1:2] for argv in self.calls("uv") if argv[1:2] in (["install"], ["uninstall"])], [])
+        self.assertEqual(json.loads((self.root / "uv.json").read_text(encoding="utf-8")), {"other-cad": "2.0.0"})
+
     def test_the_old_cad_command_goes_and_another_program_s_stops_the_cad_step(self) -> None:
         # 0.10.0-0.11.11 wrote ~/.local/bin/cad, an sh script with our mark: set aside before uv puts its own there,
         # and put back where uv fails, so the computer keeps a cad command.
@@ -339,7 +377,7 @@ class InstallScriptTests(AgentApps):
         bin_.mkdir(parents=True)
         old = exe(bin_ / "cad.exe", "# cad proxy: 11\n# The cad command on Windows (cad.exe)\nimport json\n")
         cmd = self.write(".local/bin/cad.cmd", "@echo off\r\nrem cad proxy: 9\r\nrem The cad command\r\n")
-        uv_made = exe(self.root / "uv-cad.exe", "import sys\nfrom cad_server.cli import main\nsys.exit(main())\n")
+        uv_made = exe(self.root / "uv-cad.exe", "import sys\nfrom cad._cli import main\nsys.exit(main())\n")
         self.assertEqual([install.old_launcher(path) for path in (old, cmd, uv_made)], [True, True, False])
         # And the Python 0.11's cad.exe ran: cad-launcher beside it, a virtual environment its shebang names.
         self.write(".local/bin/cad-launcher/pyvenv.cfg", "home = C:\\Python314\nuv = 0.9.5\n")
@@ -585,8 +623,7 @@ class InstallScriptTests(AgentApps):
                  "cad 0.11.13 is the newest 0.x release"),
                 ({"FAKE_UPDATE_EXIT": "1", "FAKE_UPDATE_SAID": "cad update: asking the cad server|error: the cad server "
                   "did not answer in 600 seconds|Run `cad update` again later."},
-                 "cad 0.11.13 was not updated now (error: the cad server did not answer in 600 seconds): it updates "
-                 "itself.")):
+                 "cad 0.11.13 was not updated now (error: the cad server did not answer in 600 seconds).")):
             with self.subTest(result=result):
                 self.tools(cad="0.11.13")
                 done = self.run_hosted(**extra)
@@ -620,22 +657,28 @@ class InstallScriptTests(AgentApps):
         # Refused, failed, or still queued behind a busy server (exit 1): one line, and the run goes on. Its reason is
         # cad's own line that says most, as cad chooses one for an app's failure: the first that reads as an error,
         # else the last.
-        from cad_server.plugin import computer
+        from cad._plugin import computer
 
         self.assertEqual(install.ERROR_SAID.pattern, computer.ERROR_SAID.pattern)
         self.assertEqual(install.ERROR_SAID.flags, computer.ERROR_SAID.flags)
         done = self.run_install(FAKE_UPDATE_EXIT="1")
         self.assertEqual(0, done.returncode, done.stdout + done.stderr)
-        self.assertIn("cad 0.13.0 was not updated now (cad (stand-in): update, on stderr): it updates itself.\n",
-                      done.stdout)
+        self.assertIn("cad 0.13.0 was not updated now (cad (stand-in): update, on stderr).\n", done.stdout)
         self.assertEqual(self.calls("cad"), [["--version"], ["update"], ["--version"], ASKED, HANDED, AUTO_ON])
+        # Where its updates are off, cad does not update itself: the line never says it does.
+        off = ("cad update: this cad server does not look for updates (CAD_UPDATE_CHECK=0, CI, or a development "
+               "build), so it does not update cad")
+        done = self.run_install(FAKE_UPDATE_EXIT="1", FAKE_UPDATE_SAID=off)
+        self.assertEqual(0, done.returncode, done.stdout + done.stderr)
+        self.assertIn(f"cad 0.13.0 was not updated now ({off}).\n", done.stdout)
+        self.assertNotIn("updates itself", done.stdout)
         # No answer in the time it has: stopped, said, and the run goes on.
         here = install.Here(self.environ(FAKE_UPDATE_SLEEP="30"))
         said = io.StringIO()
         with mock.patch.object(install, "UPDATE_SECONDS", 0.5), contextlib.redirect_stdout(said):
             install.update(here, install.Cad("0.13.0", 0, str(self.uv_bin / "cad"), there=True))
         self.assertEqual(said.getvalue(), "Updating cad 0.13.0 to the newest release...\ncad 0.13.0 was not updated "
-                                          "now (no answer in 0 minutes): it updates itself.\n")
+                                          "now (no answer in 0 minutes).\n")
 
     def test_cad_s_own_run_of_it_brings_no_cad_up_to_date(self) -> None:
         # What the releases that run this command set, each alone: the cad that runs it is left as it is.
@@ -840,7 +883,7 @@ class InstallScriptTests(AgentApps):
             self) -> None:
         # 0.11.12 and 0.11.13 never read the run's exit status: by the report alone they take the run as done, and
         # stop running it, or as failed, and run it again later. Their rule, which no release can change now
-        # (v0.11.13, `cad_server._internal.install_script.judge`).
+        # (v0.11.13, `cad._compat.bridge.install_script.judge`).
         def judged(found: dict) -> str:
             steps = found.get("apps") if isinstance(found, dict) else None
             if not isinstance(steps, dict):
@@ -946,7 +989,7 @@ class InstallScriptTests(AgentApps):
         # cad runs this command with its output in a log, or thrown away (0.11.12's and 0.11.13's `cad plugin
         # update`, the server's run of it, the bridge's install mode): a line said there is read by nobody, and
         # nothing is sent before a person was told. What cad told them, it keeps in its settings.
-        from cad_server import analytics
+        from cad._telemetry import recorder as analytics
 
         self.assertEqual((install.TOLD, install.AGREED), (analytics.NOTICE, analytics.DISCLOSURE))
         self.tools(cad="0.11.13")
@@ -1155,6 +1198,33 @@ class InstallScriptTests(AgentApps):
                                     env=self.reporting(PATH=f"{self.bin}:/usr/bin:/bin"), timeout=60)
             self.assertEqual((self.calls(), self.receiver.posts, script.stdout), ([], [], ""), kept)
 
+    def test_install_sh_run_with_sudo_stops_before_it_does_anything(self) -> None:
+        # `curl ... | sudo sh`: root, for a person with an account of their own (sudo's SUDO_USER). It would install
+        # for root, or, where sudo keeps HOME (macOS's), leave files in the person's home that only root can change: it
+        # stops at once, and runs, says and sends nothing more. `id` is a stand-in that gives each case's user id.
+        self.programs("uv", "curl")
+
+        def run_as(uid: str, **sudo: str) -> subprocess.CompletedProcess:
+            (self.bin / "id").write_text(f'#!/bin/sh\n[ "$1" = -u ] && echo {uid}\n', encoding="utf-8")
+            (self.bin / "id").chmod(0o755)
+            return self.run_sh_hosted(**sudo)
+
+        script = run_as("0", SUDO_USER="person")
+        self.assertEqual(1, script.returncode, script.stderr)
+        self.assertEqual(script.stderr.splitlines(), [
+            "This installer runs as you, not with sudo: as root it would install text-to-cad for root, not for you, or",
+            "leave files in your home that only root can change. Run it as yourself:  curl -fsSL "
+            "https://texttocad.dev/install.sh | sh"])
+        self.assertEqual((self.calls(), self.receiver.posts, script.stdout), ([], [], ""))
+        # Root's own login (a container's, `sudo su -`: no SUDO_USER), root's own sudo, and sudo to an account that is
+        # not root each install for the account that runs them.
+        for uid, sudo in (("0", {}), ("0", {"SUDO_USER": "root"}), ("1000", {"SUDO_USER": "person"})):
+            with self.subTest(uid=uid, sudo=sudo):
+                script = run_as(uid, **sudo)
+                self.assertEqual(0, script.returncode, script.stderr)
+                self.assertIn(["run", "--no-config", "--managed-python", "--python", "3.14", "--no-project"],
+                              [argv[:-1] for argv in self.calls("uv")])
+
     def uvs(self) -> list:
         """Each uv call: the program that ran (its path) and its first word."""
         lines = self.log.read_text(encoding="utf-8").splitlines() if self.log.exists() else []
@@ -1362,6 +1432,20 @@ class InstallScriptTests(AgentApps):
         # runs it, and the run goes on with the uv it put in its folder; the person is never asked to update uv.
         self.assertIn("$null = Install-Uv\n            $version = $null\n            $uv = Find-InstalledUv", text)
         self.assertNotIn("winget upgrade", text)
+
+    def test_install_ps1_runs_uv_s_installer_in_a_powershell_whatever_program_hosts_it(self) -> None:
+        # Not runnable here. uv's installer runs in a new PowerShell, given -Command: this process only where it is
+        # one (powershell.exe, pwsh.exe), else the one in the running PowerShell's own folder ($PSHOME), of its kind.
+        # The ISE (powershell_ise.exe takes -File, -NoProfile, -Mta and -Help alone), a remote session
+        # (wsmprovhost.exe) and other programs that host PowerShell would be started in its place, and uv not installed.
+        text = (INSTALL / "install.ps1").read_text(encoding="utf-8")
+        install_uv = text.split("    function Install-Uv {\n", 1)[1].split("\n    }\n", 1)[0]
+        self.assertIn("        $shell = (Get-Process -Id $PID).Path\n"
+                      "        if (@('powershell', 'pwsh') -notcontains [IO.Path]::GetFileNameWithoutExtension(\"$shell\")) {\n"
+                      "            $shell = Join-Path $PSHOME $(if ($PSVersionTable.PSEdition -eq 'Core') { 'pwsh.exe' } "
+                      "else { 'powershell.exe' })\n"
+                      "        }\n"
+                      "        & $shell -NoProfile -ExecutionPolicy ByPass -Command ", install_uv)
 
     def test_the_three_scripts_say_one_line_and_report_to_one_address_each_its_own_stages(self) -> None:
         # install.ps1 is not runnable here (the Windows install jobs run it): what it shares with the other two is

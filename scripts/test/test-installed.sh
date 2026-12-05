@@ -17,8 +17,10 @@
 # editable ones, or this would silently test the source tree again. See _link_repo_deps.
 #
 # Usage: scripts/test/test-installed.sh [--wheels DIR]
-#   DIR holds cad's wheel and its aliases' (cad, cad_server, cad_mcp), as
-#   scripts/release/check-wheel-contents.sh leaves them; without it they are built.
+#   DIR holds cad's wheel and its aliases' (cad, cad_server, cad_mcp), as scripts/release/check-wheel-contents.sh
+#   leaves them, or a release's: cad's for several platforms, of which this machine's is taken. Without it they are
+#   built (cad's by scripts/release/wheel_contents.py build, with the native library and the page's module
+#   packages/libcad/dist holds).
 # The uv tool and the old way install the same wheels written again as a release no index holds, above PyPI's
 # newest (scripts/test/real_computer.py stamp and publish): an index's release never stands in. They need uv and
 # the network (the wheels' dependencies).
@@ -78,7 +80,7 @@ DIST="$WORK/dist"
 mkdir -p "$EMPTY" "$DIST"
 # The builds below run on the engine's daemon, as every build does: this run's own, in a private
 # folder, stopped on the way out.
-export CAD_ENGINE_DIR="$WORK/engine" CAD_CACHE_DIR="$WORK/no-0.7-store"
+export CAD_RUNTIME_DIR="$WORK/engine" CAD_CACHE_DIR="$WORK/no-0.7-store"
 cleanup() {
   # The server the venv's commands and the CAD app started, the uv tool's, and the old way's, if any.
   if [ -x "$VENV/bin/cad" ]; then
@@ -86,10 +88,10 @@ cleanup() {
       || echo "warning: this run's server did not stop" >&2
   fi
   if [ -x "$WORK/tool-bin/cad" ]; then
-    CAD_STATE_DIR="$WORK/tool-state" CAD_ENGINE_DIR="$WORK/tool-engine" "$WORK/tool-bin/cad" server stop >/dev/null 2>&1 || true
+    CAD_STATE_DIR="$WORK/tool-state" CAD_RUNTIME_DIR="$WORK/tool-engine" "$WORK/tool-bin/cad" server stop >/dev/null 2>&1 || true
   fi
   if [ -x "$WORK/bridge/bin/python" ]; then
-    CAD_STATE_DIR="$WORK/bridge-state" CAD_ENGINE_DIR="$WORK/bridge-engine" "$WORK/bridge/bin/python" -m cad_server.engine stop >/dev/null 2>&1 || true
+    CAD_STATE_DIR="$WORK/bridge-state" CAD_RUNTIME_DIR="$WORK/bridge-engine" "$WORK/bridge/bin/python" -m cad._cli.engine_verbs stop >/dev/null 2>&1 || true
   fi
   rm -rf "$WORK"
 }
@@ -99,8 +101,8 @@ export CAD_STATE_DIR="$WORK/state"
 # No version feed and no telemetry: nothing here asks the network but for the wheels' dependencies. The servers'
 # pages on a free port of this run's, never the machine's 3245.
 export CAD_API_URL="http://127.0.0.1:9" CAD_UPDATE_CHECK=0 DO_NOT_TRACK=1 CAD_TELEMETRY=0
-CAD_ENGINE_DEFAULT_PORT="$("$PYTHON_BIN" -c 'import socket; s = socket.socket(); s.bind(("127.0.0.1", 0)); print(s.getsockname()[1])')"
-export CAD_ENGINE_DEFAULT_PORT
+CAD_VIEWER_DEFAULT_PORT="$("$PYTHON_BIN" -c 'import socket; s = socket.socket(); s.bind(("127.0.0.1", 0)); print(s.getsockname()[1])')"
+export CAD_VIEWER_DEFAULT_PORT
 unset CAD_INSTALLATION_VERSION CAD_VERSION
 # No uv tool cad, unless a step installs one: a cad that is not the uv tool hands its server to an installed one
 # (`cad mcp`), and a developer's own, in uv's real tool folder, is never this run's.
@@ -112,7 +114,9 @@ step() { printf '\n== %s\n' "$*"; }
 if [ -z "$WHEELS" ]; then
   step "Build the wheels"
   "$REPO_ROOT/scripts/bundle/bundle.sh" >/dev/null
-  for project in cad aliases/cad-server aliases/cad-mcp; do
+  "$PYTHON_BIN" "$REPO_ROOT/scripts/release/wheel_contents.py" build "$DIST" >"$WORK/build.log" 2>&1 \
+    || { cat "$WORK/build.log" >&2; fail "the cad wheel's build"; }
+  for project in aliases/cad-server aliases/cad-mcp; do
     "$PYTHON_BIN" -m build --wheel --outdir "$DIST" "$REPO_ROOT/packages/$project" >"$WORK/build.log" 2>&1 \
       || { cat "$WORK/build.log" >&2; fail "the $project wheel's build"; }
   done
@@ -120,9 +124,26 @@ if [ -z "$WHEELS" ]; then
 else
   step "Use the supplied wheels"
 fi
-# cad's wheel and its two aliases': a wheel's name spells a distribution's hyphens as underscores.
-installing=()
-for distribution in cad cad_server cad_mcp; do
+# cad's wheel for this machine (a release's folder holds one a platform: the one whose tag this Python installs)
+# and its two aliases': a wheel's name spells a distribution's hyphens as underscores.
+cad_wheel="$("$PYTHON_BIN" - "$WHEELS" <<'PY'
+import sys
+from pathlib import Path
+try:
+    from packaging.tags import sys_tags
+except ImportError:
+    from pip._vendor.packaging.tags import sys_tags
+here = {str(tag) for tag in sys_tags()}
+found = [wheel for wheel in sorted(Path(sys.argv[1]).glob("cad-[0-9]*.whl"))
+         if any(f"{python}-{abi}-{platform}" in here for python in wheel.stem.split("-")[2].split(".")
+                for abi in wheel.stem.split("-")[3].split(".") for platform in wheel.stem.split("-")[4].split("."))]
+print(found[0] if len(found) == 1 else "")
+PY
+)"
+[ -n "$cad_wheel" ] && [ -f "$cad_wheel" ] || fail "expected one cad wheel this machine installs in $WHEELS"
+installing=("$cad_wheel")
+echo "   $(basename "$cad_wheel")"
+for distribution in cad_server cad_mcp; do
   found=("$WHEELS/$distribution"-[0-9]*.whl)
   [ "${#found[@]}" -eq 1 ] && [ -f "${found[0]}" ] || fail "expected one $distribution wheel in $WHEELS"
   installing+=("${found[0]}")
@@ -148,18 +169,26 @@ _link_repo_deps
 step "The installed packages are the WHEELS', not the checkout's; cadgen is the library's alias"
 "$VENV/bin/python" - <<'PY' || exit 1
 import pathlib, sys
-import cad, cad_mcp, cad_server, cadgen
+import cad, cad._mcp.stdio, cad_server, cadgen
 import cadgen.build123d
-for package in (cad, cad_server, cad_mcp, cadgen):
+for package in (cad, cad_server, cad._mcp.stdio, cadgen):
     where = pathlib.Path(package.__file__).resolve()
     if "site-packages" not in where.parts:
         sys.exit(f"FAIL: imported {package.__name__} from {where}, not an installed wheel")
     print(f"   {package.__name__} at {where.parent}")
+# libcad, which cad's wheel carries: the native library its reads load, beside the loader, and it loads.
+import cad._libcad
+library = cad._libcad.library()
+if library is None or "site-packages" not in library.resolve().parts or not library.is_file():
+    sys.exit(f"FAIL: libcad's native library is {library}, not the installed wheel's")
+if cad._libcad.unavailable(load=True) is not None:
+    sys.exit(f"FAIL: the installed wheel's native library does not load: {cad._libcad.unavailable()}")
+print(f"   cad._libcad at {library.parent}")
 import cad.build123d
-if cadgen.build123d is not cad.build123d or cadgen.model is not cad.model:
+if cadgen.build123d is not cad.build123d or cadgen.model is not cad.xbf:
     sys.exit("FAIL: the cadgen alias is not the library's own modules and names")
-# One distribution, cad: each package that reports a release reports cad's, never an alias's (cad_mcp, the
-# transport inside cad, reports none of its own).
+# One distribution, cad: each package that reports a release reports cad's, never an alias's (the transport
+# inside cad, cad._mcp.stdio, reports none of its own).
 from importlib.metadata import version
 releases = {cad.__version__, cad_server.__version__, version("cad")}
 if len(releases) != 1:
@@ -184,8 +213,8 @@ echo "   $PTH"
 step "Assets resolve to the packaged runtime"
 "$VENV/bin/python" - <<'PY' || exit 1
 import sys
-from cad_server.assets import viewer_dist_dir
-from cad_server.mcp.ui import app_dir
+from cad._viewer.assets import viewer_dist_dir
+from cad._mcp.ui import app_dir
 for label, resolved in (
     ("Viewer client", viewer_dist_dir()),
     ("CAD app page", app_dir()),
@@ -205,7 +234,7 @@ echo "   $SHIM_COMMAND"
 # The list comes from the INSTALLED registry, not from a copy of it here: a
 # hand-written list goes stale silently the first time a command is renamed, and
 # then this step passes while checking commands that no longer exist.
-"$VENV/bin/python" -c 'from cad_server.cli import _COMMANDS; print("\n".join(sorted(_COMMANDS)))' \
+"$VENV/bin/python" -c 'from cad._cli import _COMMANDS; print("\n".join(sorted(_COMMANDS)))' \
   >"$WORK/commands.txt" || fail "read the installed command registry"
 [ -s "$WORK/commands.txt" ] || fail "the installed command registry is empty"
 while read -r command; do
@@ -219,7 +248,10 @@ done <"$WORK/commands.txt"
 RELEASE="$("$VENV/bin/python" -c 'import cad; print(cad.__version__)')"
 STAMP="$("$PYTHON_BIN" "$REPO_ROOT/scripts/test/real_computer.py" stamp "$((9000 + $$ % 900))")" \
   || fail "the release to stamp the wheels with"
-"$PYTHON_BIN" "$REPO_ROOT/scripts/test/real_computer.py" publish "$WHEELS" "$STAMP" "$WORK/stamped" >/dev/null \
+RELEASED="$WORK/released"
+mkdir -p "$RELEASED"
+cp "${installing[@]}" "$RELEASED/"
+"$PYTHON_BIN" "$REPO_ROOT/scripts/test/real_computer.py" publish "$RELEASED" "$STAMP" "$WORK/stamped" >/dev/null \
   || fail "writing the wheels again as $STAMP"
 UV=(uv)
 command -v uv >/dev/null 2>&1 || UV=("$PYTHON_BIN" -m uv)
@@ -235,7 +267,7 @@ export UV_TOOL_DIR="$WORK/tools" UV_TOOL_BIN_DIR="$WORK/tool-bin" UV_PYTHON_INST
 grep -q 'name = "cad"' "$UV_TOOL_DIR/cad/uv-receipt.toml" || fail "the tool's receipt does not name cad"
 (
   cd "$EMPTY"
-  export CAD_STATE_DIR="$WORK/tool-state" CAD_ENGINE_DIR="$WORK/tool-engine"
+  export CAD_STATE_DIR="$WORK/tool-state" CAD_RUNTIME_DIR="$WORK/tool-engine"
   [ "$("$UV_TOOL_BIN_DIR/cad" --version | head -n 1)" = "cad $STAMP" ] || fail "the tool's cad --version"
   # On by default for a global install, before anything is written; then turned on, as one line each.
   [ "$("$UV_TOOL_BIN_DIR/cad" update auto status)" = "update auto: on" ] || fail "cad update auto status, by default"
@@ -266,7 +298,7 @@ step "A uv tool installed as cad-server: uv tool install cad-server gives the ca
     || fail "uv tool install cad-server"
   [ -x "$UV_TOOL_BIN_DIR/cad" ] || fail "uv tool install cad-server wrote no cad command in $UV_TOOL_BIN_DIR"
   cd "$EMPTY"
-  [ "$(CAD_STATE_DIR="$WORK/alias-state" CAD_ENGINE_DIR="$WORK/alias-engine" "$UV_TOOL_BIN_DIR/cad" --version | head -n 1)" = "cad $STAMP" ] \
+  [ "$(CAD_STATE_DIR="$WORK/alias-state" CAD_RUNTIME_DIR="$WORK/alias-engine" "$UV_TOOL_BIN_DIR/cad" --version | head -n 1)" = "cad $STAMP" ] \
     || fail "cad --version of the uv tool cad-server"
 ) || exit 1
 echo "   $WORK/alias-bin/cad: cad $STAMP"
@@ -290,40 +322,40 @@ import glob, hashlib, os, sys, sysconfig, zipfile
 site = sysconfig.get_paths()["purelib"]
 wheel = glob.glob(os.path.join(sys.argv[1], "cad-[0-9]*.whl"))[0]
 with zipfile.ZipFile(wheel) as archive:
-    for name in (name for name in archive.namelist() if name.startswith("cad_server/") and name.endswith(".py")):
+    for name in (name for name in archive.namelist() if name.startswith(("cad/", "cad_server/")) and name.endswith(".py")):
         path = os.path.join(site, *name.split("/"))
         if not os.path.isfile(path) or hashlib.sha256(open(path, "rb").read()).digest() != hashlib.sha256(archive.read(name)).digest():
             sys.exit(f"FAIL: cad-server's environment is not {os.path.basename(wheel)}: {name} differs")
 PY
 (cd "$EMPTY" && CAD_STATE_DIR="$WORK/bridge-state" "$BRIDGE/bin/python" -m cad_server._internal.proxy --version \
   >"$WORK/proxy.log" 2>&1) && fail "the proxy ran an installation where none is registered"
-expected="$("$BRIDGE/bin/python" -c 'from cad_server._internal.proxy import NONE_INSTALLED; print(NONE_INSTALLED)')"
+expected="$("$BRIDGE/bin/python" -c 'from cad._compat.bridge.proxy import NONE_INSTALLED; print(NONE_INSTALLED)')"
 [ "$(cat "$WORK/proxy.log")" = "$expected" ] || { cat "$WORK/proxy.log" >&2; fail "python -m cad_server._internal.proxy"; }
-(cd "$EMPTY" && CAD_STATE_DIR="$WORK/bridge-state" CAD_ENGINE_DIR="$BRIDGE_ENGINE" exec "$BRIDGE/bin/python" -P -m cad_server._internal.engine_daemon \
+(cd "$EMPTY" && CAD_STATE_DIR="$WORK/bridge-state" CAD_RUNTIME_DIR="$BRIDGE_ENGINE" exec "$BRIDGE/bin/python" -P -m cad_server._internal.engine_daemon \
   >"$WORK/bridge-daemon.log" 2>&1) &
 answered=0
 for _ in $(seq 300); do
-  if CAD_STATE_DIR="$WORK/bridge-state" CAD_ENGINE_DIR="$BRIDGE_ENGINE" "$BRIDGE/bin/cad" server status --json 2>/dev/null | grep -q '"version"'; then
+  if CAD_STATE_DIR="$WORK/bridge-state" CAD_RUNTIME_DIR="$BRIDGE_ENGINE" "$BRIDGE/bin/cad" server status --json 2>/dev/null | grep -q '"version"'; then
     answered=1
     break
   fi
   kill -0 $! 2>/dev/null || break
   sleep 0.2
 done
-CAD_STATE_DIR="$WORK/bridge-state" CAD_ENGINE_DIR="$BRIDGE_ENGINE" "$BRIDGE/bin/cad" server stop >/dev/null 2>&1 || true
+CAD_STATE_DIR="$WORK/bridge-state" CAD_RUNTIME_DIR="$BRIDGE_ENGINE" "$BRIDGE/bin/cad" server stop >/dev/null 2>&1 || true
 [ "$answered" -eq 1 ] || { cat "$WORK/bridge-daemon.log" >&2; fail "python -P -m cad_server._internal.engine_daemon never answered"; }
 echo "   bin/cad, cad_server._internal.proxy and cad_server._internal.engine_daemon of cad $STAMP"
 
-# The CAD app as an agent host starts it: the cad-mcp alias's command starts the server as `cad server start` does,
-# then serves MCP on stdio. The host: the command, a folder, and the release whose server must serve the model.
-step "Serve the CAD app over MCP through the shim, as an agent host starts it"
+# The CAD app as an agent host starts it: the cad-mcp alias's command serves it over MCP on stdio itself, and starts
+# the viewer as it begins. The host: the command, a folder, and the release that must serve the model.
+step "Serve the CAD app over MCP, as an agent host starts it"
 cat >"$WORK/host.py" <<'PY'
 import json, os, subprocess, sys, threading
 
-# Served cards through the development switch (CAD_MCP_PRESENTATION): a host that is not the Codex app is
-# offered no tools, and cards show the page and its launch with no tab to wait for.
+# Served tabs through the development switch (CAD_MCP_PRESENTATION): a host that is not the Codex app is
+# offered no tools otherwise.
 server = subprocess.Popen([sys.argv[1]], stdin=subprocess.PIPE, stdout=subprocess.PIPE, text=True,
-                          env={**os.environ, "CAD_MCP_PRESENTATION": "inline"})
+                          env={**os.environ, "CAD_MCP_PRESENTATION": "tabs"})
 # Bounds a hang, not the work.
 watchdog = threading.Timer(900, server.kill)
 watchdog.daemon = True
@@ -346,24 +378,24 @@ def call(request_id, method, params):
     sys.exit(f"FAIL: {os.path.basename(sys.argv[1])} exited during {method}")
 
 
-# As an MCP Apps host shown cards: it is served the page.
+# As an MCP Apps host shown tabs: it is served the page.
 ui = {"extensions": {"io.modelcontextprotocol/ui": {"mimeTypes": ["text/html;profile=mcp-app"]}}}
 call(1, "initialize", {"protocolVersion": "2025-06-18", "capabilities": ui, "clientInfo": {"name": "test-installed", "version": "0"}})
 send({"method": "notifications/initialized"})
 tools = {tool["name"]: tool for tool in call(2, "tools/list", {})["tools"]}
-uri = tools["cad_show"]["_meta"]["ui"]["resourceUri"]
+uri = tools["cad_open"]["_meta"]["ui"]["resourceUri"]
 page = call(3, "resources/read", {"uri": uri})["contents"][0]["text"]
 # The page is package data: a wheel without it serves a placeholder that says so.
 if "missing from this install" in page or "<script" not in page:
     sys.exit(f"FAIL: {uri} is not the packaged CAD app")
-# Showing a model mounts a view whose launch says which server serves it: the release expected.
+# Opening a model launches a view whose launch says which server serves it: the release expected.
 mesh = os.path.join(sys.argv[2], "shown.stl")
 with open(mesh, "w", encoding="utf-8") as handle:
     handle.write("solid t\nfacet normal 0 0 1\nouter loop\nvertex 0 0 0\nvertex 1 0 0\nvertex 0 1 0\nendloop\nendfacet\nendsolid t\n")
-shown = call(4, "tools/call", {"name": "cad_show", "arguments": {"source": mesh}})
+shown = call(4, "tools/call", {"name": "cad_open", "arguments": {"source": mesh}})
 launch = (shown.get("structuredContent") or {}).get("launch") or {}
 if shown.get("isError") or launch.get("version") != sys.argv[3] or launch.get("model") != os.path.abspath(mesh):
-    sys.exit(f"FAIL: cad_show answered {shown}")
+    sys.exit(f"FAIL: cad_open answered {shown}")
 server.stdin.close()
 if server.wait(30) != 0:
     sys.exit(f"FAIL: {os.path.basename(sys.argv[1])} exited {server.returncode} when the host closed its input")
@@ -371,13 +403,13 @@ watchdog.cancel()
 print(f"   {len(tools)} tools; the app is {len(page) // 1024} KiB at {uri}")
 PY
 "$VENV/bin/python" "$WORK/host.py" "$VENV/bin/$SHIM_COMMAND" "$WORK" "$RELEASE" || exit 1
-# With a uv tool cad installed, this shim, which is not it, serves from the tool's server: the tool's release. Its
-# server stopped at once, in folders of its own.
+# With a uv tool cad installed, this command, which is not it, still serves the CAD app at its own release: the
+# viewer it starts is the tool's, stopped at once, in folders of its own.
 (
   export UV_TOOL_DIR="$TOOL_DIR" UV_TOOL_BIN_DIR="$WORK/tool-bin" CAD_STATE_DIR="$WORK/tool-state" \
-    CAD_ENGINE_DIR="$WORK/tool-engine"
+    CAD_RUNTIME_DIR="$WORK/tool-engine"
   status=0
-  "$VENV/bin/python" "$WORK/host.py" "$VENV/bin/$SHIM_COMMAND" "$WORK" "$STAMP" || status=$?
+  "$VENV/bin/python" "$WORK/host.py" "$VENV/bin/$SHIM_COMMAND" "$WORK" "$RELEASE" || status=$?
   "$WORK/tool-bin/cad" server stop >/dev/null 2>&1 || true
   exit "$status"
 ) || exit 1
@@ -387,7 +419,7 @@ mkdir -p "$EMPTY/models"
 cat >"$EMPTY/models/probe.py" <<'PY'
 # A model script explicitly calls its model, writing what its decorators declare. Deliberately the simplest one that
 # exists: this checks that an installed server can build at all, not that it models anything interesting.
-from cad.engine import step, stl, xbf
+from cad._engine import step, stl, xbf
 import build123d as bd
 
 
@@ -413,11 +445,11 @@ done
 echo "   built an xbf and the STEP and STL it declares"
 
 # The script above wrote the files the model DECLARES. This is the other half: an export of
-# the document to a destination the command names.
+# the document to a destination the command names, one a command.
 step "Export the document"
-"$COMMAND_PATH" xbf export models/XBF/probe.xbf models/exported.step models/exported.stl \
-  >"$WORK/export.log" 2>&1 || { cat "$WORK/export.log" >&2; fail "$COMMAND xbf export"; }
 for written in exported.step exported.stl; do
+  "$COMMAND_PATH" export models/XBF/probe.xbf "models/$written" >"$WORK/export.log" 2>&1 \
+    || { cat "$WORK/export.log" >&2; fail "$COMMAND export models/XBF/probe.xbf models/$written"; }
   [ -s "$EMPTY/models/$written" ] || { cat "$WORK/export.log" >&2; fail "export wrote no models/$written"; }
 done
 echo "   wrote a STEP and an STL from the document"
@@ -427,13 +459,116 @@ echo "   wrote a STEP and an STL from the document"
 step "Check the part for each process"
 for process in cnc sheet molding printing; do
   status=0
-  "$COMMAND_PATH" step dfm models/probe.step --process "$process" >"$WORK/dfm-$process.log" 2>&1 || status=$?
+  "$COMMAND_PATH" dfm models/probe.step --process "$process" >"$WORK/dfm-$process.log" 2>&1 || status=$?
   # A verdict either way (a cube is no sheet): 0 or 1. 2 is the command refused, 3 a check that did not run.
   case "$status" in
     0|1) ;;
-    *) cat "$WORK/dfm-$process.log" >&2; fail "$COMMAND step dfm --process $process exited $status" ;;
+    *) cat "$WORK/dfm-$process.log" >&2; fail "$COMMAND dfm --process $process exited $status" ;;
   esac
 done
 echo "   a verdict for cnc, sheet, molding and printing"
+
+# The page's view core is the one cad's wheel carries with the page's build (cad/_static/viewer/libcad), an install's
+# one copy of it: the server serves its module by its digest's name, the page's manifest naming it and the texts
+# beside it, and the CAD app's tunnel the same files: asked as its page asks them, by the card's requests (cad_http,
+# with the capability a launch hands the page) of an MCP session the cad-mcp alias's command serves, as an agent host
+# starts it. The module's digest is the one the wheel's manifest of it records.
+step "The page's view core: the installed wheel's module, from the server and through the CAD app's tunnel"
+"$COMMAND_PATH" viewer --json >"$WORK/viewer.json" || fail "$COMMAND viewer --json"
+"$VENV/bin/python" - "$WORK/viewer.json" "$cad_wheel" "$VENV/bin/$SHIM_COMMAND" <<'PY' || exit 1
+import base64, gzip, hashlib, json, os, subprocess, sys, threading, urllib.request, zipfile
+from pathlib import Path
+
+import cad
+from cad._mcp.tunnel import MAX_REPLY_BYTES
+
+launch = json.loads(Path(sys.argv[1]).read_text(encoding="utf-8"))
+texts = ("NOTICE.txt", "LICENSE_LGPL_21.txt", "OCCT_LGPL_EXCEPTION.txt")
+with zipfile.ZipFile(sys.argv[2]) as archive:
+    wheel = json.loads(archive.read("cad/_static/viewer/libcad/manifest.json"))["module"]
+    carried = {name: archive.read(f"cad/_static/viewer/libcad/{name}") for name in texts}
+folder = Path(cad.__file__).resolve().parent / "_static" / "viewer" / "libcad"
+if "site-packages" not in folder.parts or not (folder / wheel["wasm"]).is_file():
+    sys.exit(f"FAIL: the page's module is not in the installed wheel's {folder}")
+want = {"wasm": wheel["wasm"], "sha256": wheel["sha256"], "bytes": wheel["bytes"]}
+opener = urllib.request.build_opener(urllib.request.ProxyHandler({}))
+
+
+def served(name):
+    with opener.open(f"{launch['apiUrl']}/libcad/{name}?token={launch['token']}", timeout=60) as answer:
+        return answer.read(), answer.headers
+
+
+# The CAD app as an agent host starts it (served tabs: CAD_MCP_PRESENTATION), and a card's capability from a launch.
+shim = subprocess.Popen([sys.argv[3]], stdin=subprocess.PIPE, stdout=subprocess.PIPE, text=True,
+                        env={**os.environ, "CAD_MCP_PRESENTATION": "tabs"})
+watchdog = threading.Timer(600, shim.kill)  # bounds a hang, not the work
+watchdog.daemon = True
+watchdog.start()
+calls = iter(range(1, 1 << 30))
+
+
+def send(message):
+    shim.stdin.write(json.dumps({"jsonrpc": "2.0", **message}) + "\n")
+    shim.stdin.flush()
+
+
+def call(method, params):
+    ident = next(calls)
+    send({"id": ident, "method": method, "params": params})
+    for line in shim.stdout:
+        message = json.loads(line)
+        if message.get("id") == ident:
+            if "error" in message:
+                sys.exit(f"FAIL: {method}: {message['error']}")
+            return message["result"]
+    sys.exit(f"FAIL: {os.path.basename(sys.argv[3])} exited during {method}")
+
+
+ui = {"extensions": {"io.modelcontextprotocol/ui": {"mimeTypes": ["text/html;profile=mcp-app"]}}}
+call("initialize", {"protocolVersion": "2025-06-18", "capabilities": ui, "clientInfo": {"name": "test-installed", "version": "0"}})
+send({"method": "notifications/initialized"})
+card = call("tools/call", {"name": "cad_tab", "arguments": {}})
+capability = (card.get("_meta") or {}).get("dev.texttocad/httpToken")
+if card.get("isError") or not capability:
+    sys.exit(f"FAIL: cad_tab launched no card with a capability: {card}")
+
+
+def through(name):
+    """A file as the CAD app's page reads it through its tunnel: a range at a time, put together."""
+    parts, offset, total = [], 0, None
+    while total is None or offset < total:
+        result = call("tools/call", {"name": "cad_http", "arguments": {
+            "method": "GET", "url": f"http://cad.invalid/libcad/{name}",
+            "headers": {"x-cad-app": capability, "Range": f"bytes={offset}-{offset + MAX_REPLY_BYTES - 1}"}}})
+        answer = result.get("structuredContent") or {}
+        if result.get("isError") or "status" not in answer:
+            sys.exit(f"FAIL: cad_http of /libcad/{name} answered {result}")
+        if answer["status"] not in (200, 206):
+            sys.exit(f"FAIL: the tunnel answered /libcad/{name} {answer['status']}: {base64.b64decode(answer['body'])!r}")
+        body = base64.b64decode(answer["body"])
+        parts.append(gzip.decompress(body) if answer.get("encoding") == "gzip" else body)
+        total = int(answer["headers"]["content-range"].rsplit("/", 1)[1]) if answer["status"] == 206 else len(parts[-1])
+        offset += len(parts[-1])
+    return b"".join(parts)
+
+
+manifest, _ = served("manifest.json")
+if json.loads(manifest)["module"] != want or json.loads(through("manifest.json"))["module"] != want:
+    sys.exit(f"FAIL: the page's manifest names {json.loads(manifest)['module']}, not cad's wheel's {want}")
+module, headers = served(want["wasm"])
+if hashlib.sha256(module).hexdigest() != wheel["sha256"] or hashlib.sha256(through(want["wasm"])).hexdigest() != wheel["sha256"]:
+    sys.exit("FAIL: the module served is not the one the wheel's manifest records")
+if headers["cache-control"] != "public, max-age=31536000, immutable":
+    sys.exit(f"FAIL: the module is sent {headers['cache-control']}, not immutable")
+for name in texts:
+    if served(name)[0] != carried[name] or through(name) != carried[name]:
+        sys.exit(f"FAIL: {name} served is not cad's wheel's")
+shim.stdin.close()
+if shim.wait(30) != 0:
+    sys.exit(f"FAIL: {os.path.basename(sys.argv[3])} exited {shim.returncode} when the host closed its input")
+watchdog.cancel()
+print(f"   {want['wasm']}: {wheel['bytes']} bytes, cad's wheel's (sha256 {wheel['sha256'][:16]}...), from {folder}")
+PY
 
 printf '\nInstalled-mode checks passed.\n'

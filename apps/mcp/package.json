@@ -5,6 +5,7 @@
   "version": "0.11.22",
   "scripts": {
     "build": "vite build && vite build --config vite.shell.config.mjs",
+    "build:hosted": "vite build --config vite.hosted.config.mjs",
     "test": "node scripts/run-tests.mjs",
     "typecheck": "tsc -p tsconfig.json"
   },

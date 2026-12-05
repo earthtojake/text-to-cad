@@ -12,7 +12,7 @@ import { sceneMenuEntries } from "../kit/tools/select/sceneMenu.js";
 import { readFileView } from "../kit/shell/fileView.js";
 import { usePreviewState, useRendererShell } from "../kit/shell/useRendererShell.js";
 import { usePreviewScene } from "../kit/shell/usePreviewScene.js";
-import { failureAlert } from "../kit/status/loadAlerts.js";
+import { documentAlert } from "../kit/status/loadAlerts.js";
 import JointHandleOverlay from "../kit/tools/pose/JointHandleOverlay.jsx";
 import { useSceneToolState, useSceneTools } from "../kit/tools/sceneTools.jsx";
 import ToolPanel from "../kit/tools/ToolPanel.jsx";
@@ -20,7 +20,8 @@ import { PointerPick } from "../kit/tools/select/usePointerPick.js";
 import SelectFilterMenu from "../kit/tools/select/SelectFilterMenu.jsx";
 import { filterBadge, selects } from "../kit/tools/select/selectFilter.js";
 import { ToolModeIcon } from "../kit/tools/select/modeGlyphs.jsx";
-import { useDeclinedSelectReference, useWorkspaceDocument, workspaceLoadAlert } from "../workspace/useWorkspaceDocument.js";
+import { useDocument } from "../workspace/useDocument.js";
+import { useDeclinedSelectReference, useDocumentResource, useViewServices } from "../workspace/viewServices.js";
 import PositionControls from "./PositionControls.jsx";
 import { useRobotDescribe, useRobotInspect, useRobotReferences, useRobotTip } from "./robotReferences.jsx";
 import LinksSection from "./LinksSection.jsx";
@@ -29,7 +30,7 @@ import { createPoseStore, poseLogic } from "./poseStore.js";
 import { ROBOT_DECLINED_LIVE_COMMANDS, ROBOT_TOOL, ROBOT_TOOL_MODES } from "./tools.js";
 import { useLinkSelection } from "./useLinkSelection.js";
 import { useRobotVisibility } from "./useRobotVisibility.js";
-import { useRobotDocument } from "./useRobotDocument.js";
+import { heldRobot, rememberRobot, robotOpening, robotReader } from "./robotReader.js";
 import { TOOL_SHORTCUTS } from "../kit/tools/toolShortcuts.js";
 import { useI18n } from "@cad/ui/i18n";
 
@@ -59,13 +60,25 @@ function PositionSection({ pose, previewPose, revision }) {
 
 function RobotSurface({ view, data }) {
   const { t } = useI18n();
-  const document = useWorkspaceDocument({ view, data });
-  const loaded = useRobotDocument({ entry: document.entry, client: document.client, resources: document.client.resources });
-  const robot = loaded.robot;
+  const document = useViewServices({ view, data });
+  // The robot on screen, resolved in the page from its document's files and followed as any of them changes
+  // (`useDocument`): a new version is read behind the robot on screen, only what moved read again. One no longer there
+  // has the host reopen it, once.
+  const read = useMemo(() => robotReader({ file: view.file.path }), [view.file.path]);
+  const opening = useMemo(() => robotOpening(view.file.path), [view.file.path]);
+  // A robot opened again is on screen on the first render, as it was last drawn (`warm`), and read only where it moved.
+  const { documents } = document.client;
+  const [warm] = useState(() => heldRobot(documents, view.file.path));
+  const adopt = useCallback((value, source) => { rememberRobot(documents, view.file.path, source, value); }, [documents, view.file.path]);
+  const loaded = useDocument({ documents, file: view.file.path, read, adopt, opening, onGone: view.reload, initial: () => warm });
+  const resource = useDocumentResource(view.file, loaded.version);
+  const robot = loaded.value;
+  // The version on screen: what the file's view's pose and visibility are written against.
+  const revision = loaded.version;
 
   // ---- pose: outside React ------------------------------------------------------------
   // The pose slice of the file's view (`kit/shell/fileView.js`): the control values, written
-  // against the payload's revision, so a reopened file takes its pose back only if it is the
+  // against the robot's version, so a reopened file takes its pose back only if it is the
   // same robot. The selection and the tree's disclosure are not in it.
   const [stored] = useState(() => view.state);
   const poseRef = useRef(null);
@@ -74,16 +87,18 @@ function RobotSurface({ view, data }) {
     // A new revision of the file keeps the pose it was left in, and the named pose it was chosen
     // as, while what poses it — its controls and named poses — is unchanged; when that changed it
     // opens at its own opening pose: the old pose is never fitted onto other controls. The first
-    // load takes the stored pose, written against this very revision.
+    // load takes the stored pose, written against this very revision; and so does the version read
+    // in place of the robot the page still held as the file opened (`warm`): the file changed while
+    // it was away, which is a file opened afresh, not a revision behind the robot a person is posing.
     const previous = poseRef.current;
-    if (previous) {
-      const { values, groupStateId } = previous.getSnapshot();
-      return previous.logic === poseLogic(robot.robot)
+    if (previous && previous.robot !== warm?.value) {
+      const { values, groupStateId } = previous.pose.getSnapshot();
+      return previous.pose.logic === poseLogic(robot.robot)
         ? createPoseStore(robot.robot, values, groupStateId) : createPoseStore(robot.robot);
     }
-    return createPoseStore(robot.robot, readFileView(stored, { pose: robot.revision }).renderer.pose?.jointValues || null);
-  }, [robot, stored]);
-  poseRef.current = pose;
+    return createPoseStore(robot.robot, readFileView(stored, { pose: revision }).renderer.pose?.jointValues || null);
+  }, [robot, stored, revision, warm]);
+  poseRef.current = pose ? { pose, robot } : null;
   const robotRef = useRef(robot);
   robotRef.current = robot;
 
@@ -91,8 +106,8 @@ function RobotSurface({ view, data }) {
   const preview = usePreviewState();
   const previewing = preview.previewing;
   // The tool in hand, and Measure's session (`kit/tools/sceneTools.jsx`): Quick Edit reads it.
-  const tools = useSceneToolState({ toolModes: ROBOT_TOOL_MODES, previewing, fileKey: document.modelKey, revision: robot?.revision || "",
-    measurable: true, resource: document.resource });
+  const tools = useSceneToolState({ toolModes: ROBOT_TOOL_MODES, previewing, fileKey: document.modelKey, revision,
+    measurable: true, resource: resource });
   const { measure } = tools;
   const measureRef = useRef(measure);
   measureRef.current = measure;
@@ -108,12 +123,10 @@ function RobotSurface({ view, data }) {
     return () => next.dispose();
   }, [robot, pose]);
 
-  const loadAlert = useMemo(() => {
-    if (loaded.error?.alert && !scene) {
-      return { ...failureAlert(document.modelKey, loaded.error.message, undefined, false, t), ...(loaded.error.alertIn?.(t) ?? loaded.error.alert), reason: undefined };
-    }
-    return workspaceLoadAlert({ catalogError: document.catalogError, error: loaded.error, modelKey: document.modelKey, hasScene: Boolean(scene), t });
-  }, [document.catalogError, loaded.error, document.modelKey, scene, t]);
+  // The SRDF without its URDF says what was looked for (its reader's refusal says itself); any other refusal is the
+  // load's, with the resolver's sentence as its reason.
+  const loadAlert = useMemo(() => documentAlert(loaded, { name: document.modelKey, t }),
+    [loaded, document.modelKey, t]);
 
   // ---- selection -------------------------------------------------------------------------
   const shellRef = useRef(null);
@@ -154,22 +167,22 @@ function RobotSurface({ view, data }) {
     shellRef.current?.syncSceneBounds();
     shellRef.current?.scheduleStateSave();
   }, []);
-  const { hiddenPartIds, changeVisibility } = useRobotVisibility({ robot, scene, requestRender: requestVisibilityRender, stored, shown: true });
+  const { hiddenPartIds, changeVisibility } = useRobotVisibility({ robot, revision, warm: warm?.value || null, scene, requestRender: requestVisibilityRender, stored });
   // The slices are read when the view is WRITTEN: the pose lives outside React; the hidden ids
-  // are React state, both against the payload's revision. Until the robot has loaded there is
+  // are React state, both against the robot's version. Until the robot has loaded there is
   // nothing to say, and what was stored is kept.
   const rendererState = useMemo(() => (robot && pose ? {
-    signatures: { pose: robot.revision, visibility: robot.revision },
+    signatures: { pose: revision, visibility: revision },
     read: () => ({ pose: { jointValues: pose.getSnapshot().values }, visibility: { hiddenPartIds } })
-  } : null), [robot, pose, hiddenPartIds]);
+  } : null), [robot, pose, hiddenPartIds, revision]);
 
   // Parts where the robot draws several link meshes to colour.
   const features = useMemo(() => viewFeaturesForKind("urdf", { parts: scenePartCount(scene) }), [scene]);
   const shell = useRendererShell({
-    view, services: document.services, resource: document.resource, modelKey: document.modelKey, revisionKey: robot?.revision || "",
+    view, services: document.services, resource: resource, modelKey: document.modelKey, revisionKey: revision,
     features, toolModes: ROBOT_TOOL_MODES, tool: tools.tool, previewable: true, preview, scene, sceneEffects: true,
     sceneScaleMode: VIEWER_SCENE_SCALE.URDF, deleteSelection: measure.removeSelected,
-    load: { busy: (loaded.busy && !scene) || (Boolean(robot) && !scene), updating: loaded.busy && Boolean(scene), progress: loaded.progress, alert: loadAlert },
+    load: { busy: (loaded.busy && !scene) || (Boolean(robot) && !scene), updating: loaded.updating && Boolean(scene), progress: loaded.progress, alert: loadAlert },
     live, escape, rendererState,
     // A prompt's view: the robot's pose and the parts hidden. A robot is drawn in metres.
     viewState: () => ({ jointValues: pose?.getSnapshot().values, hide: hiddenPartIds }), annotationUnits: "m"
@@ -311,13 +324,14 @@ function RobotSurface({ view, data }) {
       parts={robot?.parts} hiddenPartIds={hiddenPartIds} onVisibilityChange={changeVisibility} selection={treeSelection} onOpenFile={view.onOpenFile} />
   </>;
   // The panel's tab after Links: Joints; its Pose row's Default puts the joints back.
-  const fileSections = posable && pose ? <PositionSection pose={pose} previewPose={previewPose} revision={robot.revision} /> : null;
+  const fileSections = posable && pose ? <PositionSection pose={pose} previewPose={previewPose} revision={revision} /> : null;
 
   // What is selected, for Quick Edit: each link (an object by its link) as a reference into the
   // description, and as a chip whose card says what the description says of it.
   const describe = useRobotDescribe({ robot: robot?.robot || null, components: robot?.components, selectLink: selection.selectLink });
+  const host = useViewerHost();
   const { references, chips: referenceChips } = useRobotReferences({ robot: robot?.robot || null, components: robot?.components,
-    selection, resource: shell.frame.resource, describe });
+    selection, resource: shell.frame.resource, describe, subject: host.promptSubject });
 
   // A link pasted into Quick Edit's note, by its name and the solid's glyph (as its chip shows it),
   // where it is one of this file's.
@@ -327,12 +341,11 @@ function RobotSurface({ view, data }) {
 
   // The view's menu, under Select (`kit/tools/select/sceneMenu.js`): over a link or an object its
   // reference (the link's name), Select or Deselect, Hide, then the framing; over empty space the framing.
-  const host = useViewerHost();
   const viewportRef = useRef(null);
   const pickedIds = () => [...selectionRef.current.selectedLinkNames.map(name => `link:${name}`), ...selectionRef.current.selectedComponentIds];
   const contextMenuItems = scene && !shell.previewing && toolMode === ROBOT_TOOL.SELECT ? press => sceneMenuEntries({
     press, viewport: viewportRef.current, scene, selected: pickedIds(), t,
-    copyText: hit => sceneCopyText(shell.frame.resource, [...new Set([...selectionRef.current.selectedLinkNames, hit.linkName].filter(Boolean))]),
+    copyText: hit => sceneCopyText(shell.frame.resource, [...new Set([...selectionRef.current.selectedLinkNames, hit.linkName].filter(Boolean))], host.promptSubject),
     onCopy: text => { void Promise.resolve(host.clipboard.writeText(text)).catch(() => {}); },
     onSelect: (hit, selected) => (hit.componentId ? selection.select(hit.componentId, { multiSelect: selected }) : selection.selectLink(hit.linkName, { multiSelect: selected })),
     viewer: () => shellRef.current?.frame.viewerRef.current || null,

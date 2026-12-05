@@ -47,7 +47,7 @@ jobs:
     name: wheel
     if: ${{ !inputs.published }}
     runs-on: ubuntu-latest
-    timeout-minutes: 20
+    timeout-minutes: 130
     steps:
       - name: Check out repository
         uses: actions/checkout@v7
@@ -61,7 +61,24 @@ jobs:
           npm: packages/core packages/ui apps/web apps/mcp
           playwright: "false"
 
+      # cad's wheel carries libcad, the core every kernel file is read with (check-wheel-contents.sh builds it): its
+      # native library first, the calling run's (test.yml's libcad-build), else linked here (a dispatch of this
+      # workflow alone; a cold OCCT cache costs its build).
+      - name: Take libcad's library
+        timeout-minutes: 60
+        uses: ./.github/actions/libcad-native
+
+      # The view core's module: the calling run's (test.yml's libcad-build), else built here (a dispatch of this
+      # workflow alone; a cold OCCT cache costs its build).
+      - name: Take the view core's module
+        timeout-minutes: 70
+        uses: ./.github/actions/libcad-wasm
+
+      # A page without the view core opens no model: the page's build fails without its module, which cad's wheel
+      # carries too.
       - name: Bundle production outputs from clean
+        env:
+          CAD_VIEWCORE: required
         run: scripts/bundle/bundle.sh --clean
 
       - name: Build and check the wheels
@@ -138,7 +155,7 @@ jobs:
           fi
           echo "CAD_RELEASE=$release" >> "$GITHUB_ENV"
 
-      - name: cad, a uv tool with both switches on, and no server started
+      - name: cad, a uv tool with both switches on, and nothing started
         shell: sh
         run: |
           said=$("$HOME/.local/bin/cad" --version)
@@ -148,8 +165,9 @@ jobs:
           switches=$("$HOME/.local/bin/cad" update auto status; "$HOME/.local/bin/cad" plugin update auto status)
           echo "$switches"
           [ "$switches" = "$(printf 'update auto: on\nplugin update auto: on')" ]
-          status=$("$HOME/.local/bin/cad" server status --json)
-          [ "$status" = "null" ] || { echo "the install started a server: $status"; exit 1; }
+          status=$("$HOME/.local/bin/cad" status --json)
+          { echo "$status" | grep -q '"viewer": null' && echo "$status" | grep -q '"workers": \[\]'; } ||
+            { echo "the install started something: $status"; exit 1; }
 
       # The first build makes the CAD kernel's environment. The slim image has no OpenGL library, which the kernel
       # links against, so there the build fails and the doctor is right to fail the kernel (exit 1), naming the
@@ -163,7 +181,7 @@ jobs:
           cad="$HOME/.local/bin/cad"
           "$cad" server start
           mkdir -p "$RUNNER_TEMP/box" && cd "$RUNNER_TEMP/box"
-          printf 'from cad import model\n\n\n@model\ndef box():\n    import build123d as bd\n\n    return bd.Box(40, 20, 6)\n\n\nif __name__ == "__main__":\n    box()\n' > box.py
+          printf 'from cad import xbf\n\n\n@xbf\ndef box():\n    import build123d as bd\n\n    return bd.Box(40, 20, 6)\n\n\nif __name__ == "__main__":\n    box()\n' > box.py
           built=0
           out=$("$cad" run box.py 2>&1) || built=$?
           echo "$out"

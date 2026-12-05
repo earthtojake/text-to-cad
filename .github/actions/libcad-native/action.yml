@@ -1,0 +1,198 @@
+name: libcad's native library
+description: >-
+  libcad's native library in packages/libcad/dist (libcad.so, libcad.dylib, libcad.dll), which cad's
+  engine reads every .xbf and STEP through: cad's wheel for the machine's platform carries it, and in a checkout cad's
+  loader finds it there, where the package's scripts built it. The one way any workflow gets it, for the machine it
+  runs on, as cad's published wheels carry it: this run's (the libcad-library-<target> artifact test.yml's libcad-build uploads
+  for each target its jobs run on), or linked here by the package's scripts -- OCCT built natively and statically
+  (scripts/occt-native.sh) restored from the cache its pins key, built and saved here where that cache is cold, then
+  the link (scripts/library.sh, zlib compiled in) and its check (tools/wheelcheck.py library). Linux in the
+  manylinux_2_28 image of the machine's architecture (run with docker), so the library needs glibc 2.28 and loads in
+  any image a job installs into; macOS for 11.0; Windows with MSYS2's MinGW-w64 (UCRT64), every runtime static.
+
+# OCCT's native build is 18 (macOS arm64) to 36 (Windows) minutes on a hosted runner when its cache is cold, the link a
+# minute or two: a caller bounds the step with a `timeout-minutes` of its own (a composite's steps take none).
+
+inputs:
+  from:
+    description: >-
+      `run`: this run's artifact, and a run that holds none fails here (test.yml's jobs, whose libcad-build uploads
+      it). `here`: linked here (the jobs that upload it). `auto`: the run's where it holds one, else linked here (a
+      workflow that may run alone).
+    default: auto
+
+outputs:
+  target:
+    description: The target the library is for, as wheels.yml names it (linux-x86_64, macos-arm64, windows-amd64...).
+    value: ${{ steps.plan.outputs.target }}
+  platform:
+    description: The platform tag of cad's wheel for that target (manylinux_2_28_x86_64, macosx_11_0_arm64, win_amd64...).
+    value: ${{ steps.plan.outputs.platform }}
+
+runs:
+  using: composite
+  steps:
+    - name: Plan the library
+      id: plan
+      shell: bash
+      run: |
+        source packages/libcad/scripts/occt-config.sh
+        arch=$(uname -m)
+        [ "$arch" = amd64 ] && arch=x86_64
+        # The target as wheels.yml names it, and the platform tag of cad's wheel for it, which keys OCCT's cache everywhere.
+        case "$RUNNER_OS" in
+          Linux) target=linux-$arch library=libcad.so platform=manylinux_2_28_$arch ;;
+          macOS) target=macos-$arch library=libcad.dylib platform="macosx_${MACOS_DEPLOYMENT_TARGET//./_}_$arch" ;;
+          Windows) target=windows-amd64 library=libcad.dll platform=win_amd64 ;;
+        esac
+        dir=$RUNNER_TEMP
+        if command -v cygpath >/dev/null; then dir=$(cygpath -m "$RUNNER_TEMP"); fi
+        {
+          echo "target=$target"
+          echo "library=$library"
+          echo "platform=$platform"
+          echo "dir=$dir"
+          # The OCCT tag every build fetches: the release packages/libcad/VERSION names.
+          echo "tag=$(packages/libcad/scripts/version.sh --tag)"
+        } >>"$GITHUB_OUTPUT"
+
+    - name: Take this run's library
+      id: take
+      if: inputs.from != 'here'
+      continue-on-error: true
+      uses: actions/download-artifact@v8
+      with:
+        name: libcad-library-${{ steps.plan.outputs.target }}
+        path: packages/libcad/dist
+
+    - name: Decide where the library comes from
+      id: decide
+      shell: bash
+      env:
+        FROM: ${{ inputs.from }}
+        TAKEN: ${{ steps.take.outcome }}
+        TARGET: ${{ steps.plan.outputs.target }}
+        LIBRARY: ${{ steps.plan.outputs.library }}
+      run: |
+        if [ "$FROM" != here ] && [ "$TAKEN" = success ] && [ -f "packages/libcad/dist/$LIBRARY" ]; then
+          echo "link=false" >>"$GITHUB_OUTPUT"
+        elif [ "$FROM" = run ]; then
+          echo "::error::this run holds no libcad-library-$TARGET: test.yml's libcad-build uploads it for every target its jobs run on"
+          exit 1
+        else
+          echo "link=true" >>"$GITHUB_OUTPUT"
+        fi
+
+    # GCC, CMake, Ninja, Git and Python of MSYS2's UCRT64 environment: OCCT and the library built with MinGW-w64, every
+    # runtime linked statically; objdump and Python to check the DLL.
+    - name: Set up MinGW-w64
+      if: steps.decide.outputs.link == 'true' && runner.os == 'Windows'
+      uses: msys2/setup-msys2@v2
+      with:
+        msystem: UCRT64
+        update: false
+        install: >-
+          git
+          mingw-w64-ucrt-x86_64-gcc
+          mingw-w64-ucrt-x86_64-cmake
+          mingw-w64-ucrt-x86_64-ninja
+          mingw-w64-ucrt-x86_64-python
+
+    - name: Restore OCCT built natively
+      id: occt
+      if: steps.decide.outputs.link == 'true'
+      uses: actions/cache/restore@v4
+      with:
+        path: ${{ runner.temp }}/occt-native
+        key: libcad-native-${{ steps.plan.outputs.platform }}-${{ steps.plan.outputs.tag }}-${{ hashFiles('packages/libcad/scripts/occt-native.sh', 'packages/libcad/scripts/occt-config.sh') }}
+
+    # Linux in the manylinux_2_28 image (its GCC toolset; CMake and Ninja from PyPI into its Python), as this user, the
+    # workspace and the runner's temporary folder at the same paths; macOS on the runner, Apple's Clang.
+    - name: Build OCCT natively
+      if: steps.decide.outputs.link == 'true' && steps.occt.outputs.cache-hit != 'true' && runner.os != 'Windows'
+      shell: bash
+      env:
+        DIR: ${{ steps.plan.outputs.dir }}
+      run: |
+        packages/libcad/scripts/fetch.sh occt "$DIR/occt-src"
+        build='packages/libcad/scripts/occt-native.sh "$DIR/occt-src" "$DIR/occt-native-build" "$DIR/occt-native"'
+        if [ "$RUNNER_OS" = Linux ]; then
+          docker run --rm --user "$(id -u):$(id -g)" -e HOME=/tmp -e DIR -e CC=gcc -e CXX=g++ \
+            -v "$GITHUB_WORKSPACE:$GITHUB_WORKSPACE" -v "$DIR:$DIR" -w "$PWD" "quay.io/pypa/manylinux_2_28_$(uname -m)" \
+            bash -euo pipefail -c '
+              /opt/python/cp312-cp312/bin/python -m pip install --quiet --no-cache-dir --disable-pip-version-check \
+                --target /tmp/tools cmake ninja
+              export PATH=/tmp/tools/bin:$PATH PYTHONPATH=/tmp/tools
+              '"$build"
+        else
+          CC=clang CXX=clang++ bash -euo pipefail -c "$build"
+        fi
+        rm -rf "$DIR/occt-native-build" "$DIR/occt-src"
+
+    - name: Build OCCT natively (MinGW-w64)
+      if: steps.decide.outputs.link == 'true' && steps.occt.outputs.cache-hit != 'true' && runner.os == 'Windows'
+      shell: msys2 {0}
+      env:
+        DIR: ${{ steps.plan.outputs.dir }}
+        CC: gcc
+        CXX: g++
+      run: |
+        packages/libcad/scripts/fetch.sh occt "$DIR/occt-src"
+        packages/libcad/scripts/occt-native.sh "$DIR/occt-src" "$DIR/occt-native-build" "$DIR/occt-native"
+        rm -rf "$DIR/occt-native-build" "$DIR/occt-src"
+
+    # Saved as soon as it is built, so a later step that fails does not cost the next run the build. Every workflow
+    # keys it alike, so a run restores what another workflow's run saved where GitHub's cache scopes allow it. Two jobs
+    # that build the same key at once (Test's and cad wheels' runs on one push to main) each link from their own
+    # build, never from the cache's: the save that comes second is refused by the cache service, and actions/cache/save
+    # reports any failure to save as a warning, never as the step's failure.
+    - name: Save OCCT built natively
+      if: steps.decide.outputs.link == 'true' && steps.occt.outputs.cache-hit != 'true'
+      uses: actions/cache/save@v4
+      with:
+        path: ${{ runner.temp }}/occt-native
+        key: ${{ steps.occt.outputs.cache-primary-key }}
+
+    # zlib compiled in (the 3MF's deflate and inflate), at the commit scripts/occt-config.sh pins (Emscripten's zlib port's); then what the
+    # library exports and needs (tools/wheelcheck.py library: the ABI's functions alone, nothing but the system's own
+    # libraries, glibc 2.28 at most on Linux), recorded beside it as dist/library.json.
+    - name: Link the library
+      if: steps.decide.outputs.link == 'true' && runner.os != 'Windows'
+      shell: bash
+      env:
+        DIR: ${{ steps.plan.outputs.dir }}
+        LIBRARY: ${{ steps.plan.outputs.library }}
+      run: |
+        packages/libcad/scripts/fetch.sh zlib "$DIR/zlib"
+        link='ZLIB_SRC="$DIR/zlib" packages/libcad/scripts/library.sh "$DIR/occt-native"'
+        if [ "$RUNNER_OS" = Linux ]; then
+          docker run --rm --user "$(id -u):$(id -g)" -e HOME=/tmp -e DIR -e CC=gcc -e CXX=g++ \
+            -v "$GITHUB_WORKSPACE:$GITHUB_WORKSPACE" -v "$DIR:$DIR" -w "$PWD" "quay.io/pypa/manylinux_2_28_$(uname -m)" \
+            bash -euo pipefail -c "$link"
+        else
+          CC=clang CXX=clang++ bash -euo pipefail -c "$link"
+        fi
+        python3 packages/libcad/tools/wheelcheck.py library "packages/libcad/dist/$LIBRARY" \
+          --record packages/libcad/dist/library.json
+
+    - name: Link the library (MinGW-w64)
+      if: steps.decide.outputs.link == 'true' && runner.os == 'Windows'
+      shell: msys2 {0}
+      env:
+        DIR: ${{ steps.plan.outputs.dir }}
+        LIBRARY: ${{ steps.plan.outputs.library }}
+        CC: gcc
+        CXX: g++
+      run: |
+        packages/libcad/scripts/fetch.sh zlib "$DIR/zlib"
+        ZLIB_SRC="$DIR/zlib" packages/libcad/scripts/library.sh "$DIR/occt-native"
+        python packages/libcad/tools/wheelcheck.py library "packages/libcad/dist/$LIBRARY" \
+          --record packages/libcad/dist/library.json
+
+    - name: Check the library
+      shell: bash
+      env:
+        LIBRARY: ${{ steps.plan.outputs.library }}
+      run: |
+        [ -f "packages/libcad/dist/$LIBRARY" ] || { echo "::error::packages/libcad/dist holds no $LIBRARY"; exit 1; }
+        ls -l "packages/libcad/dist/$LIBRARY"

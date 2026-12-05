@@ -15,9 +15,9 @@ import unittest
 from pathlib import Path
 from unittest import mock
 
-from cad.engine import build as engine_build
-from cad.engine import document
-from cad.engine.kernel import memo
+from cad._engine import build as engine_build
+from cad._engine import document
+from cad._engine.kernel import memo
 
 SHARED = """
 WIDTH = {width}
@@ -28,7 +28,7 @@ import os
 from pathlib import Path
 
 import build123d as bd
-from cad.engine import memo
+from cad._engine import memo
 from shared import WIDTH
 
 HERE = Path(__file__).resolve().parent
@@ -86,13 +86,13 @@ def jitter():
 
 ROOT = """
 import build123d as bd
-from cad.engine import xbf
+from cad._engine import model
 from parts import faces, jitter, offset, plate, tagged, through
 
 HOLE = {hole}
 
 
-@xbf("XBF/root.xbf")
+@model("XBF/root.xbf")
 def root():
     a = plate({length})
     a.label = "a"
@@ -131,7 +131,7 @@ def stage_two(base, depth):
     return cut
 
 
-@xbf("XBF/staged.xbf")
+@model("XBF/staged.xbf")
 def staged():
     one = stage_one(12)
     two = stage_two(one, 4).moved(bd.Location((20, 0, 0)))
@@ -164,7 +164,6 @@ class MemoCase(unittest.TestCase):
         memo.clear()
         engine_build._WRITTEN.clear()
         engine_build._PARTS.clear()
-        engine_build._BUILT.clear()
 
     def write(self, name: str, text: str) -> None:
         path = self.folder / name
@@ -223,7 +222,7 @@ class MemoTest(MemoCase):
         self.assertEqual(self.calls(), ["tagged", "faces", "through"], "a file tagged reads changed")
 
     def test_a_method_is_refused_at_decoration(self) -> None:
-        from cad.engine import memo as marker
+        from cad._engine import memo as marker
 
         with self.assertRaisesRegex(TypeError, "a method is not markable"):
             class Kit:  # noqa: F841 - refused before the class exists
@@ -272,7 +271,7 @@ class MemoTest(MemoCase):
 
         box, ball = bd.Box(4, 5, 6), bd.Pos(10, 0, 0) * bd.Sphere(2)
         one, other = compound(box, ball), compound(ball, box)
-        self.assertNotEqual(document.geometry_key(one), document.geometry_key(other), "another BRep")
+        self.assertNotEqual(document.part_key(one), document.part_key(other), "another BRep")
         self.assertTrue(memo._Leaf(one).same(memo._Leaf(other)))
         self.assertIsNone(memo._differs(memo._Leaf(one), memo._Leaf(other)))
         moved = compound(box, bd.Pos(10, 0, 0.5) * bd.Sphere(2))
@@ -282,8 +281,8 @@ class MemoTest(MemoCase):
         import contextlib
         import io
 
-        from cad.engine import api
-        from cad.engine.model import xbf
+        from cad._engine import api
+        from cad._engine.model import model
 
         self.build()
         self.write("size.bin", "xx")
@@ -293,45 +292,57 @@ class MemoTest(MemoCase):
         os.chdir(self.folder)
         self.addCleanup(os.chdir, here)
         # A model calling the model: a verifying build of it runs the called model's bodies again too.
-        self.write("caller.py", "from cad.engine import xbf\nfrom root import root\n\n\n"
-                                "@xbf(\"XBF/caller.xbf\")\ndef caller():\n    return root().shape\n")
+        self.write("caller.py", "from cad._engine import model\nfrom root import root\n\n\n"
+                                "@model(\"XBF/caller.xbf\")\ndef caller():\n    return root().shape\n")
         with contextlib.redirect_stdout(io.StringIO()), contextlib.redirect_stderr(io.StringIO()):
             report = api.build_script(self.folder / "caller.py", ["caller"], verify=True, daemon=False)
         self.assertTrue(report.ok, report.models)
         found = report.models[0]["verify"]
         self.assertEqual(found["mismatches"], ["parts.py::jitter"], found)
 
-        @xbf("XBF/probe.xbf")
+        @model("XBF/probe.xbf")
         def probe():
             return None
 
-        # Through the daemon, the request carries it to the worker's build.
+        # Through the script's worker, the request carries it to the worker's build.
         asked = []
         answer = {"done": [{"ok": True, "model": "probe"}], "worker": {}}
-        with mock.patch.object(api, "_ask", side_effect=lambda message, *_relays: asked.append(message) or answer), \
+
+        class Worker:
+            key = "0" * 16
+
+            def request(self, message, *_relays):
+                asked.append(message)
+                return answer, b""
+
+            def __enter__(self):
+                return self
+
+            def __exit__(self, *_exc):
+                pass
+
+        with mock.patch("cad._engine.workers.reach", lambda *_args, **_kwargs: Worker()), \
                 contextlib.redirect_stdout(io.StringIO()):
             probe.build(verify=True)
             probe.build()
             probe.build(verify=True)
         self.assertEqual([message["verify"] for message in asked], [True, False, True])
 
-    def test_the_restart_cache_folds_a_memo_function_into_the_model_key(self) -> None:
-        from tests.python.support import engine_cache
-
-        cache = self.folder / "cache"
+    def test_a_restart_s_take_keys_a_memo_function_into_the_model_key(self) -> None:
+        from tests.python.support import engine_restart
 
         def build() -> dict:
-            report = engine_build.build(self.folder / "root.py", None, cwd=self.folder, cache=str(cache))[-1]
+            report = engine_restart.build(self.folder / "root.py", None, cwd=self.folder)[-1]
             self.assertTrue(report["ok"], report)
             return report
 
         build()
-        engine_cache.restart(cache)
+        engine_restart.restart()
         report = build()
-        self.assertEqual(report["cache"], {"used": True, "from": "cache"})
+        self.assertEqual(report["cache"], {"used": True, "from": "xbf"})
         self.assertEqual(report["memo"]["bodies_loaded"], 6)
         self.write("parts.py", PARTS.format(thickness=3))
-        engine_cache.restart(cache)
+        engine_restart.restart()
         report = build()
         self.assertEqual(report["cache"]["reason"], "../parts.py: plate changed")
 
@@ -343,7 +354,7 @@ from pathlib import Path
 
 import build123d as bd
 from OCP.BRepPrimAPI import BRepPrimAPI_MakeBox
-from cad.engine import memo, model
+from cad._engine import memo, model
 
 HERE = Path(__file__).resolve().parent
 HOLE = {hole}
@@ -404,7 +415,7 @@ class MemoNativeTest(MemoCase):
 
 class MemoNamesTest(MemoCase):
     def stage(self, marker: str, spare: float = 1.0) -> None:
-        imports = "from cad.engine import memo, xbf" if marker else "from cad.engine import xbf"
+        imports = "from cad._engine import memo, model" if marker else "from cad._engine import model"
         self.write("staged.py", STAGES.format(import_line=imports, marker=marker, spare=spare))
 
     def names(self) -> dict:
@@ -436,8 +447,8 @@ class MemoNamesTest(MemoCase):
         self.assertEqual(self.measured(plain), replayed)
 
     def measured(self, names: dict) -> list:
-        """What `cad <type> inspect` measures of each named face of stage two, by its ref."""
-        from cad.engine import api
+        """What `cad inspect` measures of each named face of stage two, by its ref."""
+        from cad._engine import api
 
         xbf = self.folder / "XBF" / "staged.xbf"
         found = []

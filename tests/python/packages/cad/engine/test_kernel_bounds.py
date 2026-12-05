@@ -13,7 +13,7 @@ from tests.python.support.paths import add_sources
 
 SRC = add_sources()  # the three packages' sources, as PYTHONPATH names them
 
-from cad.engine.kernel.bounds import box_limits, optimal_box  # noqa: E402
+from cad._engine.kernel.bounds import box_limits, optimal_box  # noqa: E402
 
 AXES = (20.0, 10.0, 5.0)
 

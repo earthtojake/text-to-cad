@@ -15,11 +15,11 @@ import unittest
 from pathlib import Path
 from unittest import mock
 
-from cad.engine import build as engine_build
-from cad.engine import document
-from cad.engine.kernel import memo
-from cad.engine.kernel.trace import folded_atoms
-from cad.engine.refs import ELEMENT_NAME
+from cad._engine import build as engine_build
+from cad._engine import document
+from cad._engine.kernel import memo
+from cad._engine.kernel.trace import folded_atoms
+from cad._engine.refs import ELEMENT_NAME
 from tests.python.support.paths import SOURCE_PATH
 
 # The viewer's ref grammar's shared cases (read, never imported: the engine stands alone).
@@ -27,14 +27,14 @@ PARITY = Path(__file__).resolve().parents[5] / "packages/core/src/lib/cadRefs.pa
 
 BLOCK = """
 import build123d as bd
-from cad.engine import xbf
+from cad._engine import model
 
 
 def peg(z):
     return bd.Pos(0, 0, z) * bd.Cylinder(1, 30)
 
 
-@xbf("XBF/block.xbf")
+@model("XBF/block.xbf")
 def block():
     body = bd.Box(30, 20, 10)
 {insert}    {relief} = body - bd.Pos(8, 0, 0) * bd.Cylinder(3, 30)
@@ -47,10 +47,10 @@ def block():
 
 PAIR = """
 import build123d as bd
-from cad.engine import xbf
+from cad._engine import model
 
 
-@xbf("XBF/pair.xbf")
+@model("XBF/pair.xbf")
 def pair():
     fork = bd.Box(20, 10, 10)
     trial = bd.fillet(fork.edges().filter_by(bd.Axis.X), 1)  # an attempt the model throws away
@@ -65,14 +65,14 @@ def pair():
 # A reassignment chain, a helper returning what it makes unassigned among its steps.
 CHAIN = """
 import build123d as bd
-from cad.engine import xbf
+from cad._engine import model
 
 
 def _bore(radius, x):
     return bd.Pos(x, 0, 0) * bd.Cylinder(radius, 30)
 
 
-@xbf("XBF/chain.xbf")
+@model("XBF/chain.xbf")
 def chain():
     plate = bd.Box(40, 20, 10)
     plate = plate - _bore(2, -12)
@@ -85,7 +85,7 @@ def chain():
 BAKED = """
 import build123d as bd
 from build123d.topology.shape_core import downcast
-from cad.engine import xbf
+from cad._engine import model
 
 OFFSET = {offset}
 
@@ -106,13 +106,13 @@ def bake(shape, kind):
     return bd.Solid(downcast(made.Shape()))
 
 
-@xbf("XBF/wheel.xbf")
+@model("XBF/wheel.xbf")
 def wheel():
     hub = bd.Cylinder(10, 5) - bd.Cylinder(3, 10)
     return bake(bd.Pos(30, 0, 0) * hub, "transform")
 
 
-@xbf("XBF/baked.xbf")
+@model("XBF/baked.xbf")
 def baked():
     hub = bd.Cylinder(10, 5) - bd.Cylinder(4, 10)
     copied = bake(hub, "copy")
@@ -126,10 +126,10 @@ def baked():
 # writes, a sibling's included.
 SOURCE = """
 import build123d as bd
-from cad.engine import step, xbf
+from cad._engine import step, model
 
 
-@xbf("XBF/source.xbf")
+@model("XBF/source.xbf")
 @step("source.step")
 def source():
     plate = bd.Box(20, 10, 2) - bd.Cylinder(2, 10)
@@ -144,12 +144,12 @@ IMPORTS = """
 from pathlib import Path
 
 import build123d as bd
-from cad.engine import read_step, xbf
+from cad._engine import read_step, model
 
 HERE = Path(__file__).parent
 
 
-@xbf("XBF/imported.xbf")
+@model("XBF/imported.xbf")
 def imported():
     bought = read_step(HERE / "{file}")
     return bd.Compound(children=[child.moved(bd.Location((0, 0, {lift}))) for child in bought.children])
@@ -256,15 +256,15 @@ class AssignedNamesTest(NamingCase):
         # is named in the child, as when it is built alone.
         child = """
 import build123d as bd
-from cad.engine import xbf
+from cad._engine import model
 
 
-@xbf("XBF/peg.xbf")
+@model("XBF/peg.xbf")
 def peg():
     return bd.Cylinder(2, 10)
 
 
-@xbf("XBF/stand.xbf")
+@model("XBF/stand.xbf")
 def stand():
     post = peg().shape
     return bd.Compound(children=[post, bd.Pos(10, 0, 0) * bd.Box(2, 2, 2)])
@@ -295,7 +295,7 @@ def stand():
         with mock.patch.dict(os.environ, {"CAD_ENGINE_BODIES": "0"}):
             after = self.derivations(self.names("# moved\n\n\n" + BLOCK, insert="", relief="relief"))
         self.assertEqual(before, after)
-        from cad.engine import previous
+        from cad._engine import previous
 
         raw = (self.folder / "XBF/block.xbf").read_bytes()
         self.assertNotIn(b"block.py", raw.replace(previous.scan(self.folder / "XBF/block.xbf")[1].encode(), b""))
@@ -365,10 +365,10 @@ class RawMakerTest(NamingCase):
 PLACED = """
 import build123d as bd
 from build123d.topology.shape_core import downcast
-from cad.engine import xbf
+from cad._engine import model
 
 
-@xbf("XBF/placed.xbf")
+@model("XBF/placed.xbf")
 def placed():
     plate = bd.Box(10, 6, 2) - bd.Cylinder(1, 5)
     plate.label = "plate"
@@ -386,7 +386,7 @@ def placed():
     return bd.Compound(children=kids, label="rebuilt")
 
 
-@xbf("XBF/unified.xbf")
+@model("XBF/unified.xbf")
 def unified():
     from OCP.ShapeUpgrade import ShapeUpgrade_UnifySameDomain
 
@@ -409,7 +409,7 @@ class PlacedPartsTest(NamingCase):
         self.assert_named_from_their_own_features([self.names(PLACED, name="placed", part=part) for part in range(3)])
 
     def test_a_placement_that_copies_an_assembly_s_parts_never_names_them_its_own(self) -> None:
-        from cad.engine.kernel import history as kernel_history
+        from cad._engine.kernel import history as kernel_history
 
         composed = kernel_history.compose
 
@@ -506,12 +506,12 @@ class VertexNamesTest(NamingCase):
 # PYTHONHASHSEED sets, stands in for the heap, which orders a boolean's or a text's pieces.
 SHUFFLED = """
 import build123d as bd
-from cad.engine import xbf
+from cad._engine import model
 
 SPOTS = sorted([(0, 0), (3, 0), (6, 1), (9, 0), (12, 2)], key=lambda spot: hash(str(spot)))
 
 
-@xbf("XBF/grid.xbf")
+@model("XBF/grid.xbf")
 def grid():
     cell = bd.Rectangle(1, 2)
     sk = bd.Sketch() + [bd.Pos(*spot) * cell for spot in SPOTS]
@@ -546,7 +546,7 @@ class RunOrderTest(unittest.TestCase):
         def named(seed: str) -> dict:
             # A cold build in a process of its own: no daemon, no memo carried over.
             env = {**os.environ, "PYTHONPATH": SOURCE_PATH, "PYTHONHASHSEED": seed,
-                   "CAD_ENGINE_DIR": str(folder / "engine")}
+                   "CAD_RUNTIME_DIR": str(folder / "engine")}
             done = subprocess.run([sys.executable, "-B", "-c", "import grid; grid.grid.build(daemon=False)"],
                                   cwd=folder, env=env, capture_output=True, text=True, timeout=300)
             self.assertEqual(done.returncode, 0, done.stdout + done.stderr)
@@ -568,10 +568,10 @@ class RunOrderTest(unittest.TestCase):
 
 def setUpModule() -> None:
     # The registry and cache of every engine this module starts are its own, never the developer's
-    # (``engine_daemon.isolate``); each test still names its own engine folder.
-    from tests.python.support import engine_daemon
+    # (``viewer_service.isolate``); each test still names its own engine folder.
+    from tests.python.support import viewer_service
 
-    engine_daemon.isolate(unittest.addModuleCleanup)
+    viewer_service.isolate(unittest.addModuleCleanup)
 
 
 if __name__ == "__main__":

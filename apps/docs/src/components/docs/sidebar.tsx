@@ -55,8 +55,8 @@ export function DocsSidebar({ sections, onNavigate }: { sections: DocsNavigation
                       className={cn(
                         "block rounded-md px-2 py-1 text-sm leading-5 outline-none transition-colors focus-visible:ring-2 focus-visible:ring-ring",
                         active
-                          ? "bg-secondary font-medium text-foreground"
-                          : "text-muted-foreground hover:bg-secondary/60 hover:text-foreground",
+                          ? "bg-accent font-medium text-foreground"
+                          : "text-muted-foreground hover:bg-accent/50 hover:text-foreground",
                       )}
                     >
                       {page.label}

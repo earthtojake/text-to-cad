@@ -1,37 +1,72 @@
 import { createRoot } from 'react-dom/client';
-import { useState } from 'react';
+import { useMemo, useState, useSyncExternalStore } from 'react';
 import { FileViewer } from '@cad/ui/file-viewer';
 import type { FileSource } from '@cad/ui/file-viewer';
-import { createCadClient, createHttpPromptFiles } from '@cad/core/client';
+import { createCadClient, createEventStream, openLocalDocument } from '@cad/core/client';
+import { createKicadPlotter } from '@cad/core/lib/kicad/plotWorkerClient.js';
+import { ENGINE_ENVIRONMENT, fakeCore } from '@cad/core/lib/xbf/__fixtures__/served.js';
+import { provideXbfLookEnvironment } from '@cad/core/lib/xbf/xbfLook.js';
 import { createTabStore, memoryTabRecord, useTabViewerState } from '@cad/ui/tab-store';
 import type { TabRecordStorage, TabStore } from '@cad/ui/tab-store';
 import { createBoardRenderer } from '@cad/ui/renderers/board';
 import { createSchematicRenderer } from '@cad/ui/renderers/schematic';
 import { createDxfRenderer } from '@cad/ui/renderers/dxf';
-import { createGlbRenderer } from '@cad/ui/renderers/glb';
 import { createMeshRenderer } from '@cad/ui/renderers/mesh';
 import { createRobotRenderer } from '@cad/ui/renderers/robot';
 import { createXbfRenderer } from '@cad/ui/renderers/xbf';
 import { createHarnessRenderer } from '@cad/ui/renderers/shell-harness';
 import type { ViewerHost } from '@cad/ui/host';
+import { viewerLinks } from '@cad/ui/links';
 import type { LiveViewController } from '@cad/ui/renderers/xbf';
 import { createCadPreferences, type ViewerCommands as CadCommands } from '@cad/ui/renderers/workspace';
 // The module the built renderers publish their export view through (the viewer's ExportControls
 // provides it): the same built file, so this harness's provider is the one they reach.
 import { ExportContext } from '../../../dist/export/context.js';
-import { ModelLibrary } from '@cad/ui/library';
-// `?file=home`: no file, the host's home (the library), as the web viewer's is, for a look at the home page.
+import { ModelLibrary, useModelThumbnail } from '@cad/ui/library';
+import { createLiveRegistry } from '@cad/ui/host';
+import { fakeWorkspace, homeRead, homeRow } from '../../host/testing/workspace.js';
+// A kernel document's look is the page's own, as every host's: its environment image, here one texel, provided once.
+provideXbfLookEnvironment(async () => ENGINE_ENVIRONMENT);
+// `?file=home`: no file, the host's home (Recents, read from an engine's workspace of the harness's own), as the web
+// viewer's is, for a look at the home page.
 const showHome = new URLSearchParams(location.search).get('file') === 'home';
-const HOME_MODELS = ['bracket.step', 'hinge.step', 'blinky.kicad_pcb', 'layered.dxf', 'arm.urdf', 'pair.glb'].map((name, index) => ({
-  path: `/models/${name}`, name, kind: 'file', pinned: index === 0, modified: Date.now() - index * 3600e3, size: 4096 * (index + 1) }));
-const homeLibrary = { list: async () => HOME_MODELS, change: async () => HOME_MODELS, thumbnail: async () => null, open: async () => {} };
-const homePresentation = showHome ? { home: <ModelLibrary library={homeLibrary as never} onLayoutChange={() => {}} /> } : undefined;
+const HOME_ROWS = ['bracket.step', 'hinge.step', 'blinky.kicad_pcb', 'layered.dxf', 'arm.urdf', 'pair.glb'].map((name, index) =>
+  homeRow(`/models/${name}`, { starred: index === 0, updated: Date.now() / 1000 - index * 3600, size: 4096 * (index + 1) }));
+const homeWorkspace = fakeWorkspace({ read: async place => homeRead(place, place === 'recents' ? HOME_ROWS : []) });
+const homePresentation = showHome ? { home: <ModelLibrary workspace={homeWorkspace} onOpen={async () => {}} onLayoutChange={() => {}} /> } : undefined;
 
 // The one file both panes open, by its absolute path, as a viewer names files: a fixture server
 // lists each of its files under `/models`, so `?file=arm.urdf` (for a test whose fixture is not the
 // default mesh) is `/models/arm.urdf`.
-const requested = new URLSearchParams(location.search).get('file') || 'part.stl';
+// `?local=<path>`: the first pane opens <path> from files held in the page, with no engine behind it
+// (`openLocalDocument`): every file the fixture server lists at `/local/files.json`, read before it opens.
+// `&reader=spin`: a KiCad document's reader stood in for by one that never answers, held to a deadline of `&deadline=`
+// milliseconds: what the page says of a reader stopped at its deadline.
+const localPath = new URLSearchParams(location.search).get('local');
+const spinning = new URLSearchParams(location.search).get('reader') === 'spin';
+const spinningPlotter = spinning ? createKicadPlotter({ deadline: () => Number(new URLSearchParams(location.search).get('deadline')) || 1500,
+  createWorker: () => new Worker(URL.createObjectURL(new Blob(['onmessage = () => { for (;;) {} };'], { type: 'text/javascript' }))) }) : null;
+const localClient = localPath ? await openLocalDocument({ path: localPath, files: new Map(await Promise.all(
+  ((await (await fetch('/local/files.json')).json()) as string[]).map(async name => [name, await (await fetch(`/local/${name}`)).arrayBuffer()] as const))) }) : null;
+const requested = localClient ? localClient.file : new URLSearchParams(location.search).get('file') || 'part.stl';
+// A board's and a schematic's renderer suites hand the view the payload the page's KiCad reader makes, their committed
+// fixtures, which the fixture server answers at `<pane>/fixtures/kicad/payload` (`sheet`, `index=0`), in the reader's
+// place: the views are what they test, their documents read through the engine's document routes as any is. The reader
+// itself, over files in hand (`?local=`), is the local-files suite's, and over an engine's routes the viewer's browser
+// suite's (`tests/browser/viewer-e2e.mjs`).
+const fixturePlotter = (origin: string) => ({
+  async plot({ sheet, index }: { sheet: string | null; index: boolean }, { signal }: { signal?: AbortSignal } = {}) {
+    const query = new URLSearchParams({ ...(sheet ? { sheet } : {}), ...(index === false ? { index: '0' } : {}) });
+    const answer = await fetch(`${origin}/fixtures/kicad/payload${query.size ? `?${query}` : ''}`, { signal });
+    if (!answer.ok) throw new Error((await answer.json().catch(() => ({})))?.error || `the fixture answered ${answer.status}`);
+    return answer.json();
+  },
+});
 const file = requested.startsWith('/') ? requested : `/models/${requested}`;
+// `?project=1`: the first pane's file is in a project, between two other documents of its folder, as a host's is,
+// so `[` and `]` have somewhere to go (the host records the file asked for in `opened`).
+const project = new URLSearchParams(location.search).get('project') === '1' ? { id: 'harness', name: 'harness', root: '/models', onShow() {},
+  documents: [{ path: '/models/before.step', name: 'before.step' }, { path: file, name: file.split('/').pop()! }, { path: '/models/after.step', name: 'after.step' }] } : null;
 // The host's theme: dark, as the viewer opens, unless `?scheme=light` asks for the light one.
 const colorScheme = new URLSearchParams(location.search).get('scheme') === 'light' ? 'light' as const : 'dark' as const;
 // The language the panes read in (`?locale=ja`): English unless asked.
@@ -55,15 +90,16 @@ const sessionRecord = (): TabRecordStorage => ({
 const tabStore = createTabStore(new URLSearchParams(location.search).get('store') === 'session'
   ? sessionRecord() : memoryTabRecord((window as unknown as { __cadTabRecord?: unknown }).__cadTabRecord));
 const preferences = tabStore.settings;
+// The viewport's Background: the scenarios were written for a picture in the host's theme, so the harness starts it
+// as the host's colour scheme (`colorScheme`: Dark on a dark host) unless `?background=light|dark` asks for one.
 const askedBackground = new URLSearchParams(location.search).get('background');
 const initialBackground = askedBackground === 'light' || askedBackground === 'dark' ? askedBackground : colorScheme;
+// The person's Background, as a host keeps it for every view (`ViewerHost.background`): both panes', changed from either
+// pane's Display or by a spec (`window.__cadViewportBackground`).
 const colors = createCadPreferences({ initial: { viewportBackground: initialBackground } });
-const background: NonNullable<ViewerHost['background']> = {
-  getSnapshot: () => colors.getSnapshot().viewportBackground!,
-  subscribe: colors.subscribe,
-  update: next => colors.update({ viewportBackground: next }),
-};
-Object.assign(window, { __cadViewportBackground: background.update });
+const readBackground = () => colors.getSnapshot().viewportBackground!;
+const changeBackground = (next: NonNullable<ViewerHost['background']>['value']) => colors.update({ viewportBackground: next });
+Object.assign(window, { __cadViewportBackground: changeBackground });
 // The second pane is another viewer, and so another tab: a tab keeps the view of the one file it
 // shows (`TAB_FILE_LIMIT`), so two viewers sharing one record would drop each other's.
 const otherTabStore = createTabStore(memoryTabRecord());
@@ -85,9 +121,17 @@ function workspace(id: string, store: TabStore) {
   const request = (next: CadCommands) => { snapshot = next; for (const listener of listeners) listener(); };
   const capture = () => request({ captureRequest: { key: Date.now() } });
   const selectReference = (selector: string) => request({ selectReference: { selector, key: Date.now() } });
-  const client = createCadClient({ origin: `${location.origin}/${id}`, pollIntervalMs: 0 });
-  // The pane's files: the one it shows, which is also all its explorer lists and finds.
-  const name = file.split('/').pop() || file;
+  // A kernel document's .xbf is read by a stand-in for the view core (`@cad/core`'s fixture): its structure is in the
+  // bytes the harness serves, its parts the harness's fixture files. The browser suite runs the real module.
+  const viewCore = fakeCore({ partOf: key => fetch(`${location.origin}/fixtures/${key}.xbm`).then(answer => answer.arrayBuffer()) });
+  const local = id === 'one' && localClient;
+  const client = local ? localClient as unknown as ReturnType<typeof createCadClient>
+    : createCadClient({ origin: `${location.origin}/${id}`, viewCore,
+      // The pane's documents are followed by the fixture server's stream, as the web's are by the engine's.
+      events: createEventStream({ origin: `${location.origin}/${id}`, EventSource }) });
+  // Files in hand are plotted by the page's own reader (or one that spins, `reader=spin`); an engine's pane by the fixture's.
+  const kicadPlotter = local ? spinningPlotter : fixturePlotter(`${location.origin}/${id}`);
+  // The pane's files: the one it shows.
   const source: FileSource = {
     id,
     // A spec may hold the file's stat back (`window.__cadHoldStat`, a promise): the page's own phase, before any view is up.
@@ -95,46 +139,58 @@ function workspace(id: string, store: TabStore) {
       await (window as unknown as { __cadHoldStat?: Promise<void> }).__cadHoldStat;
       return { path, name: path.split('/').pop() || path, kind: 'file', size: 400, extension: path.split('.').pop() || '' };
     },
-    list: async () => [{ path: file, name, kind: 'file' }],
-    search: async () => ({ paths: [file], truncated: false })
   };
   const destination = { kind: (window as unknown as { __cadPromptDestination?: 'clipboard' }).__cadPromptDestination || 'composer' as const, available: true };
   // `?home=1`: a host with a home and the file's ⋯ (Copy path), as the web viewer is, so the navbar's left end is whole.
+  // `&links=1`: with its links too, as the web viewer has them, so the panel ends in its foot (the links and Settings).
   const homed = new URLSearchParams(location.search).get('home') === '1';
-  const host: ViewerHost = { background, files: source, navigation: { openFile(path) { opened.push(path); }, ...(homed ? { home() {} } : null) },
-    ...(homed ? { fileActions: { platform: keyboardPlatform, perform: { 'copy-path': async () => {} } } } : null), environment: { colorScheme, platform: keyboardPlatform, locale },
+  const linked = homed && new URLSearchParams(location.search).get('links') === '1';
+  const host: ViewerHost = { files: source, navigation: { openFile(path) { opened.push(path); }, ...(homed ? { home() {} } : null) },
+    ...(homed ? { fileActions: { platform: keyboardPlatform, perform: { 'copy-path': async () => {} } } } : null),
+    ...(linked ? { links: viewerLinks({ version: '0.7.4' }) } : null), environment: { colorScheme, platform: keyboardPlatform, locale },
     clipboard: { writeText: async text => { promptMessages.push(await text); }, writeImage: async () => {} },
-    promptFiles: createHttpPromptFiles({ origin: `${location.origin}/${id}` }),
+    // No folder the engine names: Quick Edit's picker starts where the computer's own does.
+    promptFiles: { folders: async () => ({}) },
     promptContext: { getSnapshot: () => destination, subscribe: () => () => {}, deliver: async context => {
       const attachment = context.parts.find(part => part.kind === 'attachment');
       if (attachment?.kind === 'attachment') { const blob = await attachment.content; captures.push({ file, size: blob.size, type: blob.type, references: context.parts.filter(part => part.kind === 'reference').map(part => part.reference) }); }
       return { status: 'added', partIds: context.parts.map(part => part.id) };
     } }
   };
-  let controller: LiveViewController | null = null;
-  const live = { bind(next: LiveViewController) { controller = next; return () => { controller = null; }; } };
+  const registry = createLiveRegistry<LiveViewController>();
+  const live = registry.binding;
   // One live binding per pane: whichever renderer the file selects binds the mounted view.
-  const services = { client, preferences: store.settings, commands, live };
+  const services = { client, preferences: store.settings, commands, live, kicadPlotter };
   // `harness` is test scaffolding for the shell's own tools; it ships nowhere.
-  const renderers = [createBoardRenderer(services), createSchematicRenderer(services), createDxfRenderer(services), createGlbRenderer(services), createMeshRenderer(services), createRobotRenderer(services), createXbfRenderer(services), createHarnessRenderer(services)];
-  return { client, source, host, renderers, commands, capture, selectReference, get controller() { return controller; } };
+  const renderers = [createBoardRenderer(services), createSchematicRenderer(services), createDxfRenderer(services), createMeshRenderer(services), createRobotRenderer(services), createXbfRenderer(services), createHarnessRenderer(services)];
+  return { client, source, host, renderers, commands, capture, selectReference, registry, get controller() { return registry.current(); } };
 }
 const a = workspace('one', tabStore), b = workspace('two', otherTabStore);
-// Each client's catalog is read before a renderer mounts, as a host's first read of it is.
-await Promise.all([a.client.refresh(), b.client.refresh()]);
+// `?pictures=1`: the pane keeps a picture of its file as the library does (`useModelThumbnail`), each handed to a
+// list the spec reads (`cadHarness.pictures`).
+const keepPictures = new URLSearchParams(location.search).get('pictures') === '1';
+const pictures: Blob[] = [];
+function Pictures() {
+  useModelThumbnail(a.registry, keepPictures ? file : null, 'harness', async png => { pictures.push(png); });
+  return null;
+}
 function App() {
   // Two panes, two viewers, two tabs: each viewer keeps its own record, settings and file view.
   const { state, onStateChange } = useTabViewerState(tabStore);
   const { state: otherState, onStateChange: onOtherStateChange } = useTabViewerState(otherTabStore);
   const [second, setSecond] = useState(false);
   const [mounted, setMounted] = useState(true);
-  Object.assign(window, { cadHarness: { a, b, state, otherState, preferences, tabStore, record: tabStore.getSnapshot(), captures, promptMessages, opened, exportViews, capture: a.capture, selectReference: a.selectReference, second: setSecond, mounted: setMounted } });
+  const background = useSyncExternalStore(colors.subscribe, readBackground, readBackground);
+  const hostA = useMemo(() => ({ ...a.host, background: { value: background, onChange: changeBackground } }), [background]);
+  const hostB = useMemo(() => ({ ...b.host, background: { value: background, onChange: changeBackground } }), [background]);
+  Object.assign(window, { cadHarness: { a, b, state, otherState, preferences, tabStore, record: tabStore.getSnapshot(), captures, pictures, promptMessages, opened, exportViews, capture: a.capture, selectReference: a.selectReference, second: setSecond, mounted: setMounted } });
   return <div className="dark" style={{ display: 'flex', width: '1200px', height: '720px' }}>
+    <Pictures />
     <section data-testid="one" style={{ flex: 1, minWidth: 0, display: 'flex', flexDirection: 'column' }}>
-      {mounted && <ExportContext.Provider value={publishExportView}><FileViewer file={showHome ? null : file} host={a.host} renderers={a.renderers} state={state} onStateChange={onStateChange} presentation={homePresentation} /></ExportContext.Provider>}
+      {mounted && <ExportContext.Provider value={publishExportView}><FileViewer file={showHome ? null : file} host={hostA} renderers={a.renderers} state={state} onStateChange={onStateChange} presentation={homePresentation} project={project} /></ExportContext.Provider>}
     </section>
     {second && <section data-testid="two" style={{ flex: 1, minWidth: 0, display: 'flex', flexDirection: 'column' }}>
-      <FileViewer file={file} host={b.host} renderers={b.renderers} state={otherState} onStateChange={onOtherStateChange} />
+      <FileViewer file={file} host={hostB} renderers={b.renderers} state={otherState} onStateChange={onOtherStateChange} />
     </section>}
   </div>;
 }

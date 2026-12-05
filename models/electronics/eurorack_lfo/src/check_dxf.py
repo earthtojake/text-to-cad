@@ -8,7 +8,7 @@ from pathlib import Path
 import build123d  # noqa: F401  (ezdxf and shapely arrive with the build123d integration)
 import ezdxf
 from ezdxf import bbox
-from cad.engine.export.dxf import validate_dxf_file
+from cad import dxf
 from shapely.geometry import Point, Polygon, LineString
 from shapely.ops import unary_union, polygonize
 
@@ -16,7 +16,7 @@ OUT = Path(__file__).resolve().parent.parent / "DXF"   # where exports.py writes
 for name in ("twin_orbit_panel_cut.dxf", "twin_orbit_panel_art.dxf"):
     path = OUT / name
     print("==", name)
-    for f in validate_dxf_file(path):
+    for f in dxf.check(path):
         print("  check:", f.render())
     doc = ezdxf.readfile(path)
     msp = doc.modelspace()

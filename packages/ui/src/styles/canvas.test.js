@@ -12,7 +12,7 @@ import { boardPalette } from "@cad/core/lib/plot2d/index.js";
 import { cssColorToHex, resolveCanvasColor } from "../renderers/kit/look/canvasColor.js";
 import { readDrawingThemeColors } from "../renderers/dxf/themeColors.js";
 
-const tokens = await readFile(new URL("./tokens.css", import.meta.url), "utf8");
+const tokens = await readFile(new URL("./palette.css", import.meta.url), "utf8");
 const declared = (selector, token = "canvas") => {
   const block = tokens.slice(tokens.indexOf(`${selector} {`));
   return cssColorToHex(new RegExp(`\\n\\s*--${token}:\\s*([^;]+);`, "u").exec(block.slice(0, block.indexOf("}")))?.[1] ?? "");

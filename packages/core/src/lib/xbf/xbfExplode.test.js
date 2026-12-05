@@ -1,4 +1,4 @@
-// Explode of an engine document, pinned to one layout for the viewer and cadgen's stills.
+// Explode of an engine document, pinned to one layout for the viewer and cad's stills.
 //
 // `__fixtures__/explode.json` holds, for two documents the engine served -- the material fixture
 // (`tests/python/packages/cad/engine/test_materials.py`'s bench) and the corpus's motorbike --
@@ -8,8 +8,8 @@
 // this scene over the served part buffers themselves. A part here is two nodes at its box's corners:
 // the box the scene measures, so the carriers stand where they stood over the real meshes. It holds
 // too the layout's nested branch, which an xbf scene does not reach (it hands the layout no
-// hierarchy), over a set of records with one. cadgen's stills port the layout to Python
-// (`cad/engine/render/explode.py`) and are held to this same file
+// hierarchy), over a set of records with one. cad's stills port the layout to Python
+// (`cad/_engine/render/explode.py`) and are held to this same file
 // (`tests/python/packages/cad/engine/test_render_explode.py`), so the two explode alike: a
 // deliberate change to the layout changes the fixture's offsets, and the port follows it.
 import assert from "node:assert/strict";
@@ -21,17 +21,18 @@ import * as THREE from "three";
 
 import { applyExplodedViewProgress, computeExplodedViewLayout } from "../viewer/explodedView.js";
 import { loadXbfDocument } from "./xbfDocument.js";
+
+/** A fixture document read as the page reads one, by the view core it comes with. */
+const read = ({ served, core }, options = {}) => loadXbfDocument(served, { core, ...options });
+import { ENGINE_ENVIRONMENT, engine } from "./__fixtures__/served.js";
+import { provideXbfLookEnvironment } from "./xbfLook.js";
 import { XBM_HEADER_BYTES, XBM_MAGIC, XBM_VERSION } from "./xbm.js";
 import { createXbfScene } from "./xbfScene.js";
 
+provideXbfLookEnvironment(async () => ENGINE_ENVIRONMENT);
+
 const FIXTURES = path.join(path.dirname(fileURLToPath(import.meta.url)), "__fixtures__");
 const GOLDEN = JSON.parse(fs.readFileSync(path.join(FIXTURES, "explode.json"), "utf8"));
-// The engine's look, which a document is read with (`xbfLook.js`); Explode does not depend on it.
-const LOOK = fs.readFileSync(path.join(FIXTURES, "look.json"), "utf8");
-// Its environment image: 1 x 1, radiance 1 (RGBE 255, 255, 255, e 128).
-const ENVIRONMENT = new Uint8Array([...new TextEncoder().encode("#?RADIANCE\nFORMAT=32-bit_rle_rgbe\n\n-Y 1 +X 1\n"),
-  255, 255, 255, 128]).buffer;
-const URL_BASE = "http://127.0.0.1:9/api/v1/documents/xbf/explode";
 const TOLERANCE = 1e-6;
 
 /** An XBM2 part buffer of two nodes, a box's corners; none for a part that draws nothing. */
@@ -52,20 +53,11 @@ function boxPart(box) {
 async function sceneOf(fixture) {
   const structure = {
     name: "explode", version: "1",
-    prototypes: fixture.boxes.map((_box, index) => ({ key: `p${index}`, name: `p${index}` })),
+    prototypes: fixture.boxes.map((_box, index) => ({ index, key: `p${index}`, name: `p${index}` })),
     instances: fixture.instances.map((instance, index) => ({ ...instance, path: `i${index}` })),
     tree: fixture.tree
   };
-  const fetch = async (url) => {
-    if (url.endsWith("/api/v1/look")) return new Response(LOOK);
-    if (url.endsWith("/api/v1/look/environment")) return new Response(ENVIRONMENT);
-    const rest = url.slice(URL_BASE.length);
-    if (rest === "/structure") return new Response(JSON.stringify(structure));
-    const part = /^\/parts\/p(\d+)$/.exec(rest);
-    if (part) return new Response(boxPart(fixture.boxes[Number(part[1])]));
-    return new Response(JSON.stringify({ error: "not found" }), { status: 404 });
-  };
-  const document = await loadXbfDocument(URL_BASE, { fetch });
+  const document = await read(engine({ structure, partOf: key => boxPart(fixture.boxes[Number(key.slice(1))]) }), { cache: null });
   const scene = createXbfScene(THREE, document);
   const carriers = new Map();
   for (const carrier of scene.object3D.children) {

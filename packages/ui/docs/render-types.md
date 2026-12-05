@@ -29,7 +29,7 @@ for every other kind.
 | `urdf`, `srdf` | `robot` |
 | anything else | `step`, the table's default row |
 
-An entry names its format twice, the catalog's `kind` and the resolved source format. When they
+An entry names its format twice, its document's `kind` and the resolved source format. When they
 disagree, `entryIconKind` takes the first of `dxf`, `robot`, `stl-mesh`, `3mf-mesh`, `glb-mesh`
 and `step` that either one names (an `.srdf` kind names `robot` itself), and a file still loading
 is `loading` whatever its format. A new format adds its `RENDER_FORMAT` value, a row here and a
@@ -41,7 +41,7 @@ renderer slice; no shared component learns its name.
 `isMeshRenderFormat` / `isRobotRenderFormat` calls in the non-test sources of the engine document
 renderer (`packages/ui/src/renderers/xbf`): both budgets are 0 and may not grow. It also asserts
 that those sources, the file list's icon resolver (`file-viewer/navigation/entryIconKind.js`), the
-shared explorer (`file-viewer/navigation/FolderExplorer.jsx`) and the file source that feeds it
+search of every document (`search/DocumentSearch.tsx`, `search/searchRows.ts`) and the file source
 (`cad-viewer/catalog.ts`) contain neither. `scripts/test/check-kit-boundaries.mjs`
 (`npm run check:boundaries`) holds the kit the same way: `renderers/kit` names no file format and
 imports no file-family core module, `renderCapabilities.js` among them

@@ -1,5 +1,5 @@
 #!/usr/bin/env bash
-# Exercise the shipped launch command, its authenticated page at /<id> and the bundled STEP renderer.
+# Exercise the shipped launch command, its authenticated page at /<id> and the bundled view core reading a STEP.
 set -euo pipefail
 
 SCRIPT_DIR="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
@@ -8,9 +8,9 @@ REPO_ROOT="$(cd "$SCRIPT_DIR/../.." && pwd)"
 HOST="127.0.0.1"
 # VIEWER_RUNTIME_DIR points the smoke test at a client bundled somewhere else
 # (CAD_RUNTIME_CHECK_DIR-style scratch builds). CI uses the default.
-RUNTIME="${VIEWER_RUNTIME_DIR:-$REPO_ROOT/packages/cad/src/cad_server/_runtime/viewer}"
+RUNTIME="${VIEWER_RUNTIME_DIR:-$REPO_ROOT/packages/cad/src/cad/_static/viewer}"
 
-echo "==> viewer launch smoke test (\$PYTHON -m cad_server.viewer)"
+echo "==> viewer launch smoke test (\$PYTHON -m cad._viewer)"
 
 # The built client has to be IN the wheel's runtime: its absence is the exact regression
 # this guards, and it surfaces as a served page that is 404 rather than as a bad server.
@@ -40,7 +40,7 @@ pick_interpreter() {
     resolved="$(command -v "$candidate" 2>/dev/null || true)"
     [ -n "$resolved" ] && [ -x "$resolved" ] || continue
     [ -n "$FOUND_INTERPRETER" ] || FOUND_INTERPRETER="$resolved"
-    if "$resolved" -c 'import importlib.util, sys; sys.exit(0 if importlib.util.find_spec("cad_server") else 1)' \
+    if "$resolved" -c 'import importlib.util, sys; sys.exit(0 if importlib.util.find_spec("cad._viewer") else 1)' \
         >/dev/null 2>&1; then
       PYTHON="$resolved"
       return 0
@@ -51,13 +51,13 @@ pick_interpreter() {
 
 if ! pick_interpreter; then
   if [ -n "${VIEWER_PYTHON:-}" ]; then
-    echo "FAIL: VIEWER_PYTHON=$VIEWER_PYTHON cannot run, or cannot import the server (cad_server)." >&2
+    echo "FAIL: VIEWER_PYTHON=$VIEWER_PYTHON cannot run, or cannot import the viewer (cad._viewer)." >&2
   elif [ -z "$FOUND_INTERPRETER" ]; then
     echo "FAIL: no Python interpreter found (tried the repo venv, python3, and python)." >&2
-    echo "      Run uv sync, or set VIEWER_PYTHON to an interpreter that imports cad_server." >&2
+    echo "      Run uv sync, or set VIEWER_PYTHON to an interpreter that imports cad._viewer." >&2
     exit 1
   else
-    echo "FAIL: the server (cad_server) is not importable from $FOUND_INTERPRETER." >&2
+    echo "FAIL: the viewer (cad._viewer) is not importable from $FOUND_INTERPRETER." >&2
   fi
   echo "      This test imports a real STEP end to end, so the launching interpreter" >&2
   echo "      needs the packages: uv sync, or set VIEWER_PYTHON." >&2
@@ -65,7 +65,7 @@ if ! pick_interpreter; then
 fi
 export VIEWER_RUNTIME_DIR="$RUNTIME"
 "$PYTHON" - <<'PYTHON'
-import json, os, subprocess, sys, tempfile
+import json, os, re, subprocess, sys, tempfile
 from pathlib import Path
 from urllib.parse import urlsplit
 from urllib.request import Request, urlopen
@@ -73,26 +73,29 @@ from playwright.sync_api import sync_playwright
 
 with tempfile.TemporaryDirectory(prefix="cv-") as temporary:
     root = Path(temporary)
-    env = {**os.environ, "CAD_ENGINE_DIR": str(root / "engine"),
-           "CAD_STATE_DIR": str(root / "state"), "CAD_ENGINE_MESH": "inline",
-           "CAD_CACHE_DIR": str(root / "no-0.7-store"), "CAD_ENGINE_PORT": "0",
+    env = {**os.environ, "CAD_RUNTIME_DIR": str(root / "engine"),
+           "CAD_STATE_DIR": str(root / "state"),
+           "CAD_CACHE_DIR": str(root / "no-0.7-store"), "CAD_VIEWER_PORT": "0",
            "CAD_ENGINE_STANDBY": "0"}
     def launch(*options):
-        result = subprocess.run([sys.executable, "-m", "cad_server.viewer", "--json", *options],
+        result = subprocess.run([sys.executable, "-m", "cad._viewer", "--json", *options],
                                 cwd=root, env=env, capture_output=True, text=True, timeout=120)
         assert result.returncode == 0, result.stderr or result.stdout
         return json.loads(result.stdout)
     try:
         # A launch starts no server: this checkout's is started first, as a person or an agent starts one
         # (`cad server start`), in this test's own folders, and stopped on the way out.
-        started = subprocess.run([sys.executable, "-m", "cad_server.cli", "server", "start"], cwd=root, env=env,
+        started = subprocess.run([sys.executable, "-m", "cad._cli", "server", "start"], cwd=root, env=env,
                                  capture_output=True, text=True, timeout=180)
         assert started.returncode == 0, started.stderr or started.stdout
         first = launch()
         again = launch()
         assert first["pid"] == again["pid"] and first["port"] == again["port"]
-        with urlopen(Request(first["apiUrl"]+"/api/v1/server", headers={"Authorization": "Bearer "+first["token"]})) as response:
-            assert json.load(response)["pid"] == first["pid"]
+        with urlopen(Request(first["apiUrl"]+"/api/server", headers={"Authorization": "Bearer "+first["token"]})) as response:
+            served = json.load(response)
+        # The engine that answers at the launch's address, with its token, is the one the launch asked: it says the
+        # folder that launch set as its start, which no other engine was told.
+        assert served["instance"] and served["start"] == first["start"], (served, first)
         # The STEP the page imports: one cylinder, written by build123d's own STEP export, so that no
         # CAD file is committed.
         import build123d as bd
@@ -111,7 +114,13 @@ with tempfile.TemporaryDirectory(prefix="cv-") as temporary:
                 page = browser.new_page(viewport={"width": 1000, "height": 720})
                 errors = []
                 page.on("pageerror", lambda error: errors.append(str(error)))
-                with page.expect_response(lambda response: "/api/v1/documents/step/" in response.url and "/parts/" in response.url and response.ok, timeout=120000):
+                # The page reads the STEP itself: the engine serves the file's bytes (the document's file route), and
+                # the bundled view core, the module the build carries, reads and draws them.
+                source = f"/api/documents/{opened['documents'][0]['id']}/file"
+                with page.expect_response(lambda response: urlsplit(response.url).path == source and response.ok, timeout=120000), \
+                        page.expect_response(lambda response: re.fullmatch(r"/libcad/libcad\.[0-9a-f]{16}\.wasm",
+                                                                           urlsplit(response.url).path) and response.ok,
+                                             timeout=120000):
                     page.goto(opened["url"])
                 page.locator(".cad-loading-overlay").wait_for(state="hidden", timeout=120000)
                 assert page.locator("canvas").first.is_visible()
@@ -123,5 +132,5 @@ with tempfile.TemporaryDirectory(prefix="cv-") as temporary:
             finally:
                 browser.close()
     finally:
-        subprocess.run([sys.executable, "-m", "cad_server.engine", "stop"], env=env, capture_output=True, timeout=120)
+        subprocess.run([sys.executable, "-m", "cad._cli.engine_verbs", "stop"], env=env, capture_output=True, timeout=120)
 PYTHON

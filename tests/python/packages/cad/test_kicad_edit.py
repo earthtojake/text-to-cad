@@ -10,7 +10,8 @@ it waits for; the server is stopped and its private folder removed either way, a
 KiCad homes are that folder, never the person's. A schematic's project symbol libraries are loaded before
 the block runs, and a placement from a library the project does not list is refused in one line naming it
 and the row that adds it. A board and a schematic of one project edited in one block share one server.
-The real edits, on a KiCad nightly, are ``tests/python/packages/kicad/test_edit.py``.
+The real edits, on a KiCad nightly, are ``tests/python/packages/kicad/test_edit.py``. The router an edit carried
+until 0.12 (``cad.kicad.route``) is gone, and says so in one line naming what makes a board's copper instead.
 """
 
 from __future__ import annotations
@@ -107,6 +108,13 @@ def _kicode(state: _KiCad) -> dict[str, types.ModuleType]:
 
     class Board(Document):
         kind = "pcb"
+
+        # An empty board's copper, as KiPy lists it: the check at the save of the nets KiCad moved (``_drift``)
+        # lists each kind as the block begins and again at its end.
+        def get_tracks(self):
+            return []
+
+        get_vias = get_zones = get_shapes = get_pads = get_tracks
 
     class Schematic(Document):
         kind = "schematic"
@@ -481,6 +489,26 @@ class TheLibraries(EditTest):
         self.assertIn("warning: symbol library broken did not load: the file is not there", said)
         with self.assertRaisesRegex(LookupError, "symbol library 'broken' did not load: the file is not there"):
             self.edit(self.schematic, lambda schematic: schematic.place_symbol_from_library("broken:X", (0, 0)))
+
+
+
+class TheRouterIsGone(unittest.TestCase):
+    def test_route_and_routed_say_in_one_line_that_kipy_makes_the_copper(self) -> None:
+        import cad.kicad
+
+        for name in ("route", "Routed"):
+            with self.subTest(name), self.assertRaises(ImportError) as caught:
+                exec(f"from cad.kicad import {name}", {})
+            said = str(caught.exception)
+            self.assertNotIn("\n", said)
+            self.assertIn(f"cad.kicad.{name}", said)
+            self.assertIn("removed in 0.12", said)
+            self.assertIn("board.create_items", said)
+            with self.subTest(f"cad.kicad.{name}"), self.assertRaises(ImportError):
+                getattr(cad.kicad, name)
+        self.assertEqual(["drc", "erc"], cad.kicad.__all__)
+        with self.assertRaises(AttributeError):
+            cad.kicad.no_such_name  # noqa: B018 - any other name is Python's own AttributeError
 
 
 if __name__ == "__main__":

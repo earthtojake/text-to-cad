@@ -1,7 +1,7 @@
 """cad's list of the plugin's skills is the skills this repository ships.
 
 ``cad plugin install`` copies the skills into the folder of each agent app that has no plugin command, and decides by
-name which copies there are ours to replace or remove (``cad_server/plugin/source.py``: ``SKILLS``, and
+name which copies there are ours to replace or remove (``cad/_plugin/source.py``: ``SKILLS``, and
 ``RETIRED_SKILLS`` for those an earlier release shipped). A skill under ``skills/`` that the list lacks is copied once
 and then left alone as someone else's, so it is never updated again; a name the list keeps for a skill that is gone is
 never cleaned up as retired. Nothing else holds the two together: the list is in cad's wheel, the skills in the plugin.
@@ -15,7 +15,7 @@ import unittest
 from pathlib import Path
 
 REPO_ROOT = Path(__file__).resolve().parents[3]
-SOURCE = REPO_ROOT / "packages/cad/src/cad_server/plugin/source.py"
+SOURCE = REPO_ROOT / "packages/cad/src/cad/_plugin/source.py"
 SKILLS = REPO_ROOT / "skills"
 
 
@@ -42,7 +42,7 @@ class PluginKnowsTheSkillsShippedTest(unittest.TestCase):
         self.assertEqual(len(listed), len(set(listed)), "a skill is listed twice")
         self.assertEqual(
             set(listed), shipped,
-            "`SKILLS` in packages/cad/src/cad_server/plugin/source.py is not the folders under skills/ that hold a "
+            "`SKILLS` in packages/cad/src/cad/_plugin/source.py is not the folders under skills/ that hold a "
             f"SKILL.md (listed only: {sorted(set(listed) - shipped)}; under skills/ only: "
             f"{sorted(shipped - set(listed))}). Update the list in the same change that adds or removes a skill: a "
             "skill it lacks is copied once and never updated, and one that is gone belongs in `RETIRED_SKILLS`.")

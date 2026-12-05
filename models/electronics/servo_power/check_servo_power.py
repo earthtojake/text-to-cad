@@ -10,9 +10,14 @@ import sys
 from pathlib import Path
 
 from cad import kicad_pcb
-from cad.kicad_pcb import inside
 
-board = kicad_pcb.read(sys.argv[1] if len(sys.argv) > 1 else Path(__file__).with_name("servo_power.kicad_pcb"))
+sys.path.insert(0, str(Path(__file__).resolve().parents[1]))  # the samples' shared code (../shared)
+from shared import facts  # noqa: E402
+from shared.facts import inside  # noqa: E402
+
+BOARD = sys.argv[1] if len(sys.argv) > 1 else Path(__file__).with_name("servo_power.kicad_pcb")
+with kicad_pcb.edit(BOARD) as b:  # a read: a block that changes nothing saves nothing
+    board = facts.read(b, BOARD)
 POWER = {"+5V", "+3V3"}  # U1's input and output
 BUS = ["S1", "S2", "S3"]
 

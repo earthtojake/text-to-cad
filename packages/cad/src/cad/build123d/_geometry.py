@@ -337,7 +337,7 @@ def topology_errors(shape: Shape) -> tuple[GeometryIssue, ...]:
     boolean self-intersection testing are separate questions.
     """
     from OCP.BRepCheck import BRepCheck_Analyzer, BRepCheck_NoError
-    from cad.engine.kernel.checks import probed_statuses
+    from cad._engine.kernel.checks import probed_statuses
     from OCP.TopExp import TopExp
     from OCP.collections import IndexedMap_TopoDS_Shape_TopTools_ShapeMapHasher
 

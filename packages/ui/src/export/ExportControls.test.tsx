@@ -3,61 +3,67 @@ import { cleanup, render, screen, waitFor, within, act } from '@testing-library/
 import userEvent from '@testing-library/user-event';
 import { afterEach, beforeEach, expect, it, vi } from 'vitest';
 import { toast } from 'sonner';
-import { ExportRequestError, exportPause } from '@cad/core/client';
+import { ExportRequestError, ViewerRequestError } from '@cad/core/client';
 import { ExportControls } from '../../dist/export/ExportControls.js';
 import { useExportView } from '../../dist/export/context.js';
 import { I18nProvider } from '../../dist/i18n/index.js';
 import { ViewerMobileContext } from '../../dist/file-viewer/responsive.js';
 import { ViewerElementContext, ViewerHostContext } from '../../dist/host/context.js';
-import { DropdownMenu, DropdownMenuContent, DropdownMenuTrigger } from '../../dist/primitives/dropdown-menu.js';
-
-// A retry's pause is the test's to end: a dropped connection is asked again when it says so.
-vi.mock('@cad/core/client', async original => ({
-  ...await original<typeof import('@cad/core/client')>(),
-  exportPause: vi.fn(),
-}));
+import { DropdownMenu, DropdownMenuContent, DropdownMenuItem, DropdownMenuTrigger } from '../../dist/primitives/dropdown-menu.js';
 
 Object.assign(globalThis, { React });
 // jsdom has no pointer capture, which a press on a Sonner toast takes.
 if (!HTMLElement.prototype.setPointerCapture) Object.assign(HTMLElement.prototype, { setPointerCapture() {}, releasePointerCapture() {} });
 beforeEach(() => { vi.stubGlobal('ResizeObserver', class { observe() {} unobserve() {} disconnect() {} }); });
 afterEach(() => { toast.dismiss(); cleanup(); vi.unstubAllGlobals(); });
-const part = { doc: 'doc', revision: 'v1', file: '/part.xbf', name: 'part.xbf' };
-type Shown = typeof part & { planar?: boolean };
-function Document({ view }: { view: Shown }) { useExportView(view); return <div>Model</div>; }
-const host = { environment: { colorScheme: 'light' } } as any;
-// The file's ⋯ menu as the navbar draws it, holding Export's submenu where there is one.
-function FileMenu({ children }: { children: React.ReactNode }) {
-  return children ? <DropdownMenu modal={false}>
-    <DropdownMenuTrigger asChild><button type="button" aria-label="File actions">⋯</button></DropdownMenuTrigger>
-    <DropdownMenuContent>{children}</DropdownMenuContent>
-  </DropdownMenu> : null;
+
+// The formats the page writes a document of each kind as (`@cad/core`'s `pageExportFormats`).
+const KERNEL = ['step', 'stl', 'threemf', 'glb'];
+const PAGE_FORMATS: Record<string, string[]> = {
+  xbf: [...KERNEL, 'xbf', 'original'], step: [...KERNEL, 'xbf'], stl: ['threemf', 'glb'], threemf: ['stl', 'glb'], glb: ['stl', 'threemf'],
+};
+/** A document's own exports, as the page writes them: each written when the test says (`write`), or refused. */
+function pageExports(formats: readonly string[]) {
+  const waiting = new Map<string, { resolve(value: any): void; reject(error: unknown): void }>();
+  const exports = {
+    formats,
+    create: vi.fn((request: any, signal?: AbortSignal) => new Promise((resolve, reject) => {
+      waiting.set(request.requestId, { resolve, reject });
+      signal?.addEventListener('abort', () => reject(signal.reason), { once: true });
+    })),
+    fileUrl: vi.fn((id: string) => `blob:page/${id}`),
+  };
+  const only = () => { const [id] = [...waiting.keys()]; return id; };
+  const write = async (id = only()) => act(async () => waiting.get(id)!.resolve({ id, requestId: id, filename: 'export.bin', bytes: 5 }));
+  const refuse = async (error: unknown, id = only()) => act(async () => waiting.get(id)!.reject(error));
+  return { exports, waiting, write, refuse };
 }
-function mount(service: any, downloads: any, { locale = 'en', phone = false, view = part as Shown, viewer = { current: null } as any } = {}) {
+type Exports = ReturnType<typeof pageExports>['exports'];
+const view = (file: string, exports: Exports | null) => ({ doc: 'doc', revision: 'v1', file, name: file.split('/').pop()!, ...(exports ? { exports } : {}) });
+type Shown = ReturnType<typeof view>;
+function Document({ view: shown }: { view: Shown }) { useExportView(shown as never); return <div>Model</div>; }
+const host = { environment: { colorScheme: 'light' } } as any;
+// The file's ⋯ menu as the navbar draws it: the file's own actions (Copy path stands for them), then Export's submenu
+// where there is one.
+function FileMenu({ children }: { children: React.ReactNode }) {
+  return <DropdownMenu modal={false}>
+    <DropdownMenuTrigger asChild><button type="button" aria-label="File actions">⋯</button></DropdownMenuTrigger>
+    <DropdownMenuContent><DropdownMenuItem>Copy path</DropdownMenuItem>{children}</DropdownMenuContent>
+  </DropdownMenu>;
+}
+function mount(shown: Shown, { downloads = { save: vi.fn() } as any, locale = 'en', phone = false, viewer = { current: null } as any } = {}) {
   // The overlay renders inside the viewer, which says whether its width is a phone's, its colour
   // scheme, and the element its navbar is in.
-  return render(<I18nProvider locale={locale}><ExportControls service={service} downloads={downloads} file={view.file}>{({ menu, overlay }: any) => <><nav><FileMenu>{menu}</FileMenu></nav><Document view={view} />
+  return render(<I18nProvider locale={locale}><ExportControls downloads={downloads} file={shown.file}>{({ menu, overlay }: any) => <><nav><FileMenu>{menu}</FileMenu></nav><Document view={shown} />
     <ViewerHostContext.Provider value={host}><ViewerElementContext.Provider value={viewer}><ViewerMobileContext.Provider value={phone}>{overlay}</ViewerMobileContext.Provider></ViewerElementContext.Provider></ViewerHostContext.Provider></>}</ExportControls></I18nProvider>);
 }
-function server() {
-  const waiting = new Map<string, { resolve(value: any): void; reject(error: unknown): void }>();
-  const jobs = new Map<string, any>();
-  const service = {
-    epoch: vi.fn(async () => 'epoch'),
-    create: vi.fn(async (request: any) => {
-      const job = { ...request, id: request.requestId, filename: 'part.step', state: 'queued', stage: 'Waiting for worker', sequence: 0, createdAt: Date.now() / 1000 };
-      jobs.set(job.id, job); return job;
-    }),
-    status: vi.fn((id: string, _sequence: number, signal: AbortSignal) => new Promise((resolve, reject) => {
-      waiting.set(id, { resolve, reject }); signal.addEventListener('abort', () => reject(signal.reason), { once: true });
-    })),
-    fileUrl: vi.fn((id: string) => `/s/session/api/v1/exports/${id}/file`),
-  };
-  const answer = async (id: string, change: object) => act(async () => waiting.get(id)!.resolve({ ...jobs.get(id), sequence: 1, ...change }));
-  const finish = (id: string) => answer(id, { state: 'ready', stage: 'Ready to save', bytes: 5, finishedAt: Date.now() / 1000, expiresAt: Date.now() / 1000 + 3600 });
-  return { service, jobs, waiting, answer, finish };
+/** An `.xbf` on screen with the page's exports of it. */
+function part(downloads?: any, options: Parameters<typeof mount>[1] = {}) {
+  const made = pageExports(PAGE_FORMATS.xbf);
+  return { ...made, ...mount(view('/part.xbf', made.exports), { ...options, ...(downloads ? { downloads } : {}) }) };
 }
 const menu = () => screen.queryByRole('menu', { name: 'Export' });
+const fileMenuItems = () => within(screen.getByRole('menu')).getAllByRole('menuitem').map(item => item.textContent);
 /** The file menu, then its Export: the submenu of formats. */
 async function openExport(user: ReturnType<typeof userEvent.setup>, label = 'Export') {
   await user.click(screen.getByRole('button', { name: 'File actions' }));
@@ -77,27 +83,22 @@ async function shown(type: 'loading' | 'success' | 'error', title: string) {
   return { item, buttons: [...item.querySelectorAll('button')].map(button => button.getAttribute('aria-label') || button.textContent) };
 }
 
-it('the menu is the formats the file\'s kind writes and nothing else, there at once: nothing is asked of the server before a choice', async () => {
-  const kinds: [string, string[]][] = [
-    ['/bracket.step', ['STEP', 'STL', '3MF', 'GLB', 'XBF']],
-    ['/part.xbf', ['STEP', 'STL', '3MF', 'GLB', 'XBF']],
-    ['0f8e2a7c-3b1d-5e4f-9a6b-7c8d9e0f1a2b', ['STEP', 'STL', '3MF', 'GLB', 'XBF']],
-    ['/scene.glb', ['STL', '3MF']],
-    ['/part.stl', ['3MF', 'GLB']],
-    ['/kit.3mf', ['STL', 'GLB']],
-    // A KiCad board, as KiCad writes it: each of its fabrication, assembly and 3D files.
-    ['/blinky.kicad_pcb', ['Gerbers', 'Drill', 'Position', 'BOM', 'STEP', 'GLB', 'ODB++', 'IPC-2581', 'PDF', 'DXF']],
+it("the menu is exactly the formats the page writes the file's kind as, there at once: nothing is written before a choice", async () => {
+  const kinds: [string, string, string[]][] = [
+    ['/bracket.step', 'step', ['STEP', 'STL', '3MF', 'GLB', 'XBF']],
+    ['/part.xbf', 'xbf', ['STEP', 'STL', '3MF', 'GLB', 'XBF']],
+    ['0f8e2a7c-3b1d-5e4f-9a6b-7c8d9e0f1a2b', 'xbf', ['STEP', 'STL', '3MF', 'GLB', 'XBF']],
+    ['/scene.glb', 'glb', ['STL', '3MF']],
+    ['/part.stl', 'stl', ['3MF', 'GLB']],
+    ['/kit.3mf', 'threemf', ['STL', 'GLB']],
   ];
-  // A document the view draws flat on z=0 writes a DXF too; a mesh file never does.
-  kinds.push(['/plate.xbf#planar', ['STEP', 'STL', '3MF', 'GLB', 'DXF', 'XBF']], ['/scene.glb#planar', ['STL', '3MF']]);
-  for (const [shownFile, labels] of kinds) {
-    const [file, planar] = [shownFile.replace('#planar', ''), shownFile.endsWith('#planar')];
-    const { service } = server();
-    const { unmount } = mount(service, { save: vi.fn() }, { view: { ...part, file, name: file.split('/').pop()!, ...(planar ? { planar } : {}) } });
+  for (const [file, kind, labels] of kinds) {
+    const { exports } = pageExports(PAGE_FORMATS[kind]);
+    const { unmount } = mount(view(file, exports));
     const user = userEvent.setup({ skipHover: true });
     await openExport(user);
     const items = within(menu()!).getAllByRole('menuitem');
-    expect(items.map(item => item.textContent), shownFile).toEqual(labels);
+    expect(items.map(item => item.textContent), file).toEqual(labels);
     // Plain items alone: no checks, no icons, no heading, no button, no select, no rule, no note.
     for (const item of items) expect(item.querySelector('svg')).toBeNull();
     expect(within(menu()!).queryByRole('button')).toBeNull();
@@ -106,193 +107,163 @@ it('the menu is the formats the file\'s kind writes and nothing else, there at o
     // As wide as its items, shadcn's least: no width of its own.
     expect(menu()!.className).toMatch(/(?:^|\s)min-w-\[8rem\](?:\s|$)/);
     expect(menu()!.className).not.toMatch(/(?:^|\s)w-/);
-    expect([service.epoch, service.create].map(call => call.mock.calls.length)).toEqual([0, 0]);
+    expect(exports.create).not.toHaveBeenCalled();
     unmount();
   }
-  // A view whose file writes nothing has no Export at all.
-  const { service } = server();
-  mount(service, { save: vi.fn() }, { view: { ...part, file: '/arm.urdf', name: 'arm.urdf' } });
-  expect(screen.queryByRole('button', { name: 'File actions' })).toBeNull();
-  expect(document.querySelector('[data-export-menu]')).toBeNull();
 });
 
-it('a choice starts its export at once with a spinning toast; the menu stays the formats, and a second choice is another export', async () => {
-  const { service } = server();
-  const downloads = { save: vi.fn(), remember: vi.fn() };
-  mount(service, downloads);
+it("a board, a schematic, a drawing or a robot has no Export: the file menu holds the file's own actions alone", async () => {
+  // The page writes none of them (`cad export` writes a board's and a schematic's KiCad files), so their documents have
+  // no exports; a board's menu has no Export even were it handed some.
+  const files: [string, Exports | null][] = [['/blinky.kicad_pcb', null], ['/divider.kicad_sch', null], ['/plan.dxf', null], ['/arm.urdf', null],
+    ['/blinky.kicad_pcb', pageExports(PAGE_FORMATS.step).exports]];
+  for (const [file, exports] of files) {
+    const { unmount } = mount(view(file, exports));
+    const user = userEvent.setup({ skipHover: true });
+    await user.click(screen.getByRole('button', { name: 'File actions' }));
+    expect(fileMenuItems(), file).toEqual(['Copy path']);
+    expect(document.querySelector('[data-export-menu]')).toBeNull();
+    unmount();
+  }
+  // Nor with no downloads to hand a file to (a host whose page makes none).
+  const { exports } = pageExports(PAGE_FORMATS.step);
+  mount(view('/bracket.step', exports), { downloads: null });
+  await userEvent.setup({ skipHover: true }).click(screen.getByRole('button', { name: 'File actions' }));
+  expect(fileMenuItems()).toEqual(['Copy path']);
+});
+
+it("a document's formats are the menu's: no other is offered though its kind writes it", async () => {
+  const { exports } = pageExports(['step', 'stl']);
+  mount(view('/part.xbf', exports));
+  const user = userEvent.setup({ skipHover: true });
+  await openExport(user);
+  expect(within(menu()!).getAllByRole('menuitem').map(item => item.textContent)).toEqual(['STEP', 'STL']);
+});
+
+it('a choice writes its export at once under a spinning toast, and the written file is handed to the browser by the name the page gives it, the toast gone that moment', async () => {
+  const seen: (string | undefined)[] = [];
+  // What the toast says at the moment the browser is handed the file: still that it is being prepared.
+  const downloads = { save: vi.fn(() => { seen.push(toasts()[0]?.dataset.type); }) };
+  const { exports, write } = part(downloads);
   const user = userEvent.setup({ skipHover: true });
   await exportOnce(user, 'GLB');
   await waitFor(() => expect(menu()).toBeNull());
-  await waitFor(() => expect(service.create).toHaveBeenCalledTimes(1));
-  expect(service.epoch).toHaveBeenCalledTimes(1);
-  const request = service.create.mock.calls[0][0];
-  expect(request).toEqual({ requestId: expect.any(String), epoch: 'epoch', source: { doc: 'doc', revision: 'v1' }, format: 'glb' });
-  // Kept with its session's epoch while it is under way, so that a reload picks it up again.
-  expect(downloads.remember).toHaveBeenLastCalledWith([{ request, filename: 'part.glb' }]);
-  // The page's name for the file while it is made, in a spinner's single line with no buttons.
+  await waitFor(() => expect(exports.create).toHaveBeenCalledTimes(1));
+  const [request, signal] = exports.create.mock.calls[0];
+  expect(request).toEqual({ requestId: expect.any(String), source: { doc: 'doc', revision: 'v1' }, format: 'glb' });
+  expect(signal).toBeInstanceOf(AbortSignal);
+  // The page's name for the file while it is written, in a spinner's single line with no buttons.
   const { item, buttons } = await shown('loading', 'Preparing part.glb…');
   expect(item.querySelector('[data-icon] svg.animate-spin')).toBeTruthy();
   expect(buttons).toEqual([]);
+  await write(request.requestId);
+  await waitFor(() => expect(toasts()).toEqual([]));
+  // There is no success toast: the browser's own download says it.
+  expect(downloads.save.mock.calls).toEqual([[`blob:page/${request.requestId}`, 'part.glb']]);
+  expect(seen).toEqual(['loading']);
+});
+
+it("an .xbf's XBF is its own file; a second choice is another export, under its own toast", async () => {
+  const { exports } = part();
+  const user = userEvent.setup({ skipHover: true });
+  await exportOnce(user, 'STL');
   await openExport(user);
-  expect(within(menu()!).getAllByRole('menuitem').map(row => row.textContent)).toEqual(['STEP', 'STL', '3MF', 'GLB', 'XBF']);
-  // An xbf's XBF is the file's own bytes: the server copies the original, never writes an xbf of an xbf.
   await user.click(within(menu()!).getByRole('menuitem', { name: 'XBF' }));
-  await waitFor(() => expect(service.create).toHaveBeenCalledTimes(2));
-  expect(service.create.mock.calls[1][0]).toMatchObject({ format: 'original', epoch: 'epoch' });
-  await waitFor(() => expect(toasts()).toHaveLength(2));
-  expect(downloads.save).not.toHaveBeenCalled();
+  await waitFor(() => expect(exports.create).toHaveBeenCalledTimes(2));
+  expect(exports.create.mock.calls.map(([request]) => request.format)).toEqual(['stl', 'original']);
+  await waitFor(() => expect(toasts().map(item => item.querySelector('[data-title]')?.textContent).sort()).toEqual(['Preparing part.stl…', 'Preparing part.xbf…']));
 });
 
 it('starts distinct exports on HTTP without crypto.randomUUID', async () => {
-  const { service } = server();
   const getRandomValues = crypto.getRandomValues.bind(crypto);
   vi.stubGlobal('crypto', { getRandomValues });
-  mount(service, { save: vi.fn() });
+  const { exports } = part();
   const user = userEvent.setup({ skipHover: true });
   await exportOnce(user, 'GLB');
-  await waitFor(() => expect(service.create).toHaveBeenCalledTimes(1));
   await exportOnce(user, 'GLB');
-  await waitFor(() => expect(service.create).toHaveBeenCalledTimes(2));
-  const [first, second] = service.create.mock.calls.map(([request]) => request.requestId);
+  await waitFor(() => expect(exports.create).toHaveBeenCalledTimes(2));
+  const [first, second] = exports.create.mock.calls.map(([request]) => request.requestId);
   expect(first).toMatch(/^[\w-]{16,100}$/);
   expect(second).toMatch(/^[\w-]{16,100}$/);
   expect(first).not.toBe(second);
 });
 
-it('a board\'s choice is KiCad\'s format, named as the server names its download: a folder of files is one .zip', async () => {
-  const { service } = server();
-  const downloads = { save: vi.fn(), remember: vi.fn() };
-  const board = { doc: '/b/blinky.kicad_pcb', revision: 'h1', file: '/b/blinky.kicad_pcb', name: 'blinky.kicad_pcb' };
-  mount(service, downloads, { view: board });
-  const user = userEvent.setup({ skipHover: true });
-  await exportOnce(user, 'Gerbers');
-  await waitFor(() => expect(service.create).toHaveBeenCalledTimes(1));
-  const request = service.create.mock.calls[0][0];
-  expect(request).toEqual({ requestId: expect.any(String), epoch: 'epoch', source: { doc: '/b/blinky.kicad_pcb', revision: 'h1' }, format: 'gerbers' });
-  expect(downloads.remember).toHaveBeenLastCalledWith([{ request, filename: 'blinky-gerbers.zip' }]);
-  await shown('loading', 'Preparing blinky-gerbers.zip…');
-});
-
-it('a ready file is handed to the browser once, and its toast goes that moment: there is no success toast', async () => {
-  const { service, jobs, finish } = server();
-  const seen: (string | undefined)[] = [];
-  // What the toast says at the moment the browser is handed the file: still that it is being prepared.
-  const downloads = { save: vi.fn(() => { seen.push(toasts()[0]?.dataset.type); }), remember: vi.fn() };
-  mount(service, downloads);
-  const user = userEvent.setup({ skipHover: true });
-  await exportOnce(user);
-  await shown('loading', 'Preparing part.step…');
-  const [id] = [...jobs.keys()];
-  await finish(id);
-  await waitFor(() => expect(toasts()).toEqual([]));
-  expect(downloads.save).toHaveBeenCalledTimes(1);
-  expect(downloads.save).toHaveBeenCalledWith(`/s/session/api/v1/exports/${id}/file`, 'part.step');
-  expect(seen).toEqual(['loading']);
-  // Handed over, it is no longer kept, and its job is not asked about again.
-  expect(downloads.remember).toHaveBeenLastCalledWith([]);
-  expect(service.status).toHaveBeenCalledTimes(1);
-});
-
-it('an export the server refuses, or a job that fails, is an error toast with the engine\'s reason and a dismiss alone', async () => {
-  const { service, jobs, answer } = server();
-  service.create.mockRejectedValueOnce(new ExportRequestError('The source changed. Open Export again to use the displayed revision.', 409));
+it("an export the page refuses is an error toast with the refusal's one line and a dismiss alone; another choice is asked afresh", async () => {
   const downloads = { save: vi.fn() };
-  mount(service, downloads);
+  const { exports, refuse } = part(downloads);
   const user = userEvent.setup({ skipHover: true });
-  await exportOnce(user);
-  const refused = await shown('error', 'The source changed. Open Export again to use the displayed revision.');
+  await exportOnce(user, 'STL');
+  await shown('loading', 'Preparing part.stl…');
+  await refuse(new ExportRequestError('part.xbf holds no solid, so it has no STL.', 422));
+  const refused = await shown('error', 'part.xbf holds no solid, so it has no STL.');
   expect(refused.buttons).toEqual(['Dismiss export status']);
   await user.click(within(refused.item).getByRole('button', { name: 'Dismiss export status' }));
   await waitFor(() => expect(toasts()).toEqual([]));
-  await exportOnce(user, 'STL');
-  await shown('loading', 'Preparing part.stl…');
-  const [id] = [...jobs.keys()];
-  await answer(id, { state: 'failed', stage: 'Export failed', error: 'STL needs a solid; this document holds none.', finishedAt: Date.now() / 1000 });
-  expect((await shown('error', 'STL needs a solid; this document holds none.')).buttons).toEqual(['Dismiss export status']);
+  await exportOnce(user, 'STEP');
+  await shown('loading', 'Preparing part.step…');
+  expect(exports.create).toHaveBeenCalledTimes(2);
   expect(downloads.save).not.toHaveBeenCalled();
 });
 
-it('a dropped connection keeps the toast spinning until the poll resumes, then the export ends as it would have', async () => {
-  const { service, jobs, waiting, finish } = server();
+it("an export whose file nothing answers for says at once that it needs CAD, and is not asked again", async () => {
   const downloads = { save: vi.fn() };
-  mount(service, downloads);
+  const { exports, refuse } = part(downloads);
   const user = userEvent.setup({ skipHover: true });
   await exportOnce(user);
-  await waitFor(() => expect(service.status).toHaveBeenCalledTimes(1));
-  const [id] = [...jobs.keys()];
-  let resume = () => {};
-  vi.mocked(exportPause).mockImplementationOnce(() => new Promise<void>(resolve => { resume = resolve; }));
-  await act(async () => waiting.get(id)!.reject(new TypeError('Failed to fetch')));
-  await waitFor(() => expect(exportPause).toHaveBeenCalledWith(1000, expect.any(AbortSignal)));
-  await shown('loading', 'Preparing part.step…');
-  expect(service.status).toHaveBeenCalledTimes(1);
-  // Asked again after its pause, it answers ready.
-  await act(async () => resume());
-  await waitFor(() => expect(service.status).toHaveBeenCalledTimes(2));
-  await shown('loading', 'Preparing part.step…');
-  await finish(id);
-  await waitFor(() => expect(toasts()).toEqual([]));
-  expect(downloads.save).toHaveBeenCalledTimes(1);
+  await refuse(new ViewerRequestError({ operation: 'document', url: '/api/documents/doc/file', method: 'GET', kind: 'network', detail: 'Failed to fetch' }));
+  expect((await shown('error', 'This needs CAD, which this page can’t reach right now.')).buttons).toEqual(['Dismiss export status']);
+  expect([exports.create.mock.calls.length, downloads.save.mock.calls.length]).toEqual([1, 0]);
 });
 
-it('an export under way when the page reloaded picks up again by its request; one whose engine has gone since is its error', async () => {
-  const { service } = server();
-  const request = (id: string) => ({ requestId: id, epoch: 'epoch', source: { doc: 'doc', revision: 'v1' }, format: 'step' });
-  service.create.mockImplementation(async value => {
-    if (value.requestId === 'restarted') throw new ExportRequestError('The export session restarted. Open Export again.', 409);
-    return { ...value, id: value.requestId, filename: 'kept.step', state: 'ready', stage: 'Ready to save', sequence: 1, createdAt: 1, finishedAt: 2, expiresAt: Date.now() / 1000 + 3600, bytes: 5 };
-  });
-  const downloads = { save: vi.fn(), remember: vi.fn(), restore: () => [{ request: request('kept'), filename: 'kept.step' }, { request: request('restarted'), filename: 'gone.step' }] };
-  mount(service, downloads);
-  // The one handed over has no toast left; the refused one says why.
-  await waitFor(() => expect(toasts().map(item => [item.dataset.type, item.querySelector('[data-title]')?.textContent])).toEqual([
-    ['error', 'The export session restarted. Open Export again.']]));
-  expect(downloads.save).toHaveBeenCalledTimes(1);
-  expect(downloads.save).toHaveBeenCalledWith('/s/session/api/v1/exports/kept/file', 'kept.step');
-  // Each names the session it was made in: a server restarted since refuses it, never runs it again.
-  expect(service.epoch).not.toHaveBeenCalled();
-  expect(downloads.remember).toHaveBeenLastCalledWith([]);
+it('an export under way when the view goes is let go: nothing is handed to the browser', async () => {
+  const downloads = { save: vi.fn() };
+  const { exports, unmount } = part(downloads);
+  const user = userEvent.setup({ skipHover: true });
+  await exportOnce(user);
+  await waitFor(() => expect(exports.create).toHaveBeenCalledTimes(1));
+  const signal = exports.create.mock.calls[0][1] as AbortSignal;
+  unmount();
+  expect(signal.aborted).toBe(true);
+  expect(downloads.save).not.toHaveBeenCalled();
 });
 
 it('the keyboard opens the file menu, enters Export, walks it and chooses', async () => {
-  const { service } = server();
-  mount(service, { save: vi.fn() });
+  const { exports } = part();
   const user = userEvent.setup({ skipHover: true });
   await user.tab();
   expect(document.activeElement).toBe(screen.getByRole('button', { name: 'File actions' }));
   await user.keyboard('{Enter}');
+  await waitFor(() => expect(document.activeElement?.textContent).toBe('Copy path'));
+  await user.keyboard('{ArrowDown}');
   await waitFor(() => expect(document.activeElement?.textContent).toBe('Export'));
   await user.keyboard('{ArrowRight}');
   await waitFor(() => expect(document.activeElement?.textContent).toBe('STEP'));
   await user.keyboard('{ArrowDown}');
   expect(document.activeElement?.textContent).toBe('STL');
   await user.keyboard('{Enter}');
-  await waitFor(() => expect(service.create).toHaveBeenCalledTimes(1));
-  expect(service.create.mock.calls[0][0].format).toBe('stl');
+  await waitFor(() => expect(exports.create).toHaveBeenCalledTimes(1));
+  expect(exports.create.mock.calls[0][0].format).toBe('stl');
   await openExport(user);
   await user.keyboard('{Escape}');
   await waitFor(() => expect(menu()).toBeNull());
 });
 
-it('the menu and the toast speak the page language, never the server stage', async () => {
-  const { service } = server();
-  mount(service, { save: vi.fn() }, { locale: 'ja' });
+it('the menu and the toast speak the page language', async () => {
+  part(undefined, { locale: 'ja' });
   const user = userEvent.setup({ skipHover: true });
   await openExport(user, 'エクスポート');
   await user.click(screen.getByRole('menuitem', { name: 'STEP' }));
   await shown('loading', 'part.step を準備中…');
-  expect(screen.queryByText(/Waiting for worker/)).toBeNull();
 });
 
 it('the toasts stand at the top right under the viewer\'s navbar, by its 16px gutter, at every width', async () => {
   for (const phone of [false, true]) {
-    const { service } = server();
     // The viewer's element and its navbar, which ends 48px down.
     const viewer = document.createElement('div');
     const bar = Object.assign(document.createElement('header'), { getBoundingClientRect: () => ({ top: 0, bottom: 48 }) });
     bar.setAttribute('data-viewer-navbar', '');
     viewer.append(bar);
-    const { unmount } = mount(service, { save: vi.fn() }, { phone, viewer: { current: viewer } });
+    const { unmount } = part(undefined, { phone, viewer: { current: viewer } });
     const user = userEvent.setup({ skipHover: true });
     await exportOnce(user);
     await shown('loading', 'Preparing part.step…');

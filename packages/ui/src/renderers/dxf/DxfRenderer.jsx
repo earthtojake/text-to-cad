@@ -10,8 +10,6 @@ import { useViewerMobile } from "../../file-viewer/responsive.js";
 import { annotationAt, withGroups } from "../../annotation/geometry.js";
 import { promptView } from "../../annotation/views.js";
 import { readFileView, writeFileView } from "../kit/shell/fileView.js";
-import { backgroundGroup } from "../kit/shell/DisplaySettings.jsx";
-import { useControlUsage } from "../../usage/controls.js";
 import FlatViewFrame, { flatViewTools } from "../kit/shell/FlatViewFrame.jsx";
 import { useFlatHandover, useFlatTools } from "../kit/shell/useFlatView.js";
 import AnnotationOverlay from "../kit/tools/annotate/AnnotationOverlay.jsx";
@@ -22,8 +20,10 @@ import { useSceneSelection } from "../kit/tools/select/useSceneSelection.js";
 import { useFlatBoxSelect } from "../kit/tools/select/useBoxSelectGesture.js";
 import { takeFlatBox } from "../kit/tools/select/boxTake.js";
 import { TOUCH_HIT_PX } from "../kit/viewport/dom.js";
-import { useWorkspaceDocument } from "../workspace/useWorkspaceDocument.js";
-import { drawingLoadAlert, useDrawingPayload } from "./useDrawingPayload.js";
+import { useDocumentResource, useViewServices } from "../workspace/viewServices.js";
+import { useDocument } from "../workspace/useDocument.js";
+import { drawingReader } from "./drawingReader.js";
+import { documentAlert } from "../kit/status/loadAlerts.js";
 import { useDrawingView } from "./useDrawingView.js";
 import { menuEntry, menuGroups, pickGroup, referenceGroup, zoomGroup } from "../kit/shell/viewMenu.js";
 import { readFlatView } from "../kit/viewport/flatView.js";
@@ -32,6 +32,9 @@ import { drawingAnnotationDocument, drawingAnnotationSurface } from "./drawingAn
 import LayersSection from "./LayersSection.jsx";
 import { DXF_DECLINED_LIVE_COMMANDS, DXF_NO_CAMERA, DXF_NO_DISPLAY, DXF_TOOL, DXF_TOOL_MODES } from "./tools.js";
 import { useI18n } from "@cad/ui/i18n";
+
+// A drawing's and a schematic's Display: none, its one view setting, the Background, being the person's.
+const NO_VIEW_GROUPS = Object.freeze([]);
 
 /**
  * A `.dxf` is drawn as a drawing: on a canvas, head on, in the pens it declares. No 3D, no fold
@@ -46,15 +49,16 @@ import { useI18n } from "@cad/ui/i18n";
  * Ctrl, Cmd or Shift drag pans, the wheel or a pinch zooms, a double-click fits; Annotate, which draws on the sheet; and Measure, between points
  * snapped to its ends, centres and lines, in the unit the drawing declares (bare drawing units when
  * it declares none). What is picked and drawn is Quick Edit's (what is measured, Measure's row's), whose views are the window
- * on screen as a plan-view camera, which `cad <type> snapshot --annotation PACKET --camera authored` draws again. A drawing with
+ * on screen as a plan-view camera, which `cad snapshot --annotation PACKET --camera authored` draws again. A drawing with
  * layers and blocks to read has the view's panel docked at the left (`kit/shell/FlatPanel.jsx`, a
  * board's and a 3D view's): its search, then its Layers tab (from the first frame), kept open or
  * collapsed as the other views' panel is, ⌘\ to show or hide it and / to search it. The chrome and
  * the hands are every flat view's, a board's and a schematic's (`kit/shell/FlatViewFrame.jsx`,
  * `kit/shell/useFlatView.js`): this renderer brings its canvas, its picks and its Layers.
  *
- * The picture comes from the BACKEND (`GET /api/v1/documents/dxf/<id>/drawing`), which runs ezdxf over the file and
- * returns flat primitives, each naming its entity. This renderer never parses DXF.
+ * The picture is made in the PAGE, as a kernel document's is: the file's bytes, read through the host's documents
+ * (`useDocument`: an engine's, a share's or a file's in hand, followed as it changes), drawn by the view core in a
+ * Worker (`drawingReader.js`) into flat primitives, each naming its entity. This renderer never parses DXF.
  */
 
 const SAVE_DELAY_MS = 180;
@@ -71,18 +75,22 @@ function DxfSurface({ view, data }) {
   const { t } = useI18n();
   const host = useViewerHost();
   const mobile = useViewerMobile();
-  const workspace = useWorkspaceDocument({ view, data });
-  const file = workspace.entry?.file || view.file.path;
-  const payload = useDrawingPayload({ client: workspace.client, file, revision: workspace.resource.revision });
-  const drawing = payload.drawing;
+  const workspace = useViewServices({ view, data });
+  const file = view.file.path;
+  // The drawing on screen, read by the page's view core and followed as it changes (`useDocument`): a later version is
+  // read behind it, and one no longer there has the host reopen it, once (the file viewer then says what became of it).
+  const read = useMemo(() => drawingReader(workspace.client.viewCore()), [workspace.client]);
+  const payload = useDocument({ documents: workspace.client.documents, file, read, opening: null, onGone: view.reload });
+  const resource = useDocumentResource(view.file, payload.version);
+  const drawing = payload.value?.drawing || null;
+  const loading = payload.busy && !drawing;
   const units = useMemo(() => drawingUnits(drawing?.units), [drawing]);
   const { onStateChange } = view;
   // The viewport's theme (`kit/look/useViewportTheme.js`): the person's Background, whatever the app's light or dark.
   // The picture — its paper, its strokes, the marks over it — is drawn in its scheme; the chrome keeps the app's.
   const viewport = useViewportTheme(workspace.services.preferences, workspace.services.onPreferenceChange);
-  // Its view settings, Display's card (`kit/shell/DisplaySettings.jsx`): a drawing's one, the viewport's Background.
-  const usage = useControlUsage();
-  const viewGroups = [backgroundGroup({ value: viewport.background, onChange: viewport.setBackground }, t, usage.used)];
+  // No Display: its one view setting, the Background, is the person's (Settings' Appearance).
+  const viewGroups = NO_VIEW_GROUPS;
   const colorScheme = viewport.scheme;
 
   // ---- the view this file was left at ---------------------------------------
@@ -107,7 +115,7 @@ function DxfSurface({ view, data }) {
   useEffect(() => () => window.clearTimeout(saveTimer.current), []);
 
   // ---- tools: every flat view's (`kit/shell/useFlatView.js`); a drawing opens in Select ----
-  const tools = useFlatTools({ toolModes: DXF_TOOL_MODES, file, revision: workspace.resource.revision, ready: Boolean(drawing) });
+  const tools = useFlatTools({ toolModes: DXF_TOOL_MODES, file, revision: resource.revision, ready: Boolean(drawing) });
   const { toolMode, annotating, measuring, annotation, measure } = tools;
   const [hiddenLayers, setHiddenLayers] = useState(NO_LAYERS);
   const toggleLayer = useCallback(name => setHiddenLayers(current => {
@@ -144,7 +152,7 @@ function DxfSurface({ view, data }) {
   selectionRef.current = selection;
   // What a pick is, as its chip's card and the hover tip read it (`describeDrawingPick`).
   const describe = useCallback(id => (drawing ? describeDrawingPick(drawing, id, units.unit, t) : null), [drawing, units, t]);
-  const { references, chips } = useSceneReferences({ scene, selection, resource: workspace.resource, describe, group: "entity" });
+  const { references, chips } = useSceneReferences({ scene, selection, resource: resource, describe, group: "entity", subject: host.promptSubject });
   const overlay = useCallback((ctx, { transform, pixelRatio }) => {
     const drawable = drawingRef.current;
     if (!drawable) return;
@@ -315,21 +323,14 @@ function DxfSurface({ view, data }) {
 
   // With a drawing on screen, a failure to read the file again leaves that drawing to use.
   const shown = Boolean(drawing);
-  const alert = useMemo(() => {
-    if (workspace.catalogError && !shown) {
-      return {
-        severity: "error", kind: "status", title: t("alert.openDrawingFailed"),
-        message: t("alert.catalogFailed"),
-        recovery: t("alert.catalogRecovery"),
-        details: String(workspace.catalogError), reload: true
-      };
-    }
-    const failed = drawingLoadAlert(workspace.modelKey || file, payload.error, t);
-    return failed && shown ? { ...failed, blocking: false, message: t("alert.drawingStillShown", { message: failed.message }) } : failed;
-  }, [workspace.catalogError, workspace.modelKey, file, payload.error, shown, t]);
+  const openBeside = host.navigation?.openBeside;
+  const alert = useMemo(() => documentAlert(payload, { name: workspace.modelKey || file, t, drawing: true,
+    // A frame whose policy refuses the view core says so, with the host's way to the browser where it has one.
+    openInBrowser: openBeside?.kind === "browser" ? () => { void openBeside.open({ document: view.file.path }); } : null }),
+  [payload, workspace.modelKey, file, t, openBeside, view.file.path]);
   const empty = shown && !drawing.bounds;
   // Settled is this revision's drawing painted: a capture waits out an update.
-  const ready = shown && !payload.loading && !payload.updating && !alert;
+  const ready = shown && !loading && !payload.updating && !alert;
 
   // A host asking to select a reference is answered rather than dropped: a person picks.
   const selectKey = workspace.commands.selectReference?.key ?? null;
@@ -340,7 +341,7 @@ function DxfSurface({ view, data }) {
     workspace.acknowledgeCommand?.("selectReference", selectKey);
   }, [selectKey, workspace.acknowledgeCommand]);
 
-  const resourcePath = workspace.resource?.path;
+  const resourcePath = resource?.path;
   const nameReference = useCallback(reference => {
     const id = reference?.resource?.path === resourcePath && reference.target?.kind === "cad-selector" ? reference.target.selectors[0] : "";
     const part = id ? scene?.describePart(id) : null;
@@ -351,8 +352,8 @@ function DxfSurface({ view, data }) {
   referencesRef.current = references;
   const runtime = {
     readState: () => ({
-      resource: { ...workspace.resource }, revision: String(workspace.resource.revision || ""),
-      loading: payload.loading || payload.updating, selection: referencesRef.current, camera: null, display: {},
+      resource: { ...resource }, revision: String(resource.revision || ""),
+      loading: loading || payload.updating, selection: referencesRef.current, camera: null, display: {},
       selectedEntities: selectionRef.current.selected.map(drawingHandleOf)
     }),
     setCamera() { throw new Error(DXF_NO_CAMERA); },
@@ -364,7 +365,7 @@ function DxfSurface({ view, data }) {
   };
   const annotationDocument = useCallback(items => drawingAnnotationDocument(items, unitsRef.current.unit), []);
   const handover = useFlatHandover({
-    view, data, workspace, file, shown, ready, alert, tools, selection, references, chips, nameReference,
+    view, data, workspace, resource, file, shown, ready, alert, tools, selection, references, chips, nameReference,
     capture, currentView, annotationDocument, runtime, live: DXF_LIVE, fit, captureFailed: t("alert.captureDrawingFailed")
   });
 
@@ -389,7 +390,7 @@ function DxfSurface({ view, data }) {
     }
     const id = drawingReferenceId(handle), selected = now.selected.includes(id);
     const layer = drawingRef.current?.entities?.get(handle)?.layer || "0";
-    const copyText = sceneCopyText(workspace.resource, [...new Set([...now.selected, id])]);
+    const copyText = sceneCopyText(resource, [...new Set([...now.selected, id])], host.promptSubject);
     return menuGroups(
       referenceGroup({ copyText, onCopy: () => { void Promise.resolve(host.clipboard.writeText(copyText)).catch(() => {}); }, t }),
       pickGroup({ selected, onSelect: () => now.select(id, { multiSelect: selected }), t }),
@@ -398,8 +399,7 @@ function DxfSurface({ view, data }) {
   } : null;
 
   // What is picked, as the frame reads it: Quick Edit's chips and their cards' rows, and the hover tip.
-  const resource = workspace.resource;
-  const copyText = useCallback(ids => sceneCopyText(resource, ids), [resource]);
+  const copyText = useCallback(ids => sceneCopyText(resource, ids, host.promptSubject), [resource, host.promptSubject]);
   const tip = useCallback(id => (drawing ? drawingPickTip(drawing, id, units.unit, t) : ""), [drawing, units, t]);
   const inspect = useSceneInspect({ scene, selection, describe, tip, data: "drawing" });
 
@@ -408,7 +408,7 @@ function DxfSurface({ view, data }) {
   // gets the drawing alone.
   const failed = Boolean(alert) && !shown;
   const compact = Boolean(view.appearance?.compact);
-  const chromeHidden = payload.loading || failed;
+  const chromeHidden = loading || failed;
   const { strip, row } = flatViewTools(tools, { colorScheme, shown, t });
   // The strip's zoom, and the zoom's keys (`useFlatHandover`'s `zoomKeys`).
   const zoom = { ...drawingView.zoom, zoomToSelection: () => frameEntities(selectionRef.current.selected), selectionAvailable: selection.selected.length > 0 };
@@ -424,8 +424,9 @@ function DxfSurface({ view, data }) {
   const cursor = measuring ? "cursor-crosshair" : pointing && !dragging ? "cursor-pointer" : "cursor-default";
 
   return (
-    <FlatViewFrame surface={DRAWING_SURFACE} viewport={viewport} containerRef={containerRef} busy={payload.loading || payload.updating}
-      file={file} mobile={mobile} compact={compact} chromeHidden={chromeHidden} failed={failed} loading={payload.loading} loadingLabel={t("drawing.reading")}
+    <FlatViewFrame surface={DRAWING_SURFACE} viewport={viewport} containerRef={containerRef} busy={loading || payload.updating}
+      file={file} mobile={mobile} compact={compact} chromeHidden={chromeHidden} failed={failed} loading={loading} loadingLabel={t("drawing.reading")}
+      loadingProgress={payload.progress}
       updating={payload.updating} updateStatus={{ pending: true, label: t("drawing.updating") }} tools={strip} toolRow={row} viewGroups={viewGroups}
       panel={panel} panelControl={handover.panelControl} toolStack={handover.toolStack} onToolStackChange={handover.changeToolStack} notice={view.notice}
       quickEdit={handover.quickEdit} alert={alert} cardAlert={handover.cardAlert} alertDismissal={handover.alertDismissal}
@@ -437,12 +438,17 @@ function DxfSurface({ view, data }) {
       {annotating && shown ? <AnnotationOverlay annotation={annotation} surface={annotationSurface} viewOf={currentView} /> : null}
       {empty ? (
         <p className="pointer-events-none absolute inset-0 flex items-center justify-center px-6 text-center text-sm text-muted-foreground"
-          data-drawing-empty>
+          data-drawing-empty title={skippedLine(drawing.skipped) || undefined}>
           {t("drawing.empty")}
         </p>
       ) : null}
     </FlatViewFrame>
   );
+}
+
+/** What a drawing holds and does not draw, as the core names each with its count: its details, never its own words. */
+function skippedLine(skipped) {
+  return Object.entries(skipped || {}).map(([what, count]) => `${what} × ${count}`).join("\n");
 }
 
 export default function DxfRenderer(props) {

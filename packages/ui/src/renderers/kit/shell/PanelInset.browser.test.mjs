@@ -5,14 +5,16 @@ import { readFile } from 'node:fs/promises';
 import { createRequire } from 'node:module';
 import { dirname, join } from 'node:path';
 import { createServer } from 'node:http';
+import { fixtureDxf, fixtureXbf } from '@cad/core/lib/xbf/__fixtures__/served.js';
 import { harnessBundle } from '../../harness/bundle.mjs';
+import { documentRoutes } from '../../harness/documents.mjs';
 import { chromium } from 'playwright';
 
 // The view's panel's one horizontal line (`--panel-inset`, `styles/globals.css`): in a real layout, every tab of a STEP
 // assembly with Parameters, Position and its Motion, a board, a DXF and a GLB, every piece of content's left edge (a
 // text's first glyph, an icon, a control's box, a slider's track) stands on the inset, or a tree level's step past it,
-// and every right-hand value, switch and slider ends the inset from the panel's right; the navbar's panel toggle's
-// icon stands on the same column.
+// and every right-hand value, switch and slider ends the inset from the panel's right; the navbar's first glyph, the
+// logo's drawn mark, stands on the same column (the panel's toggle comes after it).
 const require = createRequire(import.meta.url);
 const XBF = join(dirname(require.resolve('@cad/core/lib/xbf/xbfDocument.js')), '__fixtures__');
 const GLB = join(dirname(require.resolve('@cad/core/lib/render/glbMeshData.js')), 'fixtures');
@@ -23,9 +25,6 @@ HINGE.parameters = [
   { name: 'holes', value: 2, kind: 'int', min: 1, max: 6, step: 1, writable: true },
 ];
 HINGE.kinematics.motions = { swing: { ease: 'cubic', keys: [{ t: 0, configuration: 'flat' }, { t: 1, configuration: 'raised' }] } };
-const STRUCTURE = JSON.stringify(HINGE);
-const LOOK = readFileSync(join(XBF, 'look.json'));
-const ENVIRONMENT = Buffer.concat([Buffer.from('#?RADIANCE\nFORMAT=32-bit_rle_rgbe\n\n-Y 1 +X 1\n'), Buffer.from([255, 255, 255, 128])]);
 const BOARD = readFileSync(new URL('../../board/__fixtures__/board.plot.json', import.meta.url));
 const DRAWING = readFileSync(new URL('../../dxf/__fixtures__/layered.drawing.json', import.meta.url));
 const MESH = readFileSync(join(GLB, 'pair.slide.glb'));
@@ -43,48 +42,35 @@ before(async () => {
   const css = await readFile(new URL('../../../../dist/styles.css', import.meta.url));
   const send = (response, type, body) => { response.setHeader('Content-Type', type); response.end(body); };
   const json = (response, body) => send(response, 'application/json', typeof body === 'string' || Buffer.isBuffer(body) ? body : JSON.stringify(body));
+  // The kernel documents' and the drawing's reads, files and stream: the hinge's .xbf a stand-in the harness's stand-in
+  // core reads (`harness/index.tsx`), its parts under `/fixtures/`, each parameter one a preview may set; the drawing's
+  // bytes its drawing, for the stand-in core, held back while a test holds it.
+  const hinge = () => Buffer.from(fixtureXbf(HINGE));
+  const parameters = () => HINGE.parameters.map(({ name, value, kind, min, max, step, unit }) => ({ name, value, kind, min, max, step, unit: unit ?? null,
+    writable: true, reason: null, source: null }));
+  const routes = documentRoutes([
+    { path: '/models/hinge.step', id: 'hinge.step', version: () => HINGE.version, bytes: hinge, parameters },
+    { path: '/models/late.step', id: 'late.step', version: () => HINGE.version, bytes: () => lateStructure.then(hinge), parameters },
+    { path: '/models/layered.dxf', id: 'layered.dxf', version: () => 'v1', bytes: () => Promise.resolve(held).then(() => Buffer.from(fixtureDxf(DRAWING.toString('utf8')))) },
+    { path: '/models/pair.glb', id: 'pair.glb', version: () => 'v1', size: () => MESH.length, bytes: () => MESH },
+    // The board's file, which the harness's stand-in for the KiCad reader draws as its fixture (`harness/index.tsx`).
+    { path: '/models/blinky.kicad_pcb', id: 'blinky.kicad_pcb', version: () => 'v1', bytes: () => Buffer.from('(kicad_pcb)') },
+  ]);
   server = createServer((request, response) => {
     const url = new URL(request.url, 'http://test');
-    const path = url.pathname, name = path.split('/').pop();
+    const path = url.pathname;
+    if (routes.answer(request, response, url)) return;
     if (path === '/harness.js') return send(response, 'text/javascript', bundle);
     if (path === '/styles.css') return send(response, 'text/css', css);
     if (path === '/harness.css') return send(response, 'text/css', harnessCss);
-    const at = path.indexOf('/api/v1/');
-    if (at < 0) {
-      if (name === 'pair.glb') return send(response, 'model/gltf-binary', MESH);
+    // The board's payload, in the page's KiCad reader's place (`harness/index.tsx`).
+    if (path.endsWith('/fixtures/kicad/payload')) return json(response, BOARD);
+    if (!path.includes('/api/')) {
+      const part = /^\/fixtures\/([0-9a-f]+)\.xbm$/.exec(path);
+      if (part) return send(response, 'application/octet-stream', readFileSync(join(XBF, 'hinge', `${part[1]}.xbm`)));
       if (/\.(woff2|ttf)$/.test(path)) { response.statusCode = 404; return response.end(); }
       return send(response, 'text/html', '<!doctype html><html><head><link rel="stylesheet" href="/styles.css"><link rel="stylesheet" href="/harness.css"><style>body { margin: 0 } #root > div { width: 100vw !important; height: 100vh !important }</style></head><body><div id="root"></div><script type="module" src="/harness.js"></script></body></html>');
     }
-    const rest = path.slice(at);
-    if (rest === '/api/v1/documents' && request.method === 'GET') {
-      const answer = () => json(response, { documents: Object.entries({ ...FILES, 'late.step': 'step' }).map(([file, kind]) => {
-        const entry = { kind, file: `/models/${file}`, url: `/${file}`, hash: `h-${file}`, bytes: 4096 };
-        return { entry, revision: entry.hash };
-      }) });
-      return answer();
-    }
-    if (rest === '/api/v1/documents' && request.method === 'POST') {
-      let body = '';
-      request.on('data', chunk => { body += chunk; });
-      request.on('end', () => {
-        const file = String(JSON.parse(body || '{}').path || '').split('/').pop();
-        const kind = FILES[file] || 'step';
-        response.statusCode = 201;
-        json(response, { id: file, kind, api: `/api/v1/documents/${kind}/${file}` });
-      });
-      return;
-    }
-    if (rest === '/api/v1/server') return json(response, { backend: 'cadgen' });
-    if (rest === '/api/v1/look') return json(response, LOOK);
-    if (rest === '/api/v1/look/environment') return send(response, 'application/octet-stream', ENVIRONMENT);
-    if (rest.endsWith('/version')) return json(response, { version: HINGE.version, patch: null });
-    if (rest.endsWith('/structure') && rest.includes('/late.step/')) { lateStructure.then(() => json(response, STRUCTURE)); return; }
-    if (rest.endsWith('/structure')) return json(response, STRUCTURE);
-    if (rest.endsWith('/plot')) return json(response, BOARD);
-    if (rest.endsWith('/drawing')) return Promise.resolve(held).then(() => json(response, DRAWING));
-    if (/\/parts\/[0-9a-f]+\/groups$/.test(rest)) return json(response, { faces: {}, edges: {} });
-    const part = /\/parts\/([0-9a-f]+)$/.exec(rest);
-    if (part) { try { return send(response, 'application/octet-stream', readFileSync(join(XBF, 'hinge', `${part[1]}.xbm`))); } catch { /* not a part */ } }
     response.statusCode = 404;
     json(response, { error: 'not found' });
   });
@@ -122,7 +108,7 @@ function measurePanel() {
   const push = (element, rect, kind, text = '') => items.push({ left: rect.left - box.left, right: rect.right - box.left, kind, text: text.slice(0, 40),
     depth: depthOf(element), line: Math.round(rect.top - box.top), mid: (rect.top + rect.bottom) / 2 - box.top, where: element.closest('[data-flat-panel-head]') ? 'head' : 'body',
     path: [element.closest('[data-tree-row]') ? 'row' : '', element.closest('[data-flat-panel-tab]') ? 'tab' : ''].filter(Boolean).join(','),
-    // Inside a button or a box: what its box holds, the box's edge the one on the line (a tab's name, Save's word, a
+    // Inside a button or a box: what its box holds, the box's edge the one on the line (a tab's name, Reset's word, a
     // dropdown's choice).
     held: Boolean(element.closest('button, [aria-haspopup]')) });
   const walker = document.createTreeWalker(panel, NodeFilter.SHOW_TEXT);
@@ -219,7 +205,7 @@ function offInset({ clientWidth, items }) {
     // A row's words (its name, its count) run on from its glyph: only its actions end on the right inset.
     const last = line.filter(item => !item.held && !(item.kind === 'text' && item.path.includes('row'))).reduce((a, b) => (b.right > a.right ? b : a), { right: -Infinity });
     if (last.left > clientWidth / 2 && !near(last.right, right)) off.push(['a line not ending on the right inset', last]);
-    // A line of one text ending on the right inset is right-aligned (Parameters' status over Reset and Save).
+    // A line of one text ending on the right inset is right-aligned (Parameters' status over Reset).
     const first = line.reduce((a, b) => (b.left < a.left ? b : a));
     const level = INSET + LEVEL * first.depth, aligned = line.length === 1 && first.kind === 'text' && near(first.right, right);
     // A word a button holds that starts within 8px of the middle (Parameters' Reset, in the 216px panel) is an action of the row's
@@ -261,12 +247,6 @@ for (const file of Object.keys(FILES)) {
       assert.equal(clientWidth, 215, `${file}, ${tab}: the 216px panel, inside its 1px rule`);
       assert.deepEqual(offInset({ clientWidth, items }), [], `${file}, ${tab}: every piece on the inset`);
     }
-    // The navbar's panel toggle's icon, over the panel, on the same line.
-    const toggle = await page.evaluate(() => {
-      const icon = document.querySelector('[data-testid="one"] [data-navbar-panel="left"] svg').getBoundingClientRect();
-      return icon.left - document.querySelector('[data-testid="one"] [data-flat-panel]').getBoundingClientRect().left;
-    });
-    assert.ok(Math.abs(toggle - INSET) <= 0.5, `${file}: the navbar's toggle's icon at ${toggle}px`);
     // Opening the search (its icon, or /) and closing it move nothing under the head: the body's top, the open tab's
     // first row and the scroll stay at their pixel, in a single title's row (the drawing) and the tabs' (the model, its
     // last tab open: not one the search covers).
@@ -450,4 +430,82 @@ test('a file whose tabs arrive after its title: the head gains the tabs\' rule a
   assert.deepEqual([loaded.head, loaded.body], [loading.head + 9, loading.body + 9], `the head and the body's top: ${JSON.stringify({ loading, loaded })}`);
   // The first row stands at the body's top and its 8px.
   assert.equal(loaded.row, loaded.body + 8);
+});
+
+// The panel's foot (`file-viewer/PanelFoot.jsx`: the host's links and Settings), where the host has a home: the one the
+// home's sidebar ends in, pinned at the panel's bottom under a rule its full width, on the panel's own lines. A tab's
+// sticky actions row (Params' Reset) stays in the scroller, flush against it wherever the tab is scrolled.
+test('a document\'s panel ends in the panel\'s foot: under a full-width rule, on the inset, a tab\'s own actions flush against it; in the peek and a phone\'s sheet too', async t => {
+  const rect = locator => locator.evaluate(node => { const { x, y, right, bottom, width, height } = node.getBoundingClientRect(); return { x, y, right, bottom, width, height }; });
+  const tilesOf = foot => foot.locator('a, button').evaluateAll(nodes => nodes.map(node => { const { x, y, right, bottom, width, height } = node.getBoundingClientRect();
+    return { name: node.getAttribute('aria-label'), x, y, right, bottom, width, height }; }));
+  // A short window, so the Params tab has more than fits and its actions row is stuck at the scroller's bottom.
+  const { page, pane, errors } = await open(t, 'hinge.step&home=1&links=1', { width: 1280, height: 220 });
+  const panel = pane.locator('[data-flat-panel]');
+  const foot = panel.locator('[data-app-foot]');
+  await foot.waitFor();
+  const side = await rect(panel), at = await rect(foot);
+  // Pinned at the panel's bottom, its rule a hairline from the panel's left edge to its own right rule.
+  assert.deepEqual([at.x - side.x, at.right - side.x, at.bottom], [0, 215, side.bottom]);
+  assert.equal(await foot.evaluate(node => getComputedStyle(node).borderTopWidth), '1px');
+  // The links and the cog: the control's 28px, 8px under the rule and over the panel's bottom, the first glyph and the
+  // cog's on the panel's two lines (16px in), as in the home's sidebar.
+  const tiles = await tilesOf(foot);
+  assert.deepEqual(tiles.map(({ name, width, height, y, bottom }) => [name, width, height, y, bottom]),
+    ['GitHub', 'Discord', 'Send feedback', 'Settings'].map(name => [name, 28, 28, at.y + 9, side.bottom - 8]));
+  const glyphs = await foot.locator('svg').evaluateAll(nodes => nodes.map(node => { const { x, right } = node.getBoundingClientRect(); return { x, right }; }));
+  assert.deepEqual([glyphs[0].x - side.x, glyphs.at(-1).right - side.x], [INSET, 215 - INSET]);
+  // The navbar's first glyph over the panel, the logo's drawn mark (its artwork 2px inside its image), on the same line;
+  // the panel's toggle after it.
+  const mark = await rect(pane.locator('[data-viewer-navbar] [data-navbar-logo] img'));
+  assert.equal(mark.x + 2 - side.x, INSET);
+  assert.ok((await rect(pane.locator('[data-viewer-navbar] [data-navbar-panel="left"]'))).x >= mark.right, 'the toggle after the logo');
+  // Params: its Reset stays over the foot, in the scroller, flush against the foot's rule at the top of the
+  // scroll, on the way and at its end.
+  await chooseTab(page, pane, 'parameters');
+  await settle(page);
+  const scroller = panel.locator('[data-flat-panel-scroller]');
+  const actions = panel.locator('[data-parameters-foot]');
+  assert.ok(await scroller.evaluate(node => node.scrollHeight > node.clientHeight + 8), 'the tab has more than fits');
+  assert.equal(await actions.evaluate((node, scroller) => scroller.contains(node), await scroller.elementHandle()), true);
+  const flush = async () => [Math.round((await rect(actions)).bottom), Math.round((await rect(foot)).y)];
+  assert.deepEqual(await flush(), [at.y, at.y], 'flush at the top of the scroll');
+  await scroller.evaluate(node => { node.scrollTop = 12; });
+  assert.deepEqual(await flush(), [at.y, at.y], 'flush on the way');
+  await scroller.evaluate(node => { node.scrollTop = node.scrollHeight; });
+  await settle(page);
+  assert.deepEqual(await flush(), [at.y, at.y], 'flush at the end, with no jump');
+  // The cog opens Settings, with no links in it (they are the foot's); Escape closes it, the focus back on the cog.
+  await foot.getByRole('button', { name: 'Settings' }).click();
+  const dialog = page.getByRole('dialog', { name: 'Settings' });
+  await dialog.waitFor();
+  await dialog.getByRole('tab', { name: 'About' }).click();
+  assert.deepEqual(await dialog.locator('[data-setting]').evaluateAll(rows => rows.map(row => row.getAttribute('data-setting'))), ['version']);
+  await page.keyboard.press('Escape');
+  await dialog.waitFor({ state: 'detached' });
+  await page.waitForFunction(() => document.activeElement?.hasAttribute('data-app-settings'));
+  // Collapsed, the peek has the same foot, inside its card.
+  const toggle = pane.locator('[data-navbar-panel="left"]');
+  await toggle.click();
+  await panel.waitFor({ state: 'hidden' });
+  await page.mouse.move(900, 200);
+  await toggle.hover();
+  await pane.locator('aside[data-flat-panel][data-panel-peek]').waitFor();
+  await page.waitForFunction(() => document.querySelector('[data-testid="one"] aside[data-panel-peek]').getAnimations().every(animation => animation.playState === 'finished'));
+  const card = await rect(pane.locator('[data-panel-peek-card]'));
+  const peeked = await tilesOf(foot);
+  assert.deepEqual(peeked.map(({ name }) => name), ['GitHub', 'Discord', 'Send feedback', 'Settings']);
+  assert.ok(peeked.every(tile => tile.x >= card.x && tile.right <= card.right && tile.bottom <= card.bottom && tile.y === tiles[0].y), `the foot's tiles in the card, where the pinned panel's stand: ${JSON.stringify(peeked)}`);
+  assert.deepEqual(errors, []);
+  // A phone's sheet: the foot at its bottom, its tiles a finger's 36px.
+  const phone = await open(t, 'hinge.step&home=1&links=1', { width: 390, height: 700 });
+  const sheet = phone.page.locator('[data-panel-sheet]');
+  const sheetFoot = sheet.locator('[data-app-foot]');
+  await sheetFoot.waitFor();
+  await phone.page.waitForFunction(() => document.querySelector('[data-panel-sheet]').getAnimations().every(animation => animation.playState === 'finished'));
+  const place = await rect(sheet), low = await rect(sheetFoot);
+  assert.deepEqual([low.x, Math.round(low.bottom), Math.round(place.bottom)], [0, 700, 700]);
+  assert.deepEqual((await tilesOf(sheetFoot)).map(({ name, height, bottom }) => [name, height, Math.round(bottom)]),
+    ['GitHub', 'Discord', 'Send feedback', 'Settings'].map(name => [name, 36, 700 - 8]));
+  assert.deepEqual(phone.errors, []);
 });

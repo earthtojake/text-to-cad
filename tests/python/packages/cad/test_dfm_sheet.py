@@ -1037,8 +1037,8 @@ class TypeSideTest(unittest.TestCase):
 
     def test_a_check_through_the_step_reads_refs_that_resolve(self) -> None:
         from cad import step
-        from cad.engine import refs
-        from cad.engine.document import Loaded
+        from cad._engine import refs
+        from cad._engine.document import Loaded
 
         part = bent([("line", 40), ("bend", 90, 0.5), ("line", 30)], 2.0, 50, "bracket")
         part = part - bd.Pos(38, 25, 1) * bd.Cylinder(0.6, 10)
@@ -1055,7 +1055,7 @@ class TypeSideTest(unittest.TestCase):
                     hits = refs.resolve_structure(structure, finding.location, path)
                     self.assertEqual(len(hits), 1, finding.location)
             # what no rule's verdict says names its faces as data too: a sharp corner's, a chamfered edge's, a
-            # block's -- each ref one `cad step inspect` resolves, the finding's location the first
+            # block's -- each ref one `cad inspect` resolves, the finding's location the first
             sharp = _boxes_bracket()
             chamfered = bd.Pos(100, 0, 0) * bd.chamfer(bd.Box(80, 40, 3).edges(), 0.5)
             chamfered.label = "chamfered"

@@ -21,14 +21,15 @@ import importlib
 import io
 import re
 import shlex
+import subprocess
 import unittest
 from pathlib import Path
 
-from tests.python.support.paths import PROJECTS, add_sources, repo_path
+from tests.python.support.paths import PROJECTS, SOURCES, add_sources, repo_path
 
 add_sources()
 
-from cad_server import cli  # noqa: E402
+from cad import _cli as cli  # noqa: E402
 
 SKILLS = Path(repo_path("skills"))
 
@@ -42,7 +43,7 @@ ELISION = "..."
 def _command_forms(text: str) -> list[tuple[list[str], bool]]:
     """The `cad` argv forms inside this document's fenced code blocks.
 
-    Each carries whether an elision cut it short: `cad <type> snapshot ...` names
+    Each carries whether an elision cut it short: `cad snapshot ...` names
     a command but is not a complete invocation, so it is checked for existence
     and not put through the parser.
     """
@@ -94,20 +95,21 @@ def _documented_forms() -> list[tuple[Path, list[str], bool]]:
 
 
 def _split_command(argv: list[str]) -> tuple[str, list[str]] | None:
-    """The command this form dispatches to, exactly as `cli.main` picks it: a document type's operation
-    (`xbf export`) or a command."""
+    """The command this form dispatches to, exactly as `cli.main` picks it: a verb (`export`), an
+    integration's operation (`kicad drc`) or a command."""
     return cli.resolve(argv)
 
 
 def _parse(name: str, rest: list[str]) -> None:
     """Put the form through the command's real parser, or skip if it has none.
 
-    Every document type's operation, and every command in the schema, answers with
-    its parser (``cli.build_parser_for``). A command that builds its parser inside
-    ``main()`` has nothing to call without running it, so those forms are checked
-    for existence only.
+    Every verb (its file's type's parser, read off the form), every integration's
+    operation, and every command in the schema, answers with its parser
+    (``cli.build_parser_for``). A command that builds its parser inside ``main()``
+    has nothing to call without running it, so those forms are checked for
+    existence only.
     """
-    parser = cli.build_parser_for(name)
+    parser = cli.build_parser_for(name, rest)
     if parser is not None:
         parser.parse_args(rest)
 
@@ -162,13 +164,14 @@ class DocumentedExportOptions(unittest.TestCase):
         forms = []
         for source, argv, elided in _documented_forms():
             split = _split_command(argv)
-            if split is None or elided or not split[0].endswith(" export") or split[0].startswith("kicad"):
+            if split is None or elided or split[0] != "export" or any(
+                    word.lower().endswith((".kicad_pcb", ".kicad_sch")) for word in split[1]):
                 continue
-            forms.append((source, argv, cli.build_parser_for(split[0]).parse_args(split[1])))
+            forms.append((source, argv, cli.build_parser_for(split[0], split[1]).parse_args(split[1])))
         return forms
 
     def test_every_documented_export_option_suits_its_destinations(self):
-        from cad.engine.export import ExportRefused, angle_of, tolerance_of, zero_of
+        from cad._engine.export import ExportRefused, angle_of, tolerance_of, zero_of
 
         optioned = [form for form in self._export_forms()
                     if any(getattr(form[2], option, None) is not None for option in ("tolerance", "angle", "zero"))]
@@ -213,7 +216,7 @@ class DocumentedSnapshotOutputPaths(unittest.TestCase):
             if split is None:
                 continue
             name, rest = split
-            out = getattr(cli.build_parser_for(name).parse_args(rest), "out", None)
+            out = getattr(cli.build_parser_for(name, rest).parse_args(rest), "out", None)
             if out is not None:
                 forms.append((source, argv, str(out)))
         return forms
@@ -259,6 +262,74 @@ class DocumentedSnapshotOutputPaths(unittest.TestCase):
             for retired in self.RETIRED:
                 with self.subTest(source=str(path.relative_to(SKILLS.parent)), retired=retired):
                     self.assertNotIn(retired, text)
+
+
+class DocumentedModules(unittest.TestCase):
+    """Every `python -m <module>` of cad's a document gives is a module that runs.
+
+    A program copies `python -m cad._cli.export ...` as verbatim as an agent copies a `cad` form, and a module
+    that moved leaves the document teaching Python's own `No module named ...`. So each module of cad's (`cad...`,
+    and the top-level packages beside it, `cad_<name>...`) a document names after `python -m` is found in the
+    package's source tree, as a module file or as a package with a `__main__`. Migration guides name the spellings
+    that went: of them only the newest guide's right-hand column, what its table says to write now, is held.
+    """
+
+    MODULE = re.compile(r"python3?(?:\s+-[A-Za-z]+)*\s+-m\s+(cad(?:_\w+)?(?:\.\w+)*\.?)(?![\w-])")
+
+    @staticmethod
+    def _runs(module: str) -> bool:
+        parts = module.rstrip(".").split(".")
+        for source in SOURCES:
+            base = source.joinpath(*parts)
+            if module.endswith("."):  # a placeholder after it (`cad._cli.<verb>`): the package must be there
+                if (base / "__init__.py").is_file():
+                    return True
+            elif base.with_suffix(".py").is_file() or (base / "__main__.py").is_file():
+                return True
+        return False
+
+    def _documents(self) -> list[Path]:
+        """The tracked Markdown files but the migration guides and the sample models'."""
+        root = Path(repo_path())
+        listed = subprocess.run(["git", "-C", str(root), "ls-files", "*.md"], capture_output=True, text=True,
+                                check=True)
+        return [root / name for name in listed.stdout.splitlines()
+                if not name.startswith(("docs/migrations/", "models/"))]
+
+    @staticmethod
+    def _newest_guide() -> Path:
+        guides = Path(repo_path("docs", "migrations")).glob("migrating-*-to-*.md")
+
+        def release(path: Path) -> tuple[int, ...]:
+            return tuple(int(part) for part in path.stem.rsplit("-to-", 1)[1].split("."))
+
+        return max(guides, key=release)
+
+    def _named(self) -> list[tuple[str, str]]:
+        root = Path(repo_path())
+        named = []
+        for path in self._documents():
+            for module in self.MODULE.findall(path.read_text(encoding="utf-8")):
+                named.append((str(path.relative_to(root)), module))
+        guide = self._newest_guide()
+        for line in guide.read_text(encoding="utf-8").splitlines():
+            cells = re.split(r"(?<!\\)\|", line.strip())[1:-1]
+            if len(cells) >= 2:
+                for module in self.MODULE.findall(cells[1]):
+                    named.append((str(guide.relative_to(root)), module))
+        return named
+
+    def test_the_sweep_finds_modules(self):
+        named = self._named()
+        self.assertGreater(len(named), 5, "the sweep found no documented `python -m` module of cad's")
+        self.assertTrue([source for source, _ in named if source.startswith("docs/migrations/")],
+                        "the newest migration guide's table names no `python -m` module of cad's")
+
+    def test_every_documented_module_runs(self):
+        for source, module in self._named():
+            with self.subTest(source=source, module=module):
+                self.assertTrue(self._runs(module),
+                                f"{source} gives `python -m {module}`, which is no module of cad's source tree")
 
 
 if __name__ == "__main__":

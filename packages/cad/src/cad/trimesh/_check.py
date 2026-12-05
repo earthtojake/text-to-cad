@@ -1,4 +1,4 @@
-"""The manufacturing check of a mesh, measured with trimesh: what ``cad.<type>.dfm(source,
+"""The manufacturing check of a mesh, measured with trimesh: what ``cad.dfm(source,
 process="printing")`` runs for an STL, a 3MF or a GLB once its options are resolved
 (``cad._internal.manufacturing``, which refuses every other process for a mesh: they are judged on exact
 geometry).
@@ -30,7 +30,7 @@ _MESHES = (".3mf", ".glb")
 
 def _mesh_file(path: Path, folder: Path) -> Path:
     """The STL the check measures: the source's own, else one the library writes of it in ``folder``."""
-    from cad.engine.api import export
+    from cad._engine.api import export
 
     if path.suffix.lower() == ".stl":
         return path

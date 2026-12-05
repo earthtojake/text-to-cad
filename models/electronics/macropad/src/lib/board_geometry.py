@@ -7,9 +7,13 @@ Frame: the board's STEP export (KiCad's own): x as the board's, y = -(the board'
 board's bottom face, z = 1.6 at its top.
 """
 import math
+import sys
 from pathlib import Path
 
 from cad import kicad_pcb
+
+sys.path.insert(0, str(Path(__file__).resolve().parents[3]))  # the samples' shared code (models/electronics/shared)
+from shared import facts  # noqa: E402
 
 BOARD_FILE = Path(__file__).resolve().parents[2] / "macropad.kicad_pcb"   # the project folder's
 THICK = 1.6
@@ -24,7 +28,8 @@ def _area(poly):
 
 
 def read():
-    b = kicad_pcb.read(str(BOARD_FILE))
+    with kicad_pcb.edit(str(BOARD_FILE)) as _b:  # a read: a block that changes nothing saves nothing
+        b = facts.read(_b, str(BOARD_FILE))
     outline = max(b.outline, key=lambda poly: abs(_area(poly)))
     g = {"outline": [_xy(p) for p in outline]}
     g["holes"] = {h.part: (_xy(h.at), h.diameter) for h in b.holes if h.part.startswith("H")}

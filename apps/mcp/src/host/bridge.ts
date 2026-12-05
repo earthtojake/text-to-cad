@@ -71,8 +71,8 @@ function firstId(): number {
 }
 
 export function createBridge(host: Pick<Window, 'postMessage'>, self: Pick<Window, 'addEventListener' | 'removeEventListener'> = window): Bridge & {
-  /** Greet the host. `displayModes` are the ones this page offers: a host that shows tabs is offered only fullscreen. */
-  initialize(appInfo: { name: string; version: string }, options?: { displayModes?: string[] }): Promise<void>;
+  /** Greet the host, offering the one display mode a tab has: fullscreen. */
+  initialize(appInfo: { name: string; version: string }): Promise<void>;
   dispose(): void;
 } {
   let nextId = firstId();
@@ -152,9 +152,9 @@ export function createBridge(host: Pick<Window, 'postMessage'>, self: Pick<Windo
     },
     onHostContext(listener) { contexts.add(listener); return () => contexts.delete(listener); },
     onTeardown(listener) { teardowns.add(listener); return () => teardowns.delete(listener); },
-    async initialize(appInfo, { displayModes = ['fullscreen'] } = {}) {
+    async initialize(appInfo) {
       const result = await request<{ hostContext?: HostContext; hostCapabilities?: Record<string, unknown>; hostInfo?: HostInfo }>('ui/initialize', {
-        protocolVersion: PROTOCOL_VERSION, appInfo, appCapabilities: { availableDisplayModes: displayModes },
+        protocolVersion: PROTOCOL_VERSION, appInfo, appCapabilities: { availableDisplayModes: ['fullscreen'] },
       }, { timeoutMs: 15_000 });
       hostContext = { ...(result?.hostContext || {}) };
       hostCapabilities = result?.hostCapabilities || {};

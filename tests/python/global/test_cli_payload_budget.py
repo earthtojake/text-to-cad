@@ -20,40 +20,52 @@ class CompactStdoutTests(unittest.TestCase):
     # missed by the first pass of this test and were still pretty-printing.
     STDOUT_JSON_SOURCES = (
         # `cad requirement --json`: the requirement, its indexes and find-links.
-        "packages/cad/src/cad_server/cli/requirement.py",
+        "packages/cad/src/cad/_cli/requirement.py",
         # `cad doctor --json`: each check of the report.
-        "packages/cad/src/cad_server/cli/doctor.py",
+        "packages/cad/src/cad/_cli/doctor.py",
+        # `cad cache prune --json`: what it removed and freed, by kind, and what it kept and why.
+        "packages/cad/src/cad/_cli/cache.py",
         # Every command's failure under --json: the contract's one document.
-        "packages/cad/src/cad_server/_internal/cli_errors.py",
+        "packages/cad/src/cad/_cli/errors.py",
         # The checks' Result dataclasses.
         "packages/cad/src/cad/results.py",
-        # A document type's operation refused before it ran (`cad stl export part.glb --json`).
-        "packages/cad/src/cad_server/cli/document_types.py",
+        # `cad push --json`: each file's name, revision and links on the remote, and what travelled.
+        "packages/cad/src/cad/_cli/push.py",
+        # `cad clone --json`: the files it wrote, the script that builds them, and what built them.
+        "packages/cad/src/cad/_cli/clone.py",
+        # `cad login --json` and `cad logout --json`: the account signed in to or out of, or the sign-in pending.
+        "packages/cad/src/cad/_cli/login.py",
+        "packages/cad/src/cad/_cli/logout.py",
+        # A manufacturing check refused before it ran (`cad dfm part.stl --process cnc --json`).
+        "packages/cad/src/cad/_cli/document_types.py",
         # Every GENERATED CLI (`cadgen <format> <verb>`) serializes its Result
         # here rather than in its own module, so one entry covers all of them.
-        "packages/cad/src/cad_server/_internal/cli_from_function.py",
+        "packages/cad/src/cad/_cli/from_function.py",
     )
+    # In the command's folder, outside its budget as they were before they moved there: the engine's verbs as a
+    # module (``python -m cad._cli.engine_verbs``), and the docs site's reference, written to a file.
+    OUTSIDE = ("packages/cad/src/cad/_cli/engine_verbs.py", "packages/cad/src/cad/_cli/reference.py")
 
     def test_the_source_list_covers_every_json_emitting_cli(self):
         """A new JSON-emitting CLI must be added above, or it is silently unchecked.
 
         The list is hand-written, which is how `cad artifact` and `dxf artifact` went
         unchecked the first time. Derive the expectation instead: anything under
-        `cad_server.cli` that serialises JSON is in scope, plus the generated-CLI
+        `cad._cli` that serialises JSON is in scope, plus the generated-CLI
         serializer every `<format> <verb>` command prints through.
         """
         repo = Path(repo_path("."))
-        cli_dir = Path(repo_path("packages/cad/src/cad_server/cli"))
+        cli_dir = Path(repo_path("packages/cad/src/cad/_cli"))
         sources = [
             *cli_dir.rglob("*.py"),
-            Path(repo_path("packages/cad/src/cad_server/_internal/cli_from_function.py")),
+            Path(repo_path("packages/cad/src/cad/_cli/from_function.py")),
         ]
         emitters = {
             path.relative_to(repo).as_posix()
             for path in sources
             if "json.dumps" in path.read_text(encoding="utf-8")
         }
-        missing = emitters - set(self.STDOUT_JSON_SOURCES)
+        missing = emitters - set(self.STDOUT_JSON_SOURCES) - set(self.OUTSIDE)
         self.assertFalse(missing, f"add these to STDOUT_JSON_SOURCES: {sorted(missing)}")
 
     def test_no_indented_json_reaches_stdout(self):

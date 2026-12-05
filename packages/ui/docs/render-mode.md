@@ -43,7 +43,7 @@ contains `colorMode` (`original`, `single`, `by-part`), `color` and `colors`; `l
 contains `quality`, `exposure`, `rotation`, `size`, `fill`; `background` contains `color`,
 `opacity`; `floor` contains `enabled`, `placement`, `color`, `opacity`, `finish`.
 
-Viewer appearance inherits the host. A snapshot is always light, whatever the viewer's: `cad <type> snapshot`'s
+Viewer appearance inherits the host. A snapshot is always light, whatever the viewer's: `cad snapshot`'s
 display takes no `appearance`, and a view a Quick Edit packet carries names none. Preview's lighting quality
 defaults to Preview. There is no Custom state, legacy alias or
 migration. A stored display or Preview settings record is read setting by setting at the
@@ -83,8 +83,8 @@ softbox environment; the other modes use neutral CAD lighting, but for an engine
 `lib/viewer/sceneRig.js`): the viewport lights it by that in place of the theme's lights, with
 the look's environment and under its own tone curve. Authored finishes show in Solid and Shaded:
 a file's reflect a small neutral environment; an engine document's reflect its look's
-environment, the studio image its engine serves beside the look (`GET /api/v1/look/environment`),
-which lights every surface of the document and which the engine's OCCT stills reflect too, and
+environment, the engine's studio image, which the page's build holds beside core's record of the look,
+which lights every surface of the document and which the engine's stills reflect too, and
 every surface of it answers light as OCCT's PBR program does (core's `lib/viewer/surfaceBrdf.js`,
 the look's `brdf`), not by three's own physical model. Parts draws a plain finish. An engine
 document's X-ray is its look's colour-only model (the scene's `rigFor` its own rig): no finish, an
@@ -114,7 +114,7 @@ draws nothing more. A drag, a routine's frame or a setting starts the picture ag
 damped tail of an orbit, moving the model less than a quarter of a pixel, does not. So
 orbiting pays one draw and a few small passes a frame (about 1.5 ms more at 3024 × 1964 on
 an M1 Max) and a still view converges in about half a second. A snapshot is OCCT's, drawn in
-the engine (`engine/render/occt.py`), not through this frame. Software WebGL has no frame: one
+the engine (`_engine/render/occt.py`), not through this frame. Software WebGL has no frame: one
 draw, as before.
 
 Each interactive viewport keeps its renderer (a view of the page's one GPU device:
@@ -185,7 +185,7 @@ Render's defaults are the model area's cool greys (`viewSettings.js`'s `PREVIEW_
 reads as the same app as the view it replaces, not a second scheme: light, a pale blue-grey background (`#eef1f5`,
 a step over the light gradient's top) over a floor a step deeper (`#dde2e8`); dark, background and floor one dark
 blue-grey, the dark canvas (`#2c323d`), never black. The studio's lift and shading make it a backdrop rather than
-the model area's gradient. A snapshot's Preview draws the light studio's (`engine/render/occt.py`). Explicit
+the model area's gradient. A snapshot's Preview draws the light studio's (`_engine/render/occt.py`). Explicit
 background colors still override the mode default.
 Pose and animation passes publish current placed bounds before
 drawing, and so does the exploded view wherever it comes to rest (a slider move,
@@ -225,7 +225,7 @@ has Preview too, outside the shell, and every view has Display's card:
 | `mesh` | STL, 3MF | Yes |
 | `robot` | URDF, SRDF | Yes |
 | `dxf` | DXF | Display, its card the Background alone; no Preview: a 2D drawing, on a surface of its own, without the shell |
-| `board` | KiCad board | Preview, outside the shell (`kit/shell/useFlatPreview.jsx`: the board in 3D as it is made, lit, with Render's settings less Part colours); Display, the same card with the board's rows (`BoardDisplay.jsx`: Side, Mode, in 3D Projection, then Style, its layer presets, and the Background), drawn flat or in 3D in the viewport's Background; its layers, Others, Pours and the zones' and tracks' opacities are its Layers tab's |
+| `board` | KiCad board | Preview, outside the shell (`kit/shell/useFlatPreview.jsx`: the board in 3D as it is made, lit, with Render's settings less Part colours); Display, the same card with the board's rows (`BoardDisplay.jsx`: Side, then Style, its layer presets, and the Background), drawn flat in the viewport's Background; its layers, Others, Pours and the zones' and tracks' opacities are its Layers tab's |
 
 A view without Preview has no Preview control, not a disabled one, and a
 request for Preview leaves its normal view as it is.

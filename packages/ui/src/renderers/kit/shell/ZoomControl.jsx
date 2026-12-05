@@ -28,8 +28,7 @@ const ZOOM_BUTTON_CLASS = cn("h-control w-auto gap-0.5 rounded-md bg-foreground/
  * percentage with a small chevron, no − or + of its own, pressed opening the zoom's menu — Zoom in, Zoom out, Zoom to
  * 100%, then Zoom to fit and Zoom to selection (off with nothing picked), each with its key (`zoomShortcuts`; the view's
  * keys, `pressZoomKey`; no key hints on a touch screen). The wheel, a pinch, a double-click and the keys zoom as before.
- * A 3D view shows no percentage: its corner is the cube's alone. A flat view that draws its picture in 3D (a board)
- * keeps it, and it zooms the 3D camera (`viewportZoom`); its way back is its own Zoom to fit.
+ * A 3D view shows no percentage: its corner is the cube's alone.
  *
  * 100% is the picture as authored, framed whole (a flat view's fit; in 3D the 3D views' own ruler, the
  * authored box at the camera's angle): a fixed ruler, which nothing shown
@@ -85,10 +84,8 @@ function ZoomMenuItems({ zoom }) {
 /**
  * A 3D view's zoom (`ViewZoom`), read live through its viewport (`ShellViewport.jsx`'s handle in
  * `viewerRef`): the zoom against the authored box, its steps about the camera's target, and word of the
- * camera moving. What the zoom's keys reach in every 3D view, a renderer's own frame
- * or a flat view's frame showing one alike, and a flat view's pill while its picture is in 3D. It hears the
- * camera of the viewport up when it is subscribed: an owner whose viewport comes up later makes it again
- * once it is (a new `subscribe`, which the pill subscribes again).
+ * camera moving. What the zoom's keys reach in every 3D view. It hears the camera of the viewport up when it is
+ * subscribed: an owner whose viewport comes up later makes it again once it is (a new `subscribe`).
  * @returns {ViewZoom}
  */
 export function viewportZoom(viewerRef) {

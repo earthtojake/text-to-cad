@@ -1,6 +1,6 @@
 """The kernel memo as the engine holds it: a hit is the first run's objects, booleans
 leave their inputs alone and write their own p-curves, a hit's restore costs what
-changed, a container registers at its children's cost, a maker a model runs is a call."""
+changed, a container registers and is forgotten at its children's cost, a maker a model runs is a call."""
 
 from __future__ import annotations
 
@@ -9,7 +9,7 @@ import os
 import unittest
 from unittest import mock
 
-from cad.engine.kernel import memo
+from cad._engine.kernel import memo
 
 
 def _delta(before: dict, after: dict) -> dict:
@@ -95,7 +95,7 @@ class HitTest(MemoCase):
         import build123d as bd
         from bd_materials import metals
 
-        from cad.engine import paint
+        from cad._engine import paint
 
         shape = bd.Box(2, 3, 4)
         shape.material = metals.aluminum()
@@ -125,7 +125,7 @@ class BooleanTest(MemoCase):
         from OCP.TopoDS import TopoDS
         from OCP.collections import IndexedDataMap_TopoDS_Shape_List_TopoDS_Shape_TopTools_ShapeMapHasher, IndexedMap_TopoDS_Shape_TopTools_ShapeMapHasher
 
-        from cad.engine.kernel.history import listed
+        from cad._engine.kernel.history import listed
 
         def edges(shape):
             found = IndexedMap_TopoDS_Shape_TopTools_ShapeMapHasher()
@@ -239,6 +239,35 @@ class RegistrationCostTest(MemoCase):
         self.assertTrue(all(memo._SUBS.get(sub) is memo._REGISTRY[part.wrapped.TShape()]
                             for part in parts for sub in mapped(part.wrapped)[1]))
         self.assertIs(memo._SUBS.get(assembly.wrapped.TShape()), memo._REGISTRY[assembly.wrapped.TShape()])
+
+    def test_a_container_forgotten_while_its_parts_are_kept_walks_its_children_alone(self) -> None:
+        from build123d import Compound, Pos, Solid
+
+        def parts():
+            return [Solid.make_box(1, 2, 3), Pos(5, 0, 0) * Solid.make_cylinder(1, 2)]
+
+        def model(gap):
+            made = parts()
+            return made, Compound(children=[*made, Pos(gap, 9, 0) * Solid.make_box(1, 1, 1)])
+
+        (made, first), _, _ = _run(model, 1.0)
+        held = {sub: memo._SUBS[sub] for part in made for sub in memo._mapped(part.wrapped)[1]}
+        walked: list = []
+        mapped = memo._mapped
+
+        def walking(handle):
+            found = mapped(handle)
+            walked.extend(found[1])
+            return found
+
+        with mock.patch.object(memo, "_mapped", side_effect=walking):
+            for gap in [2.0 + i for i in range(memo.RUNS_KEPT + 1)]:
+                (again, _assembly), _, _ = _run(model, gap)
+        self.assertIs(again[0], made[0], "the parts are kept")
+        self.assertNotIn(first.wrapped.TShape(), memo._SUBS, "the first container is forgotten")
+        below = set(held) - {part.wrapped.TShape() for part in made}
+        self.assertFalse(below & set(walked), "the kept parts' sub-shapes are not walked")
+        self.assertTrue(all(memo._SUBS.get(sub) is root for sub, root in held.items()))
 
 
 class CastTest(MemoCase):
@@ -598,7 +627,7 @@ class ConfigurationTest(MemoCase):
     def test_an_operation_on_a_configured_assembly_is_keyed_by_its_configurations(self) -> None:
         import build123d as bd
 
-        from cad.engine import mechanism
+        from cad._engine import mechanism
 
         self.assertEqual(memo.CONFIGURATIONS, mechanism.CONFIGURATIONS)
 
@@ -651,7 +680,7 @@ class OwnFieldTest(MemoCase):
         import build123d as bd
         from bd_materials import metals
 
-        from cad.engine import mechanism
+        from cad._engine import mechanism
 
         block = bd.Box(1, 2, 3)
         block.label, block.color, block.material = "block", bd.Color("red"), metals.aluminum()
@@ -692,7 +721,7 @@ class FileTest(MemoCase):
 
         import build123d as bd
 
-        from cad.engine.model import read_step
+        from cad._engine.model import read_step
 
         with tempfile.TemporaryDirectory() as folder:
             path = Path(folder) / "box.step"

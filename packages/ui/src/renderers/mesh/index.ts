@@ -10,7 +10,7 @@ export type { LiveCameraSnapshot, LiveViewBinding, LiveViewController, LiveViewS
 export interface MeshRendererOptions {
   client: WorkspaceClientOption;
   preferences?: CadPreferenceSource;
-  /** Host requests. One to select a reference is consumed and declined in words: a mesh has none. */
+  /** Host requests. One to select a reference is consumed and declined in words: a mesh file has none. */
   commands?: ViewerCommandSource;
   /** The mounted view's live command surface. Selection commands are declined, loudly. */
   live?: LiveViewBinding<any>;
@@ -19,17 +19,20 @@ export interface PreparedMeshDocument extends PreparedWorkspaceEntry {
   services: Omit<MeshRendererOptions, 'client'> & { preferences: CadPreferenceSource };
 }
 
-/** The triangle-mesh formats: a surface and, in a 3MF, its objects' colours. Nothing else is in the file. */
-export const MESH_FILE = /\.(?:stl|3mf)$/i;
+/** The mesh files: an STL's and a 3MF's triangles (in a 3MF, its objects' colours), a GLB's native glTF scene. */
+export const MESH_FILE = /\.(?:stl|3mf|glb)$/i;
 
-/** An `.stl` or `.3mf` is shown as its triangles. Registers without loading three.js, a viewport or a backend connection. */
+/**
+ * An `.stl` or a `.3mf` is shown as its triangles, a `.glb` as its native glTF scene, its clips played: one renderer,
+ * the reader's value saying what differs. Registers without loading three.js, a viewport or a backend connection.
+ */
 export function createMeshRenderer({ client, ...options }: MeshRendererOptions) {
   const services = { ...options, preferences: options.preferences || createCadPreferences() };
   return defineFileRenderer<PreparedMeshDocument>({
     id: 'mesh',
     priority: 100,
     matches: (file) => MESH_FILE.test(file.path),
-    // A mesh has no settings of its own: only Display, which never opens by itself, so the
+    // A mesh file has no settings of its own: only Display, which never opens by itself, so the
     // model gets the room.
     async prepare(context) {
       const prepared = await prepareWorkspaceEntry(client, context);

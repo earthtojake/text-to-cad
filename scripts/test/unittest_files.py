@@ -20,16 +20,15 @@ CI job exists to run it whole, where a test that skips is a job that passed havi
 nothing.
 
 Each FILE runs in its own interpreter, ``--jobs`` at a time (default one), with an engine
-directory of its own (``CAD_ENGINE_DIR``) and a server started there before it runs (``start_engine``, as
-``cad server start`` starts one: nothing else does): a build it asks for without naming one runs on
-that file's server alone, never on a developer's own, and the server running there is stopped once it
-ends (``stop_engine``). Its ``CAD_CACHE_DIR``,
+directory of its own (``CAD_RUNTIME_DIR``), its builds' workers recorded there alone, never beside a developer's
+own; a file that uses the viewer fixture (``uses_viewer``) has a viewer started there before it runs
+(``start_engine``, as ``cad viewer`` starts one), and whatever runs there is stopped once it ends (``stop_engine``). Its ``CAD_CACHE_DIR``,
 ``CAD_STATE_DIR``, ``CAD_LAUNCHER_DIR`` and uv's ``UV_TOOL_DIR`` (no tool in it) are folders of its own, the state
 folder holding nothing but
-this run's interpreter registered as its current installation (``engine_daemon.register``: the
+this run's interpreter registered as its current installation (``viewer_service.register``: the
 installation whose engine a client starts, where with none it starts none), so
-nothing a test starts reaches a developer's cadgen 0.7 store, their registry of documents, their
-installations or their ``cadgen`` command; a record that this run's cadgen writes in the
+nothing a test starts reaches a developer's cadgen 0.7 store, their library, their
+installations or their ``cad`` command; a record or a library's entry that this run's cad writes in the
 developer's own state folder anyway, or that command written, fails the run, named with the test
 that was running (``person_places``, ``the_run_s``). The run's files share one bytecode folder
 (``PYTHONPYCACHEPREFIX``), so the CAD kernel's libraries are compiled once a run, not once a file.
@@ -91,11 +90,11 @@ HEARTBEAT_SECONDS = 60
 # on after a failing suite (test-python.sh --keep-going) stops at this one, where the next suite
 # would likely hang too and each would wait out its guard.
 HUNG_EXIT = 3
-# A file's engine daemon goes when the file ends (``stop_engine``): an engine never stops on a
+# A file's viewer goes when the file ends (``stop_engine``): a viewer never stops on a
 # timer, so one a killed run leaves behind runs until it is stopped (``cad stop`` with its
-# folder) or its folder is removed (an engine whose door is gone stops).
+# folder) or its folder is removed (a viewer whose door is gone stops).
 
-# Stopping a file's daemon waits for its workers to exit.
+# Stopping a file's viewer waits for the workers to exit.
 ENGINE_STOP_SECONDS = 120
 
 
@@ -158,20 +157,39 @@ def load_file(loader: unittest.TestLoader, path: str, top: str) -> unittest.Test
     return loader.loadTestsFromModule(module)
 
 
-# What a person's cadgen registers in its state folder (``cad_server.engine.registry``,
-# ``cad_server._internal.installations``): documents' records, engines' records and the page token,
-# installations' records. A name ending ``.tmp`` is a write in flight (``registry.Folder``).
-REGISTERED = ("documents", "engines", "installations")
+# What a person's cad registers in its state folder: engines' records and the page token
+# (``cad._state.folder``) and installations' records (``cad._compat.bridge.installations``), a file
+# each, and the library's entries (``cad._state.library``: a project's folder, a file opened, pinned or
+# built), each one named ``<state>/library.json#<section>/<id>``. A name ending ``.tmp`` is a write in flight
+# (``state.Folder``).
+REGISTERED = ("engines", "installations")
+LIBRARY = "library.json"
+# The library's sections, each with the field of an entry that says where it is on disk.
+_LIBRARY_SECTIONS = {"projects": "root", "files": "path"}
 # A file's line naming what appeared in the developer's own places while one of its tests ran.
 OUTSIDE = "OUTSIDE"
 _OUTSIDE = re.compile(rf"^{OUTSIDE}\t([^\t\n]*)\t([^\t\n]*)\n?", re.M)
 
 
+def library_entries(state: str) -> dict[str, dict]:
+    """The entries of the library in the state folder ``state``, each by ``<section>/<id>``; none where there
+    is no library, or it does not read."""
+    try:
+        with open(os.path.join(state, LIBRARY), encoding="utf-8") as file:
+            said = json.load(file)
+        return {f"{section}/{ident}": entry for section in _LIBRARY_SECTIONS
+                for ident, entry in (said.get(section) or {}).items()}
+    except (OSError, ValueError, AttributeError):
+        return {}
+
+
 def registered(states: list[str], commands: list[str]) -> dict[str, tuple[int, int] | None]:
-    """Each entry registered in the state folders ``states``, by its path, and each of ``commands``
-    that exists, by its path with when it was written and its size."""
+    """Each entry registered in the state folders ``states``, by its path (a library's entry by the
+    library's path, ``#`` and the entry), and each of ``commands`` that exists, by its path with when it
+    was written and its size."""
     marks: dict[str, tuple[int, int] | None] = {}
     for state in states:
+        marks.update((f"{os.path.join(state, LIBRARY)}#{entry}", None) for entry in library_entries(state))
         for folder in REGISTERED:
             try:
                 names = os.listdir(os.path.join(state, folder))
@@ -239,10 +257,52 @@ def run_in_process(files: list[str], top: str, verbose: bool, hang_seconds: floa
     )
     result = runner.run(suite)
     # A build a test runs in its own process forgets every first-party module, the test's among them
-    # (``cad.engine.build.load_script``), and unittest then skips that module's cleanups -- the server
-    # ``engine_daemon.isolate`` started among them: they run as the file ends.
+    # (``cad._engine.build.load_script``), and unittest then skips that module's cleanups -- the server
+    # ``viewer_service.isolate`` started among them: they run as the file ends.
     unittest.doModuleCleanups()
+    if hang_seconds:
+        # What is left is the interpreter's exit: said, with the threads still running and the native libraries
+        # loaded, so a file that hangs from here and whose guard never fires is known to hang where the guard no
+        # longer watches (faulthandler is let go during the interpreter's finalization, before native teardown).
+        sys.stderr.write(f"{EXITING} {_exiting()}\n")
+        sys.stderr.flush()
     return 0 if result.wasSuccessful() else 1
+
+
+# The line a file's interpreter writes once its tests and cleanups are done (``run_in_process``): the runner takes it
+# off the file's output, and keeps it in a hang's report.
+EXITING = "EXITING the file's tests and cleanups are done; its interpreter exits:"
+_EXITING = re.compile(r"^" + re.escape(EXITING) + r".*\n?", re.M)
+
+
+def _exiting() -> str:
+    """The threads still running as the interpreter exits, and the native libraries this process loaded that may
+    keep threads of their own (libcad's core, OCCT's own through OCP)."""
+    threads = [f"{thread.name}{'' if thread.daemon else ' (not daemon)'}" for thread in threading.enumerate()
+               if thread is not threading.main_thread()]
+    occt = sys.modules.get("cad._libcad")
+    libraries = [name for name, loaded in (("libcad's core", occt is not None and getattr(occt, "_loaded", None)),
+                                           ("OCP", "OCP" in sys.modules)) if loaded]
+    return f"threads {threads or 'none'}; native libraries {libraries or 'none'}"
+
+
+def _native_stacks(pid: int) -> str:
+    """Every thread's native stack of the process ``pid``, by the Windows debugger (cdb, attached without stopping
+    it), where this computer has one; else the empty string. What a process stuck past its interpreter's own end
+    (a native library's teardown) shows of where it is."""
+    if os.name != "nt":
+        return ""
+    kits = os.path.join(os.environ.get("ProgramFiles(x86)", r"C:\Program Files (x86)"), "Windows Kits", "10",
+                        "Debuggers", "x64", "cdb.exe")
+    cdb = shutil.which("cdb") or (kits if os.path.isfile(kits) else None)
+    if cdb is None:
+        return "(no Windows debugger, cdb, on this computer to show its native stacks)"
+    try:
+        done = subprocess.run([cdb, "-pv", "-p", str(pid), "-c", "~*kn 40; lm; q"], capture_output=True, text=True,
+                              errors="replace", timeout=180)
+    except (OSError, subprocess.SubprocessError) as error:
+        return f"(cdb did not show its native stacks: {error})"
+    return done.stdout + done.stderr
 
 
 # The tail of a TextTestRunner run: "Ran N tests in Xs", a blank, then OK / FAILED
@@ -277,33 +337,53 @@ def _source_path(top: str) -> str:
                                          os.environ.get("PYTHONPATH", "")]))
 
 
+# What a test file names to have a viewer started for it (``tests/python/support/viewer_service.py``).
+VIEWER_FIXTURE = re.compile(r"\bsupport(?:\.viewer_service\b| import [^\n]*\bviewer_service\b)")
+
+
+def uses_viewer(path: str) -> bool:
+    """Whether the test file at ``path`` uses the viewer fixture, and so has a viewer started for it."""
+    try:
+        with open(path, encoding="utf-8") as file:
+            return VIEWER_FIXTURE.search(file.read()) is not None
+    except OSError:
+        return False
+
+
 def start_engine(top: str, env: dict[str, str]) -> str | None:
-    """A server started in a file's engine directory, with the file's environment (``client.start``): None, or
+    """A viewer started in a file's engine directory, with the file's environment (``client.start``): None, or
     why it did not start."""
-    started = subprocess.run([sys.executable, "-P", "-c", "from cad.engine import client; client.start()"],
+    started = subprocess.run([sys.executable, "-P", "-c", "from cad._engine import client; client.start()"],
                              env={**env, "PYTHONPATH": _source_path(top)}, capture_output=True, text=True,
                              timeout=ENGINE_STOP_SECONDS)
-    return f"the test engine daemon did not start: {started.stdout}{started.stderr}" if started.returncode else None
+    return f"the test viewer did not start: {started.stdout}{started.stderr}" if started.returncode else None
 
 
 def stop_engine(top: str, engine_dir: str) -> None:
-    """Stop the engine daemon a file left running in its own engine directory, if it left one."""
+    """Stop the viewer a file left running in its own engine directory, if it left one, and retire every
+    script's worker its builds left there and every document's reader its reads left there
+    (``workers.retire_all``, ``readers.retire_all``)."""
     try:
         names = os.listdir(engine_dir)
     except FileNotFoundError:
         return
+    for folder, module in (("workers", "workers"), ("readers", "readers")):
+        if os.path.isdir(os.path.join(engine_dir, folder)):
+            env = {**os.environ, "CAD_RUNTIME_DIR": engine_dir, "PYTHONPATH": _source_path(top)}
+            subprocess.run([sys.executable, "-P", "-c", f"from cad._engine import {module}; {module}.retire_all()"],
+                           env=env, capture_output=True, text=True, timeout=ENGINE_STOP_SECONDS)
     if not any(name.endswith((".door", ".port")) for name in names):
         return
-    env = {**os.environ, "CAD_ENGINE_DIR": engine_dir, "PYTHONPATH": _source_path(top)}
-    stopped = subprocess.run([sys.executable, "-P", "-c", "from cad.engine import api; api.stop()"],
+    env = {**os.environ, "CAD_RUNTIME_DIR": engine_dir, "PYTHONPATH": _source_path(top)}
+    stopped = subprocess.run([sys.executable, "-P", "-c", "from cad._engine import api; api.stop()"],
                              env=env, capture_output=True, text=True, timeout=ENGINE_STOP_SECONDS)
     if stopped.returncode:
-        raise RuntimeError(f"the test engine daemon in {engine_dir} did not stop: {stopped.stdout}{stopped.stderr}")
+        raise RuntimeError(f"the test viewer in {engine_dir} did not stop: {stopped.stdout}{stopped.stderr}")
 
 
 def _engine_python(top: str, code: str, **env: str) -> subprocess.CompletedProcess:
     """``code`` run against this checkout's packages, the environment as this run's but ``env``."""
-    given = {key: value for key, value in os.environ.items() if key != "CAD_ENGINE_DIR"}
+    given = {key: value for key, value in os.environ.items() if key != "CAD_RUNTIME_DIR"}
     given["PYTHONPATH"] = _source_path(top)
     return subprocess.run([sys.executable, "-P", "-c", code], env={**given, **env}, capture_output=True, text=True,
                           timeout=ENGINE_STOP_SECONDS)
@@ -312,7 +392,7 @@ def _engine_python(top: str, code: str, **env: str) -> subprocess.CompletedProce
 def default_engine_door(top: str) -> str | None:
     """Where the device's engine has its door when nothing names its folder
     (``places.default_engine_dir``): the developer's own engine's place. None where it cannot be said."""
-    found = _engine_python(top, "import os; from cad.engine import places; "
+    found = _engine_python(top, "import os; from cad._state import places; "
                                 "print(os.path.join(places.default_engine_dir(), places.NAME + "
                                 "('.port' if os.name == 'nt' else '.door')))")
     return (found.stdout.strip() or None) if found.returncode == 0 else None
@@ -322,22 +402,22 @@ def engine_answers(top: str, door: str) -> bool:
     """Whether an engine answers at ``door``'s folder (its file alone may be a dead engine's)."""
     if not os.path.exists(door):
         return False
-    found = _engine_python(top, "from cad.engine.client import request; "
+    found = _engine_python(top, "from cad._engine.client import request; "
                                 "print('yes' if request({'op': 'pid'}, start=False) else 'no')",
-                           CAD_ENGINE_DIR=os.path.dirname(door))
+                           CAD_RUNTIME_DIR=os.path.dirname(door))
     return found.stdout.strip() == "yes"
 
 
-# Where the developer keeps what their own cadgen registers, which no test may write (every file has
-# folders of its own): the state folder (``cad.engine.places.state_dir``, every version's data within)
-# and the ``cadgen`` command (``cad_server._internal.installations.proxy_path``), as this run's
+# Where the developer keeps what their own cad registers, which no test may write (every file has
+# folders of its own): the state folder (``cad._state.places.state_dir``, every version's data within)
+# and the ``cad`` command (``cad._compat.bridge.installations.proxy_path``), as this run's
 # environment names them and as the platform does where nothing names them; and the name this run's engines give their records
 # there (``places.NAME``: one engine a device, so one record).
 _PERSON_PLACES = (
     "import json, os\n"
-    "from cad_server._internal.installations import proxy_path\n"
-    "from cad.engine import places as engine\n"
-    "from cad.engine.places import state_dir\n"
+    "from cad._compat.bridge.installations import proxy_path\n"
+    "from cad._state import places as engine\n"
+    "from cad._state.places import state_dir\n"
     "places = [(str(state_dir()), proxy_path())]\n"
     "os.environ.pop('CAD_STATE_DIR', None)\n"
     "os.environ.pop('CAD_LAUNCHER_DIR', None)\n"
@@ -347,9 +427,9 @@ _PERSON_PLACES = (
 
 
 def person_places(top: str) -> tuple[list[str], list[str], str]:
-    """The developer's own state folders and ``cadgen`` commands, and the name this run's engines
-    record themselves by there (``_PERSON_PLACES``), as cadgen names them. The run cannot start where
-    cadgen cannot say."""
+    """The developer's own state folders and ``cad`` commands, and the name this run's engines
+    record themselves by there (``_PERSON_PLACES``), as cad names them. The run cannot start where
+    cad cannot say."""
     found = _engine_python(top, _PERSON_PLACES)
     if found.returncode:
         raise SystemExit(f"unittest_files: cadgen cannot say where the developer's state is:\n{found.stderr}")
@@ -364,23 +444,27 @@ def _within(path: str, folders: list[str]) -> bool:
 
 
 def the_run_s(where: str, engine: str, top: str) -> bool:
-    """Whether what appeared at ``where`` says it is this run's cadgen's, not another one the
+    """Whether what appeared at ``where`` says it is this run's cad's, not another one the
     developer ran meanwhile: an engine's record named as this run's engines name theirs (``engine``),
-    and the page token; an installation's or a document's record that names a folder of this run's
-    -- its interpreter's environment, its temporary folder, the checkout (but ``models/``, which no
-    test reads, and the worktrees in ``.claude/``); the ``cadgen`` command, and anything that says
+    and the page token; an installation's record, or a library's entry, that names a folder of this
+    run's -- its interpreter's environment, its temporary folder, the checkout (but ``models/``, which no
+    test reads, and the worktrees in ``.claude/``); the ``cad`` command, and anything that says
     nothing of itself."""
+    library, _, entry = where.partition("#")
     folder, name = os.path.split(where)
     kind = os.path.basename(folder)
-    if kind == "engines":
-        return name in (f"{engine}.json", "token")
-    if kind not in ("documents", "installations"):
-        return True
     try:
-        with open(os.path.join(where, "document.json") if kind == "documents" else where, encoding="utf-8") as record:
-            said = json.load(record)
-        named = [os.path.realpath(path) for path in ([said["root"]] if kind == "documents"
-                                                     else [said["prefix"], said["python"]])]
+        if entry and os.path.basename(library) == LIBRARY:
+            said = library_entries(os.path.dirname(library))[entry]
+            named = [os.path.realpath(said[_LIBRARY_SECTIONS[entry.partition("/")[0]]])]
+        elif kind == "engines":
+            return name in (f"{engine}.json", "token")
+        elif kind != "installations":
+            return True
+        else:
+            with open(where, encoding="utf-8") as record:
+                said = json.load(record)
+            named = [os.path.realpath(path) for path in (said["prefix"], said["python"])]
     except (OSError, ValueError, TypeError, KeyError):
         return True
     ours = [os.path.realpath(tempfile.gettempdir()), os.path.realpath(sys.prefix), top]
@@ -395,13 +479,13 @@ def _run_one_file(path: str, top: str, verbose: bool, env: dict[str, str],
     it hung, how (else None)."""
     started = time.perf_counter()
     try:
-        failed = start_engine(top, env)
+        failed = start_engine(top, env) if uses_viewer(path) else None
         if failed is not None:
             return path, 1, f"{path}: {failed}\n", time.perf_counter() - started, None
         return _run_file(path, top, verbose, env, started, places,
                          FILE_HANG_SECONDS if hang_seconds is None else hang_seconds)
     finally:
-        stop_engine(top, env["CAD_ENGINE_DIR"])
+        stop_engine(top, env["CAD_RUNTIME_DIR"])
 
 
 def _run_file(path: str, top: str, verbose: bool, env: dict[str, str], started: float,
@@ -421,16 +505,27 @@ def _run_file(path: str, top: str, verbose: bool, env: dict[str, str], started: 
         # Files, not pipes: a process the test started and left running would hold a pipe
         # open, and this run would wait on it however its own interpreter ended.
         with tempfile.TemporaryFile() as stdout, tempfile.TemporaryFile() as stderr:
-            try:
-                code = subprocess.run(argv, env=env, stdout=stdout, stderr=stderr, cwd=os.getcwd(),
-                                      timeout=hang_seconds + FILE_BACKSTOP_SECONDS).returncode
-            except subprocess.TimeoutExpired:  # run() has killed it, and waited for it
-                code = 1
-                hung = (f"the runner killed it {hang_seconds + FILE_BACKSTOP_SECONDS:g} s after it started: "
-                        f"its own {hang_seconds:g} s guard never fired")
+            native = ""
+            with subprocess.Popen(argv, env=env, stdout=stdout, stderr=stderr, cwd=os.getcwd()) as process:
+                try:
+                    code = process.wait(timeout=hang_seconds + FILE_BACKSTOP_SECONDS)
+                except subprocess.TimeoutExpired:
+                    native = _native_stacks(process.pid)  # before it is ended: where it is stuck
+                    process.kill()
+                    process.wait()
+                    code = 1
+                    hung = (f"the runner killed it {hang_seconds + FILE_BACKSTOP_SECONDS:g} s after it started: "
+                            f"its own {hang_seconds:g} s guard never fired")
             output = "".join(_read_all(stream) for stream in (stdout, stderr))
+            exiting = _EXITING.search(output)
+            output = _EXITING.sub("", output)
+            if hung and exiting:
+                hung += (" -- it had ended its tests and cleanups and was exiting: stuck in the interpreter's exit, "
+                         f"after its guard was let go ({exiting.group(0).strip()[len(EXITING):].strip()})")
         with open(report, "rb") as guard:
             stacks = _read_all(guard)
+        if native:
+            stacks = f"{stacks}\nits native stacks, as the runner found it before ending it:\n{native}"
     finally:
         os.remove(report)
     if stacks and hung is None:
@@ -512,8 +607,8 @@ def run_files(files: list[str], top: str, jobs: int, verbose: bool, print_weight
     durations: list[tuple[str, float]] = []
     failed_modules: list[str] = []
     unparsed: list[str] = []
-    # A test never writes where the developer's own cadgen keeps its state (``person_places``): what
-    # this run's cadgen writes there anyway (``the_run_s``) -- looked for as each file ends, and once
+    # A test never writes where the developer's own cad keeps its state (``person_places``): what
+    # this run's cad writes there anyway (``the_run_s``) -- looked for as each file ends, and once
     # more as the run does -- fails the run, named with the tests its files say were running then
     # (``OUTSIDE``), else with the files that were, and is left as it is.
     *places, engine = person_places(top)
@@ -565,7 +660,7 @@ def run_files(files: list[str], top: str, jobs: int, verbose: bool, print_weight
         with lock:
             return ", ".join(sorted(running)) or "none"
 
-    from tests.python.support.engine_daemon import register
+    from tests.python.support.viewer_service import register
 
     stop = threading.Event()
     beating = threading.Thread(target=_heartbeat, args=(running, lock, stop, top), name="heartbeat", daemon=True)
@@ -574,20 +669,18 @@ def run_files(files: list[str], top: str, jobs: int, verbose: bool, print_weight
         with concurrent.futures.ThreadPoolExecutor(max_workers=jobs) as pool:
             futures = {}
             for index, path in enumerate(files):
-                # A state folder and a command folder of its own too: the engine's registry of
-                # documents (and Recents), the installations and the ``cadgen`` command are the
+                # A state folder and a command folder of its own too: the library (its projects
+                # and Recents), the installations and the ``cad`` command are the
                 # developer's, never a test's. Its state folder registers the file's interpreter as its
                 # current installation, as an installation registers itself: a client starts no engine
                 # with none.
-                env = {**os.environ, **shared, "CAD_ENGINE_DIR": os.path.join(engines, f"e{index}"),
+                env = {**os.environ, **shared, "CAD_RUNTIME_DIR": os.path.join(engines, f"e{index}"),
                        "CAD_STATE_DIR": os.path.join(engines, f"s{index}"),
                        "CAD_CACHE_DIR": os.path.join(engines, f"c{index}"),
                        "CAD_LAUNCHER_DIR": os.path.join(engines, f"l{index}"),
-                       # uv's tools of its own, none: a `cad mcp` a test runs starts the server of the uv tool cad
-                       # installed (``cad_mcp.shim.start_server``), never a developer's.
-                       "UV_TOOL_DIR": os.path.join(engines, f"t{index}"),
-                       # A board is drawn as saved, no kicode fetched, but where a suite runs KiCad (test-kicad.sh).
-                       "CAD_KICAD_REFILL": os.environ.get("CAD_KICAD_REFILL", "0")}
+                       # uv's tools of its own, none: a `cad mcp` a test runs starts the viewer of the uv tool cad
+                       # installed (``cad._mcp.stdio.transport.viewer_command``), never a developer's.
+                       "UV_TOOL_DIR": os.path.join(engines, f"t{index}")}
                 register(env["CAD_STATE_DIR"])
                 futures[pool.submit(run_one, path, env)] = path
             for future in concurrent.futures.as_completed(futures):
@@ -600,7 +693,7 @@ def run_files(files: list[str], top: str, jobs: int, verbose: bool, print_weight
                 if door is not None and not developers and engine_answers(top, door):
                     beside = running_now()
                     leaked.append(f"{door}, after {path} (running beside it: {beside})")
-                    _engine_python(top, "from cad.engine import api; api.stop()", CAD_ENGINE_DIR=os.path.dirname(door))
+                    _engine_python(top, "from cad._engine import api; api.stop()", CAD_RUNTIME_DIR=os.path.dirname(door))
                 for where, test in _OUTSIDE.findall(output):
                     seen_in.setdefault(where, []).append(f"{test} ({path})")
                 output = _OUTSIDE.sub("", output)
@@ -646,8 +739,8 @@ def run_files(files: list[str], top: str, jobs: int, verbose: bool, print_weight
     if leaked:
         sys.stderr.write("a test started an engine where nothing named its folder, and left it running (stopped now):\n"
                          + "".join(f"  {where}\n" for where in leaked))
-    # On CI no cadgen but the tests' runs, so all that appeared is theirs; beside a developer's own,
-    # what says it is another cadgen's (``the_run_s``) is said and left alone.
+    # On CI no cad but the tests' runs, so all that appeared is theirs; beside a developer's own,
+    # what says it is another cad's (``the_run_s``) is said and left alone.
     appeared = sorted(set(outside) | set(seen_in))
     tests_wrote = [where for where in appeared if os.environ.get("CI") == "true" or the_run_s(where, engine, top)]
     if tests_wrote:

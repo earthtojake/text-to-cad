@@ -7,8 +7,10 @@ name = "cad"
 version = "0.11.22"
 description = "CAD models as Python: the library a model imports, built into documents (.xbf) and the STEP, GLB, STL, 3MF and DXF they declare, with the CAD kernel as its build123d extra; and the cad command, its server and the viewer."
 readme = "README.md"
-license = "MIT"
-license-files = ["LICENSE"]
+# cad's code is MIT; the native library (cad/_libcad) and the page's module (cad/_static) it carries, built from packages/libcad,
+# link Open CASCADE Technology, under the LGPL 2.1 with the Open CASCADE exception 1.0, whose texts ship beside them.
+license = "MIT AND LGPL-2.1-only WITH OCCT-exception-1.0"
+license-files = ["LICENSE", "src/cad/_libcad/licenses/*.txt"]
 requires-python = ">=3.11"
 authors = [{ name = "earthtojake" }]
 keywords = ["cad", "step", "glb", "build123d", "parametric", "agent-skills"]
@@ -37,10 +39,15 @@ dependencies = [
   # names the same range because it imports numpy itself.
   "numpy>=2,<3",
   # Pillow. The viewer's DXF pane drew with ezdxf, whose drawing add-on imports it, in the server's
-  # own process; it draws in a kernel process now (cad.engine.drawing_payload), where the build123d
-  # extra brings both. No module of the server's imports Pillow (Recents keep the PNGs a page sends,
-  # unread), and whether the core still needs it is its own change: until then it stays.
+  # own process, then in a kernel process; the page draws it now, by libcad's module. No module of
+  # the server's imports Pillow (Recents keep the PNGs a page sends, unread), and whether the core
+  # still needs it is its own change: until then it stays.
   "pillow",
+  # keyring. `cad login` keeps the remote's tokens in the system's keychain through it (macOS Keychain, Windows
+  # Credential Manager, the Secret Service on Linux, whose backend brings jeepney and SecretStorage, and with it
+  # cryptography). Imported only by the account's code (cad/_account/tokens.py), never by the server or the library.
+  # Bounded above: the backend a major release picks, and how it says there is none, is what that code reads.
+  "keyring>=25.7,<26",
 ]
 
 [project.optional-dependencies]
@@ -72,12 +79,11 @@ build123d = [
   "matplotlib",
   "shapely>=2",
   # The engine's DXF export writes a drawing through build123d's ExportDXF and checks it with ezdxf,
-  # @eng_drawing lays out its sheets in it, and the viewer's DXF pane is flattened by it in a drawing
-  # process (cad.engine.drawing_payload); the OCCT stills draw their annotation ink and measurements
-  # with Pillow. All run in the kernel's processes.
+  # and @eng_drawing lays out its sheets in it; the OCCT stills draw their annotation ink and
+  # measurements with Pillow. All run in the kernel's processes.
   "ezdxf",
   "pillow",
-  # A stress study (`cad <type> solve`) finds the parts of an assembly that touch with scipy (a KD-tree
+  # A stress study (`cad fea`) finds the parts of an assembly that touch with scipy (a KD-tree
   # of sampled faces) in the kernel's process, beside the B-rep it reads. build123d brings it already;
   # it is named here because the library imports it itself.
   "scipy>=1.17.1,<2",
@@ -89,7 +95,7 @@ build123d = [
 kicad = [
   "kicode==10.99.0.dev20261106",
 ]
-# The netgen integration's extra: a stress study (`cad <type> solve`, cad._internal.fea) meshes a part's own
+# The netgen integration's extra: a stress study (`cad fea`, cad._internal.fea) meshes a part's own
 # faces with netgen (LGPL-2.1, a wheel installed beside the library and imported only by the mesher's own
 # process, cad.netgen._mesher, since its OpenCascade and OCP's cannot share one; about 8-11 MB). A study
 # reads the document's B-rep with OCP too, so the `cad` command runs it in the environment of
@@ -102,7 +108,7 @@ kicad = [
 netgen = [
   "netgen-mesher>=6.2.2608,<6.3; sys_platform == 'darwin' or (sys_platform == 'linux' and platform_machine == 'x86_64') or (sys_platform == 'win32' and platform_machine == 'AMD64')",
 ]
-# The calculix integration's extra: a stress study (`cad <type> solve`) is solved by CalculiX's ccx, which the
+# The calculix integration's extra: a stress study (`cad fea`) is solved by CalculiX's ccx, which the
 # cad-ccx package carries (CalculiX's own program, unmodified, from conda-forge's build, with the libraries it loads:
 # 8-13 MB a platform, GPL-2.0 like CalculiX, run as a separate program and never linked). Pinned exactly: the
 # release a study's numbers were measured against. A person's own ccx is never run unless CAD_CCX names it.
@@ -145,7 +151,7 @@ mujoco = [
 # library loaded with ctypes, numpy its one dependency, MIT; about 1.5-3.5 MB. Bounded to the 1.0 line: the hulls
 # are a function of CoACD's release (the decomposer's cache key names the line) and its ctypes entry point's
 # arguments are positional. Where an environment lacks it, the engine makes this extra's environment on first need
-# for the decomposer (cad.engine.hulls). CoACD publishes abi3 wheels for macOS arm64, Linux x86_64 and aarch64
+# for the decomposer (cad._engine.hulls). CoACD publishes abi3 wheels for macOS arm64, Linux x86_64 and aarch64
 # (manylinux: glibc) and Windows x86_64 alone, and no sdist, so the extra installs it only there: anywhere else (an
 # Intel Mac, Windows on ARM) it installs nothing, and a musl Linux, which no marker tells apart, cannot install it;
 # there a decomposition the cache does not hold is refused, naming the extra and the platform.
@@ -172,7 +178,7 @@ Repository = "https://github.com/earthtojake/text-to-cad"
 Issues = "https://github.com/earthtojake/text-to-cad/issues"
 
 [project.scripts]
-cad = "cad_server.cli:main"
+cad = "cad._cli:main"
 
 [tool.pyrefly]
 preset = "basic"
@@ -191,22 +197,26 @@ ignore-missing-imports = ["netgen", "netgen.*", "cad_ccx", "coacd", "bpy", "bpy.
 
 [tool.setuptools.packages.find]
 where = ["src"]
-# `cad`, the library, and `cadgen`, its earlier name: an alias of it (src/cadgen/__init__.py); `cad_server`,
-# the server and the `cad` command; `cad_mcp`, the stdio transport an agent app starts.
-include = ["cad", "cad.*", "cadgen", "cad_server", "cad_server.*", "cad_mcp", "cad_mcp.*"]
+# `cad`, the library, the `cad` command and the viewer, and `cadgen`, its earlier name: an alias of it
+# (src/cadgen/__init__.py), and the CAD app (`cad/_mcp`); `cad_server`, the forwarders earlier releases run by
+# name.
+include = ["cad", "cad.*", "cadgen", "cad_server", "cad_server.*"]
 
 [tool.setuptools.package-data]
-cad = ["py.typed", "*.pyi"]
+cad = ["py.typed", "*.pyi", "_static/**/*"]
 # The engine's look lights the regular display modes with this environment image, which the
-# engine serves to the viewer and the OCCT stills read (cad.engine.render.look).
-"cad.engine.render" = ["studio.hdr"]
-# _runtime holds what the server serves that is not Python: the viewer's built client that
+# engine serves to the viewer and the OCCT stills read (cad._engine.render.look).
+"cad._engine.render" = ["studio.hdr"]
+# _static holds what the server serves that is not Python: the viewer's built client that
 # `cad viewer` serves and the CAD app page its MCP endpoint serves. It is data, not a subpackage (no
-# __init__), and it is found at call time by cad_server.assets. Verified by
+# __init__), and it is found at call time by cad._viewer.assets. Verified by
 # scripts/release/check-wheel-contents.sh.
-cad_server = ["py.typed", "_runtime/**/*"]
+# libcad, the reader of kernel files, which this wheel carries as its loader's data: the native library of the
+# wheel's platform, OCCT's licence texts and the digest of the core's sources (the page's WebAssembly module ships
+# with the page, in _static). A checkout's source holds none of them (cad._libcad reads packages/libcad/dist there): they are
+# laid into a staging copy before the wheel is built (scripts/release/wheel_contents.py build), and setup.py refuses
+# a wheel without them.
+"cad._libcad" = ["libcad.so", "libcad.dylib", "libcad.dll", "licenses/*", "SOURCES"]
 # The viewer server's catalog ordering is ICU root collation, read from this table at
 # runtime; it ships beside the code that reads it.
-"cad_server.viewer" = ["collation.json"]
-# The engine's README and its pages are the mechanisms the laws constrain: an index, and a page per mechanism.
-"cad_server.engine" = ["README.md", "docs/*.md"]
+"cad._viewer" = ["collation.json"]

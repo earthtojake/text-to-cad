@@ -1,4 +1,4 @@
-"""What a stress study does, end to end: ``cad.<type>.solve`` (``cad._internal.fea.operation``) calls :func:`setup`
+"""What a stress study does, end to end: ``cad.fea`` (``cad._internal.fea.operation``) calls :func:`setup`
 with no study and :func:`solve_study` with one."""
 
 from __future__ import annotations
@@ -14,6 +14,7 @@ from pathlib import Path
 from typing import TYPE_CHECKING
 
 from cad._internal.atomic_replace import replace_atomic
+from cad._internal.refused import ArgumentRefused
 from cad._internal.fea.checks import as_check_finding, finding, quoted
 from cad.results import CheckFinding, FeaFace, FeaPair, FeaPart, FeaResult
 
@@ -633,7 +634,15 @@ def solve_study(target: Path, out: Path, *, study, deck: bool = False, verbose: 
 def _solve_study(document: Path, folder: Path, study, deck: bool, verbose: bool, label: Path | None) -> FeaResult:
     from cad._internal.fea.study import parse_study
 
-    parsed = parse_study(study)  # stdlib, before any heavy import
+    try:
+        parsed = parse_study(study)  # stdlib, before any heavy import
+    except (ValueError, FileNotFoundError) as error:
+        # A study that fails its own validation, or a study file that is not there, is the caller's mistake in what it
+        # gave, as an option out of range is, never the solver's failure (the command's exit 2, ``invalid_argument``);
+        # a solve's own failures are raised past this line, and say what they are.
+        if isinstance(error, ArgumentRefused):
+            raise
+        raise ArgumentRefused(str(error)) from None
     logger = Narration(verbose=verbose)
     progress = progress_log(logger)
     if folder.exists() and not folder.is_dir():
@@ -877,7 +886,7 @@ def _solved(document: Path, folder: Path, staging: Path, parsed, deck: bool, log
               part_of_tet=None if plan is None else volume.domain)
     if deck and not (staging / DECK).is_file():
         raise RuntimeError("CalculiX's input was not kept")
-    # A picture of each field, as the engine's stills draw a GLB. A computer the stills cannot draw on (no display)
+    # A picture of each field, as the engine's stills draw a GLB. A computer the stills cannot draw on (no renderer)
     # writes none and says so: the numbers stand without them.
     progress("drawing the pictures")
     drawn = draw_pictures(staging, glb=staging / RESULT_GLB, stress_png=STRESS_PNG, displacement_png=DISPLACEMENT_PNG,

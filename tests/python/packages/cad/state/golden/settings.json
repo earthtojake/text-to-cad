@@ -1,0 +1,47 @@
+{
+  "auto_update": {
+    "on": false
+  },
+  "background": {
+    "mode": "dark"
+  },
+  "grid": {
+    "show": false
+  },
+  "language": {
+    "locale": "ja"
+  },
+  "navigation": {
+    "gizmo": "cube"
+  },
+  "notices": {
+    "dismissed": [
+      "abc-1"
+    ]
+  },
+  "plugin": {
+    "auto_update": true
+  },
+  "remote": {
+    "url": "https://cad.example:8443"
+  },
+  "share": {
+    "agreed": "2026-12-01T10:00:00Z",
+    "on": false
+  },
+  "telemetry": {
+    "by": "cli",
+    "choice": "on",
+    "decidedAt": 1764000000.0,
+    "disclosure": 1,
+    "id": "11111111-2222-4333-8444-555555555555"
+  },
+  "theme": {
+    "mode": "dark"
+  },
+  "whats_new": {
+    "seen": [
+      "0.11"
+    ]
+  }
+}

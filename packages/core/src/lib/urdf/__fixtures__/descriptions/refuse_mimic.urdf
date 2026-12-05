@@ -1,0 +1,4 @@
+<?xml version="1.0"?>
+<robot name="refuse_mimic"><link name="a"/><link name="b"/><link name="c"/>
+  <joint name="one" type="continuous"><parent link="a"/><child link="b"/><axis xyz="0 0 1"/><mimic joint="two"/></joint>
+  <joint name="two" type="continuous"><parent link="b"/><child link="c"/><axis xyz="0 0 1"/><mimic joint="one"/></joint></robot>

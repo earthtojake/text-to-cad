@@ -4,11 +4,10 @@
 #
 #   scripts/bundle/lib/snapshot_runtime.sh [OUT_DIR]   (default: tmp/bench/snapshot-page)
 #
-# Nothing cadgen ships loads it -- cadgen's snapshots are drawn by OCCT, and the wheel does
-# not carry this page. Its one reader is the OCCT parity bench (scripts/bench/occt_parity.py),
-# which runs this before it drives the page in a headless Chromium to compare OCCT's stills
-# with the viewer's: it is built from the same @cad/core entrypoint the viewer
-# uses, so its picture is the viewport's.
+# Nothing cad ships loads it -- cad's snapshots are drawn by libcad's software renderer, and
+# the wheel does not carry this page. It is built from the same @cad/core entrypoint the viewer
+# uses, so its picture, driven in a headless Chromium, is the viewport's: one to set beside a
+# still by hand.
 #
 # The esbuild toolchain and the pinned three/meshoptimizer are npm-installed once into
 # tmp/cadgen-snapshot-build (CAD_SNAPSHOT_BUILD_DEPS_DIR names another).

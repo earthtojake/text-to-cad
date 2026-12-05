@@ -1,6 +1,6 @@
 /**
  * The Components tab's tree: a robot's kinematic tree, as plain data, from the payload
- * cadgen resolved (`cad_server.robot_payload`: its `links` and `joints` as the description
+ * the page resolved (`@cad/core`'s `lib/urdf/robotDescription.js`: its `links` and `joints` as the description
  * writes them, and its `root`).
  *
  * Links are the nodes. A child link sits under its parent link through the joint
@@ -9,7 +9,7 @@
  * them. Nodes use the Model tree's `{ id, kind, label, children }` shape so the
  * shared tree search reads them unchanged.
  *
- * cadgen rejects a malformed description, but this is a view of whatever payload it is
+ * the resolver rejects a malformed description, but this is a view of whatever payload it is
  * handed: a cycle, a missing parent or a second parent must neither hang nor lose a
  * link, so every link appears exactly once and orphans become roots.
  */

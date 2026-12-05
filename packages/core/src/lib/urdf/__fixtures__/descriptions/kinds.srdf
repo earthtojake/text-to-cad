@@ -1,0 +1,16 @@
+<?xml version="1.0"?>
+<!-- The planning semantics over kinds.urdf: groups by joints, links, a chain and a subgroup, an end effector, group
+     states (one sets a turn in radians, one a slide in metres; home is the opening) and disabled pairs. -->
+<robot name="kinds">
+  <group name="arm"><chain base_link="base" tip_link="wrist"/></group>
+  <group name="rail"><joint name="slide"/></group>
+  <group name="hand"><link name="second"/></group>
+  <group name="everything"><group name="arm"/><group name="rail"/></group>
+  <end_effector name="tool" parent_link="follower" group="hand"/>
+  <group_state name="home" group="arm"><joint name="yaw" value="0.5"/><joint name="pitch" value="-0.25"/></group_state>
+  <group_state name="out" group="rail"><joint name="slide" value="0.12"/></group_state>
+  <group_state name="Home" group="everything"><joint name="roll" value="1"/><joint name="slide" value="-0.05"/></group_state>
+  <disable_collisions link1="base" link2="turret" reason="Adjacent"/>
+  <disable_collisions link1="arm" link2="slider" reason="Never"/>
+  <disable_collisions link1="wrist" link2="second" reason="checked by hand"/>
+</robot>

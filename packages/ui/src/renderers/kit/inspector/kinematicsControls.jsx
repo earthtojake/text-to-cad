@@ -40,7 +40,7 @@ export function KinematicsPoseRow({ poses = [], activeValue, onSelect, onReset }
 }
 
 /**
- * Joints' actions row, last in the tab, where Params has its Reset and Save (`PanelActions`): Reset alone,
+ * Joints' actions row, last in the tab, as Params has its own (`PanelActions`): Reset alone,
  * the way back to the default pose, off while the model is there. Where the tab holds its mechanism's motion too
  * (`routine`: `{ away, reset }`), the ONE Reset puts back both — the motion to its start, the joints to their default —
  * and is on while either is off it.

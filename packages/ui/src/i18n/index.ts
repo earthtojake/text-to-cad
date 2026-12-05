@@ -15,4 +15,4 @@ export {
   translator,
 } from "./core.js";
 export { I18nProvider, useI18n } from "./react.js";
-export { useLanguage, type LanguageChoice, type LanguageSetting } from "./useLanguage.js";
+export { useLanguage, type LanguageSetting } from "./useLanguage.js";

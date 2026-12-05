@@ -23,8 +23,7 @@ static GLB with core's GLB path, the viewer's, and plays its clip with core's
 GLB animation runtime. It needs no FileViewer host or Python backend.
 
 Install from the repository root with `npm ci` (or the docs-only workspace
-filter), then `npm run build:docs`. `apps/docs/vercel.json` runs the root
-workspace install and build from Vercel's `apps/docs` root directory. Shared
+filter), then `npm run build:docs`. Shared
 package outputs are built first; production uses the same package exports as
 local development.
 
@@ -37,15 +36,38 @@ npm run build --workspace @cad/core
 npm --prefix apps/docs run check    # the CI gate: lint + typecheck + build
 ```
 
-Deployment is the `Deploy Docs` workflow only. It deploys a ref of this
-repository (default `main`; a release passes its own commit, and a past release
-is redeployed from its tag). The Vercel project's Root Directory setting (in
-Vercel, not this repo) must point at `apps/docs`.
+The site is static: `next build` exports every page and route into `out/` (`output: "export"`), and
+the Cloudflare Worker `texttocad-docs` serves that folder as its assets, with no script of its own
+(`wrangler.jsonc`): a page `/docs/install` is `out/docs/install.html`, and a path that is no file is
+the site's own 404 page. What a server did for the site, the build writes beside the pages:
+
+- **Redirects** are `out/_redirects` (`src/app/%5Fredirects/route.ts`): `/install` to the hero's install
+  box, the earlier `/docs/reference/commands`, and the Shop's `/go/<product>` links to their stores.
+- **Headers** are `out/_headers` (`src/app/%5Fheaders/route.ts`): `install.sh`, `install.ps1` and
+  `install.py` as plain text kept five minutes, and the build's own scripts and styles kept for good.
+- **Each page as Markdown** is written as `out/docs-md/<page>.md` (`src/app/docs-md`) and moved to its
+  address, `out/docs/<page>.md`, after the build (`scripts/markdown-pages.mjs`); `/docs.md` is its own route.
+  `next dev` serves them at `/docs-md/<page>.md` alone.
+- **The GitHub star count** in the header and the hero is read as the site builds, so it is the deploy's;
+  where GitHub does not answer, the page shows none.
+- **Images** are served as the files they are (`images.unoptimized`): the one `next/image`, the header's
+  logo, already was, and the rest are plain `<img>` of small SVGs, PNGs and WebPs.
+
+To look at the built site as Cloudflare serves it: `npx wrangler dev` in `apps/docs` after the build.
+
+Deployment is the `Deploy Docs` workflow only: `wrangler deploy` of the built site. It deploys a ref of this
+repository (default `main`; a release passes its own commit, and a past release from after the move to
+Cloudflare is redeployed from its tag). A production deploy attaches the Worker's custom domains,
+`www.texttocad.dev` and `texttocad.dev` (`wrangler.jsonc`'s `routes`), Cloudflare making their DNS records and
+certificates. Set-up, once: the GitHub secrets `CLOUDFLARE_API_TOKEN` (a token that may edit Workers on the
+account, and the Workers routes of the zone `texttocad.dev`) and `CLOUDFLARE_ACCOUNT_ID`, and the repository
+variable `DOCS_ORIGIN`, `https://www.texttocad.dev`, the origin its check after a deploy asks; and before the first
+deploy, any record of either name an earlier host left in the zone deleted: a custom domain is not made over one.
 
 The hero is one GLB, `public/hero/planetary.glb`: the planetary gear model
 (`models/assemblies/src/planetary_gear_assembly/`) exported from its document by
-`cad model export`, its parts, colours and its `meshCycle` motion, which the export bakes
-into a clip. It is committed as a PLAIN file (never LFS: Vercel serves it statically
+`cad export`, its parts, colours and its `meshCycle` motion, which the export bakes
+into a clip. It is committed as a PLAIN file (never LFS: the site serves it statically
 with no backend), one of the few CAD files Git holds
 (`tests/python/global/test_no_cad_assets_tracked.py` lists it, with a size cap). The page
 draws it in the hero's background as a faint technical drawing, each part's folds and outline
@@ -53,7 +75,7 @@ with its hidden lines removed, and plays the clip slowed to a background's pace.
 checks read only that committed file;
 nothing in the docs app's build or `npm run check` reads the sample corpus. Refresh it
 by hand after changing the model: run its script, which prints its document id, then
-`cad model export <id> apps/docs/public/hero/planetary.glb`. Preserve the `meshCycle`
+`cad export <id> apps/docs/public/hero/planetary.glb`. Preserve the `meshCycle`
 clip and verify playback before committing the refreshed GLB.
 
 ## The shape of the app
@@ -62,6 +84,8 @@ clip and verify playback before committing the refreshed GLB.
 src/app/         # routes; docs/ is the documentation, docs-md/ its pages as Markdown
 src/components/  # site components incl. the CAD hero renderers; docs/ is the documentation's
 src/lib/         # site utilities; docs/ is the documentation's map, sources and registry
+src/cad-fun/     # cad.fun's landing page and install guide, from this site's components; never routed
+                 # here: apps/hosted's build renders them (apps/hosted/site.mjs), and its tests hold them
 content/         # the documentation's own pages, Markdown
 public/hero/     # the hero's GLB, a plain file (never LFS)
 scripts/         # loading-icon export and verification; the install scripts' copy into public/
@@ -93,15 +117,17 @@ page, and its contents at the right, in the site's tokens and primitives.
   document type or an integration, testing) are written for whoever changes the repository, an agent
   as often as a person: the Contributing page links them on GitHub.
 - **The registry's copy.** The document types, their operations and the integrations are the
-  library's registry (`cad.registry`): `src/lib/docs/registry.generated.json` is that table
-  (`python -m cad.registry --docs > apps/docs/src/lib/docs/registry.generated.json`), held to it by
+  library's registry (`cad.registry`): `src/lib/docs/registry.generated.json` is that table, held to it by
   `tests/python/packages/cad/test_registry.py`, and `src/lib/docs/registry.ts` reads it.
+- **Every generated file, one command.** `scripts/generated/regenerate.py` makes each file this site reads from
+  the code again (the registry's copy and the two references below), and @cad/core's table of document types and
+  copy of the engine's look, from this checkout's sources; `--check` writes nothing and names the stale ones. Run it after changing the
+  registry, a command or a public name of the library.
 - **The Reference is generated.** `/docs/reference/cli` (the `cad` command) and
   `/docs/reference/library` (the `cad` library) are made as the site builds from two generated files
   of their own, a page `source` of kind `generated` in the map: `src/lib/docs/cli-reference.generated.json`,
-  the command line's parser (`python -m cad_server._internal.cli_reference --docs >` it), and
-  `src/lib/docs/library-reference.generated.json`, the library's public names and docstrings
-  (`python -m cad._internal.reference --docs >` it), each held to its source by its test
+  the command line's parser, and `src/lib/docs/library-reference.generated.json`, the library's public names and
+  docstrings, each made by `scripts/generated/regenerate.py` and held to its source by its test
   (`test_cli_reference.py`, `test_library_reference.py`). `src/lib/docs/reference/` turns them into
   Markdown (every command with its usage, arguments and options; every name with its signature and
   docstring, a heading id its dotted path, `#cad.step.export`), so the contents, the `.md` page, the
@@ -247,7 +273,7 @@ the site shows at `/docs/install`, and
 the telemetry in full is the privacy policy. The site has the hero and the agents carousel. The page's copy lives in
 `src/lib/content.ts`, which `/llms.txt`
 (`src/app/llms.txt/route.ts`, the homepage as markdown for agents) renders too.
-`/install` redirects to the hero's install box (`/#install`, `next.config.ts`): the stable address
+`/install` redirects to the hero's install box (`/#install`, `src/app/%5Fredirects/route.ts`): the stable address
 of the install instructions.
 `tests/python/global/test_plugin_manifests.py` holds the description, the install
 commands, what they do and the link to installing by hand to one text, and holds the `#install`
@@ -255,10 +281,12 @@ anchor to the hero. The unboxed
 wordmark and one prominent tagline, centred, sit above the two calls to action and the install box,
 over the turning gear. “100% open source and free.” follows
 “Design physical products with AI.” in blue, using a lighter brand shade on dark
-surfaces. The app owns
-its tokens and primitives in `src/app/globals.css` and `src/components/ui/`,
-without importing another app or the CAD UI package. Keep the palette aligned
-with `packages/ui/src/styles/tokens.css` when the viewer's base theme changes.
+surfaces. The site's
+colours are the project's one palette, the viewer's: `src/app/globals.css` imports
+`packages/ui/src/styles/palette.css` (plain CSS, no build) and declares no colour of its own,
+and its primitives in `src/components/ui/` are styled as the viewer's are (a filled button
+the primary's near-black, hovers the accent, the focus ring the brand). The Shop is a `.light`
+scope: light whatever the system says.
 
 
 ## Features
@@ -311,7 +339,7 @@ as well.
 
 ## api.texttocad.dev
 
-The version feed and the telemetry receiver are their own Vercel project:
+The version feed and the telemetry receiver are their own Cloudflare Worker:
 [`apps/api/README.md`](../api/README.md). This site's part is the privacy policy
 (`src/app/privacy-policy/page.tsx`), which describes every event the receiver passes
 on: a new field is a change to it in the same PR.

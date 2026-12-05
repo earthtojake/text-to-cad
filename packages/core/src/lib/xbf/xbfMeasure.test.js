@@ -13,27 +13,27 @@ import { measureLabelText, measurementMark } from "../viewer/measureDimension.js
 import { measureEntityPair, pickEntityKey } from "../viewer/measureEntities.js";
 import { measurementFromPicks } from "../viewer/measurement.js";
 import { loadXbfDocument } from "./xbfDocument.js";
+
+/** A fixture document read as the page reads one, by the view core it comes with. */
+const opened = ({ served, core }, options = {}) => loadXbfDocument(served, { core, ...options });
+import { ENGINE_ENVIRONMENT, engine } from "./__fixtures__/served.js";
+import { provideXbfLookEnvironment } from "./xbfLook.js";
 import { xbfFaceSurface } from "./xbfEntities.js";
 import { xbfMeasureEntity, xbfMeasureVertex } from "./xbfMeasure.js";
 import { createXbfScene } from "./xbfScene.js";
+
+provideXbfLookEnvironment(async () => ENGINE_ENVIRONMENT);
 
 const FIXTURES = path.join(path.dirname(fileURLToPath(import.meta.url)), "__fixtures__");
 const read = file => fs.readFileSync(path.join(FIXTURES, file));
 const STRUCTURE = JSON.parse(read("bracket/structure.json"));
 const [PLATE, PEG] = STRUCTURE.prototypes;
 
-// The look's environment image: 1 x 1, radiance 1 (RGBE 255, 255, 255, e 128), as `xbf.test.js` serves it.
-const ENVIRONMENT = new Uint8Array([...new TextEncoder().encode("#?RADIANCE\nFORMAT=32-bit_rle_rgbe\n\n-Y 1 +X 1\n"), 255, 255, 255, 128]).buffer;
 
-/** The bracket's scene, read from an engine that answers the fixture. */
+/** The bracket's scene, read through a core that answers the fixture. */
 async function bracket() {
-  const fetch = async (url) => {
-    if (url.endsWith("/api/v1/look")) return new Response(read("look.json"));
-    if (url.endsWith("/api/v1/look/environment")) return new Response(ENVIRONMENT);
-    const part = /\/parts\/([^/]+)$/.exec(url);
-    return new Response(part ? read(`bracket/${part[1]}.xbm`) : JSON.stringify(STRUCTURE));
-  };
-  const document = await loadXbfDocument("http://127.0.0.1:9/api/v1/documents/xbf/bracket", { fetch });
+  const partOf = key => { const file = read(`bracket/${key}.xbm`); return file.buffer.slice(file.byteOffset, file.byteOffset + file.byteLength); };
+  const document = await opened(engine({ structure: STRUCTURE, partOf, doc: "bracket" }), { cache: null });
   return createXbfScene(THREE, document);
 }
 
@@ -165,7 +165,7 @@ test("a reading is labelled by what it is, and drawn where its instance stands, 
   assert.equal(measureLabelText(measurementFromPicks(face(scene, TOP, [5, 5, 2]), face(scene, BOTTOM, [5, 5, -2]))), "⟂ 4.00 mm");
   assert.equal(measureLabelText(measurementFromPicks(face(scene, "i1/face/1", [15, 0, 8]), face(scene, "i2/face/1", [-9, 0, 8]))), "C-C 24.00 mm");
   assert.equal(measureLabelText(measurementFromPicks(face(scene, TOP, [5, 5, 2]), face(scene, RIGHT, [20, 0, 0]))), "∠ 90.0°");
-  // Taken, it is one mark -- what `cad <type> snapshot --measurements` draws, `{start, end, label, color}` --
+  // Taken, it is one mark -- what `cad snapshot --measurements` draws, `{start, end, label, color}` --
   // between the ends its dimension is drawn between: square across the plate, not between the points pressed.
   const [pickA, pickB] = [face(scene, TOP, [15, 5, 2]), face(scene, BOTTOM, [-5, -5, -2])];
   const mark = measurementMark({ pickA, pickB, measurement: measurementFromPicks(pickA, pickB), colorIndex: 0 });

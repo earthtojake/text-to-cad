@@ -14,70 +14,88 @@ the board to it.
 
 ## Read it
 
-```python
-from cad import kicad_sch
+What connects to what is KiCad's netlist of the saved files, the whole hierarchy from any sheet:
 
-sch = kicad_sch.read("board.kicad_sch")     # any sheet: the hierarchy is read from the project's root
-print(sch.sheets)                           # each sheet: its path ("/", "/Power/"), page, file
-print(sch.net("/Power/VBUS").pins)          # a net, by KiCad's name: the pins on it
-pin = sch.resolve("#U3.7")                  # a pin: its name, electrical type, sheet, where, its net
-print(pin.name, pin.type, pin.net)
-for unit in sch.part("U3"):                 # every unit placed of a part
-    print(unit.value, unit.footprint, unit.mpn, unit.sheet)
+```bash
+cad run kicad-cli sch export netlist --format kicadxml -o tmp/board.xml board.kicad_sch
 ```
 
-Run it with `cad run inspect_schematic.py`. Each call reads the whole hierarchy as the files are now:
-`sheets`, `symbols` (each unit placed: `ref`, `value`, `footprint`, `lib_id`, `fields`, `sheet`, its `pins`
-with number, name and electrical type), `pins`, `wires` (and buses), `junctions`, `labels`, `no_connects`,
-`bus_entries`, and the `nets` they make, named as KiCad names them: the netlist's names, and the board's. A
-local net carries its sheet's path (`/Power/VBUS`); `sch.net("VBUS")` finds it by its bare name when one
-sheet alone has it. Positions are millimetres on each sheet's page, y down.
+```python
+import xml.etree.ElementTree as ET
 
-`cad kicad_sch inspect board.kicad_sch [REF] --json` says the same in one look: sheets, parts, nets,
-and what a reference names.
+netlist = ET.parse("tmp/board.xml").getroot()
+for sheet in netlist.iter("sheet"):                  # each sheet: its path ("/", "/Power/"), page, file
+    print(sheet.get("name"), sheet.get("number"), sheet.findtext("title_block/source"))
+pins = {(node.get("ref"), node.get("pin")): (net.get("name"), node.get("pintype"))
+        for net in netlist.iter("net") for node in net.iter("node")}
+print(pins["U3", "7"])                               # a pin: its net and electrical type
+print([pin for pin, (net, _) in pins.items() if net == "/Power/VBUS"])  # a net, by KiCad's name: its pins
+for comp in netlist.iter("comp"):                    # each part, all its units in one
+    fields = {field.get("name"): field.text for field in comp.iter("field")}
+    print(comp.get("ref"), comp.findtext("value"), comp.findtext("footprint"), fields.get("MPN"),
+          comp.find("sheetpath").get("names"))
+```
+
+Export it again after each change. Its parts leave out power symbols, and its nets are named as the board
+names them: a local net carries its sheet's path (`/Power/VBUS`), a pin on nothing has a net of its own
+(`unconnected-(R3-Pad2)`), and a pin with a no-connect flag reads `passive+no_connect`. Pin names are in
+each `libpart`'s pins (`num`, `name`, `type`); a node's `pinfunction` can differ (`Pin_1_1` for `Pin_1`).
+
+Where things are on the page is KiPy's open `Schematic`, in a `kicad_sch.edit` block that changes nothing
+([edit it](#edit-it)): `s.get_hierarchy()` (each sheet's `name`, `page_number`, `filename`; its `path` is
+uuids), `s.get_symbols()` (every sheet's units: `reference`, `value`, `unit`, `position`, and
+`definition.pins`' `number`, `name` and `electrical_type`, in the symbol's own frame), `s.get_lines()`,
+`s.get_labels()` (`text.value`), `s.get_junctions()`, `s.get_no_connects()`: nanometres on each sheet's
+page, y down. `s.get_netlist()` names the nets and lists no pins.
 
 ## References
 
 A schematic reference names what a board reference names where both hold it, so one cross-probes
 the other:
 
-| Reference | Names | `resolve` answers |
+| Reference | Names | Find it |
 | --- | --- | --- |
-| `#U3` | a part, every unit of it | the units, each a `Symbol` |
-| `#U3.7` | its pin 7: the board's pad 7 | `Pin`: name, type, sheet, `at`, net |
-| `#net:/Power/VBUS` | a net, by KiCad's name (the board's) | `Net`: pins, labels, sheets |
-| `#sheet:/Power/` | a sheet, by its path | `Sheet`: file, page, parent, its pins |
-| `#wire:<uuid>` | a wire, by the uuid KiCad saved it with; so `#bus:`, `#label:`, `#junction:`, `#no_connect:`, `#bus_entry:`, `#symbol:` (one unit) | the item, with its net |
+| `#U3` | a part, every unit of it | the netlist's `comp` `U3`; each unit placed, the `s.get_symbols()` whose `reference` is `U3` |
+| `#U3.7` | its pin 7: the board's pad 7 | the netlist's `node` `U3` pin `7`, inside its `net`; on the page, that symbol's `definition.pins` |
+| `#net:/Power/VBUS` | a net, by KiCad's name (the board's) | the netlist's `net` of that name and its nodes; its labels among `s.get_labels()` |
+| `#sheet:/Power/` | a sheet, by its path | the netlist's `sheet` of that name (page, file); in KiPy, the `s.get_hierarchy()` sheet of that name |
+| `#wire:<uuid>` | a wire, by the uuid KiCad saved it with; so `#bus:`, `#label:`, `#junction:`, `#no_connect:`, `#bus_entry:`, `#symbol:` (one unit) | `s.get_items_by_id(KIID(value=uuid))`; KiPy gives no item's net: a label's text names it |
 
 ## Look at it
 
 ```bash
-cad kicad_sch snapshot board.kicad_sch tmp/root.png
-cad kicad_sch snapshot board.kicad_sch tmp/power.png --sheet /Power/
+cad run kicad-cli sch export png -e -n --dpi 600 -o tmp/sheets/ board.kicad_sch
+cad run python -c "
+import sys
+from PIL import Image
+page = Image.open(sys.argv[1])
+left, top, right, bottom = page.getbbox()                 # what the sheet draws
+sheet = Image.new('RGBA', page.size, 'white')
+sheet.alpha_composite(page)
+sheet.crop((left - 60, top - 60, right + 60, bottom + 60)).save(sys.argv[2])
+" tmp/sheets/board-Power.png tmp/power.png
 ```
 
-Each picture is one sheet, framed on what it draws, its title block included (`--border`: the whole page
-and its frame; [views](views.md#the-schematic-view) has the display's keys). The lettering is a stroke font
-of cad's own: same places, other glyphs. The netlist proves the connections, the picture that a person can
+It writes each sheet's whole page and prints each name (the root's `board.png`, a sheet's
+`board-<sheet name>.png`; `--pages 2` the page whose `number` the netlist gives). `-e` leaves out the
+drawing sheet and `-n` the paper, so the crop keeps what the sheet draws, on white; a whole page at the
+default 300 dpi is too small to read. The netlist proves the connections, the picture that a person can
 read them: after an edit, look at each sheet changed and redraw until nothing overlaps or runs long.
 
 ## Check it
 
 ```bash
-cad kicad_sch erc board.kicad_sch --json
+cad kicad erc board.kicad_sch --json
 ```
 
 KiCad's electrical rules check on the whole hierarchy, every finding with its sheet and where it is on that
-sheet's page. It exits 1 on errors; warnings are said. Beside KiCad's own findings:
+sheet's page. It exits 1 on errors; warnings are said. What it does not say: a pin's end, or a wire's end,
+lying on another wire's span with no junction there is joined to that wire, and ERC is silent, so a wire
+drawn past a pin on its way elsewhere shorts the pin into that wire's net (a transistor's drain onto its
+supply). Read each pin's net in the netlist, not off the picture; route a wire clear of a pin's end, and
+place a junction where a join is meant (KiCad itself saves a rail drawn to a row of pins as one wire across
+them). Of KiCad's own findings:
 
-- `pin_on_wire_span`, `wire_end_on_wire_span` (warnings, the check's own): a pin's end that is joined some
-  other way too (a wire ending on it, a label, another pin), or a wire's end, lying on another wire's span
-  with no junction there. KiCad joins them, and its ERC and the board comparison both pass, so a wire drawn
-  past a pin on its way elsewhere shorts the pin into that wire's net (a transistor's drain onto its
-  supply). Each names the pin (`#Q1.3`) or the wire's end, and the wire it lies on (`#wire:<uuid>`), in
-  `items`. Route the wire clear of the pin's end; where the join is meant, place a junction on it. A pin
-  whose one connection is a straight wire across it is no finding: KiCad saves a rail drawn to each of a
-  row of pins that way.
 - `bus_to_bus_conflict`: two buses joined whose names share no member. KiCad still joins their members by
   index (`D3` meets `Q3`), so rename one to say what it is.
 - `libraries_not_checked` is a note, not a finding: the check runs KiCad with private settings, so it sees a
@@ -86,8 +104,8 @@ sheet's page. It exits 1 on errors; warnings are said. Beside KiCad's own findin
   with no KiCad installed: copy the library into the project.
 
 A clean ERC says no rule broke, not that each pin is on the net the circuit means. Read the pins of each
-driver, regulator and connector back (`sch.resolve("#Q1.3").net`, `sch.net("/Power/VBUS").pins`) against
-the circuit you meant.
+driver, regulator and connector back from the netlist (`pins["Q1", "3"]`, the pins on `/Power/VBUS`,
+[above](#read-it)) against the circuit you meant.
 
 ## Edit it
 
@@ -123,8 +141,11 @@ with kicad_sch.edit("board.kicad_sch") as s:  # any sheet of the project
   file and keeps its library link. A `SchematicSymbolInstance` made from a library id alone and created
   comes out hollow, with no pins or drawing.
 - **Change an item as it was read back**: `s.get_symbols()`, `s.get_lines()`, `s.get_labels()` (and
-  `s.for_sheet(sheet)` for a sheet of `s.get_hierarchy()`), sent with `s.update_items(...)`. Make wires,
-  labels, junctions and no-connects with `s.create_items(...)`, a group of edits in one commit
+  `s.for_sheet(sheet)` for a sheet of `s.get_hierarchy()`), sent with `s.update_items(...)`. A symbol's
+  `value` sets its value, `footprint_field.text.value` its footprint, and a field's `text.position`
+  (`value_field`, `reference_field`) places its text on the sheet. Make wires, labels, junctions (a
+  `Junction()` from `kicode.schematic_types`, its `position` set) and no-connects with
+  `s.create_items(...)`, a group of edits in one commit
   (`commit = s.begin_commit()`, `s.push_commit(commit)`). `s.get_netlist()` says what connects while the
   script runs.
 - **A wire's ends must land exactly on a pin's end** (`pin_at` above; turn the pin's offset with the
@@ -132,7 +153,8 @@ with kicad_sch.edit("board.kicad_sch") as s:  # any sheet of the project
 - **KiCad finds a differential pair by its two nets' names**: matching suffixes, `+`/`-` or `P`/`N`
   (`USB_D+`, `USB_D-`).
 - **After redrawing a symbol, prove every pin kept its number, name and type**: compare
-  `{(pin.ref, pin.number): (pin.name, pin.type) for pin in sch.pins}` before and after. A new symbol's pins
+  `{(u.reference, p.number): (p.name, p.electrical_type) for u in s.get_symbols() for p in u.definition.pins}`
+  before and after. A new symbol's pins
   follow [KLC S4.2](https://klc.kicad.org/symbol/s4/s4.2/): inputs left, outputs right, power at the top,
   ground at the bottom.
 
@@ -190,16 +212,17 @@ the parent's that the child does not set (a lost one is ERC's `lib_symbol_mismat
 ## Into the board, and back
 
 The board takes its parts and nets from the schematic's netlist. There is no "Update PCB": a schematic
-edit reaches the board through the netlist exported from the saved schematic (`cad kicad_sch export
-board.kicad_sch --to netlist -o tmp` writes `tmp/board.net`) and imported in a board's edit. One script does
+edit reaches the board through the netlist exported from the saved schematic (`cad export
+board.kicad_sch tmp/board.net`) and imported in a board's edit. One script does
 both, the schematic's block first:
 
 ```python
+import cad
 from cad import kicad_pcb, kicad_sch
 
 with kicad_sch.edit("board.kicad_sch") as s:
     ...                                       # saved at this block's end
-(netlist,) = kicad_sch.export("board.kicad_sch", "netlist", "tmp").written
+(netlist,) = cad.export("board.kicad_sch", "tmp/board.net").written
 with kicad_pcb.edit("board.kicad_pcb") as b:
     print(b.import_netlist(str(netlist)).report)  # dry_run=True first, to see what it would change
 ```
@@ -215,22 +238,24 @@ refresh such parts in place (their place, side and nets kept), list the library 
 project's `fp-lib-table` under another name (`lib_refresh`, the same `uri`), import a copy of the netlist
 that names them through it (`(footprint "lib_refresh:NAME")`), then import the schematic's own netlist again.
 
-After a layout or a schematic edit, hold the board to the schematic pin by pin:
+After a layout or a schematic edit, hold the board to the schematic pin by pin: export the netlist again,
+and add to the read script [above](#read-it), which made `pins`:
 
 ```python
-from cad import kicad_pcb, kicad_sch
+from cad import kicad_pcb
 
-sch, board = kicad_sch.read("board.kicad_sch"), kicad_pcb.read("board.kicad_pcb")
-want = {(pin.ref, pin.number): pin.net for pin in sch.pins if not pin.ref.startswith("#")}
-have = {(pad.part, pad.number): pad.net for pad in board.pads}
-for key in sorted(set(want) | set(have)):
-    if want.get(key) != have.get(key):
-        print(key, "schematic:", want.get(key), "board:", have.get(key))
+with kicad_pcb.edit("board.kicad_pcb") as b:  # changes nothing
+    have = {(footprint.reference_field.text.value, pad.number): pad.net.name or None
+            for footprint in b.get_footprints() for pad in footprint.definition.pads if pad.number}
+for key in sorted(set(pins) | set(have)):
+    if pins.get(key, (None,))[0] != have.get(key):
+        print(key, "schematic:", pins.get(key, (None,))[0], "board:", have.get(key))
 ```
 
 A part on one and not the other, or a pin on another net, is a change the netlist import has not
 carried, or one made on the board alone.
 
-The schematic's other exports: `--to pdf` (every sheet), `--to svg` (a file per sheet), `--to bom` (a CSV, a
-line per value, footprint and `MPN`: `Refs` in ranges such as `C103-C106`, `Value`, `Footprint`, `MPN`,
-`Qty`, `DNP`). An assembler's BOM is the board's ([manufacturing](manufacturing.md#exports)).
+The schematic's other exports: a `.pdf` (every sheet), a folder (`sheets/`) or a `.zip` of its SVGs (a
+file per sheet), a `.csv` (its BOM, a line per value, footprint and `MPN`: `Refs` in ranges such as
+`C103-C106`, `Value`, `Footprint`, `MPN`, `Qty`, `DNP`). An assembler's BOM is the board's
+([manufacturing](manufacturing.md#exports)).

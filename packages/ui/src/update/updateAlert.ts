@@ -14,7 +14,7 @@ export const UPDATE_CAUSES = ["timeout", "no_program", "in_use", "denied", "disk
  * The causes that are cad's own fault, which Report Issue is offered for: an update whose helper could not start,
  * raised, went silent, or met a uv failure cad does not recognize, or a new release that did not run or whose server
  * did not start. Every other cause is the person's computer, their uv or its settings, or the package index, and its
- * words say what to do: no issue of the project's (as a model's own error is none: `buildFailedAlert`'s `reportable`).
+ * words say what to do: no issue of the project's (`reportable: false`).
  */
 export const UPDATE_REPORTABLE = ["helper_start", "helper_crash", "lost", "unknown", "broken", "start_failed"] as const;
 

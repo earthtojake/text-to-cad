@@ -24,20 +24,20 @@ from unittest import mock
 
 import numpy as np
 
-from cad.engine import build as engine_build
-from cad.engine import hulls
-from cad.engine.describe import describe
-from cad.engine.export import Source
-from cad.engine.export import mjcf
+from cad._engine import build as engine_build
+from cad._engine import hulls
+from cad._engine.describe import describe
+from cad._engine.export import Source
+from cad._engine.export import mjcf
 
 # An L-shaped bracket (two 40 x 10 x 10 mm arms meeting at the origin) turning about Z on a block that sits in its
 # inner corner, 5 mm clear of both arms.
 BRACKET = """
 import build123d as bd
-from cad.engine import xbf
+from cad._engine import model
 
 
-@xbf("XBF/bracket.xbf")
+@model("XBF/bracket.xbf")
 def bracket():
     block = bd.Pos(25, 25, 5) * bd.Box(20, 20, 10)
     block.label = "block"
@@ -107,7 +107,7 @@ class DecomposeTest(_Folder):
 
         path = self.build()
         made = spec(path)
-        with mock.patch("cad.engine.hulls._decompose", stand_in):
+        with mock.patch("cad._engine.hulls._decompose", stand_in):
             geoms = decompose(made, "bracket/bracket")
         self.assertEqual([geom.name for geom in geoms], ["bracket_hull0", "bracket_hull1"])
         self.assertEqual([geom.meshname for geom in geoms], ["bracket_hull0", "bracket_hull1"])
@@ -116,14 +116,14 @@ class DecomposeTest(_Folder):
         self.assertEqual(made.compile().nmesh, 4)
         # At most 16 hulls by default; a second spec of the document finds them in the cache and cuts nothing.
         self.assertEqual(self.calls, [[{"maxHulls": 16}]])
-        with mock.patch("cad.engine.hulls._decompose", stand_in):
+        with mock.patch("cad._engine.hulls._decompose", stand_in):
             decompose(spec(path), "bracket")
         self.assertEqual(self.calls, [[{"maxHulls": 16}]], "the second decomposition found the hulls kept")
         # Read from an MJCF, the part is the mesh its collision uses, read from its file in metres.
         out = self.folder / "robot" / "bracket.xml"
         mjcf.write_description(describe(Source.read(path).view()), out)
         read = spec(out)
-        with mock.patch("cad.engine.hulls._decompose", stand_in):
+        with mock.patch("cad._engine.hulls._decompose", stand_in):
             geoms = decompose(read, "bracket", max_hulls=2, threshold=0.1)
         self.assertEqual(self.calls[-1], [{"maxHulls": 2, "threshold": 0.1}])
         np.testing.assert_allclose(cut[-1].min(axis=0), [0, 0, 0], atol=1e-6)
@@ -234,9 +234,9 @@ class FirstNeedTest(_Folder):
             ("no wheel", False, lambda _told: self.fail("no environment is made where no wheel exists"),
              prefix + r"which installs it only where CoACD publishes wheels, macOS arm64, Linux x86_64 and aarch64 "
                       r"\(glibc\) and Windows x86_64, and this is "),
-            ("no engine", True, lambda _told: None,
-             prefix + r"which this environment does not hold, and no engine answered to make its environment: "
-                      r"run the script with cad run"),
+            ("no maker", True, lambda _told: None,
+             prefix + r"which this environment does not hold, and this installation has no maker of its environment "
+                      r"\(the cad command's\): run the script with cad run"),
         ]
         for name, wheel, provide, said in cases:
             with self.subTest(name), self.without_coacd(), mock.patch.object(hulls, "published", return_value=wheel), \
@@ -262,25 +262,31 @@ class FirstNeedTest(_Folder):
             with self.subTest(system=system, machine=machine, glibc=glibc):
                 self.assertIs(hulls.published(system, machine, glibc), wheel)
 
-    def test_the_engine_is_asked_over_its_door_and_an_engine_without_the_request_is_none(self) -> None:
+    def test_the_installation_s_maker_is_run_in_a_process_of_its_own_and_none_without_one(self) -> None:
+        """``_made`` runs ``cad._envs.integration_env`` as a module: its lines on stderr told as they come,
+        the Python on stdout the answer; a failure its last line; a library installed alone, no maker."""
+        import subprocess
+
         told: list[str] = []
 
-        def answering(answer: Any) -> Any:
-            def request(message: dict[str, Any], on_log: Any = None, **_given: Any) -> Any:
-                self.assertEqual(message, {"op": "integration", "integration": "coacd"})
-                on_log({"log": "making the coacd integration's environment, once"})
-                return answer
-            return mock.patch("cad.engine.client.request", request)
+        def making(code: int, out: str, err: str) -> Any:
+            class Made:
+                def __init__(self, args: list[str], **_given: Any) -> None:
+                    assert args[-3:] == ["-m", "cad._envs.integration_env", "coacd"], args
+                    self.stdout, self.stderr = io.StringIO(out), io.StringIO(err)
 
-        with answering({"ok": True, "python": "/env/bin/python"}):
-            self.assertEqual(hulls._engine(told.append), "/env/bin/python")
+                def wait(self) -> int:
+                    return code
+            return mock.patch.object(subprocess, "Popen", Made)
+
+        with making(0, "/env/bin/python\n", "making the coacd integration's environment, once\n"):
+            self.assertEqual(hulls._made(told.append), "/env/bin/python")
         self.assertEqual(told, ["making the coacd integration's environment, once"])
-        for answer in (None, {"failed": "unknown request 'integration'"}):
-            with answering(answer):
-                self.assertIsNone(hulls._engine(told.append))
-        with answering({"failed": "uv cannot reach the network"}):
-            with self.assertRaisesRegex(hulls.Unavailable, "could not make cad\\[coacd\\]'s environment: uv cannot"):
-                hulls._engine(told.append)
+        with making(1, "", "uv cannot reach the network\n"):
+            with self.assertRaisesRegex(hulls.Unavailable, "could not be made: uv cannot reach the network"):
+                hulls._made(told.append)
+        with mock.patch("importlib.util.find_spec", return_value=None):
+            self.assertIsNone(hulls._made(told.append))
 
 
 @unittest.skipUnless(importlib.util.find_spec("coacd"), "coacd is the coacd extra's: uv sync installs it")

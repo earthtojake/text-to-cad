@@ -49,7 +49,7 @@ jobs:
     name: wheel
     if: ${{ !inputs.published }}
     runs-on: ubuntu-latest
-    timeout-minutes: 20
+    timeout-minutes: 130
     steps:
       - name: Check out repository
         uses: actions/checkout@v7
@@ -63,7 +63,24 @@ jobs:
           npm: packages/core packages/ui apps/web apps/mcp
           playwright: "false"
 
+      # cad's wheel carries libcad, the core every kernel file is read with (check-wheel-contents.sh builds it): its
+      # native library first, the calling run's (test.yml's libcad-build), else linked here (a dispatch of this
+      # workflow alone; a cold OCCT cache costs its build).
+      - name: Take libcad's library
+        timeout-minutes: 60
+        uses: ./.github/actions/libcad-native
+
+      # The view core's module: the calling run's (test.yml's libcad-build), else built here (a dispatch of this
+      # workflow alone; a cold OCCT cache costs its build).
+      - name: Take the view core's module
+        timeout-minutes: 70
+        uses: ./.github/actions/libcad-wasm
+
+      # A page without the view core opens no model: the page's build fails without its module, which cad's wheel
+      # carries too.
       - name: Bundle production outputs from clean
+        env:
+          CAD_VIEWCORE: required
         run: scripts/bundle/bundle.sh --clean
 
       - name: Build and check the wheels
@@ -81,12 +98,21 @@ jobs:
           if-no-files-found: error
           retention-days: 1
 
+      # The bundle cad's wheel carries, for the job that builds cad's wheel for its own system.
+      - name: Keep the bundle for the Windows job
+        uses: actions/upload-artifact@v7
+        with:
+          name: install-windows-bundle
+          path: packages/cad/src/cad/_static
+          if-no-files-found: error
+          retention-days: 1
+
   windows:
     name: install.ps1 (Windows PowerShell 5.1)
     needs: wheel
     if: ${{ !cancelled() && needs.wheel.result != 'failure' }}
     runs-on: windows-latest
-    timeout-minutes: 50
+    timeout-minutes: 110
     env:
       UV_NO_MODIFY_PATH: "1"
       CAD_PUBLISHED: ${{ inputs.published }}
@@ -104,6 +130,44 @@ jobs:
         with:
           name: install-windows-wheels
           path: ${{ runner.temp }}\wheel
+
+      # cad's wheel for this system in place of the Linux one: the bundle the wheel job built, this system's native
+      # library, the calling run's for this system (test.yml's libcad-build), else linked here (a dispatch alone; a
+      # cold OCCT cache costs its build), and the run's module (scripts/release/wheel_contents.py build).
+      - name: Take the bundle
+        if: ${{ !inputs.published }}
+        uses: actions/download-artifact@v8
+        with:
+          name: install-windows-bundle
+          path: packages/cad/src/cad/_static
+
+      - name: Take libcad's library
+        if: ${{ !inputs.published }}
+        id: library
+        timeout-minutes: 60
+        uses: ./.github/actions/libcad-native
+
+      - name: Take the view core's module
+        if: ${{ !inputs.published }}
+        timeout-minutes: 10
+        uses: ./.github/actions/libcad-wasm
+
+      - name: cad's wheel for this system
+        if: ${{ !inputs.published }}
+        timeout-minutes: 10
+        shell: bash
+        env:
+          WHEELS: ${{ runner.temp }}\wheel
+          PLATFORM: ${{ steps.library.outputs.platform }}
+        run: |
+          # build in an environment of its own: install.ps1 still meets an image without uv or build.
+          python -m venv "$RUNNER_TEMP/wheel-build"
+          build="$RUNNER_TEMP/wheel-build/bin/python"
+          [ -x "$build" ] || build="$RUNNER_TEMP/wheel-build/Scripts/python.exe"
+          "$build" -m pip install --quiet --disable-pip-version-check build
+          if command -v cygpath >/dev/null; then WHEELS=$(cygpath -m "$WHEELS"); fi
+          rm -f "$WHEELS"/cad-[0-9]*.whl
+          "$build" scripts/release/wheel_contents.py build "$WHEELS" --platform "$PLATFORM"
 
       # This tree's wheels as a release newer than PyPI's newest, offered to uv; this tree's install.py.
       # Published: the site's installer, and PyPI's newest release, which is what it installs.
@@ -160,8 +224,9 @@ jobs:
           if ($said -ne "cad $env:CAD_RELEASE") { throw "cad --version said '$said', not 'cad $env:CAD_RELEASE'" }
           $switches = (@(& $env:CAD_CMD update auto status) + @(& $env:CAD_CMD plugin update auto status)) -join "`n"
           if ($switches -ne "update auto: on`nplugin update auto: on") { throw "cad update auto status and cad plugin update auto status said: $switches" }
-          $status = (& $env:CAD_CMD server status --json) -join ''
-          if ($status.Trim() -ne 'null') { throw "the install started a server: $status" }
+          $status = (& $env:CAD_CMD status --json) -join ''
+          $running = $status | ConvertFrom-Json
+          if ($null -ne $running.viewer -or @($running.workers).Count) { throw "the install started something: $status" }
           & $env:CAD_CMD doctor
           if ($LASTEXITCODE) { throw "cad doctor exited $LASTEXITCODE" }
           # Again in a PowerShell that has been used, as a person's window has: a program through a pipeline cut at
@@ -228,10 +293,10 @@ jobs:
           . "$env:RUNNER_TEMP\e2e.ps1"
           $dir = Join-Path $env:RUNNER_TEMP 'models\box'
           Save "$dir\box.py" @'
-          from cad import model
+          from cad import xbf
 
 
-          @model
+          @xbf
           def box():
               import build123d as bd
 
@@ -246,7 +311,6 @@ jobs:
           Need $r 'cad server start' @("cad $([regex]::Escape($env:CAD_RELEASE))")
           $r = Invoke-Cad run box.py
           Need $r 'cad run box.py' @('(?m)^built \S+', 'bounds 40\D+20\D+6 mm')
-          Save "$env:RUNNER_TEMP\box-output.txt" $r.Text
 
       # 2. A hand-made wheel through --with: the model imports it, and a second run is warm.
       - name: Make a local wheel, own-extra 1.0
@@ -294,10 +358,10 @@ jobs:
           $dir = Join-Path $env:RUNNER_TEMP 'models\with'
           Save "$dir\strip.py" @'
           import own_extra
-          from cad import model
+          from cad import xbf
 
 
-          @model
+          @xbf
           def strip():
               import build123d as bd
 
@@ -329,10 +393,10 @@ jobs:
           $dir = Join-Path $env:RUNNER_TEMP 'models\ranged'
           Save "$dir\strip.py" @'
           import own_extra
-          from cad import model
+          from cad import xbf
 
 
-          @model
+          @xbf
           def ranged():
               import build123d as bd
 
@@ -368,10 +432,10 @@ jobs:
           $header = "# /// script`n# dependencies = [`"own-extra @ $env:OWN_WHEEL_URL`"]`n# ///`n"
           Save "$dir\headed.py" ($header + @'
           import own_extra
-          from cad import model
+          from cad import xbf
 
 
-          @model
+          @xbf
           def headed():
               import build123d as bd
 
@@ -386,7 +450,7 @@ jobs:
           Need $r 'cad run headed.py' @('(?m)^(built|took) \S+', 'bounds 33\D+20\D+5 mm')
 
       # 4. Option B: the user's own venv holds the library and their package; running its Python on
-      # a model builds through the device's installed server, and `cad status` names that Python.
+      # a model builds in a worker on that Python, which `cad status --json` names.
       - name: A venv of the user's own (uv, Python 3.14), a model run by its Python (5.1)
         shell: powershell
         timeout-minutes: 20
@@ -402,10 +466,10 @@ jobs:
           $dir = Join-Path $env:RUNNER_TEMP 'models\venv'
           Save "$dir\model.py" @'
           import own_extra
-          from cad import model
+          from cad import xbf
 
 
-          @model
+          @xbf
           def viaenv():
               import build123d as bd
 
@@ -418,21 +482,23 @@ jobs:
           Set-Location $dir
           $r = Invoke-Native $py model.py
           Need $r 'the venv Python on model.py' @('(?m)^built \S+', 'bounds 33\D+20\D+4 mm')
-          $status = Invoke-Cad status
+          $status = Invoke-Cad status --json
           if ($status.Code) { Fail "cad status exited $($status.Code)" }
-          if ($status.Text.IndexOf($py, [StringComparison]::OrdinalIgnoreCase) -lt 0) {
-            Fail "cad status does not name the venv's Python, $py"
+          if ($status.Text.IndexOf($py.Replace('\', '\\'), [StringComparison]::OrdinalIgnoreCase) -lt 0) {
+            Fail "cad status names no worker on the venv's Python, $py"
           }
 
-      # 5. The page link of a build (step 1's) opens with its token and is refused without it.
+      # 5. The page link of a build's model (step 1's), from `cad viewer --json`, opens with its token and is refused without it.
       - name: The page link and its token
         shell: powershell
         timeout-minutes: 5
         run: |
           . "$env:RUNNER_TEMP\e2e.ps1"
-          $out = Get-Content "$env:RUNNER_TEMP\box-output.txt" -Raw
-          if ($out -notmatch '(?m)^\s*view:\s+(http://\S+\?token=\S+)') { Fail "the build printed no view: link with a token" }
-          $link = $Matches[1]
+          Set-Location (Join-Path $env:RUNNER_TEMP 'models\box')
+          $r = Invoke-Cad viewer --json box.xbf
+          if ($r.Code) { Fail "cad viewer --json box.xbf exited $($r.Code)" }
+          $link = ([string]$r.Text | ConvertFrom-Json).documents[0].url
+          if ($link -notmatch '^http://\S+\?token=\S+$') { Fail "cad viewer --json box.xbf gave no page link with a token" }
           $bare = $link -replace '\?token=.*$', ''
           Write-Host "page: $bare (token elided)"
           $page = Invoke-WebRequest -Uri $link -UseBasicParsing -ErrorAction Stop
@@ -447,7 +513,7 @@ jobs:
           Write-Host "with the token: 200; without it: 403"
 
       # 6. A state folder named with accents and a non-Latin script, as %LOCALAPPDATA% is under a user folder such
-      # as C:\Users\José: the server keeps its data (the page token) there, and a model builds through it. The
+      # as C:\Users\José: the viewer keeps its record there (the releases it started as), and a model builds. The
       # folder's name stays out of the scripts' text: Windows PowerShell 5.1 reads a script without a byte-order
       # mark as ANSI.
       - name: cad server start and cad run, with an accented, non-Latin state folder (5.1)
@@ -463,10 +529,10 @@ jobs:
           Need $r 'cad server start, accented state folder' @("cad $([regex]::Escape($env:CAD_RELEASE))")
           $dir = Join-Path $env:RUNNER_TEMP 'models\accented'
           Save "$dir\box.py" @'
-          from cad import model
+          from cad import xbf
 
 
-          @model
+          @xbf
           def box():
               import build123d as bd
 
@@ -479,8 +545,8 @@ jobs:
           Set-Location $dir
           $r = Invoke-Cad run box.py
           Need $r 'cad run box.py, accented state folder' @('(?m)^(built|took) \S+', 'bounds 40\D+20\D+6 mm')
-          if (-not (Test-Path -LiteralPath (Join-Path $env:CAD_STATE_DIR 'engines\token'))) {
-            Fail "the server kept nothing in the accented state folder"
+          if (-not (Test-Path -LiteralPath (Join-Path $env:CAD_STATE_DIR 'started.json'))) {
+            Fail "the viewer kept nothing in the accented state folder"
           }
           $r = Invoke-Cad server stop
           if ($r.Code) { Fail "cad server stop exited $($r.Code)" }
@@ -491,7 +557,7 @@ jobs:
         continue-on-error: true
         run: |
           if ($env:CAD_CMD -and (Test-Path $env:CAD_CMD)) {
-            & $env:CAD_CMD server status
+            & $env:CAD_CMD status
             & $env:CAD_CMD doctor
           }
 

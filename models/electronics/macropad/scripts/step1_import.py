@@ -3,17 +3,18 @@ when it is not there yet). Run: cad run scripts/step1_import.py   (from the proj
 import os
 from pathlib import Path
 
-from cad import kicad_pcb, kicad_sch
+import cad
+from cad import kicad_pcb
 
 PROJ = Path(__file__).resolve().parent.parent
 os.chdir(PROJ)
 SCH, BOARD = "macropad.kicad_sch", "macropad.kicad_pcb"
 
-(netlist,) = kicad_sch.export(SCH, "netlist", "tmp/netlist").written
+(netlist,) = cad.export(SCH, "tmp/netlist/macropad.net").written
 with kicad_pcb.edit(BOARD) as b:
     dry = b.import_netlist(str(Path(netlist).resolve()), dry_run=True)
     print("dry run:", dry.report[:3000])
     result = b.import_netlist(str(Path(netlist).resolve()))
     print("errors", result.error_count, "warnings", result.warning_count, "new", result.new_footprint_count)
-board = kicad_pcb.read(BOARD)
-print(len(board.parts), "parts,", len(board.nets), "nets")
+    parts, nets = len(b.get_footprints()), len([net for net in b.get_nets() if net.name])
+print(parts, "parts,", nets, "nets")

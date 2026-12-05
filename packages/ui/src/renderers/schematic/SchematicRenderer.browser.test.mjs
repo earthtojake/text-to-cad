@@ -3,48 +3,44 @@ import { after, before, test } from 'node:test';
 import { readFile } from 'node:fs/promises';
 import { createServer } from 'node:http';
 import { harnessBundle } from '../harness/bundle.mjs';
+import { documentRoutes } from '../harness/documents.mjs';
 import { chromium } from 'playwright';
 import { PNG } from 'pngjs';
 import { APP_THEME_COLORS } from '@cad/core/lib/appTheme.js';
 import { SCHEMATIC_COLORS, SCHEMATIC_DARK_COLORS, fitPlotTransform, layoutPlot, pageToScreen } from '@cad/core/lib/plot2d/index.js';
 
-// A schematic's one load path, in a real browser: the COMMITTED payload (`__fixtures__/schematic.plot.json`,
-// the Python suite's divider), served a sheet at a time as `GET /api/v1/documents/kicad_sch/<id>/plot?sheet=`
-// serves it, painted on a real canvas in the host's theme — the sheet's paper on the app's canvas — and a
+// A schematic's one load path, in a real browser: its document read by the engine's document routes
+// (`harness/documents.mjs`), and the COMMITTED payload (`__fixtures__/schematic.plot.json`, the reader's divider),
+// handed to the view a sheet at a time in the page's reader's place (the harness's `fixtures/kicad/payload?sheet=`:
+// `harness/index.tsx`), painted on a real canvas in the host's theme — the sheet's paper on the app's canvas — and a
 // press on a wire's pixels picking it and lighting it. What the tab offers is the jsdom suite's.
 const SCHEMATIC = JSON.parse(await readFile(new URL('./__fixtures__/schematic.plot.json', import.meta.url), 'utf8'));
 const HARNESS_SIZE = '<style>#root > div { width: var(--harness-width, 800px) !important; height: var(--harness-height, 500px) !important; }</style>';
 const json = (response, body, status = 200) => { response.statusCode = status; response.setHeader('Content-Type', 'application/json'); response.end(JSON.stringify(body)); };
 
-let server, browser;
+let server, browser, routes;
 before(async () => {
   const { bundle } = await harnessBundle();
   const css = await readFile(new URL('../../../dist/styles.css', import.meta.url));
+  routes = documentRoutes([{ path: '/models/divider.kicad_sch', id: 'divider', version: () => 'v1', bytes: () => Buffer.from('(kicad_sch)') }]);
   server = createServer((request, response) => {
     const url = new URL(request.url, 'http://test');
     const root = url.pathname.split('/')[1];
-    if (url.pathname.endsWith('/api/v1/documents') && request.method === 'POST') {
-      request.resume();
-      request.on('end', () => json(response, { id: 'divider', kind: 'kicad_sch', api: '/api/v1/documents/kicad_sch/divider' }, 201));
-      return;
-    }
+    if (routes.answer(request, response, url)) return;
     if (url.pathname === '/harness.js') { response.setHeader('Content-Type', 'text/javascript'); response.end(bundle); }
     else if (url.pathname === '/styles.css') { response.setHeader('Content-Type', 'text/css'); response.end(css); }
-    else if (url.pathname.endsWith('/plot')) {
+    else if (url.pathname.endsWith('/payload')) {
       const sheet = SCHEMATIC.sheets.find(one => one.path === (url.searchParams.get('sheet') || '/'));
       const { schematic, ...rest } = SCHEMATIC;
       json(response, { ...rest, sheets: [sheet], ...(url.searchParams.get('index') === '0' ? {} : { schematic }) });
-    } else if (url.pathname.endsWith('/api/v1/documents') && request.method === 'GET') {
-      const entry = { kind: 'kicad_sch', file: '/models/divider.kicad_sch', url: '/divider.kicad_sch', hash: `${root}-divider`, bytes: 4096 };
-      json(response, { documents: [{ entry, revision: entry.hash }] });
-    } else if (url.pathname.endsWith('/api/v1/server')) json(response, { backend: 'cadgen' });
-    else { response.setHeader('Content-Type', 'text/html'); response.end(`<!doctype html><html><head><link rel="stylesheet" href="/styles.css">${HARNESS_SIZE}</head><body><div id="root"></div><script type="module" src="/harness.js"></script></body></html>`); }
+    } else { response.setHeader('Content-Type', 'text/html'); response.end(`<!doctype html><html><head><link rel="stylesheet" href="/styles.css">${HARNESS_SIZE}</head><body><div id="root"></div><script type="module" src="/harness.js"></script></body></html>`); }
   });
   await new Promise((resolve, reject) => { server.once('error', reject); server.listen(0, '127.0.0.1', resolve); });
   browser = await chromium.launch({ headless: true });
 });
 after(async () => {
   await browser?.close();
+  routes?.close();
   if (server) await new Promise(resolve => server.close(resolve));
 });
 

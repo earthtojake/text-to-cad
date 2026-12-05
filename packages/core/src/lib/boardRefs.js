@@ -1,6 +1,5 @@
 // The board-reference language of KiCad boards (.kicad_pcb): what a person picks on a board and
-// hands to the agent, which `cad.kicad_pcb.read_board(path).resolve(ref)` reads.
-// Mirrors cad/engine/formats/kicad/refs.py; both assert boardRefs.parity.json.
+// hands to the agent. `boardRefs.parity.json` holds its cases.
 //
 //   #U3                   a part: a footprint, by reference designator (letters, digits, _ + -)
 //   #U3.9                 its pad 9, numbered as KiCad numbers it: 9, A4, EP

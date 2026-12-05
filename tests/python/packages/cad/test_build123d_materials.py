@@ -13,8 +13,8 @@ from pathlib import Path
 from bd_materials import FinishedMaterial
 
 from cad.build123d import materials
-from cad.engine import build as engine_build
-from cad.engine import document
+from cad._engine import build as engine_build
+from cad._engine import document
 
 # Every factory at its defaults, and the parameters each takes.
 VARIANTS = {name: f"materials.{name}()" for name in materials.__all__} | {

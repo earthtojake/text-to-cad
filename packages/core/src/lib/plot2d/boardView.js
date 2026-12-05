@@ -1,7 +1,6 @@
 /**
  * A board seen in a view: where what is drawn ON the board (an annotation's ink, Measure's ends) is
- * kept, and how it reaches the screen. Shared by the viewer's board view and the headless snapshot,
- * so a Quick Edit's views come back as the person saw them.
+ * kept, and how it reaches the screen: the viewer's board view's.
  *
  * Three frames. The **sheet** is the payload's page space (`plot.js`): millimetres, x right, y down,
  * the board's sheet corner at the origin — where ink and measurements are kept, so they stay on the

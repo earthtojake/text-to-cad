@@ -1,5 +1,5 @@
 import { createElement, useContext } from 'react';
-import { ViewerHostContext, useBackgroundChoice } from '../host/context.js';
+import { ViewerHostContext, backgroundChoice } from '../host/context.js';
 import Overlay from '../renderers/kit/status/ViewerLoadingOverlay.js';
 import { resolveViewportTheme } from '@cad/core/lib/viewportTheme.js';
 
@@ -27,7 +27,7 @@ export interface ViewerLoadingOverlayProps {
  */
 export function ViewerLoadingOverlay({ viewerLoading, progress, background = null }: ViewerLoadingOverlayProps) {
   const host = useContext(ViewerHostContext);
-  const choice = useBackgroundChoice(host?.background);
+  const choice = backgroundChoice(host?.background);
   const { scheme } = resolveViewportTheme(background ?? choice, host?.environment.colorScheme);
   return createElement('div', { className: `contents ${scheme}`, 'data-viewport-scheme': scheme },
     createElement(Overlay, { loading: { opening: viewerLoading, headline: "Opening model", progress }, operationKey: "preparing-document" }));

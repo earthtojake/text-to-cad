@@ -4,26 +4,26 @@ import { createRequire } from 'node:module';
 import path from 'node:path';
 import test from 'node:test';
 import * as THREE from 'three';
+import { ENGINE_ENVIRONMENT, engine } from '@cad/core/lib/xbf/__fixtures__/served.js';
+import { provideXbfLookEnvironment } from '@cad/core/lib/xbf/xbfLook.js';
 import { loadXbfDocument } from '@cad/core/lib/xbf/xbfDocument.js';
 import { createXbfScene } from '@cad/core/lib/xbf/xbfScene.js';
 
 import { lookAtFor } from '../kit/camera/lookAt.js';
 import { xbfLookSubject } from './xbfLookAt.js';
 
+// The page's look, its environment image as a page's host provides it.
+provideXbfLookEnvironment(async () => ENGINE_ENVIRONMENT);
+
 /** An engine document's face or edge as what a double-click looks at: its kind from its surface or polyline, where it stands. */
 
 // Core's bracket: a 40 x 20 x 4 plate on z = -2..2 with a Ø8 hole at the origin, two Ø6 pegs at x = ±12.
 const FIXTURES = path.join(path.dirname(createRequire(import.meta.url).resolve('@cad/core/lib/xbf/xbfDocument.js')), '__fixtures__');
 const read = file => fs.readFileSync(path.join(FIXTURES, file));
-const ENVIRONMENT = new Uint8Array([...new TextEncoder().encode('#?RADIANCE\nFORMAT=32-bit_rle_rgbe\n\n-Y 1 +X 1\n'), 255, 255, 255, 128]).buffer;
 async function bracket() {
-  const fetch = async (url) => {
-    if (url.endsWith('/api/v1/look')) return new Response(read('look.json'));
-    if (url.endsWith('/api/v1/look/environment')) return new Response(ENVIRONMENT);
-    const part = /\/parts\/([^/]+)$/.exec(url);
-    return new Response(part ? read(`bracket/${part[1]}.xbm`) : read('bracket/structure.json'));
-  };
-  return createXbfScene(THREE, await loadXbfDocument('http://127.0.0.1:9/api/v1/documents/xbf/bracket', { fetch }));
+  const structure = JSON.parse(read('bracket/structure.json'));
+  const partOf = key => { const file = read(`bracket/${key}.xbm`); return file.buffer.slice(file.byteOffset, file.byteOffset + file.byteLength); };
+  return createXbfScene(THREE, await (({ served, core }) => loadXbfDocument(served, { core, cache: null }))(engine({ structure, partOf, doc: 'bracket' })));
 }
 const rounded = values => values.map(value => Math.round(value * 1000) / 1000 + 0);
 

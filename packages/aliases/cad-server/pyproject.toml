@@ -1,6 +1,6 @@
 # The distribution named cad-server, an alias of cad, still published at every release: the updaters of
 # 0.10.0 to 0.11.10 install a release by this name (`uv pip install` of cad-server at the release) and
-# cannot be changed. It is cad at this very release, which carries the server, `cad_server`, and no module
+# cannot be changed. It is cad at this very release, which carries the server and the command, and no module
 # of its own. It keeps the one command it shipped until 0.11.11, `cad`, the same entry point as cad's own:
 # a uv tool installed as cad-server keeps its `cad` at `uv tool upgrade cad-server` (uv installs a tool only
 # from the commands of the package it names).
@@ -22,7 +22,7 @@ dependencies = ["cad==0.11.22"]
 Homepage = "https://github.com/earthtojake/text-to-cad"
 
 [project.scripts]
-cad = "cad_server.cli:main"
+cad = "cad._cli:main"
 
 [tool.setuptools]
 packages = []

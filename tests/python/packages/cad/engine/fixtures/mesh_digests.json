@@ -1,0 +1,25 @@
+{
+  "linux-x86_64": {
+    "meshedBy": [
+      "native",
+      2,
+      1,
+      "8.0.1",
+      "0.25-28.5"
+    ],
+    "parts": {
+      "fixture/knob": {
+        "mesh": "d7601a4737d502083efa45287b5b8e7f",
+        "shape": "ff3c8fcf2cb6911ae9bbff3b8455239b"
+      },
+      "fixture/plate": {
+        "mesh": "46b5ff5b947bb6df60e968476dac4f6d",
+        "shape": "3b81e7328715aaf477997a585107ad0d"
+      },
+      "solid/bracket": {
+        "mesh": "323b7ef2f915e918d02e860c73d8210f",
+        "shape": "c5a00c6f50c994bf0d02e73a88c82be8"
+      }
+    }
+  }
+}

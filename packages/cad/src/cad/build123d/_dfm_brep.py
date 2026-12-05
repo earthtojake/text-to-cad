@@ -1,12 +1,12 @@
 """Exact geometry for the manufacturing checks: a document's parts, their faces and edges, read and measured
 on the B-rep (OCP), never on a mesh.
 
-**The parts.** A STEP or an xbf is read by the engine's own loader (``cad.engine.document.Loaded``), so a
-part, its faces and their ordinals are the ones ``cad <type> inspect`` names: a finding's location is a ref
+**The parts.** A STEP or an xbf is read by the engine's own loader (``cad._engine.document.Loaded``), so a
+part, its faces and their ordinals are the ones ``cad inspect`` names: a finding's location is a ref
 in its grammar (``plate/face 7``; ``bracket/face 3`` in a document of one part, under its name), which
-``cad xbf inspect DOC REF`` resolves to the very face. A check the engine runs is measured in one of its
-checks processes (``of_source``): a STEP's or an xbf's file, or the bytes of a document the engine holds (a
-model's), each as its reader read it -- nothing exported or written. A live shape
+``cad inspect DOC REF`` resolves to the very face. A check of a file is measured in the process its caller
+starts for it (``cad._engine.checks.measure``, ``of_source``): a STEP's or an xbf's file as its reader read it --
+nothing exported or written. A live shape
 (``cad.build123d.cnc(shape)``) is read by its labels, as the engine would name its document.
 
 **Every occurrence as it stands.** A part used several times is one ``Part`` for each way it stands
@@ -240,7 +240,7 @@ class _Standing:
 def _loaded(loaded: Any, copy: bool = False) -> Document:
     import build123d as bd
 
-    from cad.engine import refs
+    from cad._engine import refs
 
     structure = loaded.structure()
     root = refs.structure_tree(structure)
@@ -262,10 +262,9 @@ def _loaded(loaded: Any, copy: bool = False) -> Document:
 
 
 def read(document_type: str, source: Any) -> Document:
-    """The parts of a STEP or an xbf read in this process (a path), as the engine's loader reads it --
-    a check's path where no engine can be reached; a check through the engine reads the document the
-    engine holds instead (``of_source``). ``Unmeasured`` for one that does not read."""
-    from cad.engine.document import Loaded
+    """The parts of a STEP or an xbf read in this process (a path), as the engine's loader reads it.
+    ``Unmeasured`` for one that does not read."""
+    from cad._engine.document import Loaded
 
     path = Path(os.fspath(source)).expanduser().resolve()
     try:
@@ -275,8 +274,8 @@ def read(document_type: str, source: Any) -> Document:
 
 
 def of_source(source: Any) -> Document:
-    """The parts of a document one of the engine's checks processes holds (an ``export.Source`` its reader
-    read: a STEP's or an xbf's file, a held document's bytes), as that reader read it (``source.loaded``), which
+    """The parts of a document a check's process read (an ``export.Source`` its reader read: a STEP's or an xbf's
+    file, a held document's bytes), as that reader read it (``source.loaded``), which
     is what ``read`` reads -- each part a copy, never the held shapes themselves (the module's docstring).
     ``Unmeasured`` for a source no reader read: a mesh, which holds no B-rep."""
     if source.loaded is None:
@@ -291,7 +290,7 @@ def parts_of(shape: Any, name: str | None = None) -> Document:
     for each way they stand, the rest counted (``_Standing``)."""
     import build123d as bd
 
-    from cad.engine import refs
+    from cad._engine import refs
 
     leaves: list[tuple[Any, Any]] = []
 

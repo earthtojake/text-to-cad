@@ -45,6 +45,8 @@ fi
 if [ "$SELECT" = core ] || [ "$SELECT" = all ]; then
   section "@cad/core tests"
   npm --prefix packages/core test
+  # The KiCad reader's goldens, @cad/core's and the renderers' fixtures, are what the reader makes of them now.
+  node scripts/generated/kicad-goldens.mjs --check
 fi
 # Each selected workspace is type-checked (tsc) before its suite runs: the apps' Vite builds and
 # the Node test runners check no types, so this is where a type error in them fails.
@@ -67,6 +69,8 @@ if [ "$SELECT" = mcp ] || [ "$SELECT" = all ]; then
   section "CAD app tests"
   npm --prefix apps/mcp run typecheck
   npm --prefix apps/mcp run test
-  # The build is the other half of the contract: one index.html with nothing outside it.
+  # The build is the other half of the contract: one index.html with nothing outside it; and the hosted service's
+  # app, one module beside it (dist/hosted/app.js), which its MCP server serves through the same shell.
   npm --prefix apps/mcp run build
+  npm --prefix apps/mcp run build:hosted
 fi

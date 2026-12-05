@@ -82,13 +82,13 @@ function occurrences(code, text) {
   return found;
 }
 
-function inlineDocument() {
+function inlineDocument(page) {
   const pairs = [];
   return {
     name: 'cad-app-inline-document', enforce: 'post',
     generateBundle: { order: 'post', handler(_, bundle) {
-      const html = bundle['index.html'];
-      if (!html || html.type !== 'asset') throw new Error('The CAD app build needs index.html.');
+      const html = bundle[page];
+      if (!html || html.type !== 'asset') throw new Error(`The CAD app build needs ${page}.`);
       let document = String(html.source);
       const workers = [];
       for (const [workerName, worker] of Object.entries(bundle)) {
@@ -159,8 +159,8 @@ function inlineDocument() {
       // The workers' maps, inline or not: a worker's crash never reaches the page's reporter, and the page
       // loads no map.
       for (const name of Object.keys(bundle)) if (name.endsWith('.js.map')) delete bundle[name];
-      const external = Object.keys(bundle).filter(name => name !== 'index.html' && name !== 'app.js');
-      if (external.length) throw new Error(`Everything the CAD app loads must be inside index.html: ${external.join(', ')}`);
+      const external = Object.keys(bundle).filter(name => name !== page && name !== 'app.js');
+      if (external.length) throw new Error(`Everything the CAD app loads must be inside ${page}: ${external.join(', ')}`);
       html.source = document;
     } },
     // Each chunk as the page runs it, beside its map, for the release to upload: never inside the page.
@@ -176,7 +176,7 @@ function inlineDocument() {
   };
 }
 
-// Which build this is, for the version the app menu shows (src/App.tsx): none for the release's
+// Which build this is, for the version Settings' About shows (src/App.tsx): none for the release's
 // own, this checkout's commit for any other (@cad/ui/build-id).
 const appRoot = fileURLToPath(new URL('.', import.meta.url));
 const { version } = JSON.parse(fs.readFileSync(new URL('package.json', import.meta.url), 'utf8'));
@@ -185,13 +185,22 @@ const { version } = JSON.parse(fs.readFileSync(new URL('package.json', import.me
 // runtime bundler ships it with the page (@cad/core/third-party-licenses).
 const licenses = thirdPartyLicenses();
 
-export default defineConfig({
-  define: { __CAD_BUILD__: JSON.stringify(buildId({ version, cwd: appRoot })) },
-  plugins: [packageSourceMaps(['@cad/core', '@cad/ui']), inlineWorkers(), react(), inlineDocument(), licenses.plugin()],
-  resolve: { dedupe: ['react', 'react-dom', 'three', 'lucide-react'] },
-  build: {
-    assetsInlineLimit: Infinity, cssCodeSplit: false, modulePreload: false,
-    sourcemap: 'hidden', rolldownOptions: { output: { sourcemapDebugIds: true } },
-  },
-  worker: { format: 'es', plugins: licenses.worker, rolldownOptions: { output: { codeSplitting: false } } },
-});
+/**
+ * The build of one page of the CAD app (`page`, its entry), folded into it and into `app.js` beside it in `outDir`:
+ * the computer's app (index.html, into dist), and the hosted service's (hosted.html, into dist/hosted:
+ * vite.hosted.config.mjs), which the hosted MCP server serves the same shell (shell.html) as its resource.
+ */
+export function cadAppConfig({ page = 'index.html', outDir = 'dist' } = {}) {
+  return defineConfig({
+    define: { __CAD_BUILD__: JSON.stringify(buildId({ version, cwd: appRoot })) },
+    plugins: [packageSourceMaps(['@cad/core', '@cad/ui']), inlineWorkers(), react(), inlineDocument(page), licenses.plugin()],
+    resolve: { dedupe: ['react', 'react-dom', 'three', 'lucide-react'] },
+    build: {
+      outDir, assetsInlineLimit: Infinity, cssCodeSplit: false, modulePreload: false,
+      sourcemap: 'hidden', rolldownOptions: { input: page, output: { sourcemapDebugIds: true } },
+    },
+    worker: { format: 'es', plugins: licenses.worker, rolldownOptions: { output: { codeSplitting: false } } },
+  });
+}
+
+export default cadAppConfig();

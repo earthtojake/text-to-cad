@@ -1,26 +1,13 @@
-import { ExternalLink, LinkIcon } from "lucide-react";
-import { Fragment, type ReactNode } from "react";
-import { FeatureGrid } from "@/components/feature-grid";
+import { ExternalLink } from "lucide-react";
+import { Fragment } from "react";
+import { FeaturesSection } from "@/components/features-section";
 import { HeroSection } from "@/components/hero-section";
+import { SectionIntro } from "@/components/section-intro";
 import { SiteFooter } from "@/components/site-footer";
 import { SiteHeader } from "@/components/site-header";
-import { community, contributing, featuresIntro } from "@/lib/content";
+import { community, contributing } from "@/lib/content";
 import { absoluteUrl, siteConfig } from "@/lib/site";
 import { withCode } from "@/lib/with-code";
-
-// A title that links to its own section, as GitHub's headings do: following it puts the section in the
-// address bar, to share or come back to. Its icon shows on hover and focus.
-function TitleLink({ anchor, children }: { anchor: string; children: ReactNode }) {
-  return (
-    <a href={`#${anchor}`} className="group/title inline-flex items-center gap-2 rounded-sm">
-      {children}
-      <LinkIcon
-        className="size-[0.7em] shrink-0 text-muted-foreground opacity-0 transition-opacity group-hover/title:opacity-100 group-focus-visible/title:opacity-100"
-        aria-hidden="true"
-      />
-    </a>
-  );
-}
 
 // The projects around text-to-cad (`community`, the README's Community), a bullet each as the README
 // lists them: its name, what it is, and its links side by side, each opening in a new tab.
@@ -79,33 +66,6 @@ function Contributing() {
   );
 }
 
-// A section's title, `<section>-title` (the section's label), linking to the section.
-function SectionIntro({
-  section,
-  title,
-  description,
-}: {
-  section: string;
-  title: string;
-  description?: string;
-}) {
-  return (
-    <div>
-      <h2
-        id={`${section}-title`}
-        className="text-heading font-semibold tracking-tight text-foreground"
-      >
-        <TitleLink anchor={section}>{title}</TitleLink>
-      </h2>
-      {description ? (
-        <p className="mt-2 text-sm leading-6 text-muted-foreground">
-          {description}
-        </p>
-      ) : null}
-    </div>
-  );
-}
-
 // What search engines read about the project: the site, and the free, open-source software it is.
 const structuredData = {
   "@context": "https://schema.org",
@@ -149,10 +109,7 @@ export default function Home() {
 
       <div className="mx-auto w-full max-w-[1200px] px-4 py-6 sm:px-6">
         <div className="min-w-0 space-y-2">
-          <section id="features" aria-labelledby="features-title" className="scroll-mt-20 space-y-4 py-6">
-            <SectionIntro section="features" title="Features" description={featuresIntro} />
-            <FeatureGrid />
-          </section>
+          <FeaturesSection />
 
           <section id="community" aria-labelledby="community-title" className="scroll-mt-20 space-y-3 py-6">
             <SectionIntro section="community" title="Community" description={community.intro} />

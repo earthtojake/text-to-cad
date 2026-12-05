@@ -38,7 +38,7 @@ def _plate():
 
 def _entity_kinds(shape) -> dict[str, int]:
     # The engine's DXF writer (build123d's ExportDXF), as a declared @dxf file writes the edges.
-    from cad.engine.export.dxf import _emit
+    from cad._engine.export.dxf import _emit
 
     _, document = _emit([("CUT", list(shape.edges()))], "flatten-test")
     return dict(collections.Counter(entity.dxftype() for entity in document.modelspace()))

@@ -1,0 +1,5 @@
+<?xml version="1.0"?>
+<!-- Two visuals the page cannot draw, named together: a format it has no decoder for and a mesh on the web. -->
+<robot name="refuse_meshes"><link name="a">
+  <visual><geometry><mesh filename="meshes/part.obj"/></geometry></visual>
+  <visual><geometry><mesh filename="https://example.com/part.stl"/></geometry></visual></link></robot>

@@ -1,7 +1,7 @@
 import { useEffect, useMemo, useState } from "react";
-import { fetchXbfElementFacts } from "@cad/core/lib/xbf/xbfDocument.js";
 import { parseXbfElementId } from "@cad/core/lib/xbf/xbfScene.js";
 import { formatPromptReference } from "@cad/core/prompt";
+import { subjectReference } from "../kit/shell/promptContext.js";
 import { formatNumber } from "../kit/inspector/referenceRows.jsx";
 import { english } from "../../i18n/core.js";
 import { useI18n } from "@cad/ui/i18n";
@@ -10,11 +10,11 @@ import { useI18n } from "@cad/ui/i18n";
 // a part or subassembly a chip of its own, its card its part count (a
 // subassembly's), size, volume and mass; faces and edges a chip for each kind on each part -- "base ·
 // face 3" alone, "base · 6 faces" for several -- its card its part and its key measure (a face's area,
-// an edge's length), which the engine measures on the exact shape when the element is picked
-// (`fetchXbfElementFacts`).
+// an edge's length), which the kernel measures on the exact shape when the element is picked (the drawn
+// document's `facts`, the view core's in the page).
 //
 // Each selected thing is also a reference into the document: the engine's canonical refs
-// (`xbfTree.js`: `refOf`, `elementRefOf`), the ones `cad <type> inspect` and `select` read, for an .xbf,
+// (`xbfTree.js`: `refOf`, `elementRefOf`), the ones `cad inspect` and `select` read, for an .xbf,
 // a STEP and a model alike: a part or subassembly by its label, or its occurrence path where the
 // label is shared (`hand/finger.2`), an element by its name, else its kind and number, under it
 // (`hand/finger.2/face 7`).
@@ -155,7 +155,10 @@ export function xbfDescriber({ scene, tree, facts = new Map(), t = english }) {
       tip: measured[0] ? `${formatNumber(measured[0][1])} ${measured[0][2]}` : "",
       facts: [{ label: t("part.part"), value: name },
         ...(typeof type === "string" && type ? [{ label: t("part.type"), value: type }] : []),
-        ...measured.map(([label, value, unit]) => ({ label, value: unit === "mm²" ? xbfAreaText(value) : unit === "mm" ? xbfLengthText(value) : `${formatNumber(value)} ${unit}` }))] };
+        ...measured.map(([label, value, unit]) => ({ label, value: unit === "mm²" ? xbfAreaText(value) : unit === "mm" ? xbfLengthText(value) : `${formatNumber(value)} ${unit}` })),
+        // While the page's reader answers (it may be reading the file again: a document idle a while gives its reader
+        // back), the card says so rather than standing empty.
+        ...(facts.get(id) == null ? [{ label: t("part.measuring"), value: "…" }] : [])] };
   };
 }
 
@@ -163,11 +166,11 @@ export function xbfDescriber({ scene, tree, facts = new Map(), t = english }) {
  * What the engine measures of each picked face and edge, asked for as it is picked and again for
  * a new version of the document: by element id, `null` while it is asked.
  */
-export function useXbfElementFacts({ source, fetch, version, scene, elementIds }) {
+export function useXbfElementFacts({ document, version, scene, elementIds }) {
   const [held, setHeld] = useState(() => ({ version: "", facts: new Map() }));
   const key = elementIds.join("\n");
   useEffect(() => {
-    if (!source || !scene || !elementIds.length) return undefined;
+    if (!document || !scene || !elementIds.length) return undefined;
     const controller = new AbortController();
     const known = held.version === version ? held.facts : new Map();
     const wanted = elementIds.filter(id => !known.has(id));
@@ -175,15 +178,16 @@ export function useXbfElementFacts({ source, fetch, version, scene, elementIds }
     for (const id of wanted) {
       const element = scene.describeElement(id);
       if (!element) continue;
-      fetchXbfElementFacts(source, element.key, element.kind, element.ordinal, { fetch, signal: controller.signal })
-        .then(facts => setHeld(current => ({ version, facts: new Map(current.version === version ? current.facts : []).set(id, facts) })),
-          () => {});
+      document.facts(element.key, element.kind, element.ordinal)
+        .then(facts => !controller.signal.aborted && setHeld(current => ({ version, facts: new Map(current.version === version ? current.facts : []).set(id, facts) })),
+          // A refusal leaves the element without measures, never waiting on them.
+          () => !controller.signal.aborted && setHeld(current => ({ version, facts: new Map(current.version === version ? current.facts : []).set(id, {}) })));
     }
     if (held.version !== version) setHeld({ version, facts: new Map() });
     return () => controller.abort();
     // The elements by their ids, again for a new version of the document.
     // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [source, fetch, version, scene, key]);
+  }, [document, version, scene, key]);
   return held.version === version ? held.facts : new Map();
 }
 
@@ -192,18 +196,22 @@ export function useXbfElementFacts({ source, fetch, version, scene, elementIds }
  *
  * @param {{ scene: object | null, tree: ReturnType<typeof import("./xbfTree.js").presentXbfTree>, resource: object | null,
  *   selectedIds: string[], facts: Map<string, object>, onRemove: (ids: string[]) => void,
- *   onHover: (ids: string[] | null) => void }} options
+ *   onHover: (ids: string[] | null) => void, subject?: import("../../host/types.js").PromptSubject | null }} options
  *   `selectedIds`: parts (`i3`), subassemblies (`n0.2`), faces and edges (`i3/face/12`), in the order picked.
+ *   `subject`: the host's `promptSubject`, which the chips' copies name the file by (the references stay the view's).
  */
-export function useXbfSelectionChips({ scene, tree, resource, selectedIds, facts, onRemove, onHover, describe = null }) {
+export function useXbfSelectionChips({ scene, tree, resource, selectedIds, facts, onRemove, onHover, describe = null, subject = null }) {
   const { t } = useI18n();
-  return useMemo(() => xbfSelectionChips({ scene, tree, resource, selectedIds, facts, onRemove, onHover, describe, t }),
-    [scene, tree, resource, selectedIds, facts, onRemove, onHover, describe, t]);
+  return useMemo(() => xbfSelectionChips({ scene, tree, resource, selectedIds, facts, onRemove, onHover, describe, t, subject }),
+    [scene, tree, resource, selectedIds, facts, onRemove, onHover, describe, t, subject]);
 }
 
-/** What `ids` copy, as their chips do: their references, each with the file's path, a line each. */
-export function xbfCopyText({ scene, tree, resource, ids }) {
-  return xbfSelectionChips({ scene, tree, resource, selectedIds: ids, facts: new Map(), onRemove: () => {}, onHover: () => {} })
+/**
+ * What `ids` copy, as their chips do: their references, each with the file's path, a line each; the file named as the
+ * host's prompts name it (`subject`, its `promptSubject`: a shared model's link) where it says how.
+ */
+export function xbfCopyText({ scene, tree, resource, ids, subject = null }) {
+  return xbfSelectionChips({ scene, tree, resource, selectedIds: ids, facts: new Map(), onRemove: () => {}, onHover: () => {}, subject })
     .chips.map(chip => chip.copy).filter(Boolean).join("\n");
 }
 
@@ -220,14 +228,16 @@ export function xbfNodeRefs({ scene, tree, resource, ids }) {
 
 // How a node and an element are referenced in `resource`: by the engine's canonical refs, which
 // every document the engine draws is named by (an .xbf, a STEP, a model by its id). A node's copy is
-// its reference with the file's path, or the document's id.
-function referencing({ tree, resource }) {
+// its reference with the file's path, or the document's id; or, where the host's prompts name the
+// file otherwise (`subject`), by that name.
+function referencing({ tree, resource, subject = null }) {
   const workspace = resource?.kind === "workspace-file" || resource?.kind === "cad-model";
   const referenceOf = selector => (workspace && selector
     ? { resource: { ...resource }, target: { kind: "cad-selector", selectors: [selector] } } : null);
   const nodeSelector = id => tree.refOf(id);
   const elementSelector = (part, element) => tree.elementRefOf(part, element.kind, element.ordinal, element.name);
-  const copyOf = (references, fallback) => (references.length ? references.map(formatPromptReference).join("\n") : fallback);
+  const copyOf = (references, fallback) => (references.length
+    ? references.map(reference => formatPromptReference(subjectReference(reference, resource, subject))).join("\n") : fallback);
   const nodeCopy = id => {
     const reference = referenceOf(nodeSelector(id));
     return copyOf(reference ? [reference] : [], nodeSelector(id));
@@ -235,10 +245,10 @@ function referencing({ tree, resource }) {
   return { referenceOf, nodeSelector, elementSelector, copyOf, nodeCopy };
 }
 
-function xbfSelectionChips({ scene, tree, resource, selectedIds, facts, onRemove, onHover, describe = null, t = english }) {
+function xbfSelectionChips({ scene, tree, resource, selectedIds, facts, onRemove, onHover, describe = null, t = english, subject = null }) {
   {
     if (!scene || !selectedIds.length) return { references: EMPTY, chips: EMPTY };
-    const { referenceOf, nodeSelector, elementSelector, copyOf, nodeCopy } = referencing({ tree, resource });
+    const { referenceOf, nodeSelector, elementSelector, copyOf, nodeCopy } = referencing({ tree, resource, subject });
     const partName = id => tree.nodes.get(id)?.label || scene.describePart(id)?.name || id;
     // A document of one part names it already: its element chips say their kind and number alone.
     const onePart = new Set(tree.roots.flatMap(root => root.leafPartIds || [])).size === 1;

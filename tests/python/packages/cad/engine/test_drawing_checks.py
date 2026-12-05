@@ -1,4 +1,4 @@
-"""The DXF drawing checks the engine runs on every drawing it writes (`cad.engine.export.dxf`),
+"""The DXF drawing checks the engine runs on every drawing it writes (`cad._engine.export.dxf`),
 beyond what `test_dxf.DrawingChecksTest` pins: full-circle arcs and open polylines, the file
 round trip, the layer names a drawing's furniture uses, the evidence a file is a drawing,
 malformed splines and the layer table's linetypes."""
@@ -8,8 +8,15 @@ from pathlib import Path
 
 import ezdxf
 
-from cad.engine.export import dxf as drawing_checks
-from cad.engine.export.dxf import (DrawingValidationError, layer_allows_open_geometry, layer_intent, raise_on_error_findings, validate_drawing_document, validate_dxf_file)
+from cad._engine.export import dxf as drawing_checks
+from cad._engine.export.dxf import (
+    DrawingValidationError,
+    layer_allows_open_geometry,
+    layer_intent,
+    raise_on_error_findings,
+    validate_drawing_document,
+    validate_dxf_file,
+)
 from tests.python.support.tmp_root import temporary_directory
 
 
@@ -147,7 +154,7 @@ class MalformedSplineTests(unittest.TestCase):
     """
 
     def test_unusable_spline_control_points_skip_the_entity(self) -> None:
-        from cad.engine.export.dxf import _open_endpoints
+        from cad._engine.export.dxf import _open_endpoints
 
         _MISSING = object()
 
@@ -171,7 +178,7 @@ class MalformedSplineTests(unittest.TestCase):
         self.assertIsNone(_open_endpoints(_FakeSpline([None, None])))  # TypeError: None points
 
     def test_usable_spline_control_points_give_open_endpoints(self) -> None:
-        from cad.engine.export.dxf import _open_endpoints
+        from cad._engine.export.dxf import _open_endpoints
 
         class _PointySpline:
             closed = False
@@ -189,7 +196,7 @@ class MalformedSplineTests(unittest.TestCase):
         )
 
     def test_a_closed_spline_has_no_endpoints(self) -> None:
-        from cad.engine.export.dxf import _open_endpoints
+        from cad._engine.export.dxf import _open_endpoints
 
         class _ClosedSpline:
             closed = True

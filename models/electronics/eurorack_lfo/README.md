@@ -68,7 +68,8 @@ Hardware modelled: Davies 1900H-style knobs, M6 hex nuts (jacks), M7 hex nuts (p
 
 ## How the board was routed
 
-`scripts/board_03_route.py` routes it with `cad.kicad.route`, the library's router the pcb skill directs, as its plan directs: the
+`scripts/board_03_route.py` routes it with the samples' router ([`../router`](../router/README.md), example code, not
+part of cad), as its plan directs: the
 order of the nets (each LFO's integrator node and rate wiper and the -12 V rail first, because they walled other
 connections in when they came later; then every other net, the shortest first; last the ground ties), the layer
 each keeps to (the back, a millimetre on the front costing 2.5, but +12V on the front) and what a via costs (2.5 mm
@@ -78,7 +79,7 @@ before it writes them through the edit. A connection it cannot route is said wit
 how the plan's first five nets were chosen; its last tie, LFO A's TL074 pin 3 to pin 6, is there because DRC
 found that pin's patch of pour joined to nothing else.
 
-The plan's 115 connections route in about 2 s (the step, with KiCad's start and save, in about 5 s): 495 segments,
+The plan's 115 connections route in about 3 s (the step, with KiCad's start and save, in about 6 s): 492 segments,
 1475 mm of track and 87 vias. Before the tool, this project routed the board with a search of its own
 (`assist_route.py`, since deleted with its `routelib.py`, `route_plan.json`, `routes.json` and
 `board_03_sync.py`): about three minutes for 538 segments, 1354 mm of track and 115 vias.
@@ -119,27 +120,28 @@ cad run build.py                                # about 30 s: the steps below, i
 #   scripts/board_01_import.py                  netlist -> board (KiCad makes it beside twin_orbit.kicad_pro)
 #   scripts/board_02_place.py                   outline + placement (scripts/place_table.py)
 #   scripts/board_02_keepouts.py                the jacks' own keepouts back over the jacks
-#   scripts/board_03_route.py                   tracks + vias: the plan, routed by cad.kicad.route (about 5 s)
+#   scripts/board_03_route.py                   tracks + vias: the plan, routed by ../router (about 6 s)
 #   scripts/board_04_pour.py                    GND pours both layers + stitching
 #   scripts/board_05_islands.py                 a via in any pour piece left without one
-#   cad kicad_pcb drc ... --json                tmp/drc_before_cleanup.json, what the cleanup reads
+#   cad kicad drc ... --json                tmp/drc_before_cleanup.json, what the cleanup reads
 #   scripts/board_06_cleanup.py                 vias DRC calls dangling, same-net vias too close
 #   scripts/board_07_silk.py                    every reference to a free spot, or onto the Fab layer
 
-# the 3D models KiCad's library lacks: run this before opening the board in 3D or exporting its STEP or GLB
+# the 3D models KiCad's library lacks: run this before exporting the board's STEP or GLB
 cad run src/footprint_models.py                 # 3dmodels/: the PJ398SM jack and the RD901F pot
 
 # check the board
-cad kicad_sch erc twin_orbit.kicad_sch
+cad kicad erc twin_orbit.kicad_sch
 cad run scripts/check_schematic.py              # KiCad's nets == the drawn intent, both instances
-cad kicad_pcb drc twin_orbit.kicad_pcb
+cad kicad drc twin_orbit.kicad_pcb
 cad run check_twin_orbit.py                     # prints nothing when the board is clean
 
 # fabrication (JLCPCB 2-layer)
-for k in gerbers drill pos bom pdf; do cad kicad_pcb export twin_orbit.kicad_pcb --to $k -o fab/$k; done
+for k in gerbers drill pdf; do cad export twin_orbit.kicad_pcb fab/$k/ --as $k; done
+for k in pos bom; do cad export twin_orbit.kicad_pcb fab/$k.csv --as $k; done
 (cd fab && zip -qr gerbers_jlcpcb.zip gerbers drill)
-cad kicad_sch export twin_orbit.kicad_sch --to pdf -o fab/schematic
-cad kicad_pcb export twin_orbit.kicad_pcb --to glb -o GLB      # the board with its parts, to look at
+cad export twin_orbit.kicad_sch fab/schematic.pdf
+cad export twin_orbit.kicad_pcb GLB/twin_orbit.glb   # the board with its parts, to look at
 
 # the panel, read from the board: the board's STEP with its origin at the board's top-left corner
 cad run kicad-cli pcb export step --force --subst-models --user-origin 100x50mm -o STEP/twin_orbit.step twin_orbit.kicad_pcb
@@ -165,12 +167,12 @@ Record in an agent app with text-to-cad installed and this folder open; the view
 | 2 | "Walk me through how the rate works." | LFO A's sheet; the Nets tab picks net `/LFO A/QB`, the expo pair lights | 25 s | A real exponential converter servoed by an op-amp feeding an LM13700, with the maths on the sheet (0.013-80 Hz) |
 | 3 | "Run ERC and check every pin landed on the right net." | Terminal: ERC clean (0 warnings); the pin-by-pin check: 0 mismatches | 10 s | The agent proves the schematic before touching copper |
 | 4 | "Show me the board." | Board in 2D: copper front, then Flip for the bottom, the side with the ICs; Display > copper | 25 s | 2-layer, both GND pours stitched, DRC clean against JLCPCB's standard rules |
-| 5 | "Now in 3D." | The corner's 2D/3D button: jacks, Alpha pots, LEDs and the shrouded header in place, every part on its model | 15 s | Every part has a 3D model; the jack and pot models the KiCad library lacks were drawn by the agent with the cad skill |
+| 5 | "Now in 3D." | `GLB/twin_orbit.glb`, the board exported with its parts: jacks, Alpha pots, LEDs and the shrouded header in place, every part on its model | 15 s | Every part has a 3D model; the jack and pot models the KiCad library lacks were drawn by the agent with the cad skill |
 | 6 | "Make the front panel from the board, and prove it fits." Then: "Move the MIX jacks 2 mm down." | The assembly; then after the edit the panel model rebuilds and the hole has moved; the check prints worst overlap 0.000 mm^3 | 40 s | **The panel's holes are read from the board file**, not retyped: move a jack, the panel follows |
 | 7 | "Get the panel ready for SendCutSend in 2 mm aluminium." | The panel DXF in the drawing viewer (CUT layer), then the preflight table | 30 s | Live SendCutSend catalog and specs: ALU-080, holes, webs, edge distance all pass, with citations |
 | 8 | "Explode it." | The assembly GLB playing `explode`: knobs, nuts and panel lift off the board and settle back | 15 s | Knobs, nuts and spacers sit on the real stack-up (panel 10 mm off the board, on the pots' mounting face) |
 
-Notes for the recording: run `cad run build.py` and `cad run src/footprint_models.py` first, or the jacks and pots stand as blocks in 3D.
+Notes for the recording: run `cad run build.py` and `cad run src/footprint_models.py` first, or the board's GLB is written without the jacks and pots.
 Shot 6's jack move is real, and so is its re-layout: the board's steps from the placement on (`board_02_place.py`
 through `board_07_silk.py`, the route about 5 s of it) take about 20 s, so the whole edit can be recorded live;
 the panel reads positions, not copper, so it follows the moved jack either way. Keep the light theme for the schematic, dark for the 3D.

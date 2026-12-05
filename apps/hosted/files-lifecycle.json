@@ -1,0 +1,16 @@
+{
+  "rules": [
+    {
+      "id": "exports-after-a-day",
+      "enabled": true,
+      "conditions": { "prefix": "x/" },
+      "deleteObjectsTransition": { "condition": { "type": "Age", "maxAge": 86400 } }
+    },
+    {
+      "id": "unfinished-multipart-uploads-after-a-week",
+      "enabled": true,
+      "conditions": { "prefix": "" },
+      "abortMultipartUploadsTransition": { "condition": { "type": "Age", "maxAge": 604800 } }
+    }
+  ]
+}

@@ -1,5 +1,5 @@
 import { useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState } from "react";
-import { ArrowUp, Check, Copy, ListPlus } from "lucide-react";
+import { ArrowUp, Check, Copy, ListPlus, SlidersHorizontal } from "lucide-react";
 import { Button } from "@cad/ui/primitives/button";
 import { ScrollArea } from "@cad/ui/primitives/scroll-area";
 import { TooltipHint } from "@cad/ui/primitives/tooltip";
@@ -11,6 +11,7 @@ import { copiedQuickEdit, createQuickEditContext, pastedLines, quickEditSelectio
 import { insertAtCaret, markSelectedPills, noteText, pasteNodes, selectPillAt } from "./noteEditor.js";
 import ReferenceChips from "./ReferenceChips.jsx";
 import { useControlUsage } from "../../../../usage/controls.js";
+import { useProjectKey } from "../../../../file-viewer/projectKeys.js";
 import { useI18n } from "@cad/ui/i18n";
 
 const EMPTY = Object.freeze([]);
@@ -42,8 +43,9 @@ export function quickEditReferenceIds(selection) {
  * annotation's first stroke once the pen lifts — never for an agent's selection, nor on a phone (`docked`), where the
  * note is a tap away. Its attachments' coming is counted (`quick_edit_shown`).
  *
- * Its attachments are chips: first "Annotation" while Annotate has ink (`annotation`:
- * its X wipes the ink), then the selected references,
+ * Its attachments are chips: "Annotation" while Annotate has ink (`annotation`: its X wipes the ink), "Params" while
+ * the model is shown at other values of its parameters than its code's (`parameters`: its X puts them back), then the
+ * selected references,
  * as the renderer describes them (`chips`,
  * `ReferenceChips.jsx`: as many as fit the row, then "+N more", which shows the rest; each a card of what it is, its picks lit while the
  * pointer is on it, its X dropping them). A renderer that describes none has its references
@@ -55,7 +57,8 @@ export function quickEditReferenceIds(selection) {
  * host can carry out, the rightmost primary and pressed by Enter (Shift+Enter is a new line): Copy
  * Prompt always — the note as text to paste into an agent's prompt box, its references by their
  * files' paths from the workspace the host names (`host.promptFiles.folders`; else from `~/`), and the
- * files the host makes for it (`prompt`, `host.promptFiles`) by theirs: one .snapshot.json containing the drawn views and the shared inline annotation, written only when Copy, Queue or Send is pressed, without rendering. Every way
+ * snapshot packet of the views it carries (`prompt.snapshot`: the view on screen and the views with ink, the ink
+ * among them), made in the page at the press and pasted inline, without rendering. Every way
  * it goes carries the same. A displayed unsaved or retained revision instead carries explicit
  * context that the saved file may differ, preserving text and references without replay jobs; Queue where the destination is a composer (the host's context for the next
  * message); Send where the host can post a message now (`promptContext.send`). Queue and Send
@@ -67,27 +70,29 @@ export function quickEditReferenceIds(selection) {
  *   references?: readonly import("@cad/core/prompt").PromptReference[],
  *   chips?: readonly import("./ReferenceChips.jsx").ReferenceChip[] | null,
  *   annotation?: { present: boolean, clear?: () => void } | null,
- *   prompt?: { views(): { label: string }[], files(views: { label: string }[], references?: object[]): Promise<object> | null,
- *     read(path: string): Promise<Blob>, annotation(): object | null, unavailable?(): string } | null,
+ *   prompt?: { snapshot(references: readonly object[]): { views: { label: string }[], annotation?: object | null,
+ *     references?: string[] } | null, unavailable?(): string } | null,
  *   nameReference?: ((reference: import("@cad/core/prompt").PromptReference) => string | import("../../inspector/pickGlyph.jsx").CompactName) | null,
- *   notes?: { take(): { text: string, done(): void, cancel?(): void } | null } | null,
+ *   parameters?: { present: boolean, clear(): void, take(): { text: string, done(action: string): void } | null } | null,
  *   onCopy?: () => boolean, onEscape?: () => unknown, onClear?: () => void, disabled?: boolean,
  *   hidden?: boolean, docked?: boolean, className?: string, style?: import("react").CSSProperties }} props
  *   `docked`: a phone's: the same bar across the view (its sizes the scale's, `globals.css`), the keyboard left down.
+ *   `prompt.snapshot(references)`: what the packet is made of, read as the press finds the view, the selection
+ *   given (a board's packet names what is picked in it, which a snapshot lights), or null where there is no view.
  *   `nameReference`: what the renderer calls a reference into the file on screen, for its chip in
  *   the note ("cam"); "" where it has no name for it, which then reads as its file and ids.
- *   `notes`: what the renderer has to tell the agent with the next message, asked at the press
- *   (`take()`: its text, or null for nothing): it goes after what the person wrote, however the
- *   message goes (copied, queued or sent), and once it has gone the renderer is told (`done()`), so
- *   it is said once. A message that failed hands it back (`cancel()`) for the next; until one of
- *   the two, `take()` gives it to no other message. It opens no box by itself.
+ *   `parameters`: the values the person chose in the Params tab, which the prompt carries to the agent as a pose
+ *   of the Joints goes with its view: its chip while `present`, and, asked at the press, its line of the prompt
+ *   (`take()`: its text, or null for nothing), which goes after what the person wrote however the message goes
+ *   (copied, queued or sent); once it has gone the renderer is told how (`done(action)`). It opens no box and takes
+ *   no keyboard by itself.
  *   `onCopy`: the viewer's own copy (⌘C / Ctrl+C: the selection's references, or the annotation),
  *   which the key still reaches from the box while none of the note is selected. `onEscape`: the
  *   viewer's own Escape (clearing the selection, and so the attachments), which an empty box passes on; a box
  *   with a note keeps it, and Escape only hands the keyboard back to the view. `hidden`: out of
  *   sight with all it holds (the view is loading).
  */
-export default function QuickEdit({ resource, references = EMPTY, chips = null, annotation = null, prompt = null, nameReference = null, notes = null, onCopy, onEscape, onClear, disabled = false,
+export default function QuickEdit({ resource, references = EMPTY, chips = null, annotation = null, prompt = null, nameReference = null, parameters = null, onCopy, onEscape, onClear, disabled = false,
   hidden = false, docked = false, className, style }) {
   const { t } = useI18n();
   const host = useViewerHost();
@@ -102,7 +107,8 @@ export default function QuickEdit({ resource, references = EMPTY, chips = null, 
   const selection = useMemo(() => quickEditSelection(references), [references]);
   const referenceIds = useMemo(() => quickEditReferenceIds(selection), [selection]);
   const annotated = Boolean(annotation?.present);
-  const attached = referenceIds.length > 0 || annotated;
+  const chosen = Boolean(parameters?.present);
+  const attached = referenceIds.length > 0 || annotated || chosen;
   const written = Boolean(text.trim());
   const replayUnavailable = prompt?.unavailable?.() || "";
   // Counted as its attachments come (`quick_edit_shown`): how often it has something to carry.
@@ -137,13 +143,16 @@ export default function QuickEdit({ resource, references = EMPTY, chips = null, 
   // Opening for the person takes the keyboard: now, and again once the press that opened it has
   // finished, since a view that keeps its own keys focuses itself as a pick lands. A field the
   // person has moved to since keeps it. On a phone a pick leaves the keyboard down: the note is a tap away.
+  // The keyboard is lent (`lent`) until the person writes in the note, presses in it or leaves it: till then
+  // its `[` and `]` are still the view's, the folder's previous and next document (`projectKeys.js`).
+  const lent = useRef(false);
   const takeKeyboard = useCallback(() => {
     if (docked) return;
     const focus = () => {
       const note = field.current;
       const active = document.activeElement;
       const typing = active && active !== note && (active.tagName === "INPUT" || active.tagName === "TEXTAREA" || active.isContentEditable);
-      if (note && active !== note && !typing) note.focus({ preventScroll: true });
+      if (note && active !== note && !typing) { lent.current = true; note.focus({ preventScroll: true }); }
     };
     focus();
     setTimeout(focus, 0);
@@ -190,26 +199,24 @@ export default function QuickEdit({ resource, references = EMPTY, chips = null, 
     setCopied(true);
     copiedTimer.current = setTimeout(() => setCopied(false), 1600);
   };
-  // Everything happens inside the press: the views are read as they are, and the host binds its
-  // destination (and the clipboard its write) before their files are made.
+  // Everything happens inside the press: the views are read as they are and their packet made, and the host binds
+  // its destination (and the clipboard its write) before the folders its files are named by are known.
   const run = action => {
     if (!actionReady(action)) return;
     setError("");
     let outcome;
-    // What the renderer adds to this message (`notes`), told it has gone once the message has.
+    // The values chosen in the Params tab (`parameters`), told it has gone once the message has.
     let note = null;
     try {
-      note = notes?.take?.() ?? null;
+      note = parameters?.take?.() ?? null;
       const unavailable = prompt?.unavailable?.() || "";
-      const views = unavailable ? [] : prompt?.views() ?? [];
       // The selection goes with the views: a board's packet lights what it names when it is drawn again.
-      const files = views.length ? prompt.files(views, selection) : null;
-      void files?.catch(() => {});
+      const snapshot = unavailable ? null : prompt?.snapshot?.(selection) ?? null;
       // The folders the message names its files by, asked at the press (a browser's workspace is its last launch's).
       const folders = host.promptFiles?.folders?.() ?? null;
       void folders?.catch(() => {});
-      const context = createQuickEditContext({ resource, references: selection, text, views, files, read: prompt?.read, viewUnavailable: unavailable, folders,
-        notes: note?.text ? [note.text] : [] });
+      const context = createQuickEditContext({ resource, references: selection, text, snapshot, viewUnavailable: unavailable, folders,
+        notes: note?.text ? [note.text] : [], subject: host.promptSubject });
       if (action === "send") outcome = host.promptContext.send(context);
       else if (action === "queue") outcome = host.promptContext.deliver(context);
       else outcome = host.clipboard.writeText(copiedQuickEdit(context)).then(() => ({ status: "copied" }));
@@ -218,14 +225,12 @@ export default function QuickEdit({ resource, references = EMPTY, chips = null, 
     Promise.resolve(outcome).then(result => {
       const message = failure(result, t("quickEdit.notSent"));
       if (message) throw new Error(message);
-      note?.done?.();
+      note?.done?.(action);
       try { host.usage?.used("quickEdit"); } catch { /* counting a use never fails it */ }
       controls.used(`quick_edit_${action}`);
       if (action === "copy") showCopied();
       else clearAll();
     }).catch(caught => {
-      // The message did not go: what the renderer added to it is the next message's (`cancel`).
-      try { note?.cancel?.(); } catch { /* a note handed back never fails the message's error */ }
       setError(caught instanceof Error ? caught.message : String(caught));
     }).finally(() => setPending(""));
   };
@@ -276,8 +281,10 @@ export default function QuickEdit({ resource, references = EMPTY, chips = null, 
     readNote(note);
   };
 
-  // A click on a pill selects it whole, as a double-click does a word: a Backspace takes it.
+  // A click on a pill selects it whole, as a double-click does a word: a Backspace takes it. Any press in the note
+  // is the person's own: the keyboard is no longer lent.
   const onNoteMouseDown = event => {
+    lent.current = false;
     if (event.button !== 0 || event.shiftKey) return;
     const note = event.currentTarget;
     if (!event.target?.closest?.("[data-quick-edit-note-ref]")) return;
@@ -286,8 +293,15 @@ export default function QuickEdit({ resource, references = EMPTY, chips = null, 
     selectPillAt(note, event.target);
   };
 
+  const projectKey = useProjectKey();
   const onKeyDown = event => {
     const target = event.currentTarget;
+    // A note a pick lent the keyboard to, still empty: `[` and `]` step through the folder, as in the view.
+    if (lent.current && !written && !event.metaKey && !event.ctrlKey && !event.altKey && !event.repeat && !event.nativeEvent.isComposing
+      && projectKey(event.nativeEvent)) {
+      event.preventDefault();
+      return;
+    }
     const copyKey = event.key.toLowerCase() === "c" && (event.metaKey || event.ctrlKey) && !event.altKey && !event.shiftKey;
     if (copyKey && (target.ownerDocument.getSelection?.()?.isCollapsed ?? true)) {
       if (onCopy?.()) event.preventDefault();
@@ -319,12 +333,19 @@ export default function QuickEdit({ resource, references = EMPTY, chips = null, 
     key: "annotation", label: t("quickEdit.annotation"), glyph: "pencil",
     ...(wipe ? { onRemove: wipe } : {})
   } : null), [annotated, wipe, t]);
+  // The Params chip, as the Params tab's own icon; its X puts the values back (the tab's Reset).
+  const putBack = parameters?.clear;
+  const parametersChip = useMemo(() => (chosen ? {
+    key: "parameters", label: t("quickEdit.parameters"), group: "parameters",
+    icon: <SlidersHorizontal className="size-3 shrink-0 text-muted-foreground" aria-hidden="true" data-quick-edit-parameters="" />,
+    ...(putBack ? { onRemove: putBack } : {})
+  } : null), [chosen, putBack, t]);
   // The chips stand in the order they came — picked or drawn — whatever their kind: each keeps the
   // place it first took, and one that goes and comes back takes a new one at the end.
   const order = useRef(new Map());
   const copiedChips = useRef(new Map());
   const shownChips = useMemo(() => {
-    const all = [annotationChip, ...ownChips].filter(Boolean);
+    const all = [annotationChip, parametersChip, ...ownChips].filter(Boolean);
     const seen = order.current;
     const keys = new Set(all.map(chip => chip.key));
     for (const key of [...seen.keys()]) if (!keys.has(key)) seen.delete(key);
@@ -335,7 +356,7 @@ export default function QuickEdit({ resource, references = EMPTY, chips = null, 
       if (value) copiedChips.current.set(String(value).trim(), chip);
       return value;
     } } : chip));
-  }, [annotationChip, ownChips]);
+  }, [annotationChip, parametersChip, ownChips]);
   const section = <section ref={box} aria-label={t("quickEdit.title")} data-quick-edit-box=""
       // The bar: the toolbar's shape, a chat's input — its attachments on a row over the note when it has any, the note
       // with its buttons at its right.
@@ -363,7 +384,7 @@ export default function QuickEdit({ resource, references = EMPTY, chips = null, 
               // What a person types (and its placeholder) at the chrome's UI size, as a field's text is, docked or floating;
               // the size before the 20px lines: cn() lets a later font size drop an earlier leading.
               "min-h-[max(2rem,var(--cad-control))] text-ui leading-5")}
-            onInput={event => readNote(event.currentTarget)} onKeyDown={onKeyDown} onPaste={onPaste} onMouseDown={onNoteMouseDown} />
+            onInput={event => { lent.current = false; readNote(event.currentTarget); }} onBlur={() => { lent.current = false; }} onKeyDown={onKeyDown} onPaste={onPaste} onMouseDown={onNoteMouseDown} />
         </ScrollArea>
         <div className="absolute flex items-center gap-1" style={{ right: scrolling ? SCROLLBAR_LANE_PX : 0, bottom: "calc((max(2rem, var(--cad-control)) - var(--cad-control)) / 2)" }} data-quick-edit-actions="">{ctas()}</div>
       </div>

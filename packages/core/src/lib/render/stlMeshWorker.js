@@ -1,4 +1,3 @@
-import { readCadWorkerTicket } from "../../client/resources.js";
 import { buildMeshDataFromStlBuffer } from "./stlMeshData.js";
 import { withStlBodies } from "./stlBodies.js";
 import { meshDataTransferList } from "./meshTransfer.js";
@@ -37,8 +36,8 @@ self.addEventListener("message", async (event) => {
   const controller = new AbortController();
   activeControllers.set(id, controller);
   try {
-    const buffer = await readCadWorkerTicket(message.resource, { signal: controller.signal });
-    const meshData = await buildMeshDataFromStlBuffer(buffer);
+    // The bytes are its own: the page transferred a copy.
+    const meshData = await buildMeshDataFromStlBuffer(message.bytes);
     if (controller.signal.aborted) {
       return;
     }

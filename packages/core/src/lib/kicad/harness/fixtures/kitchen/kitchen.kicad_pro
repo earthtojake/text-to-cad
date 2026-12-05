@@ -1,0 +1,13 @@
+{
+  "meta": {
+    "filename": "kitchen.kicad_pro",
+    "version": 3
+  },
+  "text_variables": {
+    "PROJ": "Kitchen",
+    "TITLE": "kept out"
+  },
+  "schematic": {
+    "page_layout_descr_file": " ${KIPRJMOD}/frame.kicad_wks "
+  }
+}

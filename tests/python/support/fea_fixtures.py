@@ -86,7 +86,7 @@ def setup(document: Path, **options):
 
 def reported(result) -> dict:
     """The result as ``--json`` prints it: everything a solve says, the file aside."""
-    from cad_server._internal.cli_from_function import result_payload
+    from cad._cli.from_function import result_payload
 
     return result_payload(result)
 
