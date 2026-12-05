@@ -572,3 +572,18 @@ same view: its renderer follows the document's version, and the sync's events sa
 The stdio peer exits with its host session; it deletes only that MCP session.
 There is no viewer subprocess to clean up, and no file of views: a session's views are its process's memory.
 Restart the viewer (`cad stop`, then `cad viewer`) explicitly after editing its Python source.
+
+## On the hosted service
+
+The hosted service's MCP server (`apps/hosted`, [its design](../../docs/design/hosted.md), **The CAD app's page**)
+serves this app's shell (`dist/shell.html`) as its resource, and through its own `cad_http` (`GET /app`) another app
+than the computer's: `src/hosted.tsx` and `src/hosted/`, built by `npm run build:hosted` (`vite.hosted.config.mjs`,
+the same inlining as `app.js`) into `dist/hosted/app.js`, which never ships in the wheel. It shows one document of the
+account, or a share, as the web viewer's page of it does: the shared viewer over `@cad/core`'s `openHosted`, its
+manifest and packs and the view core's files each a `cad_http` read (`hosted/service.ts`, over `host/tunnel.ts`'s
+fetch), its files kept in the frame (`host/files.ts`). Its launch is the hosted server's (`hosted/launch.ts`: protocol
+1, the document by its page's link), and its sync the hosted `cad_sync` (`hosted/sync.ts`: `{view, document, watch}`
+→ `{show, revisions}`, once a second): a `cad_show` switches it, and a new revision of its document is asked for when
+the sync says one is there. It shares the bridge, the channel and its notice, the tunnel, the clipboard, the chat's
+Quick Edit and the look; it has no home, no history, no workspace and no capability (the app's token is the
+account's).

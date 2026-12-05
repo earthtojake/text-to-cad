@@ -69,6 +69,8 @@ if [ "$SELECT" = mcp ] || [ "$SELECT" = all ]; then
   section "CAD app tests"
   npm --prefix apps/mcp run typecheck
   npm --prefix apps/mcp run test
-  # The build is the other half of the contract: one index.html with nothing outside it.
+  # The build is the other half of the contract: one index.html with nothing outside it; and the hosted service's
+  # app, one module beside it (dist/hosted/app.js), which its MCP server serves through the same shell.
   npm --prefix apps/mcp run build
+  npm --prefix apps/mcp run build:hosted
 fi
