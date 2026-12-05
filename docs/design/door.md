@@ -69,7 +69,9 @@ viewer service; its connections' pipes are in the `clients/` folder beside them.
   everyone else (`places.folder_refusal`), `clients/` is made `0700`, and every pipe is `0600`, so
   the viewer serves whoever can make files in that folder: its owner, as the socket did. It
   carries the HTTP token to that owner (`{"op": "http"}`), and the HTTP side's token, cookie and
-  app-capability rules are as they were.
+  app-capability rules are as they were. It makes no environment for anyone: `{"op": "base"}` and
+  `{"op": "integration"}`, with which an earlier release asked it to make one with uv, are answered as any
+  request it does not know (`{"failed": "unknown request '<op>'"}`), and each process makes its own.
 
 **An entry's door.** A worker is reached the same way, through its folder in the record (`cad._engine.record`,
 in the same folder): `workers/<key>/` (`places.workers_dir`). One pair does it on every system: `door.open_at(folder,

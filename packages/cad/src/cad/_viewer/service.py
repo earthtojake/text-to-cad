@@ -591,49 +591,6 @@ class Service:
             return
         self.stamp()
 
-    def base(self, request: dict[str, Any], send: Callable[[dict[str, Any]], None]) -> None:
-        """The base, asked by a client that cannot make it (``{"op": "base", "key"}``: an earlier release's sandboxed
-        ``cad run``; no command of this release asks it, ``cad run`` making its environment itself) --
-        or, with ``spec``, the environment ``cad run`` makes for a program beside it (its integrations, packages and
-        uv's options: ``extras.Spec``, ``extras.ensure``; ``with`` alone, an earlier client's: those requirements):
-        made here when it is not -- the making under way followed, or one started (``base.Making.follow``) -- each of
-        its lines a ``log`` frame, then ``{"ok": true, "base": true}``, or ``{"failed", "base": true}`` in one line.
-        One of another installation's (``key``) is not this one's to make: ``{"ok": false, "other": true}``."""
-        named, spec = request.get("with"), request.get("spec")
-        if isinstance(spec, dict) or (isinstance(named, list) and named
-                                      and all(isinstance(item, str) for item in named)):
-            from cad._envs import extras
-
-            try:
-                making = extras.making(spec if isinstance(spec, dict) else named)
-            except extras.Refused as refused:  # no spec, or an option of uv's handed as a requirement
-                send({"failed": str(refused), "base": True})
-                return
-        else:
-            making = _making()
-        if request.get("key") != making.key():
-            send({"ok": False, "other": True})
-            return
-        error = making.follow(lambda line: send({"log": line}))
-        send({"ok": True, "base": True} if error is None else {"failed": error, "base": True})
-
-    @staticmethod
-    def integration(request: dict[str, Any], send: Callable[[dict[str, Any]], None]) -> None:
-        """The environment of one of the library's integrations, asked by a process that lacks it
-        (``{"op": "integration", "integration": "coacd"}``: an earlier release's library; this release's makes it in a
-        process of its own, ``cad._engine.hulls``): made here on first need when it is not, as the ``cad``
-        command's integrations are (``integration_env.made``), each line of its making a ``log`` frame, then
-        ``{"ok": true, "python"}``, or ``{"failed"}`` in one line."""
-        from cad._envs import integration_env
-
-        try:
-            python = integration_env.made(str(request.get("integration") or ""),
-                                          lambda line: send({"log": line}))
-        except integration_env.Failed as failed:
-            send({"failed": str(failed)})
-            return
-        send({"ok": True, "python": python})
-
     def hold(self, reader: Any, send: Callable[[dict[str, Any]], None], host: Any = None, holder: Any = None) -> None:
         """A hold on the service (``{"op": "hold", "host": ..., "holder": ...}``): answered, then kept until its
         client goes (its end of file), and counted in ``status`` (``holders``). ``host``, the agent host the holder
@@ -849,10 +806,6 @@ class Service:
                 if request.get("opening") is True:
                     server.page_opening(document)
                 send({"ok": True, "shown": server.in_page(document)})
-        elif op == "base":
-            self.base(request, send)
-        elif op == "integration":
-            self.integration(request, send)
         elif op == "pid":
             send({"ok": True, "pid": os.getpid()})  # who answers
         elif op == "token":

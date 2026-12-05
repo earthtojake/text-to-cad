@@ -599,44 +599,9 @@ class Spec:
         found.pop("folder")
         return {name: list(value) if isinstance(value, tuple) else value for name, value in found.items()}
 
-    def as_dict(self) -> dict[str, Any]:
-        return {**self.keyed(), "transient": list(self.transient), "folder": self.folder}
-
     def settings(self) -> tuple[tuple[str, str], ...]:
         """uv's settings from the caller's environment, as ``base.make`` runs uv with them."""
         return tuple((name, value) for name, _eq, value in (item.partition("=") for item in self.environment))
-
-    @classmethod
-    def from_dict(cls, given: Any) -> "Spec":
-        """A spec as the door carries it; ``Refused`` for one that is no spec: a key it does not hold, a value
-        of another kind, a requirement that is an option of uv's or an option that is none."""
-        if not isinstance(given, dict) or not set(given) <= {item.name for item in dataclasses.fields(cls)}:
-            raise Refused("no environment's spec: unknown keys")
-        values: dict[str, Any] = {}
-        for item in dataclasses.fields(cls):
-            if item.name not in given:
-                continue
-            value = given[item.name]
-            if item.name in ("python", "lock", "folder"):
-                if value is not None and not isinstance(value, str):
-                    raise Refused(f"no environment's spec: {item.name} is a string")
-                values[item.name] = value
-                continue
-            if not isinstance(value, list) or not all(isinstance(each, str) for each in value):
-                raise Refused(f"no environment's spec: {item.name} is a list of strings")
-            values[item.name] = tuple(value)
-        found = cls(**values)
-        for requirement in (*found.requirements, *found.editable, *found.files):
-            refused = refusal(requirement)
-            if refused is not None:
-                raise Refused(refused)
-        for option in (*found.options, *found.python_options, *found.transient, *found.lock_options):
-            if not option.startswith("-"):
-                raise Refused(f"{option} is no option of uv's")
-        for setting in found.environment:
-            if setting.partition("=")[0] not in base.UV_SETTINGS:
-                raise Refused(f"{setting.partition('=')[0]} is no setting of uv's cad run hands on")
-        return found
 
 
 def _locals(spec: Spec) -> dict[str, tuple[str, str]]:
@@ -1037,8 +1002,8 @@ def _collect(folder: Path, made: Path, spec: Spec, inputs: dict[str, Any]) -> li
 
 
 class Making(base.Making):
-    """The environment of one spec made in the engine's background, for whoever asks (``Service.base``'s
-    ``spec``): ``base.Making``'s, of that environment."""
+    """The environment of one spec made in this process's background, for whoever asks
+    (``integration_env.made``): ``base.Making``'s, of that environment."""
 
     def __init__(self, spec: Spec) -> None:
         super().__init__()
@@ -1078,19 +1043,9 @@ _MAKINGS: dict[str, Making] = {}
 _MAKINGS_LOCK = threading.Lock()
 
 
-def making(spec: Spec | dict[str, Any] | list[str]) -> base.Making:
-    """The engine's making of the environment of ``spec`` (as the door carries it, or a list of requirements
-    normalized): one per environment, the base's own (``base.MAKING``) for the base's spec (``Spec.default``).
-    ``Refused`` for one that is no spec (``Spec.from_dict``): only the door reaches this, and uv is handed options
-    only as options, requirements only as requirements."""
-    if isinstance(spec, list):
-        for requirement in spec:
-            refused = refusal(requirement)
-            if refused is not None:
-                raise Refused(refused)
-        spec = Spec(requirements=tuple(sorted(set(spec))))
-    elif isinstance(spec, dict):
-        spec = Spec.from_dict(spec)
+def making(spec: Spec) -> base.Making:
+    """This process's making of the environment of ``spec``: one per environment, the base's own
+    (``base.MAKING``) for the base's spec (``Spec.default``)."""
     if spec.default():
         return base.MAKING
     found = Making(spec)
