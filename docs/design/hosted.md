@@ -16,6 +16,7 @@ what is built; the last section lists what is not yet.
 | revision | One committed state of a file: a manifest and the packs it names. A file's id and link never change across revisions |
 | share | A public, read-only link to one revision of one document, made by its owner |
 | machine | The container an account's builds and reads run on |
+| Worker | The Cloudflare Worker `cad-fun` (`apps/hosted`), always capitalised; never a worker process (the design's *worker*, which runs on the machine) |
 
 ## The Worker
 
@@ -47,7 +48,8 @@ request to `MCP_ORIGIN`'s host never reaches the router: it is the MCP server's 
 `REFUSALS`: `bad_request` and `bad_pack` 400 (and the earlier share service's `bad_id`, `bad_pack_id` and
 `bad_secret`), `unauthorized` 401, `forbidden`, `quota_exceeded` and `suspended` 403, `not_found` 404,
 `method_not_allowed` 405, `conflict` and `missing_packs` 409, `gone` 410, `length_required` 411, `too_large` 413,
-`rate_limited` and `busy` 429), as the share service's are. Every answer carries `X-Robots-Tag: noindex, nofollow`,
+`rate_limited` and `busy` 429), as the share service's are; a read's own are not (**Reads**, below: the command's
+words, `not_found` among them, are `400`, and `failed` is `422`). Every answer carries `X-Robots-Tag: noindex, nofollow`,
 and `Cache-Control: no-store` unless it says otherwise. Only the authorization server's own endpoints (its
 metadata, `/oauth/token`, `/oauth/register`) carry CORS headers, for an MCP client in a browser. A page of
 its own (`src/pages/`) is plain HTML with no script, under `Content-Security-Policy: default-src 'none'` (inline
@@ -152,8 +154,9 @@ pack the sweep took meanwhile is `missing_packs`). A commit that fails takes its
 
 **Stored bytes** are the distinct packs the account's revisions name, together (`HostedStorage.storedBytes`): what
 the quota counts and `GET /v1/account` says. A revision no longer current is counted until the sweep takes it; a file
-deleted stops counting at once. Packs no revision names are not counted, but an account holds at most one commit's
-worth of them past its stored bytes (`PUT /v1/packs` refuses `quota_exceeded` beyond).
+deleted stops counting at once. Packs no revision names are not counted, but every pack an account holds, named or
+not, comes to at most its stored-bytes limit and one commit's worth more (`FREE_STORED_BYTES` + `MAX_BUILD_BYTES`;
+`PUT /v1/packs` refuses `quota_exceeded` beyond).
 
 **Routes.** Every one of these is the caller's own account's; a bearer token reads and writes them, and the browser's
 session cookie only the documents' reads (their methods marked `cookie`). An `Entry` is `{id, name, kind, bytes,
@@ -306,7 +309,7 @@ Daily (the cron trigger, `src/sweep.ts`, the Worker's `scheduled` handler):
 - Every object under `a/<account>/` of an account D1 no longer holds (an account is deleted at once in D1).
 - The rows of exports made over a day ago.
 - Sessions past their expiry, at once: an expired session answers nothing, and no row points at one. A session
-  signed out of is deleted then. Email codes and the hourly counters of signing in, past theirs, at once too.
+  signed out of is deleted then. Email codes and the counters of signing in (an hour's or a day's), past theirs, at once too.
 - Personal tokens 30 days past their expiry: until then `/account` still lists one, with the day it ended, so a
   person sees why a CI job stopped signing in. A revoked token is deleted as it is revoked.
 - The authorization server's grants that expired (30 days after a refresh token's last use) or whose client is gone
@@ -753,12 +756,12 @@ environment (`cad-fun-staging`), each its own, by name and never by id; staging'
 |---|---|
 | `ACCOUNT` | The `Account` Durable Object (SQLite), one an account |
 | `BUILDER` | The `Builder` Durable Object and its container (`standard-1`), one an account; `dev.enable_containers` off, so tests and a plain `wrangler dev` need no Docker |
-| `DB` | D1 `cad-fun`: `migrations/0001_init.sql` makes `accounts`, `identities`, `sessions`, `tokens`, `files`, `revisions`, `packs`, `revision_packs`, `shares`, `builds`, `usage`, `exports`; an account's rows go with it; `0002_abuse.sql` adds `reports`, `takedowns`, `actions` and the accounts' suspension, whose rows outlast what they name |
+| `DB` | D1 `cad-fun`: `migrations/0001_init.sql` makes `accounts`, `identities`, `sessions`, `tokens`, `files`, `revisions`, `packs`, `revision_packs`, `shares`, `builds`, `usage`, `exports`; an account's rows go with it; `0002_abuse.sql` adds `reports`, `takedowns`, `actions` and the accounts' suspension, whose rows outlast what they name; `0003_signin.sql` adds `email_codes` and `counters`, the email code's sign-in, keyed by digests and swept past their time |
 | `OAUTH_KV` | KV `cad-fun-oauth`: the provider's clients, grants and tokens; device flows and, for a code's 10 minutes, what its computer said of itself; sign-in round trips, used refresh tokens' marks; upload tokens |
 | `FILES`, `SHARES` | R2 `cad-fun` (packs, manifests, exports; its lifecycle rule, `files-lifecycle.json`, deletes `x/` a day after it is written) and `cad-shares` (the share service's, read and deleted from only: where the account holds none, the deploy makes it empty, and every earlier link answers `404`) |
 | `MAIL` | `send_email`, from `login@cad.fun`: sign-in codes |
 | `LIMIT_ACCOUNT`, `LIMIT_BUILDS`, `LIMIT_SIGNIN`, `LIMIT_PUBLIC`, `LIMIT_ADMIN` | 600 reads of shares a minute an account through `cad_http`, 30 builds a minute an account, 10 sign-ins a minute a client, 120 public reads and reports a minute a client, 60 of the operator's requests a minute a client (a client: an IPv4 address, or an IPv6 /64) |
-| `ASSETS` | The viewer's built client and the CAD app's page (`mcp/shell.html`, `mcp/app.js`) |
+| `ASSETS` | The viewer's built client, the front pages (`site/`) and their pictures (`agents/`), the logo's files (`brand/`), and the CAD app's page (`mcp/shell.html`, `mcp/app.js`) |
 
 Variables: `ORIGIN` and `MCP_ORIGIN` (`https://cad.fun`, `https://mcp.cad.fun`; staging's own), and the free
 tier's `FREE_BUILDER_SECONDS` (18000), `FREE_STORED_BYTES` (1 GiB), `BUILD_SECONDS` (300), `IDLE_SECONDS` (90),
@@ -768,12 +771,14 @@ by hand and kept by every deploy (the client ids may be plain variables, kept by
 same way where an operator acts on reports, and the deploy never asks for it: `ADMIN_TOKEN`, without which the
 operator's routes answer `404`.
 
-**Deploying.** `Deploy Hosted` (`.github/workflows/deploy-hosted.yml`), on dispatch, to `staging` or `production`,
-each a GitHub environment (`hosted-staging`, `hosted-production`) holding that Worker's secrets: it runs the tests,
-builds the viewer and the assets, and cad's Linux x86_64 wheel into `builder/wheels/`; makes the D1 database, the KV
+**Deploying.** `Deploy Hosted` (`.github/workflows/deploy-hosted.yml`), on dispatch (from the default branch) or on
+a push to `deploy/hosted-staging` or `deploy/hosted-production` (any commit), to `staging` or `production`, each a
+GitHub environment (`hosted-staging`, `hosted-production`, production with a required reviewer) holding no secret of
+its own (the repository's `CLOUDFLARE_API_TOKEN` and `CLOUDFLARE_ACCOUNT_ID` are the deploy's): it runs the tests,
+builds the viewer, the CAD app's page and the assets, and cad's Linux x86_64 wheel into `builder/wheels/`; makes the D1 database, the KV
 namespace (writing its id into its own copy of `wrangler.jsonc`) and the buckets the account has none of by name, and
-sets the files bucket's lifecycle rule; applies the migrations; and `wrangler deploy`s with the secrets, which
-builds and pushes the machine's image and attaches the Worker's custom domains (`routes`, `custom_domain`: `cad.fun`
+sets the files bucket's lifecycle rule; applies the migrations; checks the Worker holds its five secrets and client
+ids (a first deploy makes it, and they are set after); and `wrangler deploy`s, sending none, which builds and pushes the machine's image and attaches the Worker's custom domains (`routes`, `custom_domain`: `cad.fun`
 and `mcp.cad.fun`, staging's `staging.cad.fun` and `mcp.staging.cad.fun`), whose DNS records and certificates
 Cloudflare makes. The Worker has no `workers.dev` address: it answers on its own origins alone. Then it asks both
 origins what a deployed service answers (a staging whose two origins are both behind Cloudflare Access is private and
@@ -781,8 +786,8 @@ is asked no more; one behind Access on one origin only fails). The one-time set-
 
 ## Tests
 
-`npm --prefix apps/hosted test` (and `scripts/test/test-hosted.sh`, the type check first, which CI's `hosted` job
-runs, then the runner's tests below) runs Vitest in workerd through `@cloudflare/vitest-plugin`: every binding local and in memory, no account,
+`npm --prefix apps/hosted test` (and `scripts/test/test-hosted.sh`, which CI's `hosted` job runs: the logo check, the
+type check, then these, then the runner's tests below) runs Vitest in workerd through `@cloudflare/vitest-plugin`: every binding local and in memory, no account,
 network or container, the migrations applied before each file. Tests call the router, with their own routes or the
 Worker's, and a test-only authenticator that reads `Cad-Test-Account: <account> [<scope> ...]` or
 `Cad-Test-Session: <account>` (`test/auth.ts`); the Worker never reads those headers. The sign-in tests drive the
