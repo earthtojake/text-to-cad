@@ -569,12 +569,15 @@ page reads them by (`/v1/documents/<id>/manifest` and `/packs/<pack>`, the owner
 packs, anyone's, counted in `LIMIT_ACCOUNT` by the reading account, not in `LIMIT_PUBLIC` by an address, since every
 MCP call comes from its app's own servers; an account's reads of its own documents are not limited);
 anything else is `404`. A reply is the computer's (`cad._mcp.tunnel`): a body past 4 MiB is answered a range at a time
-as the page asks for it (`206`, `Content-Range`, the route's `ETag` or one of the body's SHA-256), one longer without
-a range `502`, and a body over 4 KiB travels gzipped (`encoding: "gzip"`) where it is JSON or that saves a tenth (a
-pack, gzip members already, never). A `HEAD` answers the headers its `GET` carries, the body's whole length
-(`content-length`) among them, and no body, so the page can size a file and plan its ranges before it reads one. `cad_open`, `cad_sync` and `cad_http` keep the computer's names; the computer's
-page capability (`dev.texttocad/httpToken`) has no part here, as the token is the app's and every call is the
-account's own.
+as the page asks for it (`206`, `Content-Range`, the route's `ETag` or one of the body's SHA-256):
+`bytes=<first>-<last>`, `bytes=<first>-` or the last bytes, `bytes=-<n>`, clamped to the body and to one reply, and
+`416` for one that asks for none of it (a first byte past the end, `bytes=-0`); any other `Range` is no range, as RFC
+9110 allows (the API's own routes take none, and send a file whole). One longer without a range is `502`, and a body
+over 4 KiB travels gzipped (`encoding: "gzip"`) where it is JSON or that saves a tenth (a pack, gzip members already,
+never). A `HEAD` answers the headers its `GET` carries, the body's whole length (`content-length`) among them, and no
+body, so the page can size a file and plan its ranges before it reads one. `cad_open`, `cad_sync` and `cad_http` keep
+the computer's names; the computer's page capability (`dev.texttocad/httpToken`) has no part here, as the token is the
+app's and every call is the account's own.
 
 **A file handed over** (`cad_upload`). A `tools/call` carries its arguments as JSON alone in every revision the server
 speaks: content of bytes (an image, a resource's `blob`) is a result's, never a request's. So bytes come in a call as a

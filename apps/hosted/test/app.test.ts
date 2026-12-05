@@ -215,6 +215,19 @@ describe("cad_http", () => {
     // One past the end is no part; without a range, a body longer than a reply is not sent.
     expect((await http(token, url, { range: `bytes=${WASM.byteLength}-` })).status).toBe(416);
     expect((await http(token, url)).status).toBe(502);
+    // The last bytes of the body (`bytes=-N`), clamped to the body and to one reply; none of it is no part.
+    const length = WASM.byteLength;
+    const tail = await http(token, url, { range: "bytes=-1000" });
+    expect(tail).toMatchObject({ status: 206, headers: { "content-range": `bytes ${length - 1000}-${length - 1}/${length}`, etag } });
+    expect(await bodyOf(tail)).toEqual(WASM.subarray(length - 1000));
+    const longer = await http(token, url, { range: `bytes=-${length + 1}` });
+    expect(longer).toMatchObject({ status: 206, headers: { "content-range": `bytes 0-${REPLY_BYTES - 1}/${length}` } });
+    expect(await bodyOf(longer)).toEqual(WASM.subarray(0, REPLY_BYTES));
+    expect(await http(token, url, { range: "bytes=-0" }))
+      .toMatchObject({ status: 416, headers: { "content-range": `bytes */${length}` } });
+    // The other forms, from a byte to the end and with spaces around the range, as before.
+    expect((await http(token, url, { range: ` bytes=${length - 10}- ` })).headers["content-range"])
+      .toBe(`bytes ${length - 10}-${length - 1}/${length}`);
     // A HEAD answers no body.
     expect(await http(token, "/app", {}, "HEAD")).toMatchObject({ status: 200, body: "" });
   });
