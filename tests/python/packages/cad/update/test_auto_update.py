@@ -4668,6 +4668,37 @@ class SwitchingTest(Case):
             except ConnectionError as error:
                 return error, len(launched)
 
+    def test_a_server_launched_again_once_the_lock_is_free_is_asked_the_same_port_and_address(self) -> None:
+        """A daemon still stopping holds the lock, so the one a start launched leaves at once, well: the start launches
+        another a second on, which binds what the start was asked (``cad viewer --port``, ``--host``) as the first
+        would have."""
+        clock, launched, last = [0.0], [], [None]
+        answers = iter([None] * 5 + [version()])
+
+        def connect_(*_args, **_kwargs):
+            last[0] = next(answers, last[0])
+            return None if last[0] is None else mock.Mock(release=last[0])
+
+        def spawn(port, host=None):
+            launched.append((port, host))
+            return mock.Mock(poll=mock.Mock(return_value=0 if len(launched) == 1 else None), pid=1)
+
+        note = self.state / "failure.json"
+        note.parent.mkdir(parents=True, exist_ok=True)
+        with mock.patch.object(client, "make_way", return_value=None), \
+                mock.patch.object(client.places, "make_engine_dir"), \
+                mock.patch.object(client.places, "folder_refusal", return_value=None), \
+                mock.patch.object(client.places, "failure_path", return_value=note), \
+                mock.patch.object(client, "_spawn", side_effect=spawn), \
+                mock.patch.object(client, "_connect", side_effect=connect_), \
+                mock.patch.object(client, "_another_s", return_value=False), \
+                mock.patch.object(client, "LEAVING", None), \
+                mock.patch.object(client.time, "monotonic", side_effect=lambda: clock[0]), \
+                mock.patch.object(client.time, "sleep", side_effect=lambda _s: clock.__setitem__(0, clock[0] + 0.5)):
+            said = client.start(port=8123, host="127.0.0.2")
+        self.assertEqual(said, f"started the cad server (cad {version()})")
+        self.assertEqual(launched, [(8123, "127.0.0.2")] * 2)
+
     def test_a_start_launches_nothing_while_the_update_switches_away_and_waits_for_its_server(self) -> None:
         """``client.start`` while ``leaving``: the next server is the update's to start. A daemon launched then runs
         whichever release the pointer names at that instant, and one of a release whose server does not start would

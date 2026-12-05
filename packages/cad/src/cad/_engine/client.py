@@ -417,7 +417,7 @@ def _launched(port: int | None, host: str | None, held: Any) -> str:
         if code is not None and time.monotonic() - began > 1.0:
             # A daemon that is stopping still holds the lock, and the one just started left at once; or the update's
             # switch has ended and left no server: started again once the lock is free.
-            process, began, waited = _spawn(port), time.monotonic(), False
+            process, began, waited = _spawn(port, host), time.monotonic(), False
     answered.close()
     if newer(answered.release, version()):
         return _updated(answered.release) if stood_by else _joined(answered.release)
