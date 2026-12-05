@@ -125,7 +125,10 @@ def main(argv=None, *, prog=DEFAULT_PROG):
     # The viewer first: started where none runs (``client.start``); one that cannot start (a sandbox's) is the one
     # line said, whether or not this computer has the viewer's client built.
     try:
-        start()  # this release's viewer: joined where it runs, another release's made way for (``make_way``)
+        # this release's viewer: joined where it runs, another release's made way for (``make_way``); one started
+        # here takes ``--port`` and ``--host`` as it starts, never first the bind its last run served pages on
+        # (``service.main``)
+        start(options['port'], options['host'])
     except OSError as error:
         return _failed(options, prog, error)
     if not options['api_only']:

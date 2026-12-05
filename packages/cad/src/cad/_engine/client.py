@@ -235,13 +235,13 @@ def environment() -> dict[str, str]:
     return env
 
 
-def _spawn(port: int | None) -> subprocess.Popen:
+def _spawn(port: int | None, host: str | None = None) -> subprocess.Popen:
     """A server started, detached, by this process's own Python (``sys.executable``: the environment's
     interpreter, never the ``cad`` launcher), its standard streams the null device and a session of its own --
     on Windows a process group and a console of its own, with no window, out of the starter's job where it allows
     it (``places.detached``) -- so it holds
     nothing of the command that started it, and that command, and on Windows its ``cad.exe``, exits as soon as
-    the server answers. ``port``: the HTTP port it must take. The engine's folder is first on its ``PYTHONPATH``
+    the server answers. ``port``: the HTTP port it must take; ``host``: the address it must bind. The engine's folder is first on its ``PYTHONPATH``
     only where this environment would not find it -- a source tree --, so no process the daemon starts in the
     base inherits it. On Windows, from inside an app package, it starts outside it (``places.outside_package``)."""
     env = {name: value for name, value in environment().items() if name not in _PER_PROCESS_TELEMETRY}
@@ -251,7 +251,8 @@ def _spawn(port: int | None) -> subprocess.Popen:
         env["PYTHONPATH"] = os.pathsep.join(item for item in (root, path) if item)
     places.bytecode(env)
     return places.outside_package([sys.executable, "-P", "-m", DAEMON_MODULE,
-                                   *(["--port", str(port)] if port is not None else [])],
+                                   *(["--port", str(port)] if port is not None else []),
+                                   *(["--host", host] if host else [])],
                                   stdin=subprocess.DEVNULL, stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL,
                                   env=env, cwd=_working_folder(), **places.detached(breakaway=True))
 
@@ -303,9 +304,10 @@ def make_way() -> str | None:
     return None
 
 
-def start(port: int | None = None) -> str:
+def start(port: int | None = None, host: str | None = None) -> str:
     """This release's server running: the one function that starts a server (``cad server start``, ``cad mcp``),
-    once room is made for it (``make_way``) -- started (``_spawn``; ``port``, the HTTP port it must take) and waited
+    once room is made for it (``make_way``) -- started (``_spawn``; ``port``, the HTTP port it must take, ``host`` the
+    address it must bind: ``cad viewer --port``, ``--host``) and waited
     for until its door answers. Starts at the same moment end with one server, by the daemon's lock, and none of them
     stops the server another of them started (``make_way``): each says it ran or joined it. While cad's own update
     switches away from this release (``LEAVING``: the daemon launched stood aside for it, or this start became the
@@ -335,7 +337,7 @@ def start(port: int | None = None) -> str:
         if not _refused(error):
             raise
         raise _denied(f"writing in the engine's folder: {error.strerror or error}") from None
-    process = _spawn(port)
+    process = _spawn(port, host)
     began = time.monotonic()
     deadline = began + START_SECONDS
     stood_by = waited = False  # ever stood by for the update's switch; the daemon launched last left during one

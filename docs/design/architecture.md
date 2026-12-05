@@ -180,7 +180,8 @@ a server that served pages: a client that stops a server (`client.sweep`: `cad s
 before it starts the next, a start that replaces an older server, and cad's own update's switch) first asks it where
 it serves pages, any release's server alike, and notes the port (`places.pages_path`); the next server to start takes
 the note and serves pages there at once with the user's token (`service.resumed`, `Service.resume`), so a page open in a
-browser reconnects with nobody doing anything. A port named (`--port`, `CAD_VIEWER_PORT`) comes first; where the port noted is taken,
+browser reconnects with nobody doing anything. A port or an address named comes first (`--port`, `CAD_VIEWER_PORT`; `cad viewer`
+hands the server it starts its `--port` and `--host`); where the port noted is taken,
 that server runs as one with no pages before, and its log says so. A port that
 request names (`cad viewer --port`) refuses that request alone, with the line: the viewer service runs
 on, unbound, for its other clients and the next request that serves. Its own port held

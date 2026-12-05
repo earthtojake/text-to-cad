@@ -233,6 +233,23 @@ class EnginePortTest(unittest.TestCase):
         self.assertEqual(after.stdout.strip(), before.stdout.strip(), "the same engine answers")
         self.assertEqual(self.launch()["port"], own, "and serves the next page on its own port")
 
+    def test_a_viewer_launched_on_a_named_port_or_address_where_none_runs_is_served_there(self) -> None:
+        # The server ``cad viewer --port``/``--host`` starts takes them as it starts, never first the port its last
+        # run served pages on (``resumed``), which its own request would then be refused against.
+        self.assertEqual(self.launch()["port"], self.default)
+        self.stop()
+        asked = [("--port", str(free_port()))]
+        if sys.platform.startswith("linux"):  # all of 127/8 is loopback on Linux alone
+            asked.append(("--host", "127.0.0.2"))
+        for option, value in asked:
+            done = viewer_service.run([sys.executable, "-m", "cad._viewer", "--api-only", "--json", option, value],
+                                     env=self.env, cwd=self.root)
+            self.assertEqual(done.returncode, 0, done.stdout + done.stderr)
+            served = json.loads(done.stdout)
+            self.assertIn(f"//{value}:" if option == "--host" else f":{value}/", served["url"])
+            self.assertFalse(listening(self.default) and option == "--port", "nothing serves the last run's port")
+            self.stop()
+
     def test_a_server_in_the_foreground_on_a_held_port_fails_at_once_and_leaves_no_engine(self) -> None:
         port = held_port(self)
         # No request is ever sent: it binds at its start.

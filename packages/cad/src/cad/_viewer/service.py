@@ -1406,19 +1406,23 @@ def main(argv: list[str] | None = None, *, port: int | None = None, foreground: 
     before anything else, so a port another process holds fails the command at once (``bind``). One started
     detached binds on the first request that serves, which may name its own port (``cad viewer --port``) -- but where
     the server it replaced served pages (``resumed``), it serves them there at once, as one in the foreground does,
-    unless a port is named (``Service.resume``). The release it starts as is recorded (``started``). It starts none
+    unless a port, or another address than loopback (``--host``, which ``cad viewer --host`` hands it), is named
+    (``Service.resume``). The release it starts as is recorded (``started``). It starts none
     while cad's own update switches away from this release (``_leaving``): the next server is the update's to start.
     Its start never becomes an update: cad's own update begins from the hourly check (``update_check``), which this
     service starts as it starts and tends, and restarts it once no page is in view."""
     from cad._engine.serve import Pressure
 
+    host = None
     if argv:
         from cad._cli.parser import parser
 
         named = parser("cad server start")
         named.add_argument("--port", type=int)
+        named.add_argument("--host")  # the address ``cad viewer --host`` binds: no resumed pages on another
         named.add_argument("--starter", type=int)  # an earlier release's client names its starter: read no more
-        port = named.parse_args(argv).port
+        given = named.parse_args(argv)
+        port, host = given.port, given.host
     try:
         Pressure.override(os.environ)
     except ValueError as error:  # refused at the start, in its one line, before anything is held
@@ -1482,7 +1486,8 @@ def main(argv: list[str] | None = None, *, port: int | None = None, foreground: 
         named = port if port is not None else environment_port()
     except ValueError:
         named = -1  # a CAD_VIEWER_PORT that names no port: refused as it binds, as before
-    served = pages is not None and named in (None, pages) and service.resume(pages)
+    served = (pages is not None and named in (None, pages) and host in (None, "127.0.0.1")
+              and service.resume(pages))
     if foreground and not served:
         try:
             service.serve({})
