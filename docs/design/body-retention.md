@@ -85,10 +85,13 @@ arguments -- is one coarse entry above its calls, kept in the worker's memory
   `retention.fallbacks` names the file. `retention.reads` lists, per body, the
   files it read;
 - the working folder it began in, where it named a file by a relative path -- opened, read through
-  the engine or past it, or a text's font -- (`kernel/memo.py`, `_relative_named`): from another
-  folder the same name is another file, so a run in another working folder runs it, and its closure
-  holds the folder (**Build closure**). The same holds a body to the folder the script's load
-  resolved its relative paths in, where the body is held to the files the load read (below);
+  the engine or past it, or a text's font -- or read the working folder to make a name absolute
+  (`Path("cfg.json").resolve()`, `Path.cwd() / "cfg.json"`, `os.path.abspath("cfg.json")`: `os.getcwd` is heard
+  as its code or a library's asks it, the engine's own asking aside; `kernel/memo.py`, `_relative_named`,
+  `_cwd_read`): from another folder the same name is another file, so a run in another working folder runs
+  it, and its closure holds the folder (**Build closure**). On Windows a path with a root and no drive (`\x`)
+  is relative too, a file on the working folder's drive. The same holds a body to the folder the script's
+  load resolved its relative paths in, or read, where the body is held to the files the load read (below);
 - the engine's own code.
 
 A model's inputs are its code, what it reads through the engine, and every file
@@ -113,10 +116,11 @@ heard), a file a C library opens for
 a reader not on that list, code a library reaches in a module already in memory by a name it was
 handed (no reference in the model's code says so, and nothing loads), a compiled extension module of
 the project's own, what another thread of the body's loads or reads, and what a module's load does through a
-call no name reaches or a library's call made for its value (above). The engine hears Python's `open`, its own readers and the calls on
-that list, and none of the rest: no interposer on the C library's `open` hears every open by
-any code (an OCCT reader of any name, a C extension's own reader, FreeType loading a font
-outside a text), every folder listing, environment variable or program a model's code used.
+call no name reaches or a library's call made for its value (above). The engine hears Python's `open` and
+`os.getcwd`, its own readers and the calls on that list, and none of the rest: no interposer on the C
+library's `open` hears every open by any code (an OCCT reader of any name, a C extension's own reader,
+FreeType loading a font outside a text), every folder listing, environment variable or program a model's
+code used.
 
 A module falls back to its bytes, and those of every first-party module it
 imports, wherever the walk cannot follow a reference by its value: a `getattr`,

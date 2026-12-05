@@ -59,7 +59,8 @@ source spells, is a `read` too: each file of it, with every first-party module t
 by the bytes its code was compiled from, and each file the script's load read where a body holds a
 value made of one that the key cannot take by what it is; code run from bytes nobody read leaves
 the key null (**Body retention**). Where a body, or the load a body is held to, named a file by a path
-relative to the working folder, `["folder", ".."]` holds that folder, relative to the document's: from
+relative to the working folder, or read that folder to make one absolute (`Path("cfg.json").resolve()`),
+`["folder", ".."]` holds that folder, relative to the document's: from
 another folder the same name is another file, so a run there builds and says so (`the working folder its
 relative paths resolve in is ../other, not ..`); a model that names its files by their own paths
 (`Path(__file__).parent / "in.step"`) holds no folder and is taken from any. `dependencies` lists the files that say what the

@@ -515,13 +515,104 @@ _MOVED = object()
 
 
 def _audit_reads() -> None:
-    """Hear every file a model body opens, once per process (an audit hook stays)."""
+    """Hear every file a model body opens, and the working folder it reads (``_hear_working_folder``), once per
+    process (an audit hook stays)."""
     global _AUDITING
     if not _AUDITING:
         import sys
 
         sys.addaudithook(_audited)
+        _hear_working_folder()
         _AUDITING = True
+
+
+# ``os.getcwd`` as Python made it, which the engine asks (``_working_folder``): its reading is not a model's.
+_GETCWD = os.getcwd
+
+
+def _hear_working_folder() -> None:
+    """Hear the working folder read (``_cwd_read``), which no audit event says: ``os.getcwd`` and ``os.getcwdb``, and
+    on Windows the call ``os.path.abspath`` makes a relative path absolute by, each called through a function that
+    says so first. ``os.path.abspath`` and ``realpath``, and ``pathlib``'s ``cwd``, ``absolute`` and ``resolve``, ask
+    them as they run, and only of a relative path."""
+    def heard(ask: Callable[..., Any]) -> Callable[..., Any]:
+        @functools.wraps(ask)
+        def asked() -> Any:
+            _cwd_read()
+            return ask()
+        return asked
+
+    os.getcwd, os.getcwdb = heard(os.getcwd), heard(os.getcwdb)
+    full = getattr(os.path, "_getfullpathname", None)
+    if full is not None:
+        @functools.wraps(full)
+        def resolved(path: Any) -> Any:
+            try:
+                relative = not _anchored(os.fsdecode(path))
+            except (TypeError, ValueError):
+                relative = False
+            if relative:
+                _cwd_read()
+            return full(path)
+
+        setattr(os.path, "_getfullpathname", resolved)
+
+
+@functools.lru_cache(maxsize=4096)
+def _whose(filename: str) -> str | None:
+    """Whose code a frame of ``filename`` runs, for a read of the working folder (``_cwd_read``): ``"model"`` for
+    first-party source, ``"engine"`` for the engine's own -- not the functions a model calls
+    (``kernel_trace._API``), which count as a library does --, None for the rest: a library's, Python's, code
+    with no file."""
+    if kernel_trace.first_party_file(filename):
+        return "model"
+    if not filename or filename.startswith("<"):
+        return None
+    try:
+        path = Path(filename).resolve()
+    except (OSError, RuntimeError, ValueError):
+        return None
+    return "engine" if kernel_trace._ENGINE in path.parents and path not in kernel_trace._API else None
+
+
+def _cwd_read() -> None:
+    """The working folder read, heard: by a body's code, or a library's it called, while the body runs, the body is
+    held to it as one that opened a file by a relative path is (``_relative_named``); by the script's load, the
+    load (``_load_relative``). A name made absolute against the working folder before it is opened
+    (``Path("cfg.json").resolve()``, ``Path.cwd() / "cfg.json"``, ``os.path.abspath("cfg.json")``) names that
+    folder's file as the relative name does. The engine's own reading is not the model's: the innermost frame of
+    first-party code or the engine's (``_whose``) says whose it is."""
+    if getattr(_LOCAL, "hashing", False) or getattr(_LOCAL, "cwd", False):
+        return
+    log = getattr(_LOCAL, "sampling", None)
+    state = getattr(_LOCAL, "run", None)
+    if log is None:
+        if state is None or state.depth:
+            return
+        if state.bodies:
+            log = state.bodies[-1]
+        elif state.loaded_in is not None:
+            return
+    if log is not None and log.relative:
+        return
+    _LOCAL.cwd = True
+    try:
+        frame = sys._getframe(2)  # what asked: past this function and the one it was asked through
+        while frame is not None:
+            whose = _whose(frame.f_code.co_filename)
+            if whose == "engine":
+                return
+            if whose == "model":
+                break
+            frame = frame.f_back
+        if log is None:
+            _load_relative(state)
+        else:
+            _relative_named(log)
+    except Exception:  # noqa: BLE001 - hearing the working folder read never fails the read
+        return
+    finally:
+        _LOCAL.cwd = False
 
 
 def _audited(event: str, args: tuple) -> None:
@@ -577,7 +668,7 @@ def _audited(event: str, args: tuple) -> None:
     path = os.path.abspath(name)
     if log is None:
         log = state.bodies[-1]
-    if not os.path.isabs(name):
+    if not _anchored(name):
         _relative_named(log)
     if code:
         log.code[path] = None
@@ -711,11 +802,18 @@ class _ReadInput:
 
 
 def _working_folder() -> str | None:
-    """The process's working folder now, or None where it has none (removed under it)."""
+    """The process's working folder now, or None where it has none (removed under it): the engine's own question,
+    never heard as a model's (``_cwd_read``)."""
     try:
-        return os.getcwd()
+        return _GETCWD()
     except OSError:
         return None
+
+
+def _anchored(name: str) -> bool:
+    """Whether a path names one file from any working folder: absolute, and on Windows with its drive or share too
+    (``\\x`` names a file on the working folder's drive, as ``C:x`` one in that drive's working folder does)."""
+    return os.path.isabs(name) and (os.sep == "/" or bool(os.path.splitdrive(name)[0]))
 
 
 class _FolderInput:
@@ -883,10 +981,10 @@ def _reader(call: str, original: Any, static: bool) -> Any:
                 path = os.path.abspath(named)
                 if state.bodies:
                     _bypassed(state, call, path)
-                    if not os.path.isabs(named):
+                    if not _anchored(named):
                         _relative_named(state.bodies[-1])
                 else:
-                    if not os.path.isabs(named):
+                    if not _anchored(named):
                         _load_relative(state)
                     try:  # read as the script loads: an input of each body that holds what was made of it
                         state.loading.setdefault(path, _read_digest(path))
@@ -3759,7 +3857,7 @@ def _build_key(label: str, kind: str, function: Any, args: tuple, kwargs: dict, 
         kw = {name: value for name, value in kwargs.items() if name not in ("file_name", "filename", "path")}
         file_key = _file_key(source)
         parts: tuple = (file_key, *(_normalize(value, state) for value in rest))
-        relative = file_key[0] == "file" and not os.path.isabs(os.fspath(source))
+        relative = file_key[0] == "file" and not _anchored(os.fsdecode(source))
         if state.bodies:
             state.bodies[-1].checks.append((functools.partial(_file_key, source), file_key))
             if relative:
@@ -3779,7 +3877,7 @@ def _build_key(label: str, kind: str, function: Any, args: tuple, kwargs: dict, 
         font = _font_key(*font_args)
         if state.bodies:
             state.bodies[-1].checks.append((functools.partial(_font_key, *font_args), font))
-            if font_args[1] is not None and not os.path.isabs(os.fspath(font_args[1])):
+            if font_args[1] is not None and not _anchored(os.fsdecode(font_args[1])):
                 _relative_named(state.bodies[-1])
         parts = (("cls", args[0].__module__, args[0].__qualname__), font)
         kw = arguments

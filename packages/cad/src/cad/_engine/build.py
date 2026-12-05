@@ -442,7 +442,7 @@ def _heard(event: str, args: tuple) -> None:
 
                 if memo._model_asked():  # the script's own read, not the engine's of its sources
                     _OPENED[0].append(heard[-1])
-                    if not os.path.isabs(os.fsdecode(path)):
+                    if not memo._anchored(os.fsdecode(path)):
                         memo.load_relative()
         except (TypeError, ValueError):
             pass

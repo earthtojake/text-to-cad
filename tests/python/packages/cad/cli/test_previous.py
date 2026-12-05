@@ -963,6 +963,39 @@ def beside():
         return bd.Box(float(handle.read()), 2, 2)
 """
 
+# Models that make a name relative to the working folder absolute before they open it -- in a body, and as the
+# script loads a value the key cannot take by what it is: what they open names the working folder's file all the same.
+ABSOLUTE = """
+import os
+from pathlib import Path
+
+import build123d as bd
+from cad._engine import model
+
+MADE = bd.import_step(os.path.abspath("in.step"))
+
+
+@model("resolved.xbf")
+def resolved():
+    return bd.Box(float(Path("width.txt").resolve().read_text(encoding="utf-8")), 1, 1)
+
+
+@model("joined.xbf")
+def joined():
+    return bd.Box(float((Path.cwd() / "width.txt").read_text(encoding="utf-8")), 1, 1)
+
+
+@model("absolute.xbf")
+def absolute():
+    with open(os.path.abspath("width.txt"), encoding="utf-8") as handle:
+        return bd.Box(float(handle.read()), 1, 1)
+
+
+@model("made.xbf")
+def made():
+    return MADE
+"""
+
 
 class WorkingFolderTest(unittest.TestCase):
     """A path relative to the working folder names that folder's file: a model whose body, or the load it is held to,
@@ -983,34 +1016,47 @@ class WorkingFolderTest(unittest.TestCase):
             bd.export_step(bd.Box(width, 1, 1), str(folder / "in.step"))
         self.script = self.folder / "relative.py"
         self.script.write_text(textwrap.dedent(RELATIVE), encoding="utf-8")
+        self.absolute = self.folder / "absolute.py"
+        self.absolute.write_text(textwrap.dedent(ABSOLUTE), encoding="utf-8")
         engine_restart.restart()
         self.addCleanup(engine_restart.restart)
         self.addCleanup(os.chdir, os.getcwd())
         memo.install()
 
-    def build(self, name: str, folder: Path) -> dict:
+    def build(self, name: str, folder: Path, script: Path | None = None) -> dict:
         """``name`` built by a run in ``folder``, as its worker runs one: in that working folder."""
         os.chdir(folder)
-        (report,) = engine_restart.build(self.script, [name], cwd=folder)
+        (report,) = engine_restart.build(script or self.script, [name], cwd=folder)
         self.assertTrue(report["ok"], report)
         return report
 
-    def test_a_model_that_named_a_file_by_a_relative_path_builds_from_another_folder(self) -> None:
+    def held_to_the_folder(self, name: str, script: Path) -> None:
+        """``name`` built in the folder, taken there, held to it, and built again from the other, warm and after a
+        restart, saying why."""
         said = "the working folder its relative paths resolve in is {}, not {}"
+        self.assertEqual(self.build(name, self.folder, script)["facts"]["bounds"][0], 10.0)
+        self.assertEqual(self.build(name, self.folder, script)["cache"], {"used": True, "from": "memory"})
+        self.assertIn(["folder", "."], previous.of(self.folder / f"{name}.xbf")["inputs"])
+        report = self.build(name, self.other, script)
+        self.assertEqual((report["facts"]["bounds"][0], report["cache"]["changed"]),
+                         (30.0, [said.format("other", ".")]))
+        engine_restart.restart()
+        self.assertEqual(self.build(name, self.other, script)["cache"], {"used": True, "from": "xbf"})
+        engine_restart.restart()
+        report = self.build(name, self.folder, script)
+        self.assertEqual((report["facts"]["bounds"][0], report["cache"]["changed"]),
+                         (10.0, [said.format(".", "other")]))
+
+    def test_a_model_that_named_a_file_by_a_relative_path_builds_from_another_folder(self) -> None:
         for name in ("opened", "imported", "loaded"):
             with self.subTest(model=name):
-                self.assertEqual(self.build(name, self.folder)["facts"]["bounds"][0], 10.0)
-                self.assertEqual(self.build(name, self.folder)["cache"], {"used": True, "from": "memory"})
-                self.assertIn(["folder", "."], previous.of(self.folder / f"{name}.xbf")["inputs"])
-                report = self.build(name, self.other)
-                self.assertEqual((report["facts"]["bounds"][0], report["cache"]["changed"]),
-                                 (30.0, [said.format("other", ".")]))
-                engine_restart.restart()
-                self.assertEqual(self.build(name, self.other)["cache"], {"used": True, "from": "xbf"})
-                engine_restart.restart()
-                report = self.build(name, self.folder)
-                self.assertEqual((report["facts"]["bounds"][0], report["cache"]["changed"]),
-                                 (10.0, [said.format(".", "other")]))
+                self.held_to_the_folder(name, self.script)
+
+    def test_a_model_that_made_a_relative_name_absolute_builds_from_another_folder(self) -> None:
+        # Reading the working folder to make a name absolute is naming its file: in a body, and as the script loads.
+        for name in ("resolved", "joined", "absolute", "made"):
+            with self.subTest(model=name):
+                self.held_to_the_folder(name, self.absolute)
 
     def test_a_model_that_names_its_files_by_their_own_paths_is_taken_from_any_folder(self) -> None:
         self.assertEqual(self.build("beside", self.folder)["facts"]["bounds"], [10.0, 2.0, 2.0])
