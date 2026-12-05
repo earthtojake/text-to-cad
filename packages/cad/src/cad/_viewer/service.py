@@ -23,6 +23,7 @@ built, exported or read here is answered in one line that says to update the cad
 
 from __future__ import annotations
 
+import ipaddress
 import json
 import os
 import re
@@ -526,7 +527,7 @@ class Service:
         self.port_source = ""  # where the HTTP port it took came from (``bind``)
         self.port_because = ""  # a rolled port: who holds the default one
         self.port_notice = ""  # a start that moved the port: the line it says, once (``bind``)
-        self.unsaid = ""
+        self.unsaid = ""  # what the bind says (that, and one off loopback: ``_exposure``) where no request bound it
         self.refusal: PortHeld | None = None  # its named port held by another process: it stops (``serve``)
         self.born = time.time()
         # What the library's first read carried of an earlier release's records (``library.Library.migrate``).
@@ -653,10 +654,11 @@ class Service:
                         raise
                 self.port_source, self.port_because = where["source"], where.get("because", "")
                 self.port_notice = where.get("notice", "")
-                if self.port_notice and request:
-                    request["_notice"] = self.port_notice  # said by the client whose request bound it (``_serve``)
-                elif self.port_notice:
-                    self.unsaid = self.port_notice
+                said = "\n".join(line for line in (self.port_notice, _exposure(self.server)) if line)
+                if said and request.get("op"):
+                    request["_notice"] = said  # said by the client whose request bound it (``_serve``)
+                elif said:
+                    self.unsaid = said  # bound as it started: said by the next launch or build
                 from cad._viewer.live import served
 
                 # A model's parameters as its live worker recorded them, a page's look at other values of them, and a
@@ -898,9 +900,11 @@ class Service:
                 "visible": _visible(server),
                 "active": server is not None and bool(server.clients_active()),
                 "serving": None if server is None else {"url": server.url, "port": server.port,
+                                                        "bind": server.http.server_address[0],
                                                         "portSource": self.port_source,
                                                         "portBecause": self.port_because,
-                                                        "portNotice": self.port_notice,
+                                                        "portNotice": "\n".join(line for line in (
+                                                            self.port_notice, _exposure(server)) if line),
                                                         "defaultPort": default_port(),
                                                         "also": [each.server_address[1] for each in self.listeners],
                                                         "documents": server.listing(every=True),
@@ -1054,6 +1058,23 @@ class Service:
             self.server.stop()
 
 
+def _exposure(server: Any) -> str:
+    """The line a viewer service bound off loopback says (``--host``): once, to the command whose request bound it
+    (``Service.serve``), and in every ``cad status`` after (``Service.status``): where it listens, and that whoever
+    can reach that port there with a link or the session reads any file on this computer. Nothing on loopback."""
+    address, port = server.http.server_address[:2]
+    try:
+        named = ipaddress.ip_address(address)
+    except ValueError:
+        named = None  # not an address: never loopback alone
+    if named is not None and named.is_loopback:
+        return ""
+    where = "every network interface" if named is not None and named.is_unspecified else "not loopback alone"
+    shown = f"[{address}]" if ":" in address else address
+    return (f"the viewer listens on {shown}:{port}, {where}: anyone who can reach that port with a link or the "
+            "session reads any file on this computer")
+
+
 def _visible(server: Any) -> int:
     """How many pages the service serves are in view now: the browser pages' event streams open on it
     (``watcher.Watcher.pages``). A page holds its stream while it is shown alone, and closes it as it is hidden
@@ -1129,7 +1150,7 @@ def _serve(service: Service, reader: Any, writer: Any, protocol: int = DOOR_PROT
         if "log" not in message and set(message) != {"progress"}:
             if "_notice" in request:
                 message = {**message, "notice": request.pop("_notice")}  # its answer carries it: said once
-            elif service.unsaid and request.get("op") == "build":
+            elif service.unsaid and request.get("op") in ("build", "viewer"):
                 notice, service.unsaid = service.unsaid, ""
                 message = {**message, "notice": notice}
         with lock:
@@ -1458,7 +1479,7 @@ def main(argv: list[str] | None = None, *, port: int | None = None, foreground: 
             let_go(held, failed=True)
             return 1
         if foreground:
-            for said in service.port_notice.splitlines():
+            for said in service.unsaid.splitlines():
                 print(f"cad: {said}", file=sys.stderr)  # the foreground server's terminal
                 service.unsaid = ""
     if not WINDOWS:

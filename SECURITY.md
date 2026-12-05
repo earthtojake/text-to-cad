@@ -101,7 +101,7 @@ folders, export, and use every Viewer action. So keep links private: treat a
 link, and the address of an open CAD page, as you would a password for your
 files on this computer. Do not bind
 a non-loopback `--host` unless you mean to offer exactly that to everyone who
-can reach the port.
+can reach the port: `cad viewer` says where it listens then, and `cad status` after.
 
 **A preview of parameters runs code and writes nothing.** No page route writes a
 model's code: a value a person tries in the viewer's Parameters tab goes to the agent

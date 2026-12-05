@@ -157,7 +157,8 @@ address copied into another browser on this machine opens the same page. Program
 including documents, requires one. The loopback Host check,
 cross-site POST guard and raw-file response headers remain. Binding `--host`
 off loopback exposes these same authenticated routes; anyone with a link or the cookie has
-local-file access. Keep the URL private. Vite remains on its own strict port, 5173.
+local-file access: the launch that binds it says so on stderr, and `cad status` says it after, with the
+address (`serving.bind` under `--json`). Keep the URL private. Vite remains on its own strict port, 5173.
 A refused page load is answered 403 with a static page of a few lines, no script and no asset: a
 link past its expiry (one an earlier release printed, good for a day) says it has expired, any other (no link, a session 30 days unused, or a link or
 cookie from before `cad server --rotate-token`) that this browser can't open CAD yet, and both

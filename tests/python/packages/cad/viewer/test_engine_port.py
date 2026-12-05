@@ -535,6 +535,68 @@ class BuildBoundNoticeTest(unittest.TestCase):
             "  Base_SO101"])
 
 
+class OffLoopbackTest(unittest.TestCase):
+    """A viewer bound off loopback (``cad viewer --host``) says so, where it listens and what that offers, and ``cad
+    status`` names the address after it; one on loopback says nothing. No listener here is reachable from another
+    computer: each binds loopback, whatever address it is asked for, and says it bound that address."""
+
+    LINE = ("the viewer listens on {address}:{port}, {where}: anyone who can reach that port with a link or the "
+            "session reads any file on this computer")
+
+    def served(self, request: dict, port: int | None = None) -> Any:
+        """A viewer service (``port``: the one it was started with) serving as ``request`` asks."""
+        from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
+
+        from cad._viewer import service
+
+        def listener(_server: Any, host: str, _port: int) -> ThreadingHTTPServer:
+            http = ThreadingHTTPServer(("127.0.0.1", 0), BaseHTTPRequestHandler)
+            http.server_address = (host, http.server_address[1])
+            return http
+
+        engine = service.Service(port=port)
+        self.addCleanup(engine.live.stop)
+        with mock.patch.object(service, "HTTP_FACTORY", listener), mock.patch.object(service, "_answers", return_value=False):
+            self.addCleanup(engine.serve(request).stop)
+        return engine
+
+    def test_a_bind_off_loopback_is_said_to_the_launch_that_bound_it_and_by_every_status(self) -> None:
+        from cad._cli.engine_verbs import status_text
+
+        port = free_port()
+        for host, where in (("0.0.0.0", "every network interface"), ("192.0.2.7", "not loopback alone"),
+                            ("127.0.0.1", None)):
+            with self.subTest(host=host):
+                request = {"op": "viewer", "host": host, "port": port}
+                engine = self.served(request)
+                status = engine.status()
+                self.assertEqual(status["serving"]["bind"], host)
+                text = status_text(status, [], 8).splitlines()
+                if where is None:
+                    self.assertNotIn("_notice", request, "loopback: nothing said")
+                    self.assertFalse([line for line in text if "listens on" in line])
+                    continue
+                line = self.LINE.format(address=host, port=engine.server.port, where=where)
+                self.assertEqual(request["_notice"], line, "said to the command whose request bound it")
+                self.assertIn(f"  {line}", text, "and by every cad status after")
+                self.assertIn(line, status["serving"]["portNotice"].splitlines())
+
+    def test_a_bind_off_loopback_as_the_viewer_starts_is_said_by_the_next_launch_once(self) -> None:
+        from cad._viewer import service
+
+        engine = self.served({"host": "0.0.0.0"}, free_port())  # ``cad viewer --host 0.0.0.0 --port N``: bound at its start
+        line = self.LINE.format(address="0.0.0.0", port=engine.server.port, where="every network interface")
+
+        def launched() -> list[dict]:
+            out = io.BytesIO()
+            asked = json.dumps({"token": engine.token, "op": "viewer", "host": "0.0.0.0"}) + "\n"
+            service._serve(engine, io.BytesIO(asked.encode()), out)
+            return [json.loads(said) for said in out.getvalue().splitlines()]
+
+        self.assertEqual([said.get("notice") for said in launched()], [line])
+        self.assertEqual([said.get("notice") for said in launched()], [None], "once")
+
+
 class PortHolderTest(unittest.TestCase):
     def test_windows_console_tools_are_read_in_the_oem_code_page_and_a_failed_read_is_unknown(self) -> None:
         """``netstat`` and ``tasklist`` write in the console's OEM code page (cp950 on a zh-TW
