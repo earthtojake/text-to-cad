@@ -13,6 +13,11 @@ const rules: [path: string, headers: Record<string, string>][] = [
       { "Content-Type": "text/plain; charset=utf-8", "Cache-Control": "public, max-age=300" },
     ],
   ),
+  // Every page as Markdown (/docs/<page>.md) and every text file (llms.txt, robots.txt): the Worker's assets name a
+  // file's type without its character set, and a browser shown text with none reads it as its own default. The
+  // site's HTML says its own (`<meta charset>`).
+  ["/*.md", { "Content-Type": "text/markdown; charset=utf-8" }],
+  ["/*.txt", { "Content-Type": "text/plain; charset=utf-8" }],
   // The build's scripts and styles, named by their content: a changed file is a new name.
   ["/_next/static/*", { "Cache-Control": "public, max-age=31536000, immutable" }],
 ];

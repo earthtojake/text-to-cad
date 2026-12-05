@@ -192,7 +192,9 @@ jobs:
             echo "$label: expected '$expected', got '$got' from $url" >&2
             return 1
           }
-          check "The homepage" "200 text/html; charset=utf-8 " "$DOCS_ORIGIN/"
+          # A page's type comes from the Worker's assets, which name no character set (the page's own HTML does);
+          # the Markdown's and the install command's come from the site's _headers, which do.
+          check "The homepage" "200 text/html " "$DOCS_ORIGIN/"
           check "A page as Markdown" "200 text/markdown; charset=utf-8 " "$DOCS_ORIGIN/docs/install.md"
           check "The install command, as text" "200 text/plain; charset=utf-8 " "$DOCS_ORIGIN/install.sh"
           check "The short link to it" "307  $DOCS_ORIGIN/#install" "$DOCS_ORIGIN/install"
