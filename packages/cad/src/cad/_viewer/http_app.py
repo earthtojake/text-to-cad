@@ -1046,7 +1046,8 @@ class CadApp:
         (``text/event-stream``, ``watcher.py``): first what each thing it names is now -- the viewer service (``engine``), each
         document's files (``document``) and its build where one is under way or failed (``build``), each place of the
         home's revision (``home``), the settings (``settings``) -- then each change as it comes, and a comment every
-        ``HEARTBEAT_SECONDS`` when there is none. It ends when the page leaves or the viewer service stops; a page that
+        ``HEARTBEAT_SECONDS`` when there is none. It ends when the page leaves, the viewer service stops or the page token
+        it was admitted under is replaced (``Response.stands``); a page that
         connects again reads the current state again. Its documents are watched while it is open (law 18). A name it
         cannot watch -- an id that is no document's, a place that is none, an export job (``export=<job>``, which an
         earlier release's page names: the viewer runs none) -- is left out and said, one ``refused`` event each

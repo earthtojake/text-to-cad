@@ -78,8 +78,8 @@ opens, in this order; then each change as it comes, each subject once at its lat
 whose file is gone is `gone` and is looked for at the path it had: its listing comes when the file is back. A name
 the stream cannot watch is left out and said once among its first events (`refused`), as the CAD app's sync says
 it: an `export`, which an earlier release's page names, is always refused. A page that connects again reads the
-current state again. It ends when its page leaves (the viewer service looks at the connection twice a second) and when the
-viewer service stops.
+current state again. It ends when its page leaves (the viewer service looks at the connection twice a second), when the
+viewer service stops, and when the page token is replaced (`cad server --rotate-token`), before it says anything more.
 
 | Event | Data | When |
 | --- | --- | --- |

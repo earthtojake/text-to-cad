@@ -205,7 +205,8 @@ browser's last use of it, on any port, and a page that lost its viewer service k
 and reloads itself when the viewer service answers again. Whoever holds a live link or session reaches the
 user's folders whenever the viewer service runs. `cad server --rotate-token` replaces the token, once the person says yes
 (**Consent**, `--yes`), in the state folder every release reads, and tells every running viewer service to take it at once (`{"op": "token"}`, `Service.retoken`): every link and session made
-before stops working now, in every viewer service. One that cannot be told (a server of 0.11.11 or earlier) is said, and
+before stops working now, in every viewer service, and an event stream one opened ends. One that cannot be told (a
+server of 0.11.11 or earlier) is said, and
 takes the new token as it starts again. `cad status` says the
 port and where it came from: the default, `--port`, `CAD_VIEWER_PORT`, or `rolled from 3245
 because <name> (pid N) holds it`.

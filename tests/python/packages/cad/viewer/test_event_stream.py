@@ -222,6 +222,34 @@ class AStream(unittest.TestCase):
         self.fixture.engine.stop()
         self.assertTrue(stream.ended())
 
+    def test_it_ends_once_the_token_it_was_opened_with_is_replaced_and_says_nothing_after(self) -> None:
+        """A stream a credential opened ends as the page token is replaced (``cad server --rotate-token``), before it
+        says what changed after: whoever held the link the one before signed hears no more, and is refused again."""
+        from cad._viewer import app as engine_app
+
+        with mock.patch("cad._telemetry.recorder.Recorder"):
+            gate = engine_app.EngineApp(self.fixture.engine, "127.0.0.1")  # the credential's gate before the router
+        gate._default = self.fixture.app
+        http = handler_module.serve(gate, "127.0.0.1", 0)
+        threading.Thread(target=http.serve_forever, daemon=True).start()
+        self.addCleanup(http.server_close)
+        self.addCleanup(http.shutdown)
+        port, old = http.server_address[1], gate.token
+        path, read = self.fixture.document("part.stl", b"solid a\nendsolid a\n")
+        target = f"/api/events?doc={read['id']}"
+        stream = Events(port, target, headers={"Authorization": f"Bearer {old}"})
+        self.addCleanup(stream.close)
+        self.assertEqual(stream.status, "HTTP/1.1 200 OK")
+        stream.until(lambda name, _data: name == "settings")  # its first events said
+        gate.retoken("r" * 43)
+        path.write_bytes(b"solid a\nendsolid a\n\n")  # changed once the token was replaced
+        with self.assertRaises(EOFError, msg="the stream ended, saying nothing of the change"):
+            stream.until(lambda name, _data: name == "document")
+        for token, status in ((old, "HTTP/1.1 403 Forbidden"), ("r" * 43, "HTTP/1.1 200 OK")):
+            again = Events(port, target, headers={"Authorization": f"Bearer {token}"})
+            self.addCleanup(again.close)
+            self.assertEqual(again.status, status)
+
     def test_a_page_that_leaves_frees_its_stream_and_what_it_named(self) -> None:
         _path, read = self.fixture.document("part.step", b"ISO-10303-21;")
         ident, watcher = read["id"], self.fixture.app.watcher

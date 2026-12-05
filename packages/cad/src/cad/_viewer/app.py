@@ -174,7 +174,8 @@ class EngineApp:
     def retoken(self, token):
         """The user's page token replaced (``cad server --rotate-token``, ``service.Service.retoken``): taken at once,
         by every listener of this application. A link or a browser session the one before signed is refused from now
-        on, and the session's cookie is another's name."""
+        on, and the session's cookie is another's name; an event stream it admitted ends before it says anything more
+        (``Response.stands``)."""
         with self.lock:
             self.token = token
             self.cookie = 'cad-' + _mac(token, 'cookie')[:12]
@@ -310,23 +311,23 @@ class EngineApp:
         # is all-or-nothing: a sibling cookie another page on this host set (cookies are scoped by
         # host, not port) with a name or value it rejects would drop the whole jar, and the engine's
         # own valid cookie with it, turning a good request into a 403.
-        saved = ''
+        token, saved = self.token, ''  # one token for every check: an admitted request stands while it does
         for pair in (request.header('cookie') or '').split(';'):
             name, _, value = pair.strip().partition('=')
             if name == self.cookie:
                 saved = value.strip().strip('"')
 
         def named(value):  # the user's token, or a link it signed
-            if value and secrets.compare_digest(str(value).encode('utf-8', 'surrogateescape'), self.token.encode()):
+            if value and secrets.compare_digest(str(value).encode('utf-8', 'surrogateescape'), token.encode()):
                 return 'ok'
-            return standing(self.token, 'link', value) if value else None
+            return standing(token, 'link', value) if value else None
 
         # Any one credential suffices: a cookie the token never signed is not one, and never outranks
         # the link of the URL a launch just printed.
         bearer = request.header('authorization').removeprefix('Bearer ')
         linked = named(request.query.get('token', ''))
         offered = {named(bearer), linked}
-        session = saved if saved and standing(self.token, 'session', saved) == 'ok' else ''
+        session = saved if saved and standing(token, 'session', saved) == 'ok' else ''
         if 'ok' not in offered and not session:
             return self._refused(request, response, 'expired' in offered)
         if 'ok' not in offered and request.header('sec-fetch-site') not in ('', 'same-origin', 'none'):
@@ -338,6 +339,8 @@ class EngineApp:
             if 'expired' in offered:
                 return self._refused(request, response, True)
             return response.send_json(403, {'error': 'cross-origin request refused'})
+        # Admitted while the token stands: an event stream it opens ends once the token is replaced (``retoken``).
+        response.stands = lambda: self.token == token
         with self.lock:
             self.active_requests += 1
         self.server.touch()

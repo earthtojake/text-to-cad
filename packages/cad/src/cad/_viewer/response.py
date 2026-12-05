@@ -49,7 +49,7 @@ import os
 import re
 import selectors
 import socket
-from typing import Any, Iterable
+from typing import Any, Callable, Iterable
 
 __all__ = ["Captured", "EventStream", "Request", "Response", "STREAM_CHUNK_BYTES"]
 
@@ -136,7 +136,7 @@ class Captured:
 class Response:
     """Writes one response onto a ``BaseHTTPRequestHandler``."""
 
-    __slots__ = ("_handler", "_head_only", "_range", "written", "gone", "also")
+    __slots__ = ("_handler", "_head_only", "_range", "written", "gone", "also", "stands")
 
     def __init__(self, handler, head_only: bool = False, byte_range: str | None = None):
         self._handler = handler
@@ -145,6 +145,9 @@ class Response:
         self.written = False
         self.gone = False  # the client hung up: nothing more is written
         self.also: tuple[tuple[str, Any], ...] = ()  # headers whatever is sent carries too (a renewed cookie)
+        # Whether the credential that admitted the request stands still (``app.EngineApp``), asked by an event stream
+        # before each write (``EventStream``); None for a request no credential admitted.
+        self.stands: Callable[[], bool] | None = None
 
     def _span(self, length: int) -> tuple[int, int] | None:
         """The part of a ``length``-byte body the range asks for; None for the whole body."""
@@ -350,7 +353,9 @@ class EventStream:
     """The writer of one event stream (``Response.events``): each event (``send``) and each heartbeat (``comment``) is
     written whole and flushed at once. A peer that hangs up, or stops reading for the socket's whole timeout, ends it
     (``gone``): nothing more is written, and nothing is raised. ``left`` asks the socket, without waiting, whether
-    the peer has closed it, so a stream with nothing to say notices a page that left before its next heartbeat."""
+    the peer has closed it, so a stream with nothing to say notices a page that left before its next heartbeat. So
+    does a stream whose credential no longer stands (``Response.stands``: the page token it was admitted under was
+    replaced), before it writes anything more."""
 
     __slots__ = ("_response",)
 
@@ -370,9 +375,17 @@ class EventStream:
         """A comment line, which a reader ignores: a heartbeat. Whether the stream is still open."""
         return self._write(f": {text}\n\n".encode("utf-8"))
 
+    def _revoked(self) -> bool:
+        """Whether the credential that admitted the stream no longer stands: then it has ended, as a peer gone."""
+        response = self._response
+        if response.gone or response.stands is None or response.stands():
+            return False
+        response._left()
+        return True
+
     def _write(self, data: bytes) -> bool:
         response = self._response
-        if response.gone:
+        if self._revoked() or response.gone:
             return False
         try:
             response._handler.wfile.write(data)
@@ -386,7 +399,7 @@ class EventStream:
         """Whether the peer has gone: its end of the socket closed (readable, with nothing to read), looked at without
         waiting. Ended for good once it is."""
         response = self._response
-        if response.gone:
+        if self._revoked() or response.gone:
             return True
         connection = response._handler.connection
         try:
