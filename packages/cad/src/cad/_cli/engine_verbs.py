@@ -909,6 +909,7 @@ def _status(args: argparse.Namespace, _prog: str) -> int:
     from cad._engine.readers import listed
 
     readers = listed()
+    _not_answering(workers, readers)
     from cad._account.client import summary
     from cad._cli.status import account_text
 
@@ -925,6 +926,30 @@ def _status(args: argparse.Namespace, _prog: str) -> int:
         print(account_text(account, why))
         print(sharing_text(shared))
     return 0
+
+
+# What ``cad status`` calls a member whose state says it is idle but that does not greet at its door.
+NOT_ANSWERING = "not answering"
+
+
+def _not_answering(workers: list[dict[str, Any]], readers: list[dict[str, Any]]) -> None:
+    """Each member whose state says it is idle looked at (``workers.answers``, all at once): one that does not greet
+    within a second is said ``not answering`` -- stopped, or hung -- never ``idle`` (``cad stop`` ends it)."""
+    from concurrent.futures import ThreadPoolExecutor
+
+    from cad._engine import record
+    from cad._engine.workers import answers
+
+    rows = [(row, record.entry(str(row["key"]), kind)) for kind, found in ((record.WORKERS, workers),
+                                                                            (record.READERS, readers))
+            for row in found if row.get("state") == "idle" and isinstance(row.get("key"), str)]
+    if not rows:
+        return
+    with ThreadPoolExecutor(max_workers=min(16, len(rows))) as pool:
+        said = list(pool.map(lambda pair: answers(pair[1]), rows))
+    for (row, _item), answered in zip(rows, said):
+        if not answered:
+            row["state"] = NOT_ANSWERING
 
 
 def _told_swept(swept: dict[str, list[str]]) -> None:

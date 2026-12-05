@@ -43,7 +43,7 @@ from cad._engine.door import Connection, dial_at
 from cad._engine.worker import OTHER_ENV, RETIRING
 
 __all__ = ["END_SECONDS", "OPT_OUT", "OTHER_ENV", "RETIRING", "START_SECONDS", "STOP_GRACE_SECONDS", "Worker",
-           "WorkerLost", "awaited", "end", "key", "last_reason", "prestart", "reach", "retire", "retire_all", "running",
+           "WorkerLost", "answers", "awaited", "end", "key", "last_reason", "prestart", "reach", "retire", "retire_all", "running",
            "spawn", "stop_all"]
 
 # ``CAD_WORKER=0`` builds every model in its caller's own process, with no worker.
@@ -169,6 +169,19 @@ def _dial(item: record.Entry) -> Worker | None:
     except OSError:
         return None
     return None if connection is None else Worker(item, connection)
+
+
+def answers(item: record.Entry, timeout: float = 1.0) -> bool:
+    """Whether the member of ``item`` greets at its door within ``timeout`` seconds (``cad status``'s look at one
+    whose state says it is idle: a stopped or hung one says so all the same)."""
+    try:
+        connection = dial_at(item.folder, timeout=timeout)
+    except OSError:
+        return False
+    if connection is None:
+        return False
+    connection.close()
+    return True
 
 
 def _record_folder() -> str | None:
@@ -353,9 +366,9 @@ def running(pid: int) -> bool:
 
 def end(pid: int, seconds: float | None = None) -> str | None:
     """Member ``pid`` ended, with every process of its group (it leads one: ``spawn`` starts it in a session of its
-    own; its kernel process among them): terminated, and killed where it is still there ``seconds``
-    (``END_SECONDS``) later -- a stopped process (``SIGSTOP``) takes no signal but the kill. ``terminated`` or
-    ``killed``; None where it was gone already. On Windows, terminated at once (``TerminateProcess``): ``killed``."""
+    own; its kernel process among them): terminated (and continued, so a stopped one takes it), and killed where it
+    is still there ``seconds`` (``END_SECONDS``) later. ``terminated`` or ``killed``; None where it was gone
+    already. On Windows, terminated at once (``TerminateProcess``): ``killed``."""
     import signal
 
     seconds = END_SECONDS if seconds is None else seconds
@@ -379,6 +392,7 @@ def end(pid: int, seconds: float | None = None) -> str | None:
             pass
 
     send(signal.SIGTERM)
+    send(signal.SIGCONT)  # a stopped one takes it
     deadline = time.monotonic() + seconds
     while running(pid) and time.monotonic() < deadline:
         time.sleep(0.02)

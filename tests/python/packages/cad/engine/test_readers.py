@@ -220,6 +220,40 @@ class ReadersTest(unittest.TestCase):
             time.sleep(0.05)
         self.assertEqual(left(), [])
 
+    @unittest.skipIf(os.name == "nt", "no signal stops a process on Windows")
+    def test_a_reader_that_stops_answering_is_given_up_once_said_by_status_and_ended_by_cad_stop(self) -> None:
+        import signal
+
+        from cad._cli.engine_verbs import NOT_ANSWERING, _not_answering
+        from cad._engine import readers, workers
+
+        self.put(0)
+        readers.draw(self.document, self.stills()[:1])
+        [stuck] = readers.listed()
+        os.kill(stuck["pid"], signal.SIGSTOP)
+        self.addCleanup(lambda: workers.running(stuck["pid"]) and os.kill(stuck["pid"], signal.SIGKILL))
+        rows = readers.listed()
+        _not_answering([], rows)
+        self.assertEqual([row["state"] for row in rows], [NOT_ANSWERING], "never idle")
+        # The next read waits for its greeting once, ends it, and is answered by a fresh one; the read after, at once.
+        drawn = readers.draw(self.document, self.stills()[:1])
+        self.assertIsNone(readers.last_reason)
+        self.assertEqual(len(drawn), 1)
+        self.assertFalse(workers.running(stuck["pid"]), "the reader that did not answer ended")
+        [fresh] = readers.listed()
+        self.assertNotEqual(fresh["pid"], stuck["pid"])
+        began = time.monotonic()
+        readers.draw(self.document, self.stills()[:1])
+        self.assertLess(time.monotonic() - began, workers.GREETING_SECONDS, "no wait for a greeting again")
+        # cad stop ends one that does not answer, and says so.
+        os.kill(fresh["pid"], signal.SIGSTOP)
+        self.addCleanup(lambda: workers.running(fresh["pid"]) and os.kill(fresh["pid"], signal.SIGKILL))
+        [row] = readers.stop_all(grace=0.5)
+        self.assertEqual((row["pid"], row["answered"], row["ended"], row["left"]), (fresh["pid"], False, "terminated",
+                                                                                     False), row)
+        self.assertFalse(workers.running(fresh["pid"]))
+        self.assertEqual(readers.listed(), [])
+
     # --- a version handed at the door ----------------------------------------------------------------------------
 
     def handing(self, version: int) -> tuple[bytes, str | None, dict[str, bytes]]:

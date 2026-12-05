@@ -122,6 +122,10 @@ the parts it `meshed` and the `structure`'s name).
   reading the file itself; holding more than three quarters of it once a read or a version it took is done, it goes
   as a worker does after its build, so the next reader starts with room. No other reader's memory is read.
 - **Idle.** A reader exits after `CAD_READER_IDLE_SECONDS` without a request (20 minutes).
+- **No answer.** A reader greets on a thread of its own and its reads release the interpreter, so one that lives,
+  not retiring, yet does not greet within `GREETING_SECONDS` (5 s) is stuck -- stopped or hung: the read that meets it
+  gives it up once (`readers.given_up`), ending it with its group and sweeping its entry, and is answered by a fresh
+  one, so no later read waits on it.
 
 Where no reader can be had -- `CAD_READER=0`, a record folder refused, a start or a door that fails, a reader that
 goes before it answers twice, or a process that is itself a reader or a worker -- the command reads the file in its
@@ -175,7 +179,9 @@ readers   1 of 10
 ```
 
 A worker's line is its script, its process, its state (a build's last progress frame while it builds,
-**Progress**), its memory, how long since it was used and whether a page watches it. With nothing running it says
+**Progress**), its memory, how long since it was used and whether a page watches it. A member whose state says
+`idle` is dialled first, all at once: one that does not greet within a second is said `not answering`, never
+`idle` (`cad stop` ends it). With nothing running it says
 `viewer    not running` and `workers   0 of N`. A reader's line is its file, its process, its state, its memory and
 how long since it was used; with none running there is no `readers` line (`--json` lists `readers` and `readerCap`
 always).

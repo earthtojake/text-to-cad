@@ -36,7 +36,7 @@ from cad._state import places
 from cad._engine import record
 
 __all__ = ["OPT_OUT", "DOCUMENTS", "ask", "begin", "draw", "export", "here", "interpreter", "kernel", "key", "last_reason",
-           "listed", "reach", "retire_all", "stop_all"]
+           "given_up", "listed", "reach", "retire_all", "stop_all"]
 
 # ``CAD_READER=0`` reads every document in the asking process, with no reader.
 OPT_OUT = "CAD_READER"
@@ -115,6 +115,7 @@ def reach(path: str | os.PathLike, *, start: bool = True) -> Any:
     found = workers._dial(item)
     if found is not None or not start:
         return found
+    given_up(item)
     try:
         admitted = record.admit(item.key, kind=record.READERS)
         if admitted.retire is not None:
@@ -122,6 +123,32 @@ def reach(path: str | os.PathLike, *, start: bool = True) -> Any:
     except OSError as error:
         return _none(f"no reader could start: {error.strerror or error}")
     return _started(path, item, python, env)
+
+
+def given_up(item: record.Entry) -> bool:
+    """The reader of ``item`` given up on where it lives, its record written and not retiring, yet did not answer at
+    its door within the greeting's time (``workers.GREETING_SECONDS``; a reader greets on a thread of its own, its
+    reads releasing the interpreter, so one that does not is stuck: stopped, or hung): ended with its group
+    (``workers.end``) and its entry swept, so this read starts a fresh one rather than wait on it at every read.
+    Whether it was."""
+    from cad._engine import workers
+
+    made = item.record() or {}
+    pid = made.get("pid")
+    if not isinstance(pid, int) or isinstance(pid, bool) or record._retiring(item) or not record.lives(item):
+        return False
+    if workers.end(pid) is None:
+        return False
+    import time
+
+    deadline = time.monotonic() + workers.END_SECONDS  # its lock let go a moment after it ends
+    while record.lives(item) and time.monotonic() < deadline:
+        time.sleep(0.02)
+    try:
+        record.sweep(kind=record.READERS)
+    except OSError:
+        pass
+    return True
 
 
 def _started(path: Path, item: record.Entry, python: str, env: dict[str, str]) -> Any:
