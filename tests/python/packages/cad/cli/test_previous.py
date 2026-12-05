@@ -806,6 +806,27 @@ class WarmModelTest(unittest.TestCase):
                          json.loads(json.dumps(held)))
 
 
+    def test_a_file_changed_under_the_same_size_and_times_builds_warm_and_after_a_restart(self) -> None:
+        # Two saves of one length inside one tick of a coarse filesystem clock, or a copy that keeps its times:
+        # the closure and the body's retention both go by the bytes, so the run that says the file changed
+        # runs the body that reads it.
+        data = self.folder / "plate.json"
+        for depth, restart in ((7, False), (8, True)):
+            self.build()
+            self.ran()
+            before = data.stat()
+            data.write_text(json.dumps({"depth": depth}), encoding="utf-8")
+            os.utime(data, ns=(before.st_atime_ns, before.st_mtime_ns))
+            self.assertEqual((data.stat().st_size, data.stat().st_mtime_ns), (before.st_size, before.st_mtime_ns))
+            if restart:
+                self.restart()
+            report = self.build()
+            if not restart:
+                self.assertEqual(report["cache"]["changed"], ["plate.json changed"])
+            self.assertEqual((report["bodies"]["plate.py::plate"], self.ran()[:1]), ("run", ["plate"]), depth)
+            self.assertEqual(report["facts"]["bounds"][1], float(depth))
+
+
 # A script whose module reads its environment as it is imported.
 ENVIRONED = """
 import os
@@ -861,6 +882,21 @@ class LoadTest(unittest.TestCase):
         report = self.strip("20")
         self.assertEqual(report["cache"]["changed"], ["../strip.py: WIDTH changed"])
         self.assertEqual(report["facts"]["bounds"], [20.0, 4.0, 1.0])
+
+    def test_a_file_the_load_read_that_changed_under_the_same_size_and_times_loads_the_script_again(self) -> None:
+        data = self.folder / "height.txt"
+        data.write_text("4", encoding="utf-8")
+        self.script.write_text(textwrap.dedent(ENVIRONED).replace(
+            "bd.Box(WIDTH, 4, 1)", "bd.Box(WIDTH, HEIGHT, 1)").replace(
+            "WIDTH = ", "HEIGHT = float(open(__file__[:-len('strip.py')] + 'height.txt').read())\nWIDTH = "),
+            encoding="utf-8")
+        self.assertEqual(self.strip("10")["facts"]["bounds"], [10.0, 4.0, 1.0])
+        self.assertEqual(self.strip("10")["cache"], {"used": True, "from": "memory"}, "taken: its load is kept")
+        before = data.stat()
+        data.write_text("6", encoding="utf-8")
+        os.utime(data, ns=(before.st_atime_ns, before.st_mtime_ns))
+        self.assertEqual((data.stat().st_size, data.stat().st_mtime_ns), (before.st_size, before.st_mtime_ns))
+        self.assertEqual(self.strip("10")["facts"]["bounds"], [10.0, 6.0, 1.0])
 
 
 if __name__ == "__main__":

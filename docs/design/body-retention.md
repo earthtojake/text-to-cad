@@ -29,10 +29,15 @@ arguments -- is one coarse entry above its calls, kept in the worker's memory
   (`kernel/memo.py`, `_audited`) hears each file the body opens for reading
   (`open`, `json.load`, `Path.read_text`, `np.loadtxt`), Python's own files
   aside (a `.py` or `.pyc`, one of the standard library or an installed
-  package). When the body returns, each is held as its size, mtime and blake2b
-  digest, or as missing. On the next build a file with the same size and mtime
-  is the same; one whose stat moved is hashed again, and the same bytes keep
-  the body (and the new stat); other bytes, or a file gone or come, run it. A
+  package). Each is noted by the SHA-256 of its bytes as the body opens it, or
+  as missing, and held to that when the body returns (a file whose bytes moved
+  while the body ran keeps it from being retained). On the next build the file
+  is hashed again: the same bytes keep the body; other bytes, or a file gone or
+  come, run it. Its size and times decide nothing, here and in the closure
+  alike (**Build closure**): two saves of one length inside one tick of a
+  coarse filesystem clock, or a copy that keeps its times, are another file all
+  the same. So is a file read through the engine, hashed on every ask (a font's
+  once a build), and a kept load's files (`build._stands`). A
   file opened only for writing is an output, not an input. A pipe, a socket or a
   device has no bytes to hold: the body runs on every build, and the report's
   `retention.fallbacks` names the file. `retention.reads` lists, per body, the

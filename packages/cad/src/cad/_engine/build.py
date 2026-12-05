@@ -45,7 +45,7 @@ import warnings
 from collections import OrderedDict
 from dataclasses import dataclass
 from pathlib import Path
-from stat import S_ISREG
+from stat import S_ISDIR, S_ISREG
 from typing import Any, Callable
 
 from cad._engine.ids import canonical, file_id
@@ -318,9 +318,9 @@ def load_script(script: Path) -> Any:
 @dataclass
 class _Load:
     """A script's load kept for its run's later calls: the module and the models it defined, the
-    first-party modules it imported, the parameters it declared (``parameters.recording``), the stat of
-    every file it read, the environment it ran in, and the build's key resolution (``sources.Symbols``),
-    made against that module."""
+    first-party modules it imported, the parameters it declared (``parameters.recording``), every file it
+    read by its bytes and every folder by its names (``_stands``), the environment it ran in, and the
+    build's key resolution (``sources.Symbols``), made against that module."""
 
     key: tuple
     stats: dict[str, tuple | None]
@@ -396,7 +396,7 @@ def _kept_load(key: tuple) -> _Load | None:
         return None
     kept = _LOAD.pop()
     if (kept.key != key or kept.environment != dict(os.environ)
-            or any(_stat(Path(path)) != stat for path, stat in kept.stats.items())):
+            or any(_stands(path) != state for path, state in kept.stats.items())):
         return None
     return kept
 
@@ -540,7 +540,7 @@ def _build(script: Path, functions: list[str] | None = None, *, log: Callable[[s
             context.declared = kept.declared
         else:
             _LOAD.clear()  # this load replaces the modules any kept one held
-            made, began, heard = _made(run), time.time_ns(), []
+            made, heard = _made(run), []
             environment = dict(os.environ)  # the one the load runs in, before its import changes any
             if run_token and not verify:
                 _hear()
@@ -567,10 +567,11 @@ def _build(script: Path, functions: list[str] | None = None, *, log: Callable[[s
                 _HEARD[0] = None
             context.loaded = set(_first_party_modules())
             if run_token and not verify and _made(run) == made:
-                stats = {path: _stat(Path(path)) for path in _loaded_files(script, heard)}
-                sources = [stats.get(getattr(sys.modules.get(name), "__file__", None) or "") for name in context.loaded]
-                # A module edited while it loaded: the load may hold either version, so it is not kept.
-                if all(stat is None or max(stat[0], stat[4]) < began for stat in sources):
+                stats = {path: _stands(path) for path in _loaded_files(script, heard)}
+                sources = [getattr(sys.modules.get(name), "__file__", None) for name in context.loaded]
+                # A module edited while it loaded: the file is no longer the bytes the load compiled, so the
+                # load is not kept.
+                if all(stats.get(file) == ("file", previous.built_digest(file)) for file in sources if file):
                     fresh = _Load(load_key, stats, environment, module, dict(_MODELS), context.loaded,
                                   context.declared)
         loaded = time.perf_counter()
@@ -1338,13 +1339,26 @@ def _signature(tree: Any) -> tuple:
 
 
 def _stat(path: Path) -> tuple | None:
+    """A declared file's state, to say whether an export wrote it (``_outputs``): never what decides a build."""
     try:
         stat = os.stat(path)
-        source = None
-        if path.suffix == ".py" and S_ISREG(stat.st_mode):
-            from cad._engine.sources import digest
+        return (stat.st_mtime_ns, stat.st_size, stat.st_dev, stat.st_ino, stat.st_ctime_ns)
+    except OSError:
+        return None
 
-            source = digest(path)
-        return (stat.st_mtime_ns, stat.st_size, stat.st_dev, stat.st_ino, stat.st_ctime_ns, source)
+
+def _stands(path: str) -> tuple | None:
+    """What a kept load holds a path it read to (``_Load.stats``): a file by the SHA-256 of its bytes, a folder by
+    the names in it -- never by a size or a time, which two saves of one length inside one tick of a coarse
+    filesystem clock share -- anything else by its kind, and None for a path that is not there."""
+    from cad._engine.previous import bytes_digest
+
+    try:
+        mode = os.stat(path).st_mode
+        if S_ISREG(mode):
+            return ("file", bytes_digest(path))
+        if S_ISDIR(mode):
+            return ("folder", tuple(sorted(os.listdir(path))))
+        return ("other", mode)
     except OSError:
         return None
