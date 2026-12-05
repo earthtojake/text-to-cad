@@ -26,7 +26,8 @@ ${choices.google ? html`<p><a href="/signin/google?next=${next}">Sign in with Go
   <input type="hidden" name="next" value="${choices.next}">
   <label>Or with a code mailed to <input type="email" name="email" required autocomplete="email" value="${choices.email ?? ""}"></label>
   <button>Mail me a code</button>
-</form>`, { status: choices.status });
+</form>
+<p class="muted">By continuing you agree to the <a href="/terms">Terms</a> and acknowledge the <a href="/privacy">Privacy Policy</a>.</p>`, { status: choices.status });
 }
 
 /** The page that takes the code mailed to `email`. */

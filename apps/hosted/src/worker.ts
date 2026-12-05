@@ -14,7 +14,7 @@ import { AUTH_ROUTES } from "./auth/routes";
 import type { Env } from "./env";
 import { finished, refuse } from "./http";
 import { mcpFetch } from "./mcp/server";
-import { privacyPage } from "./pages/privacy";
+import { privacyPage, termsPage } from "./pages/legal";
 import { sweep } from "./sweep";
 
 export { Account } from "./objects/account";
@@ -59,7 +59,8 @@ export interface Route {
 export const ROUTES: Route[] = [
   // The service's own address leads to the project's site.
   { path: "/", methods: { GET: { access: "public", handler: () => Response.redirect("https://www.texttocad.dev", 302) } } },
-  // The privacy policy, which the sign-in providers' consent screens link to.
+  // The Terms of Use and the Privacy Policy, which the sign-in page and the sign-in providers' consent screens link to.
+  { path: "/terms", methods: { GET: { access: "public", handler: termsPage } } },
   { path: "/privacy", methods: { GET: { access: "public", handler: privacyPage } } },
   ...AUTH_ROUTES,
   ...STORAGE_ROUTES,

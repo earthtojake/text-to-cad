@@ -1,4 +1,4 @@
-# The viewer and the privacy policy, copied in by build.mjs before a deploy; Wrangler's local state; and any local
+# The viewer and the CAD app's page, copied in by build.mjs before a deploy; Wrangler's local state; and any local
 # secrets file Wrangler reads. None is committed.
 /viewer/
 .wrangler

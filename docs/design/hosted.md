@@ -32,10 +32,12 @@ one comes (a share's delete) asks the router's `who` itself, which asks once a r
 router does. The session cookie is a caller only where a route takes it: on a `session` route, which takes nothing
 else, and on a read (`GET`, `HEAD`) of a method marked `cookie` (a page's reads: `GET /v1/account` and the
 documents'). Everywhere else a caller is a bearer token's, and the cookie alone is `401`. `GET /` is a `302` to
-`https://www.texttocad.dev`; `GET /privacy` is the project's privacy policy, which the sign-in providers' consent
-screens link to: the docs site's own page (`apps/docs/src/app/privacy-policy/page.tsx`), rendered to plain HTML by
-the deploy's build (`build.mjs`, `privacy.mjs`) into the assets as `privacy.html`, served as one of the service's
-pages and at no other path; the routes of signing in are below (`src/auth/routes.ts`), the storage routes and the
+`https://www.texttocad.dev`; `GET /terms` and `GET /privacy` are the service's own Terms of Use and Privacy Policy
+(its Cookie Notice a section of it), which the sign-in page and the sign-in providers' consent screens link to: their
+text is `src/legal/` (`terms.ts`, `privacy.ts`), written in a small part of Markdown and filled in from one object of
+facts (`facts.ts`: the operator, the contact address, and each fact not settled yet, `null`, which the documents
+then leave out), rendered by `markdown.ts` as each is asked for, every heading with its anchor, and served as the
+service's pages (`src/pages/legal.ts`); texttocad.dev's own terms and policy do not cover the service; the routes of signing in are below (`src/auth/routes.ts`), the storage routes and the
 machine's are `src/api/routes.ts`'s, and the earlier share service's pages come last, since any path of one segment is theirs. A
 request to `MCP_ORIGIN`'s host never reaches the router: it is the MCP server's (below).
 
@@ -318,7 +320,9 @@ only as its SHA-256.
 `read:user user:email`, the primary verified address), Google (`/signin/google`, OpenID Connect's code flow with
 PKCE and a nonce; the ID token's issuer, audience, expiry, nonce and `email_verified` are checked) and an email code
 (`POST /signin/email {email}` mails a 6-digit code from `login@cad.fun` through `MAIL`, good for 10 minutes and 5
-tries; `POST /signin/email/verify {email, code}`). A provider's offer is shown only where its client id is set. A
+tries; `POST /signin/email/verify {email, code}`). A provider's offer is shown only where its client id is set, and
+under the forms a line says that continuing agrees to the Terms (`/terms`) and acknowledges the Privacy Policy
+(`/privacy`), with no box to tick. A
 round trip through GitHub or Google is bound to the browser that started it: its random `state` is in the cookie
 `cad_signin` (`Path=/signin`, 10 minutes) and KV keeps what its second half needs under `signin:<sha256(state)>`,
 read once. An identity (`github:<id>`, `google:<sub>`, `email:<address>`) seen before signs in to its account; a new
@@ -495,7 +499,7 @@ environment (`cad-fun-staging`), each its own, by name and never by id; staging'
 | `FILES`, `SHARES` | R2 `cad-fun` (packs, manifests, exports; its lifecycle rule, `files-lifecycle.json`, deletes `x/` a day after it is written) and `cad-shares` (the share service's, read and deleted from only: where the account holds none, the deploy makes it empty, and every earlier link answers `404`) |
 | `MAIL` | `send_email`, from `login@cad.fun`: sign-in codes |
 | `LIMIT_ACCOUNT`, `LIMIT_BUILDS`, `LIMIT_SIGNIN`, `LIMIT_PUBLIC` | 600 reads of shares a minute an account through `cad_http`, 30 builds a minute an account, 10 sign-ins a minute an address, 120 public reads a minute an address |
-| `ASSETS` | The viewer's built client, the privacy policy (`privacy.html`), and the CAD app's page (`mcp/shell.html`, `mcp/app.js`) |
+| `ASSETS` | The viewer's built client and the CAD app's page (`mcp/shell.html`, `mcp/app.js`) |
 
 Variables: `ORIGIN` and `MCP_ORIGIN` (`https://cad.fun`, `https://mcp.cad.fun`; staging's own), and the free
 tier's `FREE_BUILDER_SECONDS` (18000), `FREE_STORED_BYTES` (1 GiB), `BUILD_SECONDS` (300), `IDLE_SECONDS` (90),

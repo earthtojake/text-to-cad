@@ -59,33 +59,66 @@ describe("the viewer's pages", () => {
   });
 });
 
-describe("the privacy policy", () => {
-  const POLICY = "<main><h1>Privacy Policy</h1><section><h2>1. What</h2><p>Text &#38; more</p></section></main>";
-  /** The bindings with the policy built into the assets, or none: what each asked of them kept in `asked`. */
-  const withPolicy = (asked: string[], built = true) => ({ ...env, ASSETS: { fetch: async (request: Request) => {
-    asked.push(new URL(request.url).pathname);
-    return new URL(request.url).pathname === "/privacy.html" && built
-      ? new Response(POLICY, { headers: { "Content-Type": "text/html" } }) : new Response("Not Found", { status: 404 });
-  } } }) as unknown as typeof env;
+describe("the Terms of Use and the Privacy Policy", () => {
+  /** The page's text, its markup and entities taken out. */
+  const text = (html: string) => html.replace(/<[^>]*>/g, " ").replace(/&#(\d+);/g, (_, code) => String.fromCharCode(Number(code)));
+  const DOCUMENTS = [
+    { path: "/terms", title: "Terms of Use", other: "/privacy",
+      sections: ["accounts", "your-content", "acceptable-use", "copyright", "privacy", "disclaimers",
+        "limitation-of-liability", "termination", "governing-law", "contact", "dispute-resolution"] },
+    { path: "/privacy", title: "Privacy Policy", other: "/terms",
+      sections: ["personal-information-we-collect", "how-we-use", "retention", "how-we-share", "your-choices",
+        "international-transfer", "children", "contact", "state-privacy-rights", "european-users", "legal-bases",
+        "cookies", "cookie-choices"] },
+  ];
 
-  it("serves the policy the deploy built, on the service's address and on staging's, as one of its pages", async () => {
+  it("serves each on the service's address and on staging's, as one of its pages, with its date and sections", async () => {
     for (const origin of ["https://cad.fun", "https://staging.cad.fun"]) {
-      const asked: string[] = [];
-      const answer = await worker.fetch(new Request(`${origin}/privacy`), withPolicy(asked), createExecutionContext());
-      expect(answer.status, origin).toBe(200);
-      expect(asked).toEqual(["/privacy.html"]);
-      expect(answer.headers.get("Content-Type")).toBe("text/html; charset=utf-8");
-      expect(answer.headers.get("Content-Security-Policy")).toMatch(/^default-src 'none'; style-src 'unsafe-inline'/);
-      expect(answer.headers.get("X-Robots-Tag")).toBe("noindex, nofollow");
-      const html = await answer.text();
-      expect(html).toContain("<title>Privacy Policy · cad.fun</title>");
-      expect(html).toContain(`<body>${POLICY}</body>`);
+      for (const { path, title, other, sections } of DOCUMENTS) {
+        const answer = await worker.fetch(new Request(`${origin}${path}`), env, createExecutionContext());
+        expect(answer.status, `${origin}${path}`).toBe(200);
+        expect(answer.headers.get("Content-Type")).toBe("text/html; charset=utf-8");
+        expect(answer.headers.get("Content-Security-Policy")).toMatch(/^default-src 'none'; style-src 'unsafe-inline'/);
+        expect(answer.headers.get("X-Robots-Tag")).toBe("noindex, nofollow");
+        const html = await answer.text();
+        expect(html).toContain(`<title>${title} · cad.fun</title>`);
+        expect(html).toContain(`<h1>${title}</h1>`);
+        expect(html).toMatch(/Effective as of [^.<]+\. Last revised [A-Z][a-z]+ \d{1,2}, \d{4}\./);
+        expect(html).toContain(`<a href="${other}">`);
+        for (const id of sections) expect(html, `${path}#${id}`).toMatch(new RegExp(`<h[23] id="${id}">`));
+        // Every anchor is named once, and every link within the page lands on one.
+        const ids = [...html.matchAll(/ id="([^"]+)"/g)].map((found) => found[1]);
+        expect(new Set(ids).size).toBe(ids.length);
+        for (const [, id] of html.matchAll(/href="#([^"]+)"/g)) expect(ids, `${path} links #${id}`).toContain(id);
+        expect(html).toContain("mailto:contact@cad.fun");
+      }
     }
   });
 
-  it("answers 404 where the deploy built none, and serves its built file at no other path", async () => {
-    await refusal(await call("/privacy", { bindings: withPolicy([], false) }), 404, "not_found");
-    await refusal(await call("/privacy.html", { bindings: withPolicy([]) }), 404, "not_found");
-    await refusal(await call("/privacy", { method: "POST", bindings: withPolicy([]) }), 405, "method_not_allowed");
+  it("leaves no blank of the templates they were written from", async () => {
+    for (const { path } of DOCUMENTS) {
+      const html = await (await call(path)).text();
+      const words = text(html);
+      expect(words, path).not.toMatch(/\[[^\]]*\]/);
+      expect(words, path).not.toMatch(/\b(TODO|TBD|INSERT|ADD)\b|\[|\]|<mark>|\bCompany Name\b|company\.com|email@email|202\[/);
+      expect(html, path).not.toMatch(/\*\*|\]\(|\{#/);
+    }
+  });
+
+  it("links each other, and the Terms the acceptable use policy where its rules and notices are", async () => {
+    const terms = await (await call("/terms")).text();
+    expect(terms).toContain('<a href="/privacy">Privacy Policy</a>');
+    expect(terms).toContain('<a href="/privacy#cookies">');
+    expect(terms.match(/<a href="\/acceptable-use">/g)?.length).toBe(2);
+    expect((await (await call("/privacy")).text())).toContain('<a href="/terms">Terms of Use</a>');
+  });
+
+  it("answers no other method, and the sign-in page says what continuing agrees to", async () => {
+    await refusal(await call("/privacy", { method: "POST" }), 405, "method_not_allowed");
+    await refusal(await call("/terms", { method: "POST" }), 405, "method_not_allowed");
+    const signin = await (await call("/signin")).text();
+    expect(signin).toContain('By continuing you agree to the <a href="/terms">Terms</a> and acknowledge the '
+      + '<a href="/privacy">Privacy Policy</a>.');
+    expect(signin.indexOf("By continuing")).toBeGreaterThan(signin.lastIndexOf("</form>"));
   });
 });
