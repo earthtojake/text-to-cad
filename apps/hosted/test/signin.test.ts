@@ -4,7 +4,9 @@ import { afterEach, describe, expect, it, vi } from "vitest";
 import { sha256, stamp } from "../src/auth/secrets";
 import { clientKey } from "../src/http";
 import { codeMail } from "../src/auth/mail";
+import { authorizeUrl, consent, register } from "./apps";
 import { address, api, Browser, call, mail, mailedCode, ORIGIN } from "./browser";
+import { start } from "./computer";
 
 
 afterEach(() => {
@@ -641,5 +643,169 @@ describe("the sign-in page", () => {
     const refused = await (await again.post("/signin/email", { email: "nope" })).text();
     expect(refused).toContain("That is no email address.");
     expect(refused).not.toContain("Signed out.");
+  });
+});
+
+describe("a session that ended in the middle of connecting something", () => {
+  /** The two pages a person is sent to with something to answer: a device code's, and an app's authorization. */
+  async function places(): Promise<{ path: string; shows: (browser: Browser) => Promise<void> }[]> {
+    const flow = await start();
+    const client = await register("Mid Flow App");
+    const asked = await authorizeUrl(client);
+    return [
+      { path: `/device?code=${flow.user_code}`, shows: async (browser) => {
+        const page = await browser.fetch(`/device?code=${flow.user_code}`);
+        expect(page.status).toBe(200);
+        expect(await page.text()).toContain(`<p class="shown">${flow.user_code}</p>`);
+      } },
+      { path: asked.path, shows: async (browser) => {
+        const { text } = await consent(browser, asked.path);
+        expect(text).toContain("<h1>Mid Flow App wants to connect to your cad.fun account</h1>");
+        expect(text).toContain(`<input type="hidden" name="asked" value="${asked.path.replace(/&/g, "&#38;")}">`);
+      } },
+    ];
+  }
+
+  it("comes back to the same page, its code or its whole request kept, after signing in with GitHub", async () => {
+    for (const [n, place] of (await places()).entries()) {
+      const browser = new Browser();
+      const away = await browser.fetch(place.path);
+      expect(away.headers.get("Location")).toBe(`/signin?next=${encodeURIComponent(place.path)}`);
+      const page = await (await browser.fetch(away.headers.get("Location")!)).text();
+      expect(page).toContain(`href="/signin/github?next=${encodeURIComponent(place.path)}"`);
+      github({ id: 5100 + n, login: "mid", name: "Mid" }, [{ email: address("mid"), primary: true, verified: true }]);
+      const trip = await roundTrip(browser, "github", place.path);
+      const signed = await trip.back({ code: "c", state: trip.to.searchParams.get("state")! });
+      expect(signed.status).toBe(302);
+      expect(signed.headers.get("Location")).toBe(place.path);
+      await place.shows(browser);
+      vi.restoreAllMocks();
+    }
+  });
+
+  it("comes back to the same page after signing in with Google", async () => {
+    for (const [n, place] of (await places()).entries()) {
+      const browser = new Browser();
+      const page = await (await browser.fetch(`/signin?next=${encodeURIComponent(place.path)}`)).text();
+      expect(page).toContain(`href="/signin/google?next=${encodeURIComponent(place.path)}"`);
+      const nonce = { value: "" };
+      providers([["https://oauth2.googleapis.com/token", () => Response.json({ access_token: "ya29.test",
+        id_token: idToken({ iss: "https://accounts.google.com", aud: "test-google-client", sub: `52${n}`,
+          email: address("mid"), email_verified: true, name: "Mid", nonce: nonce.value,
+          exp: Math.floor(Date.now() / 1000) + 600 }) })]]);
+      const trip = await roundTrip(browser, "google", place.path);
+      nonce.value = trip.to.searchParams.get("nonce")!;
+      const signed = await trip.back({ code: "c", state: trip.to.searchParams.get("state")! });
+      expect(signed.status).toBe(302);
+      expect(signed.headers.get("Location")).toBe(place.path);
+      await place.shows(browser);
+      vi.restoreAllMocks();
+    }
+  });
+
+  it("comes back to the same page after signing in with an email code, a new code asked for on the way too", async () => {
+    for (const place of await places()) {
+      const browser = new Browser();
+      const page = await (await browser.fetch(`/signin?next=${encodeURIComponent(place.path)}`)).text();
+      const kept = `<input type="hidden" name="next" value="${place.path.replace(/&/g, "&#38;")}">`;
+      expect(page).toContain(kept);
+      const email = address("mid");
+      const asked = await (await browser.post("/signin/email", { email, next: place.path })).text();
+      // The code's page carries it on, in its own form and in "Send a new code"'s.
+      expect(asked.split(kept).length - 1).toBe(2);
+      const first = await mailedCode(email);
+      const again = await (await browser.post("/signin/email", { email, next: place.path })).text();
+      expect(again.split(kept).length - 1).toBe(2);
+      let code = await mailedCode(email);
+      for (let tries = 0; code === first && tries < 100; tries += 1) {
+        await new Promise((resolve) => setTimeout(resolve, 20));
+        code = await mailedCode(email);
+      }
+      const signed = await browser.post("/signin/email/verify", { code, next: place.path });
+      expect(signed.status).toBe(302);
+      expect(signed.headers.get("Location")).toBe(place.path);
+      await place.shows(browser);
+    }
+  });
+
+  it("comes back to an app's request when the consent page is answered after its session ended", async () => {
+    const [, place] = await places();
+    const browser = new Browser();
+    await browser.signInByEmail(address());
+    const { handle } = await consent(browser, place.path);
+    browser.cookies.delete("cad_session");
+    const answered = await browser.post("/oauth/authorize", { handle, decision: "allow", scope: "cad:read", asked: place.path });
+    expect(answered.status).toBe(302);
+    expect(answered.headers.get("Location")).toBe(`/signin?next=${encodeURIComponent(place.path)}`);
+    // Only to a request of this service's own, and only from its own page.
+    for (const asked of ["https://elsewhere.example/oauth/authorize?x=1", "/account", "//elsewhere.example/oauth/authorize?x"]) {
+      expect((await browser.post("/oauth/authorize", { handle, decision: "allow", asked })).status, asked).toBe(401);
+    }
+    expect((await browser.post("/oauth/authorize", { handle, decision: "allow", asked: place.path },
+      { origin: "https://elsewhere.example" })).status).toBe(401);
+  });
+});
+
+describe("the session", () => {
+  it("signs in reads from anywhere, but a change only from the service's own pages, and ends at sign-out", async () => {
+    const browser = new Browser();
+    await browser.signInByEmail(address());
+    expect((await browser.fetch("/v1/account", { origin: "https://elsewhere.example" })).status).toBe(200);
+    // Made from another site, or with no origin at all, a change is not the session's.
+    for (const origin of ["https://elsewhere.example", "https://mcp.cad.fun", null]) {
+      const answer = await browser.fetch("/v1/tokens", { method: "POST", origin,
+        headers: { "Content-Type": "application/json" }, body: JSON.stringify({ name: "ci" }) });
+      expect(answer.status, String(origin)).toBe(401);
+    }
+    const token = browser.cookies.get("cad_session")!;
+    // Sign out posted from another site changes nothing: the browser is not told to forget its cookie either.
+    for (const origin of ["https://elsewhere.example", null]) {
+      const foreign = await browser.post("/signout", {}, { origin });
+      expect(foreign.status).toBe(302);
+      expect(foreign.headers.getSetCookie()).toEqual([]);
+      expect(browser.cookies.get("cad_session")).toBe(token);
+    }
+    // Sign out, the account page's form, ends the session on the service, not only in the browser.
+    expect((await browser.fetch("/account")).status).toBe(200);
+    const out = await browser.post("/signout", {});
+    expect(out.status).toBe(302);
+    expect(browser.cookies.has("cad_session")).toBe(false);
+    expect(await env.DB.prepare("SELECT count(*) AS n FROM sessions WHERE hash = ?").bind(await sha256(token)).first("n")).toBe(0);
+    expect((await browser.fetch("/v1/account")).status).toBe(401);
+    expect((await api("/v1/account", { headers: { Cookie: `cad_session=${token}` } })).status).toBe(401);
+  });
+
+  it("lives 30 days from its last use", async () => {
+    const browser = new Browser();
+    await browser.signInByEmail(address());
+    const hash = await sha256(browser.cookies.get("cad_session")!);
+    await env.DB.prepare("UPDATE sessions SET used = '2026-01-01T00:00:00Z', expires = '2099-01-01T00:00:00Z' WHERE hash = ?").bind(hash).run();
+    expect((await browser.fetch("/v1/account")).status).toBe(200);
+    const renewed = await env.DB.prepare("SELECT used, expires FROM sessions WHERE hash = ?").bind(hash).first<{ used: string; expires: string }>();
+    expect(Date.parse(renewed!.expires) - Date.parse(renewed!.used)).toBe(30 * 86_400_000);
+    await env.DB.prepare("UPDATE sessions SET expires = '2026-01-01T00:00:00Z' WHERE hash = ?").bind(hash).run();
+    expect((await browser.fetch("/v1/account")).status).toBe(401);
+  });
+
+  it("leads the pages to /signin and back, and /signin straight on once signed in", async () => {
+    const browser = new Browser();
+    const account = await browser.fetch("/account");
+    expect(account.status).toBe(302);
+    expect(account.headers.get("Location")).toBe("/signin?next=%2Faccount");
+    const page = await browser.fetch("/signin?next=%2Fdevice");
+    expect(page.status).toBe(200);
+    const text = await page.text();
+    expect(text).toContain('href="/signin/github?next=%2Fdevice"');
+    expect(text).toContain('href="/signin/google?next=%2Fdevice"');
+    expect(page.headers.get("Content-Security-Policy")).toContain("frame-ancestors 'none'");
+    // `next` leads only to this service; anywhere else, and nowhere, is the home.
+    for (const next of ["https://elsewhere.example/", "//elsewhere.example/", "/\\elsewhere.example"]) {
+      expect(await (await browser.fetch(`/signin?next=${encodeURIComponent(next)}`)).text()).toContain('value="/home"');
+    }
+    expect(await (await browser.fetch("/signin")).text()).toContain('value="/home"');
+    await browser.signInByEmail(address());
+    const on = await browser.fetch("/signin?next=%2Fdevice");
+    expect(on.status).toBe(302);
+    expect(on.headers.get("Location")).toBe("/device");
   });
 });

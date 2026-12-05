@@ -205,13 +205,6 @@ ${options.card ? "" : SITE_FOOTER}</body></html>`;
   return new Response(document.text, { status: options.status ?? 200, headers });
 }
 
-/** Who a page that grants access acts for: the account's address, and a way to sign in as someone else, back to
- * `next`. */
-export function signedInAs(email: string, next: string): Html {
-  return html`<form method="post" action="/signout"><input type="hidden" name="next" value="${next}">
-  <span>Signed in as <strong>${email}</strong>.</span> <button>Not you? Sign out</button></form>`;
-}
-
 /** A redirect to a path of the service, or another address, keeping `headers` (cookies among them). */
 export function redirect(location: string, headers: HeadersInit = {}): Response {
   const answer = new Headers(headers);

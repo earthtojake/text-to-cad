@@ -20,13 +20,13 @@ import { AuthorizationError, CimdFetchError, OAuthAuthorizationServer, type Auth
 
 import type { Env } from "../env";
 import { consentPage, consentFailed } from "../pages/consent";
-import { emailOf } from "./accounts";
-import { redirect } from "../pages/page";
+import { personOf } from "./accounts";
+import { nextPath, redirect } from "../pages/page";
 import type { Context } from "../worker";
 import { SCOPES, type Scope } from "./scopes";
 import { pollDevice } from "./device";
 import { sha256 } from "./secrets";
-import { signedIn } from "./sessions";
+import { sameOrigin, signedIn } from "./sessions";
 
 /** What every grant's props hold: the account it acts as. */
 export interface Props {
@@ -190,15 +190,23 @@ export async function authorizeRoute({ request, env, url }: Context): Promise<Re
   const details = await api.describeConsent(asked);
   const consent = await api.beginConsent(asked);
   return consentPage({ ...details, scope: scopesOf(details.scope) }, consent.handle, consent.headers,
-    (await emailOf(env, session.account)) ?? "", url.pathname + url.search);
+    (await personOf(env, session.account)) ?? { email: "", name: "" }, url.pathname + url.search);
 }
 
-/** POST /oauth/authorize: the person's answer. Allowed, the app's grant is made for the scopes they kept. */
+/** POST /oauth/authorize: the person's answer. Allowed, the app's grant is made for the scopes the form carries
+ * (the page's: every one asked for). The service's own page posted by a browser no longer signed in goes to sign in
+ * and back to the question it was answering (`asked`, an authorization request of this service, parsed again there). */
 export async function consentRoute({ request, env }: Context): Promise<Response> {
   const api = await helpers(env);
   const session = await signedIn(request, env);
-  if (!session) return consentFailed("Sign in to cad.fun again, then start from the app.", 401);
   const form = new URLSearchParams(await request.clone().text());
+  if (!session) {
+    const asked = nextPath(form.get("asked"), "");
+    if (sameOrigin(request) && asked.startsWith("/oauth/authorize?")) {
+      return redirect(`/signin?next=${encodeURIComponent(asked)}`);
+    }
+    return consentFailed("Sign in to cad.fun again, then start from the app.", 401);
+  }
   const handle = form.get("handle") ?? "";
   try {
     if (form.get("decision") !== "allow") {
