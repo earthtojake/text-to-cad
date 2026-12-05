@@ -33,8 +33,9 @@ the others hold, and two whose builds end together decide nothing about each oth
 - **A ceiling on a busy worker.** A build in native code cannot stop itself, so a worker past `CAD_WORKER_CEILING_MB`
   (default: half the machine's memory, at least 4 GiB; `0` for none) stops its own work: the build fails as one out
   of memory, said once (the worker's own line goes to its log alone), at what size and past which setting, and,
-  where the ceiling is below what the worker held as the build began, that the ceiling is what to raise
-  (`workers.over_memory`, of its state's `ceilingPassed`).
+  where the ceiling is below what the worker holds before the model does anything (its kernel loaded: a fresh
+  worker's first build begins while it loads, and one passed then is the ceiling's), that the ceiling is what to
+  raise (`workers.over_memory`, of its state's `ceilingPassed`).
 - **One measure of its memory.** The ceiling is judged by one figure everywhere -- during a build, after it and
   between builds -- and it is the figure `rssMb` and `cad status` show: the memory the system charges the process,
   swapped and compressed pages with it (`worker.footprint_mb`: resident and swapped on Linux, Activity Monitor's on

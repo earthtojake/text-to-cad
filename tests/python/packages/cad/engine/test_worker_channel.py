@@ -568,6 +568,28 @@ class LeaveTest(WorkerCase):
         awaited(lambda: not alive(worker.pid), what="the worker past its ceiling gone")
         record.sweep()
 
+    def test_a_ceiling_below_a_worker_with_its_kernel_loaded_is_named_as_what_to_raise(self) -> None:
+        # A fresh worker's first build begins while its kernel still loads: a ceiling below what the worker holds once
+        # the kernel is in is the ceiling's fault, though the worker held less as the build began.
+        from cad._engine import record, workers
+
+        measured = self.script("measured")
+        worker = self.reached(measured)
+        worker.request(self.order(worker, measured))
+        [item] = record.entries()
+        held = float((item.state() or {})["rssMb"])
+        worker.request({"op": "retire"})
+        awaited(lambda: not alive(worker.pid), what="the measuring worker gone")
+        record.sweep()
+        script = self.script("gated", GATED)
+        fresh = self.reached(script, CAD_WORKER_CEILING_MB=str(round(held * 0.8)))
+        with self.assertRaises(workers.WorkerLost) as lost:
+            fresh.request(self.order(fresh, script))
+        self.assertEqual(lost.exception.reason, "over_memory")
+        self.assertIn("the ceiling is below what a worker holds before it builds anything", str(lost.exception))
+        awaited(lambda: not alive(fresh.pid), what="the worker past its ceiling gone")
+        record.sweep()
+
     def test_a_model_that_exits_ends_the_run_with_its_status_as_with_no_worker_and_its_worker_stays(self) -> None:
         from cad._engine import api, record
 
