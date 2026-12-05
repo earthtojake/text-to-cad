@@ -23,9 +23,10 @@ import type { Env } from "../env";
 import { clientAddress } from "../http";
 import { hex } from "../ids";
 import { nextPath } from "../pages/page";
-import { codePage, signinPage } from "../pages/signin";
+import { codePage, deadCodePage, signinPage } from "../pages/signin";
 import type { Context } from "../worker";
 import { normalEmail, plausibleEmail } from "./accounts";
+import { codeMail } from "./mail";
 import { cookie, sameOrigin } from "./sessions";
 import { newId, same, secret, sha256, stamp } from "./secrets";
 import { fields, finish, SIGNED_IN, signinAllowed } from "./signin";
@@ -125,6 +126,11 @@ function signinChoices(env: Env, next: string, email: string, refusal: string, s
 /** The line that refuses a form posted from anywhere but the service's own page. */
 const NOT_OURS = "That form was not sent from this site's sign-in page: start again here.";
 
+/** Why a code no longer works: its tries are out, or its 10 minutes, or it signed in once already. */
+const TRIED = "Too many wrong codes.";
+const EXPIRED = "It expired: a code works for 10 minutes.";
+const USED = "It was already used.";
+
 /** The line of a client locked out of an address's codes, naming the other ways in where there are any. */
 function lockedOut(env: Env): string {
   const others = [env.GITHUB_CLIENT_ID ? "GitHub" : "", env.GOOGLE_CLIENT_ID ? "Google" : ""].filter(Boolean);
@@ -169,9 +175,7 @@ export async function emailSend({ request, env }: Context): Promise<Response> {
     .bind(id, email, await codeHash(key, id, code), await sha256(browser), most,
       stamp(Date.now() + CODE_SECONDS * 1000)).run();
   try {
-    await env.MAIL.send({ from: { name: "cad.fun", email: SENDER }, to: email, subject: `${code} is your cad.fun code`,
-      text: `Your code to sign in to cad.fun as ${email} is ${code}.\n\nIt works for 10 minutes, in the browser that `
-        + "asked for it. If you did not ask to sign in, ignore this mail: nothing happens without the code.\n" });
+    await env.MAIL.send({ from: { name: "cad.fun", email: SENDER }, to: email, ...codeMail(code, email) });
   } catch {
     await env.DB.prepare("DELETE FROM email_codes WHERE id = ?1").bind(id).run();
     return signinChoices(env, next, email, "The code could not be mailed: try again in a moment.", 502,
@@ -214,11 +218,12 @@ export async function emailVerify({ request, env }: Context): Promise<Response> 
     + "WHERE id = ?1 AND browser = ?2 AND tries < most AND expires > ?3 RETURNING hash, tries, most")
     .bind(held.id, browser, now, await peek(env, wrongDay), WRONG_AN_ADDRESS_A_DAY)
     .first<{ hash: string; tries: number; most: number }>();
+  // A code that is dead says so on a page of its own, whose one button mails a new one.
+  const dead = (why: string) => deadCodePage(email, next, why, 400, { "Set-Cookie": END_CODE });
   if (!taken) {
     const live = await env.DB.prepare("SELECT 1 AS live FROM email_codes WHERE id = ?1 AND expires > ?2")
       .bind(held.id, now).first();
-    return ended(live ? "Too many wrong codes: ask for a new one." : "That code has expired: ask for a new one.",
-      email);
+    return dead(live ? TRIED : EXPIRED);
   }
   const right = new RegExp(`^\\d{${CODE_DIGITS}}$`).test(typed)
     && same(await codeHash(key, held.id, typed), taken.hash);
@@ -227,11 +232,11 @@ export async function emailVerify({ request, env }: Context): Promise<Response> 
       counting(env, wrongDay, DAY)]);
     if ((pair.results[0]?.count ?? 0) >= WRONG_AN_ADDRESS_A_CLIENT) return ended(lockedOut(env), email, 429);
     const left = taken.most - taken.tries;
-    if (left <= 0) return ended("Too many wrong codes: ask for a new one.", email);
+    if (left <= 0) return dead(TRIED);
     return codePage(email, next, `Wrong code. ${left} ${left === 1 ? "try" : "tries"} left.`, 400);
   }
   const used = await env.DB.prepare("DELETE FROM email_codes WHERE id = ?1 AND hash = ?2 RETURNING id")
     .bind(held.id, taken.hash).first();
-  if (!used) return ended("That code has expired: ask for a new one.", email);
+  if (!used) return dead(USED);
   return finish(env, { provider: "email", subject: email, email, name: "" }, next, { "Set-Cookie": END_CODE });
 }

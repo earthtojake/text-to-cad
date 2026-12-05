@@ -6,16 +6,17 @@ import { cloudflareTest, readD1Migrations } from "@cloudflare/vitest-plugin";
 import { defineConfig } from "vitest/config";
 
 // The local send_email binding writes each mail's text to a file of Miniflare's temporary folder
-// (<tmp>/miniflare-<run>/email/email-text/<message id>.txt). The tests read their mail there through TEST_MAILBOX:
-// `GET ?to=<address>` answers the text of the newest mail of this run that names the address, awaiting it for 5
-// seconds at most, or 404. Each test mails an address of its own.
+// (<tmp>/miniflare-<run>/email/email-text/<message id>.txt), and its HTML to one beside it (email-html/<message
+// id>.html). The tests read their mail there through TEST_MAILBOX: `GET ?to=<address>` answers the text of the newest
+// mail of this run that names the address (`&part=html`: its HTML), awaiting it for 5 seconds at most, or 404. Each
+// test mails an address of its own.
 const STARTED = Date.now();
 
-function mails(): string[] {
+function mails(part: "text" | "html"): string[] {
   const found: string[] = [];
   for (const run of fs.readdirSync(os.tmpdir())) {
     if (!run.startsWith("miniflare-")) continue;
-    const folder = path.join(os.tmpdir(), run, "email", "email-text");
+    const folder = path.join(os.tmpdir(), run, "email", `email-${part}`);
     let names: string[];
     try {
       names = fs.readdirSync(folder);
@@ -27,9 +28,9 @@ function mails(): string[] {
   return found;
 }
 
-function newest(to: string): string | null {
+function newest(to: string, part: "text" | "html"): string | null {
   let best: { at: number; text: string } | null = null;
-  for (const file of mails()) {
+  for (const file of mails(part)) {
     try {
       const at = fs.statSync(file).mtimeMs;
       if (at < STARTED) continue;
@@ -43,11 +44,13 @@ function newest(to: string): string | null {
 }
 
 async function mailbox(request: Request): Promise<Response> {
-  const to = new URL(request.url).searchParams.get("to");
+  const asked = new URL(request.url).searchParams;
+  const to = asked.get("to");
   if (!to) return new Response("name an address: ?to=", { status: 400 });
+  const part = asked.get("part") === "html" ? "html" : "text";
   const until = Date.now() + 5000;
   for (;;) {
-    const text = newest(to);
+    const text = newest(to, part);
     if (text !== null) return new Response(text);
     if (Date.now() > until) return new Response("no mail", { status: 404 });
     await new Promise((resolve) => setTimeout(resolve, 20));

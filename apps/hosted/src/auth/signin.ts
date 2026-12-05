@@ -5,6 +5,11 @@
  * A round trip through another provider is bound to the browser that started it: its `state` is random, the browser
  * holds it in the cookie `cad_signin` (10 minutes, sent only under /signin), and KV keeps what the second half needs
  * under its SHA-256, read once.
+ *
+ * Signing out says so on the sign-in page: ending a session sets the cookie `cad_signed_out` (30 seconds, sent only
+ * under /signin, holding nothing), and the page shows "Signed out." while the browser carries it. Only a sign-out
+ * that ended a session sets it, so no link can make the page say so; it is left to run out rather than cleared when
+ * read, since the home signs out by a script's request, which follows the redirect before the browser itself does.
  */
 
 import type { Env } from "../env";
@@ -23,6 +28,8 @@ export const SIGNED_IN = "/home";
 /** How long a provider's round trip may take. */
 const TRIP_SECONDS = 600;
 const TRIP_COOKIE = "cad_signin";
+const OUT_COOKIE = "cad_signed_out";
+const OUT_SECONDS = 30;
 
 /** The fields of a form, or of a JSON object, a page posts. */
 export async function fields(request: Request): Promise<Record<string, string>> {
@@ -58,18 +65,23 @@ export async function finish(env: Env, identity: Identity, next: string, headers
 export async function signinRoute({ request, env, url }: Context): Promise<Response> {
   const next = nextPath(url.searchParams.get("next"), SIGNED_IN);
   if (await signedIn(request, env)) return redirect(next);
-  return signinPage({ next, github: !!env.GITHUB_CLIENT_ID, google: !!env.GOOGLE_CLIENT_ID });
+  return signinPage({ next, github: !!env.GITHUB_CLIENT_ID, google: !!env.GOOGLE_CLIENT_ID,
+    note: cookie(request, OUT_COOKIE) ? "Signed out." : undefined });
 }
 
 /** POST /signout, from the service's own page: the session ends, here and in the browser, and on to the sign-in page
- * (with the form's `next`, where it names one, for a page that offers to sign in as someone else). Posted from
- * anywhere else, it changes nothing, in the browser either. */
+ * (with the form's `next`, where it names one, for a page that offers to sign in as someone else), which says
+ * "Signed out." where a session was ended. Posted from anywhere else, it changes nothing, in the browser either. */
 export async function signoutRoute({ request, env }: Context): Promise<Response> {
   if (!sameOrigin(request)) return redirect("/signin");
   const session = await signedIn(request, env);
   if (session) await endSession(env, session.token);
   const next = nextPath((await fields(request)).next, "");
-  return redirect(next ? `/signin?next=${encodeURIComponent(next)}` : "/signin", { "Set-Cookie": sessionCookie(null) });
+  const headers = new Headers({ "Set-Cookie": sessionCookie(null) });
+  if (session) {
+    headers.append("Set-Cookie", `${OUT_COOKIE}=1; Path=/signin; HttpOnly; Secure; SameSite=Lax; Max-Age=${OUT_SECONDS}`);
+  }
+  return redirect(next ? `/signin?next=${encodeURIComponent(next)}` : "/signin", headers);
 }
 
 /** What a provider's round trip keeps between its halves. */

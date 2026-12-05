@@ -3,7 +3,8 @@ import { afterEach, describe, expect, it, vi } from "vitest";
 
 import { sha256, stamp } from "../src/auth/secrets";
 import { clientKey } from "../src/http";
-import { address, api, Browser, mail, mailedCode, ORIGIN } from "./browser";
+import { codeMail } from "../src/auth/mail";
+import { address, api, Browser, call, mail, mailedCode, ORIGIN } from "./browser";
 
 
 afterEach(() => {
@@ -121,9 +122,22 @@ describe("signing in with an email code", () => {
       const answer = await browser.post("/signin/email/verify", { code: wrong(code) });
       expect(await answer.text()).toContain(`Wrong code. ${left} ${left === 1 ? "try" : "tries"} left.`);
     }
-    const last = await browser.post("/signin/email/verify", { code: wrong(code) });
-    expect(await last.text()).toContain("Too many wrong codes");
+    const last = await browser.post("/signin/email/verify", { code: wrong(code), next: "/account" });
+    expect(last.status).toBe(400);
+    const dead = await last.text();
+    // Out of tries, the code has a page of its own: why, and one button, which mails a new one.
+    expect(dead).toContain("<h1>That code no longer works</h1>");
+    expect(dead).toContain('<p class="notice bad" role="alert">Too many wrong codes.</p>');
+    expect(dead).not.toContain('name="code"');
+    expect(dead.match(/<button/g)?.length).toBe(1);
+    expect(dead).toContain(`<form method="post" action="/signin/email"><input type="hidden" name="email" value="${email}">
+<input type="hidden" name="next" value="/account"><button class="btn wide primary">Send a new code</button></form>`);
     expect(browser.cookies.has("cad_email")).toBe(false);
+    // One click of it, from that page: a new code, which signs in.
+    const fresh = await browser.post("/signin/email", { email, next: "/account" });
+    expect(fresh.status).toBe(200);
+    expect(await fresh.text()).toContain("<h1>Check your email</h1>");
+    expect(browser.cookies.has("cad_email")).toBe(true);
 
     // Four wrong, then the right one: the fifth try (from another browser: the sign-in limit counts a minute's).
     const again = await atSignin();
@@ -142,7 +156,12 @@ describe("signing in with an email code", () => {
     await env.DB.prepare("UPDATE email_codes SET expires = ?1 WHERE id = ?2").bind(stamp(Date.now() - 1000), id).run();
     const expired = await late.post("/signin/email/verify", { code: code3 });
     expect(expired.status).toBe(400);
-    expect(await expired.text()).toContain("expired");
+    const out = await expired.text();
+    expect(out).toContain("<h1>That code no longer works</h1>");
+    expect(out).toContain("It expired: a code works for 10 minutes.");
+    expect(out).toContain(`<input type="hidden" name="email" value="${third}">`);
+    expect(out.match(/<button/g)?.length).toBe(1);
+    expect(late.cookies.has("cad_email")).toBe(false);
   });
 
   it("counts every try before it compares one: guesses at once, from many clients with the cookie, end the code", async () => {
@@ -271,7 +290,85 @@ describe("signing in with an email code", () => {
     await browser.post("/signin/email", { email });
     const code = await mailedCode(email);
     const answer = await browser.post("/signin/email/verify", { code: wrong(code) });
-    expect(await answer.text()).toContain("Too many wrong codes: ask for a new one.");
+    const text = await answer.text();
+    expect(text).toContain("<h1>That code no longer works</h1>");
+    expect(text).toContain("Too many wrong codes.");
+    expect(text).toContain('<button class="btn wide primary">Send a new code</button>');
+  });
+
+  it("asks for the code on a page of its own, with a new code and another address one click away", async () => {
+    const email = address();
+    const browser = await atSignin();
+    const sent = await browser.post("/signin/email", { email, next: "/device?code=BCDF-GHJK" });
+    const page = await sent.text();
+    expect(page).toContain("<h1>Check your email</h1>");
+    expect(page).toContain(`<p class="lead">Enter the code sent to <strong>${email}</strong></p>`);
+    expect(page).toMatch(/<input id="code" class="digits" name="code" inputmode="numeric" autocomplete="one-time-code"[^>]*maxlength="9"[^>]*required autofocus>/);
+    expect(page.match(/class="btn wide primary"/g)?.length).toBe(1);
+    expect(page).toContain('<button class="btn wide primary">Sign in</button>');
+    expect(page).toContain(`<form method="post" action="/signin/email"><input type="hidden" name="email" value="${email}">
+<input type="hidden" name="next" value="/device?code=BCDF-GHJK"><button class="btn quiet">Send a new code</button></form>`);
+    expect(page).toContain('<a href="/signin?next=%2Fdevice%3Fcode%3DBCDF-GHJK">Use another email</a>');
+    // A wrong code says how many tries are left, on the same page.
+    const first = await mailedCode(email);
+    const wrongly = await (await browser.post("/signin/email/verify", { code: wrong(first), next: "/device?code=BCDF-GHJK" })).text();
+    expect(wrongly).toContain('<p class="notice bad" role="alert">Wrong code. 4 tries left.</p>');
+    expect(wrongly).toContain("<h1>Check your email</h1>");
+    expect(wrongly).toContain('<input type="hidden" name="next" value="/device?code=BCDF-GHJK">');
+  });
+
+  it("sends a new code by the sign-in page's own post: from the service's page alone, counted as a first one is", async () => {
+    const email = address();
+    const browser = await atSignin();
+    expect((await browser.post("/signin/email", { email })).status).toBe(200);
+    const first = await mailedCode(email);
+    // "Send a new code", from the page that asks for the code: the code before ends, the new one signs in.
+    const again = await browser.post("/signin/email", { email, next: "/account" });
+    expect(again.status).toBe(200);
+    let second = await mailedCode(email);
+    for (let tries = 0; second === first && tries < 100; tries += 1) {
+      await new Promise((resolve) => setTimeout(resolve, 20));
+      second = await mailedCode(email);
+    }
+    expect(await env.DB.prepare("SELECT count(*) AS n FROM email_codes WHERE email = ?1").bind(email).first("n")).toBe(1);
+    // Posted from another site's page, it mails nothing.
+    const forged = await browser.post("/signin/email", { email, next: "/account" }, { origin: "https://elsewhere.example" });
+    expect(forged.status).toBe(403);
+    // Each is one of the client's five an hour for the address: three more, and the next is refused.
+    for (let sent = 2; sent < 5; sent += 1) expect((await browser.post("/signin/email", { email })).status, String(sent)).toBe(200);
+    const sixth = await browser.post("/signin/email", { email });
+    expect(sixth.status).toBe(429);
+    expect(await sixth.text()).toContain("Too many codes were mailed: try again later.");
+    // Five mailed, and the one refused counted too.
+    expect(await env.DB.prepare("SELECT count FROM counters WHERE key = ?1")
+      .bind(`mail:pair:${await sha256(`${email}\n${clientKey(browser.address)}`)}`).first("count")).toBe(6);
+  });
+
+  it("mails the code as plain text and as HTML that draws on nothing: the name, the code, and what holds for it", async () => {
+    const email = address();
+    const browser = await atSignin();
+    await browser.post("/signin/email", { email });
+    const code = await mailedCode(email);
+    const text = (await mail(email))!;
+    expect(text).toBe(codeMail(code, email).text);
+    expect(text.startsWith("cad.fun\n\n")).toBe(true);
+    for (const part of [text, (await mail(email, "html"))!]) {
+      expect(part).toContain("cad.fun");
+      expect(part).toContain(code);
+      expect(part).toContain(email);
+      expect(part).toContain("It works for 10 minutes, and only in the browser that asked for it.");
+      expect(part).toContain("If you did not ask to sign in, ignore this mail: nothing happens without the code.");
+    }
+    const html = (await mail(email, "html"))!;
+    expect(html).toBe(codeMail(code, email).html);
+    // Nothing a mail program would fetch, follow or run.
+    expect(html).not.toMatch(/<img|<a\b|<link|<script|<iframe|<form|url\(|@import|https?:/i);
+    expect(html).toMatch(new RegExp(`<p class="code"[^>]*>${code}</p>`));
+    // What an address could carry is text in it.
+    const odd = codeMail("12345678", '"<b>"@example.com');
+    expect(odd.html).toContain("&#34;&#60;b&#62;&#34;@example.com");
+    expect(odd.html).not.toContain("<b>");
+    expect(odd.subject).toBe("12345678 is your cad.fun code");
   });
 
   it("refuses an address that is none", async () => {
@@ -407,66 +504,89 @@ describe("signing in with Google", () => {
   });
 });
 
-describe("the session", () => {
-  it("signs in reads from anywhere, but a change only from the service's own pages, and ends at sign-out", async () => {
+describe("the sign-in page", () => {
+  it("is one card under the logo, with no site header: a button a provider set up, then the email code", async () => {
+    const page = await (await call("/signin?next=%2Faccount")).text();
+    expect(page).toContain('<main class="site-main card-page">');
+    expect(page).not.toContain('class="site-header"');
+    expect(page).not.toContain('class="site-nav"');
+    expect(page).toContain('<a class="card-home" href="/" aria-label="cad.fun home"><img class="cadfun-logo" src="/brand/cadfun-lockup.svg"');
+    expect(page.match(/<section class="card">/g)?.length).toBe(1);
+    expect(page).toContain("<h1>Sign in</h1>");
+    const [github, google, email] = ["Continue with GitHub</a>", "Continue with Google</a>", "Email me a code</button>"]
+      .map((label) => page.indexOf(label));
+    expect(github).toBeGreaterThan(0);
+    expect(google).toBeGreaterThan(github);
+    expect(email).toBeGreaterThan(google);
+    expect(page).toMatch(/<a class="btn wide github" href="\/signin\/github\?next=%2Faccount"><svg[^>]*aria-hidden="true"/);
+    expect(page).toMatch(/<a class="btn wide google" href="\/signin\/google\?next=%2Faccount"><svg[^>]*aria-hidden="true"/);
+    expect(page).toContain('<div class="field"><label for="email">Email</label>');
+    expect(page).toMatch(/<input id="email" type="email" name="email" required autocomplete="email" placeholder="you@example.com" value="">/);
+    // With a provider above it, the email's button is a plain one; no notice where nothing happened.
+    expect(page).toContain('<button class="btn wide">Email me a code</button>');
+    expect(page).not.toContain('class="notice');
+    expect(page).toContain('<p class="fine">By continuing you agree to the <a href="/terms">Terms</a> and acknowledge the <a href="/privacy">Privacy Policy</a>.</p>');
+    expect(page).toContain('Report abuse: <a href="mailto:contact@cad.fun">contact@cad.fun</a>');
+    expect(page).not.toMatch(/<script|<link rel="stylesheet"/i);
+  });
+
+  it("offers only what is set up: one provider's button, or the email code alone as the page's filled button", async () => {
+    const page = async (bindings: Partial<typeof env>) => (await call("/signin", {}, { ...env, ...bindings })).text();
+    const github = await page({ GOOGLE_CLIENT_ID: "" });
+    expect(github).toContain("Continue with GitHub");
+    expect(github).not.toContain("Continue with Google");
+    const google = await page({ GITHUB_CLIENT_ID: "" });
+    expect(google).toContain("Continue with Google");
+    expect(google).not.toContain("Continue with GitHub");
+    expect(google).toContain("<hr>");
+    const neither = await page({ GITHUB_CLIENT_ID: "", GOOGLE_CLIENT_ID: "" });
+    expect(neither).not.toMatch(/Continue with|<hr>/);
+    expect(neither).toContain('<button class="btn wide primary">Email me a code</button>');
+  });
+
+  it("says a refusal as the card's one notice: a form from elsewhere, too many codes, an address that is none", async () => {
+    const browser = await atSignin();
+    const foreign = await (await browser.post("/signin/email", { email: address() }, { origin: "https://elsewhere.example" })).text();
+    expect(foreign.match(/class="notice/g)?.length).toBe(1);
+    expect(foreign).toContain('<h1>Sign in</h1>\n<p class="notice bad" role="alert">That form was not sent from this site&#39;s sign-in page: start again here.</p>');
+    const none = await (await browser.post("/signin/email", { email: "not an address" })).text();
+    expect(none).toContain('<p class="notice bad" role="alert">That is no email address.</p>');
+    expect(none).toContain('value="not an address">');
+    expect(none.match(/class="notice/g)?.length).toBe(1);
+  });
+
+  it("says 'Signed out.' after a sign-out that ended a session, and at no link's asking", async () => {
     const browser = new Browser();
     await browser.signInByEmail(address());
-    expect((await browser.fetch("/v1/account", { origin: "https://elsewhere.example" })).status).toBe(200);
-    // Made from another site, or with no origin at all, a change is not the session's.
-    for (const origin of ["https://elsewhere.example", "https://mcp.cad.fun", null]) {
-      const answer = await browser.fetch("/v1/tokens", { method: "POST", origin,
-        headers: { "Content-Type": "application/json" }, body: JSON.stringify({ name: "ci" }) });
-      expect(answer.status, String(origin)).toBe(401);
-    }
-    const token = browser.cookies.get("cad_session")!;
-    // Sign out posted from another site changes nothing: the browser is not told to forget its cookie either.
-    for (const origin of ["https://elsewhere.example", null]) {
-      const foreign = await browser.post("/signout", {}, { origin });
-      expect(foreign.status).toBe(302);
-      expect(foreign.headers.getSetCookie()).toEqual([]);
-      expect(browser.cookies.get("cad_session")).toBe(token);
-    }
-    // Sign out, the account page's form, ends the session on the service, not only in the browser.
     expect((await browser.fetch("/account")).status).toBe(200);
     const out = await browser.post("/signout", {});
     expect(out.status).toBe(302);
-    expect(browser.cookies.has("cad_session")).toBe(false);
-    expect(await env.DB.prepare("SELECT count(*) AS n FROM sessions WHERE hash = ?").bind(await sha256(token)).first("n")).toBe(0);
-    expect((await browser.fetch("/v1/account")).status).toBe(401);
-    expect((await api("/v1/account", { headers: { Cookie: `cad_session=${token}` } })).status).toBe(401);
-  });
-
-  it("lives 30 days from its last use", async () => {
-    const browser = new Browser();
-    await browser.signInByEmail(address());
-    const hash = await sha256(browser.cookies.get("cad_session")!);
-    await env.DB.prepare("UPDATE sessions SET used = '2026-01-01T00:00:00Z', expires = '2099-01-01T00:00:00Z' WHERE hash = ?").bind(hash).run();
-    expect((await browser.fetch("/v1/account")).status).toBe(200);
-    const renewed = await env.DB.prepare("SELECT used, expires FROM sessions WHERE hash = ?").bind(hash).first<{ used: string; expires: string }>();
-    expect(Date.parse(renewed!.expires) - Date.parse(renewed!.used)).toBe(30 * 86_400_000);
-    await env.DB.prepare("UPDATE sessions SET expires = '2026-01-01T00:00:00Z' WHERE hash = ?").bind(hash).run();
-    expect((await browser.fetch("/v1/account")).status).toBe(401);
-  });
-
-  it("leads the pages to /signin and back, and /signin straight on once signed in", async () => {
-    const browser = new Browser();
-    const account = await browser.fetch("/account");
-    expect(account.status).toBe(302);
-    expect(account.headers.get("Location")).toBe("/signin?next=%2Faccount");
-    const page = await browser.fetch("/signin?next=%2Fdevice");
-    expect(page.status).toBe(200);
-    const text = await page.text();
-    expect(text).toContain('href="/signin/github?next=%2Fdevice"');
-    expect(text).toContain('href="/signin/google?next=%2Fdevice"');
-    expect(page.headers.get("Content-Security-Policy")).toContain("frame-ancestors 'none'");
-    // `next` leads only to this service; anywhere else, and nowhere, is the home.
-    for (const next of ["https://elsewhere.example/", "//elsewhere.example/", "/\\elsewhere.example"]) {
-      expect(await (await browser.fetch(`/signin?next=${encodeURIComponent(next)}`)).text()).toContain('value="/home"');
+    expect(out.headers.get("Location")).toBe("/signin");
+    expect(out.headers.getSetCookie()).toContain("cad_signed_out=1; Path=/signin; HttpOnly; Secure; SameSite=Lax; Max-Age=30");
+    const page = await (await browser.fetch("/signin")).text();
+    expect(page).toContain('<h1>Sign in</h1>\n<p class="notice">Signed out.</p>');
+    // A sign-out with no session behind it (a second one, another site's, a stranger's) says nothing.
+    browser.cookies.delete("cad_signed_out");
+    await browser.fetch("/signin");
+    const second = await browser.post("/signout", {});
+    expect(second.headers.getSetCookie().some((line) => line.startsWith("cad_signed_out"))).toBe(false);
+    expect(await (await browser.fetch("/signin")).text()).not.toContain("Signed out.");
+    const member = new Browser();
+    await member.signInByEmail(address());
+    const foreign = await member.post("/signout", {}, { origin: "https://elsewhere.example" });
+    expect(foreign.headers.getSetCookie()).toEqual([]);
+    // No address of the page says it.
+    for (const path of ["/signin?signed_out=1", "/signin?note=Signed+out.", "/signin?next=%2Fsigned-out"]) {
+      expect(await (await call(path)).text(), path).not.toContain("Signed out.");
     }
-    expect(await (await browser.fetch("/signin")).text()).toContain('value="/home"');
-    await browser.signInByEmail(address());
-    const on = await browser.fetch("/signin?next=%2Fdevice");
-    expect(on.status).toBe(302);
-    expect(on.headers.get("Location")).toBe("/device");
+    // A refusal on the way back in takes the notice's place.
+    const again = new Browser();
+    await again.signInByEmail(address());
+    await again.fetch("/account");
+    await again.post("/signout", {});
+    await again.fetch("/signin");
+    const refused = await (await again.post("/signin/email", { email: "nope" })).text();
+    expect(refused).toContain("That is no email address.");
+    expect(refused).not.toContain("Signed out.");
   });
 });

@@ -114,7 +114,8 @@ box-shadow:0 1px 2px 0 rgb(0 0 0 / .05);font-weight:500;cursor:pointer;text-deco
 background:var(--background)}.site-text>footer{margin-top:2rem;font-size:.875rem}
 .refusal{color:var(--destructive)}.muted{color:var(--muted-foreground)}`;
 
-const GITHUB_MARK = "M12 .3a12 12 0 0 0-3.8 23.4c.6.1.8-.3.8-.6v-2c-3.3.7-4-1.6-4-1.6-.5-1.3-1.2-1.6-1.2-1.6-1-.7.1-.7.1-.7 "
+/** GitHub's mark, as a path of a 24-unit square (`mark`). */
+export const GITHUB_MARK = "M12 .3a12 12 0 0 0-3.8 23.4c.6.1.8-.3.8-.6v-2c-3.3.7-4-1.6-4-1.6-.5-1.3-1.2-1.6-1.2-1.6-1-.7.1-.7.1-.7 "
   + "1.1.1 1.7 1.2 1.7 1.2 1 1.7 2.6 1.2 3.3.9.1-.7.4-1.2.7-1.5-2.7-.3-5.5-1.3-5.5-5.9 0-1.3.5-2.4 1.2-3.2-.1-.3-.5-1.6.1-3.2 "
   + "0 0 1-.3 3.3 1.2a11.2 11.2 0 0 1 6 0C17 4.7 18 5 18 5c.7 1.6.3 2.9.1 3.2.8.8 1.2 1.9 1.2 3.2 0 4.6-2.8 5.6-5.5 5.9.4.4.8 "
   + "1.1.8 2.2v3.3c0 .3.2.7.8.6A12 12 0 0 0 12 .3Z";
@@ -127,7 +128,7 @@ const DISCORD_MARK = "M20.32 4.37a19.8 19.8 0 0 0-4.89-1.51.07.07 0 0 0-.07.03c-
   + "2.16-2.42c1.21 0 2.18 1.1 2.16 2.42 0 1.33-.96 2.42-2.16 2.42Zm7.98 0c-1.18 0-2.16-1.09-2.16-2.42s.96-2.42 2.16-2.42c1.21 0 "
   + "2.18 1.1 2.16 2.42 0 1.33-.95 2.42-2.16 2.42Z";
 
-function mark(path: string): Html {
+export function mark(path: string): Html {
   return html`<svg viewBox="0 0 24 24" aria-hidden="true" focusable="false"><path d="${path}"/></svg>`;
 }
 
@@ -168,6 +169,10 @@ export interface PageOptions {
   stylesheet?: string;
   /** Its `Cache-Control`; `no-store` by default. */
   cache?: string;
+  /** A page that is one centred card (./card.ts): no header and no footer of the frame's, its body the page's own. */
+  card?: boolean;
+  /** More of the page's inline style, after the frame's. */
+  style?: string;
 }
 
 // The browser's icons for the service's pages: the mark, drawn or at a fixed size (brand/).
@@ -189,14 +194,14 @@ export function page(title: string, body: Html, options: PageOptions = {}): Resp
   headers.set("Referrer-Policy", "same-origin");
   headers.set("X-Content-Type-Options", "nosniff");
   headers.set("Cache-Control", options.cache ?? "no-store");
-  const frame = options.stylesheet ? "site-main site-wide" : "site-main site-text";
+  const frame = options.stylesheet ? "site-main site-wide" : options.card ? "site-main card-page" : "site-main site-text";
   const document = html`<!doctype html>
 <html lang="en"><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
-<title>${title} · cad.fun</title>${ICONS}<style>${new Html(STYLE)}</style>
+<title>${title} · cad.fun</title>${ICONS}<style>${new Html(STYLE + (options.style ?? ""))}</style>
 ${options.stylesheet ? html`<link rel="stylesheet" href="${options.stylesheet}">` : ""}
-<body>${header(options.header ?? "plain")}
+<body>${options.card ? "" : header(options.header ?? "plain")}
 <main class="${frame}">${body}</main>
-${SITE_FOOTER}</body></html>`;
+${options.card ? "" : SITE_FOOTER}</body></html>`;
   return new Response(document.text, { status: options.status ?? 200, headers });
 }
 
