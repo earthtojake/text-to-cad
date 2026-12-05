@@ -399,11 +399,9 @@ def _supported(build123d: Any) -> None:
     line = re.match(r"(\d+)\.(\d+)", found)
     if line is None or (int(line[1]), int(line[2])) == BUILD123D:
         return
-    from cad import __version__ as release
-
     major, minor = BUILD123D
     raise UnsupportedBuild123d(
-        f"build123d {found} is installed where this model runs ({sys.prefix}), and cad {release} runs models on "
+        f"build123d {found} is installed where this model runs ({sys.prefix}), and cad runs models on "
         f"build123d {major}.{minor} alone: run `uv pip install --python \"{sys.prefix}\" "
         f"\"build123d>={major}.{minor},<{major}.{minor + 1}\"` to put back the build123d cad pins")
 
