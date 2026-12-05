@@ -13,20 +13,22 @@ writes from cad's command parsers. Its own code imports nothing of any other app
 (`build.mjs`) copies in the viewer's built client (`apps/web/dist`) and the CAD app's page (`apps/mcp/dist/shell.html`
 and the hosted app, `apps/mcp/dist/hosted/app.js`, into `mcp/`), and renders the landing page and the install guide
 from the docs site's components (`apps/docs/src/cad-fun/`, `apps/docs/src/components/`) with the docs workspace's
-React and Tailwind, reading the install routes from `docs/install.md`: the build and `site.test.mjs` need the
-`apps/docs` workspace installed beside this one.
+React and Tailwind, and their one script from `apps/docs/src/cad-fun/client.ts`. What they say about connecting an
+agent is one guide, made from `docs/install.md`'s routes (`apps/docs/src/cad-fun/connect-guide.ts`; its shape and
+its reader are `@cad/core/connect`); the viewer's empty home shows the same guide. The build and `site.test.mjs` need the `apps/docs` workspace installed
+beside this one.
 
 **DEPENDED ON BY** — nothing in the repo imports it.
 
 ```
 wrangler.jsonc              # the Worker, every binding, production and staging
-build.mjs                   # the assets a deploy builds: the viewer, site/ (the front pages and their stylesheet),
-                            # agents/ and brand/ (their pictures, the logo, the icons), mcp/ (the CAD app); and
-                            # src/pages/palette.ts
-site.mjs                    # the front pages rendered from the docs site's components, and their stylesheet
+build.mjs                   # the assets a deploy builds: the viewer, site/ (the front pages, their stylesheet, their
+                            # script and the guide to connecting an agent), agents/ and brand/ (their pictures, the
+                            # logo, the icons), mcp/ (the CAD app); and src/pages/palette.ts
+site.mjs                    # the front pages rendered from the docs site's components, their stylesheet and script
 site.test.mjs               # what they say, link and carry; the palette the service's pages wear is the project's
-brand/                      # the logo's files (lockup, hero art, mark, icons), drawn by generate.mjs; --check holds
-                            # them to it (scripts/test/test-hosted.sh)
+brand/                      # the logo's files (the mark, the word, the word building itself, the icons), drawn by
+                            # generate.mjs; --check holds them to it (scripts/test/test-hosted.sh)
 migrations/                 # D1's tables: 0001_init.sql, and 0002_abuse.sql (reports, takedowns, actions, suspension)
 src/worker.ts               # the router and the route table: /, /install, /terms and /privacy, then the others
 src/http.ts                 # answers: JSON, refusals, the headers every answer carries
@@ -55,11 +57,11 @@ src/legal/                  # the Terms of Use (terms.ts, /terms) and the Privac
 src/pages/                  # the sign-in, consent, device, account, legal, report and acceptable use pages: plain
                             # HTML, no script; and viewer.ts, the viewer's pages of the account's home (/home), a document
                             # (/d/<id>) and a share (/s/<id>), a share's with its Report link
-src/pages/page.ts           # every page's frame: its policy, its header (the logo, GitHub, Discord, signing in) and
+src/pages/page.ts           # every page's frame: its policy, its header (the mark, GitHub, Discord, signing in) and
                             # footer, and its style in the palette's colours
 src/pages/site.ts           # GET / (the landing page; a signed-in visitor goes to /home) and GET /install, the
-                            # built front pages inside that frame
-src/pages/logo.ts           # the header's logo, brand/cadfun-lockup.svg
+                            # built front pages inside that frame, and the guide the home's page carries
+src/pages/logo.ts           # the logo in a page: the mark (the header's) and the word, brand/'s files
 src/pages/palette.ts        # the palette, light and dark, as page.ts declares it: written by build.mjs, never by hand
 src/storage.ts              # the storage interface, and its implementation over R2 and D1
 src/legacy/share.ts         # the share service's links, read and deleted until they expire

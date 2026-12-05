@@ -55,32 +55,57 @@ styles alone, pictures only the service's own files, `img-src 'self'`; forms pos
 page's excepted, whose answer goes on to the app),
 `X-Frame-Options: DENY` and `Referrer-Policy: same-origin` (no referrer to another site; not `no-referrer`, under which
 a browser posts a form with `Origin: null`, which the session refuses); the viewer's pages are the built client's,
-under their own policy (below). Every such page has one frame (`src/pages/page.ts`): a header with the logo
-(`brand/cadfun-lockup.svg`, at its own 140 by 29, `image-rendering: pixelated`, never shrunk), leading home, then
-GitHub, Discord and, where it fits, signing in (a phone's row, too narrow for all of them, gives a visitor's Sign in
-and Get started the room of GitHub and Discord, which the footer has, and under 380px Get started alone, which leads
-where Sign in does), and a footer linking the Terms, the Privacy Policy, the acceptable use, the install guide,
-GitHub and Discord; its head names the icons (`/brand/favicon.svg`, `/favicon.ico`, `/brand/apple-touch-icon.png`).
+under their own policy (below). Every such page has one frame (`src/pages/page.ts`): a header whose logo is the
+mark, the C alone (`brand/cadfun-mark.svg`, 2rem a side), top left and leading home, then GitHub, Discord and, for
+a visitor, Sign in (the sign-in page, then the dashboard) and Get started (`/#connect`, the landing page's agents);
+a phone's row, too narrow for all of them, gives a visitor's two the room of GitHub and Discord, which the footer
+has. The landing page's header has the mark, Sign in and Get started alone, no edge, and its Get started outlined:
+the page's one filled button is the hero's. A footer links the Terms, the Privacy Policy, the acceptable use, the
+install guide, GitHub and Discord; the head names the icons (`/brand/favicon.svg`, `/favicon.ico`,
+`/brand/apple-touch-icon.png`).
 Its style is inline, in the colours of the project's one palette (`packages/ui/src/styles/palette.css`, the viewer's and
 the documentation site's), light or dark as the system is: `build.mjs` writes the palette out as
 `src/pages/palette.ts`, which the frame imports, and `site.test.mjs` fails where that copy is behind it.
 
 **The front pages.** `GET /` and `GET /install` are public, and take the cookie: a browser signed in at `/` is sent
-to `/home`. Each is a fragment the build renders (`site.mjs`) from the documentation site's own components
-(`apps/docs/src/cad-fun/`: the homepage's hero and Features, given cad.fun's title, actions and features, and an
-install guide whose routes are read from `docs/install.md`'s "Install by hand", the plugin for each coding agent and
-the MCP server's address for claude.ai and ChatGPT) with React, and one stylesheet Tailwind makes from the
-documentation site's styles for the classes they use, its dark theme the system's (`@media (prefers-color-scheme:
-dark)`). They carry no script: the guide's choices are radio buttons the stylesheet draws. The assets hold them in
-`site/` (`landing.html`, `install.html`, and `cad-fun.<hash>.css`, kept for good), the agents' pictures in `agents/`
-and the logo's files in `brand/` (both kept a day), with `favicon.ico` at the root, which a browser asks for on
-any page. The Worker serves a fragment inside the frame, its first line, the stylesheet's link, moved to the
-head, and the MCP server's address the build wrote swapped for `MCP_ORIGIN`'s; the policy adds `style-src 'self'`.
-The hero's art is `brand/cadfun-hero-{light,dark}[-animated].svg`, chosen by `<picture>`: built once as it loads, or
-still for a reader who prefers less motion, at 2, 4 or 5 screen pixels to each of its own; the page's heading says
-its words. Its Features are the two a model on the service has (parts and assemblies, manufacturing checks): the
-service's machine has cad's CAD alone, so the boards, simulation, drawings, renders, fabrication and robots the
-documentation site lists stay there. Without the built pages (`site/` absent) both routes answer `404`.
+to `/home`. Each is a fragment the build renders (`site.mjs`) from components of the documentation site's
+(`apps/docs/src/cad-fun/`) with React, and one stylesheet Tailwind makes from the documentation site's styles for
+the classes they use, its dark theme the system's (`@media (prefers-color-scheme: dark)`).
+
+What they say about connecting an agent is one guide, made by `apps/docs/src/cad-fun/connect-guide.ts` from
+`docs/install.md`'s routes and the MCP server's address, in the shape `@cad/core/connect` gives it
+(`packages/core/src/connect/`, which names no app and reads a guide back from JSON): every app, whether it is a chat
+app, which adds the MCP server, or a coding agent, which takes the plugin (from its listing where it has one, else
+installed by its own commands) and signs the computer in with `cad login`; the app's one action (a link that does it
+or leads to where it is done, its steps, or a prompt to copy and send to the agent, which sets it up and asks for a
+model); its steps; and the first thing to ask it. The landing page, the install guide and the viewer's empty home (below) show that one
+guide, so they cannot say different things.
+
+The landing page's first screen is its hero: the logo, the word CAD.FUN (`brand/cadfun-word-animated.svg`, in the
+page itself), one line, and the agents as tabs (Claude, Claude Code, ChatGPT, Codex and Cursor named, every other
+under Other; a narrow row names two), each showing its one action and "How to connect?", its steps as a popup over
+the page. Under it are the documentation site's Features, every one, from that site's own component, each linking
+its page of the documentation. `/install` is the whole guide, a part for each app at `/install#<app>`.
+
+The pages work with no script: the tabs are radio buttons the stylesheet draws, Other's list a popover the browser
+opens, "How to connect?" a link to the app's part of `/install`, and every command text to select. One script, a
+file the build makes from `apps/docs/src/cad-fun/client.ts` (`site/cad-fun.<hash>.js`), adds the rest: Copy on
+every command, address and prompt; the steps as a popup, closed by Escape with the keyboard back on its link;
+Other's list under its tab; the Features drawing themselves in; and the logo leaning toward the pointer and building
+itself again when pressed. The logo builds itself as the page loads and then keeps moving (its own animation, in
+the file); a reader who prefers less motion is shown the still drawing, `brand/cadfun-word.svg`, in its place. The
+page's heading says its words.
+
+The assets hold the pages in `site/` (`landing.html`, `install.html`, `connect.json`, the guide, and
+`cad-fun.<hash>.css` and `cad-fun.<hash>.js`, kept for good), the agents' pictures in `agents/` and the logo's files
+in `brand/` (both kept a day), with `favicon.ico` at the root, which a browser asks for on any page. The Worker
+serves a fragment inside the frame, its first two lines, the stylesheet's link and the script's, moved to the head.
+What the build wrote as production's the Worker makes its own (`ours`, `src/pages/site.ts`): the MCP server's
+address is `MCP_ORIGIN`'s, in text and inside a link's query, so staging's pages connect an app to staging's MCP
+server; and the sign-in command is `cad login` where `ORIGIN` is cad's own remote, else `cad login <ORIGIN>`. The
+policy of these two pages adds `style-src 'self'` and `script-src 'self'`: the service's own files, nothing inline
+and no other origin. No other page of the service runs a script.
+Without the built pages (`site/` absent) both routes answer `404`.
 
 **Names.** `src/api/names.ts`: a name is a path a share's files and its source both take (the rules of
 `sharing.name_key`, `sharing.collision_key` and `sharing.source_name`, which `cad`, the share service and the page
@@ -201,9 +226,18 @@ asked again every 30 s while the page is seen and at once when it is seen again.
 (`/d/<id>`), a page load; Search looks through the same list. A document's ⋯ adds what the account's page does to it:
 Copy share link and Stop sharing… where it is shared, and Delete…, each change asked first in a dialog and posted
 as `/account`'s own forms (`delete-share`, `delete-file`) from the page's origin, after which the list is read again.
-Making a share stays a computer's (`POST /v1/shares`, a bearer's). With nothing in the account, the home says how an
-agent reaches it (a coding agent takes the plugin, a chat app adds the MCP server as a connector), links to
-`/install`, and to `/account` for a personal token.
+Making a share stays a computer's (`POST /v1/shares`, a bearer's).
+
+With nothing in the account, the home is a Get started screen in the list's place (`GetStarted.tsx`, the host's
+`welcome`), with no Models heading, no search and no sort or view controls: the logo, the agents as the landing
+page's tabs, and for the chosen one what to do, from the same guide (read by `@cad/core/connect`), which the page carries
+as data (`<script type="application/json" id="cad-connect">`, the Worker's own addresses in it; the policy runs
+none of it). A chat app has two steps: connect it (its one action, and "How to connect?", its steps in a dialog),
+then ask it for a model, a prompt to copy and, where the app takes one in its address, a link to a new chat with it.
+A coding agent has one: a prompt to copy and send, which sets the agent up where it is not and asks for the model.
+The list is still read every 30 s: the first model's arrival puts the list in the screen's place, with no reload.
+A deploy with no front pages gives no guide, and the home then says how an agent reaches it in a few lines and links
+`/install` and `/account`.
 
 The panel's foot, on the home and on a document's page, has the account beside Settings: its initial, and a menu of
 who is signed in (`GET /v1/account`'s name and email), this month's machine time and stored bytes against the plan's
@@ -698,10 +732,13 @@ its URI, `cad_open`'s launch, and `cad_http`'s reads, ranges, gzip and refusals;
 `apps/mcp` (`src/hosted/hosted.test.ts`), and no test runs the page in an app's frame.
 
 The front pages are held twice: `test/site.test.ts` serves stand-in fragments through the Worker (the frame, the
-policy, the redirect, the swapped address, a `404` with none built), and `site.test.mjs`, which `npm test` runs after
-Vitest in Node, renders the real ones as the build does: what they say and link, that the guide names every app
-`docs/install.md` does and every command it gives, that the stylesheet draws every choice, that the palette the frame
-carries is `palette.css`'s, and that a change to the documentation site's styles the render does not know fails it.
+policy, the redirect, the address and the sign-in command made the Worker's own, the guide in the home's page, a
+`404` with none built), and `site.test.mjs`, which `npm test` runs after Vitest in Node, renders the real ones as
+the build does: the hero's logo, tabs, actions and steps, every Feature, that the guide names every app
+`docs/install.md` does and every command it gives, that the stylesheet draws every tab, that the script asks for no
+other file, that the palette the frame carries is `palette.css`'s, and that a change to the documentation site's
+styles the render does not know fails it. The guide's making is tested there too, its reading in
+`packages/core/src/connect/`, and the home's Get started screen in `apps/web/src/GetStarted.test.mjs`.
 `scripts/test/test-hosted.sh` first runs `brand/generate.mjs --check`: the logo's files are what it draws.
 
 ## The account on a computer
