@@ -498,7 +498,11 @@ and its `/d/<id>` link; its shares, each with what it pins and its `/s/<id>` lin
 personal tokens; and a way out. Its forms post to `/account`, which the session answers only from the service's own
 page (above): they delete a file as `DELETE /v1/files/<name>` does and a share as `DELETE /v1/shares/<id>` does, the
 account's own alone; make and revoke tokens; and delete the account as below, once its email is typed in, the page
-saying what goes at once and that its objects in R2 go at the next daily sweep.
+saying what goes at once and that its objects in R2 go at the next daily sweep. No button deletes or revokes at
+once: a file's, a share's or a token's leads to a page that confirms it, with no script
+(`GET /account?confirm=delete-file|delete-share|revoke&id=<id>`), which names it and says what goes with it (a file's
+every revision and its share, a share's link, a token's use), and whose Delete (Revoke) posts the change and whose
+Cancel leads back. The change posted itself is done at once, as the home's own dialog posts it, having asked.
 `DELETE /v1/account {"confirm": "<the account's email>"}` (a `session` route; any other `confirm` is `400`) is `204`
 and ends the browser's cookie: the provider's grants of the account are revoked first, so no computer or app acts for
 it again, then its `accounts` row is deleted, and with it, by the foreign keys, every identity, session, personal

@@ -1,6 +1,11 @@
 /** `/account`: the account signed in, its usage against its limits, its files and shares, deleted here, its personal
  * tokens, made and revoked here, and the account itself, deleted here. Each form posts to `/account`, which takes it
- * only from the service's own page (`signedIn`: the session answers for a change only where `Origin` is its own). */
+ * only from the service's own page (`signedIn`: the session answers for a change only where `Origin` is its own).
+ *
+ * Nothing is deleted or revoked by one click. A file's, a share's or a token's button leads to a page that names it and
+ * says what goes with it (`GET /account?confirm=<action>&id=<id>`), whose "Delete" (or "Revoke") is the form that posts
+ * the change, and whose "Cancel" leads back; the account is deleted only with its email typed in. A post of the change
+ * itself (`action=delete-file`, ...) is done at once, as the signed-in home's own dialog sends it, having asked. */
 
 import { accountOf, confirmsDeletion, deleteAccount } from "../api/account";
 import { storageOf } from "../api/common";
@@ -11,6 +16,9 @@ import { sessionCookie, signedIn } from "../auth/sessions";
 import { DAYS, listTokens, makeToken, revokeToken } from "../auth/tokens";
 import type { Context } from "../worker";
 import { FOOTER, html, page, redirect, type Html } from "./page";
+
+/** The changes a button on the page asks to confirm first: what each posts. */
+const CONFIRMED = new Set(["delete-file", "delete-share", "revoke"]);
 
 function size(bytes: number): string {
   if (bytes < 1 << 10) return `${bytes} B`;
@@ -48,17 +56,14 @@ async function accountPage(context: Context, account: string, view: View = {}): 
   const fileRows = files.files.map((file) => html`<tr>
 <td>${file.link ? html`<a href="${file.link}">${file.name}</a>` : file.name}</td><td>${size(file.bytes)}</td>
 <td>changed ${file.updated.slice(0, 10)}</td>
-<td><form method="post" action="/account"><input type="hidden" name="action" value="delete-file">
-<input type="hidden" name="id" value="${file.id}">${at}<button>Delete</button></form></td></tr>`);
+<td>${asking("delete-file", file.id, at, "Delete")}</td></tr>`);
   const shareRows = shares.map((share) => html`<tr><td>${share.name}, revision ${share.revision}</td>
 <td><a href="${share.link}">${share.link}</a></td><td>shared ${share.updated.slice(0, 10)}</td>
-<td><form method="post" action="/account"><input type="hidden" name="action" value="delete-share">
-<input type="hidden" name="id" value="${share.id}">${at}<button>Delete</button></form></td></tr>`);
+<td>${asking("delete-share", share.id, at, "Delete")}</td></tr>`);
   const rows = tokens.map((token) => html`<tr><td>${token.name}</td><td>${token.scopes.join(" ")}</td>
 <td>${token.expires ? `until ${token.expires.slice(0, 10)}` : "never expires"}</td>
 <td>${token.used ? `used ${token.used.slice(0, 10)}` : "never used"}</td>
-<td><form method="post" action="/account"><input type="hidden" name="action" value="revoke">
-<input type="hidden" name="id" value="${token.id}"><button>Revoke</button></form></td></tr>`);
+<td>${asking("revoke", token.id, at, "Revoke")}</td></tr>`);
   return page("Your account", html`<h1>${found.name || found.email}</h1>
 <p>${found.email} · signs in with ${found.identities.join(", ") || "an email code"}</p>
 ${view.notice ?? ""}
@@ -100,11 +105,60 @@ erased by the next daily sweep, within a day. It cannot be undone.</p>
 ${FOOTER}`, { status: view.status });
 }
 
-/** GET /account[?files=<a list's next>]. */
+/** A row's button: it leads to the page that confirms `action` of `id` (a GET, which changes nothing). */
+function asking(action: string, id: string, at: Html | string, label: string): Html {
+  return html`<form method="get" action="/account"><input type="hidden" name="confirm" value="${action}">
+<input type="hidden" name="id" value="${id}">${at}<button>${label}</button></form>`;
+}
+
+/** GET /account[?files=<a list's next>], or with `confirm=<action>&id=<id>` the page that confirms that change. */
 export async function accountPageRoute(context: Context): Promise<Response> {
   const session = await signedIn(context.request, context.env);
   if (!session) return redirect("/signin?next=%2Faccount");
-  return accountPage(context, session.account, { files: context.url.searchParams.get("files") ?? undefined });
+  const asked = context.url.searchParams;
+  const files = asked.get("files") ?? undefined;
+  const action = asked.get("confirm");
+  if (action !== null && CONFIRMED.has(action)) {
+    return confirmPage(context, session.account, action, asked.get("id") ?? "", files);
+  }
+  return accountPage(context, session.account, { files });
+}
+
+/** The page that confirms deleting a file or a share, or revoking a token: what it is and what goes with it, a
+ * "Delete" (or "Revoke") that posts the change, and a "Cancel" back to the account page; the account page, saying so,
+ * where it is already gone. */
+async function confirmPage(context: Context, account: string, action: string, id: string,
+                           files?: string): Promise<Response> {
+  const { env, url } = context;
+  const at = files ? html`<input type="hidden" name="files" value="${files}">` : "";
+  const confirm = (title: string, what: Html, label: string) => page(title, html`<h1>${title}</h1>
+${what}
+<div style="display:flex;flex-wrap:wrap;gap:.5rem;margin:1rem 0">
+<form method="post" action="/account" style="margin:0"><input type="hidden" name="action" value="${action}">
+<input type="hidden" name="id" value="${id}">${at}<button>${label}</button></form>
+<form method="get" action="/account" style="margin:0">${at}<button>Cancel</button></form>
+</div>
+${FOOTER}`);
+  const gone = (what: string) => accountPage(context, account, { files,
+    notice: html`<p class="refusal" role="alert">That ${what} was already gone.</p>` });
+  if (action === "delete-file") {
+    const row = await storageOf(context).fileById(account, id);
+    if (!row) return gone("file");
+    const share = row.share_id === null ? null : `${url.origin}/s/${row.share_id}`;
+    return confirm(`Delete ${row.name}?`, html`<p>This deletes ${row.name} with every revision of it${share
+      ? html`, and its share: its link, <a href="${share}">${share}</a>, opens nothing after` : ""}. It cannot be
+undone.</p>`, "Delete");
+  }
+  if (action === "delete-share") {
+    const share = (await sharesOf(env, url.origin, account)).find((each) => each.id === id);
+    if (!share) return gone("share");
+    return confirm(`Delete the share of ${share.name}?`, html`<p>Its link, <a href="${share.link}">${share.link}</a>,
+opens nothing after, and sharing ${share.name} again makes a new link. The file itself is kept.</p>`, "Delete");
+  }
+  const token = (await listTokens(env, account)).find((each) => each.id === id);
+  if (!token) return gone("token");
+  return confirm(`Revoke the token ${token.name}?`, html`<p>Whatever uses it is refused from then on; a new token is
+a new secret to set where this one was. It cannot be undone.</p>`, "Revoke");
 }
 
 /** POST /account: make a token (`action=make`, `name`, `days`, `build`) or revoke one (`action=revoke`, `id`); delete
