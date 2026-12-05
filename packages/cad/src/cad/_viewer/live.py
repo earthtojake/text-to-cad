@@ -84,19 +84,24 @@ class LiveModels:
         path = self.named(ident)
         return path if path is not None and os.path.isfile(path) else None
 
-    def model(self, ident: str) -> dict[str, Any] | None:
+    def model(self, ident: str, parameters: bool = False) -> dict[str, Any] | None:
         """What a live worker holds of model document ``ident`` (the library's ``api.LIVE``): ``{"id", "state",
         "builtAt", "source": {"script", "name", "xbf"}, "generation"}``; None where none does. Its state is ``failed``
-        where its last run failed (the document is the ``.xbf`` its previous good build wrote), else ``live``."""
+        where its last run failed (the document is the ``.xbf`` its previous good build wrote), else ``live``. With
+        ``parameters``, also what the worker recorded of its parameters (``"parameters"``: ``parameters``'s answer,
+        asked of the worker)."""
         found = self.holding(ident)
         if found is None:
             return None
         seen, row = found
         outcome = seen.state.get("outcome") or {}
         script = (seen.entry.record() or {}).get("script")
-        return {"id": ident, "state": "failed" if row.get("failed") else "live", "builtAt": outcome.get("at"),
-                "source": {"script": script, "name": row.get("name"), "xbf": row.get("xbf")},
-                "generation": row.get("generation")}
+        model = {"id": ident, "state": "failed" if row.get("failed") else "live", "builtAt": outcome.get("at"),
+                 "source": {"script": script, "name": row.get("name"), "xbf": row.get("xbf")},
+                 "generation": row.get("generation")}
+        if parameters:
+            model["parameters"] = self.parameters(ident)
+        return model
 
     def models(self) -> list[dict[str, Any]]:
         """Every live worker, as ``cad status`` lists it: its script and Python, state, memory, how long since it was

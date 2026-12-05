@@ -781,12 +781,13 @@ KERNEL: Callable[[], str] | None = None
 WROTE: Callable[[dict[str, Any]], None] | None = None
 
 
-def _live(ident: str) -> dict[str, Any] | None:
-    """What a live worker holds of model document ``ident`` (``LIVE``), or None."""
+def _live(ident: str, parameters: bool = False) -> dict[str, Any] | None:
+    """What a live worker holds of model document ``ident`` (``LIVE``), or None; with ``parameters``, also what it
+    recorded of the document's parameters (``"parameters"``: ``{"script", "rows"}``, or None)."""
     if LIVE is None:
         return None
     try:
-        found = LIVE(ident)
+        found = LIVE(ident, parameters=True) if parameters else LIVE(ident)
     except Exception:  # noqa: BLE001 - what a worker says never fails a verb
         return None
     return found if isinstance(found, dict) else None
@@ -1757,14 +1758,20 @@ def _measuring(progress: Callable[[dict], None] | None, job: str,
 
 def _stated(found: dict[str, Any], structure: dict[str, Any], path: Path | str, ident: str) -> dict[str, Any]:
     """A document's summary (``summary_of``) with what is not its file's to say: its id, its state -- a model's a
-    live worker holds (``live``, ``building``, ``failed``), or ``file`` -- and a model's declared files."""
+    live worker holds (``live``, ``building``, ``failed``), or ``file`` -- a model's declared files, and its
+    parameters as the live worker that built it recorded them (``parameters.served``: writable, and in which file,
+    where that worker holds the value the file does), which its file's reader cannot know."""
     model = None
     if not isinstance(path, Path) or path.suffix.lower() == ".xbf":
         # A model by its id, or by its .xbf, which is the model while a live worker holds it (``LIVE``).
-        model = _live(str(ident))
+        model = _live(str(ident), parameters=bool(found.get("parameters")))
     if model is not None:
         state = {"state": model.get("state"), "builtAt": model.get("builtAt"),
                  "script": (model.get("source") or {}).get("script")}
+        if isinstance(model.get("parameters"), dict):
+            from cad._engine import parameters
+
+            found = {**found, "parameters": parameters.served(found.get("parameters"), live=model["parameters"])}
     else:
         state = {"state": "file", "path": str(path) if isinstance(path, Path) else structure.get("path")}
     return {**found, "id": ident, "state": state, "files": list((model or {}).get("files") or [])}

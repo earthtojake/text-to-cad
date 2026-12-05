@@ -95,6 +95,23 @@ class LiveModelsTest(WorkerCase):
         live.unwatch(ident)
         self.assertFalse(lease.exists() or read_lease.exists())
 
+    def test_an_inspection_of_a_live_worker_s_document_says_which_parameters_it_may_preview(self) -> None:
+        # ``cad inspect`` of a model a live worker holds, by its file and by its id, as the command asks it (its
+        # hooks, ``found_here``): each parameter the worker recorded a span for is writable, in its script.
+        from cad._cli.engine_verbs import found_here
+        from cad._engine import api, readers
+
+        self.addCleanup(readers.retire_all)
+        hooks = (api.LOCATE, api.LIVE, api.KERNEL, api.WROTE)
+        self.addCleanup(lambda: setattr(api, "LOCATE", hooks[0]) or setattr(api, "LIVE", hooks[1])
+                        or setattr(api, "KERNEL", hooks[2]) or setattr(api, "WROTE", hooks[3]))
+        found_here()
+        ident, xbf = self.built()
+        for source in (xbf, ident):
+            [row] = api.inspect(source, query="structure", progress=False)["summary"]["parameters"]
+            self.assertEqual((row["name"], row["value"], row["writable"], row["reason"], row["source"]),
+                             ("width", 10.0, True, None, "plate.py"), source)
+
     def test_a_failed_build_leaves_the_file_its_page_shows_as_it_was(self) -> None:
         from cad._engine import api
         from cad._engine.ids import stamp

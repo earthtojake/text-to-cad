@@ -543,10 +543,10 @@ live worker holds of a model (``api.LIVE``, from the workers' record) and the Py
                     pass
         return found
 
-    def live(ident: str) -> dict[str, Any] | None:
+    def live(ident: str, parameters: bool = False) -> dict[str, Any] | None:
         from cad._viewer.live import LiveModels
 
-        return LiveModels().model(ident)
+        return LiveModels().model(ident, parameters)
 
     def kernel() -> str:
         from cad._envs import base
