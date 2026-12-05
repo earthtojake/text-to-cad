@@ -55,6 +55,13 @@ the body is not run: the document on disk is what it would make, and it is not w
 Otherwise the build runs, and its report names what changed (``changes``): ``../src/lib/arm.py
 changed``, ``../STEP/gripper.step is missing``, ``arm64 became x86_64``.
 
+A build's ``.xbf`` ends in its seal (``sealed``): a line after the document, which no reader reads,
+naming the SHA-256 of the bytes before it. A file is taken only where its bytes are the ones its
+seal names (``unsealed``), checked before any reader opens it: one byte changed on disk -- a bad
+sync, a disk, a merge tool -- reads as other geometry with nothing amiss, or ends the process in
+the kernel's reader, and the closure in its head would still say the model's key. Such a file,
+or one with no seal, is built again and written whole.
+
 Only the whole document is taken, never a part of it. OCCT's BinXCAF reader does not
 give back the doubles it was given: it builds each direction and placement anew, and a
 direction made again is normalized again, a rotation orthogonalized again, a unit in the
@@ -96,7 +103,7 @@ SCHEMA = "cadgen.engine closure/4"
 # closure/4: the inputs hold the code a body loads when it runs and the files the script's load read; a file
 # counts by its bytes, whatever its size and times.
 # xbf/10: a part's key is libcad's canonical key, which no read moves, and libcad saves the file of the build's
-# description and parts (packages/libcad/README.md, "Two rules for a part's key").
+# description and parts (packages/libcad/README.md, "Two rules for a part's key"); the build's file ends in its seal.
 FORMAT = "xbf/10"
 # The format before, which releases 0.8.1 to 0.11 wrote: the same document, its parts keyed by the rule of one read.
 # A kernel's read makes one ``FORMAT`` (``document.upgraded``) and writes it over its file where it can
@@ -110,6 +117,11 @@ KEYED_PLATFORM = ("system", "arch")
 _PREFIX = f'{{"schema":"{SCHEMA}",'.encode()
 # How far into a document its main label's attributes are: right after the header.
 _HEAD_BYTES = 1 << 20
+# What a build's .xbf ends in (``sealed``): this, the SHA-256 of the bytes before it in hex, and a line's end.
+SEAL = b"\ncadgen.engine sha256 "
+SEALED = len(SEAL) + 64 + 1
+# What ``unsealed`` says of a file whose seal does not name the bytes before it.
+DAMAGED = "is damaged: its bytes are not those its build wrote"
 # The library's distribution, whose release this code is.
 DISTRIBUTION = "cad"
 # The files that say what a script's environment is made of, as ``cad run`` reads them: a uv project's (its
@@ -609,6 +621,22 @@ def read_record(doc: Any) -> tuple[str | None, str | None]:
     from cad._engine.document import CLOSURE_GUID, WRITER_GUID, _label_text
 
     return _label_text(doc.Main(), WRITER_GUID), _label_text(doc.Main(), CLOSURE_GUID)
+
+
+def sealed(data: bytes) -> bytes:
+    """A document's bytes as a build writes them: followed by its seal, the SHA-256 of the bytes before it."""
+    return data + SEAL + hashlib.sha256(data).hexdigest().encode() + b"\n"
+
+
+def unsealed(data: bytes) -> str | None:
+    """Why ``data``, a file's bytes, are no document as a build sealed it (``sealed``): no seal ends them, or the
+    bytes before the seal are not those it names. None where they are."""
+    tail = data[-SEALED:]
+    if len(data) <= SEALED or not tail.startswith(SEAL) or not tail.endswith(b"\n"):
+        return "holds no seal of its bytes"
+    if hashlib.sha256(memoryview(data)[:-SEALED]).hexdigest().encode() != tail[len(SEAL):-1]:
+        return DAMAGED
+    return None
 
 
 def of(path: Path) -> dict[str, Any] | None:

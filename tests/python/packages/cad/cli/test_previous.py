@@ -1,7 +1,8 @@
 """A model's previous document is its ``.xbf``, while the file is the one the engine wrote, or this worker's own
 record: a restart with nothing changed runs no body, and its other declared files are exports of the document taken --
-compared, and written only where they differ or are missing; anything else -- an ``.xbf`` edited or replaced since --
-builds, and writes the cold build's bytes. No other declared file plays a part."""
+compared, and written only where they differ or are missing; anything else -- an ``.xbf`` edited or replaced since,
+or one whose bytes are not those its seal names -- builds, and writes the cold build's bytes. No other declared file
+plays a part."""
 
 from __future__ import annotations
 
@@ -329,7 +330,8 @@ class PreviousTest(unittest.TestCase):
         # is taken.
         other_release = writer.replace(b"(cadgen " + release, b"(cadgen " + b"9" * len(release))
         self.restart()
-        self.xbf.write_bytes(first.replace(writer, other_release))
+        # (Its document's bytes under its own seal, as that release's build writes them.)
+        self.xbf.write_bytes(previous.sealed(first[:-previous.SEALED].replace(writer, other_release)))
         self.assertEqual(self.kit()["cache"], {"used": True, "from": "xbf"})
         # A document of the format before (the key made differently): built again, once.
         # (Its release one digit longer, so the record keeps its length in the file.)
@@ -355,11 +357,39 @@ class PreviousTest(unittest.TestCase):
         # Standard_NullObject -- measured at a half of this one, and at a third once the
         # closure grew by its symbols.)
         head = first[: first.index(b"\x00", first.index(b'{"schema":' + json.dumps(previous.SCHEMA).encode())) + 1]
+        # Cut so, it has lost its seal, and builds before any reader opens it; under a seal of its bytes as cut, the
+        # reader opens it, and it does not read.
+        for cut, said in ((head, "its .xbf holds no seal of its bytes"), (previous.sealed(head), "its .xbf does not read")):
+            self.restart()
+            self.xbf.write_bytes(cut)
+            report = self.kit()
+            self.assertTrue(report["cache"]["reason"].startswith(said), report["cache"])
+            self.assertEqual(self.xbf.read_bytes(), first, "built, and written again whole")
+
+    def test_an_xbf_whose_bytes_are_not_those_its_seal_names_builds_says_so_and_is_written_whole(self) -> None:
+        from cad._engine import said
+
+        first = self.cold()
+        self.assertIsNone(previous.unsealed(first), "a build's .xbf ends in the seal of its bytes")
+        # One byte of the document changed (a bad sync, a disk, a merge tool): its head still holds the model's key,
+        # and the kernel's reader would read other geometry, or end the process. One byte of the seal. No seal.
+        document_byte, seal_byte = bytearray(first), bytearray(first)
+        document_byte[len(first) // 2] ^= 0x55
+        seal_byte[-2] ^= 0x01
+        damaged = f"its .xbf {previous.DAMAGED}"
+        for written, reason, changed in ((bytes(document_byte), damaged, [damaged]),
+                                         (bytes(seal_byte), damaged, [damaged]),
+                                         (first[:-previous.SEALED], "its .xbf holds no seal of its bytes", None)):
+            self.restart()
+            self.xbf.write_bytes(written)
+            report = self.kit()
+            self.assertEqual((report["cache"]["reason"], report["cache"].get("changed")), (reason, changed))
+            self.assertGreater(report["memo"]["bodies_run"], 0)
+            self.assertEqual(self.xbf.read_bytes(), first, "built, and written again whole")
+            if changed:
+                self.assertIn(f"\n  rebuilt: {damaged}", said.describe(report, 1.0, True))
         self.restart()
-        self.xbf.write_bytes(head)
-        report = self.kit()
-        self.assertTrue(report["cache"]["reason"].startswith("its .xbf does not read"), report["cache"])
-        self.assertEqual(self.xbf.read_bytes(), first, "built, and written again whole")
+        self.assertEqual(self.kit()["cache"], {"used": True, "from": "xbf"}, "whole again, it is taken")
 
     def export(self, name: str) -> bytes:
         """The kit's STEP as ``cad export`` writes it, in a process of its own, through an engine

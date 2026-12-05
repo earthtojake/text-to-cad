@@ -30,7 +30,7 @@ import unittest
 from pathlib import Path
 
 from cad._engine import build as engine_build
-from cad._engine import serve
+from cad._engine import previous, serve
 from cad._engine.mesh import mesh_shape, shape_bytes
 from tests.python.support.documents import kernel_bytes
 
@@ -1008,7 +1008,8 @@ class Parts(unittest.TestCase):
                         self.assertEqual(got[asked], want[asked], f"{name}: {asked}")
                     with self.assertRaisesRegex(self.libcad.Refused, r"^the document is an \.xbf already"):
                         read.xbf()
-                    self.assertEqual(made.xbf(), path.read_bytes(), "the one opened of parts saves the build's file")
+                    self.assertEqual(previous.sealed(made.xbf()), path.read_bytes(),
+                                     "the one opened of parts saves the build's file, which ends in the seal of them")
 
     def test_the_description_is_plain_values_and_reads_the_same_as_its_json(self) -> None:
         description, _keys = self.given(self.trees["turned"], "turned")

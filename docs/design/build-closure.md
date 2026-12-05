@@ -102,8 +102,8 @@ record on the main label, the closure counts none, and an animated document is t
 (**Animations**); `xbf/8`, the closure names its toolchain (`closure/2`: system and architecture
 join the key; release and Python are recorded); `xbf/9`, materials use native bd_materials
 physics and `PbrProperties`, and both material libraries join the key; `xbf/10`, a part's key is
-libcad's canonical key, which no read moves (**Mesh**), and libcad saves the file of the build's
-description and parts. The closure's schema moves
+libcad's canonical key, which no read moves (**Mesh**), libcad saves the file of the build's
+description and parts, and the build's file ends in the seal of its bytes. The closure's schema moves
 apart from the format where what the record holds changes and the documents read alike: `closure/3`
 added the byte SHA-256s and the dependencies, and took the names out; `closure/4`, the inputs hold
 the code a body loads when it runs and the files the script's load read, and a file counts by its
@@ -152,8 +152,12 @@ document holds: this worker's own, the document it last built or took (`"from": 
 the model's `.xbf` (`"from": "xbf"`, **The store**), every model alike, whoever wrote the file last. Its own
 stands while the `.xbf` is the file it wrote or took: one another builder wrote since -- a run with no worker
 (`CAD_WORKER=0`), a check of another environment -- or that was edited is asked as after a restart, so a document
-of the same key is taken as it stands, never written over with this worker's (`build._replaced`). The same
-key, in an `.xbf` this engine's format wrote that reads whole, and the body is not run: the report says `cache: {"used": true, "from": "xbf"}`,
+of the same key is taken as it stands, never written over with this worker's (`build._replaced`). A build's
+`.xbf` ends in its seal (`previous.sealed`): a line after the document, which no reader reads, naming the SHA-256
+of the bytes before it; a file is checked against it before any reader opens it (`previous.unsealed`), since one
+byte changed on disk -- a bad sync, a disk, a merge tool -- reads as other geometry with nothing amiss, or ends the
+process in the kernel's reader, under a head that still holds the model's key. The same
+key, in an `.xbf` this engine's format wrote, the bytes its seal names, that reads whole, and the body is not run: the report says `cache: {"used": true, "from": "xbf"}`,
 `memo.bodies_loaded` the bodies the document is, `bodies` the root `loaded`, `timings` the key (`key`) and the read
 (`read`). A later build in the same worker takes it from memory without reading it: one taken, or one this worker
 built, so an unchanged warm build costs what a restart's second build does, the key alone (the w16: 59 s
@@ -162,9 +166,9 @@ count as used by that build, as a replay's do, so an edit after any number of th
 alone. A model taken writes its other declared files after, exactly as `cad export`
 would (**Exports**), so one deleted or edited is written again from the document, and every file `written: false`
 where each holds its bytes already. Anything else builds as before, and `cache.reason` says why: it has no `.xbf`,
-written by another engine or program, one that does not read, no key in
+written by another engine or program, no seal, one that does not read, no key in
 it, or what changed, by name (`cache.changed`, each change; the CLI prints `rebuilt: ../src/lib/arm_parts.py
-changed`): a module changed, is new or is no longer imported, a module's top-level statements changed
+changed`): the file damaged since its build (`its .xbf is damaged: its bytes are not those its build wrote`), a module changed, is new or is no longer imported, a module's top-level statements changed
 (`../seed.py: its top-level statements changed`), an input changed or is missing, the format, a library, the
 system, the architecture or the source moved.
 `CAD_ENGINE_MEMO=0` and `CAD_ENGINE_BODIES=0` turn it off with the rest of retention.

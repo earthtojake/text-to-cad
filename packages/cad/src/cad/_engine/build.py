@@ -1112,7 +1112,7 @@ def _write(model: Any, plan: list, tree: Any, signature: tuple, report: dict[str
     again only when it changed: a build always leaves its document's bytes in memory, for the exports asked of it
     later -- then its declared files, each an export of it (``_outputs``). libcad keeps the parts this process still
     names, and lets go of the rest (``document.keep_parts``)."""
-    from cad._engine import document
+    from cad._engine import document, previous
 
     timings = report["timings"]
     key = f"{model.script}::{model.name}"
@@ -1126,6 +1126,7 @@ def _write(model: Any, plan: list, tree: Any, signature: tuple, report: dict[str
         remade: list[int] = []
         said: list[tuple[bytes, list[str]]] = []
         data = document.saved_bytes(tree, Path(xbf).stem if xbf is not None else model.name, remade, said)
+        data = previous.sealed(data)  # what a take of its file checks first (``_taken``)
         described = said[0]
         timings["document"] = round(time.perf_counter() - clock, 4)
         # How many prototypes' labels libcad made: every one where it made the document whole (``patched`` false).
@@ -1437,6 +1438,13 @@ def _taken(model: Any, context: Any, shown: str, remembered: Any) -> tuple[dict,
         # class's note), so what is asked of it is answered from them (``held``).
         try:
             data = xbf.read_bytes()
+            # Its seal before any reader opens it: a byte changed on disk reads as other geometry, or ends the
+            # process in the kernel's reader, under a head that still says the model's key (``previous.unsealed``).
+            damaged = previous.unsealed(data)
+            if damaged is not None:  # a file damaged since its build is said, as a change is
+                reason = f"its .xbf {damaged}"
+                return {"used": False, "reason": reason,
+                        **({"changed": [reason]} if damaged == previous.DAMAGED else {})}, None
             doc = document.read_bytes(data, str(xbf))
             held = previous.read_record(doc)
         except Exception as error:  # noqa: BLE001 - a file that does not read is built again, and written
