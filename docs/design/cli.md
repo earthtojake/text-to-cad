@@ -197,7 +197,7 @@ its tool's files are `cad <integration> <operation> <file>` (`cad kicad drc`, `c
 `cad._cli.integrations`). A model's document is a type of its own, `xbf`, saved as its `.xbf`: a verb reads
 the file, and `inspect` says the file's state, lists its parameters read-only and reads `made_by` from the file; the engine's verbs and the library's functions tell an id from the
 file themselves (`cad._internal.document_type.is_file`). An argument is that file where its suffix is `.xbf`, in
-any case, which no document id ends in. The commands are the server's (`cad._cli.verbs`, over each type's
+any case, which no document id ends in. The commands are the commands' side's (`cad._cli.verbs`, over each type's
 runner, `cad._cli.document_types`), each verb's its own module (`python -m cad._cli.export ...`);
 `python -m cad._cli.engine_verbs VERB ...` takes the engine's verbs, its own entry.
 

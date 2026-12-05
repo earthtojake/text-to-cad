@@ -2,7 +2,7 @@
 
 A page of [the design documentation](README.md). A name in bold in parentheses, such as (**Kinematics**), is another page or a named paragraph of one: the index says which.
 
-A model runs where the CAD kernel is. The server (`cad`'s private packages `_viewer`, `_cli` and their kin: the viewer service, the `cad`
+A model runs where the CAD kernel is. The commands' side (`cad`'s private packages `_viewer`, `_cli` and their kin: the viewer service, the `cad`
 command, and the numpy they read meshes with) depends on the library (`cad`) without its kernel, and the CAD kernel (OCP,
 build123d and the rest) is the library's `build123d` extra. The library's layer over it (the model
 API, `kernel/`'s memo, naming and determinism settings) is the build123d integration, named for its
@@ -33,8 +33,8 @@ behaves as it does: a script's PEP 723 header (a `# /// script` block's `depende
 `requires-python`), `--with REQ` (repeated, or a comma-separated list), `--with-editable`,
 `--with-requirements`, `-m MODULE`, `-c CODE`, `python ARGS` as `uv run python ARGS` takes it, a
 command of the environment's, `--python`, the indexes and find-links, `--project`, `--no-project`,
-`--directory`, `--env-file`. An option it does not read itself is handed, as given, to the uv the
-server ships (`uv pip install`, where cad makes the environment), which judges it, so `cad
+`--directory`, `--env-file`. An option it does not read itself is handed, as given, to the person's
+uv (`uv pip install`, where cad makes the environment), which judges it, so `cad
 run` never drifts from uv; those only the making reads (`--upgrade`, `--refresh`, `--offline`, the
 verbosity) key nothing. What it adds is two things:
 

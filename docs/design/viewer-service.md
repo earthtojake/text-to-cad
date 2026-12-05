@@ -5,7 +5,7 @@ serves CAD documents to pages with no kernel of its own; the CAD app's MCP core,
 stdio and the viewer's `/mcp` route answers earlier releases' relays with; the
 environment the CAD kernel runs in; cad's own update; and the command that runs them all.
 
-Models are written against the library, `cad`, which the server imports without its CAD kernel: the kernel
+Models are written against the library, `cad`, which the commands' side imports without its CAD kernel: the kernel
 lives in the environments cad makes, on first need, for models and its kernel processes,
 `cad[build123d]` at the installation's release (the kernel's one, the base). `cad run` runs a program as `uv run` does, with cad pinned at
 that release and the integrations its imports use; a tool's own command an integration declares
