@@ -44,7 +44,7 @@ are not liable for any losses resulting from your failure to keep your credentia
 ### 2.1 License {#license}
 
 Subject to these Terms, we grant you a limited, non-exclusive, non-transferable, revocable license to access and use
-the Site for your own personal, non-commercial purposes.
+the Site for your own personal or internal business purposes.
 
 ### 2.2 Restrictions {#restrictions}
 
