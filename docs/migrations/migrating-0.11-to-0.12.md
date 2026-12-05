@@ -334,7 +334,7 @@ before its replacement ships: `cad setup --engine-update`, `cad plugin update` a
 
 ## The viewer
 
-- **Recents lists a model as its file** (`arm.xbf`), with the file's size and time, and a file that
+- **Recents lists a model as its file** (`arm.xbf`, labelled `arm`), with the file's size and time, and a file that
   is gone is on no list.
 - **A KiCad board and a schematic are plotted in the page**, from the files of their project, on the viewer's page,
   the CAD app's and a share's alike: the view is drawn again when the `.kicad_pro` or any sheet is saved, and a Quick
