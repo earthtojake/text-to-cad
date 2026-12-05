@@ -213,8 +213,8 @@ for word, and tests keep the copies from drifting:
   to 0.11.11 wrote). cad updates itself, but a skill can be newer than the cad that runs: a plugin store
   updates the skills on its own schedule, cad's restart onto a release waits for a quiet moment, and
   automatic updates can be off or failing. So where cad is older than the release the skill was written
-  for, the block has the agent run `cad update`, which never crosses a major and says why where it
-  fails; a new major's own skills say how to reach it. No skill runs the
+  for, the block has the agent run `cad update`, which takes the newest release, a new major included, and
+  says why where it fails. No skill runs the
   install script, and no skill pre-approves a tool (`allowed-tools`). A new skill copies the block
   from one beside it.
   It changes only with a person's approval ([below](#what-changes-only-with-a-persons-approval)).
