@@ -56,8 +56,10 @@ page's excepted, whose answer goes on to the app),
 `X-Frame-Options: DENY` and `Referrer-Policy: same-origin` (no referrer to another site; not `no-referrer`, under which
 a browser posts a form with `Origin: null`, which the session refuses); the viewer's pages are the built client's,
 under their own policy (below). Every such page has one frame (`src/pages/page.ts`): a header with the logo
-(`brand/cadfun-lockup.svg`, at its own 140 by 29, `image-rendering: pixelated`), leading home, then GitHub, Discord and,
-where it fits, signing in, and a footer linking the Terms, the Privacy Policy, the acceptable use, the install guide,
+(`brand/cadfun-lockup.svg`, at its own 140 by 29, `image-rendering: pixelated`, never shrunk), leading home, then
+GitHub, Discord and, where it fits, signing in (a phone's row, too narrow for all of them, gives a visitor's Sign in
+and Get started the room of GitHub and Discord, which the footer has, and under 380px Get started alone, which leads
+where Sign in does), and a footer linking the Terms, the Privacy Policy, the acceptable use, the install guide,
 GitHub and Discord; its head names the icons (`/brand/favicon.svg`, `/favicon.ico`, `/brand/apple-touch-icon.png`).
 Its style is inline, in the colours of the project's one palette (`packages/ui/src/styles/palette.css`, the viewer's and
 the documentation site's), light or dark as the system is: `build.mjs` writes the palette out as

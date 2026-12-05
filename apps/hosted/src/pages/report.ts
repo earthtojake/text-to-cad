@@ -74,8 +74,7 @@ ${refusal ? html`<p class="refusal" role="alert">${refusal}</p>` : ""}
 <p class="muted">What we keep: the share, the reason, what you write and the email address you give, if you give one,
 with the time. Not your IP address. A report is deleted a year after it is resolved.</p>
 <p class="muted">A copyright notice, or anything this form does not fit, can be sent to
-<a href="mailto:${ABUSE_ADDRESS}">${ABUSE_ADDRESS}</a>.</p>
-${FOOTER}`, { status });
+<a href="mailto:${ABUSE_ADDRESS}">${ABUSE_ADDRESS}</a>.</p>`, { status });
 }
 
 /** `GET /report[?share=<a share's link or path>]`: the form, its link filled in. */
@@ -137,6 +136,5 @@ export async function reportRoute(context: Context): Promise<Response> {
 <p>Thank you. Its reference is <code>${id}</code>.</p>
 <p>A person will review it under the <a href="/acceptable-use">acceptable use rules</a>.${given.contact
     ? " If we need to know more, or once it is resolved, we may write to the address you gave." : ""}
-To add anything, write to <a href="mailto:${ABUSE_ADDRESS}">${ABUSE_ADDRESS}</a> with the reference.</p>
-${FOOTER}`);
+To add anything, write to <a href="mailto:${ABUSE_ADDRESS}">${ABUSE_ADDRESS}</a> with the reference.</p>`);
 }

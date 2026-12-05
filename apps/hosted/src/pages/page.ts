@@ -39,7 +39,9 @@ export const DISCORD_URL = "https://discord.gg/5FGB9DwJYU";
 /** Where signing up starts: the sign-in page, which makes an account on a first sign-in, then the dashboard. */
 export const GET_STARTED = "/signin?next=%2Fhome";
 
-// The header and footer, then a page's own text: headings, lists and tables of a long document, and forms. Its colours
+// The header and footer, then a page's own text. The header's logo never shrinks: it stays at its own size, every pixel
+// of it whole; where a phone's row has no room for it and a visitor's links, the project's icons go (the footer has
+// them), and in the narrowest Sign in, which leads where Get started does. headings, lists and tables of a long document, and forms. Its colours
 // are the project's one palette (./palette.ts, written from the viewer's), light or dark as the system is; its
 // controls the viewer's: neutral, one filled button, a field's edge the input's, the focus ring the brand's.
 const STYLE = `:root{color-scheme:light;${LIGHT}}
@@ -50,12 +52,12 @@ font:16px/1.6 ui-sans-serif,system-ui,sans-serif;-webkit-font-smoothing:antialia
 ::selection{background:var(--selection);color:var(--selection-foreground)}
 .site-header :focus-visible,.site-footer :focus-visible,.site-text :focus-visible{outline:2px solid var(--ring);
 outline-offset:2px}
-.cadfun-logo{display:block;width:140px;height:29px;image-rendering:pixelated}
+.cadfun-logo{display:block;width:140px;height:29px;max-width:none;image-rendering:pixelated}
 .site-header{position:sticky;top:0;z-index:40;height:3.5rem;flex:none;border-bottom:1px solid var(--border);
 background:var(--sidebar)}
 .site-bar,.site-footer nav{display:flex;align-items:center;max-width:1200px;margin:0 auto;padding:0 1rem}
 .site-bar{height:100%;gap:.75rem}
-.site-home{font-size:1.2rem;color:var(--foreground);text-decoration:none;border-radius:calc(var(--radius) - 2px)}
+.site-home{flex:none;font-size:1.2rem;color:var(--foreground);text-decoration:none;border-radius:calc(var(--radius) - 2px)}
 .site-nav{margin-left:auto;display:flex;align-items:center;gap:.25rem}
 .site-nav a{display:inline-flex;align-items:center;justify-content:center;height:2rem;border-radius:calc(var(--radius) - 2px);
 font-size:.875rem;font-weight:500;color:var(--muted-foreground);text-decoration:none;white-space:nowrap}
@@ -70,6 +72,8 @@ font-size:.875rem;font-weight:500;color:var(--muted-foreground);text-decoration:
 .site-footer nav{flex-wrap:wrap;gap:.5rem 1.25rem;font-size:.8125rem}
 .site-footer a{color:var(--muted-foreground);text-decoration:none}
 .site-footer a:hover{color:var(--foreground);text-decoration:underline;text-underline-offset:4px}
+@media (max-width:479.98px){.site-nav:has(.site-link) .site-icon{display:none}}
+@media (max-width:379.98px){.site-nav .site-link{display:none}}
 @media (min-width:640px){.site-bar,.site-footer nav{padding:0 1.5rem}.site-footer nav{justify-content:flex-end}}
 .site-text{font-size:.9375rem;line-height:1.75}
 .site-text h1{font-size:1.75rem;line-height:1.25;letter-spacing:-.02em;font-weight:600;margin:0 0 1rem}
@@ -98,7 +102,10 @@ padding:0 .75rem;border:1px solid var(--input);border-radius:calc(var(--radius) 
 box-shadow:0 1px 2px 0 rgb(0 0 0 / .05)}
 .site-text :is(input,select,textarea):focus-visible{outline:none;border-color:var(--ring);
 box-shadow:0 0 0 3px color-mix(in oklab,var(--ring) 50%,transparent)}
-.site-text input[type=checkbox]{accent-color:var(--primary)}
+.site-text input:is([type=checkbox],[type=radio]){accent-color:var(--primary);margin:0;flex:none}
+.site-text label:has(>input:is([type=checkbox],[type=radio])){flex-wrap:nowrap;align-items:baseline}
+.site-text fieldset{min-width:0;margin:0 0 1rem;padding:.25rem 1rem;border:1px solid var(--border);border-radius:var(--radius)}
+.site-text legend{padding:0 .375rem;font-weight:500}.site-text fieldset p{margin:.5rem 0}
 .site-text :is(button,p>a:only-child[href^="/signin/"]){display:inline-flex;align-items:center;height:2.25rem;
 padding:0 1rem;border:1px solid var(--border);border-radius:calc(var(--radius) - 2px);background:var(--background);
 box-shadow:0 1px 2px 0 rgb(0 0 0 / .05);font-weight:500;cursor:pointer;text-decoration:none}
@@ -145,8 +152,9 @@ const SITE_FOOTER = html`<footer class="site-footer"><nav aria-label="About cad.
 <a href="/install">Install</a><a href="${GITHUB_URL}">GitHub</a><a href="${DISCORD_URL}">Discord</a>
 </nav></footer>`;
 
-/** The foot of the sign-in, account and report pages: the rules of what may be shared, and where abuse is reported. */
-export const FOOTER = html`<footer class="muted"><a href="/acceptable-use">Acceptable use and reporting</a> · Report abuse: <a href="mailto:${ABUSE_ADDRESS}">${ABUSE_ADDRESS}</a></footer>`;
+/** The foot of the sign-in, account, report and acceptable use pages: where abuse is reported (the rules of what may be
+ * shared are the site's footer's Acceptable use). */
+export const FOOTER = html`<footer class="muted">Report abuse: <a href="mailto:${ABUSE_ADDRESS}">${ABUSE_ADDRESS}</a></footer>`;
 
 export interface PageOptions {
   status?: number;
