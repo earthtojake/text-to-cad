@@ -238,10 +238,18 @@ class Locks(RecordCase):
         from cad._engine import workers
 
         lock = places.engine_dir() / record.REGISTRY_LOCK
+
+        def kept() -> bytes:
+            # Read as another process reads it: past the one byte the lock covers, which on Windows no handle but the
+            # holder's may read while it is held.
+            with open(lock, "rb") as handle:
+                handle.seek(1)
+                return handle.read()
+
         with record._registry():
-            said = json.loads(lock.read_bytes()[1:])
+            said = json.loads(kept())
         self.assertEqual(said, workers.own())
-        self.assertEqual(lock.read_bytes()[1:], b"", "let go: it names none")
+        self.assertEqual(kept(), b"", "let go: it names none")
 
 
 class Count(RecordCase):
