@@ -75,7 +75,8 @@ describe("the protocol", () => {
                                                      clientInfo: { name: "an app", version: "1" } });
     expect(started).toEqual({ protocolVersion: "2025-06-18", serverInfo: { name: "cad", title: "CAD",
       version: expect.stringMatching(/^\d+\.\d+\.\d+/) }, instructions: INSTRUCTIONS,
-      capabilities: { tools: { listChanged: false }, tasks: { list: {}, cancel: {}, requests: { tools: { call: {} } } } } });
+      capabilities: { tools: { listChanged: false }, resources: { listChanged: false },
+                      tasks: { list: {}, cancel: {}, requests: { tools: { call: {} } } } } });
     expect((await rpc(token, "initialize", { protocolVersion: "1999-01-01" })).protocolVersion).toBe("2025-11-25");
     // Initialized is a notification: taken, nothing answered.
     const noted = await post(token, { jsonrpc: "2.0", method: "notifications/initialized" });
@@ -97,7 +98,7 @@ describe("the protocol", () => {
     expect((await post(token, { jsonrpc: "2.0", id: 1, method: "ping" }, { "Content-Type": "text/plain" })).status).toBe(415);
     expect((await post(token, { jsonrpc: "2.0", id: 1, method: "ping" }, { "MCP-Protocol-Version": "2020-01-01" })).status).toBe(400);
     expect((await post(token, [{ jsonrpc: "2.0", id: 1, method: "ping" }])).status).toBe(400);
-    expect((await rpcError(token, "resources/list")).code).toBe(-32601);
+    expect((await rpcError(token, "prompts/list")).code).toBe(-32601);
     expect((await rpcError(token, "tools/call", { name: "cad_nothing" })).code).toBe(-32602);
     const parse = await page(MCP, { method: "POST", body: "{", headers: { ...auth, "Content-Type": "application/json" } });
     expect(parse.status).toBe(400);
@@ -107,7 +108,7 @@ describe("the protocol", () => {
   it("lists every tool, the verb tools as the catalogue gives them to the hosted server", async () => {
     const { tools } = await rpc<{ tools: Record<string, any>[] }>(await tokenOf(await fresh()), "tools/list");
     expect(tools.map((each) => each.name)).toEqual(["cad_build", "cad_inspect", "cad_snapshot", "cad_export", "cad_dfm",
-      "cad_open", "cad_show", "cad_list", "cad_upload", "cad_delete", "cad_clone", "cad_sync"]);
+      "cad_open", "cad_show", "cad_list", "cad_upload", "cad_delete", "cad_clone", "cad_sync", "cad_http"]);
     for (const entry of catalogue.tools) {
       const offered = entry.arguments.filter((argument) => argument.servers.includes("hosted"));
       const required = offered.filter((argument) => argument.required).map((argument) => argument.name);
@@ -298,12 +299,13 @@ describe("a document shown", () => {
   it("opens at its link: the caller's own at its page, a share at its own", async () => {
     const { ada, id, token } = await withModel();
     const opened = await tool(token, "cad_open", { source: "parts/bracket.xbf" });
-    expect(opened.structuredContent).toEqual({ link: `${ORIGIN}/d/${id}`, document: id, name: "parts/bracket.xbf" });
-    expect(text(opened)).toBe(`${ORIGIN}/d/${id}`);
+    expect(opened.structuredContent).toEqual({ link: `${ORIGIN}/d/${id}`, document: id, name: "parts/bracket.xbf",
+                                               launch: expect.objectContaining({ model: `${ORIGIN}/d/${id}` }) });
+    expect(text(opened)).toContain(`give the person its link: ${ORIGIN}/d/${id}`);
     const share = await (await call("/v1/shares", { method: "POST", as: ada, body: { source: id } })).json<{ id: string; link: string }>();
     const other = await tokenOf(await fresh(), ["cad:read"]);
     expect((await tool(other, "cad_open", { source: share.link })).structuredContent)
-      .toEqual({ link: share.link, document: share.id, name: "bracket.xbf" });
+      .toMatchObject({ link: share.link, document: share.id, name: "bracket.xbf" });
     refusedAs(await tool(other, "cad_open", { source: `${ORIGIN}/d/${id}` }), "not_found");
     await pushed(ada, "bracket.py", [["bracket.py", "print()"]]);
     refusedAs(await tool(token, "cad_open", { source: "bracket.py" }), "bad_request");

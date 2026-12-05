@@ -5,6 +5,7 @@ import { env } from "cloudflare:workers";
 import { expect } from "vitest";
 
 import { makeToken } from "../src/auth/tokens";
+import type { Env } from "../src/env";
 import { MCP } from "./apps";
 import { call } from "./browser";
 
@@ -19,18 +20,18 @@ export async function tokenOf(account: string, scopes = ["cad:read", "cad:build"
 
 let ids = 0;
 
-/** One message posted to the server: its HTTP answer. */
-export function post(token: string | null, message: unknown, headers: HeadersInit = {}): Promise<Response> {
+/** One message posted to the server: its HTTP answer, under `bindings` (the tests' own by default). */
+export function post(token: string | null, message: unknown, headers: HeadersInit = {}, bindings: Env = env): Promise<Response> {
   return call(MCP, { method: "POST", body: JSON.stringify(message), headers: {
     "Content-Type": "application/json", Accept: "application/json, text/event-stream",
     ...(token ? { Authorization: `Bearer ${token}` } : {}), ...headers,
-  } });
+  } }, bindings);
 }
 
 /** A request's result; it fails the test where the server answers an error. */
 export async function rpc<T = Record<string, any>>(token: string, method: string, params: unknown = {},
-                                                   headers: HeadersInit = {}): Promise<T> {
-  const answer = await post(token, { jsonrpc: "2.0", id: (ids += 1), method, params }, headers);
+                                                   headers: HeadersInit = {}, bindings: Env = env): Promise<T> {
+  const answer = await post(token, { jsonrpc: "2.0", id: (ids += 1), method, params }, headers, bindings);
   expect(answer.status, method).toBe(200);
   const body = await answer.json<{ result?: T; error?: unknown }>();
   expect(body.error, method).toBeUndefined();
@@ -38,8 +39,9 @@ export async function rpc<T = Record<string, any>>(token: string, method: string
 }
 
 /** A request's JSON-RPC error. */
-export async function rpcError(token: string, method: string, params: unknown = {}): Promise<{ code: number; message: string; data?: any }> {
-  const answer = await post(token, { jsonrpc: "2.0", id: (ids += 1), method, params });
+export async function rpcError(token: string, method: string, params: unknown = {},
+                               bindings: Env = env): Promise<{ code: number; message: string; data?: any }> {
+  const answer = await post(token, { jsonrpc: "2.0", id: (ids += 1), method, params }, {}, bindings);
   expect(answer.status, method).toBe(200);
   const body = await answer.json<{ error?: { code: number; message: string; data?: any } }>();
   expect(body.error, method).toBeDefined();
@@ -55,8 +57,8 @@ export interface Result {
 }
 
 /** A tool's result. */
-export function tool(token: string, name: string, args: Record<string, unknown> = {}): Promise<Result> {
-  return rpc<Result>(token, "tools/call", { name, arguments: args });
+export function tool(token: string, name: string, args: Record<string, unknown> = {}, bindings: Env = env): Promise<Result> {
+  return rpc<Result>(token, "tools/call", { name, arguments: args }, {}, bindings);
 }
 
 /** A result's text. */

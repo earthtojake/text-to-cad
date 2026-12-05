@@ -9,14 +9,15 @@ service's table of names (`apps/share/src/share-names.json`), which its names ar
 Worker (`apps/share/src/worker.mjs`), which writes the earlier links its tests read and makes the zips its zips are
 held to; and the verb tools' catalogue (`src/mcp/tools.generated.json`), which `scripts/generated/regenerate.py`
 writes from cad's command parsers. Its own code imports nothing of any other app or package. Its build
-(`build.mjs`) copies in the viewer's built client (`apps/web/dist`) and renders the privacy policy from the docs
+(`build.mjs`) copies in the viewer's built client (`apps/web/dist`) and the CAD app's page (`apps/mcp/dist/shell.html`
+and the hosted app, `apps/mcp/dist/hosted/app.js`, into `mcp/`), and renders the privacy policy from the docs
 site's page (`apps/docs/src/app/privacy-policy/page.tsx` and the components it is written with), with TypeScript.
 
 **DEPENDED ON BY** — nothing in the repo imports it.
 
 ```
 wrangler.jsonc              # the Worker, every binding, production and staging
-build.mjs                   # the assets a deploy builds: the viewer, and privacy.html (privacy.mjs) beside it
+build.mjs                   # the assets a deploy builds: the viewer, privacy.html (privacy.mjs) and mcp/, the CAD app
 privacy.mjs                 # the docs site's privacy policy rendered to plain HTML; privacy.test.mjs, its tests
 migrations/0001_init.sql    # D1's tables
 src/worker.ts               # the router and the route table
@@ -48,6 +49,7 @@ src/mcp/server.ts           # the MCP server on mcp.cad.fun: its host (the prote
 src/mcp/tools.ts            # its tools, each a route called as the token's account
 src/mcp/tasks.ts            # cad_build, its 200 s answer, and MCP tasks
 src/mcp/views.ts            # the views cad_show switches, kept by the account's object
+src/mcp/app.ts              # the CAD app's page: its resource (ui://cad/...), cad_open's launch, and cad_http
 src/mcp/calls.ts            # what the tools share: a route called, its answer as a tool's result
 src/mcp/tools.generated.json  # the verb tools' catalogue, generated: never edited by hand
 src/objects/                # the Durable Objects: Account (queue, lease, meter), Builder (the container); runs.ts,
@@ -78,7 +80,8 @@ in `deploy-hosted.yml`). The assets are built at the root as the deploy builds t
 `apps/hosted`:
 
 ```bash
-npm run build:web && npm --prefix apps/hosted run build   # at the root: ./viewer
+npm run build:web && npm run build -w @cad/mcp && npm run build:hosted -w @cad/mcp   # at the root: the viewer, the CAD app
+npm --prefix apps/hosted run build                                                  # ./viewer, with both
 npx wrangler d1 migrations apply DB --local                 # D1's tables, once, before the first run
 npx wrangler dev --infer-origin-from-routes=false           # --enable-containers too: the machine, with Docker
 ```

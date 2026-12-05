@@ -26,6 +26,7 @@ import { finished, json, refuse } from "../http";
 import packageJson from "../../package.json";
 import { INVALID_PARAMS, INVALID_REQUEST, inputProblem, METHOD_NOT_FOUND, PARSE_ERROR, refused, RpcError,
          type McpCall, type Structured } from "./calls";
+import { listedPage, ownsUri, pageUri, readPage } from "./app";
 import { cancelTask, getTask, listTasks, taskResult } from "./tasks";
 import { listed, tools, type Tool } from "./tools";
 
@@ -33,6 +34,8 @@ import { listed, tools, type Tool } from "./tools";
 export const PROTOCOL_VERSIONS = ["2026-07-28", "2025-11-25", "2025-06-18", "2025-03-26", "2024-11-05"];
 const INITIALIZED = "2025-11-25";
 const STATELESS = "2026-07-28";
+/** A resource the server has none of. */
+const RESOURCE_NOT_FOUND = -32002;
 /** The `_meta` keys of the 2026-07-28 revision. */
 const META_VERSION = "io.modelcontextprotocol/protocolVersion";
 const META_SERVER = "io.modelcontextprotocol/serverInfo";
@@ -46,6 +49,7 @@ export const INSTRUCTIONS = "CAD builds CAD models from Python you send (build12
 
 const CAPABILITIES = {
   tools: { listChanged: false },
+  resources: { listChanged: false },
   tasks: { list: {}, cancel: {}, requests: { tools: { call: {} } } },
 };
 
@@ -189,8 +193,18 @@ async function answer(method: string, params: Structured, call: McpCall): Promis
       return { supportedVersions: PROTOCOL_VERSIONS, capabilities: CAPABILITIES, instructions: INSTRUCTIONS };
     case "ping":
       return {};
-    case "tools/list":
-      return { tools: tools().map(listed) };
+    case "tools/list": {
+      const uri = await pageUri(call.env);
+      return { tools: tools().map((tool) => listed(tool, uri)) };
+    }
+    // The CAD app's page (`app.ts`), which an app that shows MCP Apps mounts for cad_open.
+    case "resources/list":
+      return { resources: [await listedPage(call.env)] };
+    case "resources/templates/list":
+      return { resourceTemplates: [] };
+    case "resources/read":
+      if (!ownsUri(params.uri)) throw new RpcError(RESOURCE_NOT_FOUND, `There is no resource ${JSON.stringify(params.uri)}.`);
+      return readPage(call.env, params.uri as string);
     case "tools/call":
       return callTool(params, call);
     case "tasks/get":

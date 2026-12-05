@@ -148,7 +148,13 @@ jobs:
           CAD_VIEWCORE: required
         run: npm run build -w @cad/web
 
-      # apps/hosted/viewer: the viewer, and privacy.html, the docs site's privacy policy rendered (/privacy).
+      # The CAD app's page the MCP server serves: the shell (apps/mcp/dist/shell.html) and the hosted app it loads
+      # (apps/mcp/dist/hosted/app.js).
+      - name: Build the CAD app's page
+        run: npm run build -w @cad/mcp && npm run build:hosted -w @cad/mcp
+
+      # apps/hosted/viewer: the viewer, privacy.html, the docs site's privacy policy rendered (/privacy), and mcp/, the
+      # CAD app's page.
       - name: Build the Worker's assets
         run: npm --prefix apps/hosted run build
 

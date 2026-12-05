@@ -410,13 +410,41 @@ hint.
 |---|---|---|
 | `cad_build` | build | `{"name", "code"?, "inputs"?}`: `POST /v1/builds`; or `{"build"}` alone, to wait for an earlier one. Its result (`BuildResult`), its text each model's line then its link; a build that failed or was cancelled is an error. `execution.taskSupport: "optional"` |
 | `cad_inspect`, `cad_snapshot`, `cad_export`, `cad_dfm` | read | Listed from the catalogue as it gives them to the hosted server (`tools.generated.json`: titles, descriptions, annotations, the arguments marked `hosted` as the input schema), each its read's route. A snapshot answers `{"report"}`, each picture an `image` content item (PNG, base64) beside it; an export `{"download", "said"}` and a `resource_link` to the download |
-| `cad_open` | read | `{"source"}`: `{"link", "document", "name"}`, its text the link: the caller's own document at `<ORIGIN>/d/<id>`, a share at its `/s/<id>` |
+| `cad_open` | read | `{"source"}`: `{"link", "document", "name", "launch"}`: the caller's own document at `<ORIGIN>/d/<id>`, a share at its `/s/<id>`; its listing mounts the CAD app's page (`_meta.ui.resourceUri`, below), which `launch` starts on; its text says a view opens where the app shows them, and gives the link for one that does not |
 | `cad_show` | read | `{"source", "view"?}`: the view named, or the one heard from last, is asked to show it: `{"shown": true, "view"}`; with none open, `{"shown": false, "link"}`, its text "no view is open: call cad_open once, or give the person this link" |
 | `cad_list` | read | `{"prefix"?, "kind"?, "cursor"?}`: `GET /v1/files` |
 | `cad_delete` | build | `{"source"}`, a file of the caller's by name, id or `/d/` link, deleted as `DELETE /v1/files/<name>` deletes it: `{"deleted": <name>, "shares": <how many went with it>}` |
 | `cad_upload` | build | `{"name", "text"?, "content"?}`: the file put in the account as an upload link's PUT puts it (one gzip member cut into 4 MiB packs, a one-file manifest, the name's next revision; the names, kinds, commit size, stored bytes and files a push meets), answering its `Entry`, its text its link. With neither, `POST /v1/uploads`'s link: `{"name", "upload": {"url", "expires", "max_bytes"}}`, whose PUT answers the `Entry` (below) |
 | `cad_clone` | build | `{"link", "folder"?}`: `POST /v1/clone` |
 | `cad_sync` | read | A view's own call (`_meta.ui.visibility: ["app"]`): `{"view", "document"?, "watch"?}` → `{"show", "revisions"}`: what `cad_show` asked of it since (once), and the current revision of each document of the account it watches (32 at most) |
+| `cad_http` | read | A view's own call (`_meta.ui.visibility: ["app"]`), the computer's shape: `{"method", "url", "headers"?, "body"?}` → `{"status", "headers", "body", "encoding"?}`, a read of the page's (below) answered as its route answers it |
+
+**The CAD app's page** (`app.ts`). Where an app shows MCP Apps, `cad_open` mounts the CAD app's page, the one resource
+the server lists (`resources/list`, `resources/read`; the `resources` capability): the shell the computer's `cad mcp`
+serves (`apps/mcp`, `shell.html`), under the computer's URI form, `ui://cad/<release>/<build>/app.html`, its build the
+first 16 hex of the shell's SHA-256 (any build's URI reads as the current shell, so a view an app kept still opens). The
+shell takes `cad_open`'s `launch` (`{"protocol": 1, "page": "viewer", "surface": "agent", "model", "browser",
+"version"}`, `model` and `browser` the document's link) and loads the app through `cad_http` (`GET /app`): here the
+hosted app (`apps/mcp`'s `src/hosted/`, built as one module, `dist/hosted/app.js`), the shared viewer over one document
+or share, read as the web viewer's page of it reads it (`@cad/core`'s `openHosted`). It syncs once a second
+(`cad_sync`, the hosted shape above): a `cad_show` switches it; a new revision of the document it shows (a build) is
+read behind it and replaces it when drawn, asked for only when the sync's `revisions` say it moved. The deploy's build
+copies both files into the assets (`mcp/shell.html`, 19 KB; `mcp/app.js`, 1.9 MB: the renderers, each a gzip'd chunk
+loaded when a document needs it), which the server reads through the binding; the Worker's script is unchanged.
+
+The frame reaches no origin of its own. The resource declares the computer's policy (`_meta.ui.csp`: `data:` and
+`blob:` alone, the clipboard), and every byte the page reads comes through `cad_http`, a tool call on the token the
+app holds: no cookie, no CORS and no credential is in the frame, and each request is the token's account's under its
+scopes (`cad:read`). `cad_http` answers reads alone (`GET`, `HEAD`; any other method `405`) of `/app`, the view core's
+files (`/libcad/<file>`, the viewer's own assets), and a document's or share's reads by the routes the web viewer's
+page reads them by (`/v1/documents/<id>/manifest` and `/packs/<pack>`, the owner's alone; `/v1/shares/<id>` and its
+packs, anyone's, counted in `LIMIT_PUBLIC` as the account's, since every MCP call comes from its app's own servers);
+anything else is `404`. A reply is the computer's (`cad._mcp.tunnel`): a body past 4 MiB is answered a range at a time
+as the page asks for it (`206`, `Content-Range`, the route's `ETag` or one of the body's SHA-256), one longer without
+a range `502`, and a body over 4 KiB travels gzipped (`encoding: "gzip"`) where it is JSON or that saves a tenth (a
+pack, gzip members already, never). `cad_open`, `cad_sync` and `cad_http` keep the computer's names; the computer's
+page capability (`dev.texttocad/httpToken`) has no part here, as the token is the app's and every call is the
+account's own.
 
 **A file handed over** (`cad_upload`). A `tools/call` carries its arguments as JSON alone in every revision the server
 speaks: content of bytes (an image, a resource's `blob`) is a result's, never a request's. So bytes come in a call as a
@@ -460,7 +488,7 @@ environment (`cad-fun-staging`), each its own, by name and never by id; staging'
 | `FILES`, `SHARES` | R2 `cad-fun` (packs, manifests, exports; its lifecycle rule, `files-lifecycle.json`, deletes `x/` a day after it is written) and `cad-shares` (the share service's, read and deleted from only: where the account holds none, the deploy makes it empty, and every earlier link answers `404`) |
 | `MAIL` | `send_email`, from `login@cad.fun`: sign-in codes |
 | `LIMIT_ACCOUNT`, `LIMIT_BUILDS`, `LIMIT_SIGNIN`, `LIMIT_PUBLIC` | 600 requests a minute an account, 30 builds a minute an account, 10 sign-ins a minute an address, 120 public reads a minute an address |
-| `ASSETS` | The viewer's built client, and the privacy policy (`privacy.html`) |
+| `ASSETS` | The viewer's built client, the privacy policy (`privacy.html`), and the CAD app's page (`mcp/shell.html`, `mcp/app.js`) |
 
 Variables: `ORIGIN` and `MCP_ORIGIN` (`https://cad.fun`, `https://mcp.cad.fun`; staging's own), and the free
 tier's `FREE_BUILDER_SECONDS` (18000), `FREE_STORED_BYTES` (1 GiB), `BUILD_SECONDS` (300), `IDLE_SECONDS` (90),
@@ -511,7 +539,10 @@ words, placement and answers, and the export link's signature and expiry under t
 The MCP server's tests post JSON-RPC to `https://mcp.cad.fun/mcp` through the Worker's own `fetch`, with a personal
 token of the account's (`test/mcp.ts`), and once with an access token an app was given by the authorization server
 (`test/apps.ts`): the host's metadata and challenges, the protocol, every tool's contract over the stub machine, the
-scopes, and tasks (`get`, `result`, `cancel`, `list`) and the 200 s answer, its wait shortened through `waiting`.
+scopes, and tasks (`get`, `result`, `cancel`, `list`) and the 200 s answer, its wait shortened through `waiting`. The
+CAD app's page (`test/app.test.ts`) is held with a stand-in for the built shell and app in the assets: the resource and
+its URI, `cad_open`'s launch, and `cad_http`'s reads, ranges, gzip and refusals; the page's own modules are held in
+`apps/mcp` (`src/hosted/hosted.test.ts`), and no test runs the page in an app's frame.
 
 ## The account on a computer
 
@@ -540,7 +571,5 @@ test runs the CLI against the Worker itself.
 ## Not built yet
 
 - Remembering an app's consent (each authorization asks again).
-- The CAD app's page built for the hosted MCP server: `cad_open` mounting it (`ui://cad/viewer`), and `cad_http`, its
-  way to the documents' routes. Until it is, a document is shown at its link, and no view calls `cad_sync`.
 - The end-to-end run under `wrangler dev` (the CLI's push and clone against the Worker itself, and a browser gate on
   the shares' page opened from it).

@@ -7,7 +7,9 @@
  *   `cad_delete` deletes a file as `DELETE /v1/files/<name>` does, and says how many shares went with it;
  *   `cad_upload` puts a file in the account as an upload does (`api/uploads.ts`): bytes in hand committed at once, any
  *   others by the upload link it answers (`POST /v1/uploads`).
- * - `cad_open` and `cad_show` show a document (`views.ts`); `cad_sync` is a view's own call, never an agent's. */
+ * - `cad_open` and `cad_show` show a document (`views.ts`): `cad_open` mounts the CAD app's page where the app shows
+ *   MCP Apps (`app.ts`), and answers its link for one that does not; `cad_sync` and `cad_http` are the page's own
+ *   calls, never an agent's. */
 
 import catalogue from "./tools.generated.json";
 import { cloneRoute } from "../api/clone";
@@ -22,6 +24,7 @@ import { limitsOf } from "../storage";
 import type { Handler } from "../worker";
 import { answered, contextOf, outcome, refused, routed, type Content, type McpCall, type Structured, type ToolResult }
   from "./calls";
+import { http, launchOf, mounting } from "./app";
 import { cadBuild, type Task } from "./tasks";
 import { MAX_WATCHED, viewId, viewsOf, watchable, type Shown } from "./views";
 
@@ -35,6 +38,8 @@ export interface Tool {
   annotations: Structured;
   execution?: { taskSupport: "optional" | "required" | "forbidden" };
   _meta?: Structured;
+  /** Whether it mounts the CAD app's page (`app.ts`), whose resource its listing names. */
+  mounts?: true;
   /** The scope a call needs. */
   scope: Scope;
   /** Whether the server checks a call's arguments against the input schema (a verb's route checks its own). */
@@ -155,19 +160,23 @@ const BUILD: Tool = {
 const OPEN: Tool = {
   name: "cad_open",
   title: "Open in CAD",
-  description: "Open a document to look at: answers the link of its page (https://cad.fun/d/<id>, or a share's, "
-    + "https://cad.fun/s/<id>), which shows it in a browser signed in to cad.fun and follows its rebuilds. Give the "
-    + "person the link once; to show another document in a view already open, call cad_show.",
+  description: "Open a document to look at: where this app shows MCP Apps, a CAD view of it opens with this answer, "
+    + "and follows its rebuilds; the answer is its page's link too (https://cad.fun/d/<id>, or a share's, "
+    + "https://cad.fun/s/<id>), which shows it in a browser signed in to cad.fun. Call it once; to show another document "
+    + "in a view already open, call cad_show, which says whether a view took it.",
   inputSchema: object({ source: SOURCE }, ["source"]),
-  outputSchema: object({ link: { type: "string" }, document: { type: "string" }, name: { type: "string" } },
-                       ["link", "document", "name"]),
+  outputSchema: object({ link: { type: "string" }, document: { type: "string" }, name: { type: "string" },
+                         launch: { type: "object" } }, ["link", "document", "name"]),
   annotations: READ_ONLY,
+  mounts: true,
   scope: "cad:read",
   checked: true,
   async run(call, args) {
     const shown = await shownOf(call, String(args.source));
     if ("refusal" in shown) return shown.refusal;
-    return answered({ link: shown.link, document: shown.document, name: shown.name }, shown.link);
+    return answered({ link: shown.link, document: shown.document, name: shown.name, launch: launchOf(shown.link) },
+                    `Where this app shows CAD views, ${shown.name} opens in one with this answer: use cad_show next, `
+                    + `which says whether a view took it. Elsewhere, give the person its link: ${shown.link}`);
   },
 };
 
@@ -226,6 +235,26 @@ const SYNC: Tool = {
     }
     return answered({ show, revisions });
   },
+};
+
+const HTTP: Tool = {
+  name: "cad_http",
+  title: "CAD HTTP request",
+  description: "A CAD view's own request of one of cad.fun's reads (its app, the view core's files, a document's or a "
+    + "share's manifest and packs), as the token's account; the reply is its HTTP status, headers and base64 body.",
+  inputSchema: object({
+    method: { type: "string" },
+    url: { type: "string" },
+    headers: { type: "object", additionalProperties: { type: "string" } },
+    body: { type: "string", description: "Base64-encoded request body." },
+  }, ["method", "url"]),
+  outputSchema: object({ status: { type: "integer" }, headers: { type: "object" }, body: { type: "string" },
+                         encoding: { type: "string" } }, ["status", "headers", "body"]),
+  annotations: READ_ONLY,
+  _meta: { ui: { visibility: ["app"] } },
+  scope: "cad:read",
+  checked: true,
+  run: http,
 };
 
 /** The document `source` names, as a view shows it: the caller's own at its private link, or a share at its
@@ -389,11 +418,11 @@ const CLONE: Tool = {
 
 /** Every tool, as `tools/list` answers them. */
 export function tools(): Tool[] {
-  return [BUILD, ...catalogued(), OPEN, SHOW, LIST, UPLOAD, DELETE, CLONE, SYNC];
+  return [BUILD, ...catalogued(), OPEN, SHOW, LIST, UPLOAD, DELETE, CLONE, SYNC, HTTP];
 }
 
-/** A tool as `tools/list` says it. */
-export function listed(tool: Tool): Structured {
-  const { scope: _scope, checked: _checked, run: _run, ...said } = tool;
-  return said;
+/** A tool as `tools/list` says it; one that mounts the CAD app's page names its resource, `uri`. */
+export function listed(tool: Tool, uri: string): Structured {
+  const { scope: _scope, checked: _checked, run: _run, mounts, ...said } = tool;
+  return mounts ? { ...said, _meta: { ...said._meta, ...mounting(uri) } } : said;
 }
