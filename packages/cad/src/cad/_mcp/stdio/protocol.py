@@ -77,6 +77,10 @@ class Connection:
         self._writer = writer
         self._handler = handler
         self._write_lock = threading.Lock()
+        # The requests in flight, by id (how many hold each), and those of them the host cancelled: an id is kept
+        # only while its request runs, so a cancellation of one that ended, or never was, is nothing.
+        self._ids_lock = threading.Lock()
+        self._running: dict[Any, int] = {}
         self._cancelled: set[Any] = set()
         # Each request runs on a daemon thread of its own, at most ``workers`` at once: a call still in
         # flight when the host goes never holds the process open (a pool's threads are joined at exit).
@@ -96,7 +100,8 @@ class Connection:
             self._closed = True  # what is queued is never started
 
     def is_cancelled(self, request_id: Any) -> bool:
-        return request_id in self._cancelled
+        with self._ids_lock:
+            return request_id in self._cancelled
 
     def _receive(self, line: bytes) -> None:
         try:
@@ -111,12 +116,18 @@ class Connection:
         if method is None:
             return  # a response: this side sends no requests
         if "id" not in message:
-            # The one notification read here: a request the host gave up on gets no response.
+            # The one notification read here: a request in flight the host gave up on gets no response (and the
+            # session's server, handed it next, stops what it runs: ``Server.notify``).
             params = message.get("params")
             if method == "notifications/cancelled" and isinstance(params, dict):
-                self._cancelled.add(params.get("requestId"))
+                with self._ids_lock:
+                    if params.get("requestId") in self._running:
+                        self._cancelled.add(params["requestId"])
             self._run(message)
-        elif method in _INLINE_METHODS:
+            return
+        with self._ids_lock:
+            self._running[message["id"]] = self._running.get(message["id"], 0) + 1
+        if method in _INLINE_METHODS:
             self._run(message)
         else:
             self._submit(message)
@@ -129,12 +140,15 @@ class Connection:
             # thread count it is allowed, spent). That request is answered so, and the next is served as ever:
             # the reader never dies of it.
             LOG.error("request %s not started: %s", message.get("method"), error)
-            self._send({"jsonrpc": "2.0", "id": message.get("id"),
-                        "error": {"code": INTERNAL_ERROR, "message": f"{type(error).__name__}: {error}"}})
+            self._answer(message, [{"jsonrpc": "2.0", "id": message.get("id"),
+                                    "error": {"code": INTERNAL_ERROR, "message": f"{type(error).__name__}: {error}"}}])
 
     def _work(self, message: dict[str, Any]) -> None:
         with self._slots:
-            if not self._closed:  # one still waiting when the host went is never started
+            # One still waiting when the host went is never started, nor one the host cancelled while it waited.
+            if self._closed or self.is_cancelled(message["id"]):
+                self._answer(message, [])
+            else:
                 self._run(message)
 
     def _run(self, message: dict[str, Any]) -> None:
@@ -145,11 +159,21 @@ class Connection:
             LOG.exception("message %s failed", message.get("method"))
             answers = [{"jsonrpc": "2.0", "id": message.get("id"),
                         "error": {"code": INTERNAL_ERROR, "message": f"{type(error).__name__}: {error}"}}] if request else []
-        if not request:
-            return
-        # A cancelled request gets no response (MCP cancellation); forget it either way.
-        cancelled = message["id"] in self._cancelled
-        self._cancelled.discard(message["id"])
+        if request:
+            self._answer(message, answers)
+
+    def _answer(self, message: dict[str, Any], answers: list[dict[str, Any]]) -> None:
+        """A request's answers sent, unless the host cancelled it (MCP cancellation: no response); its id is forgotten
+        either way, once no other request in flight holds it."""
+        ident = message["id"]
+        with self._ids_lock:
+            cancelled = ident in self._cancelled
+            left = self._running.get(ident, 1) - 1
+            if left > 0:
+                self._running[ident] = left
+            else:
+                self._running.pop(ident, None)
+                self._cancelled.discard(ident)
         if not cancelled:
             for answer in answers:
                 self._send(answer)

@@ -96,6 +96,12 @@ class Core:
             raise RpcError(INVALID_REQUEST, "initialize first")
         return server.handle(method, params, context)
 
+    def close(self) -> None:
+        """The connection ends: its session's calls still in flight are stopped (``Server.close``)."""
+        server = self.server
+        if server is not None:
+            server.close()
+
 
 def transport(params: dict[str, Any]) -> dict[str, Any]:
     """What a transport said of itself in an initialize's ``_meta`` (``TRANSPORT``), or nothing."""

@@ -49,11 +49,12 @@ import json
 import logging
 import os
 import secrets
+import signal
 import subprocess
 import sys
 import threading
 import time
-from typing import Any
+from typing import Any, Callable
 from urllib.parse import unquote, urlparse
 
 from cad.registry import DOCUMENT_TYPES
@@ -171,10 +172,13 @@ class CommandRefused(ToolFailed):
         super().__init__(said, _VERB_FAILURES.get(answer["reason"], "other"), structured=answer)
 
 
-# What a verb tool's process runs (``_verb``): the ``cad`` command, handed its words -- their JSON, one line -- on its
-# standard input, never on its command line, which holds less than a call may give (one word 128 KiB on Linux, the
-# whole line 32,767 characters on Windows: a Quick Edit packet's ink passes both).
-_COMMAND = ("import json, os, sys\n"
+# What a verb tool's process runs (``_verb``) before its command: its words -- their JSON, one line -- read from its
+# standard input, never its command line, which holds less than a call may give (one word 128 KiB on Linux, the whole
+# line 32,767 characters on Windows: a Quick Edit packet's ink passes both). The input then stays open while the
+# command runs, its leash: at its end -- the call stopped, or this process gone, however it went, killed too -- the
+# command ends at once, and on macOS and Linux every process of its group with it (``_verb`` gives it a session of its
+# own; what it starts for everyone, the viewer, a reader, a worker, starts in a session of its own and is left).
+_LEASHED = ("import json, os, signal, sys, threading\n"
             "from cad._state.places import standard_input_aside\n"
             "given, line = standard_input_aside(), b''\n"
             "while b'\\n' not in line:\n"
@@ -182,8 +186,71 @@ _COMMAND = ("import json, os, sys\n"
             "    if not read:\n"
             "        break\n"
             "    line += read\n"
-            "from cad._cli import main\n"
-            "sys.exit(main(json.loads(line)))\n")
+            "words = json.loads(line)\n"
+            "def leash():\n"
+            "    try:\n"
+            "        while os.read(given, 65536):\n"
+            "            pass\n"
+            "    except OSError:\n"
+            "        pass\n"
+            "    if os.name != 'nt' and os.getpgrp() == os.getpid():\n"
+            "        os.killpg(0, signal.SIGKILL)\n"
+            "    os._exit(1)\n"
+            "threading.Thread(target=leash, name='cad-leash', daemon=True).start()\n")
+_COMMAND = _LEASHED + "from cad._cli import main\nsys.exit(main(words))\n"
+
+
+class _Call:
+    """A tool call in flight (``Server._call``): the request it answers (``context``), whether it was stopped -- its
+    client cancelled it, or the session ended (``Server.close``) -- and the verb tool's command it runs, while it
+    runs (``_verb``)."""
+
+    __slots__ = ("context", "stopped", "process")
+
+    def __init__(self, context: Any) -> None:
+        self.context = context
+        self.stopped = False
+        self.process: subprocess.Popen[bytes] | None = None
+
+
+def _spawned(folder: str | None) -> subprocess.Popen[bytes]:
+    """A verb tool's command's process (``_COMMAND``), standing in ``folder``: on macOS and Linux in a session of its
+    own, so that its group is stopped whole (``_stop``). Raises ``OSError`` where the system starts none."""
+    from cad._state.places import windowless
+
+    return subprocess.Popen([sys.executable, "-P", "-c", _COMMAND], stdin=subprocess.PIPE, stdout=subprocess.PIPE,
+                            stderr=subprocess.PIPE, cwd=folder, **windowless(),
+                            **({} if os.name == "nt" else {"start_new_session": True}))
+
+
+def _stop(process: subprocess.Popen[bytes]) -> None:
+    """A verb tool's command ended at once, never reaped here (its caller waits for it, so its id is never another's):
+    on macOS and Linux with its group, every process it started but those of a session of their own; on Windows the
+    process, and each it keeps on its standard input ends as its input does."""
+    try:
+        if os.name == "nt":
+            process.kill()
+        else:
+            os.killpg(process.pid, signal.SIGKILL)
+    except OSError:
+        pass  # it ended already
+
+
+def _answered(process: subprocess.Popen[bytes], line: bytes) -> tuple[bytes, bytes]:
+    """What a verb tool's command printed, on its standard output and its standard error: its words written on its
+    standard input, which stays open until it has ended (its leash, ``_LEASHED``)."""
+    assert process.stdin is not None and process.stdout is not None and process.stderr is not None
+    told: list[bytes] = []
+    errors = threading.Thread(target=lambda: told.append(process.stderr.read()), name="cad-mcp-stderr", daemon=True)
+    errors.start()
+    try:
+        process.stdin.write(line)
+        process.stdin.flush()
+    except OSError:
+        pass  # it ended before it read them: what it printed says why
+    said = process.stdout.read()
+    errors.join()
+    return said, b"".join(told)
 
 
 def _object(properties: dict[str, Any] | None = None, required: list[str] | None = None) -> dict[str, Any]:
@@ -402,6 +469,9 @@ class Server:
         self._opened: float | None = None
         self._pending: tuple[str, float] | None = None
         self._attended = False  # whether an agent's call was answered with what cad needs (``attention``), once
+        # The tool calls in flight (``_Call``), which a cancellation (``notify``) and the session's end (``close``) stop.
+        self._calls: list[_Call] = []
+        self._calls_lock = threading.Lock()
 
     # -- lazily built parts ----------------------------------------------------
 
@@ -442,7 +512,9 @@ class Server:
             raise
 
     def notify(self, method: str, params: Any) -> None:
-        """A notification from this session's client, which answers nothing. The one read is the stdio
+        """A notification from this session's client, which answers nothing. Two are read. A cancellation
+        (``notifications/cancelled``, ``{"requestId"}``) stops the call in flight it names (``_stop_calls``); one that
+        names none (it ended, or never was) is nothing. And the stdio
         peer's word on a page this session asked it to open (``browser.OPENED``, ``{"url",
         "opened"}``): the first word on a page settles its ask, and only an open counts, from then, as
         the page open in the person's browser (``browser_opened``). A word on any page this session
@@ -450,6 +522,12 @@ class Server:
         client can have a page counted as open that its peer was not asked to open."""
         from .browser import OPENED
 
+        if method == "notifications/cancelled":
+            cancelled = params.get("requestId") if isinstance(params, dict) else None
+            if isinstance(cancelled, (str, int, float)) and not isinstance(cancelled, bool):
+                self._stop_calls(lambda call: call.context is not None and call.context.request_id == cancelled
+                                 and not isinstance(call.context.request_id, bool))
+            return
         url = params.get("url") if method == OPENED and isinstance(params, dict) else None
         if not isinstance(url, str):
             return
@@ -457,6 +535,22 @@ class Server:
             model = self._asked.pop(url, None)
         if model is not None and params.get("opened") is True:
             self._browser_opened(model)
+
+    def close(self) -> None:
+        """This session ends (its client gone, or this process leaving): every call still in flight stopped, the verb
+        tool's command each runs with it (``_stop_calls``)."""
+        self._stop_calls(lambda call: True)
+
+    def _stop_calls(self, which: Callable[[_Call], bool]) -> None:
+        """The calls in flight ``which`` picks stopped: each answers that it was (``_verb``), and the command it runs
+        is ended now (``_stop``); one that has not started its command yet starts none."""
+        with self._calls_lock:
+            stopping = [call for call in self._calls if which(call)]
+            for call in stopping:
+                call.stopped = True
+            running = [call.process for call in stopping if call.process is not None]
+        for process in running:
+            _stop(process)
 
     def _dispatch(self, method: str, params: dict[str, Any], context: RequestContext) -> Any:
         if method == "initialize":
@@ -597,6 +691,9 @@ class Server:
             raise RpcError(INVALID_PARAMS, f"unknown tool {name!r}")
         started = time.monotonic()
         ok, reason = False, "bug"  # anything a handler raises but ToolFailed is cad's own (``handle`` reports it)
+        call = _Call(context)  # in flight until it is answered, for a cancellation to stop (``notify``)
+        with self._calls_lock:
+            self._calls.append(call)
         try:
             if name in _AGENT_TOOLS:
                 self._arguments(name, arguments)
@@ -641,6 +738,8 @@ class Server:
 
             return _text(unavailable(error), error=True)
         finally:
+            with self._calls_lock:
+                self._calls.remove(call)
             self.analytics.called(name, ok, reason)
             if name not in ("cad_sync", "cad_http"):
                 LOG.info("%s %.0fms", name, (time.monotonic() - started) * 1000)
@@ -1016,18 +1115,18 @@ class Server:
     # the verb tools -------------------------------------------------------------
 
     def _tool_cad_inspect(self, arguments, context):
-        return self._verb("cad_inspect", arguments)
+        return self._verb("cad_inspect", arguments, context)
 
     def _tool_cad_snapshot(self, arguments, context):
-        return self._verb("cad_snapshot", arguments)
+        return self._verb("cad_snapshot", arguments, context)
 
     def _tool_cad_export(self, arguments, context):
-        return self._verb("cad_export", arguments)
+        return self._verb("cad_export", arguments, context)
 
     def _tool_cad_dfm(self, arguments, context):
-        return self._verb("cad_dfm", arguments)
+        return self._verb("cad_dfm", arguments, context)
 
-    def _verb(self, name: str, arguments: dict[str, Any]) -> dict[str, Any]:
+    def _verb(self, name: str, arguments: dict[str, Any], context: RequestContext | None = None) -> dict[str, Any]:
         """A verb tool's call (``catalog.py``): its ``cad`` command run with ``--json``, as the agent's shell would run
         it, in a process of its own, from the agent's folder (``caller.start``, where any other path an option names
         is read from), and answered with what it printed -- its JSON as the result's structured content, and as its
@@ -1036,7 +1135,8 @@ class Server:
         error result with that JSON. The source and the file it writes are named by absolute path, as every tool of
         this server names a model; a document id or a share's link is the command's to read. The command's words go on
         its standard input (``_COMMAND``), so an argument of any length reaches it whole; a process that cannot be
-        started is the call's error, in words that say why."""
+        started is the call's error, in words that say why. A call stopped (cancelled, or its session ended:
+        ``_stop_calls``) ends its command at once, and answers that it was."""
         from cad._cli.errors import REASONS
         from cad._engine.ids import is_id
 
@@ -1057,24 +1157,44 @@ class Server:
             words = command_line(name, given)
         except Refused as refused:
             raise ToolFailed(str(refused), "bad_request") from None
-        from cad._state.places import windowless
-
         folder = self.caller.start if isinstance(self.caller.start, str) and os.path.isdir(self.caller.start) else None
+        with self._calls_lock:
+            call = next((call for call in self._calls if call.context is context), None) if context else None
+        call = call or _Call(context)
+        stopped = f"cad {words[0]} was stopped before it answered: its call was cancelled, or CAD is closing."
+        if call.stopped:
+            raise ToolFailed(stopped, "other")
         try:
-            done = subprocess.run([sys.executable, "-P", "-c", _COMMAND], input=json.dumps(words).encode("ascii") + b"\n",
-                                  cwd=folder, capture_output=True, check=False, **windowless())
+            process = _spawned(folder)
         except OSError as error:  # the system started no process (no memory, no Python where it was)
             raise ToolFailed(f"cad {words[0]} could not be started: {sys.executable}: {error.strerror or error}",
                              "other") from error
-        said = done.stdout.decode("utf-8", "replace").strip()
+        try:
+            with self._calls_lock:
+                call.process = process
+            if call.stopped:  # stopped while it started
+                _stop(process)
+            printed, told = _answered(process, json.dumps(words).encode("ascii") + b"\n")
+            with self._calls_lock:
+                call.process = None  # from here it is reaped: nothing stops its id, which may be another's
+            code = process.wait()
+        finally:
+            for stream in (process.stdin, process.stdout, process.stderr):
+                try:
+                    stream.close()  # its leash let go, once it has ended (or this call failed)
+                except OSError:
+                    pass
+        if call.stopped:
+            raise ToolFailed(stopped, "other")
+        said = printed.decode("utf-8", "replace").strip()
         try:
             answer = json.loads(said)
         except ValueError:
             answer = None
         if not isinstance(answer, dict):
-            told = done.stderr.decode("utf-8", "replace").strip().splitlines()[-20:]
-            raise ToolFailed(f"cad {words[0]} answered no JSON (exit {done.returncode})"
-                             + (":\n" + "\n".join(told) if told else "."), "bug")
+            lines = told.decode("utf-8", "replace").strip().splitlines()[-20:]
+            raise ToolFailed(f"cad {words[0]} answered no JSON (exit {code})"
+                             + (":\n" + "\n".join(lines) if lines else "."), "bug")
         if answer.get("ok") is False and isinstance(answer.get("error"), str) and answer.get("reason") in REASONS:
             raise CommandRefused(said, answer)
         result = _text(said, answer)

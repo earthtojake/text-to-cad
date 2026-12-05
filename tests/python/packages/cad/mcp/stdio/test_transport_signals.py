@@ -5,6 +5,7 @@ the tools it was offered, go to the app's log."""
 
 from __future__ import annotations
 
+import contextlib
 import io
 import signal
 import sys
@@ -132,6 +133,33 @@ class SignalsWhileLeavingTest(Stubbed, unittest.TestCase):
         error, ended = self._serve(None)
         self.assertEqual(ended, [True])
         self.assertIn(error.code, [128 + number for number in self.numbers])
+
+
+class CallsInFlightTest(Stubbed, unittest.TestCase):
+    """However ``serve`` ends, the input's end or a signal, the session's calls still in flight are stopped
+    (``Core.close``: a verb tool's command ended, nobody being left to read its answer) before its app closes."""
+
+    def setUp(self) -> None:
+        for name in ("SIGINT", "SIGTERM", "SIGHUP"):
+            if hasattr(signal, name):
+                number = getattr(signal, name)
+                self.addCleanup(signal.signal, number, signal.getsignal(number))
+
+    def test_leaving_stops_the_calls_in_flight_then_closes_the_app(self) -> None:
+        from cad._mcp import core
+
+        for first_signal in (None, signal.SIGTERM):
+            with self.subTest(signal=first_signal):
+                order: list[str] = []
+                app = mock.Mock()
+                app.close.side_effect = lambda: order.append("app")
+                connection = self.stubbed(app)
+                core.Core.return_value.close.side_effect = lambda: order.append("calls")
+                if first_signal is not None:
+                    connection.return_value.serve.side_effect = lambda: signal.getsignal(first_signal)(first_signal, None)
+                with contextlib.suppress(SystemExit):
+                    serve.serve()
+                self.assertEqual(order, ["calls", "app"])
 
 
 class ArgumentsTest(unittest.TestCase):

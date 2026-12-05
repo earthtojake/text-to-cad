@@ -434,7 +434,10 @@ def serve() -> int:
         connection.serve()
     finally:
         leave.leaving = True
-        app.close()
+        try:
+            core.close()  # a verb tool's command still running stopped: nobody is left to read its answer
+        finally:
+            app.close()
     if leave.number is not None:
         raise SystemExit(128 + leave.number)  # the input ended, and a signal came while it left
     return 0

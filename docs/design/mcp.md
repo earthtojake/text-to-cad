@@ -21,7 +21,14 @@ in a process of its own, from the agent's folder (where any other path an option
 on its standard input, never on its command line, which holds less than a call may give (a Quick Edit packet's ink
 passes Windows' 32,767 characters), and answers what it printed: its JSON as the result's structured content and as
 its text, and a refusal of the command's own (`{"ok": false, "error", "reason"}`) as an error result with that JSON; a
-process that cannot be started is an error result that says why. `cad_snapshot` answers beside its JSON each picture the
+process that cannot be started is an error result that says why. Its standard input stays open while it runs, its
+leash: a call the app cancels (`notifications/cancelled`), and every call still running as this process leaves, is
+stopped, its command ended at once and the call answered that it was; and should this process go without leaving
+(killed), the leash's end ends the command. On macOS and Linux the command runs in a session of its own, which ends
+with it, every process it started in it too; on Windows each process the command keeps on its standard input (a
+check's process, a STEP's parsing process) ends as that input does. What a command starts for everyone, the viewer, a document's
+reader, a script's worker, is never the call's, and is left as a command run in a shell leaves it. A cancellation of a
+call that is not running is nothing, and is not kept. `cad_snapshot` answers beside its JSON each picture the
 command wrote, read from the file its answer names (`output`, or each of `pictures`'), as MCP image content (base64,
 `image/png`), so an agent that cannot open a file of this computer still sees it: at most 8 pictures, each at most 3
 MiB of PNG (its base64 under the 5 MB an image most hosts take, `catalog.IMAGES`); one past either, gone or no PNG is
@@ -59,4 +66,5 @@ What it does on its own:
   then served to any app, for testing. `--startup-timeout SECONDS`, which configs of releases before give, is taken
   and ignored.
 
-Ending: it leaves when its input closes, or on SIGTERM, SIGHUP or SIGINT, its app closed whatever signals follow.
+Ending: it leaves when its input closes, or on SIGTERM, SIGHUP or SIGINT, the verb tools' commands still running
+stopped and its app closed, whatever signals follow.
