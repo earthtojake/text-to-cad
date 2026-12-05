@@ -16,7 +16,6 @@ import subprocess
 import sys
 import tempfile
 import unittest
-from unittest import mock
 import zipfile
 from pathlib import Path
 
@@ -262,15 +261,16 @@ class WhatIsRefused(MeshExportTestCase):
 
     def test_a_write_that_fails_after_others_says_what_was_written_and_is_no_refusal(self) -> None:
         cube = stl(self.folder / "cube.stl")
-        (self.folder / "blocker").write_bytes(b"")  # a file where a destination's folder would be
-        # It is refused before anything runs (``atomic_replace.unwritable``); passed by that check here, so it fails
-        # as a write that fails at write time does (a folder made a file once the export began).
-        from cad._engine import atomic_replace
 
-        with mock.patch.object(atomic_replace, "unwritable", return_value=None), \
-                self.assertRaises(api.EngineError) as caught:
+        # A file where a destination's folder would be, made once the export has begun and written its first file:
+        # nothing before the writes can foresee it (a path refused at once is ``atomic_replace.unwritable``'s).
+        def heard(event: dict) -> None:
+            if event.get("stage") == "write" and event.get("detail") == "cube.3mf":
+                (self.folder / "blocker").write_bytes(b"")
+
+        with self.assertRaises(api.EngineError) as caught:
             api.export(cube, self.folder / "cube.glb", self.folder / "blocker" / "cube.3mf", self.folder / "cube2.glb",
-                       daemon=False)
+                       daemon=False, progress=heard)
         self.assertNotIsInstance(caught.exception, ValueError, "a refusal says nothing was written")
         self.assertRegex(str(caught.exception), r"^cube\.3mf: .*\(cube\.glb was written before it; cube2\.glb was not\)$")
         self.assertTrue(issubclass(getattr(builtins, caught.exception.raised), OSError), caught.exception.raised)
