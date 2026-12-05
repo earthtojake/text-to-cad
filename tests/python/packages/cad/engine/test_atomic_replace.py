@@ -156,6 +156,29 @@ class StagingTest(unittest.TestCase):
         self.assertEqual(atomic_replace.put(target, lambda path: path.write_bytes(b"PNG")), (False, 3))
         self.assertEqual(sorted(path.name for path in self.folder.iterdir()), [".viewer.abcd1234.tmp", "view.png"])
 
+    def test_a_target_whose_stem_leaves_its_staging_folder_no_room_is_staged_under_a_digest_of_it(self) -> None:
+        target = self.folder / f"{'n' * 250}.xbf"  # 254 bytes: a legal name on ext4, APFS and NTFS
+        try:
+            target.write_bytes(b"")
+            target.unlink()
+        except OSError:
+            self.skipTest("this folder takes no name this long")
+        with atomic_replace.staging(target) as stage:
+            self.assertEqual(stage.name, target.name)
+            self.assertEqual(stage.parent.parent, self.folder)
+            self.assertLessEqual(len(os.fsencode(stage.parent.name)), atomic_replace.NAME_MAX)
+            self.assertRegex(stage.parent.name, r"^\.cad-[0-9a-f]{16}\.[a-z0-9_]{8}\.tmp$")
+        self.assertEqual(atomic_replace.put(target, lambda path: path.write_bytes(b"made")), (True, 4))
+        self.assertEqual(target.read_bytes(), b"made")
+
+        stale = self.folder / f".{atomic_replace._staged_stem(target)}.abcd1234.tmp"
+        stale.mkdir()
+        old = time.time() - atomic_replace.STALE_SECONDS - 60
+        os.utime(stale, (old, old))
+        self.assertEqual(atomic_replace.put(target, lambda path: path.write_bytes(b"made again")), (True, 10))
+        self.assertEqual([path.name for path in self.folder.iterdir()], [target.name], "a killed writer's swept")
+        self.assertEqual(atomic_replace._staged_stem(self.folder / f"{'n' * 241}.xbf"), "n" * 241, "room: its own")
+
     @unittest.skipIf(os.name == "nt", "a symbolic link another user leaves is a POSIX folder's")
     def test_writers_never_write_through_or_move_a_link_left_at_a_predictable_name(self) -> None:
         import threading

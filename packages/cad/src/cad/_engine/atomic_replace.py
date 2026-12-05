@@ -3,7 +3,8 @@
 Every file the engine writes is written beside its target first and renamed over it, so a reader
 never sees half of one. It is written in a folder made beside the target for that one writer
 (``staging``): a name no one can know first, closed to everyone else, so nothing another user put
-in the target's folder is written through or moved into place. On Windows that rename can be refused by a handle that is about to
+in the target's folder is written through or moved into place. The folder is named by the target's
+stem, or by a digest of a stem too long to leave its name room (``_staged_stem``). On Windows that rename can be refused by a handle that is about to
 close: ``WinError 32`` (a sharing violation; on an SMB share the redirector still holds the
 handle Python just closed) and ``WinError 5`` when another process has the DESTINATION open --
 two builds of one model, each reading back the document the other is replacing. Both wait out
@@ -26,6 +27,7 @@ from __future__ import annotations
 
 import contextlib
 import errno
+import hashlib
 import os
 import re
 import shutil
@@ -68,18 +70,34 @@ def _ladder(source: Path | str, target: Path | str) -> OSError | None:
 STALE_SECONDS = 3600.0
 
 
+# The most bytes a file's name may have where cad writes (ext4, APFS and NTFS alike), and the bytes a staging
+# folder's name adds to its target's stem: its dot, its dot, ``mkdtemp``'s eight random characters and ``.tmp``.
+NAME_MAX = 255
+STAGED_ADDS = 14
+
+
+def _staged_stem(target: Path) -> str:
+    """What ``target``'s staging folders are named by (``_stage``, ``_sweep``): its stem, or, where that leaves the
+    folder's name no room (a stem of more than ``NAME_MAX - STAGED_ADDS`` bytes), ``cad-`` and 16 hex digits of the
+    stem's SHA-256, so any file whose name is legal can be written."""
+    stem = os.fsencode(target.stem)
+    if len(stem) + STAGED_ADDS <= NAME_MAX:
+        return target.stem
+    return f"cad-{hashlib.sha256(stem).hexdigest()[:16]}"
+
+
 def _stage(target: Path) -> Path:
     """A staging folder for ``target``, made beside it (``staging``), the ones a killed writer of
     that target left removed first (``_sweep``)."""
     _sweep(target)
-    return Path(tempfile.mkdtemp(prefix=f".{target.stem}.", suffix=".tmp", dir=target.parent))
+    return Path(tempfile.mkdtemp(prefix=f".{_staged_stem(target)}.", suffix=".tmp", dir=target.parent))
 
 
 def _sweep(target: Path) -> None:
     """Remove the staging folders of ``target`` that a killed writer left: the folders beside it of
     the name ``_stage`` gives, this user's own, untouched for ``STALE_SECONDS``. A link is never
     followed, and a folder that cannot be read or removed is left: sweeping fails no write."""
-    left = re.compile(rf"\.{re.escape(target.stem)}\.[a-z0-9_]{{8}}\.tmp")
+    left = re.compile(rf"\.{re.escape(_staged_stem(target))}\.[a-z0-9_]{{8}}\.tmp")
     try:
         with os.scandir(target.parent) as entries:
             found = [entry for entry in entries if left.fullmatch(entry.name)]
