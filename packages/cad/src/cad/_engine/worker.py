@@ -92,56 +92,6 @@ KERNEL_NOTICE = "loading the CAD kernel for the first time in this environment, 
 # --- the worker's memory --------------------------------------------------------------------------
 
 
-def resident_mb() -> float | None:
-    """This process's resident memory now, in MiB; None where the platform will not say."""
-    try:
-        if sys.platform == "darwin":
-            import ctypes
-
-            class Info(ctypes.Structure):  # mach_task_basic_info
-                _fields_ = [("virtual_size", ctypes.c_uint64), ("resident_size", ctypes.c_uint64),
-                            ("resident_size_max", ctypes.c_uint64), ("user_time", ctypes.c_uint32 * 2),
-                            ("system_time", ctypes.c_uint32 * 2), ("policy", ctypes.c_int32),
-                            ("suspend_count", ctypes.c_int32)]
-
-            system = ctypes.CDLL("/usr/lib/libSystem.B.dylib")
-            info, count = Info(), ctypes.c_uint32(ctypes.sizeof(Info) // 4)
-            task = ctypes.c_uint32.in_dll(system, "mach_task_self_")
-            if system.task_info(task, 20, ctypes.byref(info), ctypes.byref(count)) != 0:  # MACH_TASK_BASIC_INFO
-                return None
-            return info.resident_size / 2**20
-        if sys.platform.startswith("linux"):
-            with open("/proc/self/statm", encoding="ascii") as handle:
-                return int(handle.read().split()[1]) * os.sysconf("SC_PAGE_SIZE") / 2**20
-        if os.name == "nt":
-            import ctypes
-            from ctypes import wintypes
-
-            class Counters(ctypes.Structure):  # PROCESS_MEMORY_COUNTERS
-                _fields_ = [("cb", wintypes.DWORD), ("PageFaultCount", wintypes.DWORD),
-                            ("PeakWorkingSetSize", ctypes.c_size_t), ("WorkingSetSize", ctypes.c_size_t),
-                            ("QuotaPeakPagedPoolUsage", ctypes.c_size_t), ("QuotaPagedPoolUsage", ctypes.c_size_t),
-                            ("QuotaPeakNonPagedPoolUsage", ctypes.c_size_t),
-                            ("QuotaNonPagedPoolUsage", ctypes.c_size_t), ("PagefileUsage", ctypes.c_size_t),
-                            ("PeakPagefileUsage", ctypes.c_size_t)]
-
-            counters = Counters()
-            counters.cb = ctypes.sizeof(Counters)
-            # Typed: the current process's pseudo-handle is -1, a HANDLE; passed as a C int the call
-            # fails, and a Windows worker had no memory ceiling.
-            current = ctypes.windll.kernel32.GetCurrentProcess
-            current.restype = wintypes.HANDLE
-            info = ctypes.windll.psapi.GetProcessMemoryInfo
-            info.argtypes = [wintypes.HANDLE, ctypes.POINTER(Counters), wintypes.DWORD]
-            info.restype = wintypes.BOOL
-            if not info(current(), ctypes.byref(counters), counters.cb):
-                return None
-            return counters.WorkingSetSize / 2**20
-    except Exception:  # noqa: BLE001 - a platform that will not say has no cap
-        return None
-    return None
-
-
 def _physical_mb() -> float | None:
     try:
         if sys.platform == "darwin":
@@ -326,7 +276,7 @@ def resident_of(pid: int | None) -> float | None:
             import ctypes
             from ctypes import wintypes
 
-            class Counters(ctypes.Structure):  # PROCESS_MEMORY_COUNTERS, as ``resident_mb`` reads its own
+            class Counters(ctypes.Structure):  # PROCESS_MEMORY_COUNTERS
                 _fields_ = [("cb", wintypes.DWORD), ("PageFaultCount", wintypes.DWORD),
                             ("PeakWorkingSetSize", ctypes.c_size_t), ("WorkingSetSize", ctypes.c_size_t),
                             ("QuotaPeakPagedPoolUsage", ctypes.c_size_t), ("QuotaPagedPoolUsage", ctypes.c_size_t),
@@ -376,14 +326,14 @@ def retirement(reports: list[dict[str, Any]], resident: float | None, ceiling: f
 
 
 def resident_after_build(ceiling: float | None) -> float | None:
-    """This worker's resident memory after a build (``resident_mb``), measured again after a collection where it
-    would be near its ``ceiling`` holding that much (``near_ceiling``): the cycles the build and the uncollected ones
-    before it left are not what the worker holds. Otherwise nothing is collected here: that is paid once the worker
-    is idle (the module docstring)."""
-    resident = resident_mb()
+    """This worker's memory after a build, by the one measure its ceiling is judged by (``footprint_mb``, as the
+    watch during a build reads it), measured again after a collection where it would be near its ``ceiling`` holding
+    that much (``near_ceiling``): the cycles the build and the uncollected ones before it left are not what the worker
+    holds. Otherwise nothing is collected here: that is paid once the worker is idle (the module docstring)."""
+    resident = footprint_mb(os.getpid())
     if near_ceiling(resident, ceiling):
         gc.collect()
-        resident = resident_mb()
+        resident = footprint_mb(os.getpid())
     return resident
 
 
@@ -1241,7 +1191,7 @@ def goes(member: Any) -> bool:
     ``ceiling``, as ``Serving`` has."""
     from cad._engine import record
 
-    resident = resident_mb()
+    resident = footprint_mb(os.getpid())  # the measure its ceiling is judged by during its work too
     with member.lock:
         old = member.state.get("rssMb")
     if resident is not None and (old is None or abs(resident - old) >= 1):

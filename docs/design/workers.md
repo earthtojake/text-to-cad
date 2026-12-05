@@ -35,6 +35,10 @@ the others hold, and two whose builds end together decide nothing about each oth
   of memory, said once (the worker's own line goes to its log alone), at what size and past which setting, and,
   where the ceiling is below what the worker held as the build began, that the ceiling is what to raise
   (`workers.over_memory`, of its state's `ceilingPassed`).
+- **One measure of its memory.** The ceiling is judged by one figure everywhere -- during a build, after it and
+  between builds -- and it is the figure `rssMb` and `cad status` show: the memory the system charges the process,
+  swapped and compressed pages with it (`worker.footprint_mb`: resident and swapped on Linux, Activity Monitor's on
+  macOS, the private commit on Windows).
 - **Near its ceiling, it goes after its build.** A worker that holds more than three quarters of its ceiling once
   its build is answered goes, alone or not, and its report says so (`retired`; idle, past a preview, it goes the
   same way): the next build, a fresh worker's, always has a quarter of the ceiling to grow in. A worker of a 166 MB
@@ -187,7 +191,7 @@ readers   1 of 10
 A worker's line is its script, its process, its state (a build's last progress frame while it builds,
 **Progress**), its memory, how long since it was used -- or, while a build or preview runs, how long it has run
 (`for 1m`, from its state's `busySince`), never `idle` -- and whether a page watches it. The memory is read from
-outside each process as status runs (`worker.resident_of`), where the system says it, the state's own figure
+outside each process as status runs (`worker.footprint_mb`), where the system says it, the state's own figure
 (written when the member was last idle) otherwise. A member whose state says
 `idle` is dialled first, all at once: one that does not greet within a second is said `not answering`, never
 `idle` (`cad stop` ends it). A worker is named by its script's one spelling, the real path its key is made of

@@ -627,7 +627,7 @@ class AfterBuildTest(unittest.TestCase):
 
     def test_an_idle_member_goes_near_its_own_ceiling_and_never_while_it_works(self) -> None:
         from cad._engine import record
-        from cad._engine.worker import goes, resident_mb
+        from cad._engine.worker import footprint_mb, goes
 
         class Member:
             """A member as ``goes`` reads one, in a folder of its own with its record written."""
@@ -648,7 +648,7 @@ class AfterBuildTest(unittest.TestCase):
 
         with tempfile.TemporaryDirectory() as folder:
             (Path(folder) / record.RECORD).write_text("{}", encoding="utf-8")
-            held = resident_mb()
+            held = footprint_mb(os.getpid())
             self.assertIsNotNone(held)
             small, large = held / 2, held * 100
             self.assertTrue(goes(Member(Path(folder), small)), "past three quarters of its ceiling, idle")
@@ -659,6 +659,40 @@ class AfterBuildTest(unittest.TestCase):
             member = Member(Path(folder), large)
             goes(member)
             self.assertIsInstance(member.state["rssMb"], int, "its memory written to its state")
+
+    def test_the_ceiling_is_judged_by_one_measure_during_after_and_between_builds_and_status_shows_it(self) -> None:
+        # Two measures that differ, as Windows' working set and private commit do: every judgment against the ceiling,
+        # and the memory a state and ``cad status`` show, is the one the watch during a build stops at.
+        from cad._cli.engine_verbs import _measured
+        from cad._engine import record, worker
+        from cad._engine.worker import goes, resident_after_build
+
+        class Member:
+            def __init__(self, folder: Path) -> None:
+                self.folder, self.ceiling, self.busy, self.taking = folder, 1000.0, False, False
+                self.held = mock.Mock()
+                self.held.entry.watched.return_value = False
+                self.key, self.idle = folder.name, 3600.0
+                self.lock, self.retiring = threading.Lock(), threading.Event()
+                self.state = {"state": "idle", "lastUsed": time.time(), "rssMb": None}
+
+            def set(self, **fields) -> None:
+                self.state.update(fields)
+
+            def snapshot(self) -> dict:
+                return dict(self.state)
+
+        with mock.patch.object(worker, "resident_of", return_value=10.0), \
+                mock.patch.object(worker, "footprint_mb", return_value=900.0), \
+                tempfile.TemporaryDirectory() as folder:
+            self.assertEqual(resident_after_build(1000.0), 900.0, "after a build")
+            (Path(folder) / record.RECORD).write_text("{}", encoding="utf-8")
+            member = Member(Path(folder))
+            self.assertTrue(goes(member), "between builds")
+            self.assertEqual(member.state["rssMb"], 900, "its state")
+            rows = [{"pid": os.getpid(), "rssMb": 10}]
+            _measured(rows)
+            self.assertEqual(rows[0]["rssMb"], 900, "cad status")
 
 
 class GiveBackTest(unittest.TestCase):

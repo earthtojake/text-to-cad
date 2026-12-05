@@ -958,14 +958,15 @@ def _not_answering(workers: list[dict[str, Any]], readers: list[dict[str, Any]])
 
 
 def _measured(*listed: list[dict[str, Any]]) -> None:
-    """Each member's memory read from outside it now (``worker.resident_of``), where the system says it: its state's
-    is what it wrote when it was last idle, none during a first build, stale while it builds or retires."""
-    from cad._engine.worker import resident_of
+    """Each member's memory read from outside it now (``worker.footprint_mb``, the measure its ceiling is judged by),
+    where the system says it: its state's is what it wrote when it was last idle, none during a first build, stale
+    while it builds or retires."""
+    from cad._engine import worker
 
     for rows in listed:
         for row in rows:
             pid = row.get("pid")
-            found = resident_of(pid) if isinstance(pid, int) and not isinstance(pid, bool) else None
+            found = worker.footprint_mb(pid) if isinstance(pid, int) and not isinstance(pid, bool) else None
             if found is not None:
                 row["rssMb"] = round(found)
 
