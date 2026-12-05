@@ -72,6 +72,10 @@ credentials, all made from one token:
   token's signature of its own expiry, never the token. It lasts 30 days from
   its last use: every page load renews it, and so does any request once it is a
   day old. It is what lets a reloaded page get the link for its address.
+  A browser sends a cookie to every port of the host it was set for, so this
+  one also goes to any other program that answers on a port of this host and
+  that your browser opens a page of: a known limit, which the checks below
+  narrow but do not close.
 
 The viewer service checks a link or a cookie by signing it again, so it keeps no
 sessions: links and cookies outlive a restart, a reboot, a port that moved and
@@ -84,7 +88,8 @@ when it restarts. Behind the credentials:
 - A Host check refuses DNS rebinding.
 - A request the cookie alone admits must come from the viewer's own pages or
   from you (the browser says which in `Sec-Fetch-Site`), so another site, or a
-  page on another port of this host, cannot use it.
+  page on another port of this host, cannot use it from the browser. A program
+  that was sent the cookie (above) is not a browser, and can.
 - A state-changing request also needs a custom header, so a cross-site form or
   fetch cannot make one.
 - No route answers with CORS headers, so another site can make the browser
