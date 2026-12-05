@@ -6,6 +6,7 @@ import { helpers } from "../auth/provider";
 import { sessionCookie } from "../auth/sessions";
 import type { Env } from "../env";
 import { json, refuse } from "../http";
+import { accountObject, once } from "./builds";
 import { HostedStorage, limitsOf } from "../storage";
 import type { Context } from "../worker";
 
@@ -29,16 +30,29 @@ export function limits(env: Env) {
   };
 }
 
+/** This month's machine time: the account's object's count, which runs on while the machine is awake (D1's row has
+ * it only once the object adds it, at a run's end and at sleep); D1's row alone where the object does not answer. */
+async function machineTime(env: Env, id: string): Promise<{ month: string; seconds: number }> {
+  try {
+    const { month, used } = await once(() => accountObject(env, id).usage(id));
+    return { month, seconds: used };
+  } catch {
+    const month = new Date().toISOString().slice(0, 7);
+    const row = await env.DB.prepare("SELECT builder_seconds FROM usage WHERE account = ? AND month = ?").bind(id, month)
+      .first<{ builder_seconds: number }>();
+    return { month, seconds: row?.builder_seconds ?? 0 };
+  }
+}
+
 /** The account `id` as the API answers it; null where there is none. Its stored bytes are those its quota counts. */
 export async function accountOf(env: Env, id: string) {
-  const month = new Date().toISOString().slice(0, 7);
-  const [[person, identities, used], stored] = await Promise.all([
+  const [[person, identities], stored, used] = await Promise.all([
     env.DB.batch([
       env.DB.prepare("SELECT id, email, name, plan FROM accounts WHERE id = ?").bind(id),
       env.DB.prepare("SELECT provider FROM identities WHERE account = ? ORDER BY created, identity").bind(id),
-      env.DB.prepare("SELECT builder_seconds FROM usage WHERE account = ? AND month = ?").bind(id, month),
     ]),
     new HostedStorage(env, env.ORIGIN).storedBytes(id),
+    machineTime(env, id),
   ]);
   const row = person.results[0] as { id: string; email: string; name: string; plan: string } | undefined;
   if (!row) return null;
@@ -51,8 +65,8 @@ export async function accountOf(env: Env, id: string) {
     plan: row.plan,
     limits: limits(env),
     usage: {
-      month,
-      builder_seconds: Math.round((used.results[0] as { builder_seconds: number } | undefined)?.builder_seconds ?? 0),
+      month: used.month,
+      builder_seconds: Math.round(used.seconds),
       stored_bytes: stored,
     },
   };

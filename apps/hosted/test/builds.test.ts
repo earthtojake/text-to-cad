@@ -203,6 +203,9 @@ describe("the cap", () => {
 
 describe("the meter", () => {
   const month = () => new Date(timing.now()).toISOString().slice(0, 7);
+  const accountUsage = (id: string) => call("/v1/account", { as: id })
+    .then((answer) => answer.json<{ usage: { month: string; builder_seconds: number } }>())
+    .then(({ usage }) => ({ month: usage.month, builder_seconds: usage.builder_seconds }));
   const usage = (id: string) => env.DB.prepare("SELECT month, builder_seconds AS seconds FROM usage WHERE account = ?1 "
     + "ORDER BY month").bind(id).all<{ month: string; seconds: number }>().then(({ results }) => results);
 
@@ -217,14 +220,27 @@ describe("the meter", () => {
     await machine(ada).release({ report: ran() });
     await ended(ada, id);
     expect(await usage(ada)).toEqual([{ month: "2026-12", seconds: 10 }]);
-    // Still awake: its idle time is counted as it goes.
+    // Still awake: its idle time is counted as it goes, and the account says so, with nothing written to say it.
     now += 30_000;
-    expect(await object(ada).usage()).toEqual({ used: 40, limit: 18000 });
+    expect(await object(ada).usage()).toEqual({ month: "2026-12", used: 40, limit: 18000 });
+    expect(await accountUsage(ada)).toEqual({ month: "2026-12", builder_seconds: 40 });
+    expect(await usage(ada)).toEqual([{ month: "2026-12", seconds: 10 }]);
+    // Into the next month, still awake: what came before its start is the month before's.
+    now += 40_000;
+    expect(await accountUsage(ada)).toEqual({ month: "2027-01", builder_seconds: 20 });
     // Asleep 90 s after the run's end, 40 s into the next month.
-    now += 100_000;
+    now += 60_000;
     expect(await runDurableObjectAlarm(env.ACCOUNT.get(env.ACCOUNT.idFromName(ada)))).toBe(true);
     expect(await usage(ada)).toEqual([{ month: "2026-12", seconds: 60 }, { month: "2027-01", seconds: 40 }]);
-    expect(await object(ada).usage()).toEqual({ used: 40, limit: 18000 });
+    expect(await object(ada).usage()).toEqual({ month: "2027-01", used: 40, limit: 18000 });
+    expect(await accountUsage(ada)).toEqual({ month: "2027-01", builder_seconds: 40 });
+  });
+
+  it("answers the account's usage from D1 for an account whose machine has never run", async () => {
+    const ada = await fresh();
+    await env.DB.prepare("INSERT INTO usage (account, month, builder_seconds) VALUES (?1, ?2, 120)")
+      .bind(ada, month()).run();
+    expect(await accountUsage(ada)).toEqual({ month: month(), builder_seconds: 120 });
   });
 
   it("refuses builds past the month's machine time, and fails one that waited when its turn comes", async () => {

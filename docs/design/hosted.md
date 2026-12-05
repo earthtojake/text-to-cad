@@ -270,7 +270,9 @@ RPC from the Worker:
   stopped by its runner (`/stop`), and its machine destroyed where the runner does not answer within 10 s.
 - **The meter**: the machine is awake from the first run that finds it asleep to `IDLE_SECONDS` after the last
   run's end (or its destruction), and that time is added to `usage`, a row a calendar month (UTC), at each run's
-  end and at its sleep (the object's alarm). Past `FREE_BUILDER_SECONDS` a month, new builds and reads are `403
+  end and at its sleep (the object's alarm). What the month has used is that row and the time awake not yet added
+  (from the month's start at the earliest), counted as it is asked and written nowhere: the quota's check and
+  `GET /v1/account` both ask the object. Past `FREE_BUILDER_SECONDS` a month, new builds and reads are `403
   quota_exceeded` (`used`, `limit`); one waiting fails `quota_exceeded` when its turn comes; one running finishes.
 
 **Builds** (`src/api/builds.ts`, `src/objects/runs.ts`):
@@ -363,7 +365,9 @@ that answer alone) and revoke them; a token never makes another. `/account` does
 which carries both scopes. A credential that is not taken is no caller: it never falls back to the cookie.
 
 **The account.** `GET /v1/account` (`account`, `src/api/account.ts`): `{"id", "email", "name", "identities",
-"plan", "limits", "usage"}`, what `cad status` reads. `/account` shows the same; the account's files, by name, a
+"plan", "limits", "usage"}`, what `cad status` reads; `usage` is `{"month", "builder_seconds", "stored_bytes"}`, its
+machine time the account's object's count (above), true while the machine is awake (D1's row alone where the object
+does not answer). `/account` shows the same; the account's files, by name, a
 page of `GET /v1/files` at a time (200, the next at `/account?files=<next>`), each with its size, when it changed
 and its `/d/<id>` link; its shares, each with what it pins and its `/s/<id>` link (a share does not expire); the
 personal tokens; and a way out. Its forms post to `/account`, which the session answers only from the service's own
@@ -528,7 +532,5 @@ test runs the CLI against the Worker itself.
 - The CAD app's page built for the hosted MCP server: `cad_open` mounting it (`ui://cad/viewer`), and `cad_http`, its
   way to the documents' routes. Until it is, a document is shown at its link, and no view calls `cad_sync`.
 - `cad_upload`, a file an app hands over put in the account through the MCP server.
-- `GET /v1/account`'s usage counts the time the machine has been awake since its last run's end only once the
-  object adds it (at its sleep).
 - The end-to-end run under `wrangler dev` (the CLI's push and clone against the Worker itself, and a browser gate on
   the shares' page opened from it).

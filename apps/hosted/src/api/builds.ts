@@ -40,6 +40,7 @@ export interface AccountCalls {
   read(job: ReadJob): Promise<ReadResult | Refused>;
   wait(id: string, seconds: number): Promise<void>;
   cancel(id: string): Promise<boolean>;
+  usage(account?: string): Promise<{ month: string; used: number; limit: number }>;
 }
 
 /** The account's object. */

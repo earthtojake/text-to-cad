@@ -181,9 +181,12 @@ export class Account extends DurableObject<Env> {
     return this.views.show(shown, view, timing.now());
   }
 
-  /** The machine's awake seconds this month, and the limit. */
-  async usage(): Promise<{ used: number; limit: number }> {
-    return { used: await this.used(), limit: machineLimits(this.env).builderSeconds };
+  /** The machine's awake seconds this month (UTC, `2026-12`), counted to now while it is awake, and the limit. It
+   * writes nothing: what it counts of the time awake is added to D1 at the run's end and at sleep. `account` names
+   * the account to an object that has run nothing yet, and so knows none. */
+  async usage(account?: string): Promise<{ month: string; used: number; limit: number }> {
+    const now = timing.now();
+    return { month: monthOf(now), used: await this.used(now, account), limit: machineLimits(this.env).builderSeconds };
   }
 
   // ---- the queue --------------------------------------------------------------------------------
@@ -398,15 +401,17 @@ export class Account extends DurableObject<Env> {
     await this.env.DB.batch(statements).catch(() => {});
   }
 
-  /** This month's awake seconds: D1's, and the time awake not yet added. */
-  private async used(): Promise<number> {
-    const now = timing.now();
-    const account = await this.accountId();
+  /** This month's awake seconds at `now`: D1's, and the time awake not yet added, from this month's start at the
+   * earliest (what came before it is the month before's). */
+  private async used(now: number = timing.now(), given?: string): Promise<number> {
+    const account = (await this.accountId()) ?? given ?? null;
     const row = account ? await this.env.DB.prepare("SELECT builder_seconds FROM usage WHERE account = ?1 AND month = ?2")
-      .bind(account, new Date(now).toISOString().slice(0, 7)).first<{ builder_seconds: number }>() : null;
+      .bind(account, monthOf(now)).first<{ builder_seconds: number }>() : null;
     const metered = this.meter("metered");
     const sleeps = this.sleepsAt();
-    const open = metered === null ? 0 : Math.max(0, Math.min(now, sleeps ?? now) - metered) / 1000;
+    const date = new Date(now);
+    const from = Math.max(metered ?? now, Date.UTC(date.getUTCFullYear(), date.getUTCMonth(), 1));
+    const open = metered === null ? 0 : Math.max(0, Math.min(now, sleeps ?? now) - from) / 1000;
     return (row?.builder_seconds ?? 0) + open;
   }
 
@@ -414,6 +419,11 @@ export class Account extends DurableObject<Env> {
   private async accountId(): Promise<string | null> {
     return (await this.ctx.storage.get<string>("account")) ?? null;
   }
+}
+
+/** The calendar month (UTC) of `at`: `2026-12`, as D1's `usage` keys it. */
+function monthOf(at: number): string {
+  return new Date(at).toISOString().slice(0, 7);
 }
 
 function error(stopped: BuildError): "failed" | "cancelled" {
