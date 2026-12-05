@@ -366,7 +366,7 @@ class StopTest(WorkerCase):
 
         self.assertEqual(stop_line("worker", row), f"ended the worker of endless.py (pid {worker.pid}) by force, which "
                                                    f"was still building {workers.STOP_GRACE_SECONDS:g} s after it was "
-                                                   "asked to stop: terminated")
+                                                   f"asked to stop: {ENDED}")
 
     def test_a_build_that_finishes_within_the_grace_period_is_answered_and_its_worker_goes_by_itself(self) -> None:
         from cad._engine import workers

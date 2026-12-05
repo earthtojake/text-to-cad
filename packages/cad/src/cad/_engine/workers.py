@@ -399,7 +399,8 @@ def end(pid: int, seconds: float | None = None) -> str | None:
     """Member ``pid`` ended, with every process of its group (it leads one: ``spawn`` starts it in a session of its
     own; its kernel process among them): terminated (and continued, so a stopped one takes it), and killed where it
     is still there ``seconds`` (``END_SECONDS``) later. ``terminated`` or ``killed``; None where it was gone
-    already. On Windows, terminated at once (``TerminateProcess``): ``killed``."""
+    already. On Windows, ended at once (``TerminateProcess``, which returns before the process is gone) and waited
+    for, up to ``seconds``, until it is: ``killed``."""
     import signal
 
     seconds = END_SECONDS if seconds is None else seconds
@@ -410,6 +411,9 @@ def end(pid: int, seconds: float | None = None) -> str | None:
             os.kill(pid, signal.SIGTERM)  # TerminateProcess
         except OSError:
             return None
+        deadline = time.monotonic() + seconds
+        while running(pid) and time.monotonic() < deadline:
+            time.sleep(0.02)
         return "killed"
     try:
         group = os.getpgid(pid) == pid
