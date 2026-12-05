@@ -73,6 +73,10 @@ off) can leave a hidden folder of its own beside an app's skills or plugin, name
 Your agent shows each model it makes in a viewer. In the Codex app that is a **CAD** tab beside the
 thread; every other app opens it in its own browser, or gives you a link to open in yours.
 
+On macOS and Linux, run it as yourself, not with `sudo`: as root it would install text-to-cad for
+root, not for you, or leave files in your home that only root can change, so run with `sudo` it stops
+before it does anything. A root login of its own, as in a container, installs it for root.
+
 On Windows, run it in Windows Terminal or PowerShell, not in a Windows Store app's shell such as
 the Claude desktop app's: Windows can keep what such an app's commands write inside that app, where no
 terminal and no other app finds it. The command names `www.texttocad.dev` because Windows

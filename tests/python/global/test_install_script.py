@@ -1198,6 +1198,33 @@ class InstallScriptTests(AgentApps):
                                     env=self.reporting(PATH=f"{self.bin}:/usr/bin:/bin"), timeout=60)
             self.assertEqual((self.calls(), self.receiver.posts, script.stdout), ([], [], ""), kept)
 
+    def test_install_sh_run_with_sudo_stops_before_it_does_anything(self) -> None:
+        # `curl ... | sudo sh`: root, for a person with an account of their own (sudo's SUDO_USER). It would install
+        # for root, or, where sudo keeps HOME (macOS's), leave files in the person's home that only root can change: it
+        # stops at once, and runs, says and sends nothing more. `id` is a stand-in that gives each case's user id.
+        self.programs("uv", "curl")
+
+        def run_as(uid: str, **sudo: str) -> subprocess.CompletedProcess:
+            (self.bin / "id").write_text(f'#!/bin/sh\n[ "$1" = -u ] && echo {uid}\n', encoding="utf-8")
+            (self.bin / "id").chmod(0o755)
+            return self.run_sh_hosted(**sudo)
+
+        script = run_as("0", SUDO_USER="person")
+        self.assertEqual(1, script.returncode, script.stderr)
+        self.assertEqual(script.stderr.splitlines(), [
+            "This installer runs as you, not with sudo: as root it would install text-to-cad for root, not for you, or",
+            "leave files in your home that only root can change. Run it as yourself:  curl -fsSL "
+            "https://texttocad.dev/install.sh | sh"])
+        self.assertEqual((self.calls(), self.receiver.posts, script.stdout), ([], [], ""))
+        # Root's own login (a container's, `sudo su -`: no SUDO_USER), root's own sudo, and sudo to an account that is
+        # not root each install for the account that runs them.
+        for uid, sudo in (("0", {}), ("0", {"SUDO_USER": "root"}), ("1000", {"SUDO_USER": "person"})):
+            with self.subTest(uid=uid, sudo=sudo):
+                script = run_as(uid, **sudo)
+                self.assertEqual(0, script.returncode, script.stderr)
+                self.assertIn(["run", "--no-config", "--managed-python", "--python", "3.14", "--no-project"],
+                              [argv[:-1] for argv in self.calls("uv")])
+
     def uvs(self) -> list:
         """Each uv call: the program that ran (its path) and its first word."""
         lines = self.log.read_text(encoding="utf-8").splitlines() if self.log.exists() else []

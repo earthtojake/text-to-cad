@@ -170,6 +170,15 @@ main() {
     say "To remove text-to-cad, run \`uv tool uninstall cad\`, and each app's own remove command."
     exit 2
   fi
+  # Run with sudo (`curl ... | sudo sh`), it would run as root for a person with an account of their own: it would
+  # install for root, in root's home, or, where sudo keeps HOME (macOS's does, and `sudo -E`), leave files in the
+  # person's home that only root can change, their agent apps' among them. It stops before it does anything, and
+  # sends nothing. A root login of its own (a container's, `sudo su -`) has no SUDO_USER, and installs for root.
+  if [ -n "${SUDO_USER:-}" ] && [ "$SUDO_USER" != root ] && [ "$(id -u 2>/dev/null)" = 0 ]; then
+    say "This installer runs as you, not with sudo: as root it would install text-to-cad for root, not for you, or"
+    say "leave files in your home that only root can change. Run it as yourself:  curl -fsSL https://texttocad.dev/install.sh | sh"
+    exit 1
+  fi
   # What a report of this run would say: the stage it is at, uv's version once known (the one found too old, where
   # no newer one took its place), and whether one may be sent.
   stage=uv
