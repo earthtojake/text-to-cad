@@ -6,25 +6,80 @@
  * - A pack no kept revision names, uploaded over a day ago (a commit may be about to name one younger).
  * - Every object of an account D1 no longer holds (an account deleted at once in D1, its objects here).
  * - The rows of exports made over a day ago (their files are R2's lifecycle rule's).
+ * - Sessions past their expiry, at once: nothing answers to one, and nothing points at one.
+ * - Personal tokens 30 days past their expiry: until then the account page still lists one, so a person sees why a
+ *   CI job stopped signing in. A revoked token is deleted as it is revoked, a session ended as it is signed out of.
+ * - The authorization server's grants that expired or whose client is gone, and its tokens whose grant is gone (the
+ *   provider's own purge, `grantSweep.checks` keys of each a sweep, the next sweep going on where this one stopped).
+ *
+ * KV expires what else it keeps by itself (device flows, email codes, sign-in round trips, upload links, used
+ * refresh tokens' marks, and most grants and access tokens): nothing of it is swept.
  */
 
+import { helpers } from "./auth/provider";
+import { stamp } from "./auth/secrets";
 import type { Env } from "./env";
 import { at, deleteUnder, KEPT_MS } from "./storage";
 
 /** At most this many rows a statement, and keys an R2 call. */
 const BATCH = 1000;
+/** A personal token is kept this long past its expiry. */
+export const EXPIRED_TOKEN_MS = 30 * 24 * 3600 * 1000;
+/** The provider's keys a sweep checks at most, of its grants and of its tokens each, `batch` a call (its own default is
+ * 50, kept low for a Worker's subrequests: each key checked is a read of KV, each grant purged a few more). */
+export const grantSweep = { checks: 500, batch: 100 };
+/** Where the provider's purge stopped, in KV, for the next sweep to go on from. */
+export const GRANT_CURSOR = "sweep:grants";
 
 export interface Swept {
   revisions: number;
   packs: number;
   accounts: number;
   exports: number;
+  sessions: number;
+  tokens: number;
+  grants: number;
+}
+
+/** Deletes the rows `select` (a query of rowids, `?1` the time, `?2` the batch) finds, a batch at a time: how many. */
+async function deleteRows(env: Env, table: string, select: string, time: string): Promise<number> {
+  let deleted = 0;
+  for (;;) {
+    const done = await env.DB.prepare(`DELETE FROM ${table} WHERE rowid IN (${select} LIMIT ?2)`).bind(time, BATCH).run();
+    const changes = done.meta.changes ?? 0;
+    deleted += changes;
+    if (changes < BATCH) return deleted;
+  }
+}
+
+/** The provider's purge of expired and orphaned grants and tokens, `grantSweep.checks` keys of each at most: how many grants it
+ * revoked. A cursor KV no longer takes (a key space changed under it) starts the purge over. */
+async function purgeGrants(env: Env): Promise<number> {
+  const api = await helpers(env);
+  let cursor = (await env.OAUTH_KV.get(GRANT_CURSOR)) ?? undefined;
+  let purged = 0;
+  for (let checked = 0; checked < grantSweep.checks; checked += grantSweep.batch) {
+    let result;
+    try {
+      result = await api.purgeExpiredData({ batchSize: grantSweep.batch, cursor });
+    } catch (thrown) {
+      if (cursor === undefined) throw thrown;
+      cursor = undefined;
+      continue;
+    }
+    purged += result.grantsPurged;
+    cursor = result.done ? undefined : result.cursor;
+    if (cursor === undefined) break;
+  }
+  if (cursor === undefined) await env.OAUTH_KV.delete(GRANT_CURSOR);
+  else await env.OAUTH_KV.put(GRANT_CURSOR, cursor);
+  return purged;
 }
 
 /** One sweep at `now` (milliseconds): what it deleted, by kind. */
 export async function sweep(env: Env, now: number = Date.now()): Promise<Swept> {
   const before = new Date(now - KEPT_MS).toISOString();
-  const swept: Swept = { revisions: 0, packs: 0, accounts: 0, exports: 0 };
+  const swept: Swept = { revisions: 0, packs: 0, accounts: 0, exports: 0, sessions: 0, tokens: 0, grants: 0 };
 
   // Revisions no longer kept, and their manifests. The packs they named go below, in the same sweep.
   for (;;) {
@@ -77,5 +132,12 @@ export async function sweep(env: Env, now: number = Date.now()): Promise<Swept> 
 
   const exports = await env.DB.prepare("DELETE FROM exports WHERE created < ?1").bind(before).run();
   swept.exports = exports.meta.changes ?? 0;
+
+  // Sessions and personal tokens past their time: an expiry is a stamp, compared as text.
+  swept.sessions = await deleteRows(env, "sessions", "SELECT rowid FROM sessions WHERE expires <= ?1", stamp(now));
+  swept.tokens = await deleteRows(env, "tokens", "SELECT rowid FROM tokens WHERE expires <= ?1",
+    stamp(now - EXPIRED_TOKEN_MS));
+
+  swept.grants = await purgeGrants(env);
   return swept;
 }

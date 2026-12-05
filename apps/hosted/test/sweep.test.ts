@@ -1,9 +1,12 @@
 import { createExecutionContext, createScheduledController, waitOnExecutionContext } from "cloudflare:test";
 import { env } from "cloudflare:workers";
-import { describe, expect, it } from "vitest";
+import { afterEach, describe, expect, it } from "vitest";
 
-import { sweep } from "../src/sweep";
+import { stamp } from "../src/auth/secrets";
+import { GRANT_CURSOR, grantSweep, sweep } from "../src/sweep";
 import worker from "../src/worker";
+import { api } from "./browser";
+import { person, refresh, signedInComputer } from "./computer";
 import { account, call, packed, pushed, upload } from "./hosted";
 
 const DAY = 24 * 60 * 60 * 1000;
@@ -63,5 +66,79 @@ describe("the sweep", () => {
     expect(await keys(`a/${gone}/`)).toEqual([]);
     expect((await keys(`a/${kept}/`)).length).toBe(2);
     expect((await env.DB.prepare("SELECT id FROM exports").all<{ id: string }>()).results).toEqual([{ id: "new" }]);
+  });
+
+  it("deletes sessions past their expiry, and personal tokens 30 days past theirs", async () => {
+    const owner = await account("sessions00000000000000");
+    const now = Date.now();
+    await env.DB.prepare("INSERT INTO sessions (hash, account, created, expires, used) VALUES "
+      + "('expired', ?1, ?2, ?3, ?2), ('valid', ?1, ?2, ?4, ?2)")
+      .bind(owner, stamp(now - 40 * DAY), stamp(now - 1000), stamp(now + DAY)).run();
+    await env.DB.prepare("INSERT INTO tokens (id, account, name, hash, created, expires) VALUES "
+      + "('long', ?1, 'a', 'h1', ?2, ?3), ('lately', ?1, 'b', 'h2', ?2, ?4), ('later', ?1, 'c', 'h3', ?2, ?5), "
+      + "('never', ?1, 'd', 'h4', ?2, NULL)")
+      .bind(owner, stamp(now - 400 * DAY), stamp(now - 31 * DAY), stamp(now - DAY), stamp(now + DAY)).run();
+
+    expect(await sweep(env, now)).toMatchObject({ sessions: 1, tokens: 1 });
+    const sessions = await env.DB.prepare("SELECT hash FROM sessions WHERE account = ?1").bind(owner).all<{ hash: string }>();
+    expect(sessions.results).toEqual([{ hash: "valid" }]);
+    const tokens = await env.DB.prepare("SELECT id FROM tokens WHERE account = ?1 ORDER BY id").bind(owner).all<{ id: string }>();
+    expect(tokens.results.map((row) => row.id)).toEqual(["lately", "later", "never"]);
+    // Run again, it finds nothing more.
+    expect(await sweep(env, now)).toMatchObject({ sessions: 0, tokens: 0 });
+  });
+
+  describe("the authorization server's grants", () => {
+    afterEach(() => Object.assign(grantSweep, { checks: 500, batch: 100 }));
+
+    /** A computer signed in, and beside its grant `expired` copies of it whose time is over and a token of a grant
+     * that is gone, written as the provider writes them but with no expiry of KV's own. */
+    async function grants(expired: number) {
+      const { browser, account: owner } = await person();
+      const pair = await signedInComputer(browser);
+      const [kept] = (await env.OAUTH_KV.list({ prefix: `grant:${owner}:` })).keys.map((key) => key.name);
+      const record = await env.OAUTH_KV.get<Record<string, unknown>>(kept, "json");
+      const past = Math.floor(Date.now() / 1000) - 60;
+      for (let each = 0; each < expired; each++) {
+        await env.OAUTH_KV.put(`grant:${owner}:expired${each}`, JSON.stringify({ ...record, id: `expired${each}`, expiresAt: past }));
+      }
+      await env.OAUTH_KV.put(`token:${owner}:gone:orphan`, JSON.stringify({ id: "orphan", grantId: "gone", userId: owner,
+        expiresAt: past + 3600 }));
+      return { owner, pair, kept };
+    }
+
+    async function left(owner: string): Promise<string[]> {
+      return (await env.OAUTH_KV.list({ prefix: `grant:${owner}:` })).keys.map((key) => key.name).sort();
+    }
+
+    it("revokes the expired ones and the tokens of none, and leaves a grant still valid working", async () => {
+      const { owner, pair, kept } = await grants(2);
+      expect(await sweep(env)).toMatchObject({ grants: 2 });
+      expect(await left(owner)).toEqual([kept]);
+      expect(await env.OAUTH_KV.get(`token:${owner}:gone:orphan`)).toBeNull();
+      expect(await env.OAUTH_KV.get(GRANT_CURSOR)).toBeNull();
+      // The computer's grant still acts, and still refreshes.
+      expect((await api("/v1/account", { token: pair.access_token })).status).toBe(200);
+      expect((await refresh(pair.refresh_token)).status).toBe(200);
+      // Run again, it finds nothing more.
+      expect(await sweep(env)).toMatchObject({ grants: 0 });
+      expect(await left(owner)).toEqual([kept]);
+    });
+
+    it("checks a bounded number of keys a sweep, the next going on where it stopped", async () => {
+      const { owner, kept } = await grants(3);
+      Object.assign(grantSweep, { checks: 1, batch: 1 });
+      await sweep(env);
+      expect(await env.OAUTH_KV.get(GRANT_CURSOR)).not.toBeNull();
+      let sweeps = 1;
+      while (await env.OAUTH_KV.get(GRANT_CURSOR)) {
+        await sweep(env);
+        sweeps += 1;
+        expect(sweeps).toBeLessThan(20);
+      }
+      expect(sweeps).toBeGreaterThan(3);
+      expect(await left(owner)).toEqual([kept]);
+      expect(await env.OAUTH_KV.get(`token:${owner}:gone:orphan`)).toBeNull();
+    });
   });
 });

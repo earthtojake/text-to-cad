@@ -192,6 +192,21 @@ Daily (the cron trigger, `src/sweep.ts`, the Worker's `scheduled` handler):
   name one younger.
 - Every object under `a/<account>/` of an account D1 no longer holds (an account is deleted at once in D1).
 - The rows of exports made over a day ago.
+- Sessions past their expiry, at once: an expired session answers nothing, and no row points at one. A session
+  signed out of is deleted then.
+- Personal tokens 30 days past their expiry: until then `/account` still lists one, with the day it ended, so a
+  person sees why a CI job stopped signing in. A revoked token is deleted as it is revoked.
+- The authorization server's grants that expired (30 days after a refresh token's last use) or whose client is gone
+  (a registered client lapses after 90 days), each revoked with its tokens, and its tokens whose grant is gone: the
+  provider's own purge, 500 grant and 500 token keys a sweep at most (each one a read of KV, a Worker's calls being
+  bounded), where it stopped kept in KV (`sweep:grants`) for the next sweep to go on from.
+
+Each step is bounded (a statement deletes 1,000 rows at most, the purge checks its keys) and holds when it is run twice
+or cut off: what it deletes is what no longer answers, decided in the statement that deletes it. KV expires the rest
+of what it keeps by itself, at its own time, and nothing of it is swept: device flows (5 minutes past their 10, so a
+late ask is told it expired) and the user codes that point at them, email codes, sign-in round trips, upload links,
+used refresh tokens' marks, and the provider's grants and access tokens (KV's expiry is each one's own; the purge
+takes those whose expiry KV holds later than the grant's, or never, and the grants of a client gone).
 
 ## The machine
 
@@ -509,8 +524,7 @@ test runs the CLI against the Worker itself.
 
 ## Not built yet
 
-- The daily sweep of expired sessions, tokens and the provider's expired grants; remembering an app's consent (each
-  authorization asks again).
+- Remembering an app's consent (each authorization asks again).
 - The CAD app's page built for the hosted MCP server: `cad_open` mounting it (`ui://cad/viewer`), and `cad_http`, its
   way to the documents' routes. Until it is, a document is shown at its link, and no view calls `cad_sync`.
 - `cad_upload`, a file an app hands over put in the account through the MCP server.
