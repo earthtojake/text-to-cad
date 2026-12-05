@@ -636,6 +636,15 @@ class BuildFilesTest(unittest.TestCase):
             api.export(xbf, self.folder / "b.glb", daemon=False, progress=False)
         self.assertIsInstance(refused.exception, ValueError)
         self.assertEqual(str(refused.exception), atomic_replace.refused_folder(self.folder / "b.glb"))
+        # A picture there alike: the request's one line naming the folder, never the staging folder's error: before
+        # anything draws where the folder's mode says so, and where only the write finds it, as that write refuses.
+        with mock.patch.object(atomic_replace.os, "access", return_value=False), \
+                self.assertRaises(snapshot.SnapshotRefused) as refused:
+            api.snapshot(xbf, self.folder / "b.png", daemon=False)
+        self.assertEqual(str(refused.exception), atomic_replace.refused_folder(self.folder / "b.png"))
+        with refusing, self.assertRaises(snapshot.SnapshotRefused) as refused:
+            api.snapshot(xbf, self.folder / "b.png", daemon=False)
+        self.assertEqual(str(refused.exception), atomic_replace.refused_folder(self.folder / "b.png"))
         self.assertEqual(self.files(), before)
         # A model whose declared file cannot be written fails in that one line, before its .xbf is written.
         xbf.unlink()

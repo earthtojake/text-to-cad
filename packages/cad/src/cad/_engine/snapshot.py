@@ -79,7 +79,7 @@ import sys
 import time
 from dataclasses import dataclass, field
 from pathlib import Path
-from typing import Any, Callable, TypeVar
+from typing import Any, Callable, Iterator, TypeVar
 
 from cad._engine.atomic_replace import replace_atomic, staging
 
@@ -834,9 +834,27 @@ def picture_path(out: Any, source: Any, *, at: str | None = None, job: tuple[int
 def write_png(out: Path, data: bytes) -> None:
     """The one file a snapshot writes: beside ``out`` first, then moved over it, so a failure
     leaves whatever was at ``out`` as it was, and no temporary file beside it."""
-    with staging(out) as temporary:
+    with _staging(out) as temporary:
         temporary.write_bytes(data)
         replace_atomic(temporary, out)
+
+
+@contextlib.contextmanager
+def _staging(out: Path) -> Iterator[Path]:
+    """``staging(out)``, where a folder that takes no new file from this user refuses it: the request's one line
+    naming the folder and its mode (``atomic_replace.refused_folder``), as an export's is, never the staging
+    folder's own error."""
+    from cad._engine.atomic_replace import _REFUSED, refused_folder
+
+    held = contextlib.ExitStack()
+    try:
+        temporary = held.enter_context(staging(out))
+    except PermissionError as error:
+        if error.errno not in _REFUSED:
+            raise
+        raise SnapshotRefused(refused_folder(out), part="out") from None
+    with held:
+        yield temporary
 
 
 def options(display: Any = None, camera: Any = None, grid: bool = False, width: int | None = None,
@@ -927,12 +945,15 @@ def _checked(document: Path, out: Path, source: Any = None) -> str:
 def _writable(outs: list[Path]) -> None:
     """Each picture's path one a file can be written at (``atomic_replace.unwritable``), refused before anything
     renders."""
-    from cad._engine.atomic_replace import unwritable
+    from cad._engine.atomic_replace import refused_folder, unwritable
 
     for out in outs:
         why = unwritable(out)
         if why:
             raise SnapshotRefused(why, part="out")
+        # A picture is always a new file: a folder this user cannot write in is refused now, not once it is drawn.
+        if out.parent.is_dir() and not os.access(out.parent, os.W_OK | os.X_OK):
+            raise SnapshotRefused(refused_folder(out), part="out")
 
 
 def _kicad_refused(document: Path) -> None:
@@ -1339,7 +1360,7 @@ def draw_pictures(pictures: list[tuple[Path, Path, Still]], *, daemon: bool = Tr
         staged = []
         for document, out, still in pictures:
             out.parent.mkdir(parents=True, exist_ok=True)
-            staged.append((document, out, stages.enter_context(staging(out)), still))
+            staged.append((document, out, stages.enter_context(_staging(out)), still))
         drawn = _draw_staged(staged, daemon, progress)
         for (_document, out, stage, _shown), found in zip(staged, drawn):
             replace_atomic(stage, out)
