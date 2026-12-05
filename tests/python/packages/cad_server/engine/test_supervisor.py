@@ -532,6 +532,10 @@ def send(message, payload=b""):
         out.flush()
 
 
+if mode == "gone":  # exits before it says it is ready, saying what it was given (nothing: as if stopped)
+    sys.stderr.write(" ".join(sys.argv[2:]))
+    sys.stderr.flush()
+    os._exit(5)
 if mode == "silent":  # never says it is ready; leaves a file named by its process in the folder given
     open(os.path.join(sys.argv[2], str(os.getpid())), "w").close()
     while True:
@@ -757,6 +761,26 @@ class ProtocolTest(unittest.TestCase):
         self.assertTrue(caught.exception.unready, "no request asks another to start")
         self.assertIsNotNone(started[0].poll(), "killed")
         self.assertEqual(supervisor.starting, set(), "its slot given back")
+
+    def test_a_child_that_exits_before_it_is_ready_says_its_status_and_on_windows_what_stops_one_silently(self) -> None:
+        for platform, words, said in (
+                ("linux", (), "the child /w/doc.xbf did not start: it exited (5) before it was ready"),
+                ("linux", ("no", "module"), "the child /w/doc.xbf did not start: it exited (5) before it was ready"
+                                            "\nWorker stderr (last 16384 characters):\nno module"),
+                ("win32", ("no", "module"), "the child /w/doc.xbf did not start: it exited (5) before it was ready"
+                                            "\nWorker stderr (last 16384 characters):\nno module"),
+                ("win32", (), "the child /w/doc.xbf did not start: it exited (5) before it was ready, and said "
+                              "nothing: security software that stops new programs does this; allow "
+                              f"{sys.executable} in it")):
+            with self.subTest(platform=platform, words=words):
+                supervisor = Supervisor(1, (self.service("gone", *words, stderr="relay"),))
+                self.addCleanup(supervisor.stop)
+                with mock.patch.object(supervised.sys, "platform", platform), self.assertRaises(Gone) as caught:
+                    supervisor.lease("child", "doc", {}, label="/w/doc.xbf")
+                self.assertEqual(str(caught.exception), said)
+                self.assertEqual((caught.exception.code, caught.exception.during, caught.exception.unready),
+                                 (5, False, False), "a process that did not start: its lease is asked once again")
+                self.assertEqual(supervisor.starting, set(), "its slot given back")
 
     def test_a_standby_that_never_says_ready_is_no_standby_and_the_log_says_so_once(self) -> None:
         service, _folder = self.silent()

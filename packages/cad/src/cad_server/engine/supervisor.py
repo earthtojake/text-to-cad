@@ -356,11 +356,32 @@ class Process:
             raise Gone(f"{self._words('unstarted')}: it never said it was ready in {seconds:g} s",
                        unready=True) from None
         if ready is None or "ready" not in ready:
-            error = self._gone(self._words("unstarted"))
+            error = self._unstarted(ready is None)
             self.stop()
             raise error
         self.pid = ready["ready"]
         self.rss = ready.get("rssMb")
+
+    def _unstarted(self, ended: bool) -> Gone:
+        """A process that ended, or answered otherwise, before it said it was ready: its service's words, its
+        exit status where it exited (``ended``: its output closed), and its stderr. One that exited saying
+        nothing at all, on Windows, is most often one the system's security software stopped as it started (a
+        new program it does not know): said so, with the program to allow, since nothing else will say it."""
+        code = None
+        if ended:
+            try:
+                code = self.popen.wait(timeout=STOP_SECONDS)
+            except subprocess.TimeoutExpired:
+                pass
+        said = self._words("unstarted")
+        if code is not None:
+            said = f"{said}: it exited ({code}) before it was ready"
+        error = self._gone(said, code=code)
+        if code is not None and sys.platform == "win32" and str(error) in (said, f"{said}: no word from it"):
+            program = self.popen.args[0] if isinstance(self.popen.args, (list, tuple)) else self.popen.args
+            error = Gone(f"{said}, and said nothing: security software that stops new programs does this; allow "
+                         f"{program} in it", code=code)
+        return error
 
     def _words(self, which: str, **values: Any) -> str:
         return getattr(self.service.words, which).format(label=self.label, name=Path(self.label).name, **values)
