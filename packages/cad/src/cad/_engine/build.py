@@ -412,6 +412,7 @@ class _Load:
     resolved: dict | None = None
     others: dict | None = None
     opened: dict | None = None
+    opened_in: str | None = None
 
 
 _LOAD: list[_Load] = []  # the one kept, if any
@@ -439,6 +440,8 @@ def _heard(event: str, args: tuple) -> None:
 
                 if memo._model_asked():  # the script's own read, not the engine's of its sources
                     _OPENED[0].append(heard[-1])
+                    if not os.path.isabs(os.fsdecode(path)):
+                        memo.load_relative()
         except (TypeError, ValueError):
             pass
 
@@ -677,6 +680,7 @@ def _build(script: Path, functions: list[str] | None = None, *, log: Callable[[s
             context.loaded, context.symbols = kept.loaded, kept.symbols
             context.resolved, context.others = kept.resolved, kept.others
             context.declared, context.opened = kept.declared, kept.opened or {}
+            context.opened_in = kept.opened_in
         else:
             _LOAD.clear()  # this load replaces the modules any kept one held
             made, heard = _made(run), []
@@ -713,7 +717,7 @@ def _build(script: Path, functions: list[str] | None = None, *, log: Callable[[s
                     raise Unsettled(f"its worker ran top-level statements of {Path(left).name} that this load does "
                                     "not run as they were, and what they did may remain there: the next run starts "
                                     "a fresh one")
-            context.opened = _opened(run)
+            context.opened, context.opened_in = _opened(run), run.loaded_in
             if run_token and not verify and _made(run) == made:
                 stats = {path: _stands(path) for path in _loaded_files(script, heard)}
                 sources = [getattr(sys.modules.get(name), "__file__", None) for name in context.loaded]
@@ -721,7 +725,7 @@ def _build(script: Path, functions: list[str] | None = None, *, log: Callable[[s
                 # load is not kept.
                 if all(stats.get(file) == ("file", previous.built_digest(file)) for file in sources if file):
                     fresh = _Load(load_key, stats, environment, module, dict(_MODELS), context.loaded,
-                                  context.declared, opened=context.opened)
+                                  context.declared, opened=context.opened, opened_in=context.opened_in)
         loaded = time.perf_counter()
         context.base = script.parent
         context.script = script

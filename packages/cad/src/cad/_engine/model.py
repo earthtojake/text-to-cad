@@ -869,8 +869,10 @@ class BuildContext:
         # The parameters the script's load declared (``parameters.recording``; ``build`` sets it).
         self.declared: list = []
         # The files the script's load opened to read, its modules aside, each with the SHA-256 of its bytes
-        # then (``build`` sets it): what a body that reaches code by a computed name may hold (``loads``).
+        # then (``build`` sets it): what a body that reaches code by a computed name may hold (``loads``); and the
+        # working folder a relative path it named one by resolved against, None where it named none.
         self.opened: dict[str, str | None] = {}
+        self.opened_in: str | None = None
         # A preview's values (``build.preview``), as text: a body whose key falls back to a module's bytes
         # (which a preview leaves as they are) is keyed by them too, so it never replays another value's run.
         self.preview: str | None = None
@@ -908,7 +910,8 @@ class BuildContext:
         own -- each by the bytes it was compiled from (``previous.compiled``), and to each file whose code it
         loaded. A file whose code ran from bytes nobody read (``None``) leaves it with no key. And a body
         whose reach holds a module the load imported that counts by its bytes is held to each file the
-        script's load read (``opened``)."""
+        script's load read (``opened``), and, where the load named one by a relative path, to the working folder
+        that path resolved against (``opened_in``: a row with no path)."""
         import os
         import sys
 
@@ -936,6 +939,8 @@ class BuildContext:
             # the bytes of the module that holds it: and by each file the load read, which it may be made of.
             for path, digest in self.opened.items():
                 rows.setdefault(real(path), (path, digest))
+            if self.opened and self.opened_in is not None:
+                rows[""] = (None, self.opened_in)  # read by a relative name: that folder's file (``memo._hold_code``)
         if dynamic is None and unnamed:
             reason = (f"loads {', '.join(os.path.basename(path) for path in unnamed[:3])} when it runs, by no import "
                       "statement of its code: every module in memory counts by its bytes")

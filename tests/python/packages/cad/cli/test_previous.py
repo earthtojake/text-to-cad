@@ -930,6 +930,96 @@ class LoadTest(unittest.TestCase):
         self.assertEqual(self.strip("10")["facts"]["bounds"], [10.0, 6.0, 1.0])
 
 
+# Models that name a file by a path relative to the working folder -- a body's own open, an import through the
+# engine, a shape the script's load imported -- and one that names its file by its own folder's path.
+RELATIVE = """
+from pathlib import Path
+
+import build123d as bd
+from cad._engine import model
+
+LOADED = bd.import_step("in.step")
+
+
+@model("opened.xbf")
+def opened():
+    with open("width.txt", encoding="utf-8") as handle:
+        return bd.Box(float(handle.read()), 1, 1)
+
+
+@model("imported.xbf")
+def imported():
+    return bd.import_step("in.step")
+
+
+@model("loaded.xbf")
+def loaded():
+    return LOADED
+
+
+@model("beside.xbf")
+def beside():
+    with open(Path(__file__).resolve().parent / "width.txt", encoding="utf-8") as handle:
+        return bd.Box(float(handle.read()), 2, 2)
+"""
+
+
+class WorkingFolderTest(unittest.TestCase):
+    """A path relative to the working folder names that folder's file: a model whose body, or the load it is held to,
+    named a file so is held to the folder the path resolved in, and built again from another, warm and after a
+    restart, saying why (``memo._relative_named``); one that names its files by their own paths is taken from any."""
+
+    def setUp(self) -> None:
+        import build123d as bd
+
+        from cad._engine.kernel import memo
+
+        self.folder = Path(tempfile.mkdtemp(prefix="engine-relative-")).resolve()
+        self.addCleanup(shutil.rmtree, self.folder, ignore_errors=True)
+        self.other = self.folder / "other"
+        self.other.mkdir()
+        for folder, width in ((self.folder, 10), (self.other, 30)):
+            (folder / "width.txt").write_text(str(width), encoding="utf-8")
+            bd.export_step(bd.Box(width, 1, 1), str(folder / "in.step"))
+        self.script = self.folder / "relative.py"
+        self.script.write_text(textwrap.dedent(RELATIVE), encoding="utf-8")
+        engine_restart.restart()
+        self.addCleanup(engine_restart.restart)
+        self.addCleanup(os.chdir, os.getcwd())
+        memo.install()
+
+    def build(self, name: str, folder: Path) -> dict:
+        """``name`` built by a run in ``folder``, as its worker runs one: in that working folder."""
+        os.chdir(folder)
+        (report,) = engine_restart.build(self.script, [name], cwd=folder)
+        self.assertTrue(report["ok"], report)
+        return report
+
+    def test_a_model_that_named_a_file_by_a_relative_path_builds_from_another_folder(self) -> None:
+        said = "the working folder its relative paths resolve in is {}, not {}"
+        for name in ("opened", "imported", "loaded"):
+            with self.subTest(model=name):
+                self.assertEqual(self.build(name, self.folder)["facts"]["bounds"][0], 10.0)
+                self.assertEqual(self.build(name, self.folder)["cache"], {"used": True, "from": "memory"})
+                self.assertIn(["folder", "."], previous.of(self.folder / f"{name}.xbf")["inputs"])
+                report = self.build(name, self.other)
+                self.assertEqual((report["facts"]["bounds"][0], report["cache"]["changed"]),
+                                 (30.0, [said.format("other", ".")]))
+                engine_restart.restart()
+                self.assertEqual(self.build(name, self.other)["cache"], {"used": True, "from": "xbf"})
+                engine_restart.restart()
+                report = self.build(name, self.folder)
+                self.assertEqual((report["facts"]["bounds"][0], report["cache"]["changed"]),
+                                 (10.0, [said.format(".", "other")]))
+
+    def test_a_model_that_names_its_files_by_their_own_paths_is_taken_from_any_folder(self) -> None:
+        self.assertEqual(self.build("beside", self.folder)["facts"]["bounds"], [10.0, 2.0, 2.0])
+        self.assertEqual(self.build("beside", self.other)["cache"], {"used": True, "from": "memory"})
+        engine_restart.restart()
+        self.assertEqual(self.build("beside", self.other)["cache"], {"used": True, "from": "xbf"})
+        self.assertNotIn("folder", [row[0] for row in previous.of(self.folder / "beside.xbf")["inputs"]])
+
+
 # Models that load code as they run, each another way, and one that names all it loads.
 LOADING = """
 import importlib

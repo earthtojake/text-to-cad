@@ -71,6 +71,11 @@ arguments -- is one coarse entry above its calls, kept in the worker's memory
   device has no bytes to hold: the body runs on every build, and the report's
   `retention.fallbacks` names the file. `retention.reads` lists, per body, the
   files it read;
+- the working folder it began in, where it named a file by a relative path -- opened, read through
+  the engine or past it, or a text's font -- (`kernel/memo.py`, `_relative_named`): from another
+  folder the same name is another file, so a run in another working folder runs it, and its closure
+  holds the folder (**Build closure**). The same holds a body to the folder the script's load
+  resolved its relative paths in, where the body is held to the files the load read (below);
 - the engine's own code.
 
 A model's inputs are its code, what it reads through the engine, and every file

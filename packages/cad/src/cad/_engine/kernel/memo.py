@@ -540,7 +540,10 @@ def _audited(event: str, args: tuple) -> None:
     ``exec`` of its text), and is code the body loads (``_BodyLog.code``).
 
     An ``exec`` of a code object compiled from a first-party file -- an import that runs a
-    module, ``runpy``, a loader driven by hand -- is code the body loads too (``_exec_heard``)."""
+    module, ``runpy``, a loader driven by hand -- is code the body loads too (``_exec_heard``).
+
+    A file named by a relative path holds the body to the working folder it began in as well
+    (``_relative_named``): run from another folder, the same name is another file."""
     if event == "exec":
         _exec_heard(args)
         return
@@ -574,6 +577,8 @@ def _audited(event: str, args: tuple) -> None:
     path = os.path.abspath(name)
     if log is None:
         log = state.bodies[-1]
+    if not os.path.isabs(name):
+        _relative_named(log)
     if code:
         log.code[path] = None
     if path in log.reads:
@@ -644,6 +649,10 @@ def _hold_code(log: "_BodyLog", closing: Callable[[list[str]], list] | None) -> 
         log.retainable = log.keyed = False
         return
     for path, digest in held:
+        if path is None:  # the working folder the load's relative paths resolved against (``BuildContext.loads``)
+            if (_FOLDER, digest) not in log.checks:
+                log.checks.append((_FOLDER, digest))
+            continue
         if path in log.reads:
             continue
         if digest is None:
@@ -699,6 +708,55 @@ class _ReadInput:
         if not stat_module.S_ISREG(found.st_mode):
             raise _Unkeyable(f"{self.path} is no longer a regular file")
         return _read_digest(self.path)
+
+
+def _working_folder() -> str | None:
+    """The process's working folder now, or None where it has none (removed under it)."""
+    try:
+        return os.getcwd()
+    except OSError:
+        return None
+
+
+class _FolderInput:
+    """The working folder a relative path a body named resolved against (``_relative_named``), held as one of its
+    checks: called on the next build, the working folder then. From another folder the same name is another file,
+    whatever the bytes of the one it named before."""
+
+    __slots__ = ()
+
+    def __call__(self) -> str | None:
+        return _working_folder()
+
+
+_FOLDER = _FolderInput()
+
+
+def _relative_named(log: "_BodyLog") -> None:
+    """The body ``log`` is of named a file by a relative path: held, once, to the working folder it began in, which
+    that path resolved against (``_FolderInput``). One that began in no working folder has no key."""
+    if log.relative:
+        return
+    log.relative = True
+    if log.folder is None:
+        log.retainable = log.keyed = False
+        return
+    log.checks.append((_FOLDER, log.folder))
+
+
+def _load_relative(state: "_Run") -> None:
+    """The script's load named a file by a relative path (``build._heard``, a reader as it loads): the working
+    folder that path resolved against, which each body held to the load's files is held to too
+    (``model.BuildContext.loads``)."""
+    if state.loaded_in is None:
+        state.loaded_in = _working_folder() or ""
+
+
+def load_relative() -> None:
+    """``_load_relative`` for the run of this thread, if one is loading."""
+    state = getattr(_LOCAL, "run", None)
+    if state is not None and not state.bodies:
+        _load_relative(state)
 
 
 def _read_digest(path: str) -> str:
@@ -782,22 +840,28 @@ def _bypassed(state: "_Run", call: str, path: str | None) -> None:
         log.bypassed.append((call, path))
 
 
-def _path_argument(values: tuple, kwargs: dict) -> str | None:
-    """The file a reader is handed, absolute: its first argument that names one (a ``str``, a
+def _named_path(values: tuple, kwargs: dict) -> str | None:
+    """The file a reader is handed, as it is named: its first argument that names one (a ``str``, a
     path, OCCT's ``TCollection_AsciiString`` or ``OSD_Path``); None for a read of a stream."""
     for value in (*values, *kwargs.values()):
         if isinstance(value, (str, bytes, os.PathLike)):
-            return os.path.abspath(os.fsdecode(value))
+            return os.fsdecode(value)
         kind = type(value).__name__
         if kind == "TCollection_AsciiString":
-            return os.path.abspath(value.ToCString())
+            return value.ToCString()
         if kind == "OSD_Path":
             from OCP.TCollection import TCollection_AsciiString
 
             text = TCollection_AsciiString()
             value.SystemName(text)
-            return os.path.abspath(text.ToCString())
+            return text.ToCString()
     return None
+
+
+def _path_argument(values: tuple, kwargs: dict) -> str | None:
+    """The file a reader is handed, absolute (``_named_path``); None for a read of a stream."""
+    named = _named_path(values, kwargs)
+    return None if named is None else os.path.abspath(named)
 
 
 def _reader(call: str, original: Any, static: bool) -> Any:
@@ -814,11 +878,16 @@ def _reader(call: str, original: Any, static: bool) -> Any:
             return original(*args, **kwargs)
         state = getattr(_LOCAL, "run", None)
         if state is not None and not state.depth:
-            path = _path_argument(args if static else args[1:], kwargs)
-            if path is not None and state.trace.called_by_model():
+            named = _named_path(args if static else args[1:], kwargs)
+            if named is not None and state.trace.called_by_model():
+                path = os.path.abspath(named)
                 if state.bodies:
                     _bypassed(state, call, path)
+                    if not os.path.isabs(named):
+                        _relative_named(state.bodies[-1])
                 else:
+                    if not os.path.isabs(named):
+                        _load_relative(state)
                     try:  # read as the script loads: an input of each body that holds what was made of it
                         state.loading.setdefault(path, _read_digest(path))
                     except _Unkeyable:
@@ -1780,8 +1849,10 @@ class _Run:
         # Per body, the files whose code it ran from bytes nobody read (``_hold_code``): no key.
         self.unsourced: dict[str, list[str]] = {}
         # The files read through the engine, or past it, while no body ran -- as the script loaded --
-        # each with the SHA-256 of its bytes then (``build._opened``).
+        # each with the SHA-256 of its bytes then (``build._opened``); and the working folder a relative path the
+        # load named a file by resolved against (``_load_relative``), None where it named none.
         self.loading: dict[str, str] = {}
+        self.loaded_in: str | None = None
         # Per body, each file it read past the engine's readers, by the call that read it
         # (``_bypassed``): what keeps it running.
         self.bypassed: dict[str, list[tuple[str, str | None]]] = {}
@@ -1990,9 +2061,13 @@ class _BodyLog:
     it can be replayed."""
 
     __slots__ = ("events", "checks", "keys", "ids", "retainable", "reads", "unread", "keyed", "children", "bypassed",
-                 "uncached", "code", "unsourced")
+                 "uncached", "code", "unsourced", "folder", "relative")
 
     def __init__(self) -> None:
+        # The working folder the body began in, and whether it named a file by a path relative to it
+        # (``_relative_named``): what such a path names is that folder's file.
+        self.folder = _working_folder()
+        self.relative = False
         self.events: list[tuple] = []
         self.checks: list[tuple[Callable[[], Any], Any]] = []
         self.keys: list[tuple] = []
@@ -2535,10 +2610,13 @@ def replayable(name: str, source: str) -> bool:
 def recipe(check: Callable[[], Any]) -> tuple | None:
     """What one of a body's checks reads, as a document can name it: ``("file", path)`` for
     a file read through the engine (``read_step``, the importers), ``("read", path)`` for
-    one the body opened itself, ``("font", font, path, style)`` for a text's font; None
-    for a check no document can name (bytes handed to an importer)."""
+    one the body opened itself, ``("font", font, path, style)`` for a text's font, ``("folder",)`` for the working
+    folder a relative path it named resolved against (``_relative_named``); None for a check no document can name
+    (bytes handed to an importer)."""
     if isinstance(check, _ReadInput):
         return ("read", check.path)
+    if isinstance(check, _FolderInput):
+        return ("folder",)
     if isinstance(check, functools.partial) and not check.keywords:
         if check.func is _file_key and len(check.args) == 1 and not isinstance(check.args[0], (bytes, bytearray)):
             return ("file", os.path.abspath(os.fspath(check.args[0])))
@@ -2553,12 +2631,14 @@ def recipe(check: Callable[[], Any]) -> tuple | None:
 
 def recheck(found: tuple) -> Any:
     """What the check a recipe names (``recipe``) answers now -- a file's digest, or
-    ``None`` for one gone (a body's own read) -- raising for one that cannot be read."""
+    ``None`` for one gone (a body's own read), the working folder -- raising for one that cannot be read."""
     kind = found[0]
     if kind == "file":
         return _file_key(found[1])
     if kind == "read":
         return _ReadInput(found[1], None)()
+    if kind == "folder":
+        return _FOLDER()
     if kind == "font":
         style = None
         if found[3] is not None:
@@ -3679,11 +3759,16 @@ def _build_key(label: str, kind: str, function: Any, args: tuple, kwargs: dict, 
         kw = {name: value for name, value in kwargs.items() if name not in ("file_name", "filename", "path")}
         file_key = _file_key(source)
         parts: tuple = (file_key, *(_normalize(value, state) for value in rest))
+        relative = file_key[0] == "file" and not os.path.isabs(os.fspath(source))
         if state.bodies:
             state.bodies[-1].checks.append((functools.partial(_file_key, source), file_key))
+            if relative:
+                _relative_named(state.bodies[-1])
         elif file_key[0] == "file":
             # Read as the script loads, by no body: an input of each body that holds what was made of it.
             state.loading.setdefault(os.path.abspath(os.fspath(source)), file_key[1])
+            if relative:
+                _load_relative(state)
     elif label == "make_text":
         # A text reads a font file: its bytes are the parameter, wherever the file is.
         bound = inspect.signature(function).bind(*args, **kwargs)
@@ -3694,6 +3779,8 @@ def _build_key(label: str, kind: str, function: Any, args: tuple, kwargs: dict, 
         font = _font_key(*font_args)
         if state.bodies:
             state.bodies[-1].checks.append((functools.partial(_font_key, *font_args), font))
+            if font_args[1] is not None and not os.path.isabs(os.fspath(font_args[1])):
+                _relative_named(state.bodies[-1])
         parts = (("cls", args[0].__module__, args[0].__qualname__), font)
         kw = arguments
     else:
