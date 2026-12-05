@@ -2,6 +2,7 @@ import { act, cleanup, fireEvent, render, screen } from '@testing-library/react'
 import type { ReactElement } from 'react';
 import { afterEach, expect, test, vi } from 'vitest';
 import { unavailablePromptContext } from '@cad/core/prompt';
+import { ViewerRequestError } from '@cad/core/client';
 import type { FileViewerProps } from '../file-viewer/types.js';
 // The built package: its renderers' modules are JSX in `.js`, which only the build compiles.
 import { CadViewer } from '../../dist/cad-viewer/index.js';
@@ -223,6 +224,31 @@ test("Export is the file menu's, never the navbar's, and not there without downl
   expect(screen.queryByRole('dialog')).toBeNull();  // the file's loading page: its renderer is not up
   act(() => { live.binding.bind({ readState: () => ({}), capture: async () => new Blob(), thumbnail: async () => new Blob() }); });
   expect(screen.getByRole('dialog')).toBeTruthy();
+});
+
+test("a failure handed on is the host's where it takes them, else the alert card's, over the host's own alert until put away; one the backend did not answer is neither", () => {
+  const notice = { alert: { severity: 'warning' as const, title: 'A notice' }, dismissed: false, onDismiss: vi.fn(), onReopen: vi.fn() };
+  const view = (onError?: (error: Error) => void) => <CadViewer client={cadClient([documentOf(A, '/models/a.step')]) as never} workspace={fakeWorkspace()}
+    history={createMemoryHistory({ document: A, place: RECENTS })} host={ports()} tabStore={createTabStore(memoryTabRecord())} live={createLiveRegistry()}
+    shell={{ alert: notice }} onError={onError} />;
+  type Card = ReactElement<{ alert: { severity: string; title: string; message?: string }; onDismiss(): void }>;
+  const card = () => (props().alert?.card as Card | null)?.props ?? null;
+  const { rerender } = render(view());
+  expect(card()?.alert.title).toBe('A notice');
+  // Reveal refused where no file manager can be opened: the engine's words and what to do, in the card.
+  const refused = new Error("No file manager can be opened on this computer. copy the file's path and open its folder another way");
+  act(() => props().onError!(refused));
+  expect(card()?.alert).toEqual({ severity: 'error', kind: 'status', blocking: false, title: 'Couldn’t complete the action', message: refused.message });
+  act(() => card()!.onDismiss());
+  expect([card()?.alert.title, notice.onDismiss.mock.calls.length]).toEqual(['A notice', 0]);
+  // Nothing answered: said beside the control used, never in the card.
+  act(() => props().onError!(new ViewerRequestError({ operation: 'reveal', url: '/api/local/reveal', method: 'POST', kind: 'network', detail: 'Failed to fetch' })));
+  expect(card()?.alert.title).toBe('A notice');
+  // A host that takes failures has them.
+  const taken = vi.fn();
+  rerender(view(taken));
+  act(() => props().onError!(refused));
+  expect([taken.mock.calls, card()?.alert.title]).toEqual([[[refused]], 'A notice']);
 });
 
 type HomeProps = { place: unknown; from: { path: string; id: string | null; name: string } | null; onBack(): void; onPlaceChange(place: unknown): void;

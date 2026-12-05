@@ -1369,6 +1369,8 @@ class CadApp:
         raise ApiError(404, f"no route {request.path}", _ROUTES_HINT)
 
     def _reveal(self, request, response) -> None:
+        import subprocess
+
         from .reveal import CannotReveal, reveal_path
 
         self._limit(request, 8192)
@@ -1377,8 +1379,9 @@ class CadApp:
             raise ValueError("Reveal requires a path")
         try:
             reveal_path(payload["path"])
-        except CannotReveal:
-            # Not the file's fault: there is nothing here to show it in (``capabilities.reveal`` in /api/server says so).
+        except (CannotReveal, subprocess.SubprocessError):
+            # Not the file's fault: there is nothing here to show it in (``capabilities.reveal`` in /api/server says so),
+            # or the one there is would not open (its helper failed or hung).
             raise ApiError(501, "No file manager can be opened on this computer.",
                            "copy the file's path and open its folder another way") from None
         except FileNotFoundError:

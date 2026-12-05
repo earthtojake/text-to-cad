@@ -783,7 +783,8 @@ its events are lost), and the navbar shows "Not live" until it says true again; 
 stay. A failure of something a person asked for where nothing answered (`isEngineUnreachable` from `@cad/core/client`:
 a request's `failure.kind` is `network`, as `requestViewerJson` and `fetchViewer` say it) is said in one line beside
 the control used (`file-viewer/unreachable.jsx`: `CadViewer`'s `onError` and the shell's settings writes say it there,
-and hand on any other failure); the home says it in its place's line and Export in its toast. A backend that answers
+and hand on any other failure, which `CadViewer` says in its alert card where the host takes none); the home says it in
+its place's line and Export in its toast. A backend that answers
 and refuses the page (`isEngineRefused`) is the host's own notice.
 
 A file that will not open leaves the navbar (where the host draws one) over a page of the host's

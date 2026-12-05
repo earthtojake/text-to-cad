@@ -19,12 +19,31 @@ def _session_bus() -> bool:
     return bool(os.environ.get("DBUS_SESSION_BUS_ADDRESS")) or bool(runtime and os.path.exists(os.path.join(runtime, "bus")))
 
 
+def _file_manager_on_bus() -> bool:
+    """Whether the session's bus has a file manager to show an item (``org.freedesktop.FileManager1``, running or
+    started on demand): asked of the bus itself through ``dbus-send``, as ``reveal_path`` asks it."""
+    bus = executables.find("dbus-send")
+    if bus is None or not _session_bus():
+        return False
+    for names in ("ListNames", "ListActivatableNames"):
+        try:
+            said = subprocess.run([bus, "--session", "--print-reply", "--dest=org.freedesktop.DBus", "/org/freedesktop/DBus",
+                                   f"org.freedesktop.DBus.{names}"], check=True, capture_output=True, text=True, timeout=2).stdout
+        except (OSError, subprocess.SubprocessError):
+            return False
+        if '"org.freedesktop.FileManager1"' in said:
+            return True
+    return False
+
+
 def available() -> bool:
     """Whether this computer has a file manager Reveal can open (``reveal_path``): Finder and Explorer always; on
-    another, ``xdg-open``, or ``dbus-send`` with a session's bus to ask. The page offers Reveal only where it does."""
+    another, the session bus's file manager, or ``xdg-open`` with a display to open one on. The page offers Reveal only
+    where it does."""
     if sys.platform in ("darwin", "win32"):
         return True
-    return executables.find("xdg-open") is not None or (executables.find("dbus-send") is not None and _session_bus())
+    display = bool(os.environ.get("DISPLAY") or os.environ.get("WAYLAND_DISPLAY"))
+    return _file_manager_on_bus() or (display and executables.find("xdg-open") is not None)
 
 
 def reveal_path(path) -> None:

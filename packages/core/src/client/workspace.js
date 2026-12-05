@@ -25,6 +25,15 @@ const record = value => (value && typeof value === 'object' && !Array.isArray(va
 const text = value => (typeof value === 'string' ? value : '');
 const textOrNull = value => (typeof value === 'string' ? value : null);
 const numberOrNull = value => (typeof value === 'number' && Number.isFinite(value) ? value : null);
+/**
+ * The engine's refusal of an action, and what it says to do about it (`hint`), as one error: its sentences rarely end
+ * in a stop, so one that does not is parted from its hint by a semicolon. `otherwise` where it says neither.
+ */
+async function refusal(response, otherwise) {
+  const said = await response.json().catch(() => null);
+  const parts = [said?.error, said?.hint].filter(part => typeof part === 'string' && part);
+  return new Error(parts.reduce((whole, part) => `${whole}${/[.!?:;]$/.test(whole) ? ' ' : '; '}${part}`, parts.shift() ?? '') || otherwise);
+}
 
 /** What the engine does for who asks, as `GET /api/server` says it: false for anything it does not say. */
 function capabilitiesOf(value) {
@@ -169,21 +178,14 @@ export function createWorkspace({ origin = '', fetch: fetchImpl = globalThis.fet
     },
     async reveal(path) {
       const response = await fetchViewer(fetchImpl, at('/api/local/reveal'), { method: 'POST', headers: JSON_POST, body: JSON.stringify({ path }) }, 'reveal');
-      if (!response.ok) {
-        const said = await response.json().catch(() => null);
-        throw new Error(said?.error || 'Could not reveal this file in the file manager.');
-      }
+      if (!response.ok) throw await refusal(response, 'Could not reveal this file in the file manager.');
     },
     openIn: Object.freeze({
       apps: (id, { signal } = {}) => json(`/api/local/open-in?${new URLSearchParams({ id })}`, { signal, operation: 'open-in' }),
       async open(id, target, app) {
         const response = await fetchViewer(fetchImpl, at('/api/local/open'), { method: 'POST', headers: JSON_POST, body: JSON.stringify({ id, target, app }) }, 'open-in');
         if (response.ok) return;
-        // The engine's refusal, and what it says to do about it (`hint`): its sentences rarely end in a stop, so one
-        // that does not is parted from its hint by a semicolon.
-        const said = await response.json().catch(() => null);
-        const parts = [said?.error, said?.hint].filter(part => typeof part === 'string' && part);
-        throw new Error(parts.reduce((whole, part) => `${whole}${/[.!?:;]$/.test(whole) ? ' ' : '; '}${part}`, parts.shift() ?? '') || 'Could not open this file.');
+        throw await refusal(response, 'Could not open this file.');
       },
     }),
     link: () => json('/api/local/link', { operation: 'link' }),

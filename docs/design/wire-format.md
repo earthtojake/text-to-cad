@@ -299,7 +299,7 @@ so it rides in the result's UI-only metadata beside the view's capability, which
 
 | Route | What it answers |
 | --- | --- |
-| `POST /api/local/reveal` | `{"path"}`: the file shown in the desktop's file manager: 204; 501 where there is none (`capabilities.reveal`), 404 for a file not there |
+| `POST /api/local/reveal` | `{"path"}`: the file shown in the desktop's file manager: 204; 501 where there is none (`capabilities.reveal`: on Linux, the session bus's `org.freedesktop.FileManager1`, or `xdg-open` with a display) or it fails to open, 404 for a file not there |
 | `POST /api/local/clipboard` | a PNG of the view, put on this computer's clipboard: 204; 501 where it has none the viewer can put one on (Windows; a Linux with neither `wl-copy` nor `xclip`, or no display), and the page copies it with the browser's own clipboard |
 | `POST /api/local/pick` | the desktop's own chooser: `{}` a CAD file, `{"path"}`; `{"folder": true, "start"?}` a folder; `{"any": true}` either, where `pickAny` says one chooser takes both, `{"path", "folder"}`, a 400 with `folder` or on a computer whose choosers take one or the other; `{"cancelled": true}` when the person cancels |
 | `POST /api/local/activity` | what a page counted (its controls, a Quick Edit, a crash), for the viewer service's usage stats where it keeps them: 204 |

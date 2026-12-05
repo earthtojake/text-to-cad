@@ -4,7 +4,7 @@ import type { CadDocument, CadService, HomeRow, Workspace } from '@cad/core/clie
 import { FileViewer } from '../file-viewer/FileViewer.js';
 import { ViewerLoadingOverlay } from '../file-viewer/presentation.js';
 import { EmptyState, StatusAction } from '../file-viewer/navigation/index.js';
-import type { FileProject } from '../file-viewer/types.js';
+import type { FileProject, HostAlert } from '../file-viewer/types.js';
 import type { ViewerShell } from '../shell/index.js';
 import { I18nProvider, translator } from '../i18n/index.js';
 import type { HomeLocation, NavigationTarget, ViewerHost } from '../host/types.js';
@@ -108,12 +108,12 @@ export interface CadViewerProps {
   connected?: boolean;
   /**
    * A failure nothing on screen says. One where the backend did not answer an action a person asked for is said
-   * beside the control they used (`UnreachableLine`), and not handed on.
+   * beside the control they used (`UnreachableLine`), and not handed on. Without it, the viewer says the rest in its
+   * alert card, as a view says an action of its own that failed, over the host's alert until it is put away.
    */
   onError?(error: Error): void;
 }
 
-const reportError = (error: Error) => console.error(error);
 const isPlace = (value: unknown): value is HomeLocation => {
   const view = (value as { view?: unknown } | null | undefined)?.view;
   return view === 'recents' || view === 'pinned'
@@ -130,8 +130,11 @@ const isPlace = (value: unknown): value is HomeLocation => {
  * each document it shows for the home, and says it was opened. It goes where the host's history says, and moves it.
  */
 export function CadViewer({ client, workspace = null, home: homeAllowed = true, library = null, history: historyPort, host, tabStore, live, onShown,
-  shell = {}, notice, connected = true, onError: reported = reportError }: CadViewerProps) {
-  // An action the backend did not answer is said beside its control; any other failure is the host's.
+  shell = {}, notice, connected = true, onError: handed }: CadViewerProps) {
+  // An action the backend did not answer is said beside its control; any other failure is the host's, where it takes
+  // them, else the alert card's (`failed`).
+  const [failed, setFailed] = useState<Error | null>(null);
+  const reported = handed ?? setFailed;
   const onError = useCallback((error: Error) => { if (!sayUnreachable(error)) reported(error); }, [reported]);
   const { colorScheme, language, appSettings, update, alert = null, whatsNew, display } = shell;
   // The language the host names: the pages drawn here (the home, a file that will not open) read in it.
@@ -329,8 +332,12 @@ export function CadViewer({ client, workspace = null, home: homeAllowed = true, 
   const searchCurrent = useMemo(() => ({ id: file || null, path: shownPath,
     project: projectRef ? { id: projectRef.id, name: projectRef.name, folder: projectRef.folder ?? '' } : null }),
   [file, shownPath, projectRef?.id, projectRef?.name, projectRef?.folder]);
-  // The host's alert: its card, or put away, the navbar's way back to it (`FileViewer`'s `alert`).
-  const hostAlert = useMemo(() => hostAlertSlot(alert, t), [alert, t]);
+  // The host's alert: its card, or put away, the navbar's way back to it (`FileViewer`'s `alert`); a failure no host
+  // took is said in the same card first, in a view's words for an action that failed, until it is put away.
+  const shownAlert = useMemo<HostAlert | null>(() => (failed ? { alert: { severity: 'error', kind: 'status', blocking: false,
+    title: t('alert.actionFailed'), message: failed.message }, dismissed: false, onDismiss: () => setFailed(null), onReopen: () => {} } : alert),
+  [failed, alert, t]);
+  const hostAlert = useMemo(() => hostAlertSlot(shownAlert, t), [shownAlert, t]);
   // What a person does on the screen is counted for the host (`usage/controls.js`).
   return <I18nProvider locale={locale}>
     <WorkspaceContext.Provider value={workspace}>
