@@ -33,7 +33,14 @@ describe("the viewer's pages", () => {
     expect(page.status).toBe(200);
     const html = await page.text();
     expect(html).toBe(INDEX.replace("<head>", "<head><base href=\"/\">").replace("</body>", `${reportLink(`/s/${ID}`)}</body>`));
-    expect(reportLink(`/s/${ID}`)).toContain(`<a href="/report?share=%2Fs%2F${ID}" rel="nofollow"`);
+    expect(reportLink(`/s/${ID}`)).toContain(`<a class="cad-report" href="/report?share=%2Fs%2F${ID}" rel="nofollow">Report</a>`);
+    // It stands where nothing of the viewer does: the view's bottom-right corner in a wide window; in a narrower one,
+    // whose bottom is Quick Edit's, the view's top-right under the navbar, the viewer's corner control lowered clear of it.
+    const style = /<style>([^<]*)<\/style>/.exec(reportLink(`/s/${ID}`))![1];
+    expect(style).toMatch(/^\.cad-report\{position:fixed;right:8px;bottom:8px;z-index:1;/);
+    expect(style).toContain("@media (max-width:719.98px){:root{--cad-viewport-corner-top:30px}.cad-report{bottom:auto;top:48px}}");
+    expect(style).toContain("@media (max-width:599.98px){.cad-report{top:56px}}");
+    expect(style).not.toMatch(/left:/);
     expect(page.headers.get("Content-Type")).toBe("text/html; charset=utf-8");
     expect(page.headers.get("Cache-Control")).toBe("no-cache");
     expect(page.headers.get("ETag")).toBeNull();

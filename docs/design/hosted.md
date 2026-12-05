@@ -218,8 +218,12 @@ back. The page is the same for every id of the form: whose the document is, and 
 own reads say (the documents' routes answer `404` to anyone but the owner, and the shares' to a share deleted). A
 share's page is not, in two ways: a share that is down answers a plain page of the service's own, `410`, saying it is
 no longer available; and every other carries the link that reports it, `/report?share=/s/<id>`, written last in the
-body as a small fixed link styled inline (the policy takes inline styles), so the viewer's client knows nothing of
-it. The earlier service's page (`/<id>`) carries it too, and is `410` where its id was taken down. Each
+body as a small fixed link with an inline stylesheet of its own (the policy takes inline styles), so the viewer's
+client knows nothing of it. It wears the viewer's palette, light or dark as the viewer is, and stands where nothing of
+the viewer does: the view's bottom-right corner in a window 720px wide or more (Quick Edit's bar, at most 560px, is
+centred); in a narrower one, whose bottom is Quick Edit's, the view's top-right under the navbar, with the viewer's
+corner control lowered clear of it by `--cad-viewport-corner-top`, the viewer's variable for a host's control there.
+The viewer's dialogs and a phone's sheet come over it. The earlier service's page (`/<id>`) carries it too, and is `410` where its id was taken down. Each
 page gets `<base href="/">` first in its head, as the build's asset URLs are relative and the page is two segments
 deep, and runs under the earlier share service's page policy (`default-src 'self'`, `script-src 'self'
 'wasm-unsafe-eval'` and each inline script by its hash, `connect-src 'self' data: blob:`, `frame-ancestors 'none'`,
