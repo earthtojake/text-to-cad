@@ -477,8 +477,9 @@ class ClosureTest(unittest.TestCase):
 
         self.plate()
         record = previous.of(self.xbf)
-        self.assertEqual(list(record), ["schema", "engine", "libs", "platform", "source", "modules", "inputs",
-                                        "dependencies", "bodies", "key"])
+        self.assertEqual(list(record), ["schema", "engine", "libs", "platform", "environment", "source", "modules",
+                                        "inputs", "dependencies", "bodies", "key"])
+        self.assertIsNone(record["environment"], "the tests' own environment is none cad made")
         self.assertEqual(record["schema"], "cadgen.engine closure/4")
         version = (Path(__file__).resolve().parents[5] / "VERSION").read_text(encoding="utf-8").strip()
         self.assertEqual(record["engine"]["release"], f"cadgen {version}", "the release VERSION stamps")
@@ -1220,6 +1221,83 @@ class RunContextTest(unittest.TestCase):
             self.assertEqual((self.folder / "XBF/plain.xbf").stat().st_mode & 0o777, mode)
             current = os.umask(0o022)
             self.assertEqual(current, 0o022, "the builder's own mask stands again after the build")
+
+
+class EnvironmentTest(unittest.TestCase):
+    """A model's key holds what its environment adds to the release's own packages, as the environment itself is
+    named by it: a local package edited, or another version asked for, is another environment and builds the
+    model; the release and the base's own name are no part of it."""
+
+    MARKER = {"schema": "cad env/2", "key": "0123456789abcdef",
+              "inputs": {"release": "1.0.0", "python": "3.12", "platform": "linux-x86_64"},
+              "spec": {"integrations": ["build123d"], "requirements": ["/work/gears", "fasteners==2"], "editable": [],
+                       "files": [], "options": [], "python": None, "lock": None},
+              "local": {"/work/gears": "aaaa000011112222"}}
+
+    def setUp(self) -> None:
+        from cad._engine.kernel import memo
+
+        self.folder = Path(tempfile.mkdtemp(prefix="engine-environment-")).resolve()
+        self.addCleanup(shutil.rmtree, self.folder, ignore_errors=True)
+        self.script = self.folder / "strip.py"
+        self.script.write_text(textwrap.dedent(ENVIRONED), encoding="utf-8")
+        self.fresh(None)
+        self.addCleanup(self.fresh, None)
+        memo.install()
+
+    def fresh(self, marker: dict | None, versions: dict | None = None) -> None:
+        """A fresh worker in the environment ``marker`` marks, where ``versions`` are installed."""
+        from importlib import metadata
+        from unittest import mock
+
+        engine_restart.restart()
+        for patch in getattr(self, "patches", ()):
+            patch.stop()
+        installed = versions or {"fasteners": "2"}
+        self.patches = [mock.patch.object(previous, "_marker", lambda: marker),
+                        mock.patch.object(metadata, "version", lambda name: installed[name])]
+        for patch in self.patches:
+            patch.start()
+        previous._ENVIRONMENT.clear()
+
+    def held(self) -> str | None:
+        """The environment the model's file records."""
+        return previous.of(self.folder / "XBF/strip.xbf")["environment"]
+
+    def strip(self) -> dict:
+        (report,) = engine_restart.build(self.script, ["strip"], cwd=self.folder)
+        self.assertTrue(report["ok"], report)
+        return report
+
+    def test_the_base_and_an_environment_of_a_persons_own_are_no_part_of_the_key(self) -> None:
+        self.strip()
+        self.assertIsNone(self.held())
+        self.fresh({"schema": "cad env/2", "key": "ffff", "inputs": {"release": "2.0.0"}})  # another release's base
+        self.assertEqual(self.strip()["cache"], {"used": True, "from": "xbf"})
+
+    def test_another_environment_builds_the_model_and_the_same_one_takes_it(self) -> None:
+        self.strip()
+        self.fresh(self.MARKER)
+        first = self.strip()
+        self.assertEqual(first["cache"]["changed"], ["the packages of its environment changed"])
+        held = self.held()
+        self.assertRegex(held, "^[0-9a-f]{16}$")
+        # The same packages under another release, in an environment of another name: taken.
+        self.fresh({**self.MARKER, "key": "fedcba9876543210", "inputs": {**self.MARKER["inputs"], "release": "1.0.1"}})
+        self.assertEqual(self.strip()["cache"], {"used": True, "from": "xbf"})
+        changes = (("a local package edited", {**self.MARKER, "local": {"/work/gears": "bbbb000011112222"}}, None),
+                   ("another version asked for", {**self.MARKER, "spec": {**self.MARKER["spec"], "requirements": [
+                       "/work/gears", "fasteners==3"]}}, {"fasteners": "3"}),
+                   ("another version installed for the same words", self.MARKER, {"fasteners": "2.1"}),
+                   ("the base again", None, None))
+        for what, marker, versions in changes:
+            self.fresh(marker, versions)
+            report = self.strip()
+            self.assertEqual(report["cache"].get("changed"), ["the packages of its environment changed"], what)
+            self.assertNotEqual(self.held(), held, what)
+            self.fresh(marker, versions)
+            self.assertEqual(self.strip()["cache"], {"used": True, "from": "xbf"}, what)
+            held = self.held()
 
 
 if __name__ == "__main__":

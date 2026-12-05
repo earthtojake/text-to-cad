@@ -111,7 +111,9 @@ a uv configuration by their bytes --
 sizes and modification times, but for `.git`, `__pycache__`, `build`, `dist`, environments and
 `*.egg-info`; an editable folder's metadata files alone, its code read as it is). An edit to a local
 package is so another environment: the next run makes it, saying `making the environment of the
-model's packages again, as <path> changed: ...`, and builds in a fresh worker of its Python. Its
+model's packages again, as <path> changed: ...`, and builds in a fresh worker of its Python: a
+model's key holds what its environment is made of (**Build closure**, `environment`), so the model
+is built there, never taken from the file the environment before it wrote. Its
 marker, written last, names the installation, the requirements (`with`), the spec, the
 integrations, its Python's version and the local fingerprints (`local`); a lock makes one maker. A
 script run there is built by its worker in that Python, as every script is (**A script's worker** below). A

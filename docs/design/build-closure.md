@@ -19,12 +19,14 @@ libs      {"build123d": "0.13.0", "OCP": "8.0.1.1",                   geometry a
 platform  {"python": "3.12.10", "system": "Darwin", "arch": "arm64"}  the system and architecture (keyed),
                                                                      Python (information only):
                                                                      platform.python_version(), .system(), .machine()
+environment "29036dcccc22af74"                                        what the environment holds beside the
+                                                                     release's own packages (keyed); null: the base
 source    {"kind": "script", "path": "../src/tom.py", "function": "tom", "sha256": "41d0..."}
 modules   [["../src/lib/arm_parts.py", "9f3c...", "a07e..."], ...]
 inputs    [["file", "../STEP/gripper.step", "c0de..."], ["read", "../src/lib/ids.json", "77ab..."], ...]
 dependencies [["../pyproject.toml", "5b2c..."], ["../uv.lock", "e81f..."]]
 bodies    how many bodies the model is
-key       one digest over the format, libs, system and architecture, and the code (the source's
+key       one digest over the format, libs, system and architecture, the environment, and the code (the source's
           path and function, the modules' digests and the inputs); null where the closure cannot
           say all the model is made of
 ```
@@ -56,7 +58,19 @@ the key null (**Body retention**). `dependencies` lists the files that say what 
 script's environment is made of, each with the SHA-256 of its bytes: a `pyproject.toml`, a
 `uv.lock`, a `uv.toml` and a `requirements.txt` in the script's folder and each folder over it, up
 to its project's (the first that holds a `pyproject.toml`, or a checkout's root). Neither the byte
-SHA-256s nor the dependencies are keyed: a comment, or a lock edited, builds nothing again. The
+SHA-256s nor the dependencies are keyed: a comment, or a lock nobody installed from, builds nothing
+again. What is keyed is the environment a model was built in (`environment`, `previous.environment`): a
+package a model imports from it is no first-party code, so no walk reads it, and the `libs` are cad's
+own four. It is what the environment itself is named by (**Running a model**, **One per distinct
+set**), less the release and what else names its base: a digest of its marker's `spec` (the
+integrations, the requirements a run asked for with `--with`, a script's header or a project's lock,
+uv's options) and `local` (what each local package, requirements file and lock among them was when
+the environment was made), with the version installed of each requirement the spec names. So a local
+package edited, another version asked for and a lock changed, each of which makes another
+environment, build the models that run in it, saying `rebuilt: the packages of its environment
+changed`; the same packages under another release of cad take the document. It is `null` for the
+base, and for an environment cad did not make (a person's own virtual environment, whose packages
+are theirs to keep or change). The
 record holds no name of the code's: what the model reaches in each module by name, which a rebuild
 names as it changes (`../src/lib/arm_parts.py: peg changed`), is kept in the building process's
 memory alone (`previous._NAMED`), never written (a short digest of a small constant could be

@@ -19,6 +19,8 @@ When a build writes a model's xbf, the document's main label carries its closure
   no line tables, its classes, the values its bindings hold: ``sources.Symbols.modules``), which a
   comment or a blank line changes none of, and the SHA-256 of its bytes, which every edit changes:
   what a tree of source is checked against without running it;
+- ``environment``: what the environment that built it held beside the release's own packages, as that
+  environment is named by it (``environment``); ``null`` for the base;
 - ``inputs``: ``[kind, path, digest]`` per file a body read -- through the engine
   (``file``: ``read_step``, ``read_xbf``, the importers) or itself (``read``) -- by its path
   relative to the document's folder, its digest the SHA-256 of its bytes (``null``: a file it
@@ -75,6 +77,7 @@ import functools
 import hashlib
 import json
 import os
+import re
 from pathlib import Path
 from typing import Any
 
@@ -367,7 +370,7 @@ def manifest(keys: dict[str, tuple], name: str, folder: Path, model: Any, module
                 inputs.append(row)
     record: dict[str, Any] = {
         "schema": SCHEMA, "engine": _engine(), "libs": _libraries(), "platform": _platform(),
-        "source": _source(model, folder),
+        "environment": environment(), "source": _source(model, folder),
         "modules": sorted([_relative(path, folder), digest, built_digest(path)] for path, digest in modules.items()),
         "inputs": inputs,
         "dependencies": [[_relative(str(path), folder), bytes_digest(path)] for path in dependencies(model.script)],
@@ -387,15 +390,61 @@ def _named(symbols: dict[str, dict[str, str]], folder: Path) -> dict[str, dict[s
 
 
 def key(record: dict[str, Any]) -> str:
-    """The digest a restart compares: the format, the libraries, the system and the architecture,
-    and the code: the source's path and function, the modules' digests and the inputs. The release,
-    Python version, engine's code digest, the byte SHA-256s and the dependencies are recorded but
-    not keyed; the format moves when what an engine writes does."""
+    """The digest a restart compares: the format, the libraries, the system and the architecture, what the
+    environment holds beside the release's own packages (``environment``), and the code: the source's path
+    and function, the modules' digests and the inputs. The release, Python version, engine's code digest, the
+    byte SHA-256s and the dependencies are recorded but not keyed; the format moves when what an engine
+    writes does."""
     libs = {name: record["libs"].get(name) for name in KEYED_LIBRARIES}
     platform = {name: record["platform"].get(name) for name in KEYED_PLATFORM}
     source = {name: record["source"].get(name) for name in ("kind", "path", "function")}
-    return _digest([SCHEMA, record["engine"]["format"], libs, platform, source,
+    return _digest([SCHEMA, record["engine"]["format"], libs, platform, record.get("environment"), source,
                     [list(row[:2]) for row in record["modules"]], record["inputs"]])
+
+
+_ENVIRONMENT: list[str | None] = []
+_REQUIRED = re.compile(r"[A-Za-z0-9](?:[A-Za-z0-9._-]*[A-Za-z0-9])?")
+
+
+def environment() -> str | None:
+    """What this process's environment holds beside the release's own packages, by what the environment itself
+    is named by (``cad._envs.extras.key``, less the release and what else names its base): a digest of its
+    marker's ``spec`` -- the integrations, the requirements a run asked for (``--with``, a script's header,
+    a project's lock), uv's options -- and ``local`` -- what each local package, requirements file and lock
+    among them was when it was made --, with the version installed of each requirement the spec names. A
+    package the model's code imports from it is no first-party code, so no walk reads it: an edit to a local
+    one, or another version asked for, is another environment, and so another key. None for the base, and for
+    an environment cad did not make (a person's own, whose packages are theirs to say). Read once a process:
+    an environment is never changed once made."""
+    if not _ENVIRONMENT:
+        _ENVIRONMENT.append(_environment(_marker()))
+    return _ENVIRONMENT[0]
+
+
+def _marker() -> dict[str, Any] | None:
+    """The marker of the environment this process runs in (``cad._state.places``), or None."""
+    from cad._state import places
+
+    return places._marker()
+
+
+def _environment(marker: dict[str, Any] | None) -> str | None:
+    spec = (marker or {}).get("spec")
+    if not isinstance(spec, dict):
+        return None
+    from importlib import metadata
+
+    versions: dict[str, str | None] = {}
+    for requirement in spec.get("requirements") or ():
+        named = _REQUIRED.match(str(requirement))
+        if named is None or named.end() < len(str(requirement)) and str(requirement)[named.end()] in "/\\:":
+            continue  # a path or a URL: its fingerprint says what it is
+        try:
+            versions[named.group()] = metadata.version(named.group())
+        except Exception:  # noqa: BLE001 - a name that is no distribution here says nothing more
+            versions[named.group()] = None
+    text = json.dumps([spec, (marker or {}).get("local"), versions], ensure_ascii=True, sort_keys=True)
+    return hashlib.blake2b(text.encode(), digest_size=8).hexdigest()
 
 
 def text(record: dict[str, Any]) -> str:
@@ -413,7 +462,7 @@ def again(record: dict[str, Any], model: Any, folder: Path, modules: dict[str, s
     from cad._engine.kernel import memo
 
     now = {"schema": SCHEMA, "engine": _engine(), "libs": _libraries(), "platform": _platform(),
-           "source": _source(model, folder),
+           "environment": environment(), "source": _source(model, folder),
            "modules": sorted([_relative(path, folder), digest] for path, digest in modules.items())}
     told = {name: record["source"].get(name) for name in ("kind", "path", "function")}
     changes: list[str] = []
@@ -429,6 +478,8 @@ def again(record: dict[str, Any], model: Any, folder: Path, modules: dict[str, s
     for name in KEYED_PLATFORM:
         if now["platform"][name] != held_platform.get(name):
             changes.append(f"{held_platform.get(name)} became {now['platform'][name]}")
+    if now["environment"] != record.get("environment"):
+        changes.append("the packages of its environment changed")
     if {name: now["source"][name] for name in ("kind", "path", "function")} != told:
         source = now["source"]
         changes.append(f"the model is now {source['path']}::{source['function']}")
