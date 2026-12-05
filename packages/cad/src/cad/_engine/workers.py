@@ -505,10 +505,13 @@ def own() -> dict[str, Any]:
 def identity(made: dict[str, Any] | None) -> tuple[int | None, int | None]:
     """The process a member's ``record.json`` (``made``) names: its id and when it started (``MARK``), each None
     where the record says none. A record written by an earlier release, or by a build before this one, says no
-    start: its process is known by nothing, and is never signalled or measured (``runs`` says None of it)."""
+    start: its process is known by nothing, and is never signalled or measured (``runs`` says None of it). An id
+    that is no process's own -- 0, which a signal reads as the caller's whole process group, a negative one, which
+    it reads as a group or as every process, and 1, the system's first -- is none: a record is a file, and what a
+    damaged one says is never signalled."""
     made = made or {}
     pid, mark = made.get("pid"), made.get(MARK)
-    return (pid if isinstance(pid, int) and not isinstance(pid, bool) else None,
+    return (pid if isinstance(pid, int) and not isinstance(pid, bool) and pid > 1 else None,
             mark if isinstance(mark, int) and not isinstance(mark, bool) else None)
 
 
@@ -516,7 +519,7 @@ def runs(pid: int, mark: int | None) -> bool | None:
     """Whether the process ``pid`` that started at ``mark`` (``identity``) still runs: False where no process has
     that id, or the one that has it started at another time (the id was given to another process); None where that
     cannot be told -- no ``mark`` recorded, or a system that does not say when a process started."""
-    if mark is None:
+    if mark is None or pid <= 0:
         return None
     if not running(pid):
         return False
@@ -537,6 +540,8 @@ def end(pid: int, mark: int | None, seconds: float | None = None) -> str | None:
     import signal
 
     seconds = END_SECONDS if seconds is None else seconds
+    if pid <= 1 or pid == os.getpid():
+        return None  # no member's process: 0 and the negatives are groups to a signal, and this one is the caller
     found = runs(pid, mark)
     if found is None:
         return None
@@ -586,7 +591,7 @@ def left_of(pid: int, mark: int | None) -> list[int]:
     member's unless the id is another process's now (then none is: ``pid`` runs, with another start), and one that
     started before the member did is none of its. None without a ``mark``, and on Windows, where no member leads a
     group that is ended."""
-    if mark is None or os.name == "nt" or running(pid):
+    if mark is None or pid <= 1 or os.name == "nt" or running(pid):
         return []
     found = []
     for member in _group(pid):

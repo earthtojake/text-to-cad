@@ -232,7 +232,9 @@ start in clock ticks since the system's, `/proc/<pid>/stat`; macOS: its start ti
 creation time, `GetProcessTimes`), one number for a process's whole life and another for any later process of the
 same id. Whoever reads a record signals, measures or waits for that id only while its start is still the recorded
 one (`workers.runs`): `cad stop` and a reader given up (`workers.end`), `cad status`'s measurements, a run's wait
-for its worker (`Worker.gone`). Where the id is another process's now, nothing is signalled. A record with no start
+for its worker (`Worker.gone`). Where the id is another process's now, nothing is signalled; nor is an id that is
+no process's own, whatever a damaged record says (`workers.identity`: 0 and the negatives, which a signal reads as
+a whole group of processes, and 1), nor the caller's own. A record with no start
 -- an earlier build's of this release -- names a process nothing can know again: it is asked to retire at its door
 like any other, and where it does not answer `cad stop` signals nothing, says so (`could not end the worker of
 arm.py (pid N), which did not answer: its record does not say when its process started ...; look at process N and

@@ -710,6 +710,22 @@ class IdentityTest(WorkerCase):
         self.assertEqual(workers.end(other.pid, mark), ENDED, "the recorded process itself")
         other.wait(60)
 
+    def test_an_id_that_is_no_process_s_own_is_never_signalled_whatever_a_record_says(self) -> None:
+        from cad._engine import workers
+
+        mine = workers.started(os.getpid())
+        # To a signal 0 is the caller's whole process group, a negative id a group or every process, and 1 the
+        # system's first process: a record that says one names no member.
+        for pid in (0, 1, -1, -os.getpid()):
+            self.assertEqual(workers.identity({"pid": pid, workers.MARK: mine}), (None, mine), pid)
+            self.assertIsNone(workers.end(pid, mine, seconds=0.2), pid)
+            self.assertEqual(workers.left_of(pid, mine), [], pid)
+        self.assertIsNone(workers.runs(0, mine))
+        self.assertIsNone(workers.end(os.getpid(), mine, seconds=0.2), "the caller itself is no member to end")
+        self.recorded("e" * 16, {"pid": 0, workers.MARK: mine})
+        [row] = workers.stop_all(grace=0.0)  # were 0 signalled, this process would be ended with its group
+        self.assertEqual((row["pid"], row["ended"], row["left"], row["why"]), (None, None, True, "unknown"), row)
+
     def test_cad_stop_signals_no_process_by_an_id_alone_and_says_what_it_left_and_why(self) -> None:
         from cad._cli.engine_verbs import stop_line
         from cad._engine import record, workers
