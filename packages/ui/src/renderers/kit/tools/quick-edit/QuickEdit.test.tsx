@@ -456,3 +456,22 @@ it('carries every reference as one chip: one its name, several their count, whos
   const text = String(await waitFor(() => copied));
   for (const name of ['a', 'output_flange']) expect(text).toContain(`/models/parts/bracket.step#${name}`);
 });
+
+
+it.each([true, false])('Copy Prompt retains its ordinary text when viewer links are available or fail (%s)', async available => {
+  let copied: Promise<string> | string = '';
+  const links = vi.fn(async () => {
+    if (!available) throw new Error('link endpoint unavailable');
+    return ['view: http://127.0.0.1:3245/example?token=example', 'base -> #select=base'];
+  });
+  const host = testHost({ clipboard: { writeText: async text => { copied = text; }, readText: async () => '', writeImage: async () => {} } });
+  mount({ ...host, referenceLinks: links }, { references: [face] });
+  write('Round this edge.');
+  fireEvent.click(screen.getByRole('button', { name: 'Copy Prompt' }));
+  await waitFor(() => expect(screen.getByRole('button', { name: 'Prompt copied' })).toBeTruthy());
+  expect(links).toHaveBeenCalledTimes(1);
+  expect(await copied).toContain('Round this edge.');
+  expect(await copied).toContain('base/f:base.extrude1.2');
+  expect((await copied).includes('Viewer links:')).toBe(available);
+  if (available) expect(await copied).toContain('base -> #select=base');
+});

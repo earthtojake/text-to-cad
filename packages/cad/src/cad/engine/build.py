@@ -973,6 +973,9 @@ def _write(model: Any, plan: list, tree: Any, signature: tuple, report: dict[str
 
     _outputs(plan, report, log, lambda path: document.write_bytes(path, data or b"", made_from), source, kept=True)
     _WRITTEN[key] = _Written(signature, xbf, kept, tree.closure, made_from, xbf=data, parameters=tree.parameters)
+    from cad.engine.refs import build_occurrence_refs
+
+    report["object_refs"] = build_occurrence_refs(made_from)
     report["id"] = model.id
     report["source"] = model.source
 
@@ -1026,6 +1029,18 @@ def _taken_outputs(model: Any, report: dict[str, Any], log: Callable[[str], None
     data = written.xbf if written.xbf is not None else written.data or b""
     _outputs(plan, report, log, lambda path: document.write_bytes(path, data, written.tree),
              lambda: held(model.script, model.name))
+    # A taken model usually has its compact list in its existing metadata.
+    from cad.engine.records import current
+    from cad.engine.refs import build_occurrence_refs, occurrence_refs
+
+    record = current().get(model.id) or {}
+    if isinstance(record.get("object_refs"), list):
+        report["object_refs"] = record["object_refs"]
+    elif written.tree is not None:
+        report["object_refs"] = build_occurrence_refs(written.tree)
+    else:
+        source = held(model.script, model.name)
+        report["object_refs"] = occurrence_refs(source.structure) if source is not None else []
 
 
 def held(script: Path | None = None, name: str | None = None) -> Any:

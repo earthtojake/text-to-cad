@@ -137,3 +137,23 @@ test("an engine document's copied line is the engine's whole ref, round-tripped,
   assert.deepEqual(parseCadRefToken(stepToken), { token: stepToken, cadPath: step, selectors: [named, `${bracket}/face 4`] });
   assert.deepEqual(parseCadRefToken(`/w/kit.STP#${bracket}/edge 2`).selectors, [`${bracket}/edge 2`]);
 });
+
+
+test("occurrence references resolve full and unique suffix paths, including quoted and repeated labels", () => {
+  const a = { name: "spider (Ø24 x 5.8 mm)", prototype: 0, instance: 0 };
+  const b = { name: "finger", prototype: 1, instance: 1 };
+  const c = { name: "finger", prototype: 1, instance: 2 };
+  const d = { name: "M3/M4 screw", prototype: 2, instance: 3 };
+  const group = { name: "inlet", children: [a, b, c, d] };
+  const root = { name: "valve", children: [group] };
+  const refs = spellEngineRefs(root);
+  assert.equal(refs.resolveOccurrence("inlet/spider (Ø24 x 5.8 mm)"), a);
+  assert.equal(refs.resolveOccurrence("valve/inlet/spider (Ø24 x 5.8 mm)"), a);
+  assert.equal(refs.resolveOccurrence("inlet/finger.2"), c);
+  assert.equal(refs.resolveOccurrence('inlet/"M3/M4 screw"'), d);
+  assert.equal(refs.resolveOccurrence("finger"), null);
+  assert.equal(refs.resolveOccurrence("inlet/finger.3"), null);
+  assert.equal(refs.resolveOccurrence("inlet/finger.2/face 1"), null);
+  assert.equal(refs.resolveOccurrence("missing"), null);
+  for (const entry of [root, group, a, b, c, d]) assert.equal(refs.resolveOccurrence(refs.occurrence(entry)), entry);
+});

@@ -231,6 +231,14 @@ the first of these you have:
    open the page there yourself, and give the person the link as well.
 3. Neither: give the person the link, to open in their browser.
 
+When describing specific objects, use the document's `view:` (JSON `url`) once and the
+ready-encoded `#select=` fragments from build, inspect or Quick Edit. Append the fragment
+unchanged to the base URL in the Markdown destination; translate or shorten only the label.
+In multi-object inspect results the first selectable row supplies the shared URL. Never encode
+selectors yourself. Link only the objects mentioned. Do not inspect geometry solely for links
+or enumerate faces and edges. Reuse existing results; `cad viewer --links ID` is a recovery
+command only when the current context lacks the object's fragment. Keep signed URLs private.
+
 The page follows every run of the model. A file you export is a download: give its path. Showing is
 for the person: to check your own work, review with `cad <type> snapshot`, never a screenshot
 of the page. If it fails to launch, say so.

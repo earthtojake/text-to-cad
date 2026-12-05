@@ -6,6 +6,8 @@
  * fills in.
  */
 export default {
+  "cad.referenceUnavailable": "CAD reference unavailable",
+  "cad.referenceMissing": "The object is no longer in the current model, is ambiguous, or cannot be selected.",
   "board.text.board": "Board",
   "board.text.copper": "Copper",
   "board.text.assembly": "Assembly",

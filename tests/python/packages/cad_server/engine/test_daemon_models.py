@@ -83,6 +83,11 @@ class DaemonModelTest(daemon_fixtures.DaemonCase):
         (self.folder / "bracket.py").write_text(textwrap.dedent(BARE.format(size=2)), encoding="utf-8")
         second = self.built("bracket")
         self.assertEqual(second["url"], first["url"], "one address, and the same link: the view line is the same text")
+        self.assertTrue(first["objectLinks"], "a successful build supplies selectable object links")
+        self.assertEqual(second["objectLinks"], first["objectLinks"])
+        warm = self.built("bracket")
+        self.assertEqual(warm["url"], first["url"])
+        self.assertEqual(warm["objectLinks"], first["objectLinks"], "a taken build still supplies links")
         from cad.engine.ids import model_id
 
         self.assertEqual((first["id"], second["id"], doc), (model_id(self.folder / "bracket.py", "bracket"),) * 3,
@@ -91,7 +96,12 @@ class DaemonModelTest(daemon_fixtures.DaemonCase):
         self.assertNotEqual(before["version"], after["version"])
         measured = self.cli("inspect", f"{address}#face 1")
         self.assertEqual(measured.returncode, 0, measured.stderr)
-        self.assertEqual(json.loads(measured.stdout)["kind"], "face")
+        face = json.loads(measured.stdout)
+        self.assertEqual(face["kind"], "face")
+        self.assertEqual(face["url"], first["url"])
+        from urllib.parse import unquote
+
+        self.assertEqual(unquote(face["fragment"]), "#select=" + face["ref"])
         models = json.loads(self.cli("status", "--json").stdout)["models"]
         self.assertEqual([row["id"] for row in models], [address])
         self.assertEqual([path.name for path in self.folder.iterdir()], ["bracket.py"],

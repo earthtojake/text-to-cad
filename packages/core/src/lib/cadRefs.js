@@ -359,14 +359,14 @@ function engineSegmentOf(text) {
  *
  * @param {object | null} tree  The document's `structure.tree`: an assembly `{ name, children }`, a
  *   placed part `{ name, prototype, instance }`.
- * @returns {{ occurrence: (entry: object) => string, element: (entry: object, kind: string, ordinal: number, name?: string) => string }}
+ * @returns {{ occurrence: (entry: object) => string, element: (entry: object, kind: string, ordinal: number, name?: string) => string, resolveOccurrence: (selector: string) => object | null, resolveElement: (selector: string, prototypes: object[]) => { entry: object, kind: string, ordinal: number } | null }}
  *   Each takes an entry of `tree` ("" for one it does not hold); `element` the entry of a part.
  */
 export function spellEngineRefs(tree) {
   const byEntry = new Map();
   const all = [];
   const visit = (entry, parent) => {
-    const node = { label: String(entry?.name || ""), part: Boolean(entry) && Object.prototype.hasOwnProperty.call(entry, "prototype"),
+    const node = { entry, label: String(entry?.name || ""), part: Boolean(entry) && Object.prototype.hasOwnProperty.call(entry, "prototype"),
       parent, children: [], segment: "" };
     byEntry.set(entry, node);
     all.push(node);
@@ -431,6 +431,52 @@ export function spellEngineRefs(tree) {
   };
   const onePart = all.filter(node => node.part).length === 1;
   return {
+    // Resolve the same occurrence grammar that spells refs. Like Python refs.owners/outermost,
+    // accept a unique suffix path, or a full rooted path; never guess among siblings.
+    resolveOccurrence: (selector) => {
+      const parsed = parseEngineRef(`#${selector}`);
+      if (!root || parsed?.selectors.length !== 1) return null;
+      const { owner, element } = parsed.selectors[0];
+      if (element !== null || !owner?.length) return null;
+      const found = owners(owner);
+      if (found.length === 1) return found[0].entry;
+      const contains = (above, node) => {
+        for (let at = node; at; at = at.parent) if (at === above) return true;
+        return false;
+      };
+      const outermost = found.find(node => found.every(other => contains(node, other)));
+      return outermost?.entry || null;
+    },
+    // As refs._resolve: a topology element belongs to one part, and a named
+    // element must match exactly once below its owner. An ordinal is local to one part.
+    resolveElement: (selector, prototypes) => {
+      const parsed = parseEngineRef(`#${selector}`);
+      if (!root || parsed?.selectors.length !== 1) return null;
+      const { owner, element } = parsed.selectors[0];
+      if (element === null) return null;
+      const held = owner ? owners(owner) : [root];
+      if (held.length !== 1) return null;
+      const parts = [];
+      const visitParts = node => {
+        if (node.part) parts.push(node);
+        for (const child of node.children) visitParts(child);
+      };
+      visitParts(held[0]);
+      if (typeof element !== "string") {
+        return parts.length === 1 && Number.isSafeInteger(element.ordinal) && element.ordinal > 0
+          ? { entry: parts[0].entry, kind: element.kind, ordinal: element.ordinal } : null;
+      }
+      const kind = { f: "face", e: "edge", v: "vertex" }[element[0]];
+      if (!kind) return null;
+      const matches = [];
+      for (const part of parts) {
+        const names = prototypes[part.entry.prototype]?.[`${kind}Names`] || {};
+        for (const [ordinal, name] of Object.entries(names)) {
+          if (name === element) matches.push({ entry: part.entry, kind, ordinal: Number(ordinal) });
+        }
+      }
+      return matches.length === 1 ? matches[0] : null;
+    },
     occurrence: (entry) => {
       const node = byEntry.get(entry);
       return node ? ownerText(node) : "";

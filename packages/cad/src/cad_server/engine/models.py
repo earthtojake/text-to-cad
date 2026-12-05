@@ -209,6 +209,13 @@ class Models:
                 self.daemon.builders[ident] = worker
                 server = self.register_page(ident)
                 report["url"] = self.url(server, ident)
+                object_refs = report.pop("object_refs", None)
+                if report is root and object_refs:
+                    from cad.engine.refs import reference_fragments
+
+                    # The engine does not know which chat has seen a previous build.
+                    # Always keep the result self-contained, but never repeat the signed URL.
+                    report["objectLinks"] = reference_fragments(object_refs)
                 if (report.get("cache") or {}).get("unreadable"):
                     self.cache.remove(ident)  # this build found its cache file broken: the idle save writes it again
                 self.cache.touch(ident)
@@ -324,6 +331,10 @@ class Models:
             found["declares"] = source["declares"]  # the explicit names its script declared at this run
         if facts is not None:
             found["facts"] = facts
+        if "object_refs" in report:
+            found["object_refs"] = report["object_refs"]
+        elif old.get("revision") == recorded and "object_refs" in old:
+            found["object_refs"] = old["object_refs"]
         for key in ("opened", "pinned", "preview", "cache", "relocated"):  # the home's and the cache's, kept across builds
             if key in old:
                 found[key] = old[key]

@@ -79,6 +79,8 @@ export interface ViewerHost {
   fileActions?: FileActions;
   clipboard: ClipboardPort;
   promptContext: PromptContextPort;
+  /** A browser host may attach compact links to the existing Quick Edit references. */
+  referenceLinks?(context: import('@cad/core/prompt').PromptContext): Promise<string[]>;
   /** Makes a Quick Edit's views and annotation as one snapshot JSON file. Absent: a prompt carries none of them. */
   promptFiles?: PromptFiles;
   /**
