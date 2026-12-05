@@ -169,6 +169,7 @@ import hashlib
 import importlib
 import inspect
 import itertools
+import json
 import numbers
 import os
 import struct
@@ -622,8 +623,8 @@ _ACCESS = getattr(os, "O_ACCMODE", os.O_RDONLY | os.O_WRONLY | os.O_RDWR)
 
 
 def _audited(event: str, args: tuple) -> None:
-    """What a body takes in while it runs, heard: a file it opens for reading, and code it
-    executes.
+    """What a body takes in while it runs, heard: a file it opens for reading, a folder it lists
+    (``_listing_heard``), and code it executes.
 
     An ``open`` for reading of a file none of the engine's readers keys -- not one a patched
     call reads (those run deeper than the body), not Python's own (a ``.pyc``, a file of the
@@ -646,6 +647,9 @@ def _audited(event: str, args: tuple) -> None:
     (``_unhold``)."""
     if event == "exec":
         _exec_heard(args)
+        return
+    if event in ("os.listdir", "os.scandir"):
+        _listing_heard(args)
         return
     if event != "open" or getattr(_LOCAL, "hashing", False):
         return
@@ -725,6 +729,62 @@ def _exec_heard(args: tuple) -> None:
         return
 
 
+def _listing_heard(args: tuple) -> None:
+    """A folder listed (an ``os.listdir`` or ``os.scandir`` audit event: ``glob``, ``Path.glob``, ``Path.iterdir`` and
+    ``os.walk`` list through them), heard. By a body's code, or a library's it called, while the body runs (or a
+    motion's function as it is sampled): the folder is one of the body's inputs, noted by what a listing of it shows
+    now (``_listing``) and held to that when the body returns (``_hold_reads``), so a file added to it, removed or
+    renamed runs the body. By the script's load: one of the load's (``_Run.listing``), which a body held to the files
+    the load read is held to as well (``model.BuildContext.loads``). Not a library's folder, not one listed by a
+    descriptor (a folder opened is heard as its open), and not one the engine or the import system lists
+    (``_listed_by_model``). Named by a relative path, it holds the body, or the load, to the working folder as a
+    relative open does."""
+    if getattr(_LOCAL, "hashing", False):
+        return
+    log = getattr(_LOCAL, "sampling", None)
+    state = getattr(_LOCAL, "run", None)
+    if log is None and (state is None or state.depth):
+        return
+    try:
+        path = "." if not args or args[0] is None else args[0]
+        if isinstance(path, int) or not _listed_by_model():
+            return
+        name = os.fsdecode(path)
+        if _library_file(name):
+            return
+    except Exception:  # noqa: BLE001 - an audit hook never fails the listing it hears
+        return
+    folder = os.path.abspath(name)
+    if log is None and state.bodies:
+        log = state.bodies[-1]
+    if log is None:
+        if not _anchored(name):
+            _load_relative(state)
+        if folder not in state.listing:
+            state.listing[folder] = _listing(folder)
+        return
+    if not _anchored(name):
+        _relative_named(log)
+    if folder not in log.listed:
+        log.listed[folder] = _listing(folder)
+
+
+def _listed_by_model() -> bool:
+    """Whether the folder listing being heard is the model's: the innermost frame of first-party code or the engine's
+    (``_whose``) is first-party, with no frame of the import system before it. Python's finders list a folder of the
+    module search path to find a module, when they choose to, and ``importlib.metadata`` lists them for what is
+    installed: a module a body imports is code it loads (``_BodyLog.code``), never a folder it read."""
+    frame = sys._getframe(3)  # what listed: past this function, ``_listing_heard`` and ``_audited``
+    while frame is not None:
+        if str(frame.f_globals.get("__name__", "")).partition(".")[0] in ("importlib", "zipimport"):
+            return False
+        whose = _whose(frame.f_code.co_filename)
+        if whose is not None:
+            return whose == "model"
+        frame = frame.f_back
+    return False
+
+
 def loaded_code(path: str) -> None:
     """A first-party module compiled from its source (``build``'s loader): while a body runs, code
     it loads."""
@@ -742,7 +802,9 @@ def _hold_code(log: "_BodyLog", closing: Callable[[list[str]], list] | None) -> 
     (``closing``, given the first-party files whose code it loaded while it ran: ``model.BuildContext.loads``)
     -- each file with the digest of the bytes its code was compiled from, held as a file the body
     read is; a file whose code ran from bytes nobody read here (``None``) leaves the body with no
-    key: it always runs, and the build says why (``unsourced``)."""
+    key: it always runs, and the build says why (``unsourced``). And where it is held to what the
+    script's load read: each file of it so, each folder the load listed (a ``_ListInput``) as one the
+    body listed, and the working folder the load's relative names resolved in (no path)."""
     if closing is None:
         return
     try:
@@ -753,6 +815,9 @@ def _hold_code(log: "_BodyLog", closing: Callable[[list[str]], list] | None) -> 
     for path, digest in held:
         if path is None:  # the working folder the load's relative paths resolved against (``BuildContext.loads``)
             _hold(log, [(_FOLDER, digest)])
+            continue
+        if isinstance(path, _ListInput):  # a folder the load listed, held as one the body listed is
+            log.listed.setdefault(path.path, digest)
             continue
         if path in log.reads:
             continue
@@ -810,6 +875,51 @@ class _ReadInput:
         if not stat_module.S_ISREG(found.st_mode):
             raise _Unkeyable(f"{self.path} is no longer a regular file")
         return _digest(self.path, found)
+
+
+class _ListInput:
+    """A folder a body listed itself (``_listing_heard``), or the script's load did, held to what a listing of it
+    shows (``_listing``). Called on the next build, a listing of it now: a file added to it, removed or renamed, or one
+    become a folder, runs the body."""
+
+    __slots__ = ("path",)
+
+    def __init__(self, path: str) -> None:
+        self.path = path
+
+    def __call__(self) -> str | None:
+        return _listing(self.path)
+
+
+ListInput = _ListInput
+
+
+def _listing(path: str) -> str | None:
+    """What a listing of a folder shows, as the SHA-256 of its names, sorted, each with what it names: a folder, a file
+    or anything else, through a link or not (``os.walk``, a glob's ``**`` and ``Path.is_file`` tell them apart). None
+    for a path that is not there; one there that lists no names (a file) by why. The engine's own listing, never a
+    body's (``_listing_heard``)."""
+    previous = getattr(_LOCAL, "hashing", False)
+    _LOCAL.hashing = True
+    try:
+        with os.scandir(path) as entries:
+            found: list = sorted((entry.name, _kind(entry)) for entry in entries)
+    except FileNotFoundError:
+        return None
+    except OSError as error:  # a body that listed it was refused alike
+        found = [type(error).__name__]
+    finally:
+        _LOCAL.hashing = previous
+    return hashlib.sha256(json.dumps(found, ensure_ascii=True).encode()).hexdigest()
+
+
+def _kind(entry: os.DirEntry) -> str:
+    """What a folder's entry names, as its listing holds it (``_listing``)."""
+    try:
+        kind = "folder" if entry.is_dir() else "file" if entry.is_file() else "other"
+        return f"{kind} link" if entry.is_symlink() else kind
+    except OSError:
+        return "other"
 
 
 def _working_folder() -> str | None:
@@ -976,8 +1086,8 @@ def _hold(log: Any, checks: Any) -> None:
     (``MotionReads``) -- once: a check alike in what it reads and what it answered is the same check, so a file a body
     read and each body it called read too is one check of its key, asked once a replay."""
     for check, expected in checks:
-        if isinstance(check, _ReadInput):
-            same: Any = (_ReadInput, check.path)
+        if isinstance(check, (_ReadInput, _ListInput)):
+            same: Any = (type(check), check.path)
         elif isinstance(check, functools.partial) and not check.keywords:
             same = (check.func, check.args)
         else:
@@ -992,9 +1102,10 @@ def _hold(log: Any, checks: Any) -> None:
 
 
 def _hold_reads(log: "_BodyLog", state: "_Run") -> None:
-    """When a body returns: each regular file it read held to its bytes (``_ReadInput``),
-    one of its checks. A file whose bytes are not what they were when the body opened it may
-    have been read in two states: the body is not retained. The file is asked again here as each
+    """When a body returns: each regular file it read held to its bytes (``_ReadInput``), and
+    each folder it listed to what a listing of it showed (``_ListInput``), each one of its checks.
+    A file whose bytes are not what they were when the body opened it, or a folder whose listing is
+    not, may have been read in two states: the body is not retained. The file is asked again here as each
     check is (``_digest``): its digest at the open stands only while the file is what it was then,
     and nothing opened it to write since. The engine's own reads here are not the body's (a
     sampling's ``state`` is None: its log is no longer listening)."""
@@ -1010,19 +1121,26 @@ def _hold_reads(log: "_BodyLog", state: "_Run") -> None:
                 log.retainable = log.keyed = False  # changed, gone or come while the body ran
                 continue
             _hold(log, [(_ReadInput(path, opened), opened)])
+        for folder, listed in log.listed.items():
+            if _listing(folder) != listed:
+                log.retainable = log.keyed = False  # a name added, removed or renamed while the body ran
+                continue
+            _hold(log, [(_ListInput(folder), listed)])
     finally:
         if state is not None:
             state.depth -= 1
 
 
 def _library_file(name: str) -> bool:
+    """Whether a path is a library's: in one of the library folders (``kernel_trace._library_roots``), or one of
+    them itself (a folder listed)."""
     from cad._engine.kernel.trace import _library_roots
 
     try:
         path = Path(name).resolve()
     except (OSError, RuntimeError, ValueError):
         return False
-    return any(root in path.parents for root in _library_roots())
+    return any(root == path or root in path.parents for root in _library_roots())
 
 
 # --- files read past the engine ---------------------------------------------------------------
@@ -2068,9 +2186,11 @@ class _Run:
         self.unsourced: dict[str, list[str]] = {}
         # The files read through the engine, or past it, while no body ran -- as the script loaded --
         # each with the SHA-256 of its bytes then (``build._opened``); and the working folder a relative path the
-        # load named a file by resolved against (``_load_relative``), None where it named none.
+        # load named a file by resolved against (``_load_relative``), None where it named none; and the folders its
+        # code listed, each by what a listing of it showed then (``_listing_heard``).
         self.loading: dict[str, str] = {}
         self.loaded_in: str | None = None
+        self.listing: dict[str, str | None] = {}
         # Per body, each file it read past the engine's readers, by the call that read it
         # (``_bypassed``): what keeps it running.
         self.bypassed: dict[str, list[tuple[str, str | None]]] = {}
@@ -2283,7 +2403,7 @@ class _BodyLog:
     it can be replayed."""
 
     __slots__ = ("events", "checks", "held", "keys", "ids", "retainable", "reads", "unread", "keyed", "children",
-                 "bypassed", "uncached", "code", "unsourced", "folder", "relative")
+                 "bypassed", "uncached", "code", "unsourced", "folder", "relative", "listed")
 
     def __init__(self) -> None:
         # The working folder the body began in, and whether it named a file by a path relative to it
@@ -2309,6 +2429,8 @@ class _BodyLog:
         # bytes when opened (``None``: missing), and those that are no regular file.
         self.reads: dict[str, tuple | None] = {}
         self.unread: list[str] = []
+        # The folders it listed (``_listing_heard``), each by what a listing of it showed then, or None: missing.
+        self.listed: dict[str, str | None] = {}
         # The files it read past the engine's readers, each with the call (``_bypassed``).
         self.bypassed: list[tuple[str, str | None]] = []
         # The calls it ran uncached, each with how many times (``_ran_uncached``).
@@ -2404,8 +2526,9 @@ def body(name: str, source: Callable[[], str], function: Callable[[], Any], *, i
     finally:
         state.bodies.pop()
     _hold_code(log, closing)
-    if log.reads:
+    if log.reads or log.listed:
         _hold_reads(log, state)
+    if log.reads:
         state.reads[name] = list(log.reads)
     state.keys[name] = (source, list(log.checks), log.keyed, list(log.children))
     state.statuses[name] = "run"
@@ -2590,7 +2713,7 @@ def listened(sample: Callable[[], list]) -> list:
         keys = sample()
     finally:
         _LOCAL.sampling = previous
-    if log.reads:
+    if log.reads or log.listed:
         _hold_reads(log, None)
     _hold(held_by, log.checks)
     if log.unread or log.bypassed or not log.retainable:
@@ -2835,11 +2958,14 @@ def replayable(name: str, source: str) -> bool:
 def recipe(check: Callable[[], Any]) -> tuple | None:
     """What one of a body's checks reads, as a document can name it: ``("file", path)`` for
     a file read through the engine (``read_step``, the importers), ``("read", path)`` for
-    one the body opened itself, ``("font", font, path, style)`` for a text's font, ``("folder",)`` for the working
+    one the body opened itself, ``("list", path)`` for a folder it, or the load it is held to, listed,
+    ``("font", font, path, style)`` for a text's font, ``("folder",)`` for the working
     folder a relative path it named resolved against (``_relative_named``); None for a check no document can name
     (bytes handed to an importer)."""
     if isinstance(check, _ReadInput):
         return ("read", check.path)
+    if isinstance(check, _ListInput):
+        return ("list", check.path)
     if isinstance(check, _FolderInput):
         return ("folder",)
     if isinstance(check, functools.partial) and not check.keywords:
@@ -2856,12 +2982,15 @@ def recipe(check: Callable[[], Any]) -> tuple | None:
 
 def recheck(found: tuple) -> Any:
     """What the check a recipe names (``recipe``) answers now -- a file's digest, or
-    ``None`` for one gone (a body's own read), the working folder -- raising for one that cannot be read."""
+    ``None`` for one gone (a body's own read), a folder's listing, the working folder -- raising for one that cannot
+    be read."""
     kind = found[0]
     if kind == "file":
         return _file_key(found[1])
     if kind == "read":
         return _ReadInput(found[1], None)()
+    if kind == "list":
+        return _listing(found[1])
     if kind == "folder":
         return _FOLDER()
     if kind == "font":

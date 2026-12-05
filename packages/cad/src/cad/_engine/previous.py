@@ -26,7 +26,9 @@ When a build writes a model's xbf, the document's main label carries its closure
   relative to the document's folder, its digest the SHA-256 of its bytes (``null``: a file it
   found missing), and a text's font (``font``); a ``read`` too is each file of code a body
   loaded when it ran, by a name no source spells, with every first-party module in memory then
-  (``model.BuildContext.loads``); and ``[folder, path]``, the working folder relative to the document's,
+  (``model.BuildContext.loads``); ``[list, path, digest]`` per folder a body listed (or the load it is held to
+  did), its digest the SHA-256 of its names, each with what it names (``memo._listing``; ``null``: a folder it
+  found missing); and ``[folder, path]``, the working folder relative to the document's,
   where a body or the load it is held to named a file by a relative path, which names another file from
   another folder (``memo._relative_named``);
 - ``dependencies``: ``[path, sha256]`` per file that says what the script's environment is
@@ -103,7 +105,8 @@ SCHEMA = "cadgen.engine closure/4"
 # xbf/8: the closure names the toolchain that built it (closure/2): the system and architecture join the key.
 # xbf/9: native bd_materials physics and PbrProperties replace the cadgen material schema.
 # closure/4: the inputs hold the code a body loads when it runs and the files the script's load read; a file
-# counts by its bytes, whatever its size and times; a relative path holds the working folder it resolved against.
+# counts by its bytes, whatever its size and times; a relative path holds the working folder it resolved against;
+# a folder listed counts by its names.
 # xbf/10: a part's key is libcad's canonical key, which no read moves, and libcad saves the file of the build's
 # description and parts (packages/libcad/README.md, "Two rules for a part's key"); the build's file ends in its seal.
 FORMAT = "xbf/10"
@@ -337,12 +340,12 @@ def dependencies(script: Path) -> list[Path]:
 
 
 def _input(recipe: tuple, value: Any, folder: Path) -> list:
-    """One input as the closure lists it: its kind, its path, the digest of what it held; the working folder a
-    relative path resolved against, by its path."""
+    """One input as the closure lists it: its kind, its path, the digest of what it held (a folder listed, of its
+    names); the working folder a relative path resolved against, by its path."""
     kind = recipe[0]
     if kind == "folder":
         return [kind, _relative(value, folder)]
-    if kind in ("file", "read"):
+    if kind in ("file", "read", "list"):
         return [kind, _relative(recipe[1], folder), _value(kind, value)]
     return [kind, recipe[1], _relative(recipe[2], folder), recipe[3], _value(kind, value)]
 
@@ -361,7 +364,7 @@ def _recipe(row: list, folder: Path) -> tuple:
     kind = row[0]
     if kind == "folder":
         return (kind,)
-    if kind in ("file", "read"):
+    if kind in ("file", "read", "list"):
         return (kind, absolute(row[1], folder))
     return (kind, row[1], absolute(row[2], folder), row[3])
 
@@ -528,7 +531,7 @@ def again(record: dict[str, Any], model: Any, folder: Path, modules: dict[str, s
             value = _value(row[0], memo.recheck(recipe))
         except Exception:  # noqa: BLE001 - a file it read that reads no more: missing
             value = None
-        shown = row[1] if row[0] != "font" else f"font {row[1]}"
+        shown = f"font {row[1]}" if row[0] == "font" else f"the folder {row[1]}" if row[0] == "list" else row[1]
         if value != row[-1]:
             changes.append(f"{shown} is missing" if value is None else f"{shown} changed")
         inputs.append([*row[:-1], value])
@@ -591,7 +594,7 @@ def located(record: dict[str, Any], folder: Path) -> dict[str, Any]:
     inputs = []
     for row in record.get("inputs") or []:
         row = list(row)
-        at = 1 if row[0] in ("file", "read", "folder") else 2
+        at = 1 if row[0] in ("file", "read", "list", "folder") else 2
         row[at] = absolute(row[at], folder)
         inputs.append(row)
     return {"key": record.get("key"), "modules": [[absolute(row[0], folder), row[1]] for row in record.get("modules") or []],

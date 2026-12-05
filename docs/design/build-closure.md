@@ -58,7 +58,10 @@ readers leaves the key null (**Body retention**). Code a body loaded when it ran
 source spells, is a `read` too: each file of it, with every first-party module that was in memory,
 by the bytes its code was compiled from, and each file the script's load read where a body holds a
 value made of one that the key cannot take by what it is; code run from bytes nobody read leaves
-the key null (**Body retention**). Where a body, or the load a body is held to, named a file by a path
+the key null (**Body retention**). A folder a body listed (`glob`, `os.listdir`, `os.walk`), or the load a body
+is held to did, is a `list`: `["list", "../parts", "5e0d..."]`, the SHA-256 of its names, each with what it names
+(a `null` digest for one it found missing); a file added there, removed or renamed builds the model and says so
+(`the folder ../parts changed`). Where a body, or the load a body is held to, named a file by a path
 relative to the working folder, or read that folder to make one absolute (`Path("cfg.json").resolve()`),
 `["folder", ".."]` holds that folder, relative to the document's: from
 another folder the same name is another file, so a run there builds and says so (`the working folder its
@@ -114,8 +117,8 @@ libcad's canonical key, which no read moves (**Mesh**), libcad saves the file of
 description and parts, and the build's file ends in the seal of its bytes. The closure's schema moves
 apart from the format where what the record holds changes and the documents read alike: `closure/3`
 added the byte SHA-256s and the dependencies, and took the names out; `closure/4`, the inputs hold
-the code a body loads when it runs and the files the script's load read, and a file counts by its
-bytes whatever its size and times say. The schema is keyed, so every
+the code a body loads when it runs, the files the script's load read and the folders a body or the load
+listed, and a file counts by its bytes whatever its size and times say. The schema is keyed, so every
 model builds once, cleanly, and writes the new record (`rebuilt: what a model's key covers changed
 (closure/3 to closure/4)`).
 

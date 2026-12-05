@@ -1066,6 +1066,93 @@ class WorkingFolderTest(unittest.TestCase):
         self.assertNotIn("folder", [row[0] for row in previous.of(self.folder / "beside.xbf")["inputs"]])
 
 
+# Models made of what a folder holds: a body that globs it, one that walks it and its folders, and one made of the
+# shapes the script's load made of the files it listed.
+LISTING = """
+import json
+import os
+from pathlib import Path
+
+import build123d as bd
+from cad._engine import model
+
+HERE = Path(__file__).resolve().parent
+MADE = [bd.Pos(0, 3 * i, 0) * bd.Box(json.loads(p.read_text())["w"], 1, 1)
+        for i, p in enumerate(sorted((HERE / "parts").glob("*.json")))]
+
+
+def boxes(paths):
+    return bd.Compound(children=[bd.Pos(0, 3 * i, 0) * bd.Box(json.loads(Path(path).read_text())["w"], 1, 1)
+                                 for i, path in enumerate(sorted(paths))])
+
+
+@model("globbed.xbf")
+def globbed():
+    return boxes((HERE / "parts").glob("*.json"))
+
+
+@model("walked.xbf")
+def walked():
+    return boxes(os.path.join(top, name) for top, _, names in os.walk(HERE / "parts") for name in names)
+
+
+@model("made.xbf")
+def made():
+    return bd.Compound(children=MADE)
+"""
+
+
+class ListedFolderTest(unittest.TestCase):
+    """A folder a body lists, or the script's load lists where the body is held to what the load read, is one of the
+    model's inputs by what a listing of it shows (``memo._ListInput``): a file added to it builds the model, warm and
+    after a restart, saying which folder changed; with nothing changed it is taken."""
+
+    def setUp(self) -> None:
+        from cad._engine.kernel import memo
+
+        self.folder = Path(tempfile.mkdtemp(prefix="engine-listed-")).resolve()
+        self.addCleanup(shutil.rmtree, self.folder, ignore_errors=True)
+        (self.folder / "parts" / "deep").mkdir(parents=True)
+        self.script = self.folder / "listing.py"
+        self.script.write_text(textwrap.dedent(LISTING), encoding="utf-8")
+        engine_restart.restart()
+        self.addCleanup(engine_restart.restart)
+        memo.install()
+
+    def put(self, name: str, width: float) -> None:
+        (self.folder / name).write_text(json.dumps({"w": width}), encoding="utf-8")
+
+    def build(self, name: str) -> dict:
+        (report,) = engine_restart.build(self.script, [name], cwd=self.folder)
+        self.assertTrue(report["ok"], report)
+        return report
+
+    def test_a_file_added_to_a_folder_a_model_listed_builds_it_warm_and_after_a_restart(self) -> None:
+        for name, listed in (("globbed", "parts"), ("walked", "parts/deep"), ("made", "parts")):
+            with self.subTest(model=name):
+                for file in (self.folder / "parts").rglob("*.json"):
+                    file.unlink()
+                self.put("parts/a.json", 3)
+                self.put("parts/deep/b.json", 2)
+                self.assertEqual(self.build(name)["facts"]["bounds"][0], 3.0)
+                self.assertEqual(self.build(name)["cache"], {"used": True, "from": "memory"})
+                self.assertIn(listed, [row[1] for row in previous.of(self.folder / f"{name}.xbf")["inputs"]
+                                       if row[0] == "list"])
+                engine_restart.restart()
+                self.assertEqual(self.build(name)["cache"], {"used": True, "from": "xbf"})
+                self.put(f"{listed}/c.json", 5)
+                engine_restart.restart()
+                report = self.build(name)
+                self.assertEqual((report["facts"]["bounds"][0], report["cache"]["changed"]),
+                                 (5.0, [f"the folder {listed} changed"]))
+                self.assertEqual(self.build(name)["cache"], {"used": True, "from": "memory"})
+                (self.folder / listed / "c.json").rename(self.folder / listed / "d.json")
+                report = self.build(name)
+                self.assertEqual((report["facts"]["bounds"][0], report["cache"]["changed"]),
+                                 (5.0, [f"{listed}/c.json is missing", f"the folder {listed} changed"]),
+                                 "a file renamed, warm")
+
+
 # Models that load code as they run, each another way, and one that names all it loads.
 LOADING = """
 import importlib

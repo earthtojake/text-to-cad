@@ -586,6 +586,150 @@ class ReadTracingTest(unittest.TestCase):
                          {"reader.py::piped": ["reads pipe, not a regular file: it runs on every build"]})
 
 
+LISTER = """
+import importlib
+import importlib.metadata
+import json
+import os
+from pathlib import Path
+
+import build123d as bd
+from cad._engine import model
+
+HERE = Path(__file__).parent
+# Shapes the load made of the files it listed: a value the key takes by no canonical form.
+MADE = [bd.Pos(0, 3 * i, 0) * bd.Box(json.loads(p.read_text())["w"], 1, 1)
+        for i, p in enumerate(sorted((HERE / "made").glob("*.json")))]
+
+
+def widths(folder):
+    return [json.loads((folder / name).read_text())["w"] for name in sorted(os.listdir(folder))]
+
+
+@model("XBF/globbed.xbf")
+def globbed():
+    return bd.Box(sum(json.loads(p.read_text())["w"] for p in sorted((HERE / "parts").glob("*.json"))), 1, 1)
+
+
+@model("XBF/listed.xbf")
+def listed():
+    return bd.Box(sum(widths(HERE / "parts")), 1, 1)
+
+
+@model("XBF/holder.xbf")
+def holder():  # lists nothing itself: the body it calls does
+    return bd.Compound(children=[globbed().shape, bd.Pos(40, 0, 0) * bd.Box(1, 1, 1)])
+
+
+@model("XBF/kinds.xbf")
+def kinds():  # the files among what it lists: a name that names a folder is none
+    return bd.Box(1 + sum(entry.is_file() for entry in os.scandir(HERE / "kinds")), 1, 1)
+
+
+@model("XBF/made.xbf")
+def made():
+    return bd.Compound(children=MADE)
+
+
+@model("XBF/importing.xbf")
+def importing():  # what is installed, and a module by its name: the import system lists folders, the body does not
+    importlib.invalidate_caches()
+    installed = {found.name for found in importlib.metadata.distributions()}
+    return bd.Box(importlib.import_module("late").W + ("build123d" in installed), 1, 1)
+"""
+
+
+class ListingTest(unittest.TestCase):
+    """A folder a body lists itself (``glob``, ``os.listdir``, ``os.scandir``) is one of its inputs, by what a listing
+    of it shows (``_listing_heard``, ``_ListInput``): a file added, removed or renamed in it, or a name that came to
+    name a folder, runs the body, and every body that holds it; so does one the script's load listed where the body is
+    held to what the load read. The import system's listing, finding a module, is none."""
+
+    def setUp(self) -> None:
+        memo.clear()
+        self.addCleanup(memo.clear)
+        _replays_unchanged(self)
+        self.folder = Path(tempfile.mkdtemp(prefix="engine-lists-")).resolve()
+        self.addCleanup(shutil.rmtree, self.folder, ignore_errors=True)
+        self.script = self.folder / "lister.py"
+        self.script.write_text(textwrap.dedent(LISTER), encoding="utf-8")
+        for folder in ("parts", "kinds/sub", "made"):
+            (self.folder / folder).mkdir(parents=True)
+        self.put("parts/a.json", 1)
+        self.put("parts/b.json", 2)
+        self.put("kinds/a.json", 1)
+        self.put("made/a.json", 3)
+        (self.folder / "late.py").write_text("W = 2\n", encoding="utf-8")
+
+    def put(self, name: str, width: float) -> None:
+        (self.folder / name).write_text(json.dumps({"w": width}), encoding="utf-8")
+
+    def build(self, model: str) -> dict:
+        report = engine_build.build(self.script, [model], cwd=self.folder)[-1]
+        self.assertTrue(report["ok"], report)
+        return report
+
+    def width(self, model: str) -> float:
+        from OCP.Bnd import Bnd_Box
+        from OCP.BRepBndLib import BRepBndLib
+
+        bounds = Bnd_Box()
+        BRepBndLib.Add_s(document.load(self.folder / f"XBF/{model}.xbf").prototypes[0].shape, bounds)
+        return bounds.CornerMax().X() - bounds.CornerMin().X()
+
+    def test_a_file_added_removed_or_renamed_in_a_folder_a_body_lists_runs_it(self) -> None:
+        for model in ("globbed", "listed"):
+            with self.subTest(model=model):
+                self.put("parts/a.json", 1)
+                self.put("parts/b.json", 2)
+                for name in ("c.json", "d.json"):
+                    (self.folder / "parts" / name).unlink(missing_ok=True)
+                self.build(model)
+                self.assertEqual(_counts(self.build(model)), (0, 1), "nothing changed: replayed")
+                self.put("parts/c.json", 4)
+                self.assertEqual(_counts(self.build(model)), (1, 0), "a file added")
+                self.assertAlmostEqual(self.width(model), 7.0, places=3)
+                self.assertEqual(_counts(self.build(model)), (0, 1))
+                (self.folder / "parts/a.json").unlink()
+                self.assertEqual(_counts(self.build(model)), (1, 0), "a file removed")
+                self.assertAlmostEqual(self.width(model), 6.0, places=3)
+                (self.folder / "parts/c.json").rename(self.folder / "parts/d.json")
+                self.assertEqual(_counts(self.build(model)), (1, 0), "a file renamed")
+                self.assertEqual(_counts(self.build(model)), (0, 1))
+
+    def test_a_body_holding_one_that_lists_a_folder_runs_with_it(self) -> None:
+        self.build("holder")
+        self.assertEqual(_counts(self.build("holder")), (0, 2))
+        self.put("parts/c.json", 4)
+        self.assertEqual(_counts(self.build("holder")), (2, 0), "the lister runs, and its holder")
+        self.assertEqual(_counts(self.build("holder")), (0, 2))
+
+    def test_a_name_that_comes_to_name_a_folder_runs_the_body(self) -> None:
+        self.build("kinds")
+        self.assertAlmostEqual(self.width("kinds"), 2.0, places=3)
+        self.assertEqual(_counts(self.build("kinds")), (0, 1))
+        (self.folder / "kinds/sub").rmdir()
+        (self.folder / "kinds/sub").write_text("", encoding="utf-8")  # the same names: one is a file now
+        self.assertEqual(_counts(self.build("kinds")), (1, 0))
+        self.assertAlmostEqual(self.width("kinds"), 3.0, places=3)
+
+    def test_a_folder_the_load_listed_holds_a_body_made_of_what_it_listed(self) -> None:
+        self.build("made")
+        self.assertEqual(_counts(self.build("made")), (0, 1))
+        self.put("made/b.json", 5)
+        report = self.build("made")
+        self.assertEqual(_counts(report), (1, 0), "the load made another shape of the file added")
+        self.assertAlmostEqual(report["facts"]["bounds"][0], 5.0, places=3)
+        self.assertEqual(_counts(self.build("made")), (0, 1))
+
+    def test_the_import_system_s_listing_is_no_input(self) -> None:
+        report = self.build("importing")
+        self.assertNotIn(["list", str(self.folder)], [row[:2] for row in report["closure"]["inputs"]],
+                         "the script's folder, on the module search path, was listed to find what it asked")
+        self.assertIn(["list", str(self.folder / "made")], [row[:2] for row in report["closure"]["inputs"]],
+                      "a folder the load listed is held, the load's own listing")
+
+
 FANNED = """
 import os
 from pathlib import Path

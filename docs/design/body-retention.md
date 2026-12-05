@@ -92,6 +92,18 @@ arguments -- is one coarse entry above its calls, kept in the worker's memory
   device has no bytes to hold: the body runs on every build, and the report's
   `retention.fallbacks` names the file. `retention.reads` lists, per body, the
   files it read;
+- every folder it lists itself, observed, by its names: the same hook hears `os.listdir` and `os.scandir`, which
+  `glob`, `Path.glob`, `Path.iterdir`, `os.walk` and `pkgutil.iter_modules` list through (`kernel/memo.py`,
+  `_listing_heard`). Each folder is noted by what a listing of it shows -- its names, sorted, each with what it
+  names: a folder, a file or anything else, through a link or not, since `os.walk`, a glob's `**` and
+  `is_file` tell them apart -- as missing, or as refused (a file listed), and held to that when the body returns
+  (a folder whose names moved while the body ran keeps it from being retained): a file added, removed or renamed
+  there, or a name that comes to name a folder, runs the body. The whole folder, whatever the pattern that listed
+  it, since the engine cannot tell what the body made of its names: a body that lists the folder its build writes
+  its files into (the script's own) builds once more after the build that first adds them. A library's own
+  folder (one in the library folders) is none, and neither is the import system's listing as it finds a module
+  or what is installed (`_listed_by_model`). A folder the script's load lists is held as one of the load's files
+  is (below);
 - the working folder it began in, where it named a file by a relative path -- opened, read through
   the engine or past it, or a text's font -- or read the working folder to make a name absolute
   (`Path("cfg.json").resolve()`, `Path.cwd() / "cfg.json"`, `os.path.abspath("cfg.json")`: `os.getcwd` is heard
@@ -118,17 +130,16 @@ inputs all the same, held to its bytes (a read of what is no regular file leaves
 key): a build with nothing changed takes its document, after a restart too, and one after the file
 changed builds it. What the engine
 cannot see is the author's: the clock, environment variables, randomness, a file only
-tested for (`Path.exists`, `os.stat`: an open is heard, a lookup is not), a folder listed
-(`glob`, `os.listdir`, `pkgutil.iter_modules`: a file added to it, a new plug-in among them, is not
-heard), a file a C library opens for
+tested for (`Path.exists`, `os.stat`, a glob of a name with no wildcard: an open or a listing is heard, a
+lookup is not), a file a C library opens for
 a reader not on that list, code a library reaches in a module already in memory by a name it was
 handed (no reference in the model's code says so, and nothing loads), a compiled extension module of
 the project's own, what another thread of the body's loads or reads, and what a module's load does through a
-call no name reaches or a library's call made for its value (above). The engine hears Python's `open` and
-`os.getcwd`, its own readers and the calls on that list, and none of the rest: no interposer on the C
-library's `open` hears every open by any code (an OCCT reader of any name, a C extension's own reader,
-FreeType loading a font outside a text), every folder listing, environment variable or program a model's
-code used.
+call no name reaches or a library's call made for its value (above). The engine hears Python's `open`,
+`os.listdir`, `os.scandir` and `os.getcwd`, its own readers and the calls on that list, and none of the rest:
+no interposer on the C library's `open` hears every open by any code (an OCCT reader of any name, a C
+extension's own reader, FreeType loading a font outside a text), every folder a C library lists, environment
+variable or program a model's code used.
 
 A module falls back to its bytes, and those of every first-party module it
 imports, wherever the walk cannot follow a reference by its value: a `getattr`,
@@ -173,8 +184,10 @@ import, a table object filled from a JSON) is keyed by the bytes of the module t
 which say nothing of the file it was made of. So a body whose reach holds a module the load
 imported that counts by its bytes is held as well to every file the load read: those the script's
 own code opened, and those it read through the engine or build123d's importers (`build.py`,
-`_opened`). A value with a canonical form (a parsed JSON, a number read from a file) is keyed
-by what it is.
+`_opened`); and to every folder the load's code listed, by its names, as a body's own listing is (a
+shape made of each file a glob found holds the folder the glob listed: a file added there makes another).
+A value with a canonical form (a parsed JSON, a number read from a file, a list of the paths a glob found)
+is keyed by what it is.
 
 When the key is what it was in the body's last run in this worker, the body is
 not called. That run is replayed instead: each entry it hit or made is bound to
