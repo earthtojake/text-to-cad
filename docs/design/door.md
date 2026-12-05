@@ -85,7 +85,9 @@ port refuses no FIFO, so on POSIX the door works there. A caller waiting for a f
 (`door.Patient`, `Connection.watch`): a pipe ends only when every process holding its other end has let it go, so
 every half second with nothing read it asks whether the process the entry's record names still runs
 (`workers.Worker.gone`), and one gone is the worker lost, once what it wrote before is read. A loopback connection
-ends with its process, which alone holds it.
+ends with its process, which alone holds it; its reads wait half a second at a time all the same (`door.PatientSocket`):
+Windows hands a console's Ctrl-C to a process between its calls alone, never inside a blocking read of a socket, so a
+command waiting on a build that writes nothing for minutes is interrupted at once.
 
 - **The record.** Beside the doors are the files that say which workers live (`record`): an
   entry's `lock`, held for its process's whole life, is its liveness, never a signal, and its process's alone: no

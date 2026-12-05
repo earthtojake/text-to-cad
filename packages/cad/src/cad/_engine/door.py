@@ -217,8 +217,8 @@ class Connection:
     def watch(self, gone: Callable[[], bool]) -> None:
         """While a read of ``reader`` waits, ``gone`` is asked now and then (``Patient``): once it says the other
         side is, the read ends as the end of the stream. Nothing where the stream ends by itself whenever its other
-        side goes (a loopback connection: no other process holds its end)."""
-        if isinstance(self.reader, Patient):
+        side goes (a loopback connection, ``PatientSocket``: no other process holds its end)."""
+        if isinstance(self.reader, Patient) and not isinstance(self.reader, PatientSocket):
             self.reader.gone = gone
 
     def close(self) -> None:
@@ -245,6 +245,8 @@ class Patient:
     first."""
 
     LOOK_SECONDS = 0.5
+    # Whether every wait lasts ``LOOK_SECONDS`` at most, ``gone`` asked or not (``PatientSocket``).
+    BOUNDED = False
 
     def __init__(self, fd: int) -> None:
         self.fd = forked.alone(fd)
@@ -259,16 +261,20 @@ class Patient:
         """More of the pipe read into ``pending``; False at its end (the other side's, or ``gone``'s)."""
         if self.ended:
             return False
-        while not self.selector.select(self.LOOK_SECONDS if self.gone is not None else None):
+        while not self.selector.select(self.LOOK_SECONDS if self.BOUNDED or self.gone is not None else None):
             if self.gone is not None and self.gone() and not self.selector.select(0):
                 self.ended = True
                 return False
-        chunk = os.read(self.fd, 1 << 16)
+        chunk = self._chunk()
         if not chunk:
             self.ended = True
             return False
         self.pending += chunk
         return True
+
+    def _chunk(self) -> bytes:
+        """What the other side wrote, as much as is there (some is: the selector said so); none at its end."""
+        return os.read(self.fd, 1 << 16)
 
     def readline(self, limit: int = -1) -> bytes:
         while True:
@@ -314,6 +320,29 @@ class Patient:
             self.close()
         except OSError:
             pass
+
+
+class PatientSocket(Patient):
+    """The reading end of a loopback connection (``connection``: Windows', ``dial_port``), read as ``Patient`` reads a
+    pipe, every wait ``LOOK_SECONDS`` at most (``BOUNDED``): Windows hands a console's Ctrl-C to a process between its
+    calls alone, never inside a blocking ``recv``, so a read that waited on the socket itself would keep a person's
+    interrupt from a command until the other side next wrote -- a build inside one long kernel call writes nothing for
+    minutes. Between two waits the interrupt is raised. The socket is its connection's to close."""
+
+    BOUNDED = True
+
+    def __init__(self, connection: socket.socket) -> None:
+        self.connection = connection
+        super().__init__(connection.fileno())
+
+    def _chunk(self) -> bytes:
+        return self.connection.recv(1 << 16)
+
+    def close(self) -> None:
+        if not self.closed:
+            self.closed = True
+            self.selector.close()
+            forked.shared(self.fd)
 
 
 class _Writer:
@@ -621,21 +650,24 @@ def dial_port(path: Path, timeout: float = GREETING_SECONDS) -> Connection | Non
     port file cannot be read (``PermissionError`` among them)."""
     port, token = port_text(path).split()
     connection = socket.create_connection(("127.0.0.1", int(port)), timeout=CONNECT_SECONDS)
-    stream = connection.makefile("rwb")
+    reader, writer = PatientSocket(connection), connection.makefile("wb")
+    ends = time.monotonic() + timeout
+    reader.gone = lambda: time.monotonic() >= ends  # the greeting waited for ``timeout`` at most
     try:
         connection.settimeout(timeout)
-        stream.write(hello(token))
-        stream.flush()
-        line = stream.readline(HELLO_LIMIT)
+        writer.write(hello(token))
+        writer.flush()
+        line = reader.readline(HELLO_LIMIT)
         connection.settimeout(None)
     except OSError:
         line = b""
+    reader.gone = None
     spoken = greeted(line)
     if spoken is None or spoken > DOOR_PROTOCOL:
-        stream.close()
-        connection.close()
+        for each in (reader, writer, connection):
+            each.close()
         return None
-    return Connection(stream, stream, stream, connection, protocol=spoken, release=released(line), token=token)
+    return Connection(reader, writer, reader, writer, connection, protocol=spoken, release=released(line), token=token)
 
 
 class Loopback:

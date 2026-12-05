@@ -556,6 +556,40 @@ class EntryDoorLoopbackTest(EntryDoor, unittest.TestCase):
                 door.open_at(self.folder, self.echo)
         self.assertEqual(list(self.folder.iterdir()), [], "no port file names a port nobody listens on")
 
+    def test_a_read_that_waits_on_the_connection_comes_back_to_python_every_look(self) -> None:
+        # Windows hands a console's Ctrl-C to a process between its calls alone, never inside a blocking ``recv``: a
+        # read that waited inside one until the worker next wrote would keep the interrupt from a command for as long
+        # as a build says nothing. Each wait is a look of ``LOOK_SECONDS`` at most, between which Python raises it.
+        from cad._engine import door, frames
+
+        def slow(reader, writer) -> None:
+            asked = frames.read(reader)
+            if asked is not None:
+                time.sleep(0.6)
+                frames.write(writer, {"done": asked[0]})
+
+        opening = door.open_at(self.folder, slow, release="0.12.0")
+        self.addCleanup(opening.close)
+        with mock.patch.object(door.Patient, "LOOK_SECONDS", 0.05), door.dial_at(self.folder) as connection:
+            looks = mock.Mock(wraps=connection.reader.selector.select)
+            connection.reader.selector.select = looks
+            frames.write(connection.writer, {"op": "slow"})
+            self.assertEqual(frames.read(connection.reader), ({"done": {"op": "slow"}}, b""))
+        waited = [call.args[0] for call in looks.call_args_list]
+        self.assertGreaterEqual(len(waited), 2, waited)
+        self.assertEqual(set(waited), {0.05}, "no wait without its bound")
+
+    def test_a_port_that_takes_the_connection_and_never_greets_is_none_once_the_greeting_s_time_is_out(self) -> None:
+        import socket
+
+        from cad._engine import door
+
+        with socket.socket(socket.AF_INET, socket.SOCK_STREAM) as listener:
+            listener.bind(("127.0.0.1", 0))
+            listener.listen()
+            (self.folder / "port").write_text(f"{listener.getsockname()[1]} {'0' * 32}\n", encoding="utf-8")
+            self.assertIsNone(door.dial_at(self.folder, timeout=0.2))
+
 
 if __name__ == "__main__":
     unittest.main()
