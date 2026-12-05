@@ -95,9 +95,9 @@ ADAPTERS: dict[str, frozenset[str]] = {
     **{f"export {document_type}": frozenset({"source", "destinations", "as_", "tolerance", "angle", "zero", "json"})
        for document_type in ("xbf", "step")},
     **{f"export {document_type}": frozenset({"source", "destinations", "as_", "json"})
-       for document_type in ("stl", "glb", "threemf")},
+       for document_type in ("stl", "glb", "threemf", "gsl")},
     **{f"snapshot {document_type}": SNAPSHOT
-       for document_type in ("xbf", "step", "stl", "glb", "threemf", "dxf", "urdf", "srdf")},
+       for document_type in ("xbf", "step", "stl", "glb", "threemf", "dxf", "urdf", "srdf", "gsl")},
     # A B-rep type's interference check: its poses and fits repeat, and a sweep takes a name and two values: lists
     # and a table no signature derives; its flag picked it.
     **{f"inspect {document_type} --interference": frozenset({"document", "interference", "pose", "sweep", "step", "fit",
@@ -251,8 +251,8 @@ class Manifest(unittest.TestCase):
     def test_a_file_whose_type_lacks_the_verb_is_refused_naming_the_types_that_have_it(self):
         for argv, line in (
                 (("export", "robot.urdf", "robot.step"),
-                 "robot.urdf is a urdf, which has no export: cad export takes xbf, step, stl, glb, threemf, kicad_pcb "
-                 "and kicad_sch files"),
+                 "robot.urdf is a urdf, which has no export: cad export takes xbf, step, stl, glb, threemf, kicad_pcb, "
+                 "kicad_sch and gsl files"),
                 (("dfm", "robot.urdf"), "robot.urdf is a urdf, which has no dfm: cad dfm takes xbf, step, stl, glb, "
                                         "threemf and dxf files"),
                 (("fea", "part.stl"), "part.stl is an stl, which has no fea: cad fea takes xbf and step files"),

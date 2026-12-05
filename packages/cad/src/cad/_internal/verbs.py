@@ -226,6 +226,10 @@ def _engine(document_type: str, name: str) -> Callable[..., Any]:
 
     entry = DOCUMENT_TYPES[document_type]
     verb = getattr(api, name)
+    if document_type == "gsl":  # a GSL model's checked mesh, kept, is what the engine writes and draws
+        from cad.gsl import _made
+
+        verb = getattr(_made, name)
     meshed = name == "export" and entry.view == "document"
 
     if name == "export" and not meshed:

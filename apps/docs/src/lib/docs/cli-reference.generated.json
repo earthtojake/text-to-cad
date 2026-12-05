@@ -78,7 +78,8 @@
     "glb",
     "threemf",
     "kicad_pcb",
-    "kicad_sch"
+    "kicad_sch",
+    "gsl"
    ]
   },
   {
@@ -349,7 +350,8 @@
     "threemf",
     "dxf",
     "urdf",
-    "srdf"
+    "srdf",
+    "gsl"
    ]
   },
   {
@@ -721,7 +723,9 @@
    "name": "gsl",
    "summary": "GSL",
    "verbs": [
-    "inspect"
+    "export",
+    "inspect",
+    "snapshot"
    ]
   }
  ],
@@ -1266,7 +1270,7 @@
   }
  ],
  "texts": [
-  "the file, its type by its suffix: .xbf, .step, .stp, .stl, .glb, .3mf, .kicad_pcb or .kicad_sch, a model's .xbf read as the file it is; or a share's link (https://cad.fun/<id>): this computer's copy of it, the file it shared or the copy in the folder cad clone wrote it into",
+  "the file, its type by its suffix: .xbf, .step, .stp, .stl, .glb, .3mf, .kicad_pcb, .kicad_sch or .gsl, a model's .xbf read as the file it is; or a share's link (https://cad.fun/<id>): this computer's copy of it, the file it shared or the copy in the folder cad clone wrote it into",
   "where to write it, a file by its suffix: .step (or .stp), .glb, .stl, .3mf, .dxf, .xbf, .xml (MJCF; a board's IPC-2581) or .urdf, a board's .csv (its placement or BOM), a schematic's .pdf, .net or .csv; or of a KiCad file a folder (ending in /, or one that is there: made when missing) or a .zip, of the files KiCad writes. An output of one file is named as that file, never a folder: no name is made up, and a refused export writes nothing",
   "the kind written, where DST cannot say it: a board's gerbers, drill, odb or pdf into a folder or a .zip, its pos or bom into a .csv; given where DST says it, the two must agree",
   "mesh a .glb, an .stl or a .3mf to within this absolute tolerance, in mm (at least 0.001), where it is finer than the viewer's quarter per cent of a part: for a print whose fits are finer, or a picture whose curves are: DST a .glb, an .stl or a .3mf",
@@ -1291,7 +1295,7 @@
   "Resolve package://NAME/... mesh URIs against PATH. Repeatable.",
   "the URDF to check it against; found from its robot name and folder without it.",
   "an STL or a GLB of this model to judge instead of meshing it here (a finer one of your own, `cad run gsl compile -t stl --subdivision 10`); nothing is kept.",
-  "the file, its type by its suffix: .xbf, .step, .stp, .stl, .glb, .3mf, .dxf, .urdf or .srdf, a model's .xbf read as the file it is; or a share's link (https://cad.fun/<id>): this computer's copy of it, the file it shared or the copy in the folder cad clone wrote it into; with --job, drawn in place of every job's input",
+  "the file, its type by its suffix: .xbf, .step, .stp, .stl, .glb, .3mf, .dxf, .urdf, .srdf or .gsl, a model's .xbf read as the file it is; or a share's link (https://cad.fun/<id>): this computer's copy of it, the file it shared or the copy in the folder cad clone wrote it into; with --job, drawn in place of every job's input",
   "the .png to write, or a folder (one that is there, or a path ending in a separator) to write <SRC's stem>_<UTC time>.png into",
   "a Quick Edit packet, a job or a list of jobs: its JSON, a file of it, or - to read it from standard input. Every picture its outputs name is drawn, each job's view as it was -- its camera, display, hidden and isolated parts, pose -- with the packet's ink and dimensions, at its output settings (padding, tightFrame, transparent, background, renderScale, sizeProfile), each output at its path or, naming none, in --out; its input (or a job's) may be a share's link, which names this computer's copy of it; the other flags override every job",
   "with --job, the folder each output that names no path is written into, as <its input's stem>-<its label>.png (-2, -3 after it where two would share a name); the current folder by default",

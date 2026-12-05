@@ -112,36 +112,131 @@ def _gsl_validate(argv: list[str], prog: str) -> int:
     target = ("cad.gsl", "validate")
     if integration_env.carries("omega"):
         return _checked("gsl", target, argv, prog)
-    from cad.results import CheckFinding, CheckResult
     from cad._cli.from_function import JSON_FLAG_DEST, _call_arguments, _explicit_option_dests, _verb, emit, \
         generated_parser
+    from cad.gsl import _made
 
     parser = _present(_typed(generated_parser(target, prog=prog), "gsl", "validate", _first_parameter(target)))
     parsed = parser.parse_args(argv)
     positional, keywords = _call_arguments(_verb(target), parsed, explicit_keywords=_explicit_option_dests(parser, argv))
-
-    def said(line: str) -> None:
-        print(f"{prog}: {line}", file=sys.stderr, flush=True)
-
     as_json = bool(getattr(parsed, JSON_FLAG_DEST))
-    from cad._envs import base, extras
-
     try:  # refused by name on a platform omega-core has no build for, before any making starts
-        extras.supported(["omega"], base.Installation.here().arch)
-        python = integration_env.environment("omega", said)
-    except (base.Refused, integration_env.Failed) as error:
+        python = _gsl_environment(_told(prog))
+    except _made.Unavailable as error:
         return _failed(as_json, prog, str(error))
+    return emit(lambda: _gsl_elsewhere(python, positional, keywords), prog=prog, as_json=as_json,
+                verbose=bool(getattr(parsed, "verbose", False)))
 
-    def elsewhere() -> CheckResult:
+
+def _told(prog: str) -> Callable[[str], None]:
+    """A line said on stderr as the command ``prog``'s."""
+    return lambda line: print(f"{prog}: {line}", file=sys.stderr, flush=True)
+
+
+def _gsl_environment(told: Callable[[str], None]) -> str:
+    """The Python of ``cad[omega]``'s environment, made on first need, each line of its making said to ``told``;
+    ``cad.gsl._made.Unavailable`` in one line where omega-core has no build for this platform (before any making
+    starts) or the environment cannot be made."""
+    from cad._envs import base, extras, integration_env
+    from cad.gsl._made import Unavailable
+
+    try:
+        extras.supported(["omega"], base.Installation.here().arch)
+        return integration_env.environment("omega", told)
+    except (base.Refused, integration_env.Failed) as error:
+        raise Unavailable(str(error)) from None
+
+
+def _gsl_elsewhere(python: str, positional: Sequence[Any], keywords: dict[str, Any]) -> Any:
+    """``cad.gsl.validate`` run by ``python`` (the omega integration's environment), its answer as a
+    ``cad.results.CheckResult``; ``cad.gsl._made.Unavailable`` where it gave none."""
+    from cad._envs import integration_env
+    from cad.gsl._made import Unavailable
+    from cad.results import CheckFinding, CheckResult
+
+    try:
         found = integration_env.call(python, "gsl", "validate",
                                      [str(Path(value).expanduser().resolve()) for value in positional],
                                      {name: str(Path(value).expanduser().resolve()) if isinstance(value, Path) else value
                                       for name, value in keywords.items()})
-        return CheckResult(ok=bool(found["ok"]), path=Path(found["path"]),
-                           findings=tuple(CheckFinding(**finding) for finding in found.get("findings") or ()),
-                           summary=str(found.get("summary") or ""), measurements=found.get("measurements") or {})
+    except integration_env.Failed as error:
+        raise Unavailable(str(error)) from None
+    return CheckResult(ok=bool(found["ok"]), path=Path(found["path"]),
+                       findings=tuple(CheckFinding(**finding) for finding in found.get("findings") or ()),
+                       summary=str(found.get("summary") or ""), measurements=found.get("measurements") or {})
 
-    return emit(elsewhere, prog=prog, as_json=as_json, verbose=bool(getattr(parsed, "verbose", False)))
+
+def _gsl_check(path: Path, told: Callable[[str], None]) -> Any:
+    """A GSL model's check as ``cad inspect`` runs it: here where this environment holds omega-core, else in
+    ``cad[omega]``'s environment (``_gsl_environment``)."""
+    from cad._envs import integration_env
+
+    if integration_env.carries("omega"):
+        from cad.gsl._check import validate
+
+        return validate(path)
+    return _gsl_elsewhere(_gsl_environment(told), [path], {})
+
+
+def _gsl_engine(verb: str) -> Callable[[list[str], str], int]:
+    """``cad export part.gsl DST`` and ``cad snapshot part.gsl OUT.png``: the engine's verb of a mesh file, run on
+    the model's kept mesh, checked first where the model changed since and refused where it fails its check
+    (``cad.gsl._made``)."""
+
+    def run(argv: list[str], prog: str) -> int:
+        from cad._cli.engine_verbs import VERBS, Failed, answered, parser_for
+
+        parser = _typed(parser_for(verb, prog, document_type="gsl"), "gsl", verb, _ENGINE_SOURCES[verb])
+
+        def meshed(parsed: argparse.Namespace, prog: str) -> int:
+            from cad.gsl import _made
+
+            source = getattr(parsed, _ENGINE_SOURCES[verb])
+            if source is None:  # a snapshot's --job with no SRC: each job's input as it is
+                return VERBS[verb][2](parsed, prog)
+            try:
+                _made.mesh(source, _told(prog), _gsl_check)  # the check run as cad inspect runs it, said as ours
+                if verb == "export":
+                    return _gsl_export(parsed, source)
+                with _made.staged(source, _told(prog)) as glb:
+                    setattr(parsed, _ENGINE_SOURCES[verb], str(glb))
+                    return VERBS[verb][2](parsed, prog)
+            except (_made.CheckFailed, _made.Unavailable) as error:
+                raise Failed(str(error)) from None
+
+        return answered(meshed, parser.parse_args(argv), prog)
+
+    return run
+
+
+def _gsl_export(args: argparse.Namespace, source: str) -> int:
+    """``cad export part.gsl DST``: the kept mesh written to DST (``cad.gsl._made.export``); with ``--json``, what
+    was written, its source the model."""
+    import json
+
+    from cad._cli.engine_verbs import Failed, _refusal
+    from cad._internal.verbs import one_file
+    from cad._engine import api
+    from cad._engine import said as _said
+    from cad._engine.addresses import key
+    from cad._engine.export import ExportRefused
+    from cad.gsl import _made
+
+    try:
+        for destination in args.destinations:
+            one_file(destination, getattr(args, "as_", None))
+        rows = _made.export(source, *args.destinations, log=lambda text: print(text, file=sys.stderr))
+    except (ExportRefused, ValueError) as error:
+        raise _refusal(error) from None
+    except api.EngineError as error:
+        raise Failed(str(error)) from None
+    if args.json:
+        print(json.dumps({"ok": True, "source": str(key(source)),
+                          "files": [{"path": str(row.path), "kind": row.kind, "bytes": row.bytes, "seconds": row.seconds,
+                                     "written": row.written} for row in rows]}))
+        return 0
+    _said.written(rows, args.destinations)
+    return 0
 
 
 def package_map(entries: Sequence[str]) -> "dict[str, Path] | None":
@@ -878,6 +973,8 @@ for _entry in DOCUMENT_TYPES.values():
     for _name in _entry.operation_names:
         if (_entry.id, _name) in _OWN:
             OPERATIONS[(_entry.id, _name)] = _OWN[(_entry.id, _name)]
+        elif _entry.id == "gsl" and _name in ("export", "snapshot"):
+            OPERATIONS[(_entry.id, _name)] = _gsl_engine(_name)
         elif _name in _ENGINE_SOURCES:
             OPERATIONS[(_entry.id, _name)] = _engine(_name, _entry.id)
         elif _name == "dfm" and getattr(_entry.operation(_name), "family", None) == "manufacturing":

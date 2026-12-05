@@ -399,7 +399,10 @@ _TYPES = (
         (".gsl",), "text/plain; charset=utf-8", "mesh", ("field", "bodies", "scene box"),
         (Operation("validate", "mesh it with gsl and check the mesh against the field: it compiles, it is closed and "
                                "manifold, it points outward, it stops short of the @scene box, and its volume is the "
-                               "field's; a mesh that passes is kept, and is what the viewer shows", "omega"),)),
+                               "field's; a mesh that passes is kept, and is what the viewer shows", "omega"),
+         Operation("export", "write its checked mesh to a .glb, an .stl or a .3mf, checking it first where the model "
+                             "changed since", engine=True),
+         _SNAPSHOT)),
 )
 
 #: The other ids of a type, each the type it names: ``model``, the earlier id of the ``.xbf`` document, is ``xbf``'s.

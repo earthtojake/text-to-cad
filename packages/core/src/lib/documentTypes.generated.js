@@ -203,6 +203,8 @@ export const DOCUMENT_TYPE_REGISTRY = Object.freeze({
       "mime": "text/plain; charset=utf-8",
       "view": "mesh",
       "operations": [
+        "export",
+        "snapshot",
         "validate"
       ],
       "decorator": false,

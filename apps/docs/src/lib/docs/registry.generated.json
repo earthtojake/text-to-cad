@@ -654,6 +654,20 @@
           "integration": "omega",
           "engine": false,
           "files": []
+        },
+        {
+          "name": "export",
+          "summary": "write its checked mesh to a .glb, an .stl or a .3mf, checking it first where the model changed since",
+          "integration": null,
+          "engine": true,
+          "files": []
+        },
+        {
+          "name": "snapshot",
+          "summary": "draw it as the viewer does, into a PNG",
+          "integration": "build123d",
+          "engine": true,
+          "files": []
         }
       ],
       "decorator": false,

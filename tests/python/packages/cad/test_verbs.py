@@ -74,7 +74,7 @@ class TheVerbs(unittest.TestCase):
         for call, said in (
                 (lambda: cad.export("drawing.dxf", "drawing.step"),
                  "drawing.dxf is a dxf, which has no export: cad.export takes xbf, step, stl, glb, threemf, kicad_pcb, "
-                 "kicad_sch"),
+                 "kicad_sch, gsl"),
                 (lambda: cad.inspect("part.stl"), "part.stl is an stl, which has no inspect: cad.inspect takes xbf, "
                                                   "step, glb, urdf, srdf, gsl"),
                 (lambda: cad.inspect("board.kicad_pcb"),
