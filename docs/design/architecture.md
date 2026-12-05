@@ -176,8 +176,10 @@ A viewer service asks no other process anything, another viewer service no more 
 the port is rolled from as above, or refused where the port is named, as below.
 
 A named port another process holds is refused in one line naming the holder (`service.PortHeld`).
-`cad server start --foreground` binds at its start, so the command fails at once with that line on stderr and exits
-1, no viewer service left. A viewer service a client starts binds on the first request that serves, but for one that replaces
+`cad server start --foreground` binds at its start, and so does a viewer service started with a port it must take
+(`cad server start --port`, and the one `cad viewer --port` starts where none runs), so the command fails at once with
+that line on stderr and exits 1, no viewer service left. Any other viewer service a client starts binds on the first
+request that serves, but for one that replaces
 one that served pages: a client that stops a viewer service (`client.sweep`: `cad stop`, the bridge's move
 before it starts the next, a start that replaces an older one, and cad's own update's switch) first asks it where
 it serves pages, any release's alike, and notes the port (`places.pages_path`); the next viewer service to start takes

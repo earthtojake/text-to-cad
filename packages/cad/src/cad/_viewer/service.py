@@ -1357,8 +1357,10 @@ def main(argv: list[str] | None = None, *, port: int | None = None, foreground: 
     """Run the viewer service here. ``port``: the HTTP port it must take (``cad server start --port``, which hands a server
     it starts ``--port N`` in ``argv``, with ``--starter PID``, the command that started it, which earlier releases'
     clients pass too and nothing reads now); ``foreground`` (``cad server start --foreground``): its HTTP server bound
-    before anything else, so a port another process holds fails the command at once (``bind``). One started
-    detached binds on the first request that serves, which may name its own port (``cad viewer --port``) -- but where
+    before anything else, so a port another process holds fails the command at once (``bind``), and so is one started
+    detached with a ``port`` (``cad server start --port``, and the one ``cad viewer --port`` starts): it exits failing,
+    its note naming the holder for its starter to say. One started detached with none binds on the first request
+    that serves, which may name its own port (``cad viewer --port``) -- but where
     the server it replaced served pages (``resumed``), it serves them there at once, as one in the foreground does,
     unless a port, or another address than loopback (``--host``, which ``cad viewer --host`` hands it), is named
     (``Service.resume``). The release it starts as is recorded (``started``). It starts none
@@ -1442,9 +1444,11 @@ def main(argv: list[str] | None = None, *, port: int | None = None, foreground: 
         named = -1  # a CAD_VIEWER_PORT that names no port: refused as it binds, as before
     served = (pages is not None and named in (None, pages) and host in (None, "127.0.0.1")
               and service.resume(pages))
-    if foreground and not served:
+    if (foreground or port is not None) and not served:
+        # Bound now, in the foreground and wherever a port is named that it must take: one another process holds
+        # fails the start, whose starter says the line, and no service is left that can never serve.
         try:
-            service.serve({})
+            service.serve({"host": host} if host else {})
         except ValueError as error:  # a port held (``PortHeld``, noted by ``serve``) or refused
             if not isinstance(error, PortHeld):
                 _note(str(error))
@@ -1453,9 +1457,10 @@ def main(argv: list[str] | None = None, *, port: int | None = None, foreground: 
                 listener.close()
             let_go(held, failed=True)
             return 1
-        for said in service.port_notice.splitlines():
-            print(f"cad: {said}", file=sys.stderr)  # the foreground server's terminal
-            service.unsaid = ""
+        if foreground:
+            for said in service.port_notice.splitlines():
+                print(f"cad: {said}", file=sys.stderr)  # the foreground server's terminal
+                service.unsaid = ""
     if not WINDOWS:
         import signal
 

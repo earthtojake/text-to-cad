@@ -265,6 +265,22 @@ class EnginePortTest(unittest.TestCase):
                                       "'cad status', and 'cad stop' stops it\n")
         self.answering()
 
+    def test_a_detached_start_on_a_held_named_port_fails_at_once_and_leaves_no_engine(self) -> None:
+        # A server started with a port it must take -- `cad server start --port`, and the one `cad viewer --port`
+        # starts where none runs -- binds it as it starts: one another program holds fails that start in the line
+        # that names the holder, and leaves no server to refuse the next launch, which names no port, by it.
+        port = held_port(self)
+        begun = self.cad("server", "start", "--port", str(port))
+        self.assertEqual(begun.returncode, 1, begun.stdout + begun.stderr)
+        self.assertRegex(begun.stderr.strip().splitlines()[-1], rf"port {port} is held by .+: stop it, or pass another --port$")
+        self.answering()
+        done = viewer_service.run([sys.executable, "-m", "cad._viewer", "--api-only", "--json", "--port", str(port)],
+                                 env=self.env, cwd=self.root)
+        self.assertEqual(done.returncode, 1, done.stdout)
+        self.assertRegex(json.loads(done.stdout)["error"], rf"port {port} is held by .+: stop it, or pass another --port$")
+        self.answering()
+        self.assertEqual(self.launch()["port"], self.default, "the next launch, naming no port, serves on the default")
+
     def test_a_start_beside_a_running_server_of_its_release_does_nothing(self) -> None:
         from cad._engine.previous import version
 
