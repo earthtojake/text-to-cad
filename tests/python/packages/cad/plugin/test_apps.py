@@ -395,6 +395,21 @@ class AppTableTests(PluginRuns):
         self.assertEqual([path.read_text(encoding="utf-8") for path in kept], [before])
         self.assertIn(f"Claude Desktop: removed: the old cad server in its settings ({kept[0].name} keeps", done.stdout)
 
+    def test_claude_desktop_s_config_with_windows_line_endings_keeps_them(self) -> None:
+        self.programs("claude")
+        config = self.home / self.desktop()
+        config.parent.mkdir(parents=True)
+        before = ('{\r\n  "mcpServers": {\r\n    "cad": {"command": "uvx", "args": ["--from", "cad-mcp==0.11.10", '
+                  '"cad-mcp"]},\r\n    "notes": {"command": "notes-server"}\r\n  },\r\n  "theme": "dark"\r\n}\r\n')
+        config.write_bytes(before.encode("utf-8"))
+        done = self.run_install()
+        self.assertEqual(0, done.returncode, done.stderr)
+        # Only our member gone: every \r\n of the rest is still one.
+        self.assertEqual(config.read_bytes(), b'{\r\n  "mcpServers": {\r\n    "notes": {"command": "notes-server"}\r\n'
+                                              b'  },\r\n  "theme": "dark"\r\n}\r\n')
+        kept = [path for path in config.parent.iterdir() if path.name.endswith(".bak")]
+        self.assertEqual([path.read_bytes() for path in kept], [before.encode("utf-8")])
+
     def test_claude_desktop_without_the_claude_command_says_what_to_do_and_runs_nothing(self) -> None:
         self.write(self.desktop(), "{}")
         # The Claude Code Claude Desktop keeps for its Code tab is that app's own: never run.

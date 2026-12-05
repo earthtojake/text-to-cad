@@ -885,7 +885,7 @@ def claude_desktop(app: App, here: Here, context: Context) -> Outcome:
     ours = context.claude_has_ours  # its Code tab has the plugin where Claude Code does
     hint = "" if context.claude_found else DESKTOP_NO_CLAUDE
     try:
-        text = path.read_text(encoding="utf-8") if path.exists() else ""
+        text = path.read_bytes().decode("utf-8") if path.exists() else ""  # not read_text: it reads \r\n as \n
         data = json.loads(text) if text.strip() else {}
     except (OSError, ValueError):
         return Outcome("skipped", "; ".join(filter(None, [f"{path.name} is not plain JSON: left alone", hint])),
