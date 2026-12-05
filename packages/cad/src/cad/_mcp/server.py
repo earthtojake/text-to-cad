@@ -888,6 +888,27 @@ class Server:
             raise ToolFailed(f"CAD opens {', '.join(EXTENSIONS)} files; {os.path.basename(path)} is not one.", "not_cad")
         return path
 
+    def _drawable(self, value: Any) -> str:
+        """The file a model is shown from (``_model_path``), refused where a read of it would be, in the reading tools'
+        words, from its first and last bytes alone, no kernel reading it: a ``.xbf`` cad did not write whole
+        (``document.refuse_unwhole``), a STEP file with no ISO-10303-21 header or end (``document.step_unreadable``).
+        A view says nothing back of a model it could not draw, so a show is never claimed of one."""
+        from cad._engine import document
+        from cad._engine.said import plain
+
+        model = self._model_path(value)
+        suffix = os.path.splitext(model)[1].lower()
+        try:
+            if suffix == ".xbf":
+                document.refuse_unwhole(model)
+            elif suffix in (".step", ".stp") and (why := document.step_unreadable(model)) is not None:
+                raise ToolFailed(f"cannot read {plain(model)}: {why}", "not_cad")
+        except document.NoXbf as refused:
+            raise ToolFailed(str(refused), "not_cad") from refused
+        except OSError as error:
+            raise ToolFailed(f"cannot read {plain(model)}: {error.strerror or error}", "no_file") from error
+        return model
+
     def _tool_cad_home(self, arguments, context):
         return _text("CAD is open.", {"launch": self._home(surface="sidebar")})
 
@@ -936,7 +957,7 @@ class Server:
             LOG.info("a view called back: %s shows CAD views", self._app or "this app")
 
     def _tool_cad_open(self, arguments, context):
-        model = self._model_path(arguments.get("source"))
+        model = self._drawable(arguments.get("source"))
         cards = self._cards(context)
         if cards is False:
             return self._show_in_browser(model)
@@ -976,8 +997,8 @@ class Server:
 
     def _tool_cad_show(self, arguments, context):
         if self._no_app(context):
-            return self._show_in_browser(self._model_path(arguments.get("source")))
-        model = self._model_path(arguments.get("source"))
+            return self._show_in_browser(self._drawable(arguments.get("source")))
+        model = self._drawable(arguments.get("source"))
         # A model shown goes beside this thread: Codex keeps the sidebar page running while the
         # person is in a thread, so a model sent there lands where nobody is looking.
         named = arguments.get("view")

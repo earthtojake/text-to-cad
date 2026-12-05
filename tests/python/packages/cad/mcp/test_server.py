@@ -44,6 +44,10 @@ RENDERS_APPS = {"extensions": {"io.modelcontextprotocol/ui": {"mimeTypes": ["tex
 OTHER_HOST = {"name": "some-desktop-app", "version": "0.1.0"}
 CURSOR = {"name": "cursor-vscode", "version": "1.0.0"}
 STL = b"solid t\nfacet normal 0 0 1\nouter loop\nvertex 0 0 0\nvertex 1 0 0\nvertex 0 1 0\nendloop\nendfacet\nendsolid t\n"
+# A whole .xbf, as a release of the engine wrote it, and a STEP file's frame, header to end: what a model is shown from
+# where a read of the file's first and last bytes refuses nothing (``Server._drawable``).
+XBF = (Path(__file__).resolve().parents[1] / "engine" / "fixtures" / "xbf9_plate.xbf").read_bytes()
+STEP = b"ISO-10303-21;\nHEADER;\nENDSEC;\nDATA;\nENDSEC;\nEND-ISO-10303-21;\n"
 # The longest message a reply may make: its body's base64 and an envelope. 5.6 MB, under the
 # 10 MiB the MCP TypeScript SDK's stdio reader stops at.
 MESSAGE_BOUND = MAX_REPLY_BYTES * 4 // 3 + 4096
@@ -680,7 +684,7 @@ class TabServerTest(_Session):
         from cad._engine import readers
 
         step = self.workspace / "parts" / "arm.step"
-        step.write_bytes(b"\0")
+        step.write_bytes(STEP)
         with mock.patch.object(places, "kernel", side_effect=AssertionError("a view waited on the kernel environment")), \
                 mock.patch.object(readers, "reach", side_effect=AssertionError("a view started a document's reader")):
             self.launch("cad_open", {"source": str(step)})
@@ -736,10 +740,35 @@ class TabServerTest(_Session):
         self.assertIn("(XBF, STEP, STL, GLB, 3MF, DXF, URDF, SRDF, KiCad PCB, KiCad schematic)", self.initialized["instructions"])
         for name in ("arm.xbf", "arm.step", "ARM.STP"):
             model = self.workspace / "parts" / name
-            model.write_bytes(b"\0")
+            model.write_bytes(XBF if name.endswith(".xbf") else STEP)
             with self.subTest(model=name):
                 shown = self.launch("cad_open", {"source": str(model)})
                 self.assertEqual((shown["page"], shown["model"]), ("viewer", str(model)))
+
+    def test_a_model_a_read_refuses_is_refused_in_the_reading_tools_words_and_shown_nowhere(self) -> None:
+        # A view says nothing back of a model it could not draw: a file a read refuses from its first and last bytes
+        # (a .xbf cut short or of another kind, a STEP with no header or no end) is refused before any view is
+        # launched on it or sent it, as a missing file is, in the words cad_inspect, cad_snapshot and cad_export say.
+        parts = self.workspace / "parts"
+        cases = {"cut.xbf": (XBF[: len(XBF) // 2], "{} is no .xbf cad wrote: it is cut short"),
+                 "other.xbf": (STEP, "{} is no .xbf cad wrote: it is another file"),
+                 "garbage.step": (b"this is not a STEP file\n", "cannot read {}: it has no ISO-10303-21 header, so it is no STEP"),
+                 "cut.STP": (STEP[: STEP.index(b"END-ISO")], "cannot read {}: it is cut short: no END-ISO-10303-21 ends it")}
+        self.call("cad_sync", {"view": "v1", "surface": "agent"})  # a tab open in this thread
+        for name, (data, said) in cases.items():
+            (parts / name).write_bytes(data)
+            for tool in ("cad_open", "cad_show"):
+                with self.subTest(model=name, tool=tool):
+                    refused = self.call(tool, {"source": str(parts / name)})
+                    self.assertTrue(refused.get("isError"), refused)
+                    self.assertEqual([part["text"] for part in refused["content"]], [said.format(parts / name)])
+                    self.assertNotIn("_meta", refused)  # no launch: no tab opens on it
+        self.assertEqual(self.call("cad_sync", {"view": "v1", "surface": "agent"})["structuredContent"]["requests"], [])
+        self.assertIsNone(self.server._opened)
+        # A whole one is shown, as ever.
+        (parts / "whole.xbf").write_bytes(XBF)
+        self.assertEqual(self.call("cad_show", {"source": str(parts / "whole.xbf")})["structuredContent"],
+                         {"delivered": 1, "view": "v1"})
 
 
 class HeadlessCodexTest(_Session):
@@ -787,6 +816,17 @@ class HeadlessCodexTest(_Session):
         self.assertEqual(refused["content"][0]["text"], "cad_show: missing source; unknown id. cad_show takes source, "
                                                         "optionally view; source is a CAD file's absolute path (a "
                                                         "model's .xbf, which running its script writes).")
+
+    def test_a_model_a_read_refuses_opens_no_page(self) -> None:
+        cut = self.workspace / "parts" / "cut.xbf"
+        cut.write_bytes(XBF[: len(XBF) // 2])
+        self.server._viewer_url = lambda model=None: self.fail("a page was asked for a model a read refuses")
+        for tool in ("cad_show", "cad_open"):
+            with self.subTest(tool=tool):
+                refused = self.call(tool, {"source": str(cut)})
+                self.assertTrue(refused.get("isError"), refused)
+                self.assertEqual(refused["content"][0]["text"], f"{cut} is no .xbf cad wrote: it is cut short")
+        self.assertEqual(self.opened, [])
 
     def test_a_model_a_browser_page_shows_already_is_not_opened_again(self) -> None:
         self.server._in_browser = lambda model: model == self.bracket

@@ -95,7 +95,10 @@ Codex app known by its launcher gets the tab alone. A `cad_show` right after a `
 that tab: it says the tab is still opening, and the tab shows the model as it first syncs, if it does within a
 minute of the show (one that has not by then is taken never to come, and no later tab takes the show). A
 `cad_show` naming a view that is not open in its thread is refused, in words that name the thread's open views (or
-the tab still opening, or none) and what to call; the model goes to no other view. A host that
+the tab still opening, or none) and what to call; the model goes to no other view. A view says nothing back of a
+model it could not draw, so a `cad_open` or `cad_show` of a file a read refuses from its first and last bytes alone (a
+`.xbf` cad did not write whole, a STEP file with no ISO-10303-21 header or end) is refused as a missing file is, in
+the words `cad_inspect` says it in, and opens or sends nothing. A host that
 renders apps never has a browser opened by a tool.
 `CAD_MCP_PRESENTATION=tabs|text` in `cad mcp`'s environment is the development switch: it forces that
 presentation on any client, to test the page's tabs outside Codex, or no tools.
