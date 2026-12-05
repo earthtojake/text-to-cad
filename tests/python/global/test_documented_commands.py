@@ -21,10 +21,11 @@ import importlib
 import io
 import re
 import shlex
+import subprocess
 import unittest
 from pathlib import Path
 
-from tests.python.support.paths import PROJECTS, add_sources, repo_path
+from tests.python.support.paths import PROJECTS, SOURCES, add_sources, repo_path
 
 add_sources()
 
@@ -261,6 +262,74 @@ class DocumentedSnapshotOutputPaths(unittest.TestCase):
             for retired in self.RETIRED:
                 with self.subTest(source=str(path.relative_to(SKILLS.parent)), retired=retired):
                     self.assertNotIn(retired, text)
+
+
+class DocumentedModules(unittest.TestCase):
+    """Every `python -m <module>` of cad's a document gives is a module that runs.
+
+    A program copies `python -m cad._cli.export ...` as verbatim as an agent copies a `cad` form, and a module
+    that moved leaves the document teaching Python's own `No module named ...`. So each module of cad's (`cad...`,
+    and the top-level packages beside it, `cad_<name>...`) a document names after `python -m` is found in the
+    package's source tree, as a module file or as a package with a `__main__`. Migration guides name the spellings
+    that went: of them only the newest guide's right-hand column, what its table says to write now, is held.
+    """
+
+    MODULE = re.compile(r"python3?(?:\s+-[A-Za-z]+)*\s+-m\s+(cad(?:_\w+)?(?:\.\w+)*\.?)(?![\w-])")
+
+    @staticmethod
+    def _runs(module: str) -> bool:
+        parts = module.rstrip(".").split(".")
+        for source in SOURCES:
+            base = source.joinpath(*parts)
+            if module.endswith("."):  # a placeholder after it (`cad._cli.<verb>`): the package must be there
+                if (base / "__init__.py").is_file():
+                    return True
+            elif base.with_suffix(".py").is_file() or (base / "__main__.py").is_file():
+                return True
+        return False
+
+    def _documents(self) -> list[Path]:
+        """The tracked Markdown files but the migration guides and the sample models'."""
+        root = Path(repo_path())
+        listed = subprocess.run(["git", "-C", str(root), "ls-files", "*.md"], capture_output=True, text=True,
+                                check=True)
+        return [root / name for name in listed.stdout.splitlines()
+                if not name.startswith(("docs/migrations/", "models/"))]
+
+    @staticmethod
+    def _newest_guide() -> Path:
+        guides = Path(repo_path("docs", "migrations")).glob("migrating-*-to-*.md")
+
+        def release(path: Path) -> tuple[int, ...]:
+            return tuple(int(part) for part in path.stem.rsplit("-to-", 1)[1].split("."))
+
+        return max(guides, key=release)
+
+    def _named(self) -> list[tuple[str, str]]:
+        root = Path(repo_path())
+        named = []
+        for path in self._documents():
+            for module in self.MODULE.findall(path.read_text(encoding="utf-8")):
+                named.append((str(path.relative_to(root)), module))
+        guide = self._newest_guide()
+        for line in guide.read_text(encoding="utf-8").splitlines():
+            cells = re.split(r"(?<!\\)\|", line.strip())[1:-1]
+            if len(cells) >= 2:
+                for module in self.MODULE.findall(cells[1]):
+                    named.append((str(guide.relative_to(root)), module))
+        return named
+
+    def test_the_sweep_finds_modules(self):
+        named = self._named()
+        self.assertGreater(len(named), 5, "the sweep found no documented `python -m` module of cad's")
+        self.assertTrue([source for source, _ in named if source.startswith("docs/migrations/")],
+                        "the newest migration guide's table names no `python -m` module of cad's")
+
+    def test_every_documented_module_runs(self):
+        for source, module in self._named():
+            with self.subTest(source=source, module=module):
+                self.assertTrue(self._runs(module),
+                                f"{source} gives `python -m {module}`, which is no module of cad's source tree")
 
 
 if __name__ == "__main__":

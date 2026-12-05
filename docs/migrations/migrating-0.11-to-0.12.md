@@ -69,8 +69,9 @@ Where the viewer carried them, `cad status` says what it did in one line while i
   `CAD_CHECK_RSS_MB` alone (default unchanged: a quarter of the machine's memory, at least 2 GiB).
 - **`cad status`** (`cad server status` runs it) lists the viewer, each script's worker with what it is doing, and
   each document's reader; nothing running is a line, never a failure. With `--json` it is `{"viewer", "workers",
-  "cap", "readers", "readerCap"}`, where `viewer` is the viewer's own answer (its `identity` gone, its `library`
-  saying what it carried) or `null`; 0.11's answer of the server, with its documents, is gone. **`cad stop`**
+  "cap", "readers", "readerCap", "account", "sharing"}`, where `viewer` is the viewer's own answer (its `identity`
+  gone, its `library` saying what it carried) or `null`, `account` the cad.fun remote and who is signed in to it,
+  and `sharing` whether sharing is on and agreed to; 0.11's answer of the server, with its documents, is gone. **`cad stop`**
   (`cad server stop` runs it) asks every worker and reader to stop and stops the viewer; `--workers` leaves the
   viewer running.
 
@@ -126,7 +127,7 @@ A spelling 0.11 had runs nothing now: it answers in one line with the one that d
 | `cad server status`, `cad server stop` | `cad status`, `cad stop`: the old spellings still run them, saying the new one in a line on stderr |
 | `cad server start` | `cad viewer` to open a page; `cad server start` is kept, and starts the viewer alone (`--foreground` runs it in that process) |
 | bare `cad server` | `cad viewer`, `cad status` or `cad stop`, which its one line names |
-| `python -m cad_server.cli.<type> <operation> ...` | `python -m cad_server.cli.<verb> ...` (`export`, `inspect`, `snapshot`, `dfm`, `fea`), as `cad <verb>`; there is no module of a type's |
+| `python -m cad_server.cli.<type> <operation> ...` | `python -m cad._cli.export ...`, `python -m cad._cli.inspect_ ...`, `python -m cad._cli.snapshot ...`, `python -m cad._cli.dfm ...`, `python -m cad._cli.fea ...`, as `cad <verb>`; there is no module of a type's. `cad_server.cli` is gone, so Python itself refuses the 0.11 spelling (`No module named 'cad_server.cli'`), not the one line above |
 | `cad orcaslicer presets\|complete` | none: OrcaSlicer's own command line slices a project saved from its app as it is |
 | `cad serve DOC` | `cad viewer DOC`; `cad serve` is answered as any unknown command is |
 | `cad export <id> arm.step` | `cad export arm.xbf arm.step` (the id still works) |
