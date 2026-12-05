@@ -42,14 +42,16 @@ export interface PageOptions {
   formsLeave?: boolean;
 }
 
-/** A whole page: never framed, never cached, sending no referrer (a page's address can hold a code). */
+/** A whole page: never framed, never cached, sending no referrer to another site (a page's address can hold a code).
+ * Its referrer policy is `same-origin`, not `no-referrer`: a browser sends `Origin: null` with a form posted from a
+ * `no-referrer` page, and the session answers a change only where `Origin` is the service's own (`signedIn`). */
 export function page(title: string, body: Html, options: PageOptions = {}): Response {
   const headers = new Headers(options.headers);
   headers.set("Content-Type", "text/html; charset=utf-8");
   headers.set("Content-Security-Policy", "default-src 'none'; style-src 'unsafe-inline'; frame-ancestors 'none'; "
     + `base-uri 'none'${options.formsLeave ? "" : "; form-action 'self'"}`);
   headers.set("X-Frame-Options", "DENY");
-  headers.set("Referrer-Policy", "no-referrer");
+  headers.set("Referrer-Policy", "same-origin");
   headers.set("Cache-Control", "no-store");
   const document = html`<!doctype html>
 <html lang="en"><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">

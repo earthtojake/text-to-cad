@@ -2,7 +2,7 @@ import { env } from "cloudflare:workers";
 import { afterEach, describe, expect, it, vi } from "vitest";
 
 import { sha256 } from "../src/auth/secrets";
-import { address, Browser, mail, mailedCode, ORIGIN } from "./browser";
+import { address, api, Browser, mail, mailedCode, ORIGIN } from "./browser";
 
 
 afterEach(() => {
@@ -35,6 +35,13 @@ function idToken(claims: Record<string, unknown>): string {
   return `${part({ alg: "RS256", typ: "JWT" })}.${part(claims)}.c2lnbmF0dXJl`;
 }
 
+/** A browser showing the sign-in page, where its forms are posted from. */
+async function atSignin(): Promise<Browser> {
+  const browser = new Browser();
+  expect((await browser.fetch("/signin")).status).toBe(200);
+  return browser;
+}
+
 /** Starts a sign-in with `provider` in `browser`, and answers its callback as the provider would: the answer. */
 async function roundTrip(browser: Browser, provider: "github" | "google", next = "/account") {
   const start = await browser.fetch(`/signin/${provider}?next=${encodeURIComponent(next)}`);
@@ -47,7 +54,7 @@ async function roundTrip(browser: Browser, provider: "github" | "google", next =
 describe("signing in with an email code", () => {
   it("mails a 6-digit code and trades it for a session, which signs the browser in", async () => {
     const email = address();
-    const browser = new Browser();
+    const browser = await atSignin();
     const sent = await browser.post("/signin/email", { email: email.toUpperCase(), next: "/device?code=BCDF-GHJK" });
     expect(sent.status).toBe(200);
     expect(await sent.text()).toContain(email);
@@ -81,13 +88,13 @@ describe("signing in with an email code", () => {
     const token = browser.cookies.get("cad_session")!;
     expect(await env.DB.prepare("SELECT count(*) AS n FROM sessions WHERE hash = ?").bind(await sha256(token)).first("n")).toBe(1);
     // A code works once.
-    const again = await new Browser().post("/signin/email/verify", { email, code });
+    const again = await (await atSignin()).post("/signin/email/verify", { email, code });
     expect(again.status).toBe(400);
   });
 
   it("gives a code 5 tries and 10 minutes", async () => {
     const email = address();
-    const browser = new Browser();
+    const browser = await atSignin();
     await browser.post("/signin/email", { email });
     const code = await mailedCode(email);
     const other = code === "123456" ? "654321" : "123456";
@@ -112,15 +119,15 @@ describe("signing in with an email code", () => {
   it("mails an address 5 codes an hour", async () => {
     const email = address();
     for (let sent = 0; sent < 5; sent += 1) {
-      expect((await new Browser().post("/signin/email", { email })).status).toBe(200);
+      expect((await (await atSignin()).post("/signin/email", { email })).status).toBe(200);
     }
-    const sixth = await new Browser().post("/signin/email", { email });
+    const sixth = await (await atSignin()).post("/signin/email", { email });
     expect(sixth.status).toBe(429);
     expect(await sixth.text()).toContain("Too many codes");
   });
 
   it("refuses an address that is none", async () => {
-    const answer = await new Browser().post("/signin/email", { email: "not an address" });
+    const answer = await (await atSignin()).post("/signin/email", { email: "not an address" });
     expect(answer.status).toBe(400);
     expect(answer.headers.get("Content-Type")).toMatch(/^text\/html/);
   });
@@ -264,11 +271,14 @@ describe("the session", () => {
       expect(answer.status, String(origin)).toBe(401);
     }
     const token = browser.cookies.get("cad_session")!;
+    // Sign out, the account page's form, ends the session on the service, not only in the browser.
+    expect((await browser.fetch("/account")).status).toBe(200);
     const out = await browser.post("/signout", {});
     expect(out.status).toBe(302);
     expect(browser.cookies.has("cad_session")).toBe(false);
     expect(await env.DB.prepare("SELECT count(*) AS n FROM sessions WHERE hash = ?").bind(await sha256(token)).first("n")).toBe(0);
     expect((await browser.fetch("/v1/account")).status).toBe(401);
+    expect((await api("/v1/account", { headers: { Cookie: `cad_session=${token}` } })).status).toBe(401);
   });
 
   it("lives 30 days from its last use", async () => {

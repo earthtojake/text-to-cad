@@ -19,8 +19,8 @@ export async function call(path: string, init: RequestInit = {}, bindings: Env =
   return answer;
 }
 
-/** A form's body. */
-export function form(fields: Record<string, string>): RequestInit {
+/** A form's body: its fields, a name given more than once where they are pairs. */
+export function form(fields: Record<string, string> | [string, string][]): RequestInit {
   return { method: "POST", headers: { "Content-Type": "application/x-www-form-urlencoded" },
     body: new URLSearchParams(fields).toString() };
 }
@@ -52,11 +52,28 @@ export async function mailedCode(email: string): Promise<string> {
   return code!;
 }
 
-/** A browser: its cookies, kept from each answer and sent with each request, from an address of its own; a form it
- * posts comes from the service's own page (its `Origin`). */
+/** The `Origin` a browser sends with a form posted from `page` to `target` (the Fetch standard's "append a request
+ * `Origin` header", for a navigation): the page's origin, or `null` where the page's `Referrer-Policy` withholds it. */
+export function formOrigin(page: { url: URL; policy: string }, target: URL): string {
+  const policy = page.policy.split(",").map((each) => each.trim().toLowerCase()).filter(Boolean).at(-1) ?? "";
+  const downgrade = page.url.protocol === "https:" && target.protocol !== "https:";
+  if (policy === "no-referrer") return "null";
+  if (policy === "same-origin" && page.url.origin !== target.origin) return "null";
+  if (["", "no-referrer-when-downgrade", "strict-origin", "strict-origin-when-cross-origin"].includes(policy) && downgrade) {
+    return "null";
+  }
+  return page.url.origin;
+}
+
+/** A browser: its cookies, kept from each answer and sent with each request, from an address of its own. A request
+ * it makes with `fetch` is a script's, from the service's own page (its `Origin`); a form it posts with `post` comes
+ * from the page it shows, the last HTML page it was answered, and carries the `Origin` that page's `Referrer-Policy`
+ * lets it send. */
 export class Browser {
   readonly cookies = new Map<string, string>();
   readonly address = someAddress();
+  /** The page it shows: where a form it posts comes from. */
+  page: { url: URL; policy: string } | null = null;
   constructor(readonly bindings: Env = env) {}
 
   async fetch(path: string, init: RequestInit & { origin?: string | null } = {}): Promise<Response> {
@@ -67,6 +84,9 @@ export class Browser {
     const origin = init.origin === undefined ? (method === "GET" || method === "HEAD" ? null : ORIGIN) : init.origin;
     if (origin) headers.set("Origin", origin);
     const answer = await call(path, { ...init, headers, redirect: "manual" }, this.bindings);
+    if (answer.headers.get("Content-Type")?.startsWith("text/html")) {
+      this.page = { url: new URL(path, ORIGIN), policy: answer.headers.get("Referrer-Policy") ?? "" };
+    }
     for (const line of answer.headers.getSetCookie()) {
       const [pair, ...attributes] = line.split(";");
       const at = pair.indexOf("=");
@@ -78,12 +98,17 @@ export class Browser {
     return answer;
   }
 
-  post(path: string, fields: Record<string, string>, init: { origin?: string | null } = {}): Promise<Response> {
-    return this.fetch(path, { ...form(fields), ...init });
+  /** A form posted from the page the browser shows (fetch that page first), or, with `origin`, from another site's. */
+  post(path: string, fields: Record<string, string> | [string, string][], init: { origin?: string | null } = {}):
+    Promise<Response> {
+    if (init.origin === undefined && !this.page) throw new Error(`a form is posted from a page: fetch the one ${path}'s is on`);
+    const origin = init.origin === undefined ? formOrigin(this.page!, new URL(path, ORIGIN)) : init.origin;
+    return this.fetch(path, { ...form(fields), origin });
   }
 
   /** Signs in with a code mailed to `email`: the account's id. */
   async signInByEmail(email: string): Promise<string> {
+    expect((await this.fetch("/signin?next=%2Faccount")).status).toBe(200);
     const sent = await this.post("/signin/email", { email, next: "/account" });
     expect(sent.status).toBe(200);
     const signed = await this.post("/signin/email/verify", { email, code: await mailedCode(email), next: "/account" });

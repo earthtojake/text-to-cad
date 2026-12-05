@@ -40,9 +40,8 @@ export async function appToken(browser: Browser, scopes: string[], resource = MC
   const client = await register();
   const { path, verifier } = await authorizeUrl(client, "cad:read cad:build", resource);
   const { handle } = await consent(browser, path);
-  const allowed = await browser.fetch("/oauth/authorize", { method: "POST",
-    headers: { "Content-Type": "application/x-www-form-urlencoded" },
-    body: new URLSearchParams([["handle", handle], ["decision", "allow"], ...scopes.map((scope) => ["scope", scope])]).toString() });
+  const allowed = await browser.post("/oauth/authorize",
+    [["handle", handle], ["decision", "allow"], ...scopes.map((scope): [string, string] => ["scope", scope])]);
   expect(allowed.status).toBe(302);
   const code = new URL(allowed.headers.get("Location")!).searchParams.get("code")!;
   const traded = await api("/oauth/token", form({ grant_type: "authorization_code", code, redirect_uri: CALLBACK,

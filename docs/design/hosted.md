@@ -48,8 +48,9 @@ and `Cache-Control: no-store` unless it says otherwise. Only the authorization s
 metadata, `/oauth/token`, `/oauth/register`) carry CORS headers, for an MCP client in a browser. A page of
 its own (`src/pages/`) is plain HTML with no script, under `Content-Security-Policy: default-src 'none'` (inline
 styles alone; forms post only to the service, the consent page's excepted, whose answer goes on to the app),
-`X-Frame-Options: DENY` and `Referrer-Policy: no-referrer`; the viewer's pages are the built client's, under their
-own policy (below).
+`X-Frame-Options: DENY` and `Referrer-Policy: same-origin` (no referrer to another site; not `no-referrer`, under which
+a browser posts a form with `Origin: null`, which the session refuses); the viewer's pages are the built client's,
+under their own policy (below).
 
 **Names.** `src/api/names.ts`: a name is a path a share's files and its source both take (the rules of
 `sharing.name_key`, `sharing.collision_key` and `sharing.source_name`, which `cad`, the share service and the page
@@ -436,7 +437,8 @@ runs, then the runner's tests below) runs Vitest in workerd through `@cloudflare
 network or container, the migrations applied before each file. Tests call the router, with their own routes or the
 Worker's, and a test-only authenticator that reads `Cad-Test-Account: <account> [<scope> ...]` or
 `Cad-Test-Session: <account>` (`test/auth.ts`); the Worker never reads those headers. The sign-in tests drive the
-Worker as a browser with a cookie jar (`test/browser.ts`) and as `cad login` does (`test/computer.ts`): GitHub and
+Worker as a browser with a cookie jar (`test/browser.ts`, which posts a form from the page it shows, with the `Origin`
+that page's `Referrer-Policy` lets a browser send) and as `cad login` does (`test/computer.ts`): GitHub and
 Google are stubbed by a mock of `fetch`, and the email codes are read from the mail the local `send_email` binding
 writes, through the test-only service `TEST_MAILBOX` (`vitest.config.ts`). GitHub's and Google's client ids and
 secrets there are placeholders. The earlier share service's links are written in the tests by that service's own

@@ -32,9 +32,7 @@ describe("the authorization server", () => {
     expect(text).toContain("an app on your computer");
     expect(text).toContain('value="cad:build"');
     // Only the read scope is kept.
-    const allowed = await browser.fetch("/oauth/authorize", { method: "POST",
-      headers: { "Content-Type": "application/x-www-form-urlencoded" },
-      body: new URLSearchParams([["handle", handle], ["decision", "allow"], ["scope", "cad:read"]]).toString() });
+    const allowed = await browser.post("/oauth/authorize", { handle, decision: "allow", scope: "cad:read" });
     expect(allowed.status).toBe(302);
     const back = new URL(allowed.headers.get("Location")!);
     expect(back.origin + back.pathname).toBe(CALLBACK);
