@@ -2,9 +2,12 @@
  * The device flow (RFC 8628), which `cad login` signs in by.
  *
  * - `POST /oauth/device` (`client_id=cad-cli`, `scope`): a flow, kept in KV for its 10 minutes under its device
- *   code's SHA-256 (the code itself only the computer holds), and its user code's record pointing at it.
- * - `GET /device[?code=...]`, behind the session: the code, the account it would sign in, how long ago cad login
- *   asked, and "Sign in cad on a computer? Allow / Deny"; `POST /device` records the answer.
+ *   code's SHA-256 (the code itself only the computer holds), and its user code's record pointing at it. Beside
+ *   them, for those 10 minutes alone (`device-asked:<user code>`, deleted with the answer), what the page shows of
+ *   the computer that asked: the name it gave itself and its program's (`device_name` and `client`, both optional,
+ *   each cut to 64 characters), and where the request came from as Cloudflare says it (city, country, address).
+ * - `GET /device[?code=...]`, behind the session: the code, that computer, how long ago it asked, and "Sign in to
+ *   the CLI? Approve / Cancel", over the account it would sign in; `POST /device` records the answer.
  * - The device grant of `POST /oauth/token`: `authorization_pending` until the person answers, `slow_down` for an
  *   ask sooner than the interval (which grows by 5 seconds), `access_denied`, `expired_token`; once allowed, the
  *   tokens. They are made at that ask, never kept: the service completes an authorization for `cad-cli` through the
@@ -15,11 +18,11 @@
  */
 
 import type { Env } from "../env";
-import { json, refuse } from "../http";
+import { clientKey, json, refuse } from "../http";
 import { devicePage, deviceDone } from "../pages/device";
 import { redirect } from "../pages/page";
 import type { Context } from "../worker";
-import { emailOf } from "./accounts";
+import { personOf } from "./accounts";
 import { apiResource, authorization, CLI, cliRedirect, helpers, scopesOf, type Props } from "./provider";
 import { challenge, secret, sha256 } from "./secrets";
 import { signedIn } from "./sessions";
@@ -41,6 +44,42 @@ interface Flow {
   interval: number;
   state: "pending" | "allowed" | "denied";
   account?: string;
+}
+
+/** What the page shows of the computer that asked, each as a person reads it; a part it did not give is absent. */
+export interface Asked {
+  machine?: string;
+  program?: string;
+  from?: string;
+}
+
+/** The most of a text a computer sends that is kept and shown. */
+export const SHOWN_CHARACTERS = 64;
+
+/** A text a computer sent, as it is kept and shown: a line of its own, its control and formatting characters
+ * (those that could break or reorder the page's line) taken out, `SHOWN_CHARACTERS` at most; undefined for none. */
+function shown(text: string | null): string | undefined {
+  const line = (text ?? "").replace(/[\p{Cc}\p{Cf}\p{Zl}\p{Zp}]/gu, " ").replace(/\s+/g, " ").trim();
+  return [...line].slice(0, SHOWN_CHARACTERS).join("").trim() || undefined;
+}
+
+/** Where a request came from, as Cloudflare says it of every request it passes to the Worker: the city and country
+ * it places the address in (`request.cf`), and the address itself (`CF-Connecting-IP`): "Lisbon, Portugal
+ * (203.0.113.7)". */
+function origin(request: Request): string | undefined {
+  const cf = (request.cf ?? {}) as { city?: unknown; country?: unknown };
+  const city = typeof cf.city === "string" ? shown(cf.city) : undefined;
+  const code = typeof cf.country === "string" && /^[A-Z]{2}$/.test(cf.country) ? cf.country : undefined;
+  let country = code;
+  try {
+    country = code && new Intl.DisplayNames(["en"], { type: "region" }).of(code);
+  } catch {
+    // The code itself, where the runtime names no regions.
+  }
+  const place = [city, country].filter(Boolean).join(", ");
+  const address = (request.headers.get("CF-Connecting-IP") ?? "").trim();
+  const sender = clientKey(address) === "unknown" ? "" : address;
+  return place && sender ? `${place} (${sender})` : place || sender || undefined;
 }
 
 /** The OAuth error answer of the token endpoint. */
@@ -81,6 +120,9 @@ export async function deviceStart({ request, env }: Context): Promise<Response> 
   await keep(env, hash, { user_code, scope, expires: now + DEVICE_SECONDS * 1000, asked: 0,
     interval: INTERVAL_SECONDS, state: "pending" });
   await env.OAUTH_KV.put(`device-user:${user_code}`, hash, { expirationTtl: DEVICE_SECONDS });
+  const asked: Asked = { machine: shown(form.get("device_name")), program: shown(form.get("client")),
+    from: origin(request) };
+  await env.OAUTH_KV.put(`device-asked:${user_code}`, JSON.stringify(asked), { expirationTtl: DEVICE_SECONDS });
   return json(200, { device_code: code, user_code, verification_uri: `${env.ORIGIN}/device`,
     verification_uri_complete: `${env.ORIGIN}/device?code=${user_code}`, expires_in: DEVICE_SECONDS,
     interval: INTERVAL_SECONDS });
@@ -141,6 +183,8 @@ async function waiting(env: Env, typed: string): Promise<{ hash: string; flow: F
   return hash && flow && flow.state === "pending" && flow.expires > Date.now() ? { hash, flow } : null;
 }
 
+const UNKNOWN = "That code is unknown or has expired: run cad login again.";
+
 /** GET /device: behind the session, the code to enter, or the one given and the question. */
 export async function devicePageRoute({ request, env, url }: Context): Promise<Response> {
   const session = await signedIn(request, env);
@@ -148,22 +192,28 @@ export async function devicePageRoute({ request, env, url }: Context): Promise<R
   const typed = url.searchParams.get("code");
   if (typed === null) return devicePage({});
   const found = await waiting(env, typed);
-  if (!found) return devicePage({ refusal: "That code is unknown or has expired: run cad login again.", status: 404 });
-  return devicePage({ code: found.flow.user_code, email: (await emailOf(env, session.account)) ?? "",
-    ago: Date.now() - (found.flow.expires - DEVICE_SECONDS * 1000) });
+  if (!found) return devicePage({ refusal: UNKNOWN, status: 404 });
+  const asked = await env.OAUTH_KV.get<Asked>(`device-asked:${found.flow.user_code}`, "json");
+  return devicePage({ code: found.flow.user_code, who: (await personOf(env, session.account)) ?? undefined,
+    ago: Date.now() - (found.flow.expires - DEVICE_SECONDS * 1000), asked: asked ?? {} });
 }
 
-/** POST /device: the person's answer to a code. */
+/** POST /device: the person's answer to a code. A browser no longer signed in goes to sign in and comes back to the
+ * code it was answering. */
 export async function deviceAnswerRoute({ request, env }: Context): Promise<Response> {
   const session = await signedIn(request, env);
-  if (!session) return redirect("/signin?next=%2Fdevice");
-  if (!(await signinAllowed(request, env))) return devicePage({ refusal: "Too many tries from here: wait a minute.", status: 429 });
   const given = await fields(request);
+  if (!session) {
+    const code = normalCode(given.code ?? "");
+    return redirect(`/signin?next=${encodeURIComponent(code ? `/device?code=${code}` : "/device")}`);
+  }
+  if (!(await signinAllowed(request, env))) return devicePage({ refusal: "Too many tries from here: wait a minute.", status: 429 });
   const found = await waiting(env, given.code ?? "");
-  if (!found) return devicePage({ refusal: "That code is unknown or has expired: run cad login again.", status: 404 });
+  if (!found) return devicePage({ refusal: UNKNOWN, status: 404 });
   const allowed = given.decision === "allow";
   await keep(env, found.hash, { ...found.flow, state: allowed ? "allowed" : "denied",
     account: allowed ? session.account : undefined });
   await env.OAUTH_KV.delete(`device-user:${found.flow.user_code}`);
+  await env.OAUTH_KV.delete(`device-asked:${found.flow.user_code}`);
   return deviceDone(allowed);
 }

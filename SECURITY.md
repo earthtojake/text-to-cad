@@ -304,6 +304,14 @@ plugin install` installs, is `latest`, the newest of all.
   http only to `localhost`, `127.0.0.0/8` or `[::1]`), and never along a redirect to
   another origin. A link to another host that `cad clone` is given is fetched with no
   credential at all.
+- `cad login` telling the remote more of this computer than it says it does. Starting a
+  sign-in, it sends the computer's name and `cad` with its version, and nothing else of
+  the computer; the hosted service shows them, with the city, country and address the
+  request came from, on the page where the person approves the sign-in, so they can tell
+  one that is not theirs. They prove nothing (a computer names itself as it likes): the
+  code the terminal shows is the check. A way to make that page show them as anything but
+  text, or to make the service keep them past the answer or the code's 10 minutes, is a
+  vulnerability.
 - A share that `cad clone` writes outside the folder it names, or whose files make a
   command later run in that folder, which the person did not choose to run, run code: a
   version control's folder (`.git` and the like, which `git status` reads) or a

@@ -56,6 +56,13 @@ export async function signIn(env: Env, identity: Identity): Promise<string> {
   return signed!;
 }
 
+/** Who an account is, as the pages that grant access in its name say it: its address and its name ('' for none);
+ * null for no account. */
+export async function personOf(env: Env, account: string): Promise<{ email: string; name: string } | null> {
+  return env.DB.prepare("SELECT email, name FROM accounts WHERE id = ?1").bind(account)
+    .first<{ email: string; name: string }>();
+}
+
 /** The address an account is known by, which the pages that grant access in its name show; null for none. */
 export async function emailOf(env: Env, account: string): Promise<string | null> {
   return env.DB.prepare("SELECT email FROM accounts WHERE id = ?1").bind(account).first<string>("email");

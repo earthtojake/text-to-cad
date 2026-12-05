@@ -1,42 +1,63 @@
-/** The device page: the code `cad login` shows, entered or followed by its link, and the question. */
+/** The device page: the code `cad login` shows, entered or followed by its link, the question, and its answer. */
 
-import { html, page, signedInAs } from "./page";
+import type { Asked } from "../auth/device";
+import { cardPage, notice, pair, signedInAs, TERMINAL } from "./card";
+import { html } from "./page";
 
 export interface DeviceView {
   /** The code to answer; absent, the page asks for one. */
   code?: string;
-  /** With a code: the address of the account it would sign in, and how long ago cad login asked, in milliseconds. */
-  email?: string;
+  /** With a code: whose account it would sign in, how long ago cad login asked, in milliseconds, and what it said
+   * of its computer. */
+  who?: { email: string; name: string };
   ago?: number;
+  asked?: Asked;
   refusal?: string;
   status?: number;
 }
 
-export function devicePage(view: DeviceView): Response {
-  const refusal = view.refusal ? html`<p class="refusal" role="alert">${view.refusal}</p>` : "";
-  if (!view.code) {
-    return page("Sign in cad", html`<h1>Sign in cad on a computer</h1>${refusal}
-<form method="get" action="/device">
-  <label>The code cad login shows <input name="code" autocomplete="off" autocapitalize="characters" required></label>
-  <button>Next</button>
-</form>`, { status: view.status });
-  }
-  const minutes = Math.floor((view.ago ?? 0) / 60_000);
-  const ago = minutes < 1 ? "less than a minute ago" : minutes === 1 ? "a minute ago" : `${minutes} minutes ago`;
-  return page("Sign in cad", html`<h1>Sign in cad on a computer?</h1>${refusal}
-${signedInAs(view.email ?? "", `/device?code=${view.code}`)}
-<p>The code it shows:</p><p class="code">${view.code}</p>
-<p>cad login asked for it ${ago}.</p>
-<p>Allow it only if you have just run cad login yourself and this is the code on your own computer's screen.</p>
-<form method="post" action="/device">
-  <input type="hidden" name="code" value="${view.code}">
-  <button name="decision" value="allow">Allow</button> <button name="decision" value="deny">Deny</button>
-</form>`, { status: view.status });
+/** How long ago, to the minute. */
+function since(milliseconds: number): string {
+  const minutes = Math.floor(milliseconds / 60_000);
+  return minutes < 1 ? "less than a minute ago" : minutes === 1 ? "a minute ago" : `${minutes} minutes ago`;
 }
 
-/** The answer recorded. */
+export function devicePage(view: DeviceView): Response {
+  if (!view.code) {
+    return cardPage("Sign in to the CLI", html`${pair(TERMINAL)}<h1>Sign in to the CLI</h1>
+<p class="lead">Enter the code <code>cad login</code> shows in your terminal.</p>
+${notice(view.refusal)}
+<form method="get" action="/device">
+  <div class="field"><label for="code">Code</label>
+  <input id="code" class="letters" name="code" autocomplete="off" autocapitalize="characters" spellcheck="false"
+    placeholder="XXXX-XXXX" required autofocus></div>
+  <button class="btn wide primary">Continue</button>
+</form>`, { status: view.status });
+  }
+  const asked = view.asked ?? {};
+  const said = (text: string | undefined) => text ?? html`<span class="muted">not given</span>`;
+  return cardPage("Sign in to the CLI?", html`${pair(TERMINAL)}<h1>Sign in to the CLI?</h1>
+<p class="lead">Approve only if your terminal shows this code</p>
+${notice(view.refusal)}
+<p class="shown">${view.code}</p>
+<div class="inset"><table>
+<tr><th scope="row">Machine</th><td>${said(asked.machine)}</td></tr>
+<tr><th scope="row">Program</th><td>${said(asked.program)}</td></tr>
+<tr><th scope="row">From</th><td>${said(asked.from)}</td></tr>
+<tr><th scope="row">Started</th><td>${since(view.ago ?? 0)}</td></tr>
+</table></div>
+<form method="post" action="/device" class="stack">
+  <input type="hidden" name="code" value="${view.code}">
+  <button class="btn wide primary" name="decision" value="allow">Approve</button>
+  <button class="btn wide quiet" name="decision" value="deny">Cancel</button>
+</form>`, { status: view.status, under: view.who ? signedInAs(view.who, `/device?code=${view.code}`) : "" });
+}
+
+/** The answer recorded: the last page of the browser's side. */
 export function deviceDone(allowed: boolean): Response {
-  return page(allowed ? "cad is signed in" : "Sign-in denied", allowed
-    ? html`<h1>cad is signed in</h1><p>Go back to your terminal: cad carries on there. You can close this page.</p>`
-    : html`<h1>Sign-in denied</h1><p>cad on that computer is not signed in. You can close this page.</p>`);
+  return allowed
+    ? cardPage("Approved", html`${pair(TERMINAL)}<h1>Approved</h1>
+<p class="lead">Return to your terminal: <code>cad login</code> carries on there. You can close this page.</p>`)
+    : cardPage("Cancelled", html`${pair(TERMINAL)}<h1>Cancelled</h1>
+<p class="lead">Nothing was signed in. You can close this page.</p>`);
 }
