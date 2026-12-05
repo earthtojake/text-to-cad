@@ -935,13 +935,14 @@ def _told_swept(swept: dict[str, list[str]]) -> None:
 
 def _stop(args: argparse.Namespace, prog: str) -> int:
     """``cad stop``: every script's worker and every document's reader asked to retire (each finishes what it is
-    doing, then exits), and the viewer stopped, whatever release runs it; ``--workers``, the workers and the readers
-    alone."""
+    doing, then exits), each one still there after the grace period (``workers.STOP_GRACE_SECONDS``) or that does not
+    answer ended, with its children (``workers.stop_all``), and the viewer stopped, whatever release runs it;
+    ``--workers``, the workers and the readers alone. What was ended by force is said, a line each."""
     from cad._engine import readers, workers
     from cad._engine.client import sweep
 
-    retired = workers.retire_all()
-    read = readers.retire_all()
+    stopped = workers.stop_all()
+    read = readers.stop_all()
     swept: dict[str, list[str]] = {"stopped": [], "removed": []}
     if not args.workers:
         try:
@@ -950,17 +951,41 @@ def _stop(args: argparse.Namespace, prog: str) -> int:
             raise Failed(str(error)) from None
         _told_swept(swept)
     if args.json:
-        print(json.dumps({"ok": True, "stopped": swept["stopped"], "workers": retired, "readers": read}, indent=2))
+        rows = [{"kind": kind, **{name: row[name] for name in ("key", "pid", "name", "state", "answered", "ended",
+                                                                "left")}}
+                for kind, found in (("worker", stopped), ("reader", read)) for row in found]
+        print(json.dumps({"ok": True, "stopped": swept["stopped"], "workers": [row["key"] for row in stopped],
+                          "readers": [row["key"] for row in read], "ended": [row for row in rows if row["ended"]],
+                          "left": [row for row in rows if row["left"]]}, indent=2))
         return 0
     for address in swept["stopped"]:
         print(f"stopped the viewer at {address}")
-    if retired:
-        print(f"asked {len(retired)} worker{'' if len(retired) == 1 else 's'} to stop")
-    if read:
-        print(f"asked {len(read)} document reader{'' if len(read) == 1 else 's'} to stop")
-    if not swept["stopped"] and not retired and not read:
+    for noun, found in (("worker", stopped), ("document reader", read)):
+        went = [row for row in found if not row["ended"] and not row["left"]]
+        if went:
+            print(f"stopped {len(went)} {noun}{'' if len(went) == 1 else 's'}")
+        for row in found:
+            if row["ended"] or row["left"]:
+                print(stop_line(noun, row))
+    if not swept["stopped"] and not stopped and not read:
         print("nothing was running")
     return 0
+
+
+def stop_line(noun: str, row: dict[str, Any]) -> str:
+    """``cad stop``'s line for a member it ended by force, or could not end (``workers.stop_all``'s row)."""
+    from cad._engine.workers import STOP_GRACE_SECONDS
+
+    name = Path(str(row.get("name") or row.get("key"))).name
+    if not row.get("answered"):
+        why = "did not answer"
+    elif row.get("state") in ("building", "previewing", "reading", "awaiting"):
+        why = f"was still {row['state']} {STOP_GRACE_SECONDS:g} s after it was asked to stop"
+    else:
+        why = f"had not gone {STOP_GRACE_SECONDS:g} s after it was asked to stop"
+    if row.get("left"):
+        return f"could not end the {noun} of {name} (pid {row.get('pid') or 'unknown'}), which {why}"
+    return f"ended the {noun} of {name} (pid {row['pid']}) by force, which {why}: {row['ended']}"
 
 
 def main(argv: list[str] | None = None, prog: str = "python -m cad._cli.engine_verbs") -> int:

@@ -36,7 +36,7 @@ from cad._state import places
 from cad._engine import record
 
 __all__ = ["OPT_OUT", "DOCUMENTS", "ask", "begin", "draw", "export", "here", "interpreter", "kernel", "key", "last_reason",
-           "listed", "reach", "retire_all"]
+           "listed", "reach", "retire_all", "stop_all"]
 
 # ``CAD_READER=0`` reads every document in the asking process, with no reader.
 OPT_OUT = "CAD_READER"
@@ -294,3 +294,11 @@ def retire_all() -> list[str]:
     from cad._engine.workers import retire_all as retire_every
 
     return retire_every(record.READERS)
+
+
+def stop_all(grace: float | None = None) -> list[dict[str, Any]]:
+    """Every live reader stopped as ``cad stop`` stops the workers (``workers.stop_all``): asked to retire, and ended
+    where it has not gone within the grace period, or does not answer."""
+    from cad._engine.workers import stop_all as stop_every
+
+    return stop_every(record.READERS, grace)

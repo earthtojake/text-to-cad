@@ -516,6 +516,9 @@ def _in_worker(script: Path, functions: list[str] | None, cwd: Path, verify: boo
     worker = workers.reach(script)
     if worker is None:
         return None
+    busy = workers.busy_with(script, worker.entry)
+    if busy is not None:  # an earlier build under way, an interrupted run's maybe: this one waits behind it
+        waiting(f"cad: {busy}")
 
     def relay(message: dict[str, Any]) -> None:
         if "progress" in message:

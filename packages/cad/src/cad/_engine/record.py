@@ -55,7 +55,7 @@ from cad._engine.file_lock import exclusive
 
 __all__ = ["LEASE_SECONDS", "LEAVING_SECONDS", "READERS", "STARTING_SECONDS", "WORKERS", "Admit", "Entry", "Held",
            "Lease", "Seen", "admit", "alive", "claim", "entries", "entry", "ids_append", "ids_lookup", "ids_said",
-           "read_json", "reader_cap", "sweep", "worker_cap", "write_json"]
+           "lives", "read_json", "reader_cap", "sweep", "worker_cap", "write_json"]
 
 # The kinds of member the record keeps, each in its own folder (``_members``).
 WORKERS = "workers"
@@ -223,6 +223,14 @@ def _alive(item: Entry, now: float) -> bool:
         return True
     handle.close()
     return False
+
+
+def lives(item: Entry, now: float | None = None) -> bool:
+    """Whether ``item``'s process lives now (``_alive``: its lock held, or admitted and starting), its folder there,
+    asked under ``registry.lock``."""
+    now = time.time() if now is None else now
+    with _registry():
+        return item.folder.is_dir() and _alive(item, now)
 
 
 def _remove(item: Entry) -> None:

@@ -784,7 +784,7 @@ class Serving:
         self.ceiling = memory_ceiling_mb()
         self.door: Any = None
         self.said_cache: str | None = None
-        self.state: dict[str, Any] = {"state": "starting", "lastUsed": time.time(), "rssMb": None,
+        self.state: dict[str, Any] = {"state": "starting", "lastUsed": time.time(), "rssMb": None, "busySince": None,
                                       "kernelLoaded": False, "progress": None, "outcome": None, "builds": 0,
                                       "queued": 0, "documents": {}, "parameters": {}, "overMemory": False,
                                       "handing": {}, "handed": {}, "pieces": {}}
@@ -1035,7 +1035,7 @@ class Serving:
         began = time.perf_counter()
         fresh = self.built == 0
         self.busy = True
-        self.set(state="building", progress=None, lastUsed=time.time())
+        self.set(state="building", progress=None, lastUsed=time.time(), busySince=time.time())
         reports: list[dict[str, Any]] = []
         answer: dict[str, Any]
         try:
@@ -1104,7 +1104,7 @@ class Serving:
             with self.lock:
                 promised = {**(self.state.get("handing") or {}), **giving.promised(handing)}
             self.set(state=RETIRING if self.retiring.is_set() else "idle", progress=None, lastUsed=time.time(),
-                     documents=self.book.documents(), parameters=self.book.parameters(), builds=self.built,
+                     busySince=None, documents=self.book.documents(), parameters=self.book.parameters(), builds=self.built,
                      handing=promised)
         self.drain()
         send(answer)
@@ -1128,7 +1128,7 @@ class Serving:
         request, send = job.request, job.send
         ident = str(request.get("document"))
         self.busy = True
-        self.set(state="previewing", lastUsed=time.time())
+        self.set(state="previewing", lastUsed=time.time(), busySince=time.time())
         try:
             row, found, last = self.book.checked(ident, request.get("values"))
             if not found:
@@ -1151,7 +1151,7 @@ class Serving:
             from cad._engine import document
 
             document.fresh()  # a preview's parts are handed on to nobody
-            self.set(state=RETIRING if self.retiring.is_set() else "idle", lastUsed=time.time())
+            self.set(state=RETIRING if self.retiring.is_set() else "idle", lastUsed=time.time(), busySince=None)
 
     # --- idle ------------------------------------------------------------------------------------------------
 

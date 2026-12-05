@@ -42,8 +42,9 @@ from cad._state import places
 from cad._engine.door import Connection, dial_at
 from cad._engine.worker import OTHER_ENV, RETIRING
 
-__all__ = ["OPT_OUT", "OTHER_ENV", "RETIRING", "START_SECONDS", "Worker", "WorkerLost", "awaited", "key", "last_reason",
-           "prestart", "reach", "retire", "retire_all", "spawn"]
+__all__ = ["END_SECONDS", "OPT_OUT", "OTHER_ENV", "RETIRING", "START_SECONDS", "STOP_GRACE_SECONDS", "Worker",
+           "WorkerLost", "awaited", "end", "key", "last_reason", "prestart", "reach", "retire", "retire_all", "running",
+           "spawn", "stop_all"]
 
 # ``CAD_WORKER=0`` builds every model in its caller's own process, with no worker.
 OPT_OUT = "CAD_WORKER"
@@ -52,6 +53,11 @@ OPT_OUT = "CAD_WORKER"
 START_SECONDS = 10.0
 # How long a dial waits for a greeting, once the hello is taken: a live worker greets on a thread of its own.
 GREETING_SECONDS = 5.0
+# How long ``cad stop`` gives a member it asked to retire to finish what it is doing and go (``stop_all``): a build
+# answered within it is answered. Then one still there is ended (``end``), ``END_SECONDS`` given a terminated one
+# before it is killed.
+STOP_GRACE_SECONDS = 5.0
+END_SECONDS = 2.0
 # The module a worker runs as.
 MODULE = "cad._engine.worker"
 # How many of the last lines a lost worker printed its loss says.
@@ -195,11 +201,40 @@ def reach(script: str | os.PathLike, *, start: bool = True) -> Worker | None:
     found = _dial(item)
     if found is not None or not start:
         return found
+    stuck = stuck_in_build(script, item)
+    if stuck is not None:  # its door closed as it retires, its build not done: no start waits for it to go
+        return _none(stuck)
     try:
         process = _start(script, item)
     except OSError as error:
         return _none(f"no worker could start: {error.strerror or error}")
     return awaited(item, process)
+
+
+def _span(seconds: float) -> str:
+    seconds = int(max(0.0, seconds))
+    return f"{seconds} s" if seconds < 120 else f"{seconds // 60} min"
+
+
+def busy_with(script: str | os.PathLike, item: record.Entry) -> str | None:
+    """Where the worker of ``item`` is in a build or a preview now (its state's ``busySince``), the line a run of
+    ``script`` that meets it says: which worker, since when, and how to end it; else None."""
+    state = item.state() or {}
+    since = state.get("busySince")
+    if not isinstance(since, (int, float)) or isinstance(since, bool):
+        return None
+    pid = (item.record() or {}).get("pid")
+    return (f"{Path(script).name}'s worker (pid {pid}) is still in a build it began {_span(time.time() - since)} ago"
+            " and finishes it before it takes another; `cad stop` ends it")
+
+
+def stuck_in_build(script: str | os.PathLike, item: record.Entry) -> str | None:
+    """Where the worker of ``item`` lives, retiring (its door closed), and still in a build, why no worker can be
+    had for ``script`` now (``busy_with``); else None."""
+    if not record.lives(item) or not record._retiring(item):
+        return None
+    said = busy_with(script, item)
+    return None if said is None else said.replace("finishes it before it takes another", "is retiring")
 
 
 def awaited(item: record.Entry, process: Any, what: str = "worker") -> Worker | None:
@@ -250,6 +285,109 @@ def retire_all(kind: str = record.WORKERS) -> list[str]:
         if retire(item):
             asked.append(item.key)
     return asked
+
+
+def stop_all(kind: str = record.WORKERS, grace: float | None = None) -> list[dict[str, Any]]:
+    """Every live member of ``kind`` stopped (``cad stop``'s): each asked to retire (``retire``), given ``grace``
+    seconds (``STOP_GRACE_SECONDS``) to finish what it is doing and go, and each still there then ended with its
+    process group (``end``), its entry swept. A row per member: its ``key``, ``pid``, ``name`` (its script or file),
+    the ``state`` it was in, whether it ``answered`` the request to retire, ``ended`` -- None where it went by
+    itself, else how it was ended (``terminated``, ``killed``) -- and whether it is ``left`` alive all the same."""
+    from concurrent.futures import ThreadPoolExecutor
+
+    grace = STOP_GRACE_SECONDS if grace is None else grace
+    found = record.alive(kind=kind)
+    with ThreadPoolExecutor(max_workers=max(1, min(16, len(found)))) as pool:  # one that does not answer waits alone
+        answered = list(pool.map(lambda seen: retire(seen.entry), found))
+    rows = []
+    for seen, said in zip(found, answered):
+        made = seen.entry.record() or {}
+        pid = made.get("pid")
+        rows.append({"key": seen.entry.key, "pid": pid if isinstance(pid, int) and not isinstance(pid, bool) else None,
+                     "name": made.get("script") or made.get("path"), "state": seen.state.get("state"),
+                     "answered": said, "ended": None, "entry": seen.entry})
+    deadline = time.monotonic() + grace
+    while any(record.lives(row["entry"]) for row in rows) and time.monotonic() < deadline:
+        time.sleep(0.05)
+    for row in rows:
+        if row["pid"] is not None and record.lives(row["entry"]):
+            row["ended"] = end(row["pid"])
+    deadline = time.monotonic() + END_SECONDS  # its lock let go a moment after it ends
+    while any(row["ended"] and record.lives(row["entry"]) for row in rows) and time.monotonic() < deadline:
+        time.sleep(0.02)
+    if rows:
+        try:
+            record.sweep(kind=kind)
+        except OSError:
+            pass
+    for row in rows:
+        row["left"] = record.lives(row.pop("entry"))  # its process not known, or not ours to end
+    return rows
+
+
+def running(pid: int) -> bool:
+    """Whether process ``pid`` runs: neither gone nor a zombie waiting to be collected (Linux's ``/proc``)."""
+    if os.name == "nt":
+        import _winapi
+
+        try:
+            handle = _winapi.OpenProcess(0x100000, False, pid)  # SYNCHRONIZE
+        except OSError:
+            return False
+        try:
+            return _winapi.WaitForSingleObject(handle, 0) != 0  # WAIT_OBJECT_0: it ended
+        finally:
+            _winapi.CloseHandle(handle)
+    try:
+        os.kill(pid, 0)
+    except ProcessLookupError:
+        return False
+    except PermissionError:
+        return True
+    try:
+        with open(f"/proc/{pid}/stat", encoding="ascii", errors="replace") as handle:
+            return handle.read().rpartition(")")[2].split()[:1] != ["Z"]
+    except OSError:
+        return True  # no /proc (macOS): a signal answered
+
+
+def end(pid: int, seconds: float | None = None) -> str | None:
+    """Member ``pid`` ended, with every process of its group (it leads one: ``spawn`` starts it in a session of its
+    own; its kernel process among them): terminated, and killed where it is still there ``seconds``
+    (``END_SECONDS``) later -- a stopped process (``SIGSTOP``) takes no signal but the kill. ``terminated`` or
+    ``killed``; None where it was gone already. On Windows, terminated at once (``TerminateProcess``): ``killed``."""
+    import signal
+
+    seconds = END_SECONDS if seconds is None else seconds
+    if not running(pid):
+        return None
+    if os.name == "nt":
+        try:
+            os.kill(pid, signal.SIGTERM)  # TerminateProcess
+        except OSError:
+            return None
+        return "killed"
+    try:
+        group = os.getpgid(pid) == pid
+    except OSError:
+        return None
+
+    def send(number: int) -> None:
+        try:
+            (os.killpg if group else os.kill)(pid, number)
+        except OSError:
+            pass
+
+    send(signal.SIGTERM)
+    deadline = time.monotonic() + seconds
+    while running(pid) and time.monotonic() < deadline:
+        time.sleep(0.02)
+    how = "killed" if running(pid) else "terminated"
+    send(signal.SIGKILL)  # the leader where it stays, and any of its group left behind it
+    deadline = time.monotonic() + seconds
+    while running(pid) and time.monotonic() < deadline:
+        time.sleep(0.02)
+    return how
 
 
 def child_environment() -> dict[str, str]:

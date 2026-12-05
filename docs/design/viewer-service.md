@@ -99,7 +99,7 @@ cad_server/              # forwarders alone: the three modules earlier releases 
   (KiCad's own checks) and `cad mujoco check MODEL.xml` (`_cli/integrations.py`).
 - **What runs**: `cad status` says whether the viewer runs, its release, each script's worker and what it
   builds, and each document's reader, read from the record and starting nothing; `cad stop` stops the viewer and
-  asks every worker and reader to retire.
+  asks every worker and reader to retire, ending each one still there after the grace period.
   `cad server start` is the earlier spelling of the viewer's start, kept (`--foreground` runs it in this process);
   `cad server stop` and `cad server status` run `cad stop` and `cad status` and name them in a line on stderr; `cad server
   --rotate-token` replaces the page token. No command needs the viewer but `cad viewer`. On Windows, `cad server

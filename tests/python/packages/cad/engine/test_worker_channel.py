@@ -64,6 +64,22 @@ GATED = """\
         return bd.Box(1, 2, 3)
 """
 
+# A model whose body never ends: only its worker's end stops it.
+ENDLESS = """\
+    import time
+
+    import build123d as bd
+    from cad import xbf
+
+
+    @xbf
+    def endless():
+        print("in the loop", flush=True)
+        while True:
+            time.sleep(0.02)
+        return bd.Box(1, 1, 1)
+"""
+
 CRASH = """\
     import os
 
@@ -273,6 +289,94 @@ class BuildTest(WorkerCase):
         worker = self.reached(script)
         self.assertNotEqual(worker.pid, os.getpid(), "the one started, once the entry was free")
         self.assertIn("done", worker.request(self.order(worker, script))[0])
+
+
+class StopTest(WorkerCase):
+    """``cad stop``'s end of the workers (``workers.stop_all``): asked to retire, given the grace period, and ended
+    with their group where still there; and what a run that meets a worker still in a build says."""
+
+    def building(self, script: Path, *, said: str) -> tuple:
+        """A build of ``script`` asked of its worker on a thread of its own, awaited until its model prints ``said``:
+        the worker, the thread, and where its answer (or loss) lands."""
+        worker = self.reached(script)
+        heard, answers = threading.Event(), []
+
+        def ask() -> None:
+            from cad._engine import workers
+
+            try:
+                answers.append(worker.request(self.order(worker, script),
+                                              lambda frame: frame.get("log") == said and heard.set())[0])
+            except workers.WorkerLost as lost:
+                answers.append(lost)
+
+        thread = threading.Thread(target=ask)
+        thread.start()
+        self.addCleanup(thread.join, 60)
+        awaited(heard.is_set, what=f"the model saying {said!r}")
+        return worker, thread, answers
+
+    def test_a_build_that_never_ends_is_ended_with_its_worker_after_the_grace_period_and_said(self) -> None:
+        from cad._engine import record, workers
+
+        script = self.script("endless", ENDLESS)
+        worker, thread, answers = self.building(script, said="in the loop")
+        began = time.monotonic()
+        [row] = workers.stop_all(grace=1.0)
+        self.assertGreaterEqual(time.monotonic() - began, 1.0, "the grace period given first")
+        self.assertEqual({name: row[name] for name in ("pid", "state", "answered", "ended", "left")},
+                         {"pid": worker.pid, "state": "building", "answered": True, "ended": "terminated",
+                          "left": False}, row)
+        self.assertFalse(alive(worker.pid))
+        self.assertEqual(record.entries(), [], "its entry swept")
+        thread.join(60)
+        self.assertIsInstance(answers[0], workers.WorkerLost, "the build's caller hears its worker went")
+        from cad._cli.engine_verbs import stop_line
+
+        self.assertEqual(stop_line("worker", row), f"ended the worker of endless.py (pid {worker.pid}) by force, which "
+                                                   f"was still building {workers.STOP_GRACE_SECONDS:g} s after it was "
+                                                   "asked to stop: terminated")
+
+    def test_a_build_that_finishes_within_the_grace_period_is_answered_and_its_worker_goes_by_itself(self) -> None:
+        from cad._engine import workers
+
+        script = self.script("gated", GATED)
+        worker, thread, answers = self.building(script, said="at the gate")
+        opened = threading.Timer(0.5, (script.parent / "gate").touch)
+        opened.start()
+        self.addCleanup(opened.join)
+        [row] = workers.stop_all(grace=60.0)
+        self.assertEqual((row["answered"], row["ended"], row["left"]), (True, None, False), row)
+        thread.join(60)
+        self.assertTrue(all(report["ok"] for report in answers[0]["done"]), answers)
+        self.assertFalse(alive(worker.pid))
+
+    def test_a_run_that_meets_its_worker_still_in_a_build_says_so_and_how_to_end_it(self) -> None:
+        from cad._engine import record, workers
+
+        script = self.script("endless", ENDLESS)
+        worker, _thread, _answers = self.building(script, said="in the loop")
+        busy = workers.busy_with(script, worker.entry)
+        self.assertRegex(busy or "", rf"^endless\.py's worker \(pid {worker.pid}\) is still in a build it began \d+ s "
+                                     r"ago and finishes it before it takes another; `cad stop` ends it$")
+        # Asked to retire, its door closed: a run builds without it at once, and says why.
+        self.assertTrue(workers.retire(worker.entry))
+
+        def closed() -> bool:
+            found = workers._dial(worker.entry)
+            if found is not None:
+                found.close()
+            return found is None
+
+        awaited(closed, what="its door closed")
+        began = time.monotonic()
+        self.assertIsNone(workers.reach(script))
+        self.assertLess(time.monotonic() - began, workers.START_SECONDS, "no start waited for")
+        self.assertRegex(workers.last_reason or "", r"still in a build .* and is retiring; `cad stop` ends it$")
+        [row] = workers.stop_all(grace=0.0)
+        self.assertEqual(row["ended"], "terminated", row)
+        self.assertEqual(record.entries(), [])
+        workers.last_reason = None
 
 
 class PrestartTest(WorkerCase):
