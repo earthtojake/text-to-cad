@@ -42,6 +42,9 @@ class Profile:
     cProfile never pushed (Python 3.12+). Native time belongs to its Python caller. It records
     with the worker's other threads held at ``quiet``; a caller's own threads in an in-process
     build are the caller's to keep still.
+
+    ``enable`` is given builtins=False as well: Python 3.14's ``enable`` takes the flag with a
+    default of on, so a bare ``enable()`` records every builtin call the constructor left out.
     """
 
     def __init__(self, *, project: Path) -> None:
@@ -56,7 +59,7 @@ class Profile:
         _RECORDING.acquire()
         _DEPTH.value = getattr(_DEPTH, "value", 0) + 1
         self.started = time.perf_counter()
-        self.profiler.enable()
+        self.profiler.enable(builtins=False)
         return self
 
     def __exit__(self, *exc_info: Any) -> None:

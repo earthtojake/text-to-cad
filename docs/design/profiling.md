@@ -31,4 +31,6 @@ reused by a later build. Failed model reports include the work observed before f
 
 `cProfile` slows call-heavy Python code, so compare shares with care. It runs with
 `builtins=False`: native OCCT time belongs to the Python function that called it,
-which also avoids pybind11's unmatched profile events on Python 3.12 and later.
+which also avoids pybind11's unmatched profile events on Python 3.12 and later. The
+flag goes to `enable` as well as to the constructor, since Python 3.14's `enable()`
+turns builtins back on by default.

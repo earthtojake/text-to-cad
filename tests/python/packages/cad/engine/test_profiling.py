@@ -68,6 +68,9 @@ class ProfilingTest(unittest.TestCase):
             self.assertEqual([row[timing] for row in rows], sorted((row[timing] for row in rows), reverse=True))
             for row in rows:
                 self.assertGreater(row["calls"], 0, row)
+                # Builtins are not recorded: a builtin's time is its Python caller's, and its row (pstats files
+                # it under "~") never appears.
+                self.assertNotEqual(row["file"], "~", f"{table}: {row['function']}")
                 self.assertGreaterEqual(row["cumulative_seconds"], row["self_seconds"],
                                         f"{table}: {row['function']} at {row['file']}:{row['line']}, {row['calls']} calls "
                                         f"({row['primitive_calls']} primitive): {json.dumps(profile, indent=1)}")
