@@ -1058,8 +1058,9 @@ class CadApp:
         cannot watch -- an id that is no document's, a place that is none, an export job (``export=<job>``, which an
         earlier release's page names: the viewer runs none) -- is left out and said, one ``refused`` event each
         (``{"kind": "document" | "place" | "export", "name", "error"}``, as a sync says it), and the rest stand; only an
-        address that names something else than ``doc``, ``home`` and ``export`` is a 400."""
-        unknown = sorted({name for name, _value in request.query if name not in ("doc", "home", "export")})
+        address that names something else than ``doc``, ``home`` and ``export`` is a 400 -- and ``token``, the credential
+        every route takes (a printed link's), which the gate has read."""
+        unknown = sorted({name for name, _value in request.query if name not in ("doc", "home", "export", "token")})
         if unknown:
             raise ApiError(400, f"an event stream names doc, home and export, not {', '.join(unknown)}",
                            "name documents by doc=<id>, places by home=<place>, export jobs by export=<job>")
