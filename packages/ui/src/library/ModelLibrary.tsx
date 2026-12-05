@@ -342,7 +342,8 @@ export interface LibraryAction {
  * document the workspace lists (its Recents' read), named Models, with no Starred, no projects and no star, for a host
  * whose documents are in no folders (a service's account); `actions`, a document's own items after the host's file
  * actions; `note`, a word a document's line adds (its state at the host: "Shared"); and `welcome`, what the home with
- * nothing in it shows in place of its own welcome.
+ * nothing in it shows in place of its own welcome, and of its title and its search: the page is the welcome's, which
+ * has the page's heading.
  */
 export interface LibraryOptions {
   flat?: boolean;
@@ -1058,6 +1059,8 @@ export function ModelLibrary({ workspace, onOpen, layout = "grid", onLayoutChang
       </div> : null}
     <p className="m-0 text-muted-foreground" aria-hidden="true">{WELCOME_FORMATS}</p>
   </div>;
+  // A host's welcome has the page: no title over it, and no search of a list that has nothing.
+  const welcomed = empty && place.view === "recents" && Boolean(options?.welcome) && !awaited && Boolean(read || shown.failed);
   // A place with nothing to list, or nothing that matches, says so in one muted line, where its first row would stand.
   const line = (state: string, text: string, status = false) => <p className="m-0 text-muted-foreground" role={status ? "status" : undefined} data-library-state={state}>{text}</p>;
   // The place's first read under way, or failed with nothing to show.
@@ -1074,7 +1077,8 @@ export function ModelLibrary({ workspace, onOpen, layout = "grid", onLayoutChang
       : shownProject?.missing ? line("missing", t("home.projectMissing"))
         : reading ? <Placeholders layout={layout} />
           : place.view === "project" && unread ? line("failed", shown.unreachable ? t("live.needed") : t("home.folderFailed"))
-            : empty && place.view === "recents" ? options?.welcome ?? welcome
+            : welcomed ? options?.welcome
+            : empty && place.view === "recents" ? welcome
               : !inPlace.length && !folders.length ? line("empty", searching ? t("home.noMatchingModels") : nothing)
                 : !matching.length && !folders.length ? line("unmatched", t("home.noMatchingModels"), true)
                   : recentShown.length ? <>
@@ -1101,8 +1105,8 @@ export function ModelLibrary({ workspace, onOpen, layout = "grid", onLayoutChang
   return <div className="cad-library flex size-full flex-col bg-background text-ui" data-library-layout={layout} data-library-place={here}>
     {/* Home's own controls: in the navbar's right end where there is a navbar (`slots`), else in a bar of the page's own,
         the navbar's row on the panel's inset. Neither names the place: its title does. */}
-    {slots ? slots.right ? createPortal(<>{search}{importMenu}</>, slots.right) : null
-      : <div className={cn(NAVBAR_ROW_CLASS, "justify-end border-border bg-sidebar px-(--panel-inset)")} data-library-bar=""><div className="flex items-center gap-2">{search}{importMenu}</div></div>}
+    {slots ? slots.right ? createPortal(<>{welcomed ? null : search}{importMenu}</>, slots.right) : null
+      : <div className={cn(NAVBAR_ROW_CLASS, "justify-end border-border bg-sidebar px-(--panel-inset)")} data-library-bar=""><div className="flex items-center gap-2">{welcomed ? null : search}{importMenu}</div></div>}
     <LibraryFrame places={places} panel={panel} onPanelChange={onPanelChange}>
       {/* A page: it scrolls, with the platform's own scrollbar, only when there is more of it than fits. Padded by the
           panel's inset on every side (more below, clear of a host's composer floating over the bottom), its blocks 16px
@@ -1113,14 +1117,14 @@ export function ModelLibrary({ workspace, onOpen, layout = "grid", onLayoutChang
             project's folder's path, with its glyph and its ⋯) at the left, the title the first to truncate; at the right,
             where the place lists anything, the way back, Sort and the layout, centred on the title. The content starts
             16px under it. */}
-        <div ref={headRef} className="relative flex min-h-control min-w-0 items-center gap-2" data-library-head="">
+        {welcomed ? null : <div ref={headRef} className="relative flex min-h-control min-w-0 items-center gap-2" data-library-head="">
           {sizer}
           {shownProject ? <Folder className="size-glyph flex-none text-muted-foreground" aria-hidden="true" /> : null}
           {title}
           {shownProject ? projectMenu(shownProject) : null}
           {backControl}
           {lists ? <div className={cn("flex flex-none items-center gap-2", !backControl && "ml-auto")} data-library-toolbar="">{sortMenu}{layoutSwitch}</div> : null}
-        </div>
+        </div>}
         {error || (unread && place.view !== "project") ? <p className="m-0 text-destructive" role="alert" data-library-error="">{error || (shown.unreachable ? t("live.needed") : shown.error)}</p> : null}
         {note && note.at === here ? <p className="m-0 text-foreground" role="status" data-library-note="">{note.text}</p> : null}
         {body}

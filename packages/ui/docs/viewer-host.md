@@ -324,7 +324,9 @@ A hosted service's pages of an account's own (`apps/web`'s `HostedApp.tsx`: the 
 `/d/<id>`) are a host with a home and no engine: `CadViewer` over a `Workspace` of the account's documents
 (`host/hostedHome.js`: one place, Recents' read, its rows the service's list, read with the session's cookie and asked
 again while the page is seen; the rest refused or empty, its `capabilities` all off), set flat by `library` (a
-`LibraryOptions`: `flat`, the host's `actions` and `note` of a document, its `welcome`), with the account in the
+`LibraryOptions`: `flat`, the host's `actions` and `note` of a document, and its `welcome`, which stands for the
+whole home while the account has nothing: no title, no search and no controls over it; the service's is its Get
+started screen, `apps/web/src/GetStarted.tsx`, the guide to connecting an agent it reads from its page), with the account in the
 panel's foot (`account`) and the service's own mark as the navbar's logo (`mark`: a picture's address, drawn at 16px in
 the C's place, the logo doing all it did). Its history goes to each document's own page and the home by a page load:
 nothing moves in place. A share's page there stays the host with no engine below, with the service's `mark`.

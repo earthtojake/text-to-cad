@@ -565,7 +565,7 @@ describe("the sign-in page", () => {
     expect(page).toContain('<main class="site-main card-page">');
     expect(page).not.toContain('class="site-header"');
     expect(page).not.toContain('class="site-nav"');
-    expect(page).toContain('<a class="card-home" href="/" aria-label="cad.fun home"><img class="cadfun-logo" src="/brand/cadfun-lockup.svg"');
+    expect(page).toContain('<a class="card-home" href="/" aria-label="cad.fun home"><img class="cadfun-logo" src="/brand/cadfun-word.svg"');
     expect(page.match(/<section class="card">/g)?.length).toBe(1);
     expect(page).toContain("<h1>Sign in</h1>");
     const [github, google, email] = ["Continue with GitHub</a>", "Continue with Google</a>", "Email me a code</button>"]

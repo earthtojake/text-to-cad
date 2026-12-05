@@ -260,7 +260,8 @@ frosted surface ([The frosted surface](design-system.md#the-frosted-surface)).
   folders (a service's account): one place, Models (a box), every document its Recents' read lists, with no Starred,
   no projects and no star. Its documents' ⋯ add the host's own actions (`actions`, a destructive one after a
   separator, one past undoing asked first in a dialog that says what goes), its cards a word of their state at the
-  host (`note`: Shared), and the home with nothing in it shows the host's welcome (`welcome`). Why: the same home, by
+  host (`note`: Shared), and the home with nothing in it is the host's welcome (`welcome`) alone, with no title row
+  and no search over it. Why: the same home, by
   configuration, not a second one.
 - **The place** fills the rest, on the page's colour, padded by the panel's inset (16px) on all four sides, at every
   width and on a phone, its blocks (the head, the folders, the cards, a line) 16px apart. Why: the

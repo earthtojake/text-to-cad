@@ -8,6 +8,7 @@ import type { CadDocument, CadService, HostedClient } from '@cad/core/client';
 import { Button } from '@cad/ui/primitives/button';
 import { translateIn, useI18n } from '@cad/ui/i18n';
 import { usePageShell } from './BundleApp';
+import { GetStarted, pageGuide } from './GetStarted';
 import { createBrowserDownloads } from './host/downloads';
 import { pageClipboard } from './host/clipboard';
 import { createNewTabOpener } from './host/newTab.js';
@@ -45,7 +46,8 @@ export function pageClient(client: HostedClient | null): CadService {
 }
 
 /**
- * The home with nothing in it, on the hosted service: how a person's agent reaches it, in short (a coding agent takes
+ * The home with nothing in it, on a page that carries no guide to connecting an agent (`pageGuide`: the service's
+ * page carries one, and its home is `GetStarted`): how a person's agent reaches it, in short (a coding agent takes
  * the plugin, a chat app adds the service's server as a connector), the way to the page that says how in full
  * (`/install`), and to a personal token, which a script or CI signs in with (the account's page makes one).
  */
@@ -79,6 +81,8 @@ export function HostedWelcome() {
 function useLibrary(workspace: HostedWorkspace, onSignedOut: () => void): LibraryOptions {
   const { t } = useI18n();
   const changes = useMemo(() => hostedChanges(), []);
+  // The guide to connecting an agent, where the page carries it: with no model yet, the home is how to get the first.
+  const guide = useMemo(() => pageGuide(), []);
   return useMemo(() => {
     const after = (done: Promise<void>) => done.then(() => workspace.changed(), (error: { code?: string }) => {
       if (error?.code === SIGNED_OUT) onSignedOut();
@@ -86,7 +90,7 @@ function useLibrary(workspace: HostedWorkspace, onSignedOut: () => void): Librar
     });
     return {
       flat: true,
-      welcome: <HostedWelcome />,
+      welcome: guide ? <GetStarted guide={guide} /> : <HostedWelcome />,
       note: (row: LibraryRow) => (workspace.entry(row.id)?.share ? t('hosted.home.shared') : null),
       actions(row: LibraryRow): LibraryAction[] {
         const share = workspace.entry(row.id)?.share as { id: string; link: string } | null | undefined;
@@ -101,7 +105,7 @@ function useLibrary(workspace: HostedWorkspace, onSignedOut: () => void): Librar
         ];
       },
     };
-  }, [workspace, changes, onSignedOut, t]);
+  }, [workspace, changes, guide, onSignedOut, t]);
 }
 
 /**

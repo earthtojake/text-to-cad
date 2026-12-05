@@ -16,6 +16,7 @@ import type { Env } from "../env";
 import { refuse } from "../http";
 import type { Context } from "../worker";
 import { escape, html, page, redirect } from "./page";
+import { connectGuide } from "./site";
 
 /** A document's or share's id: 22 base64url characters. */
 const ID = /^[A-Za-z0-9_-]{22}$/;
@@ -41,7 +42,8 @@ export async function pageHeaders(html: string, { base = false } = {}): Promise<
   const policy = structuredClone(CSP);
   if (base) policy["base-uri"] = ["'self'"];
   for (const [, attributes, text] of html.matchAll(/<script\b([^>]*)>([\s\S]*?)<\/script\s*>/gi)) {
-    if (/\bsrc\s*=/i.test(attributes) || text.length === 0) continue;
+    // A script of another type is data the page reads, never run: the policy has nothing to allow.
+    if (/\bsrc\s*=/i.test(attributes) || /\btype\s*=\s*["']?application\/json/i.test(attributes) || text.length === 0) continue;
     const digest = new Uint8Array(await crypto.subtle.digest("SHA-256", UTF8.encode(text)));
     policy["script-src"].push(`'sha256-${btoa(String.fromCharCode(...digest))}'`);
   }
@@ -83,8 +85,13 @@ export function sharePageGone(): Response {
  * of one segment, `/home` among them). */
 export const HOME_MARK = '<meta name="cad-page" content="home">';
 
+/** Where the home's page carries the guide to connecting an agent (`connectGuide`), as JSON the client reads: what its
+ * home shows while the account has no document. */
+export const CONNECT_ID = "cad-connect";
+
 /** The viewer's `index.html`, under the page's policy; with `base`, its `<base href="/">` first in its head, and with
- * `home` the home's mark after it; with `report`, the link to report the share at that path last in its body. */
+ * `home` the home's mark after it, and the guide to connecting an agent where the deploy built one; with `report`, the
+ * link to report the share at that path last in its body. */
 export async function viewerPage(request: Request, env: Env,
   { base = false, home = false, report }: { base?: boolean; home?: boolean; report?: string } = {}): Promise<Response> {
   const index = await env.ASSETS.fetch(new Request(new URL("/index.html", request.url), { method: "GET" }));
@@ -93,7 +100,11 @@ export async function viewerPage(request: Request, env: Env,
   if (base) {
     const head = /<head\b[^>]*>/i.exec(html);
     if (!head) return refuse("not_found", "The viewer deployed with this service has no head to its page.");
-    html = `${html.slice(0, head.index + head[0].length)}<base href="/">${home ? HOME_MARK : ""}${html.slice(head.index + head[0].length)}`;
+    // JSON in a script that is data: no `<` of it can end the script.
+    const guide = home ? (await connectGuide(request, env))?.replace(/</g, "\\u003c") : null;
+    html = `${html.slice(0, head.index + head[0].length)}<base href="/">${home ? HOME_MARK : ""}`
+      + (guide ? `<script type="application/json" id="${CONNECT_ID}">${guide}</script>` : "")
+      + html.slice(head.index + head[0].length);
   }
   if (report !== undefined) {
     const end = html.search(/<\/body\s*>/i);

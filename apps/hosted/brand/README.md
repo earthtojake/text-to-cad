@@ -1,9 +1,11 @@
 # cad.fun's logo
 
-cad.fun's logo, in whole pixels: the block logo `cad plugin install` builds in a terminal
-(`packages/cad/src/cad/_plugin/terminal.py`), with its letters, its view, its colours and its shading, and a dot, an
-F, a U and an N drawn to the letters' rules. CAD is the terminal logo's blue; the dot and FUN are its lighter blue.
-`generate.mjs` draws every other file here; none is edited by hand.
+cad.fun's logo is text-to-cad's own block letters (`apps/docs/public/brand/logo-cad.svg`) in the product's brand
+blue: each letter its front outline pushed back up and to the right, a face for every edge that looks that way, a
+dark line round each face, a light line inside the upper and the front ones, and a soft shadow under the whole. C, A
+and D are the letters of `models/branding/src/profiles.json`, so CAD here is that file's drawing in another colour;
+the dot, F, U and N are drawn to the same rules. The mark is the C alone; the word keeps its dot, which is part of
+the name. `generate.mjs` draws every other file here; none is edited by hand.
 
 ```sh
 node apps/hosted/brand/generate.mjs           # writes every file again, the same bytes each run
@@ -16,47 +18,55 @@ It needs Node alone: no dependency, no network.
 
 | File | What it is |
 | --- | --- |
-| `cadfun-mark.svg` | The square mark: the C in blue and the dot in the lighter blue, 32 pixels a side |
-| `cadfun-mark-small.svg` | The mark for 16 and 32 px, 16 pixels a side: the C and the dot redrawn with each face one colour and the outer edge alone |
-| `cadfun-lockup.svg` | The word CAD.FUN, 140 by 29 pixels: a header's logo, on a light page and on a dark one |
-| `cadfun-hero-light.svg`, `cadfun-hero-dark.svg` | The word on the sketch's grid, a unit of room around it, 152 by 41 pixels: for a page's hero. The two differ in the grid's dots alone, lighter for a light page |
-| `cadfun-mark-animated.svg`, `cadfun-lockup-animated.svg`, `cadfun-hero-light-animated.svg`, `cadfun-hero-dark-animated.svg` | The same drawings, building themselves once as the terminal builds its logo (below) |
-| `favicon.svg`, `favicon-16.png`, `favicon-32.png`, `favicon.ico` (16, 32 and 48 px) | The small mark, for a browser's tab |
-| `apple-touch-icon.png` (180 px), `icon-192.png`, `icon-512.png` | The mark on the terminal's dark ground and the sketch's grid, filling the square, for a home screen |
+| `cadfun-mark.svg` | The mark: the C alone, in the middle of its square, the shape of `logo-c.svg` |
+| `cadfun-mark-small.svg`, `favicon.svg` | The mark for 16 and 32 px: the same C filling its square, each face one colour, no lines and no shadow |
+| `cadfun-word.svg` | The word CAD.FUN, 23.56 by 5.56 units: sized by its height |
+| `cadfun-word-animated.svg` | The word building itself, then moving for as long as it is shown (below) |
+| `favicon-16.png`, `favicon-32.png`, `favicon.ico` (16, 32 and 48 px) | The small mark, for a browser's tab |
+| `apple-touch-icon.png` (180 px), `icon-192.png`, `icon-512.png` | The mark on the viewer's dark ground, filling the square, for a home screen |
+
+The mark is what a page's header shows, top left; the word is for a hero or a card.
 
 ## Colours
 
-| | Front faces | Top faces | Side faces | Edges |
-| --- | --- | --- | --- | --- |
-| Blue (CAD) | `#39b0e9` to `#249ddd` to `#1785bf` | `#94d9fa` to `#51ade1` | `#258cc5` to `#0b5887` | `#123e59` |
-| Lighter blue (the dot and FUN) | `#94d9fa` to `#51ade1` | `#d1f1ff` to `#94d9fa` | `#39b0e9` to `#1785bf` | `#123e59` |
+The brand blue (`--brand` of `packages/ui/src/styles/palette.css`) for C, A and D, and its lighter blue
+(`--brand-text` on the dark theme) for the dot and F, U and N. A face is a gradient between two of these.
 
-The blue is the terminal logo's. The lighter blue is a step up the same colours: its front faces are the blue's top
-faces and its side faces the blue's front faces. Both keep the blue's dark edge, a pixel wide, round every face,
-which is what holds the lighter letters on a white page: one lockup serves a light page and a dark one. The grid's
-dots are `#3b6e8c`, and `#a9c3d2` on a light page; the icons' ground is `#071924`.
+| | Front faces | Top faces | Side faces | Lines round a face | Light line inside |
+| --- | --- | --- | --- | --- | --- |
+| Blue (C, A, D) | `#43a0fd` to `#3b8cf0` to `#2f75cf` | `#96cdff` to `#579ff1` | `#377cd5` to `#204a91` | `#16345d` | `#d3e9ff` |
+| Lighter blue (the dot, F, U, N) | `#b6dcff` to `#6aaeff` | `#eaf6ff` to `#b6dcff` | `#67b0ff` to `#4384dd` | `#24416a` | `#ffffff` |
 
-## Showing one
+The shadow is `#0a244c` at 22%. The dark line round every face is what holds the lighter letters on a white page:
+one drawing serves a light page and a dark one. The small mark's faces are `#3b8cf0`, `#96cdff` and `#285fad`; the
+icons' ground is `#282b33`.
 
-A drawing's pixel is one unit of its SVG's box, and the SVG's `width` and `height` are its size in pixels. Show it at
-that size or a whole multiple of it (the lockup at 29, 58 or 87 px high), where every pixel is as large as the next.
-At any other size `shape-rendering="crispEdges"` keeps the edges hard, and pixels differ by a screen pixel.
+## The letters
 
-## The animations
+A letter is 3 units wide and 4 high, the next half a unit on, and its depth shows 0.84 to the right and 0.84 up.
+Strokes are 1 or 1.5 wide, corners cut by 0.5, every point on the half unit. The F is the profiles' E without its
+foot, the U their A upside down without its bar, the N two stems and a diagonal a stroke wide, and the dot one unit
+square on the baseline.
 
-An animated file is its drawing built in the terminal logo's steps, at its pace: the grid's dots, the front faces'
-outlines sketched round (0.45 s), the faces filled (0.15 s), the letters extruded from the front back (0.55 s) and a
-glint across them (0.47 s), 1.62 seconds in all. The mark's and the lockup's dots go as the letters rise; a hero's
-stay, as they are in its still. It is CSS alone, plays once as the file loads, and ends as the still drawing, pixel
-for pixel; to play it again, load it again.
+## The animation
 
-Each file turns its animation off for a reader who prefers reduced motion, but a browser may not pass that
-preference to a file it shows as an image. A page that shows one says so itself:
+`cadfun-word-animated.svg` builds the word as a part is modelled, in 2.7 seconds: the sketch's grid and its two
+guides, each letter's outline drawn round and filled (the next letter 0.08 s behind), each then pushed back from its
+front face, and the grid gone. What it ends as is `cadfun-word.svg`. After that the depth leans to one side and the
+other and back, once every 8 seconds, for as long as the drawing is shown.
+
+It is SMIL, inside the file, so a page may show it as an image. A page that carries the drawing as its own markup
+can move it: every face is a `path` with `data-face`, its edge's two ends, and is that edge pushed along the depth,
+which the drawing gives as `data-depth` (with `data-built`, the seconds the build takes, and `data-sway`, the lean's
+period and reach). A page that takes the faces over removes their `animate` children and sets each `d` itself; the
+same markup put in again builds itself again.
+
+The file cannot turn its animation off for a reader who prefers reduced motion. A page that shows it says so itself:
 
 ```html
 <picture>
-  <source media="(prefers-reduced-motion: reduce)" srcset="cadfun-lockup.svg">
-  <img src="cadfun-lockup-animated.svg" width="140" height="29" alt="cad.fun">
+  <source media="(prefers-reduced-motion: reduce)" srcset="cadfun-word.svg">
+  <img src="cadfun-word-animated.svg" height="72" alt="cad.fun">
 </picture>
 ```
 
@@ -65,6 +75,7 @@ preference to a file it shows as an image. A page that shows one says so itself:
 `build.mjs` copies every drawn file (`.svg`, `.png`, `.ico`) into the Worker's static assets at `/brand/`, and
 `favicon.ico` to the root as well, which a browser asks for on any page, the viewer's among them (its client names no
 icon of its own). The service's pages name `favicon.svg`, `favicon.ico` and `apple-touch-icon.png` in their head
-(`src/pages/page.ts`); their header shows `cadfun-lockup.svg` (`src/pages/logo.ts`), and the landing page's hero
-`cadfun-hero-light` or `-dark`, animated unless the reader prefers less motion
-(`apps/docs/src/cad-fun/landing.tsx`). `_headers` keeps them a day.
+(`src/pages/page.ts`); their header shows `cadfun-mark.svg` (`src/pages/logo.ts`), the viewer's navbar
+`cadfun-mark-small.svg`, and the landing page's hero and the home's Get started screen the word, building itself
+unless the reader prefers less motion (`apps/docs/src/cad-fun/landing.tsx`, `apps/web/src/GetStarted.tsx`).
+`_headers` keeps them a day.

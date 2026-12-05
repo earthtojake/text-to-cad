@@ -1810,6 +1810,8 @@ it("is flat by the host's configuration: one place of every document, no star or
   render(<ModelLibrary library={library([])} options={options} />);
   expect(await screen.findByText('Connect an agent')).toBeTruthy();
   expect(screen.queryByText('Nothing here yet')).toBeNull();
+  // The page is the welcome's: no title of the place over it, and no search of a list with nothing in it.
+  expect([screen.queryByRole('heading', { name: 'Models' }), screen.queryByRole('searchbox'), document.querySelector('[data-library-head]')]).toEqual([null, null, null]);
   cleanup();
   // The engine's home, with no options, keeps its star and its places.
   render(<ModelLibrary library={library([model('plain.step')])} />);

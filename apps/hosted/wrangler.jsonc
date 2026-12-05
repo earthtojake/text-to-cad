@@ -30,15 +30,15 @@
   ],
 
   // The viewer's built client, copied in before a deploy and never committed. The Worker answers the API, the
-  // sign-in and account pages, the documents' and shares' pages and every HTML file; any other path that is a file
-  // is served as it is.
+  // sign-in and account pages, the documents' and shares' pages, every HTML file and the guide its pages are given
+  // (site/connect.json, which it makes its own first); any other path that is a file is served as it is.
   "assets": {
     "directory": "./viewer",
     "binding": "ASSETS",
     "html_handling": "none",
     "not_found_handling": "none",
     "run_worker_first": ["/v1/*", "/oauth/*", "/.well-known/*", "/signin*", "/signout", "/device", "/account", "/d/*",
-                         "/s/*", "/x/*", "/*.html"]
+                         "/s/*", "/x/*", "/*.html", "/site/connect.json"]
   },
 
   // One Account object an account: its build queue, its machine's lease, its meters and waits. One Builder an

@@ -1,7 +1,8 @@
 #!/usr/bin/env node
 // The Worker's static assets, ./viewer (wrangler.jsonc), as a deploy builds them: the viewer's built client copied
 // in; in site/, the landing page and the install guide rendered from the docs site's components with their
-// stylesheet (site.mjs), which the Worker serves at / and /install, and in agents/ the pictures they show; in brand/
+// stylesheet, their script and the guide they show (site.mjs), which the Worker serves at / and /install, and in
+// agents/ the pictures they show; in brand/
 // the logo's files (./brand), with favicon.ico at the root, which a browser asks for on any page; and in
 // mcp/, the CAD app's page the MCP server serves (src/mcp/app.ts): the shell
 // (apps/mcp/dist/shell.html) and the hosted app it loads (apps/mcp/dist/hosted/app.js).
@@ -50,10 +51,12 @@ rmSync(to, { recursive: true, force: true });
 cpSync(from, to, { recursive: true, filter: (source) => !source.endsWith(".map") });
 // The view core's modules are named by their content (`libcad.<16 hex>.wasm`): served without the Worker, they are
 // marked immutable here, so a browser keeps a module, and the code it compiled from it, for good.
-// The pages' stylesheet is named by its content too; the agents' pictures and the logo's files are kept a day.
+// The pages' stylesheet and script are named by their content too; the agents' pictures and the logo's files are kept
+// a day.
 writeFileSync(join(to, "_headers"), "/*\n  X-Robots-Tag: noindex, nofollow\n  X-Content-Type-Options: nosniff\n"
   + "/libcad/*.wasm\n  Cache-Control: public, max-age=31536000, immutable\n"
   + "/site/*.css\n  Cache-Control: public, max-age=31536000, immutable\n"
+  + "/site/*.js\n  Cache-Control: public, max-age=31536000, immutable\n"
   + "/agents/*\n  Cache-Control: public, max-age=86400\n"
   + "/brand/*\n  Cache-Control: public, max-age=86400\n"
   + "/favicon.ico\n  Cache-Control: public, max-age=86400\n");
@@ -62,6 +65,9 @@ mkdirSync(join(to, "site"));
 writeFileSync(join(to, "site", "landing.html"), site.landing);
 writeFileSync(join(to, "site", "install.html"), site.install);
 writeFileSync(join(to, "site", site.name), site.css);
+writeFileSync(join(to, "site", site.scriptName), site.script);
+// The guide the front pages show, which the viewer's home shows too (src/pages/viewer.ts).
+writeFileSync(join(to, "site", "connect.json"), site.connect);
 cpSync(PICTURES, join(to, "agents"), { recursive: true });
 // The logo's drawn files, not the script that draws them or its notes; the viewer's client has no icon of its own, so
 // the one at the root is every page's.

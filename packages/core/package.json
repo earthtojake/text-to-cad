@@ -10,6 +10,10 @@
       "import": "./dist/client/index.js"
     },
     "./common/*": "./dist/common/*",
+    "./connect": {
+      "types": "./dist/connect/index.d.ts",
+      "import": "./dist/connect/index.js"
+    },
     "./lib/*": "./dist/lib/*",
     "./package.json": "./package.json",
     "./prompt": {
