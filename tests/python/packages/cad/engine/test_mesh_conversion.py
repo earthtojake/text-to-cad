@@ -133,6 +133,42 @@ class RefusalsAreTheReferences(ConversionTestCase):
                     self.assertEqual(got, f"{path.name} is not a 3MF package: {says}")
                     self.assertNotIn("\n", got)
 
+    def test_an_stl_cut_short_mislabelled_or_not_finite_is_refused_and_one_with_bytes_after_its_facets_is_read(self) -> None:
+        # A binary STL that does not hold the facets its header counts, a GLB named .stl and an ASCII STL of nan and
+        # inf are refused, by both, before anything is written; a binary STL whose header opens with "solid", with
+        # bytes after its facets, is read as the whole one is.
+        made = self.folder / "stls"
+        made.mkdir(exist_ok=True)
+        whole = fixtures.binary_stl(made / "whole.stl").read_bytes()
+        cut = made / "cut.stl"
+        cut.write_bytes(whole[:84 + 50 * 5 + 7])
+        glb = made / "glb.stl"
+        glb.write_bytes(next(path for path in self.fixtures if path.suffix == ".glb").read_bytes())
+        nan = made / "nan.stl"
+        nan.write_text("solid bad\nfacet normal 0 0 1\nouter loop\nvertex 0 0 0\nvertex nan 0 0\nvertex 0 inf 0\n"
+                       "endloop\nendfacet\nendsolid bad\n", encoding="ascii")
+        infinite = made / "infinite.stl"
+        infinite.write_bytes(whole[:84 + 12] + bytes.fromhex("0000807f") + whole[84 + 16:])
+        count = int.from_bytes(glb.read_bytes()[80:84], "little")
+        says = {cut: "cut.stl is not a whole STL: its header counts 12 facets of 50 bytes, and 257 bytes follow it",
+                glb: f"glb.stl is not a whole STL: its header counts {count} facets of 50 bytes, and "
+                     f"{glb.stat().st_size - 84} bytes follow it",
+                nan: "nan.stl: a vertex is not a finite number (nan)",
+                infinite: "infinite.stl: a vertex is not a finite number (inf)"}
+        for path, said in says.items():
+            for to in ("3mf", "glb"):
+                with self.subTest(source=path.name, to=to):
+                    expected, got = self.refusal(path, to)
+                    self.assertEqual((got, expected), (said, said))
+        solid, same = made / "solid.stl", made / "same" / "solid.stl"
+        solid.write_bytes(b"solid cube".ljust(80, b" ") + whole[80:] + b"\0" * 9)
+        same.parent.mkdir(exist_ok=True)
+        same.write_bytes(whole)  # the whole STL by the same name: what the one with bytes after it is read as
+        for to in ("3mf", "glb"):
+            with self.subTest(source=solid.name, to=to):
+                expected, got = self.written(solid, to)
+                self.assertTrue(got == expected and got == self.written(same, to)[1])
+
 
 if __name__ == "__main__":
     unittest.main()

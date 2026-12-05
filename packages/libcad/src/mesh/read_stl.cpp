@@ -1,7 +1,9 @@
 // mesh/read_stl.cpp: an STL's triangles, binary or ASCII (formats/stl.py), as one part, its corners welded where they
 // are the same point (reader._welded), its numbers millimetres (an STL says no unit). Binary or ASCII is told as
-// three's STLLoader tells it: binary where the size is the header, the count and that many 50-byte facets; else ASCII
-// where "solid" opens it (within its first bytes); else binary. A facet's own normal is not read.
+// three's STLLoader tells it, but for bytes after the facets: binary where the header, the count and that many 50-byte
+// facets fit in the file (bytes after them not read); else ASCII where "solid" opens it (within its first bytes); else
+// a binary STL that does not hold the facets its header counts, refused. A vertex that is not a finite number is
+// refused. A facet's own normal is not read.
 #include <cmath>
 #include <cstring>
 #include <unordered_map>
@@ -20,7 +22,7 @@ bool binary(const uint8_t* data, size_t size) {
   if (size >= 84) {
     uint32_t count;
     std::memcpy(&count, data + 80, 4);
-    if (84 + 50 * (uint64_t)count == size) return true;
+    if (84 + 50 * (uint64_t)count <= size) return true;
   }
   for (size_t offset = 0; offset < 5; ++offset)
     if (offset + 5 <= size && std::memcmp(data + offset, "solid", 5) == 0) return false;
@@ -83,6 +85,14 @@ struct KeyHash {
   }
 };
 
+// The corners, each a finite number; else refused, naming the first that is not as Python's repr names it.
+void finite(const std::vector<double>& corners, const std::string& name) {
+  for (double value : corners)
+    if (!std::isfinite(value))
+      throw Refused(name + ": a vertex is not a finite number (" +
+                    (std::isnan(value) ? "nan" : value > 0 ? "inf" : "-inf") + ")");
+}
+
 }  // namespace
 
 File read_stl(const uint8_t* data, size_t size, const std::string& name) {
@@ -91,7 +101,10 @@ File read_stl(const uint8_t* data, size_t size, const std::string& name) {
     if (size < 84) throw Refused(said(name, 256) + " is too short to be an STL");
     uint32_t declared;
     std::memcpy(&declared, data + 80, 4);
-    const uint64_t count = std::min<uint64_t>(declared, (size - 84) / 50);
+    const uint64_t count = declared;
+    if (84 + 50 * count > size)
+      throw Refused(said(name, 256) + " is not a whole STL: its header counts " + std::to_string(count) +
+                    " facets of 50 bytes, and " + std::to_string(size - 84) + " bytes follow it");
     corners.resize(count * 9);
     for (uint64_t t = 0; t < count; ++t) {
       float corner[9];
@@ -101,6 +114,7 @@ File read_stl(const uint8_t* data, size_t size, const std::string& name) {
   } else {
     corners = ascii_corners(data, size, said(name, 256));
   }
+  finite(corners, said(name, 256));
   // reader._welded: each point once, in the order the corners first hold it, and the triangles as its indices.
   const std::string stem = stem_of(name);
   File file;
