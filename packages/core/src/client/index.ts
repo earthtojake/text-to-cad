@@ -16,5 +16,7 @@ export { deriveShareBits, isShareSecret, openShare, openShareFiles, readShareAdd
   SHARE_DAMAGED, SHARE_FORMAT, SHARE_ID_PATTERN, SHARE_PREFETCH, SHARE_UNAVAILABLE, SHARE_UNSUPPORTED } from './share.js';
 
 export { createViewCoreExports, VIEW_CORE_EXPORTS } from './viewcore.js';
+// Experimental, off unless a page asks for it: a share's parameters previewed by building its source in the page.
+export { BROWSER_BUILD_BASE, browserBuildRequested, withBrowserBuild } from './browserBuild/index.js';
 
 export * from './exports.js';

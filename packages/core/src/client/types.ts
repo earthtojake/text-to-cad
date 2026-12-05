@@ -107,7 +107,9 @@ export type CadDocumentPreview = { superseded: true } | { superseded?: false; do
  * carries the backend's `code` (`CadParametersRefusal`).
  */
 export interface CadDocumentParameters {
-  rows: CadDocumentParameter[];
+  /** The rows; or, where a backend reads them off the document itself (the experimental in-browser build), a function
+   * of the document's structure, null for none. */
+  rows: CadDocumentParameter[] | ((structure: any) => CadDocumentParameter[] | null);
   preview(values: Record<string, number>, options?: CadRequestOptions): Promise<CadDocumentPreview>;
 }
 /**
@@ -287,7 +289,14 @@ export interface ShareFiles {
   files: Map<string, { bytes: number; sha256: string }>;
   /** A file's bytes, checked against its size and SHA-256; null for a path that is none of the files. */
   read(path: string, options?: CadRequestOptions): Promise<Uint8Array | null>;
+  /** The source that made the document, where it travels: its files and a read of one, fetched only when asked. */
+  source: ShareSource | null;
   dispose(): void;
+}
+/** A share's source (experimental: only the in-browser build reads it): each file's size and SHA-256, and its bytes. */
+export interface ShareSource {
+  files: Map<string, { bytes: number; sha256: string }>;
+  read(path: string, options?: CadRequestOptions): Promise<Uint8Array | null>;
 }
 /**
  * One document read from a set of files (`openFilesDocument`: files in hand, or a share's), a `CadDocument` as every
@@ -306,6 +315,8 @@ export interface CadFilesDocument extends CadDocument {
 /** The viewer's CAD service over one document read from files (`openLocalDocument`, `openShare`): that document alone. */
 export interface CadFilesClient extends CadService {
   readonly document: CadFilesDocument;
+  /** A share's source, where it travels (`openShare`'s; experimental: only the in-browser build reads it). */
+  readonly source?: ShareSource;
   /** What the viewer shows it by: `/<its name>`. */
   readonly file: string;
 }
