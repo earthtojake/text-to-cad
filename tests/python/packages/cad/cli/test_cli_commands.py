@@ -34,6 +34,7 @@ TYPES = {
     "srdf": ("inspect", "snapshot"),
     "kicad_pcb": ("export",),
     "kicad_sch": ("export",),
+    "gsl": ("inspect",),
 }
 COMMANDS = ("export", "inspect", "snapshot", "dfm", "fea", "viewer", "server", "mcp", "run", "requirement", "doctor",
             "cache", "setup", "telemetry", "update", "plugin", "status", "stop", "login", "logout", "push", "clone")
@@ -197,11 +198,12 @@ class TheCommandTable(unittest.TestCase):
                                           **state})
         code, _, err = _run(["inspect", "robot.txt"])
         self.assertEqual((code, err), (2, "cad inspect: robot.txt is not a file cad inspect takes: it takes .xbf, "
-                                          ".step, .stp, .glb, .urdf or .srdf\n"))
+                                          ".step, .stp, .glb, .urdf, .srdf or .gsl\n"))
         # An .xml is no document type: a MuJoCo model's file, which its integration's command takes.
         code, _, err = _run(["inspect", "robot.xml"])
         self.assertEqual((code, err), (2, "cad inspect: robot.xml is not a file cad inspect takes: it takes .xbf, "
-                                          ".step, .stp, .glb, .urdf or .srdf (cad mujoco check takes .xml and .mjcf)\n"))
+                                          ".step, .stp, .glb, .urdf, .srdf or .gsl (cad mujoco check takes .xml and "
+                                          ".mjcf)\n"))
 
     def test_a_file_whose_path_holds_a_hash_is_its_type_s(self) -> None:
         """A folder or a file named with a '#' (project#1) is the file whole, as ``cad._engine.addresses.parts``
@@ -256,7 +258,7 @@ class TheCommandTable(unittest.TestCase):
         self.assertEqual(("step", "solve", None), resolve("fea", ["arm.STP"]))
         code, _, err = _run(["inspect", "arm"])
         self.assertEqual((code, err), (2, "cad inspect: arm is not a file cad inspect takes: it takes .xbf, .step, "
-                                          ".stp, .glb, .urdf or .srdf\n"))
+                                          ".stp, .glb, .urdf, .srdf or .gsl\n"))
         code, _, err = _run(["mujoco", "check", "arm.xbf"])
         self.assertEqual((code, err), (2, "cad mujoco check: arm.xbf is a xbf, not a file cad mujoco check takes (.xml "
                                           "or .mjcf): cad dfm takes it\n"))
@@ -397,7 +399,7 @@ class MujocoCheck(unittest.TestCase):
         self.model.write_text(_MJCF, encoding="utf-8")
 
     def test_the_command_table_names_the_integration_apart_from_the_types(self) -> None:
-        self.assertEqual({"kicad": "cad._cli.kicad", "mujoco": "cad._cli.mujoco", "omega": "cad._cli.omega"},
+        self.assertEqual({"kicad": "cad._cli.kicad", "mujoco": "cad._cli.mujoco"},
                          cli.INTEGRATION_COMMANDS)
         self.assertFalse(set(cli.INTEGRATION_COMMANDS) & set(DOCUMENT_TYPES), "a name is a type's or an integration's")
         self.assertEqual(("mujoco check", ["arm.xml"]), cli.resolve(["mujoco", "check", "arm.xml"]))
@@ -646,6 +648,35 @@ class KicadViews(unittest.TestCase):
                                               "in 0.12); KiCad's own plot of a board is cad run kicad-cli pcb export png "
                                               "...")
             self.assertEqual(["b.kicad_pcb"], [path.name for path in Path(folder).iterdir()], "nothing was drawn")
+
+
+class GslModels(unittest.TestCase):
+    """A GSL model's verbs: ``cad inspect part.gsl``, its check, the omega integration's code, which has no command of
+    its own; refused by name where omega-core has no build, before anything is downloaded."""
+
+    def setUp(self) -> None:
+        folder = tempfile.TemporaryDirectory()
+        self.addCleanup(folder.cleanup)
+        self.model = Path(folder.name) / "part.gsl"
+        self.model.write_text("@scene(24)\nreturn sphere(8);\n", encoding="utf-8")
+
+    def test_the_integration_has_no_command_and_the_type_s_check_is_inspect(self) -> None:
+        self.assertNotIn("omega", cli.INTEGRATION_COMMANDS)
+        code, _, err = _run(["omega", "check", str(self.model)])
+        self.assertEqual((2, "cad: unknown command 'omega'; 'cad --help' lists the commands\n"), (code, err))
+        code, _, err = _run(["dfm", str(self.model)])
+        self.assertEqual(2, code)
+        self.assertIn("cad dfm takes xbf, step, stl, glb, threemf and dxf files", err)
+
+    def test_a_check_on_a_platform_omega_core_has_no_build_for_is_refused_by_name(self) -> None:
+        from unittest import mock
+
+        with mock.patch("cad._envs.integration_env.carries", return_value=False), \
+                mock.patch("cad._envs.extras._system", return_value="win32"), \
+                mock.patch("cad._envs.extras._make", side_effect=AssertionError("nothing is made")):
+            code, _, err = _run(["inspect", str(self.model)])
+        self.assertEqual((1, "cad inspect: cad's omega integration has no build for Windows x86-64: it runs on macOS "
+                             "arm64, macOS x86-64, Linux x86-64 and Linux arm64\n"), (code, err))
 
 
 if __name__ == "__main__":

@@ -102,6 +102,48 @@ def _urdf_validate(argv: list[str], prog: str) -> int:
                      prog=prog, as_json=bool(getattr(args, JSON_FLAG_DEST)), verbose=bool(args.verbose))
 
 
+def _gsl_validate(argv: list[str], prog: str) -> int:
+    """``cad inspect part.gsl``: a GSL model's check (``cad.gsl.validate``), the omega integration's, run here where
+    this environment holds it, else in the environment of ``cad[omega]`` (made on first need, refused by name on a
+    platform omega-core has no build for), as an integration's own check runs (``cad._cli.integrations``). The check
+    keeps the mesh that passes in the cache, where the viewer finds it (``cad.gsl._kept``)."""
+    from cad._envs import integration_env
+
+    target = ("cad.gsl", "validate")
+    if integration_env.carries("omega"):
+        return _checked("gsl", target, argv, prog)
+    from cad.results import CheckFinding, CheckResult
+    from cad._cli.from_function import JSON_FLAG_DEST, _call_arguments, _explicit_option_dests, _verb, emit, \
+        generated_parser
+
+    parser = _present(_typed(generated_parser(target, prog=prog), "gsl", "validate", _first_parameter(target)))
+    parsed = parser.parse_args(argv)
+    positional, keywords = _call_arguments(_verb(target), parsed, explicit_keywords=_explicit_option_dests(parser, argv))
+
+    def said(line: str) -> None:
+        print(f"{prog}: {line}", file=sys.stderr, flush=True)
+
+    as_json = bool(getattr(parsed, JSON_FLAG_DEST))
+    from cad._envs import base, extras
+
+    try:  # refused by name on a platform omega-core has no build for, before any making starts
+        extras.supported(["omega"], base.Installation.here().arch)
+        python = integration_env.environment("omega", said)
+    except (base.Refused, integration_env.Failed) as error:
+        return _failed(as_json, prog, str(error))
+
+    def elsewhere() -> CheckResult:
+        found = integration_env.call(python, "gsl", "validate",
+                                     [str(Path(value).expanduser().resolve()) for value in positional],
+                                     {name: str(Path(value).expanduser().resolve()) if isinstance(value, Path) else value
+                                      for name, value in keywords.items()})
+        return CheckResult(ok=bool(found["ok"]), path=Path(found["path"]),
+                           findings=tuple(CheckFinding(**finding) for finding in found.get("findings") or ()),
+                           summary=str(found.get("summary") or ""), measurements=found.get("measurements") or {})
+
+    return emit(elsewhere, prog=prog, as_json=as_json, verbose=bool(getattr(parsed, "verbose", False)))
+
+
 def package_map(entries: Sequence[str]) -> "dict[str, Path] | None":
     """``NAME=PATH`` pairs as the map ``cad.urdf.validate`` takes, or None for no roots; ``ArgumentRefused``
     (a ``ValueError``) naming ``--packages`` for one that is no such pair."""
@@ -848,6 +890,8 @@ for _entry in DOCUMENT_TYPES.values():
             OPERATIONS[(_entry.id, _name)] = _ranges(_entry.id)
         elif (_entry.id, _name) == ("urdf", "validate"):
             OPERATIONS[(_entry.id, _name)] = _urdf_validate
+        elif (_entry.id, _name) == ("gsl", "validate"):
+            OPERATIONS[(_entry.id, _name)] = _gsl_validate
         else:
             OPERATIONS[(_entry.id, _name)] = _generated(_entry.id, _name)
 del _entry, _name

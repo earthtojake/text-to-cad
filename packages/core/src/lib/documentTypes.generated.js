@@ -192,6 +192,21 @@ export const DOCUMENT_TYPE_REGISTRY = Object.freeze({
       ],
       "decorator": false,
       "held": false
+    },
+    {
+      "id": "gsl",
+      "title": "GSL",
+      "wire": "gsl",
+      "extensions": [
+        ".gsl"
+      ],
+      "mime": "text/plain; charset=utf-8",
+      "view": "mesh",
+      "operations": [
+        "validate"
+      ],
+      "decorator": false,
+      "held": false
     }
   ],
   "aliases": {

@@ -28,7 +28,7 @@ Files are exports, written when asked.
 | See a model, a view or a pose | `cad snapshot src/bracket.xbf out.png` | [Snapshots](references/snapshot-review.md) |
 | Articulate a mechanism, find joint limits | build123d joints in the body; `cad inspect src/arm.xbf --ranges` | [Kinematics](references/kinematics.md) |
 | Explode, reveal or showcase a model | `animation()` in the body | [Animation](references/animation.md) |
-| Model an implicit part in GSL (omega): lattices, infill, blended organic shapes | A `.gsl` with `@scene(size)`; `cad omega check part.gsl` after every edit | [GSL](references/omega-gsl.md) |
+| Model an implicit part in GSL (omega): lattices, infill, blended organic shapes | A `.gsl` with `@scene(size)`; `cad inspect part.gsl` after every edit | [GSL](references/omega-gsl.md) |
 | Can it be machined, bent, molded or printed? | `cad dfm src/bracket.xbf --process ...` | [Can it be made?](#can-it-be-made) |
 | Open an existing CAD file | Show it | [Show the model](#show-the-model) |
 

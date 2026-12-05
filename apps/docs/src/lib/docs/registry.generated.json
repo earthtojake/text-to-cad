@@ -632,6 +632,36 @@
         ]
       },
       "producers": []
+    },
+    {
+      "id": "gsl",
+      "title": "GSL",
+      "summary": "an implicit (signed-distance) model in GSL, omega-core's language: shown, checked, exported and drawn as its mesh, which gsl makes and cad checks against the field",
+      "extensions": [
+        ".gsl"
+      ],
+      "mime": "text/plain; charset=utf-8",
+      "view": "mesh",
+      "content": [
+        "field",
+        "bodies",
+        "scene box"
+      ],
+      "operations": [
+        {
+          "name": "validate",
+          "summary": "mesh it with gsl and check the mesh against the field: it compiles, it is closed and manifold, it points outward, it stops short of the @scene box, and its volume is the field's; a mesh that passes is kept, and is what the viewer shows",
+          "integration": "omega",
+          "engine": false,
+          "files": []
+        }
+      ],
+      "decorator": false,
+      "held": false,
+      "reader": false,
+      "readerIntegration": null,
+      "edit": null,
+      "producers": []
     }
   ],
   "aliases": {
@@ -852,21 +882,11 @@
     },
     {
       "name": "omega",
-      "summary": "omega-core's gsl, the compiler and mesher of GSL, Gradient Control Laboratories' language for implicit (signed-distance) models, and its client for the field's queries: `cad run gsl compile -t stl part.gsl` meshes a model as gsl does, and `cad omega check part.gsl` judges the mesh against the field, since gsl exits 0 on one it got wrong",
+      "summary": "omega-core's gsl, the compiler and mesher of GSL, Gradient Control Laboratories' language for implicit (signed-distance) models, and its client for the field's queries: `cad run gsl ...` is gsl as it is, and a GSL model's check (`cad inspect part.gsl`) meshes it with gsl and judges the mesh against the field, since gsl exits 0 on one it got wrong",
       "extra": "omega",
       "process": "separate",
-      "operations": [
-        {
-          "name": "check",
-          "summary": "mesh a GSL model with gsl and check the mesh against the field: it compiles, it is closed and manifold, it points outward, it stops short of the @scene box, and its volume is the field's",
-          "integration": "omega",
-          "engine": false,
-          "files": []
-        }
-      ],
-      "files": [
-        ".gsl"
-      ],
+      "operations": [],
+      "files": [],
       "modules": [
         "omega_core"
       ],

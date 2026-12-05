@@ -200,13 +200,19 @@
      "doc": 29
     }
    ]
+  },
+  {
+   "name": "gsl",
+   "module": "cad.gsl",
+   "title": "GSL",
+   "doc": 30
   }
  ],
  "integrations": [
   {
    "name": "build123d",
    "module": "cad.build123d",
-   "doc": 30,
+   "doc": 31,
    "members": [
     {
      "name": "ClosestPoints",
@@ -219,7 +225,7 @@
      "bases": [
       "RuntimeError"
      ],
-     "doc": 31
+     "doc": 32
     },
     {
      "name": "GeometryIssue",
@@ -235,223 +241,223 @@
      "name": "animation",
      "kind": "function",
      "signature": "(assembly: Any, name: str, *, duration: Any) -> Any",
-     "doc": 32
+     "doc": 33
     },
     {
      "name": "body",
      "kind": "function",
      "signature": "(part: Any, name: str | None = None) -> Any",
-     "doc": 33
+     "doc": 34
     },
     {
      "name": "boundary_edges",
      "kind": "function",
      "signature": "(shell: Shell) -> tuple[Edge, ...]",
-     "doc": 34
+     "doc": 35
     },
     {
      "name": "closest_points",
      "kind": "function",
      "signature": "(a: Shape, b: Shape) -> ClosestPoints",
-     "doc": 35
+     "doc": 36
     },
     {
      "name": "cnc",
      "kind": "function",
      "signature": "(shape: Any, *, material: str | None = None, axes: int | None = None, turning: bool = False, tools: Any = None, stock: Any = None, strict: bool = False) -> Any",
-     "doc": 36
+     "doc": 37
     },
     {
      "name": "configuration_sequence",
      "kind": "function",
      "signature": "(assembly: Any, name: str, waypoints_or_fn: Any = None, *, sweep: Any = None, duration: Any = None, ease: str = 'cubic', **removed: Any) -> Any",
-     "doc": 37
+     "doc": 38
     },
     {
      "name": "frame",
      "kind": "function",
      "signature": "(part: Any, name: str, location: Any) -> Any",
-     "doc": 38
+     "doc": 39
     },
     {
      "name": "free",
      "kind": "function",
      "signature": "(shape: Any) -> Any",
-     "doc": 39
+     "doc": 40
     },
     {
      "name": "gear_pair",
      "kind": "function",
      "signature": "(assembly: Any, name: str, **joints: Any) -> Any",
-     "doc": 40
+     "doc": 41
     },
     {
      "name": "is_sound",
      "kind": "function",
      "signature": "(shape: Shape) -> bool",
-     "doc": 41
+     "doc": 42
     },
     {
      "name": "leaves",
      "kind": "function",
      "signature": "(tree: Any, *, paths: bool = False) -> list[Any]",
-     "doc": 42
+     "doc": 43
     },
     {
      "name": "limits",
      "kind": "function",
      "signature": "(assembly: Any, joint: str, *, effort: float | None = None, velocity: float | None = None) -> Any",
-     "doc": 43
+     "doc": 44
     },
     {
      "name": "link",
      "kind": "function",
      "signature": "(shape: Any, name: str) -> Any",
-     "doc": 44
+     "doc": 45
     },
     {
      "name": "mass",
      "kind": "function",
      "signature": "(shape: Any, grams: float) -> Any",
-     "doc": 45
+     "doc": 46
     },
     {
      "name": "mass_properties",
      "kind": "function",
      "signature": "(bodies: Iterable[tuple[Solid, float]]) -> MassProperties",
-     "doc": 46
+     "doc": 47
     },
     {
      "name": "materials",
      "kind": "module",
      "module": "cad.build123d.materials",
-     "doc": 47,
+     "doc": 48,
      "members": [
       {
        "name": "soldermask",
        "kind": "function",
        "signature": "(color: Color = 'green', finish: Finish = 'glossy') -> FinishedMaterial",
-       "doc": 48
+       "doc": 49
       },
       {
        "name": "soldermask_green",
        "kind": "function",
        "signature": "() -> FinishedMaterial",
-       "doc": 49
+       "doc": 50
       },
       {
        "name": "soldermask_matte_black",
        "kind": "function",
        "signature": "() -> FinishedMaterial",
-       "doc": 50
+       "doc": 51
       },
       {
        "name": "fr4",
        "kind": "function",
        "signature": "() -> FinishedMaterial",
-       "doc": 51
+       "doc": 52
       },
       {
        "name": "silkscreen",
        "kind": "function",
        "signature": "(color: Color = 'white') -> FinishedMaterial",
-       "doc": 52
+       "doc": 53
       },
       {
        "name": "bare_copper",
        "kind": "function",
        "signature": "(oxidized: bool = False) -> FinishedMaterial",
-       "doc": 53
+       "doc": 54
       },
       {
        "name": "enig",
        "kind": "function",
        "signature": "() -> FinishedMaterial",
-       "doc": 54
+       "doc": 55
       },
       {
        "name": "hasl",
        "kind": "function",
        "signature": "(lead_free: bool = True) -> FinishedMaterial",
-       "doc": 55
+       "doc": 56
       },
       {
        "name": "solder",
        "kind": "function",
        "signature": "() -> FinishedMaterial",
-       "doc": 56
+       "doc": 57
       },
       {
        "name": "mold_compound",
        "kind": "function",
        "signature": "() -> FinishedMaterial",
-       "doc": 57
+       "doc": 58
       },
       {
        "name": "ceramic",
        "kind": "function",
        "signature": "(color: Color = 'white') -> FinishedMaterial",
-       "doc": 58
+       "doc": 59
       },
       {
        "name": "led_lens",
        "kind": "function",
        "signature": "(color: Color = 'clear', diffused: bool = False) -> FinishedMaterial",
-       "doc": 59
+       "doc": 60
       },
       {
        "name": "connector_housing",
        "kind": "function",
        "signature": "(color: Color = 'black') -> FinishedMaterial",
-       "doc": 60
+       "doc": 61
       },
       {
        "name": "anodized",
        "kind": "function",
        "signature": "(color: Color = 'clear', substrate: FinishedMaterial | None = None) -> FinishedMaterial",
-       "doc": 61
+       "doc": 62
       },
       {
        "name": "anodized_black",
        "kind": "function",
        "signature": "() -> FinishedMaterial",
-       "doc": 62
+       "doc": 63
       },
       {
        "name": "powder_coat",
        "kind": "function",
        "signature": "(color: Color = 'black', finish: Sheen = 'satin', substrate: FinishedMaterial | None = None) -> FinishedMaterial",
-       "doc": 63
+       "doc": 64
       },
       {
        "name": "powder_coat_black",
        "kind": "function",
        "signature": "() -> FinishedMaterial",
-       "doc": 64
+       "doc": 65
       },
       {
        "name": "bead_blasted",
        "kind": "function",
        "signature": "(substrate: FinishedMaterial | None = None) -> FinishedMaterial",
-       "doc": 65
+       "doc": 66
       },
       {
        "name": "brushed",
        "kind": "function",
        "signature": "(substrate: FinishedMaterial | None = None) -> FinishedMaterial",
-       "doc": 66
+       "doc": 67
       },
       {
        "name": "zinc_plated",
        "kind": "function",
        "signature": "(passivation: str = 'clear', substrate: FinishedMaterial | None = None) -> FinishedMaterial",
-       "doc": 67
+       "doc": 68
       },
       {
        "name": "black_oxide",
        "kind": "function",
        "signature": "(oiled: bool = True, substrate: FinishedMaterial | None = None) -> FinishedMaterial",
-       "doc": 68
+       "doc": 69
       }
      ]
     },
@@ -459,202 +465,194 @@
      "name": "mechanism_state",
      "kind": "function",
      "signature": "(assembly: Any, name: str, **values: Any) -> Any",
-     "doc": 69
+     "doc": 70
     },
     {
      "name": "memo",
      "kind": "function",
      "signature": "(function: Any = None, /, **options: Any) -> Any",
-     "doc": 70
+     "doc": 71
     },
     {
      "name": "molding",
      "kind": "function",
      "signature": "(shape: Any, *, material: str | None = None, pull: Any = None, wall_limit: float | None = None, zero_tol: float | None = None, cavities: int | None = None, candidates: bool = False, strict: bool = False) -> Any",
-     "doc": 71
+     "doc": 72
     },
     {
      "name": "overlap_volume",
      "kind": "function",
      "signature": "(a: Solid | Compound, b: Solid | Compound) -> float",
-     "doc": 72
+     "doc": 73
     },
     {
      "name": "paint",
      "kind": "function",
      "signature": "(shape: Any, faces: Any, color: Any) -> Any",
-     "doc": 73
+     "doc": 74
     },
     {
      "name": "point_mass",
      "kind": "function",
      "signature": "(part: Any, grams: float, at: Any, *, name: str | None = None, inertia: tuple[float, float, float] | None = None) -> Any",
-     "doc": 74
+     "doc": 75
     },
     {
      "name": "posed",
      "kind": "function",
      "signature": "(assembly: Any, state: Any) -> Any",
-     "doc": 75
+     "doc": 76
     },
     {
      "name": "printing",
      "kind": "function",
      "signature": "(shape: Any, *, material: str | None = None, technology: str | None = None, build_volume: Any = None, angle_limit: float | None = None, layer_height: float | None = None, nozzle: float | None = None, printer: Any = None, candidates: bool = False, strict: bool = False) -> Any",
-     "doc": 76
+     "doc": 77
     },
     {
      "name": "rack_and_pinion_pair",
      "kind": "function",
      "signature": "(assembly: Any, name: str, **joints: Any) -> Any",
-     "doc": 77
+     "doc": 78
     },
     {
      "name": "screw_pair",
      "kind": "function",
      "signature": "(assembly: Any, name: str, **joints: Any) -> Any",
-     "doc": 78
+     "doc": 79
     },
     {
      "name": "self_intersections",
      "kind": "function",
      "signature": "(shape: Shape) -> tuple[GeometryIssue, ...]",
-     "doc": 79
+     "doc": 80
     },
     {
      "name": "sheet_metal",
      "kind": "function",
      "signature": "(shape: Any, *, material: str | None = None, thickness: float | None = None, k_factor: float | None = None, bend_radius: float | None = None, kerf: float | None = None, sheet_size: Any = None, strict: bool = False) -> Any",
-     "doc": 80
+     "doc": 81
     },
     {
      "name": "topology_errors",
      "kind": "function",
      "signature": "(shape: Shape) -> tuple[GeometryIssue, ...]",
-     "doc": 81
+     "doc": 82
     },
     {
      "name": "unfold",
      "kind": "function",
      "signature": "(shape: Any, *, thickness: float | None = None, k_factor: float | None = None, material: str | None = None, bend_lines: bool = False) -> Any",
-     "doc": 82
+     "doc": 83
     }
    ]
   },
   {
    "name": "kicad",
    "module": "cad.kicad",
-   "doc": 83,
+   "doc": 84,
    "members": [
     {
      "name": "drc",
      "kind": "function",
      "signature": "(board: Path) -> CheckResult",
-     "doc": 84
+     "doc": 85
     },
     {
      "name": "erc",
      "kind": "function",
      "signature": "(schematic: Path) -> CheckResult",
-     "doc": 85
+     "doc": 86
     }
    ]
   },
   {
    "name": "trimesh",
    "module": "cad.trimesh",
-   "doc": 86,
+   "doc": 87,
    "members": [
     {
      "name": "orientations",
      "kind": "function",
      "signature": "(mesh: Any, *, units: str = 'mm', angle_limit: float = 45.0) -> dict[str, Any]",
-     "doc": 87
+     "doc": 88
     },
     {
      "name": "printing",
      "kind": "function",
      "signature": "(mesh: Any, *, units: str = 'mm', samples: int = 2000, angle_limit: float = 45.0) -> dict[str, Any]",
-     "doc": 88
+     "doc": 89
     }
    ]
   },
   {
    "name": "mujoco",
    "module": "cad.mujoco",
-   "doc": 89,
+   "doc": 90,
    "members": [
     {
      "name": "check",
      "kind": "function",
      "signature": "(path: Path, *, strict: bool = False, verbose: bool = False) -> CheckResult",
-     "doc": 90
+     "doc": 91
     },
     {
      "name": "collisions",
      "kind": "function",
      "signature": "(spec, part)",
-     "doc": 91
+     "doc": 92
     },
     {
      "name": "decompose",
      "kind": "function",
      "signature": "(spec, part, *, max_hulls=16, threshold=None)",
-     "doc": 92
+     "doc": 93
     },
     {
      "name": "fit",
      "kind": "function",
      "signature": "(spec, part, kind)",
-     "doc": 93
+     "doc": 94
     },
     {
      "name": "parts",
      "kind": "function",
      "signature": "(spec)",
-     "doc": 94
+     "doc": 95
     },
     {
      "name": "save",
      "kind": "function",
      "signature": "(spec, path)",
-     "doc": 95
+     "doc": 96
     },
     {
      "name": "spec",
      "kind": "function",
      "signature": "(thing, *, assets=None, tolerance=None, zero=None)",
-     "doc": 96
+     "doc": 97
     }
    ]
   },
   {
    "name": "coacd",
    "module": "cad.coacd",
-   "doc": 97
+   "doc": 98
   },
   {
    "name": "netgen",
    "module": "cad.netgen",
-   "doc": 98
+   "doc": 99
   },
   {
    "name": "calculix",
    "module": "cad.calculix",
-   "doc": 99
+   "doc": 100
   },
   {
    "name": "omega",
    "module": "cad.omega",
-   "doc": 100,
-   "members": [
-    {
-     "name": "check",
-     "kind": "function",
-     "signature": "(path: Path, *, mesh: Path | None = None, strict: bool = False, verbose: bool = False) -> CheckResult",
-     "doc": 101
-    }
-   ]
+   "doc": 101
   },
   {
    "name": "blender",
@@ -707,7 +705,7 @@
   }
  ],
  "texts": [
-  "cad: CAD models as Python, built by its engine (``cad._engine``) into documents and the files they\ndeclare.\n\nThe root holds ``__version__``, ``CadDeprecationWarning``, the verbs and the document types. The verbs are what\nis done to a document, one to one with the ``cad`` command's (``cad export SRC DST``): ``export`` (a document,\na mesh, a KiCad file or a shape written to another format, what the destination says: a file by its suffix, or of a\nKiCad file a folder or a ``.zip`` too, ``as_`` naming the kind where it cannot), ``inspect``\n(what a document holds, a robot description's conformance; ``interference=True``, ``ranges=True``), ``snapshot``,\n``dfm`` and ``fea``, each taking a file or the handle a model's call returns (``export`` and ``dfm`` a shape a program\nholds too, written or checked in its own process); and ``save``, a shape a program holds saved as a model's\n``.xbf``. The document types are one object each (``cad.registry``):\n``xbf`` (the engine's own document, saved as its ``.xbf``, which a model built from code writes and the engine\nholds in its memory), ``step``, ``glb``, ``stl``, ``threemf``, ``dxf``, ``urdf``, ``srdf``, ``kicad_pcb`` and\n``kicad_sch``. A type is its decorator where it has one (``@xbf``, ``@step(\"arm.step\")``), its edit where its\nfiles are changed in place (``with kicad_pcb.edit(\"board.kicad_pcb\") as board:``) and its reader where it has\none (``step.read``, ``xbf.read``). Our helpers that take build123d's objects are\nthe build123d integration's, ``cad.build123d`` (``memo``, ``paint``, the AP242 mechanism, a GLB's\n``animation``, measurements, flat patterns); those that take trimesh's are the trimesh integration's,\n``cad.trimesh`` (a mesh's 3D printing measurements: ``printing``, ``orientations``); KiCad's own checks are the\nkicad integration's, ``cad.kicad`` (``drc``, ``erc``, and ``route``, copper inside a board's edit); those that call\nMuJoCo are the mujoco integration's, ``cad.mujoco`` (a document as a ``mujoco.MjSpec``, a part's collision chosen on\nit, the spec saved, and a MuJoCo model checked by MuJoCo's own compiler: ``spec``, ``fit``, ``save``, ``check``); those that take Blender's are the blender integration's, ``cad.blender`` (``load``: a\nGLB in Blender's scene, for a render); and those that run omega-core's gsl are the omega integration's, ``cad.omega``\n(``check``: a GSL model's mesh judged against its field). Process control (``cad server``) is the ``cad`` command's alone. Every\nname loads on first use: ``import cad`` imports no CAD kernel, and ``import build123d`` binds a module the kernel\nloads into on its first attribute (``_internal/lazy_kernel.py``). The earlier spellings (``cad.read_step``,\n``cad.read_xbf``, ``cad.ap242``, ``cad.model``, a type's operations such as ``cad.xbf.export``, ...) are aliases\nof what they name now, each saying so once (``_internal/aliases.py``).",
+  "cad: CAD models as Python, built by its engine (``cad._engine``) into documents and the files they\ndeclare.\n\nThe root holds ``__version__``, ``CadDeprecationWarning``, the verbs and the document types. The verbs are what\nis done to a document, one to one with the ``cad`` command's (``cad export SRC DST``): ``export`` (a document,\na mesh, a KiCad file or a shape written to another format, what the destination says: a file by its suffix, or of a\nKiCad file a folder or a ``.zip`` too, ``as_`` naming the kind where it cannot), ``inspect``\n(what a document holds, a robot description's conformance; ``interference=True``, ``ranges=True``), ``snapshot``,\n``dfm`` and ``fea``, each taking a file or the handle a model's call returns (``export`` and ``dfm`` a shape a program\nholds too, written or checked in its own process); and ``save``, a shape a program holds saved as a model's\n``.xbf``. The document types are one object each (``cad.registry``):\n``xbf`` (the engine's own document, saved as its ``.xbf``, which a model built from code writes and the engine\nholds in its memory), ``step``, ``glb``, ``stl``, ``threemf``, ``dxf``, ``urdf``, ``srdf``, ``kicad_pcb``,\n``kicad_sch`` and ``gsl``. A type is its decorator where it has one (``@xbf``, ``@step(\"arm.step\")``), its edit where its\nfiles are changed in place (``with kicad_pcb.edit(\"board.kicad_pcb\") as board:``) and its reader where it has\none (``step.read``, ``xbf.read``). Our helpers that take build123d's objects are\nthe build123d integration's, ``cad.build123d`` (``memo``, ``paint``, the AP242 mechanism, a GLB's\n``animation``, measurements, flat patterns); those that take trimesh's are the trimesh integration's,\n``cad.trimesh`` (a mesh's 3D printing measurements: ``printing``, ``orientations``); KiCad's own checks are the\nkicad integration's, ``cad.kicad`` (``drc``, ``erc``, and ``route``, copper inside a board's edit); those that call\nMuJoCo are the mujoco integration's, ``cad.mujoco`` (a document as a ``mujoco.MjSpec``, a part's collision chosen on\nit, the spec saved, and a MuJoCo model checked by MuJoCo's own compiler: ``spec``, ``fit``, ``save``, ``check``); those that take Blender's are the blender integration's, ``cad.blender`` (``load``: a\nGLB in Blender's scene, for a render); and those that run omega-core's gsl are the omega integration's, ``cad.omega``\n(a GSL model's mesh judged against its field, ``cad.inspect`` of a ``.gsl``). Process control (``cad server``) is the ``cad`` command's alone. Every\nname loads on first use: ``import cad`` imports no CAD kernel, and ``import build123d`` binds a module the kernel\nloads into on its first attribute (``_internal/lazy_kernel.py``). The earlier spellings (``cad.read_step``,\n``cad.read_xbf``, ``cad.ap242``, ``cad.model``, a type's operations such as ``cad.xbf.export``, ...) are aliases\nof what they name now, each saying so once (``_internal/aliases.py``).",
   "The release of the library this is, as its distribution's metadata says it.",
   "A spelling the library still answers, under the name it has now. A ``FutureWarning``, so Python\nshows it by default: the people who read it are a model's authors, not a library's developers.",
   "Write ``source`` to ``dst``, as ``cad export SRC DST [--as KIND]`` does: what is written is what ``dst`` says, a\nfile by its suffix, a folder or a ``.zip``, and ``as_`` names it only where ``dst`` cannot. No name is made up.\n\n``source`` is a file (an ``.xbf``, a STEP, a mesh: ``.glb``, ``.stl``, ``.3mf``; a KiCad board or schematic), the\nhandle a model's call returns (the document the engine holds, never built), or a shape a program holds (a\nbuild123d shape). A document writes one file: a ``.step`` (``.stp``), ``.glb``, ``.stl``, ``.3mf``, ``.dxf`` (of a\nplanar one), ``.xml`` (an MJCF, its meshes in ``assets/`` beside it), ``.urdf`` (its meshes in ``meshes/``\nbeside it) or a copy of itself, an ``.xbf``, relative to the working folder; a mesh writes the other mesh kinds.\nA KiCad file writes KiCad's outputs: a board's ``.step``, ``.glb``, ``.dxf`` (its outline), ``.xml``\n(IPC-2581) or ``.csv`` (``as_=\"pos\"`` or ``\"bom\"``), and into a folder (a path that ends in ``/``, or a folder\nthat is there; made when missing) or zipped into a ``.zip``, its ``gerbers``, ``drill``, ``odb`` (into a ``.zip``\nKiCad's compressed ODB++, into a folder its tree) or ``pdf`` (a drawing of each side), ``as_`` naming which; a\nschematic's ``.pdf`` (every sheet), ``.net`` (its netlist), ``.csv`` (its BOM), or its SVGs, one a sheet, into a\nfolder or a ``.zip``. A shape writes a ``.step``, ``.glb``, ``.stl``, ``.3mf`` or ``.dxf`` now, in this\nprocess, relative to the calling script's folder; its model's document, an ``.xbf``, is ``cad.save``'s.\n\n``as_`` is taken by every export: where ``dst`` says a kind too (a model's ``step``, ``glb``, ``stl``, ``3mf``,\n``dxf``, ``xbf``, ``mjcf``, ``urdf``; a KiCad file's KiCad kinds), the two must agree. ``tolerance`` (mm) and\n``angle`` (degrees) mesh a document's or a shape's ``.glb``, ``.stl`` or ``.3mf`` finer; ``zero`` takes a\ndocument's MJCF or URDF at a mechanism state. The engine's own options (``log``, ``progress``, ``daemon``) pass\non to it. Returns what was written: a document's or a mesh's rows (``cad._engine.api.Written``), a KiCad file's\n``ExportResult``, a shape's file's path. A source with no destination, a destination that fits none, a kind it\ndoes not agree with, and an option the source does not take are refused by name before anything is written.",
@@ -737,6 +735,7 @@
   "The board at ``board`` open in KiCad, for a ``with`` block: ``with kicad_pcb.edit(\"board.kicad_pcb\") as\nb:`` hands the block KiPy's open board (kicode's ``kicode.board.Board``), through kicode's headless\n``kicad-cli api-server``. At the block's end the board is saved when it was changed (KiCad's own modified\nstate), so a block that changes nothing leaves the file byte for byte; when the block raises, nothing is\nsaved and the exception goes on. A board not there yet is made by KiCad, with its project, and saved. A\n``kicad_sch.edit`` of the same project inside the block shares its KiCad. A saved board is checked for the\nnets KiCad moved (it gives copper the net of a pad it overlaps): each track, via, copper shape or zone saved\non another net than the block gave it, else the file had, is a warning on stderr and, after the block, one\nof ``b.net_changes`` (``kind``, ``id``, ``ref``, ``was``, ``now``, ``pad``, ``joined``). Needs the kicad extra\n(``cad[kicad]``; ``cad run`` gives a script that calls it the extra).",
   "``cad.kicad_sch``: the KiCad schematic document type (``cad.registry``), a saved KiCad schematic.\n\nA ``.kicad_sch`` is an AUTHORED file, edited in KiCad, as text or in place by :func:`edit`, never a\ndocument a model makes: the type has no decorator. A schematic is a hierarchy: its project's root sheet\n(the ``<project>.kicad_sch`` beside the ``.kicad_pro``) and the sheets it places, each a file of its own.\n:func:`edit` opens the saved schematic in KiCad's IPC API for a ``with`` block, the ``kicad`` integration's\n(``cad.kicad._session``): its project's symbol libraries loaded, saved at the block's end when it was changed and\nnot at all when the block raises. A schematic is read the same way, through KiPy inside the block\n(``s.get_symbols()``).\n\nKiCad's outputs of it (a ``.pdf``, the ``.net`` netlist, a ``.csv`` BOM, its SVGs into a folder or a ``.zip``) are\n``cad.export(schematic, dst)``, and KiCad's electrical rules check ``cad.kicad.erc`` (``cad kicad erc SCHEMATIC``),\neach run by KiCad's own ``kicad-cli``, the ``kicad`` integration's (kicode, ``cad[kicad]``), as the board's are. cad\nreads no schematic of its own since 0.12, draws no sheet and says nothing of one in one look: KiPy and KiCad's own\nplot do (``cad run kicad-cli sch export png ...``), and the names that did (``read``, ``inspect``, ``snapshot``) say\nso in one line (``REMOVED``).",
   "The schematic at ``schematic`` (its project's root sheet, or any sheet) open in KiCad, for a ``with``\nblock: ``with kicad_sch.edit(\"design.kicad_sch\") as s:`` hands the block KiPy's open schematic (kicode's\n``kicode.schematic.Schematic``), through kicode's headless ``kicad-cli api-server``, its project's symbol\nlibraries (its own ``sym-lib-table``) loaded first; a placement from a library the project does not list\nis refused in one line naming it. At the block's end the schematic is saved when it was changed, so a\nblock that changes nothing leaves the file byte for byte; when the block raises, nothing is saved and the\nexception goes on. A schematic not there yet is made by KiCad, with its project, and saved. A\n``kicad_pcb.edit`` of the same project inside the block shares its KiCad. Needs the kicad extra\n(``cad[kicad]``; ``cad run`` gives a script that calls it the extra).",
+  "``cad.gsl``: the GSL document type (``cad.registry``), an implicit (signed-distance) model in GSL, omega-core's\nlanguage.\n\nA ``.gsl`` is a field, negative inside the part, written as text: an agent writes and edits it in place, and no\nmodel makes it, so the type has no decorator and no edit. It is shown, checked, exported and drawn as its mesh,\nwhich omega's ``gsl`` makes and cad checks against the field: ``cad inspect part.gsl`` (``cad.inspect``, its\n``validate``: ``_check``) meshes it in the omega integration's environment (``cad[omega]``), judges the mesh, and\nkeeps the one that passes in the cache under the model's document id (``_kept``), where the viewer finds it and\ndraws it as a mesh. Nothing shows a mesh the check has not passed.\n\nEverything loads on first use: ``import cad.gsl`` imports no omega_core and no third-party library.",
   "``cad.build123d``: the build123d integration -- our helpers that take build123d's objects.\n\nbuild123d (and the OCCT kernel under it, OCP) is the integration model code builds with. Its extra\nis ``cad[build123d]``; its code runs in the process that calls it. This namespace holds only what WE\ndefine for it, never build123d itself (``import build123d as bd`` stays build123d's): the producers\nthat make the document types from a build123d shape (``_producers``, registered in ``cad.registry``),\nand the helpers a model calls with build123d objects:\n\n* ``memo``: a function worth replaying on a later build (the engine's **Memo functions**);\n* ``paint(shape, faces, material)``: a material or colour on some faces;\n* what a part declares for a robot description, each a fact of the machine:\n  ``frame(part, name, location)``, a named frame in its own frame (a robot description's sites),\n  ``body(part, name=)``, a body of its own fixed to its link, ``limits(assembly, joint, effort=,\n  velocity=)``, a joint's drive limits, ``mass(shape, grams)``, what a part or an assembly weighs in\n  all, ``point_mass(part, grams, at, name=, inertia=)``, a lump its solids leave out, ``free(shape)``, a\n  base not bolted to the world, and ``link(shape, name)``, the name of the link its parts make;\n* the mechanism, as ISO 10303-242 (AP242) names its entities: ``mechanism_state``\n  (``mechanism_state_representation``), ``configuration_sequence``\n  (``interpolated_configuration_sequence``), ``gear_pair``, ``rack_and_pinion_pair``, ``screw_pair``,\n  and ``posed(assembly, state)``, a copy of the assembly at a state;\n* ``animation(assembly, name, duration=)``: a glTF animation, baked into each GLB the model declares;\n* measurements of native geometry: ``closest_points``, ``overlap_volume``, ``is_sound``,\n  ``topology_errors``, ``boundary_edges``, ``self_intersections``, ``mass_properties`` and their\n  result types;\n* ``leaves(tree)``: every leaf of a tree (``step.read``'s, ``xbf.read``'s, a model's ``.shape``) placed where\n  it stands, out of the tree, on the same B-rep: what ``located`` gives without copying the tree;\n* the manufacturing check of exact geometry that ``cad.dfm`` runs of a STEP's, a model's or a live shape's B-rep\n  (``_dfm_check``; the measurements ``_dfm_brep`` and ``_dfm_<process>``), a ``CheckResult`` with its findings at\n  refs (``plate/face 7``): ``cnc``, ``sheet_metal``, ``molding`` and ``printing``, a live shape's check by one\n  process each (``cad.dfm(shape, process=...)`` by any); and ``unfold(shape, k_factor=)``, a bent sheet's flat\n  pattern, its bends unrolled by their bend allowance;\n* ``materials``, a submodule: named looks for what bd_materials' catalogue lacks (solder mask, ENIG,\n  moulding compound, anodized, powder coat, ...), each a native ``bd_materials.FinishedMaterial``.\n\nEvery name loads on first use: ``import cad.build123d`` imports no CAD kernel.",
   "The kernel could not establish the requested geometric result.",
   "Name an animation of an assembly: a GLB's own choreography, ``duration`` seconds long,\nreturned as a builder of glTF channels; its calls chain::\n\n    show = animation(car, \"showcase\", duration=6)\n    show.channel(\"lid\", path=\"translation\", keys=[(0, (0, 0, 0)), (1, (0, 0, 40))])\n    show.rotation(\"wheel*\", axis=(0, 1, 0), turns=3, start=1, interpolation=\"LINEAR\")\n    show.translation(\"door\", by=(0, 300, 0), start=2, end=4)\n    show.explode(\"body/*\", radial=True, distance=40, end=2)       # helpers, compiled to channels\n    show.hide(\"roof\", at=3)                                       # a STEP scale channel to 0\n    show.pose(at={0: \"shut\", 5: {\"doors\": 1}})                    # the mechanism, by its FK\n\n``.channel(parts, path=, keys=, interpolation=)`` is glTF's channel (``path``\n``translation``, ``rotation`` or ``scale``; ``interpolation`` ``CUBICSPLINE``, ``LINEAR`` or\n``STEP``); ``.translation``, ``.rotation`` and ``.scale`` are channels from a start to an end.\nParts are named as a ref's owner names them (a label, ``hand/finger.2``), or by a glob\n(``wheel*``). A configuration sequence is the mechanism's and the document keeps it; an animation is the GLB's:\nnever written into the xbf, baked into every GLB the model declares when that GLB is written.\nReturns the builder.",
@@ -807,8 +806,7 @@
   "``cad.coacd``: the coacd integration -- our code that calls CoACD, the approximate convex decomposition of a\ntriangle mesh (its extra, ``cad[coacd]``: the ``coacd`` wheel, numpy its one dependency, MIT).\n\nWhat it does for a MuJoCo function: ``cad.mujoco.decompose(spec, part)`` makes a part collide as the convex\nhulls CoACD cuts its mesh into, while its visual stays whole. The decomposer\n(``_decomposer``) always runs in a process of its own, started by the engine (``cad._engine.hulls``, which keeps\nthe hulls in its cache by the mesh's digest and the options): CoACD's library carries a threading runtime (TBB)\nof its own beside the kernel's, prints from native code and can die on a mesh it cannot repair, none of which\nmay reach the process that holds the kernel. Nothing of the tool is re-exported, and ``import cad.coacd``\nimports no coacd.",
   "cad's support for netgen, the mesher a stress study runs: always in a process of its own (:mod:`._mesher`). What\nthe mesh means is ``cad._internal.fea``'s. Nothing of the tool is re-exported.",
   "cad's support for CalculiX, the solver a stress study runs: its ``ccx``, the cad-ccx package's (``cad[calculix]``), found,\nchecked and run headless (:mod:`._program`; ``cad run ccx``, :mod:`._command`), and its input and printed output\n(:mod:`._files`). What the study means is\n``cad._internal.fea``'s. Nothing of the tool is re-exported.",
-  "``cad.omega``: the omega integration -- our code that runs omega-core's ``gsl``, the compiler and mesher of GSL,\nGradient Control Laboratories' language for implicit (signed-distance) models (its extra, ``cad[omega]``: the\n``omega-core`` wheel, which carries ``gsl`` for macOS and Linux and a standard-library client for its field\nqueries, ``omega_core``).\n\nA ``.gsl`` is omega's own file and no document type: an agent writes one as text, ``gsl`` compiles it, and the\nmesh ``gsl`` writes is an STL, which is one. What the tool already does stays the tool's: ``cad run gsl compile\n-t stl part.gsl`` meshes, ``cad run gsl render part.gsl`` draws the field, ``cad run gsl eval`` and\n``omega_core.Session`` answer field queries (``_command``).\n\nWhat is missing without us is the guarantee: ``gsl`` exits 0 on a mesh that is empty, open, non-manifold,\ninside-out, cut off at its box or missing a wall thinner than a cell. ``check`` (``cad omega check part.gsl``,\nthe integration's one operation in ``cad.registry``) meshes the model as ``gsl`` does by default, or takes the\nmesh given, and judges it against the field itself (``_check``).\n\nEverything loads on first use: ``import cad.omega`` imports no omega_core. A helper called where the extra is\nmissing says so by name (``cad[omega]``), as every integration's does.",
-  "Mesh one GSL model with omega's ``gsl`` and check the mesh against the model's field.\n\n``gsl`` exits 0 on a mesh it got wrong, so each is judged here: it compiles; it has triangles; every\nedge is shared by exactly two of them (no holes, nothing non-manifold); it encloses a positive volume\n(not inside-out); it stops short of the ``@scene`` box (not cut off: a model needs ``@scene``, without\nwhich ``gsl`` guesses the box); and its volume lies within the bracket omega's evaluator proves for the\nfield (nothing thinner than a cell lost). Zero-area triangles are a warning. Errors always block; under\n``strict`` warnings do too.\n\npath: the .gsl model to check.\nmesh: an STL of this model to judge instead of meshing it here (one written by `gsl compile -t stl`).\nstrict: treat warnings as blocking.\nverbose: narrate the target on stderr.",
+  "``cad.omega``: the omega integration -- our code that runs omega-core's ``gsl``, the compiler and mesher of GSL,\nGradient Control Laboratories' language for implicit (signed-distance) models (its extra, ``cad[omega]``: the\n``omega-core`` wheel, which carries ``gsl`` for macOS and Linux and a standard-library client for its field\nqueries, ``omega_core``).\n\nA ``.gsl`` is a document type, ``gsl`` (``cad.gsl``), shown, checked, exported and drawn as its mesh. What the tool\nalready does stays the tool's: ``cad run gsl compile -t stl part.gsl`` meshes, ``cad run gsl render part.gsl`` draws\nthe field, ``cad run gsl eval`` and ``omega_core.Session`` answer field queries (``_command``).\n\nWhat is missing without us is the guarantee: ``gsl`` exits 0 on a mesh that is empty, open, non-manifold,\ninside-out, cut off at its box or missing a wall thinner than a cell. The type's check, ``cad inspect part.gsl``\n(``validate``), meshes the model as ``gsl`` does by default, or takes the mesh given, judges it against the field\nitself, and keeps the mesh that passes for the viewer, ``cad export`` and ``cad snapshot`` (``_check``). The\nintegration has no operation of its own: what is done to a ``.gsl`` is its type's.\n\nEverything loads on first use: ``import cad.omega`` imports no omega_core. A check run where the extra is missing\nsays so by name (``cad[omega]``), as every integration's does.",
   "``cad.blender``: the blender integration -- a GLB loaded into Blender's scene for a render, taking and\nanswering Blender's own objects (its extra, ``cad[blender]``: bpy, Blender as a Python module, which has\nbuilds for Python 3.13 alone).\n\n    from cad.blender import load\n\n    model = load(\"scene.glb\", clip=\"explode\", fps=24)\n    model.root, model.box, model.clips      # the root's object, the world box in metres, each clip\n    model.objects[\"arm/head/pin_1\"]         # a node's object, by the node's name\n    model.play(\"cycle\")                     # another clip; model.play(None) stands still\n\n``load`` imports the file with Blender's own glTF importer and answers a ``Model``: each node's object, the\nclips, and the box of the pose the file was written in. It sets the scene's frame rate first (``fps``, with\n``render.fps_base`` 1), which keys the clips' seconds. It undoes what that importer gets wrong with a file\nthat has clips: it leaves a node a clip moves at its first clip's start, so a still shows a pose the file\nnever held, with no error; only that first clip plays, and clearing it leaves its last pose; and it keys\nevery clip from frame 0, wherever the scene's range starts. Here every node a clip moves stands where the\nfile places it, and a clip plays alone (``Model.play``), the scene's range set to its frames, 0 to its\nduration.\n\nIt opens any GLB, cad's or another tool's (build123d's ``export_gltf``, KiCad's board): a node is known by\nits place in the file, never by the name Blender gives its object, so a node with no name, two of one name\nand a name Blender cuts short are each found. A skin's joints are no objects but bones, of the armature Blender\nmakes for the skin (the skinned mesh's parent), found there by name; ``load`` places objects, never a bone.\n\nEverything loads on first use: ``import cad.blender`` imports no bpy, and a script whose environment lacks it\nis told which extra brings it. Nothing of Blender's is re-exported: ``import bpy`` stays Blender's.",
   "One of the GLB's animations: ``kind`` is ``motion`` (a configuration sequence) or ``animation`` (an\n``animation()``), empty for a file cad did not write; ``duration`` in seconds.",
   "The imported model. ``root`` is the object of the scene's first root node (``roots``: of each, in the\nfile's order; for a root that is a skin's joint, the objects nearest it below). ``objects`` is each node's\nobject by the node's name (in a GLB cad wrote, its path below the root, ``arm/head/pin_1``); a node with\nno name by the name Blender gave its object (``Mesh_0``, ``Node_3``); a name given twice, the last.\n``nodes`` is each by its index in the file, which tells two of one name apart. Both hold every node\nBlender made an object of: a skin's joints are bones (the module). ``clips`` by name, ``box`` the world\nbox (low, high corners in metres) of the pose the file was written in, ``fps`` the scene's frame rate\n(``fps_base`` 1), and ``clip`` the one playing.",

@@ -37,7 +37,7 @@
      "required": true,
      "schema": {
       "type": "string",
-      "description": "the file, its type by its suffix: .xbf, .step, .stp, .glb, .urdf or .srdf, a model's .xbf read as the file it is; or a share's link (https://cad.fun/<id>): this computer's copy of it, the file it shared or the copy in the folder cad clone wrote it into. A path is absolute."
+      "description": "the file, its type by its suffix: .xbf, .step, .stp, .glb, .urdf, .srdf or .gsl, a model's .xbf read as the file it is; or a share's link (https://cad.fun/<id>): this computer's copy of it, the file it shared or the copy in the folder cad clone wrote it into. A path is absolute."
      }
     },
     {
@@ -275,6 +275,19 @@
      "schema": {
       "type": "string",
       "description": "the URDF to check it against; found from its robot name and folder without it."
+     }
+    },
+    {
+     "name": "mesh",
+     "servers": [
+      "local",
+      "hosted"
+     ],
+     "flag": "--mesh",
+     "required": false,
+     "schema": {
+      "type": "string",
+      "description": "an STL or a GLB of this model to judge instead of meshing it here (a finer one of your own, `cad run gsl compile -t stl --subdivision 10`); nothing is kept."
      }
     }
    ]

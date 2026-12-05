@@ -209,6 +209,13 @@
      ],
      "metavar": "URDF",
      "help": 23
+    },
+    {
+     "flags": [
+      "--mesh"
+     ],
+     "metavar": "MESH",
+     "help": 24
     }
    ],
    "types": [
@@ -216,7 +223,8 @@
     "step",
     "glb",
     "urdf",
-    "srdf"
+    "srdf",
+    "gsl"
    ]
   },
   {
@@ -226,12 +234,12 @@
    "arguments": [
     {
      "name": "SRC",
-     "help": 24,
+     "help": 25,
      "optional": true
     },
     {
      "name": "OUT.png",
-     "help": 25,
+     "help": 26,
      "optional": true
     }
    ],
@@ -241,34 +249,34 @@
       "--job"
      ],
      "metavar": "PACKET",
-     "help": 26
+     "help": 27
     },
     {
      "flags": [
       "--out"
      ],
      "metavar": "DIR",
-     "help": 27
+     "help": 28
     },
     {
      "flags": [
       "--display"
      ],
      "metavar": "DISPLAY",
-     "help": 28
+     "help": 29
     },
     {
      "flags": [
       "--grid"
      ],
-     "help": 29
+     "help": 30
     },
     {
      "flags": [
       "--camera"
      ],
      "metavar": "CAMERA",
-     "help": 30
+     "help": 31
     },
     {
      "flags": [
@@ -303,34 +311,34 @@
      "flags": [
       "--preview"
      ],
-     "help": 31
+     "help": 32
     },
     {
      "flags": [
       "--pose"
      ],
      "metavar": "POSE",
-     "help": 32
+     "help": 33
     },
     {
      "flags": [
       "--annotation"
      ],
      "metavar": "FILE",
-     "help": 33
+     "help": 34
     },
     {
      "flags": [
       "--measurements"
      ],
      "metavar": "FILE",
-     "help": 34
+     "help": 35
     },
     {
      "flags": [
       "--json"
      ],
-     "help": 35
+     "help": 36
     }
    ],
    "types": [
@@ -351,7 +359,7 @@
    "arguments": [
     {
      "name": "SOURCE",
-     "help": 36
+     "help": 37
     }
    ],
    "options": [
@@ -360,7 +368,7 @@
       "--process"
      ],
      "metavar": "{cnc,sheet,molding,printing}",
-     "help": 37,
+     "help": 38,
      "choices": [
       "cnc",
       "sheet",
@@ -373,104 +381,104 @@
       "--material"
      ],
      "metavar": "MATERIAL",
-     "help": 38
+     "help": 39
     },
     {
      "flags": [
       "--axes"
      ],
      "metavar": "AXES",
-     "help": 39
+     "help": 40
     },
     {
      "flags": [
       "--turning"
      ],
-     "help": 40
+     "help": 41
     },
     {
      "flags": [
       "--tools"
      ],
      "metavar": "TOOLS",
-     "help": 41
+     "help": 42
     },
     {
      "flags": [
       "--stock"
      ],
      "metavar": "STOCK",
-     "help": 42
+     "help": 43
     },
     {
      "flags": [
       "--thickness"
      ],
      "metavar": "THICKNESS",
-     "help": 43
+     "help": 44
     },
     {
      "flags": [
       "--k-factor"
      ],
      "metavar": "FACTOR",
-     "help": 44
+     "help": 45
     },
     {
      "flags": [
       "--bend-radius"
      ],
      "metavar": "RADIUS",
-     "help": 45
+     "help": 46
     },
     {
      "flags": [
       "--kerf"
      ],
      "metavar": "KERF",
-     "help": 46
+     "help": 47
     },
     {
      "flags": [
       "--sheet-size"
      ],
      "metavar": "SIZE",
-     "help": 47
+     "help": 48
     },
     {
      "flags": [
       "--pull"
      ],
      "metavar": "PULL",
-     "help": 48
+     "help": 49
     },
     {
      "flags": [
       "--wall-limit"
      ],
      "metavar": "WALL_LIMIT",
-     "help": 49
+     "help": 50
     },
     {
      "flags": [
       "--zero-tol"
      ],
      "metavar": "TOL",
-     "help": 50
+     "help": 51
     },
     {
      "flags": [
       "--cavities"
      ],
      "metavar": "CAVITIES",
-     "help": 51
+     "help": 52
     },
     {
      "flags": [
       "--technology"
      ],
      "metavar": "{fdm,sls,sla,mjf,pbf}",
-     "help": 52,
+     "help": 53,
      "choices": [
       "fdm",
       "sls",
@@ -484,67 +492,67 @@
       "--build-volume"
      ],
      "metavar": "VOLUME",
-     "help": 53
+     "help": 54
     },
     {
      "flags": [
       "--angle-limit"
      ],
      "metavar": "ANGLE_LIMIT",
-     "help": 54
+     "help": 55
     },
     {
      "flags": [
       "--samples"
      ],
      "metavar": "SAMPLES",
-     "help": 55
+     "help": 56
     },
     {
      "flags": [
       "--layer-height"
      ],
      "metavar": "HEIGHT",
-     "help": 56
+     "help": 57
     },
     {
      "flags": [
       "--nozzle"
      ],
      "metavar": "NOZZLE",
-     "help": 57
+     "help": 58
     },
     {
      "flags": [
       "--printer"
      ],
      "metavar": "PRINTER",
-     "help": 58
+     "help": 59
     },
     {
      "flags": [
       "--candidates"
      ],
-     "help": 59
+     "help": 60
     },
     {
      "flags": [
       "--strict"
      ],
-     "help": 60
+     "help": 61
     },
     {
      "flags": [
       "--json"
      ],
-     "help": 61
+     "help": 62
     },
     {
      "flags": [
       "--units"
      ],
      "metavar": "{mm,cm,m,in,ft}",
-     "help": 62,
+     "help": 63,
      "choices": [
       "mm",
       "cm",
@@ -570,7 +578,7 @@
    "arguments": [
     {
      "name": "SOURCE",
-     "help": 63
+     "help": 64
     }
    ],
    "options": [
@@ -579,39 +587,39 @@
       "--study"
      ],
      "metavar": "STUDY",
-     "help": 64
+     "help": 65
     },
     {
      "flags": [
       "--out"
      ],
      "metavar": "OUT",
-     "help": 65
+     "help": 66
     },
     {
      "flags": [
       "--occurrence"
      ],
      "metavar": "OCCURRENCE",
-     "help": 66
+     "help": 67
     },
     {
      "flags": [
       "--deck"
      ],
-     "help": 67
+     "help": 68
     },
     {
      "flags": [
       "--verbose"
      ],
-     "help": 68
+     "help": 69
     },
     {
      "flags": [
       "--json"
      ],
-     "help": 61
+     "help": 62
     }
    ],
    "types": [
@@ -708,6 +716,13 @@
    "verbs": [
     "export"
    ]
+  },
+  {
+   "name": "gsl",
+   "summary": "GSL",
+   "verbs": [
+    "inspect"
+   ]
   }
  ],
  "integrations": [
@@ -720,11 +735,11 @@
      "command": "cad kicad drc",
      "summary": "KiCad's design rule check of a board: errors and unconnected items fail it, warnings are said",
      "usage": "cad kicad drc [--json] BOARD",
-     "description": 69,
+     "description": 70,
      "arguments": [
       {
        "name": "BOARD",
-       "help": 70
+       "help": 71
       }
      ],
      "options": [
@@ -732,7 +747,7 @@
        "flags": [
         "--json"
        ],
-       "help": 61
+       "help": 62
       }
      ]
     },
@@ -740,11 +755,11 @@
      "command": "cad kicad erc",
      "summary": "KiCad's electrical rules check of a schematic: errors fail it, warnings are said",
      "usage": "cad kicad erc [--json] SCHEMATIC",
-     "description": 71,
+     "description": 72,
      "arguments": [
       {
        "name": "SCHEMATIC",
-       "help": 72
+       "help": 73
       }
      ],
      "options": [
@@ -752,7 +767,7 @@
        "flags": [
         "--json"
        ],
-       "help": 61
+       "help": 62
       }
      ]
     }
@@ -767,11 +782,11 @@
      "command": "cad mujoco check",
      "summary": "compile a MuJoCo model (an MJCF) with MuJoCo and check it: what MuJoCo refuses or warns of, the model-health checks, what collides as what, and the contact excludes",
      "usage": "cad mujoco check [--strict] [--verbose] [--json] PATH",
-     "description": 73,
+     "description": 74,
      "arguments": [
       {
        "name": "PATH",
-       "help": 74
+       "help": 75
       }
      ],
      "options": [
@@ -779,65 +794,19 @@
        "flags": [
         "--strict"
        ],
-       "help": 75
+       "help": 76
       },
       {
        "flags": [
         "--verbose"
        ],
-       "help": 76
+       "help": 77
       },
       {
        "flags": [
         "--json"
        ],
-       "help": 61
-      }
-     ]
-    }
-   ]
-  },
-  {
-   "name": "omega",
-   "summary": "omega-core's gsl, the compiler and mesher of GSL, Gradient Control Laboratories' language for implicit (signed-distance) models, and its client for the field's queries: `cad run gsl compile -t stl part.gsl` meshes a model as gsl does, and `cad omega check part.gsl` judges the mesh against the field, since gsl exits 0 on one it got wrong",
-   "usage": "cad omega <operation> FILE [options]",
-   "operations": [
-    {
-     "command": "cad omega check",
-     "summary": "mesh a GSL model with gsl and check the mesh against the field: it compiles, it is closed and manifold, it points outward, it stops short of the @scene box, and its volume is the field's",
-     "usage": "cad omega check [--mesh MESH] [--strict] [--verbose] [--json] PATH",
-     "description": 77,
-     "arguments": [
-      {
-       "name": "PATH",
-       "help": 78
-      }
-     ],
-     "options": [
-      {
-       "flags": [
-        "--mesh"
-       ],
-       "metavar": "MESH",
-       "help": 79
-      },
-      {
-       "flags": [
-        "--strict"
-       ],
-       "help": 75
-      },
-      {
-       "flags": [
-        "--verbose"
-       ],
-       "help": 76
-      },
-      {
-       "flags": [
-        "--json"
-       ],
-       "help": 61
+       "help": 62
       }
      ]
     }
@@ -849,7 +818,7 @@
    "command": "cad cache",
    "summary": "cad's cache: dir, prune (what no file and no release needs), clean (all of it)",
    "usage": "cad cache {dir,prune,clean} ...",
-   "description": 80,
+   "description": 78,
    "arguments": [
     {
      "name": "{dir,prune,clean} ...",
@@ -865,19 +834,19 @@
    "command": "cad cache dir",
    "summary": "print where cad's cache is",
    "usage": "cad cache dir",
-   "description": 81
+   "description": 79
   },
   {
    "command": "cad cache prune",
    "summary": "remove what no file and no release of cad needs",
    "usage": "cad cache prune [--json]",
-   "description": 82,
+   "description": 80,
    "options": [
     {
      "flags": [
       "--json"
      ],
-     "help": 83
+     "help": 81
     }
    ]
   },
@@ -885,21 +854,21 @@
    "command": "cad cache clean",
    "summary": "remove all of cad's cache; cad makes it again as it needs it",
    "usage": "cad cache clean",
-   "description": 84
+   "description": 82
   },
   {
    "command": "cad clone",
    "summary": "write a share's (or your own document's) files into a folder, running nothing",
    "usage": "cad clone [--json] LINK [FOLDER]",
-   "description": 85,
+   "description": 83,
    "arguments": [
     {
      "name": "LINK",
-     "help": 86
+     "help": 84
     },
     {
      "name": "FOLDER",
-     "help": 87,
+     "help": 85,
      "optional": true
     }
    ],
@@ -908,7 +877,7 @@
      "flags": [
       "--json"
      ],
-     "help": 88
+     "help": 86
     }
    ]
   },
@@ -916,19 +885,19 @@
    "command": "cad doctor",
    "summary": "report this cad, its folders, its kernel and the viewer; it changes nothing",
    "usage": "cad doctor [--check] [--json]",
-   "description": 89,
+   "description": 87,
    "options": [
     {
      "flags": [
       "--check"
      ],
-     "help": 90
+     "help": 88
     },
     {
      "flags": [
       "--json"
      ],
-     "help": 91
+     "help": 89
     }
    ]
   },
@@ -936,11 +905,11 @@
    "command": "cad login",
    "summary": "sign in to cad.fun, by a code you allow in a browser",
    "usage": "cad login [--wait] [--json] [URL]",
-   "description": 92,
+   "description": 90,
    "arguments": [
     {
      "name": "URL",
-     "help": 93,
+     "help": 91,
      "optional": true
     }
    ],
@@ -949,8 +918,22 @@
      "flags": [
       "--wait"
      ],
-     "help": 94
+     "help": 92
     },
+    {
+     "flags": [
+      "--json"
+     ],
+     "help": 93
+    }
+   ]
+  },
+  {
+   "command": "cad logout",
+   "summary": "sign out of cad.fun, the token removed from this computer",
+   "usage": "cad logout [--json]",
+   "description": 94,
+   "options": [
     {
      "flags": [
       "--json"
@@ -960,30 +943,16 @@
    ]
   },
   {
-   "command": "cad logout",
-   "summary": "sign out of cad.fun, the token removed from this computer",
-   "usage": "cad logout [--json]",
-   "description": 96,
-   "options": [
-    {
-     "flags": [
-      "--json"
-     ],
-     "help": 97
-    }
-   ]
-  },
-  {
    "command": "cad mcp",
    "summary": "serve the CAD app to the agent app that starts it, over MCP on stdin and stdout",
    "usage": "cad mcp",
-   "description": 98
+   "description": 96
   },
   {
    "command": "cad plugin",
    "summary": "the plugin in your agent apps: `install` puts it in or updates it; `update auto`: whether cad's updates update it too",
    "usage": "cad plugin {install} ...",
-   "description": 99,
+   "description": 97,
    "arguments": [
     {
      "name": "{install} ...",
@@ -998,7 +967,7 @@
    "command": "cad plugin install",
    "summary": "install the plugin in every agent app found on this computer, or update it there",
    "usage": "cad plugin install",
-   "description": 100
+   "description": 98
   },
   {
    "command": "cad plugin update",
@@ -1017,7 +986,7 @@
    "command": "cad plugin update auto",
    "summary": "show or change whether cad's updates update the plugin too",
    "usage": "cad plugin update auto [{status,on,off}]",
-   "description": 101,
+   "description": 99,
    "arguments": [
     {
      "name": "{status,on,off}",
@@ -1034,11 +1003,11 @@
    "command": "cad push",
    "summary": "upload a file (a model by its .xbf) to your cad.fun account; --share: a link anyone can open",
    "usage": "cad push [--name NAME] [--share] [--no-source] [--yes] [--json] FILE [FILE ...]",
-   "description": 102,
+   "description": 100,
    "arguments": [
     {
      "name": "FILE",
-     "help": 103,
+     "help": 101,
      "repeatable": true
     }
    ],
@@ -1048,32 +1017,32 @@
       "--name"
      ],
      "metavar": "NAME",
-     "help": 104
+     "help": 102
     },
     {
      "flags": [
       "--share"
      ],
-     "help": 105
+     "help": 103
     },
     {
      "flags": [
       "--no-source"
      ],
-     "help": 106
+     "help": 104
     },
     {
      "flags": [
       "-y",
       "--yes"
      ],
-     "help": 107
+     "help": 105
     },
     {
      "flags": [
       "--json"
      ],
-     "help": 88
+     "help": 86
     }
    ]
   },
@@ -1081,13 +1050,13 @@
    "command": "cad run",
    "summary": "run a script (or -m, -c) as uv run does, cad pinned at this device's release with the integrations its imports use",
    "usage": "cad run [--share [--no-source] [--yes]] [uv run's options] SCRIPT.py [ARGS...] | -m MODULE [ARGS...] | -c CODE [ARGS...] | COMMAND [ARGS...]",
-   "description": 108
+   "description": 106
   },
   {
    "command": "cad server",
    "summary": "kept for earlier releases: `cad server start` starts the viewer",
    "usage": "cad server [--rotate-token] [--yes] {start,stop,status} ...",
-   "description": 109,
+   "description": 107,
    "arguments": [
     {
      "name": "{start,stop,status} ...",
@@ -1103,14 +1072,14 @@
      "flags": [
       "--rotate-token"
      ],
-     "help": 110
+     "help": 108
     },
     {
      "flags": [
       "-y",
       "--yes"
      ],
-     "help": 111
+     "help": 109
     }
    ]
   },
@@ -1118,20 +1087,20 @@
    "command": "cad server start",
    "summary": "start the viewer where it is not running",
    "usage": "cad server start [--port PORT] [--foreground]",
-   "description": 112,
+   "description": 110,
    "options": [
     {
      "flags": [
       "--port"
      ],
      "metavar": "PORT",
-     "help": 113
+     "help": 111
     },
     {
      "flags": [
       "--foreground"
      ],
-     "help": 114
+     "help": 112
     }
    ]
   },
@@ -1163,13 +1132,13 @@
    "command": "cad status",
    "summary": "what runs: the viewer, each script's worker and each document's reader; who is signed in to cad.fun",
    "usage": "cad status [--json]",
-   "description": 115,
+   "description": 113,
    "options": [
     {
      "flags": [
       "--json"
      ],
-     "help": 116
+     "help": 114
     }
    ]
   },
@@ -1182,13 +1151,13 @@
      "flags": [
       "--workers"
      ],
-     "help": 117
+     "help": 115
     },
     {
      "flags": [
       "--json"
      ],
-     "help": 118
+     "help": 116
     }
    ]
   },
@@ -1196,7 +1165,7 @@
    "command": "cad telemetry",
    "summary": "show or change the usage stats and crash reports CAD sends: status, on, off",
    "usage": "cad telemetry [{status,on,off}]",
-   "description": 119,
+   "description": 117,
    "arguments": [
     {
      "name": "{status,on,off}",
@@ -1213,7 +1182,7 @@
    "command": "cad update",
    "summary": "update cad now to the newest release; `update auto`: whether it does so itself",
    "usage": "cad update\ncad update auto [{status,on,off}]",
-   "description": 120,
+   "description": 118,
    "arguments": [
     {
      "name": "{auto} ...",
@@ -1227,7 +1196,7 @@
    "command": "cad update auto",
    "summary": "show or change whether cad updates itself: status, on, off",
    "usage": "cad update auto [{status,on,off}]",
-   "description": 121,
+   "description": 119,
    "arguments": [
     {
      "name": "{status,on,off}",
@@ -1244,11 +1213,11 @@
    "command": "cad viewer",
    "summary": "open a viewer page, starting the viewer where it is not running",
    "usage": "cad viewer [--host HOST] [--port PORT] [--json] [--no-open] [--dist DIST] [--api-only] [FILE ...]",
-   "description": 122,
+   "description": 120,
    "arguments": [
     {
      "name": "FILE",
-     "help": 123,
+     "help": 121,
      "optional": true,
      "repeatable": true
     }
@@ -1259,39 +1228,39 @@
       "--host"
      ],
      "metavar": "HOST",
-     "help": 124
+     "help": 122
     },
     {
      "flags": [
       "--port"
      ],
      "metavar": "PORT",
-     "help": 125
+     "help": 123
     },
     {
      "flags": [
       "--json"
      ],
-     "help": 126
+     "help": 124
     },
     {
      "flags": [
       "--no-open"
      ],
-     "help": 127
+     "help": 125
     },
     {
      "flags": [
       "--dist"
      ],
      "metavar": "DIST",
-     "help": 128
+     "help": 126
     },
     {
      "flags": [
       "--api-only"
      ],
-     "help": 129
+     "help": 127
     }
    ]
   }
@@ -1304,7 +1273,7 @@
   "mesh a .glb, an .stl or a .3mf to within this angular deflection, in degrees (1 to 28.5, the viewer's own): small radii drawn in more segments; DST a .glb, an .stl or a .3mf",
   "take an .xml (MJCF) or a .urdf at this mechanism state: every body posed there and each joint's value there its zero, its limits and the other states around it (as built without it)",
   "print what was written as JSON, a robot description's with what it holds (robot)",
-  "the file, its type by its suffix: .xbf, .step, .stp, .glb, .urdf or .srdf, a model's .xbf read as the file it is; or a share's link (https://cad.fun/<id>): this computer's copy of it, the file it shared or the copy in the folder cad clone wrote it into",
+  "the file, its type by its suffix: .xbf, .step, .stp, .glb, .urdf, .srdf or .gsl, a model's .xbf read as the file it is; or a share's link (https://cad.fun/<id>): this computer's copy of it, the file it shared or the copy in the folder cad clone wrote it into",
   "[FILE#][OWNER/]ELEMENT or [FILE#]OWNER (cad._engine.refs; FILE a share's link too): OWNER a part's or an assembly's label, or its occurrence path (hand/finger.2); ELEMENT an element name (f:..., e:..., v:...) or face N (edge, vertex). An element answers what the kernel measures of it, placed where its occurrence stands, and what made it; a part or an assembly its volume, mass and world bounds, a part its placement. Without it: what the document holds (its state, parts, bounds, volume, materials, joints, couplings, states, sequences, animations, parameters and declared files), then its build closure",
   "inspect a summary and the closure (the default without REF); the structure: the summary without its bounds, volume and masses, so nothing is measured, and the closure; the closure alone; geometry (requires REF); or build metadata. Never builds a model or meshes a part; a part's volume and box are measured once by the engine and kept for its geometry",
   "without REF, the summary (or the structure) and the closure as one JSON object (a REF's answer is JSON)",
@@ -1321,6 +1290,7 @@
   "Treat warnings as blocking.",
   "Resolve package://NAME/... mesh URIs against PATH. Repeatable.",
   "the URDF to check it against; found from its robot name and folder without it.",
+  "an STL or a GLB of this model to judge instead of meshing it here (a finer one of your own, `cad run gsl compile -t stl --subdivision 10`); nothing is kept.",
   "the file, its type by its suffix: .xbf, .step, .stp, .stl, .glb, .3mf, .dxf, .urdf or .srdf, a model's .xbf read as the file it is; or a share's link (https://cad.fun/<id>): this computer's copy of it, the file it shared or the copy in the folder cad clone wrote it into; with --job, drawn in place of every job's input",
   "the .png to write, or a folder (one that is there, or a path ending in a separator) to write <SRC's stem>_<UTC time>.png into",
   "a Quick Edit packet, a job or a list of jobs: its JSON, a file of it, or - to read it from standard input. Every picture its outputs name is drawn, each job's view as it was -- its camera, display, hidden and isolated parts, pose -- with the packet's ink and dimensions, at its output settings (padding, tightFrame, transparent, background, renderScale, sizeProfile), each output at its path or, naming none, in --out; its input (or a job's) may be a share's link, which names this computer's copy of it; the other flags override every job",
@@ -1374,9 +1344,6 @@
   "the .xml or .mjcf file to check.",
   "treat warnings as blocking.",
   "narrate the target on stderr.",
-  "Mesh one GSL model with omega's ``gsl`` and check the mesh against the model's field.",
-  "the .gsl model to check.",
-  "an STL of this model to judge instead of meshing it here (one written by `gsl compile -t stl`).",
   "cad's cache: what cad makes again when it needs it (environments, bytecode, hulls it derived). Never your documents or settings.",
   "Print where cad's cache is.",
   "Remove what no file and no release of cad needs: environments made for other releases; the release folders of 0.11.11 and earlier; the cache's folder of a file that is gone, and of a file no note names once unused for 30 days; past 1.0 GB, the parts' hulls used longest ago: about what the CAD kernel takes, each made again when next needed; the parts' meshes the stills and the viewer's pages keep of another reader, and past 1.0 GB those used longest ago. Where no update is underway, also cad's own releases in uv's cache (`uv cache clean cad`) and, on Windows, each cad.exe cad's update moved aside. What is in use stays: an environment a process runs from.",

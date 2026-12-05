@@ -393,6 +393,13 @@ _TYPES = (
         edit=Edit("kicad", "schematic", "the open schematic, its project's symbol libraries loaded, through KiCad's IPC API "
                            "(kicode's KiPy)",
                   ("sheets", "symbols", "pins", "fields", "wires", "buses", "labels", "junctions", "no-connects", "nets"))),
+    DocumentTypeEntry(
+        "gsl", "GSL", "an implicit (signed-distance) model in GSL, omega-core's language: shown, checked, exported and "
+                      "drawn as its mesh, which gsl makes and cad checks against the field",
+        (".gsl",), "text/plain; charset=utf-8", "mesh", ("field", "bodies", "scene box"),
+        (Operation("validate", "mesh it with gsl and check the mesh against the field: it compiles, it is closed and "
+                               "manifold, it points outward, it stops short of the @scene box, and its volume is the "
+                               "field's; a mesh that passes is kept, and is what the viewer shows", "omega"),)),
 )
 
 #: The other ids of a type, each the type it names: ``model``, the earlier id of the ``.xbf`` document, is ``xbf``'s.
@@ -511,19 +518,15 @@ INTEGRATIONS: Mapping[str, Integration] = MappingProxyType({
         holds="CalculiX's ccx solver", download_mb=13),
     "omega": Integration(
         "omega", "omega-core's gsl, the compiler and mesher of GSL, Gradient Control Laboratories' language for implicit "
-                 "(signed-distance) models, and its client for the field's queries: `cad run gsl compile -t stl "
-                 "part.gsl` meshes a model as gsl does, and `cad omega check part.gsl` judges the mesh against the "
-                 "field, since gsl exits 0 on one it got wrong",
+                 "(signed-distance) models, and its client for the field's queries: `cad run gsl ...` is gsl as it "
+                 "is, and a GSL model's check (`cad inspect part.gsl`) meshes it with gsl and judges the mesh against "
+                 "the field, since gsl exits 0 on one it got wrong",
         extra="omega", process="separate",
         # gsl is the omega-core wheel's (the extra's), or the one CAD_GSL names; one on PATH is never run.
         probe=Probe("gsl", "0.1.3", "gsl comes with cad's omega integration, cad[omega] (the omega-core wheel, macOS "
                                     "and Linux), which the cad command installs on first need (a script run with cad "
                                     "run: name cad[omega] in its header); or set CAD_GSL to a gsl of omega-core 0.1.3 "
                                     "or newer", "CAD_GSL"),
-        operations=(Operation("check", "mesh a GSL model with gsl and check the mesh against the field: it compiles, "
-                                       "it is closed and manifold, it points outward, it stops short of the @scene "
-                                       "box, and its volume is the field's", "omega"),),
-        files=(".gsl",),
         modules=("omega_core",), distributions=("omega-core",), identity=("omega-core",), commands=("gsl",),
         # omega-core publishes wheels for macOS (arm64, x86-64) and Linux with glibc (x86-64, arm64) alone.
         platforms=("macOS arm64", "macOS x86-64", "Linux x86-64", "Linux arm64"),

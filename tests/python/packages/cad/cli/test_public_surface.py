@@ -34,15 +34,17 @@ from cad._cli.from_function import JSON_FLAG_DEST, NotDerivable, cli_from_functi
 PUBLIC_SURFACE: dict[str, tuple[str, ...]] = {
     "cad.urdf": (),
     "cad.srdf": (),
+    "cad.gsl": (),
 }
 # The robot descriptions' checks, what ``cad inspect`` of each runs: fully annotated, the SRDF's derivable (a
 # mirror's), the URDF's not (an adapter's: ``--packages NAME=PATH`` repeats).
-CHECKS: dict[tuple[str, str], bool] = {("cad.urdf._check", "validate"): False, ("cad.srdf._check", "validate"): True}
+CHECKS: dict[tuple[str, str], bool] = {("cad.urdf._check", "validate"): False, ("cad.srdf._check", "validate"): True,
+                                        ("cad.gsl._check", "validate"): True}
 
 # The file each verb's command lines below name, by type: the verb's runner is its type's.
 FILE = {"xbf": "part.xbf", "step": "part.step", "stl": "part.stl", "glb": "part.glb", "threemf": "part.3mf",
         "dxf": "part.dxf", "urdf": "robot.urdf", "srdf": "robot.srdf", "kicad_pcb": "board.kicad_pcb",
-        "kicad_sch": "sheet.kicad_sch"}
+        "kicad_sch": "sheet.kicad_sch", "gsl": "part.gsl"}
 
 # Commands whose parser is GENERATED from the verb it calls. No allowlist is possible here:
 # the parser has no independent existence. A verb's is named for the verb and its file's type (``dfm step``),
@@ -51,13 +53,14 @@ MIRRORS: dict[str, tuple[str, str]] = {
     # The mujoco integration's check of a MuJoCo model's file, which is no document type: run here, or where
     # mujoco is not installed, in cad[mujoco]'s environment (``cad._cli.integrations``).
     "mujoco check": ("cad.mujoco", "check"),
-    # The omega integration's check of a GSL model's mesh against its field: a .gsl is no document type.
-    "omega check": ("cad.omega", "check"),
     # KiCad's own checks: its design rule check of a saved board and its electrical rules check of a schematic, the
     # kicad integration's, run by its kicad-cli.
     "kicad drc": ("cad.kicad", "drc"),
     "kicad erc": ("cad.kicad", "erc"),
     "inspect srdf": ("cad.srdf._check", "validate"),
+    # A GSL model's check, the omega integration's: run here, or where omega-core is not installed, in cad[omega]'s
+    # environment.
+    "inspect gsl": ("cad.gsl._check", "validate"),
     # A 3D type's manufacturing check, and a DXF's as a sheet's cut file: one signature for every type.
     **{f"dfm {document_type}": (f"cad.{document_type}", "dfm")
        for document_type in ("xbf", "step", "stl", "glb", "threemf", "dxf")},
@@ -254,7 +257,7 @@ class Manifest(unittest.TestCase):
                                         "threemf and dxf files"),
                 (("fea", "part.stl"), "part.stl is an stl, which has no fea: cad fea takes xbf and step files"),
                 (("inspect", "part.stl"), "part.stl is an stl, which has no inspect: cad inspect takes xbf, step, glb, "
-                                          "urdf and srdf files"),
+                                          "urdf, srdf and gsl files"),
                 (("inspect", "part.glb", "--ranges"), "part.glb is a glb, which has no inspect --ranges: cad inspect "
                                                       "--ranges takes xbf and step files"),
                 (("dfm", "board.kicad_pcb"), "board.kicad_pcb is a kicad_pcb: cad dfm checks that a part can be made; "

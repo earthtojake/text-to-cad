@@ -76,7 +76,7 @@ class TheVerbs(unittest.TestCase):
                  "drawing.dxf is a dxf, which has no export: cad.export takes xbf, step, stl, glb, threemf, kicad_pcb, "
                  "kicad_sch"),
                 (lambda: cad.inspect("part.stl"), "part.stl is an stl, which has no inspect: cad.inspect takes xbf, "
-                                                  "step, glb, urdf, srdf"),
+                                                  "step, glb, urdf, srdf, gsl"),
                 (lambda: cad.inspect("board.kicad_pcb"),
                  "board.kicad_pcb is a kicad_pcb: cad.inspect no longer reads a board (removed in 0.12); KiCad's own "
                  "summary of a board is cad run kicad-cli pcb export stats ..., and a board is read through KiPy inside "

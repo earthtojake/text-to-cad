@@ -94,8 +94,7 @@ class TheTableIsTheSource(unittest.TestCase):
         # name (drc, erc); and OrcaSlicer's presets, found by name, which orcaslicer lists and writes complete. A name
         # is a type's or an integration's, and an operation lives in one place: a type has none an integration has.
         self.assertEqual({"kicad": (("drc", "erc"), (".kicad_pcb", ".kicad_sch")),
-                          "mujoco": (("check",), (".xml", ".mjcf")), "orcaslicer": (("presets", "complete"), ()),
-                          "omega": (("check",), (".gsl",))},
+                          "mujoco": (("check",), (".xml", ".mjcf")), "orcaslicer": (("presets", "complete"), ())},
                          {name: (found.operation_names, found.files)
                           for name, found in registry.INTEGRATIONS.items() if found.operations})
         self.assertEqual({"drc": (".kicad_pcb",), "erc": (".kicad_sch",)},
@@ -191,6 +190,14 @@ class TheTableIsTheSource(unittest.TestCase):
                           "dfm": ("dfm",), "fea": ("solve",)}, dict(registry.VERBS))
         self.assertEqual({"interference": "interference", "ranges": "ranges"}, dict(registry.MODES))
         self.assertEqual("validate", registry.operation_for("inspect", "urdf"))
+        # A GSL model's check is its type's, the omega integration's code: the integration has no operation of its own.
+        self.assertEqual(("validate", "omega"), (registry.operation_for("inspect", "gsl"),
+                                                 registry.DOCUMENT_TYPES["gsl"].operation("validate").integration))
+        self.assertEqual((), registry.INTEGRATIONS["omega"].operations)
+        self.assertEqual(("mesh", False, None, None), (registry.DOCUMENT_TYPES["gsl"].view,
+                                                      registry.DOCUMENT_TYPES["gsl"].decorator,
+                                                      registry.DOCUMENT_TYPES["gsl"].edit,
+                                                      registry.DOCUMENT_TYPES["gsl"].reader_integration))
         self.assertIsNone(registry.operation_for("inspect", "kicad_pcb"))  # nor a snapshot: KiCad's own, since 0.12
         self.assertEqual("solve", registry.operation_for("fea", "step"))
         self.assertEqual("interference", registry.operation_for("inspect", "xbf", "interference"))

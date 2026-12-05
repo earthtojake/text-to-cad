@@ -18,8 +18,8 @@ These words mean one thing each, in the code, the commands and every document.
   document, is an alias of `xbf` wherever a type is looked up, deprecated and listed nowhere (law 14). A
   document type is a file cad shows: each has a view. A file cad writes or checks and never
   shows is none, whatever cad does with it: an MJCF, MuJoCo's own model file, is an export's destination and
-  the mujoco integration's to check, and MuJoCo Studio shows it; a GSL model (`.gsl`), omega's, is text an
-  agent writes, which omega's `gsl` meshes to an STL (a document type) and the omega integration checks.
+  the mujoco integration's to check, and MuJoCo Studio shows it. A GSL model (`.gsl`), omega's, is a document
+  type: text an agent writes, shown, checked, exported and drawn as the mesh omega's `gsl` makes of it.
 - **Document**: one instance of a document type, either a file read on its own or one built from code.
 - **Integration**: our support for one third-party tool, named for the tool's own project (`build123d`,
   `kicad`, `trimesh`, `mujoco`, `coacd`, `netgen`, `calculix`, `blender`, `omega`), never for a capability. It is

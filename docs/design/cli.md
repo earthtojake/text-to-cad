@@ -74,6 +74,11 @@ cad inspect FILE --ranges [--step STEP] [--clearance MM] [--joint NAME]... [--ve
 cad inspect ROBOT.urdf|ROBOT.srdf [--strict] [--json] [the type's own options]
                                              a robot description's conformance check: its findings, each
                                              a severity, a code and a location
+cad inspect MODEL.gsl [--mesh MESH] [--strict] [--json]
+                                             a GSL model's check: meshed by omega's gsl (or the mesh
+                                             given) and the mesh judged against the field; the mesh that
+                                             passes kept in the cache, where the viewer shows it; in
+                                             cad[omega]'s environment where this one holds no omega-core
 cad inspect BOARD|SCHEMATIC ...              refused in one line naming what reads it: KiCad's own
                                              summary of a board, cad run kicad-cli pcb export stats ...,
                                              and KiPy inside the file's edit
@@ -116,11 +121,6 @@ cad mujoco check FILE [--strict] [--json]    a MuJoCo model's file (an MJCF: no 
                                              refuses or warns of, the model-health checks, what collides
                                              as what and the contact excludes; in cad[mujoco]'s
                                              environment (made first) where this one holds no mujoco
-cad omega check FILE [--mesh MESH] [--strict] [--json]
-                                             a GSL model (no document type, an integration's operation),
-                                             meshed by omega's gsl (or the mesh given) and the mesh judged
-                                             against the field; in cad[omega]'s environment where this one
-                                             holds no omega-core
 cad viewer [FILE|FOLDER ...] [--json] [--no-open]
                                              the viewer's page, the viewer started where none runs: each
                                              file's, a folder opened as a project, or the home (The viewer

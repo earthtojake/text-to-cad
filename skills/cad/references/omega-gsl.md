@@ -23,7 +23,7 @@ build). `cad run gsl ...` installs it on first use and runs it as it is:
 | The mesh as GLB or 3MF | `cad export part.stl part.3mf` |
 | Picture the field, no mesh | `cad run gsl render --views iso,top --light -o part.png part.gsl` |
 | Ask the field (values, extrema, volume, proofs) | `cad run gsl eval REQUEST.json`, or `omega_core.Session` in a script run with `cad run` |
-| Check the mesh | `cad omega check part.gsl` |
+| Check the mesh | `cad inspect part.gsl` |
 
 `gsl compile`'s defaults are the right ones: dual contouring (`--algo mdc`, flat faces flat and sharp edges sharp),
 octree depth 9 (`--subdivision`), in the `@scene` box. Do not pass `--bbox auto`: its box is a fit by sampling,
@@ -50,7 +50,7 @@ return min(skin, infill);
 
 - **Always `@scene(size)` first.** It names the box the model is meshed in: an edge of `size` mm centred on the
   origin, which must hold the whole part with room to spare. Without it `gsl` guesses the box and cuts off thin
-  features; `cad omega check` refuses a model without one.
+  features; `cad inspect` refuses a model without one.
 - Lengths are millimetres; `p` is the point. `boxCentered`, `sphere`, `cylinderCapped`, `torus` and the rest,
   `unionRound` / `differenceSharp` / `intersectChamfer` and their families, are the `builtin` package's. A blend
   argument is an operator, not a radius: `boxCentered(center, size, intersectRound(4))` rounds a box's edges.
@@ -168,8 +168,8 @@ What a blend makes decides whether a build123d remodel can match the concept:
 thinner than a cell. So after every edit:
 
 ```sh
-cad omega check part.gsl                      # meshes it as gsl compile does, and judges that mesh
-cad omega check part.gsl --mesh part.stl      # judges the mesh you wrote instead
+cad inspect part.gsl                          # meshes it as gsl compile does, and judges that mesh
+cad inspect part.gsl --mesh part.stl          # judges the mesh you wrote instead
 ```
 
 It compiles the model, measures the mesh (triangles, open and non-manifold edges, signed volume, box) and holds its
@@ -192,7 +192,7 @@ picture does not show is the mesher's.
 
 Then the STL is a document like any other: show it, `cad snapshot`, and for printing always `cad dfm
 part.stl --process printing --technology T` ([Can it be made?](../SKILL.md#can-it-be-made)). It measures what
-`cad omega check` does not: the real wall thickness, overhangs, what rests on the bed, and surfaces that pass
+`cad inspect` does not: the real wall thickness, overhangs, what rests on the bed, and surfaces that pass
 through themselves (omega-core 0.1.1's dual contouring can leave a small body inside the material of a lattice
 or a thin shell, which a slicer may fill wrongly).
 

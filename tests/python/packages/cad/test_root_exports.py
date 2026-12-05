@@ -22,7 +22,7 @@ ENGINE = ("model", "xbf", "step", "glb", "stl", "threemf", "dxf", "memo", "paint
           "read_step", "read_xbf", "read_mesh")
 # The root: the version, the deprecation's class, and the document types as the library spells them (``xbf``:
 # a model the engine holds, or the ``.xbf`` it is saved as).
-TYPES = ("xbf", "step", "stl", "glb", "threemf", "dxf", "urdf", "srdf", "kicad_pcb", "kicad_sch")
+TYPES = ("xbf", "step", "stl", "glb", "threemf", "dxf", "urdf", "srdf", "kicad_pcb", "kicad_sch", "gsl")
 # The verbs: what is done to a document, one to one with the command's (``cad export``), and a shape's save.
 VERBS = ("export", "inspect", "snapshot", "dfm", "fea", "save")
 ROOT = ("__version__", "CadDeprecationWarning", *VERBS, *TYPES)

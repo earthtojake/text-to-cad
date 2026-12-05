@@ -1,5 +1,5 @@
-"""The omega integration: ``cad omega check`` judges the mesh omega-core's ``gsl`` writes against the model's field,
-and ``cad run gsl`` is ``gsl`` as it is.
+"""The omega integration: a GSL model's check (``cad inspect part.gsl``) judges the mesh omega-core's ``gsl`` makes
+against the model's field and keeps the one that passes, and ``cad run gsl`` is ``gsl`` as it is.
 
 The measurements are numpy alone and tested everywhere. What runs ``gsl`` needs the omega-core wheel, which
 cad[omega] installs on macOS and Linux (it has no Windows build): those tests skip, naming cad[omega], where it is
@@ -103,9 +103,16 @@ class Command(unittest.TestCase):
 @unittest.skipUnless(HAS_OMEGA, NEEDS_OMEGA)
 class Check(unittest.TestCase):
     def setUp(self) -> None:
+        import os
+        from unittest import mock
+
         folder = tempfile.TemporaryDirectory()
         self.addCleanup(folder.cleanup)
         self.folder = Path(folder.name)
+        # What a check keeps goes to a cache of the test's own.
+        patched = mock.patch.dict(os.environ, {"CAD_CACHE_DIR": str(self.folder / "cache")})
+        patched.start()
+        self.addCleanup(patched.stop)
 
     def model(self, name: str, text: str) -> Path:
         path = self.folder / f"{name}.gsl"
@@ -116,7 +123,7 @@ class Check(unittest.TestCase):
         return {finding.code for finding in result.findings if finding.severity == "error"}
 
     def test_a_sound_part_passes_with_its_volume_within_the_field_s(self) -> None:
-        from cad.omega import check
+        from cad.gsl._check import validate as check
 
         result = check(self.model("ball", "@scene(24)\n// a ball\nball = sphere(8);\nreturn ball;\n"))
         self.assertTrue(result.ok, result.findings)
@@ -129,7 +136,7 @@ class Check(unittest.TestCase):
     def test_a_whole_line_comment_above_return_and_a_return_below_scene_are_measured(self) -> None:
         """The evaluator reads the model by its path, as gsl compile does: a whole-line comment just above
         ``return``, and a ``return`` just below ``@scene``, which omega-core 0.1.1 refused to assemble, are read."""
-        from cad.omega import check
+        from cad.gsl._check import validate as check
 
         for name, text in (("commented", "@scene(24)\nball = sphere(8);\n// the ball\nreturn ball;\n"),
                            ("bare", "@scene(24)\nreturn sphere(8);\n")):
@@ -138,27 +145,27 @@ class Check(unittest.TestCase):
             self.assertIn("field_volume_mm3", result.measurements)
 
     def test_a_model_without_scene_is_refused_before_gsl_guesses_a_box(self) -> None:
-        from cad.omega import check
+        from cad.gsl._check import validate as check
 
         result = check(self.model("bare", "return sphere(8);\n"))
         self.assertFalse(result.ok)
         self.assertEqual({"no_scene"}, self.codes(result))
 
     def test_a_model_gsl_refuses_is_said_in_gsl_s_words(self) -> None:
-        from cad.omega import check
+        from cad.gsl._check import validate as check
 
         result = check(self.model("broken", "@scene(24)\nreturn sphere(8\n"))
         self.assertEqual({"compile_failed"}, self.codes(result))
         self.assertIn("unexpected token", next(f.message for f in result.findings if f.code == "compile_failed"))
 
     def test_a_part_larger_than_its_scene_is_cut_off(self) -> None:
-        from cad.omega import check
+        from cad.gsl._check import validate as check
 
         result = check(self.model("big", "@scene(20)\nreturn sphere(15);\n"))
         self.assertIn("cut_off", self.codes(result))
 
     def test_a_given_mesh_is_judged_inside_out_empty_or_open(self) -> None:
-        from cad.omega import check
+        from cad.gsl._check import validate as check
 
         model = self.model("tetra", "@scene(4)\nreturn sphere(1);\n")
         self.assertIn("inside_out", self.codes(check(model, mesh=write_stl(self.folder / "f.stl", TETRA[:, ::-1]))))
@@ -171,7 +178,7 @@ class Check(unittest.TestCase):
 
         import omega_core
 
-        from cad.omega import check
+        from cad.gsl._check import validate as check
 
         model = self.model("shell", "@scene(40)\nreturn max(sphere(15), -sphere(14.7));\n")
         coarse = self.folder / "coarse.stl"
@@ -183,8 +190,44 @@ class Check(unittest.TestCase):
         self.assertTrue(self.codes(result) & {"volume_mismatch", "inside_out", "open_edges", "empty_mesh"},
                         result.findings)
 
+    def test_the_mesh_that_passes_is_kept_with_its_record_and_a_failed_check_keeps_the_last_one(self) -> None:
+        from cad.gsl import _kept
+        from cad.gsl._check import validate as check
+
+        model = self.model("parts", "@scene(60)\nplate = boxCentered([0, 0, 0], [20, 10, 6]);\n"
+                                    "knob = transform.translate(sphere(6), [0, 0, 12]);\nreturn plate, knob;\n")
+        result = check(model)
+        self.assertTrue(result.ok, result.findings)
+        # Two returns, two bodies: the mesh's volume is held to theirs summed.
+        self.assertAlmostEqual(20 * 10 * 6 + 4 / 3 * np.pi * 6 ** 3, result.measurements["volume_mm3"], delta=8.0)
+        self.assertEqual(("current", "ok"), (_kept.state(model)[0], _kept.read(model)["verdict"]))
+        mesh = _kept.folder(model) / _kept.MESH
+        kept = mesh.read_bytes()
+        self.assertEqual(b"glTF", kept[:4])
+        self.assertEqual(mesh, _kept.fresh(model, _kept.read(model)["release"]))
+        # The model edited: the mesh kept is the last one's, stale, and no export takes it.
+        model.write_text(model.read_text(encoding="utf-8").replace("sphere(6)", "sphere(7)"), encoding="utf-8")
+        self.assertEqual("stale", _kept.state(model)[0])
+        self.assertIsNone(_kept.fresh(model, _kept.read(model)["release"]))
+        # A check that fails writes its record alone: the last passing mesh stays, as it was.
+        model.write_text("@scene(20)\nreturn sphere(15);\n", encoding="utf-8")
+        self.assertFalse(check(model).ok)
+        state, record = _kept.state(model)
+        self.assertEqual(("failed", "failed"), (state, record["verdict"]))
+        self.assertIn("cut_off", [finding["code"] for finding in record["findings"]])
+        self.assertEqual(kept, mesh.read_bytes())
+        self.assertNotEqual(record["source"], record["meshOf"])
+
+    def test_a_mesh_given_is_judged_and_nothing_is_kept(self) -> None:
+        from cad.gsl import _kept
+        from cad.gsl._check import validate as check
+
+        model = self.model("given", "@scene(4)\nreturn sphere(1);\n")
+        check(model, mesh=write_stl(self.folder / "f.stl", TETRA))
+        self.assertEqual(("none", None), _kept.state(model))
+
     def test_a_file_that_is_no_gsl_model_is_refused(self) -> None:
-        from cad.omega import check
+        from cad.gsl._check import validate as check
 
         other = self.folder / "part.txt"
         other.write_text("x", encoding="utf-8")

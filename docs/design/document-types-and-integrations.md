@@ -243,10 +243,12 @@ in the environment of `cad[mujoco]` at the installation's release, made once by 
 and `mujoco-studio`, about 20 MB: the compiler and the bindings, and Studio's web viewer, no GL). A
 MuJoCo function's `save` says the same of the file it wrote.
 
-**A GSL model's check.** A GSL model (`.gsl`), omega's, is no document type either: `cad omega check MODEL.gsl
-[--mesh MESH.stl] [--strict]` (`cad.omega.check`) meshes it with omega-core's `gsl` (or takes the mesh given) and
+**A GSL model's check.** A GSL model (`.gsl`), omega's, is a document type, `gsl`, viewed as a mesh. Its check is
+`cad inspect MODEL.gsl [--mesh MESH.stl] [--strict]` (`cad.gsl.validate`, the type's `validate`, whose code is the
+omega integration's, `cad.omega._check`): it meshes the model with omega-core's `gsl` (or takes the mesh given) and
 judges the mesh against the field, since `gsl` exits 0 on one it got wrong, in the environment of `cad[omega]` where
-this one lacks it; `cad run gsl ...` is `gsl` as it is.
+this one lacks it, refused by name on a platform omega-core has no build for. The mesh that passes is kept
+(`cad.gsl._kept`); `cad run gsl ...` is `gsl` as it is.
 
 **OrcaSlicer's presets (deprecated).** The `orcaslicer` integration is on its way out: a project saved from
 OrcaSlicer's app carries its settings and slices on its command line as it is, and from OrcaSlicer 2.5 the
