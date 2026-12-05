@@ -125,6 +125,10 @@ or run `cad viewer` outside it (`client.SANDBOXED`). A viewer
 started where it may not bind a loopback port (`service._can_listen`, before it makes its door) or
 take its lock writes why beside its lock (`engine.failed`, `places.failure_path`) and exits 1;
 the client that started it says that reason at once, never after a timeout.
+A start holds a lock of its own beside the viewer's (`engine.starting`, `client._underway`) from just before it
+launches the viewer until the start ends. A stop that lands meanwhile, when the viewer has no door open yet and, in
+its first moments, no lock taken either, waits for that start and stops the viewer it started (`client.sweep`), as it
+waits for a viewer that holds its lock with its door closed until it answers or has gone.
 
 **A hold.** An earlier release's stdio relay, which an agent host started as `cad mcp`, holds the viewer
 (`{"op": "hold"}`: a connection the viewer answers and keeps until its client goes) for as long as the

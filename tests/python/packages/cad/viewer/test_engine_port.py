@@ -65,6 +65,16 @@ def listening(port: int) -> bool:
     return True
 
 
+def ipv6_loopback() -> bool:
+    """Whether a listener can bind IPv6's loopback (``::1``) here: a container may have none."""
+    try:
+        with socket.socket(socket.AF_INET6) as probe:
+            probe.bind(("::1", 0))
+    except (OSError, AttributeError):
+        return False
+    return True
+
+
 class EnginePortTest(unittest.TestCase):
     def setUp(self) -> None:
         self.root = Path(tempfile.mkdtemp(prefix="eport-", dir="/tmp" if os.name != "nt" else None)).resolve()
@@ -241,12 +251,15 @@ class EnginePortTest(unittest.TestCase):
         asked = [("--port", str(free_port()))]
         if sys.platform.startswith("linux"):  # all of 127/8 is loopback on Linux alone
             asked.append(("--host", "127.0.0.2"))
+        if ipv6_loopback():  # an IPv6 address, served on a listener of its family, its URL's host in brackets
+            asked.append(("--host", "::1"))
         for option, value in asked:
             done = viewer_service.run([sys.executable, "-m", "cad._viewer", "--api-only", "--json", option, value],
                                      env=self.env, cwd=self.root)
             self.assertEqual(done.returncode, 0, done.stdout + done.stderr)
             served = json.loads(done.stdout)
-            self.assertIn(f"//{value}:" if option == "--host" else f":{value}/", served["url"])
+            shown = f"[{value}]" if ":" in value else value
+            self.assertIn(f"//{shown}:" if option == "--host" else f":{value}/", served["url"])
             self.assertFalse(listening(self.default) and option == "--port", "nothing serves the last run's port")
             self.stop()
 
@@ -264,6 +277,22 @@ class EnginePortTest(unittest.TestCase):
         self.assertEqual(bare.stderr, "cad server: 'cad server' is gone: the viewer is 'cad viewer', what runs "
                                       "'cad status', and 'cad stop' stops it\n")
         self.answering()
+
+    def test_a_detached_start_on_a_held_named_port_fails_at_once_and_leaves_no_engine(self) -> None:
+        # A server started with a port it must take -- `cad server start --port`, and the one `cad viewer --port`
+        # starts where none runs -- binds it as it starts: one another program holds fails that start in the line
+        # that names the holder, and leaves no server to refuse the next launch, which names no port, by it.
+        port = held_port(self)
+        begun = self.cad("server", "start", "--port", str(port))
+        self.assertEqual(begun.returncode, 1, begun.stdout + begun.stderr)
+        self.assertRegex(begun.stderr.strip().splitlines()[-1], rf"port {port} is held by .+: stop it, or pass another --port$")
+        self.answering()
+        done = viewer_service.run([sys.executable, "-m", "cad._viewer", "--api-only", "--json", "--port", str(port)],
+                                 env=self.env, cwd=self.root)
+        self.assertEqual(done.returncode, 1, done.stdout)
+        self.assertRegex(json.loads(done.stdout)["error"], rf"port {port} is held by .+: stop it, or pass another --port$")
+        self.answering()
+        self.assertEqual(self.launch()["port"], self.default, "the next launch, naming no port, serves on the default")
 
     def test_a_start_beside_a_running_server_of_its_release_does_nothing(self) -> None:
         from cad._engine.previous import version
@@ -530,6 +559,116 @@ class BuildBoundNoticeTest(unittest.TestCase):
         self.assertEqual(err.getvalue(), "cad: the engine serves on port 3247 and keeps it for its links\n")
 
 
+class OffLoopbackTest(unittest.TestCase):
+    """A viewer bound off loopback (``cad viewer --host``) says so, where it listens and what that offers, and ``cad
+    status`` names the address after it; one on loopback says nothing. No listener here is reachable from another
+    computer: each binds loopback, whatever address it is asked for, and says it bound that address."""
+
+    LINE = ("the viewer listens on {address}:{port}, {where}: anyone who can reach that port with a link or the "
+            "session reads any file on this computer")
+
+    def served(self, request: dict, port: int | None = None) -> Any:
+        """A viewer service (``port``: the one it was started with) serving as ``request`` asks."""
+        from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
+
+        from cad._viewer import service
+
+        def listener(_server: Any, host: str, _port: int) -> ThreadingHTTPServer:
+            http = ThreadingHTTPServer(("127.0.0.1", 0), BaseHTTPRequestHandler)
+            http.server_address = (host, http.server_address[1])
+            return http
+
+        engine = service.Service(port=port)
+        self.addCleanup(engine.live.stop)
+        with mock.patch.object(service, "HTTP_FACTORY", listener), mock.patch.object(service, "_answers", return_value=False):
+            self.addCleanup(engine.serve(request).stop)
+        return engine
+
+    def test_a_bind_off_loopback_is_said_to_the_launch_that_bound_it_and_by_every_status(self) -> None:
+        from cad._cli.engine_verbs import status_text
+
+        port = free_port()
+        for host, where in (("0.0.0.0", "every network interface"), ("192.0.2.7", "not loopback alone"),
+                            ("127.0.0.1", None)):
+            with self.subTest(host=host):
+                request = {"op": "viewer", "host": host, "port": port}
+                engine = self.served(request)
+                status = engine.status()
+                self.assertEqual(status["serving"]["bind"], host)
+                text = status_text(status, [], 8).splitlines()
+                if where is None:
+                    self.assertNotIn("_notice", request, "loopback: nothing said")
+                    self.assertFalse([line for line in text if "listens on" in line])
+                    continue
+                line = self.LINE.format(address=host, port=engine.server.port, where=where)
+                self.assertEqual(request["_notice"], line, "said to the command whose request bound it")
+                self.assertIn(f"  {line}", text, "and by every cad status after")
+                self.assertIn(line, status["serving"]["portNotice"].splitlines())
+
+    def test_a_bind_off_loopback_as_the_viewer_starts_is_said_by_the_next_launch_once(self) -> None:
+        from cad._viewer import service
+
+        engine = self.served({"host": "0.0.0.0"}, free_port())  # ``cad viewer --host 0.0.0.0 --port N``: bound at its start
+        line = self.LINE.format(address="0.0.0.0", port=engine.server.port, where="every network interface")
+
+        def launched() -> list[dict]:
+            out = io.BytesIO()
+            asked = json.dumps({"token": engine.token, "op": "viewer", "host": "0.0.0.0"}) + "\n"
+            service._serve(engine, io.BytesIO(asked.encode()), out)
+            return [json.loads(said) for said in out.getvalue().splitlines()]
+
+        self.assertEqual([said.get("notice") for said in launched()], [line])
+        self.assertEqual([said.get("notice") for said in launched()], [None], "once")
+
+
+class BoundHostTest(unittest.TestCase):
+    """``--host`` names an address however it is written: a name is the address it binds (``localhost`` binds as
+    ``127.0.0.1``), and an IPv6 address, bare or in a URL's brackets, is served on a listener of its family. A launch
+    that names the address the viewer serves on is served there, whatever the launch that bound it named. Each
+    listener here is the viewer's own kind (``handler.CadHTTPServer``), bound on loopback where it is asked."""
+
+    def served(self, request: dict) -> Any:
+        """A viewer service serving as ``request`` asks, on a listener bound where it says."""
+        from http.server import BaseHTTPRequestHandler
+
+        from cad._viewer import service
+        from cad._viewer.handler import CadHTTPServer
+
+        engine = service.Service()
+        self.addCleanup(engine.live.stop)
+        with mock.patch.object(service, "HTTP_FACTORY", lambda _server, host, port: CadHTTPServer(
+                (host, port), BaseHTTPRequestHandler, types.SimpleNamespace(sessions=lambda: 0))):
+            self.addCleanup(engine.serve({"op": "viewer", **request, "port": free_port()}).stop)
+        return engine
+
+    def test_a_launch_naming_the_address_the_viewer_serves_on_by_any_name_is_served_there(self) -> None:
+        for first, then in ((None, "localhost"), ("localhost", "localhost"), ("localhost", "127.0.0.1"),
+                            ("127.0.0.1", "localhost")):
+            with self.subTest(first=first, then=then):
+                engine = self.served({"host": first} if first else {})
+                self.assertEqual(engine.server.http.server_address[0], "127.0.0.1")
+                self.assertIs(engine.serve({"op": "viewer", "host": then}), engine.server)
+                for other in ("127.0.0.2", "0.0.0.0", "::1", "[::1]"):
+                    with self.assertRaisesRegex(ValueError, "^the viewer already serves another host/port"):
+                        engine.serve({"op": "viewer", "host": other})
+
+    @unittest.skipUnless(ipv6_loopback(), "no IPv6 loopback here")
+    def test_an_ipv6_address_bare_or_in_brackets_is_served_on_a_listener_of_its_family(self) -> None:
+        for asked in ("::1", "[::1]"):
+            with self.subTest(host=asked):
+                engine = self.served({"host": asked})
+                server = engine.server
+                self.assertEqual((server.http.address_family, server.http.server_address[0]), (socket.AF_INET6, "::1"))
+                self.assertEqual(server.url, f"http://[::1]:{server.port}")
+                socket.create_connection(("::1", server.port), timeout=5).close()
+                self.assertEqual(engine.status()["serving"]["bind"], "::1")
+                for again in ("::1", "[::1]", "0:0:0:0:0:0:0:1"):
+                    self.assertIs(engine.serve({"op": "viewer", "host": again}), server)
+                for other in ("127.0.0.1", "localhost", "::"):
+                    with self.assertRaisesRegex(ValueError, "^the viewer already serves another host/port"):
+                        engine.serve({"op": "viewer", "host": other})
+
+
 class PortHolderTest(unittest.TestCase):
     def test_windows_console_tools_are_read_in_the_oem_code_page_and_a_failed_read_is_unknown(self) -> None:
         """``netstat`` and ``tasklist`` write in the console's OEM code page (cp950 on a zh-TW
@@ -551,6 +690,34 @@ class PortHolderTest(unittest.TestCase):
             self.assertTrue(all(o["encoding"] == "oem" and o["errors"] == "replace" for o in asked))
             said["netstat"] = None
             self.assertEqual(service.port_holder(3245), (None, None, None))
+
+    def test_windows_names_the_listener_in_netstat_s_words_in_any_language_and_on_ipv6_too(self) -> None:
+        """``netstat`` writes a connection's state in the system's language -- a German Windows's ``ABHÖREN`` for
+        ``LISTENING``, and a state may be two words --, so the listener is the TCP row with no peer, whatever its state
+        says; and its IPv4 table alone (``-p TCP``) would miss a listener on IPv6's every interface, which holds the
+        port for IPv4 too. A connection to the port, or from it, is never its holder."""
+        from cad._viewer import service
+
+        connections = ["  TCP    127.0.0.1:3245     127.0.0.1:50000    HERGESTELLT     999",
+                       "  TCP    127.0.0.1:50000    127.0.0.1:3245     HERGESTELLT     998",
+                       "  UDP    0.0.0.0:3245       *:*                                997"]
+        for listener in ("  TCP    127.0.0.1:3245     0.0.0.0:0          LISTENING       4321",
+                         "  TCP    0.0.0.0:3245       0.0.0.0:0          ABHÖREN         4321",
+                         "  TCP    0.0.0.0:3245       0.0.0.0:0          IN ASCOLTO      4321",
+                         "  TCP    [::]:3245          [::]:0             LISTENING       4321"):
+            with self.subTest(listener=listener):
+                def run(argv, **_options):
+                    if argv[0] == "tasklist":
+                        return subprocess.CompletedProcess(argv, 0, stdout='"node.exe","4321","Console","1","52,000 K"\n')
+                    rows = [*connections, listener]
+                    if "-p" in argv and argv[argv.index("-p") + 1].upper() == "TCP":
+                        rows = [row for row in rows if row.split()[0] == "TCP" and "[" not in row]  # IPv4's TCP alone
+                    return subprocess.CompletedProcess(argv, 0, stdout="\nAktive Verbindungen\n\n  Proto  Lokale Adresse  "
+                                                       "Remoteadresse  Status  PID\n" + "\n".join(rows) + "\n")
+
+                with mock.patch.object(service, "WINDOWS", True), mock.patch("sys.platform", "win32"), \
+                        mock.patch.object(service.subprocess, "run", run):
+                    self.assertEqual(service.port_holder(3245), (4321, "node.exe", None))
 
 
 

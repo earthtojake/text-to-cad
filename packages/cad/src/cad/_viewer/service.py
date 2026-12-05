@@ -23,6 +23,7 @@ built, exported or read here is answered in one line that says to update the cad
 
 from __future__ import annotations
 
+import ipaddress
 import json
 import os
 import re
@@ -210,6 +211,25 @@ def _answers(host: str, port: int) -> bool:
     except OSError:
         return False
     return True
+
+
+def _bind_host(host: str | None) -> str | None:
+    """``host`` (``--host``) as a socket binds it: an IPv6 address bare, as ``[::1]`` writes it in a URL's brackets."""
+    return host[1:-1] if host and host.startswith("[") and host.endswith("]") else host
+
+
+def _binds_as(host: str, server: Any) -> bool:
+    """Whether a listener asked for on ``host`` (``--host``) is ``server``'s, by the address its socket took: the
+    same address however it is named -- ``localhost`` binds as ``127.0.0.1``, ``[::1]`` as ``::1`` --, of the family
+    the listener takes for it (``handler.CadHTTPServer``: IPv6 for an address with a ``:``)."""
+    host, bound = _bind_host(host) or "", server.http.server_address[0]
+    if host == bound:
+        return True
+    try:
+        found = socket.getaddrinfo(host, None, socket.AF_INET6 if ":" in host else socket.AF_INET, socket.SOCK_STREAM)
+        return ipaddress.ip_address(found[0][4][0]) == ipaddress.ip_address(bound)
+    except (OSError, ValueError, IndexError):
+        return False  # a name with no address here, or none to compare: another bind
 
 
 class PortHeld(ValueError):
@@ -435,12 +455,15 @@ def _console(argv: list[str]) -> str:
 
 
 def _netstat_holder(port: int) -> tuple[int | None, str | None, str | None]:
-    said = _console(["netstat", "-ano", "-p", "TCP"])
+    said = _console(["netstat", "-ano"])  # IPv6's listeners too: one on every interface (``[::]``) holds IPv4's port
     pid = None
     for line in said.splitlines():
         fields = line.split()
-        if len(fields) == 5 and fields[3] == "LISTENING" and fields[1].rsplit(":", 1)[-1] == str(port):
-            pid = int(fields[4])
+        # A listener's row, in any language: TCP, its address, no peer, its state in the system's words (``LISTENING``,
+        # a German Windows's ``ABHÖREN``, a state of two words), its pid.
+        if len(fields) >= 5 and fields[0] == "TCP" and fields[2] in ("0.0.0.0:0", "[::]:0") \
+                and fields[1].rsplit(":", 1)[-1] == str(port) and re.fullmatch(r"[0-9]+", fields[-1]):
+            pid = int(fields[-1])
             break
     if pid is None:
         return None, None, None
@@ -526,7 +549,7 @@ class Service:
         self.port_source = ""  # where the HTTP port it took came from (``bind``)
         self.port_because = ""  # a rolled port: who holds the default one
         self.port_notice = ""  # a start that moved the port: the line it says, once (``bind``)
-        self.unsaid = ""
+        self.unsaid = ""  # what the bind says (that, and one off loopback: ``_exposure``) where no request bound it
         self.refusal: PortHeld | None = None  # its named port held by another process: it stops (``serve``)
         self.born = time.time()
         # What the library's first read carried of an earlier release's records (``library.Library.migrate``).
@@ -633,7 +656,7 @@ class Service:
             if self.refusal is not None:
                 raise self.refusal  # stopping: its port is another's
             if self.server is None:
-                host = request.get("host") or "127.0.0.1"
+                host = _bind_host(request.get("host")) or "127.0.0.1"
                 try:
                     self.server, where = bind(host, int(request["port"]) if request.get("port") else self.port,
                                               lambda port, token: self._made(port, token, host))
@@ -653,10 +676,11 @@ class Service:
                         raise
                 self.port_source, self.port_because = where["source"], where.get("because", "")
                 self.port_notice = where.get("notice", "")
-                if self.port_notice and request:
-                    request["_notice"] = self.port_notice  # said by the client whose request bound it (``_serve``)
-                elif self.port_notice:
-                    self.unsaid = self.port_notice
+                said = "\n".join(line for line in (self.port_notice, _exposure(self.server)) if line)
+                if said and request.get("op"):
+                    request["_notice"] = said  # said by the client whose request bound it (``_serve``)
+                elif said:
+                    self.unsaid = said  # bound as it started: said by the next launch or build
                 from cad._viewer.live import served
 
                 # A model's parameters as its live worker recorded them, a page's look at other values of them, and a
@@ -669,10 +693,10 @@ class Service:
                     application.worked = self.stamp  # an agent's tool call is a command too (``mcp.http.Sessions``)
                 self.server.start()
             elif request.get("port") and int(request["port"]) != self.server.port and request.get("op") == "http" \
-                    and not (request.get("host") and request["host"] != self.server.http.server_address[0]):
+                    and not (request.get("host") and not _binds_as(request["host"], self.server)):
                 self._take_port(int(request["port"]))  # an updater handing the pages' port on
             elif ((request.get("port") and int(request["port"]) != self.server.port)
-                  or (request.get("host") and request["host"] != self.server.http.server_address[0])):
+                  or (request.get("host") and not _binds_as(request["host"], self.server))):
                 raise ValueError("the viewer already serves another host/port; stop it (`cad stop`) before changing "
                                  "its bind")
             server = self.server
@@ -898,9 +922,11 @@ class Service:
                 "visible": _visible(server),
                 "active": server is not None and bool(server.clients_active()),
                 "serving": None if server is None else {"url": server.url, "port": server.port,
+                                                        "bind": server.http.server_address[0],
                                                         "portSource": self.port_source,
                                                         "portBecause": self.port_because,
-                                                        "portNotice": self.port_notice,
+                                                        "portNotice": "\n".join(line for line in (
+                                                            self.port_notice, _exposure(server)) if line),
                                                         "defaultPort": default_port(),
                                                         "also": [each.server_address[1] for each in self.listeners],
                                                         "documents": server.listing(every=True),
@@ -1054,6 +1080,23 @@ class Service:
             self.server.stop()
 
 
+def _exposure(server: Any) -> str:
+    """The line a viewer service bound off loopback says (``--host``): once, to the command whose request bound it
+    (``Service.serve``), and in every ``cad status`` after (``Service.status``): where it listens, and that whoever
+    can reach that port there with a link or the session reads any file on this computer. Nothing on loopback."""
+    address, port = server.http.server_address[:2]
+    try:
+        named = ipaddress.ip_address(address)
+    except ValueError:
+        named = None  # not an address: never loopback alone
+    if named is not None and named.is_loopback:
+        return ""
+    where = "every network interface" if named is not None and named.is_unspecified else "not loopback alone"
+    shown = f"[{address}]" if ":" in address else address
+    return (f"the viewer listens on {shown}:{port}, {where}: anyone who can reach that port with a link or the "
+            "session reads any file on this computer")
+
+
 def _visible(server: Any) -> int:
     """How many pages the service serves are in view now: the browser pages' event streams open on it
     (``watcher.Watcher.pages``). A page holds its stream while it is shown alone, and closes it as it is hidden
@@ -1129,7 +1172,7 @@ def _serve(service: Service, reader: Any, writer: Any, protocol: int = DOOR_PROT
         if "log" not in message and set(message) != {"progress"}:
             if "_notice" in request:
                 message = {**message, "notice": request.pop("_notice")}  # its answer carries it: said once
-            elif service.unsaid and request.get("op") == "build":
+            elif service.unsaid and request.get("op") in ("build", "viewer"):
                 notice, service.unsaid = service.unsaid, ""
                 message = {**message, "notice": notice}
         with lock:
@@ -1357,8 +1400,10 @@ def main(argv: list[str] | None = None, *, port: int | None = None, foreground: 
     """Run the viewer service here. ``port``: the HTTP port it must take (``cad server start --port``, which hands a server
     it starts ``--port N`` in ``argv``, with ``--starter PID``, the command that started it, which earlier releases'
     clients pass too and nothing reads now); ``foreground`` (``cad server start --foreground``): its HTTP server bound
-    before anything else, so a port another process holds fails the command at once (``bind``). One started
-    detached binds on the first request that serves, which may name its own port (``cad viewer --port``) -- but where
+    before anything else, so a port another process holds fails the command at once (``bind``), and so is one started
+    detached with a ``port`` (``cad server start --port``, and the one ``cad viewer --port`` starts): it exits failing,
+    its note naming the holder for its starter to say. One started detached with none binds on the first request
+    that serves, which may name its own port (``cad viewer --port``) -- but where
     the server it replaced served pages (``resumed``), it serves them there at once, as one in the foreground does,
     unless a port, or another address than loopback (``--host``, which ``cad viewer --host`` hands it), is named
     (``Service.resume``). The release it starts as is recorded (``started``). It starts none
@@ -1442,9 +1487,11 @@ def main(argv: list[str] | None = None, *, port: int | None = None, foreground: 
         named = -1  # a CAD_VIEWER_PORT that names no port: refused as it binds, as before
     served = (pages is not None and named in (None, pages) and host in (None, "127.0.0.1")
               and service.resume(pages))
-    if foreground and not served:
+    if (foreground or port is not None) and not served:
+        # Bound now, in the foreground and wherever a port is named that it must take: one another process holds
+        # fails the start, whose starter says the line, and no service is left that can never serve.
         try:
-            service.serve({})
+            service.serve({"host": host} if host else {})
         except ValueError as error:  # a port held (``PortHeld``, noted by ``serve``) or refused
             if not isinstance(error, PortHeld):
                 _note(str(error))
@@ -1453,9 +1500,10 @@ def main(argv: list[str] | None = None, *, port: int | None = None, foreground: 
                 listener.close()
             let_go(held, failed=True)
             return 1
-        for said in service.port_notice.splitlines():
-            print(f"cad: {said}", file=sys.stderr)  # the foreground server's terminal
-            service.unsaid = ""
+        if foreground:
+            for said in service.unsaid.splitlines():
+                print(f"cad: {said}", file=sys.stderr)  # the foreground server's terminal
+                service.unsaid = ""
     if not WINDOWS:
         import signal
 

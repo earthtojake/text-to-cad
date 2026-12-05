@@ -132,7 +132,9 @@ def host_is_allowed(host_header, bound_host) -> bool:
     allowed: HTTP/1.0 clients omit it, and the browser (the threat this exists
     for) always sends it.
     """
-    if hostname_only(bound_host) not in _LOOPBACK_NAMES:
+    # The bound host is an address or name with no port after it: an IPv6 one's last group is none (``::1``).
+    bound = str(bound_host or "").strip()
+    if (bound[1:-1] if bound.startswith("[") and bound.endswith("]") else bound).lower() not in _LOOPBACK_NAMES:
         return True
     if not str(host_header or "").strip():
         return True
@@ -778,6 +780,21 @@ class CadApp:
             raise ValueError(f"a theme change is {{\"mode\": one of {', '.join(theme.MODES)}}}")
         if "auto_update" in switches and self._auto_update() is None:
             raise ApiError(409, "this cad does not update itself", "it is updated the way it was installed")
+        # Every part checked before any is written: a change refused changes nothing.
+        for name, check in (("background", background.check), ("language", language.check),
+                            ("navigation", navigation.check), ("grid", grid.check), ("whats_new", whats_new.check),
+                            ("notices", notices.check)):
+            if name in payload:
+                check(payload[name])
+        share = None
+        if payload.get("telemetry") is not None:
+            telemetry = payload["telemetry"]
+            if type(telemetry) is not dict or not isinstance(telemetry.get("share"), bool) \
+                    or not set(telemetry) <= {"share", "reason", "policy", "saved"}:
+                raise ValueError("a telemetry change is {\"share\": true or false}")
+            if self.analytics is None:
+                raise ApiError(409, "this viewer keeps no usage stats", "change it in Settings on CAD's page in your browser")
+            share = telemetry["share"]
         if chosen is not None and chosen["mode"] is not None:
             theme.change(chosen)
         if "auto_update" in switches:
@@ -798,15 +815,6 @@ class CadApp:
             whats_new.change(payload["whats_new"])
         if "notices" in payload:
             notices.dismiss(payload["notices"])
-        share = None
-        if payload.get("telemetry") is not None:
-            telemetry = payload["telemetry"]
-            if type(telemetry) is not dict or not isinstance(telemetry.get("share"), bool) \
-                    or not set(telemetry) <= {"share", "reason", "policy", "saved"}:
-                raise ValueError("a telemetry change is {\"share\": true or false}")
-            if self.analytics is None:
-                raise ApiError(409, "this viewer keeps no usage stats", "change it in Settings on CAD's page in your browser")
-            share = telemetry["share"]
         answer = self.settings(share)
         self.watcher.refresh()  # every page's stream says the settings as they are now
         return answer
@@ -1046,13 +1054,15 @@ class CadApp:
         (``text/event-stream``, ``watcher.py``): first what each thing it names is now -- the viewer service (``engine``), each
         document's files (``document``) and its build where one is under way or failed (``build``), each place of the
         home's revision (``home``), the settings (``settings``) -- then each change as it comes, and a comment every
-        ``HEARTBEAT_SECONDS`` when there is none. It ends when the page leaves or the viewer service stops; a page that
+        ``HEARTBEAT_SECONDS`` when there is none. It ends when the page leaves, the viewer service stops or the page token
+        it was admitted under is replaced (``Response.stands``); a page that
         connects again reads the current state again. Its documents are watched while it is open (law 18). A name it
         cannot watch -- an id that is no document's, a place that is none, an export job (``export=<job>``, which an
         earlier release's page names: the viewer runs none) -- is left out and said, one ``refused`` event each
         (``{"kind": "document" | "place" | "export", "name", "error"}``, as a sync says it), and the rest stand; only an
-        address that names something else than ``doc``, ``home`` and ``export`` is a 400."""
-        unknown = sorted({name for name, _value in request.query if name not in ("doc", "home", "export")})
+        address that names something else than ``doc``, ``home`` and ``export`` is a 400 -- and ``token``, the credential
+        every route takes (a printed link's), which the gate has read."""
+        unknown = sorted({name for name, _value in request.query if name not in ("doc", "home", "export", "token")})
         if unknown:
             raise ApiError(400, f"an event stream names doc, home and export, not {', '.join(unknown)}",
                            "name documents by doc=<id>, places by home=<place>, export jobs by export=<job>")
@@ -1362,6 +1372,8 @@ class CadApp:
         raise ApiError(404, f"no route {request.path}", _ROUTES_HINT)
 
     def _reveal(self, request, response) -> None:
+        import subprocess
+
         from .reveal import CannotReveal, reveal_path
 
         self._limit(request, 8192)
@@ -1370,8 +1382,9 @@ class CadApp:
             raise ValueError("Reveal requires a path")
         try:
             reveal_path(payload["path"])
-        except CannotReveal:
-            # Not the file's fault: there is nothing here to show it in (``capabilities.reveal`` in /api/server says so).
+        except (CannotReveal, subprocess.SubprocessError):
+            # Not the file's fault: there is nothing here to show it in (``capabilities.reveal`` in /api/server says so),
+            # or the one there is would not open (its helper failed or hung).
             raise ApiError(501, "No file manager can be opened on this computer.",
                            "copy the file's path and open its folder another way") from None
         except FileNotFoundError:
@@ -1464,10 +1477,16 @@ class CadApp:
         response.send_empty(204)
 
     def _clipboard(self, request, response) -> None:
-        from .clipboard import MAX_PNG_BYTES, copy_png
+        from .clipboard import MAX_PNG_BYTES, NoClipboard, copy_png
 
         self._limit(request, MAX_PNG_BYTES)
-        copy_png(request.body())
+        try:
+            copy_png(request.body())
+        except NoClipboard:
+            # Not the picture's fault, nor the viewer's: nothing here takes one. The page copies it with the browser's
+            # own clipboard instead.
+            raise ApiError(501, "This computer has no clipboard the viewer can put a picture on.",
+                           "copy the picture with the browser's own clipboard") from None
         response.send_empty(204)
 
     def _activity(self, request, response) -> None:

@@ -140,15 +140,20 @@ def dismissed(*, path: Path | None = None) -> dict[str, list[str]]:
     return {"dismissed": _ids(kept.get("dismissed"))}
 
 
+def check(choice: Any) -> None:
+    """``ValueError`` for anything ``dismiss`` does not take, which it says: checked before any setting is written."""
+    if not isinstance(choice, dict) or set(choice) != {"dismissed"} or not isinstance(choice["dismissed"], list) \
+            or not all(isinstance(item, str) and _ID.fullmatch(item) for item in choice["dismissed"]):
+        raise ValueError('a dismissal of notices is {"dismissed": ["<notice id>", ...]}')
+
+
 def dismiss(choice: Any, *, path: Path | None = None) -> dict[str, list[str]]:
     """Keep the notices a view says the person dismissed (``{"dismissed": ["<id>", ...]}``) beside those kept, under
     the state folder's one lock -- a notice once dismissed stays dismissed, whichever view put back what -- and answer
     as ``dismissed``. Raises ``ValueError`` for anything else, and ``OSError`` when the settings cannot be written."""
     from cad._state.settings import update_section
 
-    if not isinstance(choice, dict) or set(choice) != {"dismissed"} or not isinstance(choice["dismissed"], list) \
-            or not all(isinstance(item, str) and _ID.fullmatch(item) for item in choice["dismissed"]):
-        raise ValueError('a dismissal of notices is {"dismissed": ["<notice id>", ...]}')
+    check(choice)
     update_section(SECTION, lambda kept: {**kept, "dismissed": _ids(_ids(kept.get("dismissed")) + choice["dismissed"])},
                    path=path)
     return dismissed(path=path)

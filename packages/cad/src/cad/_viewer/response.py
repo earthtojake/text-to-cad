@@ -49,11 +49,14 @@ import os
 import re
 import selectors
 import socket
-from typing import Any, Iterable
+from typing import Any, Callable, Iterable
 
 __all__ = ["Captured", "EventStream", "Request", "Response", "STREAM_CHUNK_BYTES"]
 
 STREAM_CHUNK_BYTES = 64 * 1024
+# Where a rename over a file that any process holds open is refused (``os.replace``: ``MoveFileEx`` without POSIX
+# semantics), so a file is let go between the parts of its body (``stream_file``).
+WINDOWS = os.name == "nt"
 _BYTE_RANGE = re.compile(r"bytes=([0-9]{1,16})-([0-9]{1,16})")
 # The header naming the version of a document the bytes of an answer are (a kernel document's ``source``).
 VERSION_HEADER = "x-cad-version"
@@ -136,7 +139,7 @@ class Captured:
 class Response:
     """Writes one response onto a ``BaseHTTPRequestHandler``."""
 
-    __slots__ = ("_handler", "_head_only", "_range", "written", "gone", "also")
+    __slots__ = ("_handler", "_head_only", "_range", "written", "gone", "also", "stands")
 
     def __init__(self, handler, head_only: bool = False, byte_range: str | None = None):
         self._handler = handler
@@ -145,6 +148,9 @@ class Response:
         self.written = False
         self.gone = False  # the client hung up: nothing more is written
         self.also: tuple[tuple[str, Any], ...] = ()  # headers whatever is sent carries too (a renewed cookie)
+        # Whether the credential that admitted the request stands still (``app.EngineApp``), asked by an event stream
+        # before each write (``EventStream``); None for a request no credential admitted.
+        self.stands: Callable[[], bool] | None = None
 
     def _span(self, length: int) -> tuple[int, int] | None:
         """The part of a ``length``-byte body the range asks for; None for the whole body."""
@@ -300,8 +306,14 @@ class Response:
         are (from that ``fstat``), in ``x-cad-version``, and the ``etag`` is sent
         on a 200 too. ``cache_control`` is ``no-store``
         but for a file named by its content, which never changes (the view core's modules: immutable).
+
+        On Windows the file is held open while a part of it is read, never while the client takes that part
+        (``WINDOWS``): a page that takes it slowly -- a download paused -- would hold a build's rename onto it past
+        the wait its writer gives (``atomic_replace``). Each part is read from the file first opened (``_reopened``):
+        one another took the name of since ends the body as a file cut short does.
         """
-        with open(file_path, "rb") as handle:
+        handle = open(file_path, "rb")
+        try:
             # Routing may have statted an inode replaced atomically before open.
             # Headers and every byte below must describe the same open file.
             stat_result = os.fstat(handle.fileno())
@@ -325,13 +337,18 @@ class Response:
                 return
             try:
                 handle.seek(first)
-                remaining = last - first + 1
-                while remaining:
-                    chunk = handle.read(min(STREAM_CHUNK_BYTES, remaining))
+                position, end = first, last + 1
+                while position < end:
+                    if handle.closed:
+                        handle = _reopened(file_path, stat_result)
+                        handle.seek(position)
+                    chunk = handle.read(min(STREAM_CHUNK_BYTES, end - position))
                     if not chunk:
                         raise OSError("the file is shorter than it was")
+                    if WINDOWS:
+                        handle.close()  # let go while the client takes the part
                     self._handler.wfile.write(chunk)
-                    remaining -= len(chunk)
+                    position += len(chunk)
             except ConnectionError:
                 self._left()
             except OSError:
@@ -344,13 +361,33 @@ class Response:
                     self._handler.connection.shutdown(2)
                 except OSError:
                     pass
+        finally:
+            handle.close()
+
+
+def _reopened(path, opened: os.stat_result):
+    """``path`` opened again for the next part of a body read from the file ``opened`` describes (its ``fstat``):
+    ``OSError`` where it is another file now (``ids.stamp``: renamed over, or written in place), whose bytes are not
+    the rest of that body."""
+    from cad._engine.ids import stamp
+
+    handle = open(path, "rb")
+    try:
+        if stamp(os.fstat(handle.fileno())) != stamp(opened):
+            raise OSError("the file was replaced as it was read")
+    except OSError:
+        handle.close()
+        raise
+    return handle
 
 
 class EventStream:
     """The writer of one event stream (``Response.events``): each event (``send``) and each heartbeat (``comment``) is
     written whole and flushed at once. A peer that hangs up, or stops reading for the socket's whole timeout, ends it
     (``gone``): nothing more is written, and nothing is raised. ``left`` asks the socket, without waiting, whether
-    the peer has closed it, so a stream with nothing to say notices a page that left before its next heartbeat."""
+    the peer has closed it, so a stream with nothing to say notices a page that left before its next heartbeat. So
+    does a stream whose credential no longer stands (``Response.stands``: the page token it was admitted under was
+    replaced), before it writes anything more."""
 
     __slots__ = ("_response",)
 
@@ -370,9 +407,17 @@ class EventStream:
         """A comment line, which a reader ignores: a heartbeat. Whether the stream is still open."""
         return self._write(f": {text}\n\n".encode("utf-8"))
 
+    def _revoked(self) -> bool:
+        """Whether the credential that admitted the stream no longer stands: then it has ended, as a peer gone."""
+        response = self._response
+        if response.gone or response.stands is None or response.stands():
+            return False
+        response._left()
+        return True
+
     def _write(self, data: bytes) -> bool:
         response = self._response
-        if response.gone:
+        if self._revoked() or response.gone:
             return False
         try:
             response._handler.wfile.write(data)
@@ -386,7 +431,7 @@ class EventStream:
         """Whether the peer has gone: its end of the socket closed (readable, with nothing to read), looked at without
         waiting. Ended for good once it is."""
         response = self._response
-        if response.gone:
+        if self._revoked() or response.gone:
             return True
         connection = response._handler.connection
         try:

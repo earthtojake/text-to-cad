@@ -793,6 +793,60 @@ class SweepTest(unittest.TestCase):
         held.close()
         self.assertTrue(client.wait_gone(0.2, endpoint=gone), "nothing answers and nobody holds the lock: gone")
 
+    def test_a_stop_as_a_start_launches_the_server_waits_for_it_and_stops_it(self) -> None:
+        """A stop that lands as a start launches the server -- its door not open yet and, in its first moments, its
+        lock not taken either -- waits for that start and stops the server it started, rather than finding nothing
+        and leaving it to run until the next stop (``client.sweep``)."""
+        import threading
+
+        from cad._engine import client
+        from cad._state import places
+
+        self.addCleanup(viewer_service._stop_engine, str(self.state))  # one a stop missed
+        launch, launched, said = client._spawn, threading.Event(), []
+
+        def spawn(*args: object) -> subprocess.Popen:
+            process = launch(*args)
+            launched.set()  # the stop lands now, the server only just launched
+            return process
+
+        with mock.patch.dict(os.environ, self.env, clear=True), mock.patch.object(client, "_spawn", spawn):
+            starting = threading.Thread(target=lambda: said.append(client.start()), daemon=True)
+            starting.start()
+            self.assertTrue(launched.wait(60), "the start launched no server")
+            swept = client.sweep(stop=True)
+            starting.join(60)
+            address = places.address()
+            answering = client._answering(address)
+        self.assertEqual(swept["stopped"], [str(address)], "the server starting was stopped")
+        self.assertFalse(answering, "nothing runs after the stop")
+        self.assertEqual(said, [f"started the cad server (cad {client.version()})"])
+
+    def test_a_stop_waits_for_a_server_whose_door_is_closed_until_it_answers_or_has_gone(self) -> None:
+        """A server holding its lock with its door closed -- starting, which takes its lock before its door opens, or
+        stopping, which closes its door first -- is waited for by a stop until it answers or has gone, ``seconds`` at
+        most; what it left is removed then, as a dead one's is."""
+        import threading
+
+        from cad._engine import client
+        from cad._state import places
+
+        with mock.patch.dict(os.environ, {"CAD_RUNTIME_DIR": str(self.state)}):
+            lock = places.lock_path()
+            held = places.lock(lock)  # as a server holds it, its door closed
+            self.addCleanup(held.close)
+            began = time.monotonic()
+            self.assertEqual(client.sweep(stop=True, seconds=0.3), {"stopped": [], "running": [], "removed": []})
+            self.assertGreaterEqual(time.monotonic() - began, 0.3, "waited for it, as long as the stop was given")
+            going = threading.Timer(0.5, held.close)  # it has gone
+            self.addCleanup(going.cancel)
+            going.start()
+            began = time.monotonic()
+            swept = client.sweep(stop=True)
+            waited = time.monotonic() - began
+        self.assertGreaterEqual(waited, 0.4, "waited until it had gone")
+        self.assertEqual(swept, {"stopped": [], "running": [], "removed": [str(lock)]})
+
     def test_a_start_replaces_a_server_of_another_release_and_starts_at_once_end_with_one(self) -> None:
         """A server of another release refuses a ``cad`` command in one line, never a person's own Python;
         ``cad server start`` stops it at once and starts its own, which keeps the release it started as and the one

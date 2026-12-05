@@ -81,7 +81,8 @@ The viewer service checks a link or a cookie by signing it again, so it keeps no
 sessions: links and cookies outlive a restart, a reboot, a port that moved and
 an upgrade. `cad server --rotate-token` replaces the token once you say yes (it
 asks; `--yes` where it cannot), and with it every link and every session made
-before: it writes the new token, and the running viewer service takes it at once. A server
+before: it writes the new token, and the running viewer service takes it at once,
+ending every event stream a page opened with one of them. A server
 of 0.11.11 or earlier reads its token only as it starts, so it takes the new one
 when it restarts. Behind the credentials:
 
@@ -100,7 +101,7 @@ folders, export, and use every Viewer action. So keep links private: treat a
 link, and the address of an open CAD page, as you would a password for your
 files on this computer. Do not bind
 a non-loopback `--host` unless you mean to offer exactly that to everyone who
-can reach the port.
+can reach the port: `cad viewer` says where it listens then, and `cad status` after.
 
 **A preview of parameters runs code and writes nothing.** No page route writes a
 model's code: a value a person tries in the viewer's Parameters tab goes to the agent

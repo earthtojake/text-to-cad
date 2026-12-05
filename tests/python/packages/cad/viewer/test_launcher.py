@@ -313,6 +313,12 @@ class LauncherTest(unittest.TestCase):
             self.assertEqual(self.get(launch, '/api/server', token=False, headers={'Sec-Fetch-Site': site})[0], 403)
         self.assertIn(b'cross-origin request refused', self.get(
             launch, '/', token=False, headers={**cookie, 'Sec-Fetch-Site': 'same-site'})[2])
+        # A page load the cookie alone would admit, followed from another port or site: told why in the page a refused
+        # page load is, never the JSON line.
+        for site in ('same-site', 'cross-site'):
+            status, headers, body = self.get(launch, '/', token=False, headers={**cookie, **navigation, 'Sec-Fetch-Site': site,
+                                                                                 'Sec-Fetch-Mode': 'navigate'})
+            self.assertEqual((status, headers['content-type'], body), (403, 'text/html; charset=utf-8', TOKEN_NEEDED_PAGE), site)
         # Every page may be framed by its own origin alone: the client's, and the link-gone page.
         for route in ('/', urlsplit(launch['url']).path):
             self.assertEqual(self.get(launch, route)[1].get('content-security-policy'), "frame-ancestors 'self'")

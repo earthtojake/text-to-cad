@@ -222,6 +222,60 @@ class AStream(unittest.TestCase):
         self.fixture.engine.stop()
         self.assertTrue(stream.ended())
 
+    def test_it_ends_once_the_token_it_was_opened_with_is_replaced_and_says_nothing_after(self) -> None:
+        """A stream a credential opened ends as the page token is replaced (``cad server --rotate-token``), before it
+        says what changed after: whoever held the link the one before signed hears no more, and is refused again."""
+        from cad._viewer import app as engine_app
+
+        with mock.patch("cad._telemetry.recorder.Recorder"):
+            gate = engine_app.EngineApp(self.fixture.engine, "127.0.0.1")  # the credential's gate before the router
+        gate._default = self.fixture.app
+        http = handler_module.serve(gate, "127.0.0.1", 0)
+        threading.Thread(target=http.serve_forever, daemon=True).start()
+        self.addCleanup(http.server_close)
+        self.addCleanup(http.shutdown)
+        port, old = http.server_address[1], gate.token
+        path, read = self.fixture.document("part.stl", b"solid a\nendsolid a\n")
+        target = f"/api/events?doc={read['id']}"
+        stream = Events(port, target, headers={"Authorization": f"Bearer {old}"})
+        self.addCleanup(stream.close)
+        self.assertEqual(stream.status, "HTTP/1.1 200 OK")
+        stream.until(lambda name, _data: name == "settings")  # its first events said
+        gate.retoken("r" * 43)
+        path.write_bytes(b"solid a\nendsolid a\n\n")  # changed once the token was replaced
+        with self.assertRaises(EOFError, msg="the stream ended, saying nothing of the change"):
+            stream.until(lambda name, _data: name == "document")
+        for token, status in ((old, "HTTP/1.1 403 Forbidden"), ("r" * 43, "HTTP/1.1 200 OK")):
+            again = Events(port, target, headers={"Authorization": f"Bearer {token}"})
+            self.addCleanup(again.close)
+            self.assertEqual(again.status, status)
+
+    def test_the_printed_links_token_in_its_address_opens_it_as_on_every_route(self) -> None:
+        """A stream asked for the way a printed link asks every route (``?token=``) opens, as one with the token in a
+        header does; any other name it does not take is still a 400, and a token that is none is refused."""
+        from cad._viewer import app as engine_app
+
+        with mock.patch("cad._telemetry.recorder.Recorder"):
+            gate = engine_app.EngineApp(self.fixture.engine, "127.0.0.1")
+        gate._default = self.fixture.app
+        http = handler_module.serve(gate, "127.0.0.1", 0)
+        threading.Thread(target=http.serve_forever, daemon=True).start()
+        self.addCleanup(http.server_close)
+        self.addCleanup(http.shutdown)
+        port = http.server_address[1]
+        _path, read = self.fixture.document("part.stl", b"solid a\nendsolid a\n")
+        link = engine_app.link_of(gate.token)  # what a launch prints, signed by the token
+        for target, status in ((f"/api/events?doc={read['id']}&token={link}", "HTTP/1.1 200 OK"),
+                               (f"/api/events?doc={read['id']}&token={gate.token}", "HTTP/1.1 200 OK"),
+                               (f"/api/events?doc={read['id']}&token={gate.token}&docs=x", "HTTP/1.1 400 Bad Request"),
+                               (f"/api/events?doc={read['id']}&token={'x' * 43}", "HTTP/1.1 403 Forbidden")):
+            with self.subTest(target=target.replace(gate.token, "<token>")):
+                stream = Events(port, target)
+                self.addCleanup(stream.close)
+                self.assertEqual(stream.status, status)
+                if status.endswith("200 OK"):
+                    stream.until(lambda name, data: name == "document" and data.get("id") == read["id"])
+
     def test_a_page_that_leaves_frees_its_stream_and_what_it_named(self) -> None:
         _path, read = self.fixture.document("part.step", b"ISO-10303-21;")
         ident, watcher = read["id"], self.fixture.app.watcher

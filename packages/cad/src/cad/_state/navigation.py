@@ -32,12 +32,17 @@ def read(*, path: Path | None = None) -> dict[str, str]:
     return {"gizmo": gizmo if gizmo in GIZMOS else GIZMOS[0]}
 
 
+def check(choice: Any) -> None:
+    """``ValueError`` for anything ``change`` does not take, which it says: checked before any setting is written."""
+    if not isinstance(choice, dict) or set(choice) != {"gizmo"} or choice["gizmo"] not in GIZMOS:
+        raise ValueError(f"a navigation is {{\"gizmo\": one of {', '.join(GIZMOS)}}}")
+
+
 def change(choice: Any, *, path: Path | None = None) -> dict[str, str]:
     """Keep the person's navigation (``{"gizmo": "<one of GIZMOS>"}``) under the state folder's one lock,
     beside every other setting, and answer it as it now is. Raises ``ValueError`` for anything else, and
     ``OSError`` when the settings cannot be written."""
-    if not isinstance(choice, dict) or set(choice) != {"gizmo"} or choice["gizmo"] not in GIZMOS:
-        raise ValueError(f"a navigation is {{\"gizmo\": one of {', '.join(GIZMOS)}}}")
+    check(choice)
     gizmo = choice["gizmo"]
     update_section(SECTION, lambda kept: {**kept, "gizmo": gizmo}, path=path)
     return read(path=path)

@@ -80,6 +80,9 @@ test('the projects, the chooser, Reveal, Open in and the link are the engine\'s 
     if (address.pathname === '/api/local/open-in') return Response.json({ targets: [] });
     if (address.pathname === '/api/local/link') return Response.json({ link: '9.abc', expires: 9 });
     if (address.pathname === '/api/local/open') return Response.json({ error: 'no such app', hint: 'install it' }, { status: 400 });
+    if (address.pathname === '/api/local/reveal' && JSON.parse(options.body).path === 'C:/work/b.step') {
+      return Response.json({ error: 'No file manager can be opened on this computer.', hint: 'copy the file\'s path and open its folder another way' }, { status: 501 });
+    }
     return new Response(null, { status: 204 });
   });
   const workspace = createWorkspace({ origin: 'http://one.test', fetch, server: SERVER });
@@ -89,13 +92,17 @@ test('the projects, the chooser, Reveal, Open in and the link are the engine\'s 
   assert.equal(await workspace.pick('folder', { start: 'C:/' }), 'C:/work/a.step');
   assert.deepEqual(await workspace.pick('any'), { path: 'C:/work', folder: true });
   await workspace.reveal('C:/work/a.step');
+  // A refusal says the engine's words and what it says to do, as Open in's does.
+  await assert.rejects(workspace.reveal('C:/work/b.step'),
+    { message: 'No file manager can be opened on this computer. copy the file\'s path and open its folder another way' });
   assert.deepEqual(await workspace.openIn.apps(ID), { targets: [] });
   await assert.rejects(workspace.openIn.open(ID, 'source', 'x'), /no such app; install it/);
   assert.deepEqual(await workspace.link(), { link: '9.abc', expires: 9 });
   assert.deepEqual(asked.map(([method, path, body]) => [method, path, body]), [
     ['POST', '/api/projects', { path: 'C:/work' }], ['DELETE', '/api/projects/p1', null],
     ['POST', '/api/local/pick', {}], ['POST', '/api/local/pick', { folder: true, start: 'C:/' }], ['POST', '/api/local/pick', { any: true }],
-    ['POST', '/api/local/reveal', { path: 'C:/work/a.step' }], ['GET', `/api/local/open-in?id=${ID}`, null],
+    ['POST', '/api/local/reveal', { path: 'C:/work/a.step' }], ['POST', '/api/local/reveal', { path: 'C:/work/b.step' }],
+    ['GET', `/api/local/open-in?id=${ID}`, null],
     ['POST', '/api/local/open', { id: ID, target: 'source', app: 'x' }], ['GET', '/api/local/link', null]]);
   assert.ok(asked.every(([, path]) => !path.startsWith('/api/v1/')), 'no request names a version');
 });

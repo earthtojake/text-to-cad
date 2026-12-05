@@ -46,8 +46,16 @@ class RevealTests(unittest.TestCase):
 
     def test_a_file_manager_is_offered_only_where_one_can_be_opened(self):
         found = {'dbus-send': None, 'xdg-open': None}
+        # The session bus's names, as `dbus-send --print-reply` says them: those running, and those it starts on demand.
+        names = {'ListNames': ['org.freedesktop.DBus', ':1.7'], 'ListActivatableNames': ['org.freedesktop.DBus']}
+
+        def bus(command, **_kwargs):
+            said = ''.join(f'      string "{name}"\n' for name in names[command[-1].rsplit('.', 1)[1]])
+            return subprocess.CompletedProcess(command, 0, f'method return\n   array [\n{said}   ]\n', '')
+
         with mock.patch('cad._viewer.reveal.executables.find', side_effect=lambda name: found[name]), \
-                mock.patch.dict('os.environ', {'DBUS_SESSION_BUS_ADDRESS': '', 'XDG_RUNTIME_DIR': ''}):
+                mock.patch('cad._viewer.reveal.subprocess.run', side_effect=bus) as asked, \
+                mock.patch.dict('os.environ', {'DBUS_SESSION_BUS_ADDRESS': '', 'XDG_RUNTIME_DIR': '', 'DISPLAY': '', 'WAYLAND_DISPLAY': ''}):
             for platform in ('darwin', 'win32'):
                 with mock.patch('cad._viewer.reveal.sys.platform', platform):
                     self.assertTrue(available())
@@ -57,9 +65,24 @@ class RevealTests(unittest.TestCase):
                 found['dbus-send'] = '/usr/bin/dbus-send'
                 self.assertFalse(available())
                 with mock.patch.dict('os.environ', {'DBUS_SESSION_BUS_ADDRESS': 'unix:path=/run/user/1/bus'}):
+                    # A bus with no file manager on it, running or to start, is none; nor is one that does not answer.
+                    self.assertFalse(available())
+                    self.assertEqual(asked.call_args.args[0][:2], ['/usr/bin/dbus-send', '--session'])
+                    names['ListActivatableNames'].append('org.freedesktop.FileManager1')
                     self.assertTrue(available())
+                    names['ListActivatableNames'].pop()
+                    names['ListNames'].append('org.freedesktop.FileManager1')
+                    self.assertTrue(available())
+                    asked.side_effect = subprocess.CalledProcessError(1, 'dbus-send')
+                    self.assertFalse(available())
+                    asked.side_effect = subprocess.TimeoutExpired('dbus-send', 2)
+                    self.assertFalse(available())
+                # xdg-open opens a file manager on a display, and only there.
                 found['dbus-send'], found['xdg-open'] = None, '/usr/bin/xdg-open'
-                self.assertTrue(available())
+                self.assertFalse(available())
+                for display in ('DISPLAY', 'WAYLAND_DISPLAY'):
+                    with mock.patch.dict('os.environ', {display: ':0'}):
+                        self.assertTrue(available())
 
     def test_a_name_explorer_would_split_at_its_comma_opens_its_folder_through_the_shell(self):
         named = Path(self.server.root, 'part.step,other.step')
@@ -89,10 +112,13 @@ class RevealTests(unittest.TestCase):
             self.assertEqual(self.server.request('POST', '/api/local/reveal', headers=headers, body=b'{}')[0], 400)
             self.assertEqual(self.server.request('POST', '/api/local/reveal', headers=headers, body=b'x' * 8193)[0], 413)
             reveal.assert_not_called()
-        # A file that is there, on a computer with no file manager to open: said as that, never as the file gone.
-        with mock.patch('cad._viewer.reveal.reveal_path', side_effect=CannotReveal('xdg-open is not installed')):
-            status, _, answer = self.server.request('POST', '/api/local/reveal', headers=headers, body=body)
-            self.assertEqual((status, json.loads(answer)['error']), (501, 'No file manager can be opened on this computer.'))
+        # A file that is there, on a computer with no file manager to open, or one whose helper fails or hangs: said as
+        # that, never as the file gone, nor as a bug of the viewer's.
+        for failure in (CannotReveal('xdg-open is not installed'), subprocess.CalledProcessError(3, 'xdg-open'),
+                        subprocess.TimeoutExpired('open', 10)):
+            with self.subTest(failure=failure), mock.patch('cad._viewer.reveal.reveal_path', side_effect=failure):
+                status, _, answer = self.server.request('POST', '/api/local/reveal', headers=headers, body=body)
+                self.assertEqual((status, json.loads(answer)['error']), (501, 'No file manager can be opened on this computer.'))
         gone = json.dumps({'path': str(self.target.with_name('gone.step'))}).encode()
         self.assertEqual(self.server.request('POST', '/api/local/reveal', headers=headers, body=gone)[0], 404)
         relative = json.dumps({'path': self.target.name}).encode()

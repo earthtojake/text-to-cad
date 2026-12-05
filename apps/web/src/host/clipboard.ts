@@ -25,13 +25,27 @@ function writeContent({ text, image }: { text?: string; image?: Blob | Promise<B
 /** The browser's clipboard: the host port, and the one write only the web's prompt delivery uses. */
 export type WebClipboard = ClipboardPort & { writeContent?(content: { text?: string; image?: Blob | Promise<Blob> }): Promise<void> };
 
-/** The engine's page's: a picture goes onto this computer's clipboard through the engine, which asks the browser for no permission. */
+/**
+ * The engine's page's: a picture goes onto this computer's clipboard through the engine, which asks the browser for no
+ * permission; where the engine has no clipboard to put it on (`501`: Windows, a Linux with no clipboard tool or no
+ * display) or cannot be reached, onto the browser's own, as a PNG clipboard item.
+ */
 export const browserClipboard: WebClipboard = {
   writeText: copyTextToClipboard,
   async writeImage(image) {
     const png = await image;
     if (png.type !== 'image/png') throw new Error('Screenshot must be a PNG.');
-    const response = await fetch('/api/local/clipboard', { method: 'POST', headers: { 'x-cad-viewer': '1', 'content-type': 'image/png' }, body: png });
+    let response: Response;
+    try {
+      response = await fetch('/api/local/clipboard', { method: 'POST', headers: { 'x-cad-viewer': '1', 'content-type': 'image/png' }, body: png });
+    } catch {
+      await copyImageBlobToClipboard(png);
+      return;
+    }
+    if (response.status === 501) {
+      await copyImageBlobToClipboard(png);
+      return;
+    }
     if (!response.ok) {
       const detail = await response.json().catch(() => null);
       throw new Error(detail?.error || 'Could not copy screenshot to the local clipboard.');

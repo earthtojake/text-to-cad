@@ -42,13 +42,18 @@ def _kept(kept: dict[str, Any], locale: str | None) -> dict[str, Any] | None:
     return {**rest, "locale": locale} if locale is not None else rest or None
 
 
+def check(choice: Any) -> None:
+    """``ValueError`` for anything ``change`` does not take, which it says: checked before any setting is written."""
+    if not isinstance(choice, dict) or set(choice) != {"locale"} or (choice["locale"] is not None and choice["locale"] not in LOCALES):
+        raise ValueError(f"a language is {{\"locale\": null or one of {', '.join(LOCALES)}}}")
+
+
 def change(choice: Any, *, path: Path | None = None) -> dict[str, str | None]:
     """Keep the person's language (``{"locale": "<one of LOCALES>"}``) under the state folder's one lock,
     beside every other setting, or forget it (``{"locale": null}``: Automatic), and answer it as it
     now is. Raises ``ValueError`` for anything else, and ``OSError`` when the settings cannot be
     written."""
-    if not isinstance(choice, dict) or set(choice) != {"locale"} or (choice["locale"] is not None and choice["locale"] not in LOCALES):
-        raise ValueError(f"a language is {{\"locale\": null or one of {', '.join(LOCALES)}}}")
+    check(choice)
     locale = choice["locale"]
     update_section(SECTION, lambda kept: _kept(kept, locale), path=path)
     return read(path=path)

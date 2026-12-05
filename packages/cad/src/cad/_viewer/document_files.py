@@ -145,7 +145,8 @@ def glb_beside(path: str) -> list[str]:
     """The files a GLB names beside it (its buffers' and images' URIs that are no ``data:`` URI), each where it is: in
     the GLB's own folder or below it, its real path too (a link out of the folder names nothing), never through a
     ``..``, and never by a name with a ``\\`` or a ``:`` (a drive's, a share's, a stream's), which a URI does not
-    spell and Windows would read as a path of its own. None of a GLB that does not read."""
+    spell and Windows would read as a path of its own, nor a NUL, which no path holds. None of a GLB that does not
+    read, and none of a part of its JSON that is not what glTF says (``buffers`` that is no list, a URI no URL)."""
     from cad._engine.export.glb import JSON_CHUNK, MAGIC
 
     try:
@@ -162,18 +163,28 @@ def glb_beside(path: str) -> list[str]:
     folder = os.path.dirname(path)
     real = os.path.realpath(folder)
     found = []
-    for item in [*(document.get("buffers") or []), *(document.get("images") or [])] if isinstance(document, dict) else []:
+    lists = (document.get("buffers"), document.get("images")) if isinstance(document, dict) else ()
+    for item in [item for items in lists if isinstance(items, list) for item in items]:
         uri = item.get("uri") if isinstance(item, dict) else None
-        if not isinstance(uri, str) or not uri or uri.lower().startswith("data:") or urlparse(uri).scheme:
+        if not isinstance(uri, str) or not uri or uri.lower().startswith("data:") or _scheme(uri):
             continue
         named = unquote(uri.split("#", 1)[0].split("?", 1)[0])
         relative = PurePosixPath(named)
-        if "\\" in named or ":" in named or relative.is_absolute() or ".." in relative.parts or not relative.parts:
+        if "\\" in named or ":" in named or "\0" in named or relative.is_absolute() or ".." in relative.parts \
+                or not relative.parts:
             continue
         beside = os.path.normpath(os.path.join(folder, *relative.parts))
         if _inside(os.path.realpath(beside), real):
             found.append(beside)
     return found
+
+
+def _scheme(uri: str) -> bool:
+    """Whether ``uri`` names a scheme of its own (``https:``), or is no URL at all (an unclosed ``[``): no file beside."""
+    try:
+        return bool(urlparse(uri).scheme)
+    except ValueError:
+        return True
 
 
 def _inside(path: str, folder: str) -> bool:

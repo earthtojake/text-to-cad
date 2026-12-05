@@ -14,9 +14,11 @@ const SUPERSEDED = "superseded";
 
 const nameOf = file => String(file || "").split(/[\\/]/).pop();
 const missing = error => error?.code === DOCUMENT_MISSING || Number(error?.status) === 404;
+// A wait that ends with `signal` too: either way its listener goes, so a signal that outlives many waits keeps none.
 const pause = (ms, signal) => new Promise((resolve, reject) => {
-  const timer = setTimeout(resolve, ms);
-  signal.addEventListener("abort", () => { clearTimeout(timer); reject(signal.reason); }, { once: true });
+  const stop = () => { clearTimeout(timer); reject(signal.reason); };
+  const timer = setTimeout(() => { signal.removeEventListener("abort", stop); resolve(); }, ms);
+  signal.addEventListener("abort", stop, { once: true });
 });
 
 const IDLE = Object.freeze({ document: null, value: null, version: "", busy: true, progress: null, failure: null, faulted: null,
@@ -163,10 +165,10 @@ export function useDocument({ documents, file, read, release = () => {}, adopt =
     let superseded = false;
     let waking = null;
     const wake = () => { const resolve = waking; waking = null; resolve?.(); };
-    const news = () => new Promise((resolve) => {
-      waking = resolve;
-      signal.addEventListener("abort", resolve, { once: true });
-    });
+    // What the loop waits for (`news`): a version heard, its file moved, or the view gone, which wakes it through this
+    // one listener, never one for each wait (they would stay on the view's signal for as long as it is on screen).
+    signal.addEventListener("abort", wake, { once: true });
+    const news = () => new Promise((resolve) => { waking = resolve; });
     h.onMoved = () => { needOpen = true; force = true; wake(); };
     // Whether the document is near this device's memory as it is read (slower, and said so on a long read).
     let near = false;

@@ -137,7 +137,8 @@ the viewer service and every worker; never stop a viewer service you did not sta
 
 The viewer service binds loopback on 3245, or, when another program holds it, the next free
 port, which it keeps (`cad status` says which and why). `--port N`
-pins its HTTP port and `--host ADDRESS` pins its bind address. If the running viewer service has a different
+pins its HTTP port and `--host ADDRESS` pins its bind address (a name is the address it binds: `localhost` is
+`127.0.0.1`; an IPv6 address may be bare or in brackets). If the running viewer service has a different
 port or address, the launch fails with that conflict; it never replaces a server
 or starts a second one. A taken port that `--port` names fails, naming its holder. There are no page sessions: every launch
 reuses the one page, and its folder replaces the last launch's as the one its relative files are read from.
@@ -157,7 +158,8 @@ address copied into another browser on this machine opens the same page. Program
 including documents, requires one. The loopback Host check,
 cross-site POST guard and raw-file response headers remain. Binding `--host`
 off loopback exposes these same authenticated routes; anyone with a link or the cookie has
-local-file access. Keep the URL private. Vite remains on its own strict port, 5173.
+local-file access: the launch that binds it says so on stderr, and `cad status` says it after, with the
+address (`serving.bind` under `--json`). Keep the URL private. Vite remains on its own strict port, 5173.
 A refused page load is answered 403 with a static page of a few lines, no script and no asset: a
 link past its expiry (one an earlier release printed, good for a day) says it has expired, any other (no link, a session 30 days unused, or a link or
 cookie from before `cad server --rotate-token`) that this browser can't open CAD yet, and both
@@ -698,7 +700,9 @@ service's own: its small mark as the navbar's logo (the host's `mark`) and its i
 The web camera action copies only the viewport PNG through guarded
 `POST /api/local/clipboard`, avoiding browser clipboard permission prompts. The local
 backend writes the server machine's native clipboard on macOS or Linux (wl-copy/xclip);
-this is not the remote phone's clipboard when accessing a shared server. Failures
+this is not the remote phone's clipboard when accessing a shared server. Where it has
+none (Windows, a Linux without either tool or a display) it answers 501, and the page
+copies the picture with the browser's own clipboard instead. Failures
 use the viewer's error presentation; successful actions are silent. A host with a
 composer has no camera action: its note to the agent is Quick Edit.
 

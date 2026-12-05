@@ -176,8 +176,10 @@ A viewer service asks no other process anything, another viewer service no more 
 the port is rolled from as above, or refused where the port is named, as below.
 
 A named port another process holds is refused in one line naming the holder (`service.PortHeld`).
-`cad server start --foreground` binds at its start, so the command fails at once with that line on stderr and exits
-1, no viewer service left. A viewer service a client starts binds on the first request that serves, but for one that replaces
+`cad server start --foreground` binds at its start, and so does a viewer service started with a port it must take
+(`cad server start --port`, and the one `cad viewer --port` starts where none runs), so the command fails at once with
+that line on stderr and exits 1, no viewer service left. Any other viewer service a client starts binds on the first
+request that serves, but for one that replaces
 one that served pages: a client that stops a viewer service (`client.sweep`: `cad stop`, the bridge's move
 before it starts the next, a start that replaces an older one, and cad's own update's switch) first asks it where
 it serves pages, any release's alike, and notes the port (`places.pages_path`); the next viewer service to start takes
@@ -203,7 +205,8 @@ browser's last use of it, on any port, and a page that lost its viewer service k
 and reloads itself when the viewer service answers again. Whoever holds a live link or session reaches the
 user's folders whenever the viewer service runs. `cad server --rotate-token` replaces the token, once the person says yes
 (**Consent**, `--yes`), in the state folder every release reads, and tells every running viewer service to take it at once (`{"op": "token"}`, `Service.retoken`): every link and session made
-before stops working now, in every viewer service. One that cannot be told (a server of 0.11.11 or earlier) is said, and
+before stops working now, in every viewer service, and an event stream one opened ends. One that cannot be told (a
+server of 0.11.11 or earlier) is said, and
 takes the new token as it starts again. `cad status` says the
 port and where it came from: the default, `--port`, `CAD_VIEWER_PORT`, or `rolled from 3245
 because <name> (pid N) holds it`.
