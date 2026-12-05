@@ -201,7 +201,9 @@ shape made of each file a glob found holds the folder the glob listed: a file ad
 Where the load started a program or connected to another process, such a body has no key, as one that
 started it itself has not (above): a shape made of what a program said is made of no file.
 A value with a canonical form (a parsed JSON, a number read from a file, a list of the paths a glob found,
-a number a program said) is keyed by what it is.
+a number a program said) is keyed by what it is. A load that started a program runs again for every build, a
+program's later calls of its models among them (`build._Load` keeps none for them), so that number is what the
+program says then.
 
 When the key is what it was in the body's last run in this worker, the body is
 not called. That run is replayed instead: each entry it hit or made is bound to

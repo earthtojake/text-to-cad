@@ -929,6 +929,22 @@ class LoadTest(unittest.TestCase):
         self.assertEqual((data.stat().st_size, data.stat().st_mtime_ns), (before.st_size, before.st_mtime_ns))
         self.assertEqual(self.strip("10")["facts"]["bounds"], [10.0, 6.0, 1.0])
 
+    def test_a_load_that_started_a_program_loads_again_at_the_next_call(self) -> None:
+        # What the program said is in no file the load read: a later call asks it again.
+        said = self.folder / "said.txt"
+        said.write_text("4", encoding="utf-8")
+        self.script.write_text(textwrap.dedent(ENVIRONED).replace(
+            "bd.Box(WIDTH, 4, 1)", "bd.Box(WIDTH, HEIGHT, 1)").replace(
+            "WIDTH = ", "import subprocess, sys\nHEIGHT = float(subprocess.run([sys.executable, '-c', 'import sys; "
+            "print(open(sys.argv[1]).read())', __file__[:-len('strip.py')] + 'said.txt'], capture_output=True, "
+            "text=True, check=True).stdout)\nWIDTH = "), encoding="utf-8")
+        self.assertEqual(self.strip("10")["facts"]["bounds"], [10.0, 4.0, 1.0])
+        self.assertEqual(self.strip("10")["cache"], {"used": True, "from": "memory"}, "taken: nothing changed")
+        said.write_text("6", encoding="utf-8")
+        report = self.strip("10")
+        self.assertFalse(report["cache"]["used"], report["cache"])
+        self.assertEqual(report["facts"]["bounds"], [10.0, 6.0, 1.0])
+
 
 # Models that name a file by a path relative to the working folder -- a body's own open, an import through the
 # engine, a shape the script's load imported -- and one that names its file by its own folder's path.

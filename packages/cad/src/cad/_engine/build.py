@@ -387,7 +387,8 @@ def load_script(script: Path) -> Any:
 # ``python model.py`` calling its models one after another sends one request per call, each loading
 # the script again. Within one run (``run``: the calling process's token, ``api._run``) the worker
 # serves the later calls from the load it kept, as the calling process itself loaded the script
-# once: only a load that made no kernel call (its module holds no shape a run made), and only after
+# once: only a load that made no kernel call (its module holds no shape a run made) and started no
+# program, connected to no process (what it took from one may be other at the next call), and only after
 # a build that ran nothing (each model taken from its key: no body ran, so the module is as its
 # import left it), while every file the load read -- each first-party module and its folder, and
 # each file or folder the import opened or listed -- stands as the load found it, and the call comes
@@ -765,7 +766,7 @@ def _build(script: Path, functions: list[str] | None = None, *, log: Callable[[s
                                     "a fresh one")
             context.opened, context.opened_in, context.listed = _opened(run), run.loaded_in, dict(run.listing)
             context.started = list(run.starting)
-            if run_token and not verify and _made(run) == made:
+            if run_token and not verify and _made(run) == made and not context.started:
                 stats = {path: _stands(path) for path in _loaded_files(script, heard)}
                 sources = [getattr(sys.modules.get(name), "__file__", None) for name in context.loaded]
                 # A module edited while it loaded: the file is no longer the bytes the load compiled, so the
