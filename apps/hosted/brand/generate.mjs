@@ -2,8 +2,8 @@
 // cad.fun's logo, drawn in pixels: the block letters of the logo `cad plugin install` builds in a terminal
 // (packages/cad/src/cad/_plugin/terminal.py), traced the way it traces them, one ray a pixel, with its colours and
 // its shading: CAD in the logo's blue, the dot and FUN in its lighter one. It is written beside this file as SVG of
-// whole pixels, PNG and ICO: a mark, a mark for small sizes, a lockup, a hero for a light and for a dark page, each
-// of them building itself as the terminal's logo does, and the icons (README.md says what each file is).
+// whole pixels, PNG and ICO: a mark (the C alone), a mark for small sizes, a lockup, a hero for a light and for a dark
+// page, each of them building itself as the terminal's logo does, and the icons (README.md says what each file is).
 //
 //   node apps/hosted/brand/generate.mjs           # writes every file again, the same bytes each run
 //   node apps/hosted/brand/generate.mjs --check   # fails where a file here is not what this draws, or is not drawn
@@ -23,8 +23,10 @@ const palette = (front, top, side, edge) => (
 // The terminal logo's view and colours: its faces' gradients, its edges, and the sketch's grid.
 const SLANT = 0.42; // the oblique view: a depth of 2 shows 0.84 right and 0.84 up
 const DEPTH = 2;
-const SCALE = 5; // pixels to a unit: the larger of the two sizes the terminal draws, and the mark's here
-const WORD_SCALE = 6; // the word's: every half unit is 3 whole pixels, and the word 29 pixels high, a header's logo
+const SCALE = 5; // pixels to a unit: the larger of the two sizes the terminal draws
+// The logo's: every half unit is 3 whole pixels, the word 29 pixels high, a header's logo, and the C 23 by 29 in the
+// mark's 32.
+const WORD_SCALE = 6;
 const BLUE = palette(["#39b0e9", "#249ddd", "#1785bf"], ["#94d9fa", "#51ade1"], ["#258cc5", "#0b5887"], "#123e59");
 const GRID = rgb("#3b6e8c");
 // The lighter blue, a step up the same colours: its front faces are the blue's top faces, its side faces the blue's
@@ -50,10 +52,9 @@ const LETTERS = {
   ".": [[[0, 2.5], [1.5, 2.5], [1.5, 4], [0, 4]]],
 };
 const DOT = 1.5;
-// The C and the dot for 16 pixels, drawn in pixels: 9 by 12 and 3 by 3, every edge on a pixel's edge.
+// The C for 16 pixels, drawn in pixels: 9 by 12, its strokes 4, every edge on a pixel's edge.
 const SMALL = {
   C: [[[0, 0], [9, 0], [9, 4], [4, 4], [4, 8], [9, 8], [9, 12], [0, 12]]],
-  ".": [[[0, 9], [3, 9], [3, 12], [0, 12]]],
 };
 
 // Python's round(): a half goes to the even number, so a colour here is the terminal's to the last bit.
@@ -233,15 +234,14 @@ const isEdge = (pixels, px, py) => [[1, 0], [0, 1], [-1, 0], [0, -1]]
 // ---------------------------------------------------------------------------------------------------------------
 // The logo. A drawing is { pixels, background }, its pixels traced: they carry what the animation needs.
 
-/** The mark, the C and the dot; the same redrawn for 16 pixels, each face one colour and the outer edge alone; the
- * word, as tight as it draws for a header and with a unit of the sketch's grid around it for a hero; and the mark
- * on the terminal's ground and grid, for an icon that fills its square. */
+/** The mark, the C alone, in the middle of its square; the same redrawn for 16 pixels, each face one colour and the
+ * outer edge alone; the word, whose dot is part of the name, as tight as it draws for a header and with a unit of the
+ * sketch's grid around it for a hero; and the mark on the terminal's ground and grid, for an icon that fills its
+ * square. */
 function logo() {
-  const mark = square([...line("C"), ...line(".", { x: 3.5, colours: LIGHT })], 3.5 + DOT, 4, 32);
-  const small = square([
-    { loops: SMALL.C, x: 0, y: 0, depth: 4, colours: BLUE },
-    { loops: SMALL["."], x: 10, y: 0, depth: 2, colours: LIGHT, outline: false },
-  ], 13, 12, 16, { scale: 1, slant: 0.5, flat: true, edges: "outline" });
+  const mark = square(line("C"), 3, 4, 32, { scale: WORD_SCALE });
+  const small = square([{ loops: SMALL.C, x: 0, y: 0, depth: 4, colours: BLUE }],
+    9, 12, 16, { scale: 1, slant: 0.5, flat: true, edges: "outline" });
   const letters = [...line("CAD"), ...line(".FUN", { x: 10.5, colours: LIGHT })];
   const width = 10.5 + DOT + 0.5 + 10; // CAD, the dot and FUN, a gap of 0.5 between each
   const hero = drawing(letters, width, 4, { scale: WORD_SCALE, pad: WORD_SCALE });

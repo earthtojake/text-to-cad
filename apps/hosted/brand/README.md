@@ -3,7 +3,8 @@
 cad.fun's logo, in whole pixels: the block logo `cad plugin install` builds in a terminal
 (`packages/cad/src/cad/_plugin/terminal.py`), with its letters, its view, its colours and its shading, and a dot, an
 F, a U and an N drawn to the letters' rules. CAD is the terminal logo's blue; the dot and FUN are its lighter blue.
-`generate.mjs` draws every other file here; none is edited by hand.
+The mark is the C alone; the word keeps its dot, which is part of the name. `generate.mjs` draws every other file
+here; none is edited by hand.
 
 ```sh
 node apps/hosted/brand/generate.mjs           # writes every file again, the same bytes each run
@@ -16,8 +17,8 @@ It needs Node alone: no dependency, no network.
 
 | File | What it is |
 | --- | --- |
-| `cadfun-mark.svg` | The square mark: the C in blue and the dot in the lighter blue, 32 pixels a side |
-| `cadfun-mark-small.svg` | The mark for 16 and 32 px, 16 pixels a side: the C and the dot redrawn with each face one colour and the outer edge alone |
+| `cadfun-mark.svg` | The square mark: the C alone, 23 by 29 pixels in the middle of its 32 a side, a pixel the lockup's |
+| `cadfun-mark-small.svg` | The mark for 16 and 32 px, 16 pixels a side: the C redrawn 9 by 12, each face one colour and the outer edge alone |
 | `cadfun-lockup.svg` | The word CAD.FUN, 140 by 29 pixels: a header's logo, on a light page and on a dark one |
 | `cadfun-hero-light.svg`, `cadfun-hero-dark.svg` | The word on the sketch's grid, a unit of room around it, 152 by 41 pixels: for a page's hero. The two differ in the grid's dots alone, lighter for a light page |
 | `cadfun-mark-animated.svg`, `cadfun-lockup-animated.svg`, `cadfun-hero-light-animated.svg`, `cadfun-hero-dark-animated.svg` | The same drawings, building themselves once as the terminal builds its logo (below) |
