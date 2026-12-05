@@ -310,9 +310,10 @@ tokens (`401`), an upload link it made is refused, and every share of it is down
 lifting the suspension restores all of it.
 
 **The operator's routes** (`src/api/admin.ts`), each under `/v1/admin/` and answering only `Authorization: Bearer
-<ADMIN_TOKEN>`, the Worker's secret, compared as SHA-256 digests in constant time, from an address within
+<ADMIN_TOKEN>`, the Worker's secret, compared as SHA-256 digests in constant time, from a client within
 `LIMIT_ADMIN` (60 a minute). One route takes every method there, so that anything else -- no key set, none given,
-another, an address past its limit, a method or path no operation has -- is the router's own `404`, alike:
+another, a client past its limit, a method or path no operation has -- is the router's own `404`, alike, and the check
+does the same work (the limiter, both digests, their comparison) whether a key is set or not:
 
 | Route | Answer |
 |---|---|
@@ -426,8 +427,8 @@ most); an export, `{"download": {"url", "expires", "name", "format", "bytes", "s
 **Export links** (`src/api/exports.ts`): the exported file is kept at `x/<export>/<name>` in R2, its row in
 `exports`; the link is `<origin>/x/<export>/<name>?e=<unix seconds>&s=<hex>`, `s` the HMAC-SHA256 under
 `EXPORT_KEY` of `<export>\n<name>\n<e>`, valid an hour. `GET` it with no caller: the file as an attachment
-(`Cache-Control: private, no-store`); `403 forbidden` for a signature that does not hold, `410 gone` past its hour
-or once the file is gone.
+(`Cache-Control: private, no-store`); `403 forbidden` for a signature that does not hold, `410 gone` past its hour,
+once the file is gone, or while its owner's account is suspended.
 
 ## Signing in, sessions and tokens
 

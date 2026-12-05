@@ -24,13 +24,17 @@ function nothing(context: Context): Response {
   return refuse("not_found", `Nothing is at ${context.url.pathname}.`);
 }
 
-/** Whether the request is the operator's (see the module). */
+/** What the bearer is compared with where no key is set: the comparison is made all the same. */
+const NO_KEY = "no operator key is set";
+
+/** Whether the request is the operator's (see the module). It does the same work whether a key is set or not, and
+ * whatever it is given (the limiter, both digests, their comparison), so how long it takes says nothing of either. */
 async function isOperator(context: Context): Promise<boolean> {
   const key = context.env.ADMIN_TOKEN;
-  if (!key) return false;
-  if (!(await context.env.LIMIT_ADMIN.limit({ key: clientAddress(context.request) })).success) return false;
+  const within = (await context.env.LIMIT_ADMIN.limit({ key: clientAddress(context.request) })).success;
   const given = /^Bearer +(\S+) *$/i.exec(context.request.headers.get("Authorization") ?? "")?.[1] ?? "";
-  return same(await sha256(given), await sha256(key));
+  const matches = same(await sha256(given), await sha256(key || NO_KEY));
+  return !!key && within && matches;
 }
 
 /** A request's JSON object body (16 KiB at most), `{}` for none; null for one that is not an object. */

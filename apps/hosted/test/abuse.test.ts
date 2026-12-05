@@ -1,5 +1,5 @@
 import { env } from "cloudflare:workers";
-import { describe, expect, it } from "vitest";
+import { describe, expect, it, vi } from "vitest";
 
 import { KEPT_REPORT_MS } from "../src/abuse";
 import { newId } from "../src/ids";
@@ -306,6 +306,21 @@ describe("the operator's routes", () => {
       const answer = await admin(path, init);
       expect((await refusal(answer, 404, "not_found")).hint, `${path} ${JSON.stringify(init)}`).toBe(`Nothing is at /v1/admin/${path}.`);
     }
+    // Whether a key is set or not, a request is counted and its bearer compared alike.
+    const counted: string[] = [];
+    const digests = vi.spyOn(crypto.subtle, "digest");
+    const counting = { limit: async ({ key }: { key: string }) => (counted.push(key), { success: true }) };
+    const work: number[] = [];
+    for (const bindings of [{ ...unset, LIMIT_ADMIN: counting }, { ...OPERATOR, LIMIT_ADMIN: counting }]) {
+      digests.mockClear();
+      await refusal(await admin("reports", { key: "not-the-key", bindings: bindings as unknown as typeof env }), 404,
+        "not_found");
+      work.push(digests.mock.calls.length);
+    }
+    digests.mockRestore();
+    expect(counted).toHaveLength(2);
+    expect(work[0]).toBeGreaterThanOrEqual(2);
+    expect(work[0]).toBe(work[1]);
     const limited = { ...OPERATOR, LIMIT_ADMIN: { limit: async () => ({ success: false }) } } as unknown as typeof env;
     await refusal(await admin("reports", { bindings: limited }), 404, "not_found");
     expect((await admin("reports")).status).toBe(200);
