@@ -871,13 +871,12 @@ def _build(script: Path, functions: list[str] | None = None, *, log: Callable[[s
                 retention["fallbacks"].setdefault(f"{Path(body_script).name}::{function}", []).extend(
                     f"runs code of {_shown(Path(path), Path(body_script).parent)}, compiled from bytes that were "
                     "not read as it ran: it has no key, and runs on every build" for path in paths)
-            # A process a body, or the load it is held to, started or connected to (``memo._start_heard``): what it
-            # took from it is in no file its key holds.
+            # A process a body, or the load it is held to, started or connected to (``memo._start_heard``), or what a
+            # thread it started took in (``memo._took``): no key holds it. Each is said with why.
             for body_name, said in run.started.items():
                 body_script, _, function = body_name.rpartition("::")
                 retention["fallbacks"].setdefault(f"{Path(body_script).name}::{function}", []).extend(
-                    f"{what}: what another process gives it is in no file its key holds, so it runs on every build"
-                    for what in said)
+                    f"{what}, so it runs on every build" for what in said)
             # A file read past the engine's readers (``memo._bypassed``): the call, which keeps
             # the body running, and the reader that would key it.
             for body_name, reads in run.bypassed.items():

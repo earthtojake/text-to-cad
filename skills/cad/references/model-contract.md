@@ -148,6 +148,10 @@ uncached`) and named under it (`not retained: ...`):
   or a server it connects to: what comes back is in no file, so the body runs on every
   build, and so does one made of what the script's load asked a program. Read the files
   the program would read in the body itself.
+- **A file a thread reads** (a `ThreadPoolExecutor`, `threading.Thread`,
+  `asyncio.to_thread`): the engine cannot tell which body it went to, so the body runs on
+  every build, and so does one made of what a thread read as the script loaded. Read the
+  files in the body itself; a pool that only computes keeps the body's key.
 
 What the engine cannot see is yours to keep out of a body. Beside the clock, environment
 variables and randomness, that is a file only tested for (`Path.exists`) and state one

@@ -126,6 +126,18 @@ runs on every build, after a restart too (its closure holds no key), and so does
 so it runs on every build`. A program the script's load starts leaves a body that holds what the load made with
 no key (below).
 
+A thread the model's code starts -- `threading`, a `ThreadPoolExecutor`, `asyncio.to_thread`, and any thread such a
+thread starts -- is heard as well (`kernel/memo.py`, `_thread_heard`): each file it opens to read, folder it lists,
+file it reads through a reader (the engine's, build123d's importers and those on the list below run plain on it) and
+program it starts or process it connects to. The engine cannot tell which body's result what a thread took in went
+to, so no key holds it: the body running as the thread took it in has no key, runs on every build, and so does every
+body that calls it, `retention.fallbacks` saying which: `reads cfg.json on another thread: no key holds what another
+thread takes in, so it runs on every build`; as the script loads, a body that holds what the load made has none
+(below). Code a thread runs is that body's code, and the working folder a thread reads holds that body, as its own
+would. A pool that only computes takes in nothing and keeps the key, and the engine's own threads are none of the
+model's. A thread started past `threading` (`_thread.start_new_thread` called itself) is known by no name to hear it
+by: the body that starts it has no key.
+
 A model's inputs are its code, what it reads through the engine, and every file
 its body reads, observed, by their bytes. A file read past the engine's readers is read
 in C or C++, where the hook on `open` hears nothing, into a shape no key names: build123d's
@@ -146,12 +158,13 @@ tested for (`Path.exists`, `os.stat`, a glob of a name with no wildcard: an open
 lookup is not), a file a C library opens for
 a reader not on that list, code a library reaches in a module already in memory by a name it was
 handed (no reference in the model's code says so, and nothing loads), a compiled extension module of
-the project's own, what another thread of the body's loads, reads or starts, and what a module's load does through a
-call no name reaches or a library's call made for its value (above). The engine hears Python's `open`,
-`os.listdir`, `os.scandir` and `os.getcwd`, the programs Python starts and the sockets it connects, its own
-readers and the calls on that list, and none of the rest: no interposer on the C library's `open` hears every
-open by any code (an OCCT reader of any name, a C extension's own reader, FreeType loading a font outside a
-text), every folder a C library lists or program it starts, or every environment variable a model's code used.
+the project's own, what a thread the model started takes in once the script has loaded while no body of its
+build runs, and what a module's load does through a call no name reaches or a library's call made for its value
+(above). The engine hears Python's `open`, `os.listdir`, `os.scandir` and `os.getcwd`, the programs Python starts,
+the sockets it connects and the threads it starts, its own readers and the calls on that list, and none of the rest:
+no interposer on the C library's `open` hears every open by any code (an OCCT reader of any name, a C extension's
+own reader, FreeType loading a font outside a text), every folder a C library lists or program or thread it starts,
+or every environment variable a model's code used.
 
 A module falls back to its bytes, and those of every first-party module it
 imports, wherever the walk cannot follow a reference by its value: a `getattr`,
@@ -198,8 +211,8 @@ imported that counts by its bytes is held as well to every file the load read: t
 own code opened, and those it read through the engine or build123d's importers (`build.py`,
 `_opened`); and to every folder the load's code listed, by its names, as a body's own listing is (a
 shape made of each file a glob found holds the folder the glob listed: a file added there makes another).
-Where the load started a program or connected to another process, such a body has no key, as one that
-started it itself has not (above): a shape made of what a program said is made of no file.
+Where the load started a program or connected to another process, or a thread it started took something in, such
+a body has no key, as one that did itself has not (above): a shape made of what a program said is made of no file.
 A value with a canonical form (a parsed JSON, a number read from a file, a list of the paths a glob found,
 a number a program said) is keyed by what it is. A load that started a program runs again for every build, a
 program's later calls of its models among them (`build._Load` keeps none for them), so that number is what the

@@ -1230,6 +1230,73 @@ class StartedProgramTest(unittest.TestCase):
                                  (False, "its .xbf holds no key", 5.0))
 
 
+THREADED = """
+import json
+from concurrent.futures import ThreadPoolExecutor
+from pathlib import Path
+
+import build123d as bd
+from cad._engine import model
+
+HERE = Path(__file__).resolve().parent
+
+
+def width(name):
+    return json.loads((HERE / name).read_text())["w"]
+
+
+with ThreadPoolExecutor(1) as POOL:
+    MADE = bd.Box(POOL.submit(width, "cfg.json").result(), 1, 1)
+
+
+@model("ran.xbf")
+def ran():
+    with ThreadPoolExecutor(2) as pool:
+        return bd.Box(list(pool.map(width, ["cfg.json"]))[0], 1, 1)
+
+
+@model("made.xbf")
+def made():
+    return bd.Compound(children=[MADE])
+"""
+
+
+class ThreadReadTest(unittest.TestCase):
+    """A model whose body, or the load it is held to, read a file on a thread it started took in what no key holds
+    (``memo._thread_took``): its document holds no key, so it builds on every run, warm and after a restart, and what
+    the thread read is what it is made of."""
+
+    def setUp(self) -> None:
+        from cad._engine.kernel import memo
+
+        self.folder = Path(tempfile.mkdtemp(prefix="engine-threaded-")).resolve()
+        self.addCleanup(shutil.rmtree, self.folder, ignore_errors=True)
+        self.script = self.folder / "threaded.py"
+        self.script.write_text(textwrap.dedent(THREADED), encoding="utf-8")
+        engine_restart.restart()
+        self.addCleanup(engine_restart.restart)
+        memo.install()
+
+    def build(self, name: str, width: float) -> dict:
+        (self.folder / "cfg.json").write_text(json.dumps({"w": width}), encoding="utf-8")
+        (report,) = engine_restart.build(self.script, [name], cwd=self.folder)
+        self.assertTrue(report["ok"], report)
+        return report
+
+    def test_a_model_that_read_on_a_thread_builds_warm_and_after_a_restart(self) -> None:
+        for name in ("ran", "made"):
+            with self.subTest(model=name):
+                self.assertEqual(self.build(name, 3)["facts"]["bounds"][0], 3.0)
+                self.assertIsNone(previous.of(self.folder / f"{name}.xbf")["key"])
+                report = self.build(name, 4)
+                self.assertEqual((report["cache"]["used"], report["cache"]["reason"], report["facts"]["bounds"][0]),
+                                 (False, "its last build wrote no key", 4.0))
+                engine_restart.restart()
+                report = self.build(name, 5)
+                self.assertEqual((report["cache"]["used"], report["cache"]["reason"], report["facts"]["bounds"][0]),
+                                 (False, "its .xbf holds no key", 5.0))
+
+
 # Models that load code as they run, each another way, and one that names all it loads.
 LOADING = """
 import importlib

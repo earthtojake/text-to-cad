@@ -63,7 +63,9 @@ is held to did, is a `list`: `["list", "../parts", "5e0d..."]`, the SHA-256 of i
 (a `null` digest for one it found missing); a file added there, removed or renamed builds the model and says so
 (`the folder ../parts changed`). A body that started a program or connected to another process (`subprocess`,
 `os.system`, a `multiprocessing` pool, a socket), or the load a body is held to that did, took in what no input
-holds: the key is null, and the model builds on every run (**Body retention**). Where a body, or the load a body is held to, named a file by a path
+holds: the key is null, and the model builds on every run (**Body retention**). So did a body whose thread (a
+`ThreadPoolExecutor`, `threading`) read a file, listed a folder or started a program, and one held to a load whose
+thread did: no input can say which body's result that went to. Where a body, or the load a body is held to, named a file by a path
 relative to the working folder, or read that folder to make one absolute (`Path("cfg.json").resolve()`),
 `["folder", ".."]` holds that folder, relative to the document's: from
 another folder the same name is another file, so a run there builds and says so (`the working folder its

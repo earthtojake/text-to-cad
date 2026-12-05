@@ -872,7 +872,8 @@ class BuildContext:
         # then (``build`` sets it): what a body that reaches code by a computed name may hold (``loads``); and the
         # working folder a relative path it named one by resolved against, None where it named none; the folders
         # its code listed, each by what a listing of it showed then (``memo._listing_heard``); and the processes it
-        # started or connected to, as the build says each (``memo._start_heard``).
+        # started or connected to, and what threads it started took in, as the build says each (``memo._start_heard``,
+        # ``memo._took``).
         self.opened: dict[str, str | None] = {}
         self.opened_in: str | None = None
         self.listed: dict[str, str | None] = {}
@@ -918,8 +919,9 @@ class BuildContext:
         whose reach holds a module the load imported that counts by its bytes is held to each file the
         script's load read (``opened``) and each folder it listed (``listed``: a row of its ``memo.ListInput``), and,
         where the load named one by a relative path, to the working folder that path resolved against (``opened_in``:
-        a row with no path); and a process the load started or connected to (``started``: a row of its
-        ``memo.LoadStarted``) leaves it with no key, since what the load took from it is in no file."""
+        a row with no path); and a process the load started or connected to, or what a thread it started took in
+        (``started``: a row of its ``memo.LoadStarted``), leaves it with no key, since no file holds what the load took
+        from it."""
         import os
         import sys
 
@@ -955,8 +957,8 @@ class BuildContext:
         if rows or covered - loaded:
             # A value the walk cannot key by what it is (a shape made as the script loads, a table) is keyed by
             # the bytes of the module that holds it: and by each file the load read, which it may be made of, and
-            # each folder it listed, which says what files it read; one made of what another process gave the load
-            # is keyed by nothing.
+            # each folder it listed, which says what files it read; one made of what another process gave the load,
+            # or a thread it started took in, is keyed by nothing.
             for path, digest in self.opened.items():
                 rows.setdefault(same(path), (path, digest))
             if (self.opened or self.listed) and self.opened_in is not None:

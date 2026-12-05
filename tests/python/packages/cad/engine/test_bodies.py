@@ -881,6 +881,204 @@ class ProgramTest(unittest.TestCase):
         self.assertEqual(_counts(self.build("stocked")), (0, 1), "replayed: the reader's process is the engine's")
 
 
+THREADS = """
+import _thread
+import json
+import os
+import threading
+import time
+from concurrent.futures import ThreadPoolExecutor
+from pathlib import Path
+
+import build123d as bd
+from cad._engine import model, read_step
+
+HERE = Path(__file__).parent
+
+
+def width():
+    return json.loads((HERE / "cfg.json").read_text())["w"]
+
+
+@model("XBF/pooled.xbf")
+def pooled():  # read on a pool's thread
+    with ThreadPoolExecutor(2) as pool:
+        return bd.Box(list(pool.map(lambda _: width(), [0]))[0], 1, 1)
+
+
+@model("XBF/threaded.xbf")
+def threaded():  # read on a thread a thread of its own started
+    got = []
+
+    def outer():
+        inner = threading.Thread(target=lambda: got.append(width()))
+        inner.start()
+        inner.join()
+
+    thread = threading.Thread(target=outer)
+    thread.start()
+    thread.join()
+    return bd.Box(got[0], 1, 1)
+
+
+@model("XBF/raw.xbf")
+def raw():  # a thread past threading, which no name finds again
+    got, done = [], threading.Event()
+    _thread.start_new_thread(lambda: (got.append(3), done.set()), ())
+    done.wait()
+    return bd.Box(got[0], 1, 1)
+
+
+@model("XBF/holder.xbf")
+def holder():  # reads nothing itself: the body it calls does
+    return bd.Compound(children=[pooled().shape, bd.Pos(40, 0, 0) * bd.Box(1, 1, 1)])
+
+
+@model("XBF/listed.xbf")
+def listed():  # a library's function handed to a pool
+    with ThreadPoolExecutor(1) as pool:
+        return bd.Box(len(pool.submit(os.listdir, HERE / "parts").result()), 1, 1)
+
+
+@model("XBF/stocked.xbf")
+def stocked():  # the engine's reader, which runs plain on a pool's thread
+    with ThreadPoolExecutor(1) as pool:
+        return pool.submit(read_step, HERE / "stock.step").result()
+
+
+@model("XBF/computed.xbf")
+def computed():  # a pool that only computes
+    with ThreadPoolExecutor(2) as pool:
+        return bd.Box(sum(pool.map(abs, [-1, -2])), 1, 1)
+
+
+@model("XBF/waited.xbf")
+def waited():  # reads nothing, however long another thread reads beside it
+    time.sleep(0.3)
+    return bd.Box(3, 1, 1)
+"""
+
+THREADED_LOAD = """
+import json
+from concurrent.futures import ThreadPoolExecutor
+from pathlib import Path
+
+import build123d as bd
+from cad._engine import model
+
+HERE = Path(__file__).parent
+with ThreadPoolExecutor(1) as POOL:
+    SAID = float(POOL.submit(lambda: json.loads((HERE / "cfg.json").read_text())["w"]).result())
+MADE = bd.Box(SAID, 1, 1)  # a value the key takes by no canonical form
+
+
+@model("XBF/made.xbf")
+def made():
+    return bd.Compound(children=[MADE])
+
+
+@model("XBF/valued.xbf")
+def valued():  # a number: keyed by what it is
+    return bd.Box(SAID, 1, 1)
+"""
+
+_PAST_GIVEN = ": no key holds what another thread takes in, so it runs on every build"
+_THREAD_GIVEN = " on another thread" + _PAST_GIVEN
+
+
+class ThreadTest(unittest.TestCase):
+    """A body whose code starts a thread that reads a file, lists a folder or reads through a reader takes in what no
+    body's key can hold (``_thread_took``): the engine cannot tell whose result it went to. It is neither retained nor
+    keyed, runs on every build, and the report says why; so does a body that holds it, and one held to a load whose
+    thread read. A number the load's thread read is keyed by what it is, a pool that only computes keeps the key, and
+    a thread the model's code did not start -- the engine's own -- is none of its bodies'."""
+
+    def setUp(self) -> None:
+        memo.clear()
+        self.addCleanup(memo.clear)
+        _replays_unchanged(self)
+        self.folder = Path(tempfile.mkdtemp(prefix="engine-threads-")).resolve()
+        self.addCleanup(shutil.rmtree, self.folder, ignore_errors=True)
+        (self.folder / "threads.py").write_text(textwrap.dedent(THREADS), encoding="utf-8")
+        (self.folder / "loaded.py").write_text(textwrap.dedent(THREADED_LOAD), encoding="utf-8")
+        (self.folder / "parts").mkdir()
+        (self.folder / "parts" / "a.txt").write_text("a", encoding="utf-8")
+        bd.export_step(bd.Box(3, 1, 1), str(self.folder / "stock.step"))
+        self.put(3)
+
+    def put(self, width: float) -> None:
+        (self.folder / "cfg.json").write_text(json.dumps({"w": width}), encoding="utf-8")
+
+    def build(self, model: str, script: str = "threads.py") -> dict:
+        report = engine_build.build(self.folder / script, [model], cwd=self.folder)[-1]
+        self.assertTrue(report["ok"], report)
+        return report
+
+    def always_runs(self, model: str, script: str = "threads.py", given: str = _THREAD_GIVEN) -> list[str]:
+        """``model`` built twice, nothing changed between, running both times: what the second said its threads
+        took in."""
+        self.build(model, script)
+        again = self.build(model, script)
+        self.assertEqual(_counts(again), (1, 0), f"{model} runs again")
+        self.assertIsNone(again["closure"]["key"])
+        return [reason for reason in again["retention"]["fallbacks"].get(f"{script}::{model}", [])
+                if reason.endswith(given)]
+
+    def test_a_body_that_reads_on_a_thread_it_started_runs_on_every_build_and_says_what(self) -> None:
+        self.assertEqual(self.always_runs("pooled"), [f"reads cfg.json{_THREAD_GIVEN}"])
+        self.assertEqual(self.always_runs("threaded"), [f"reads cfg.json{_THREAD_GIVEN}"])
+        self.assertEqual(self.always_runs("listed"), [f"lists parts{_THREAD_GIVEN}"])
+        self.assertEqual(self.always_runs("stocked"), [f"reads stock.step{_THREAD_GIVEN}"])
+        self.assertEqual(self.always_runs("raw", given=_PAST_GIVEN), [f"starts a thread past threading{_PAST_GIVEN}"])
+        self.put(5)
+        report = self.build("pooled")
+        self.assertEqual(_counts(report), (1, 0))
+        self.assertAlmostEqual(report["facts"]["bounds"][0], 5.0, places=3)
+
+    def test_a_body_holding_one_that_reads_on_a_thread_runs_with_it(self) -> None:
+        self.build("holder")
+        self.assertEqual(_counts(self.build("holder")), (2, 0), "the reader runs, and its holder")
+
+    def test_a_body_held_to_a_load_whose_thread_read_runs_on_every_build(self) -> None:
+        self.assertEqual(self.always_runs("made", "loaded.py"),
+                         [f"is held to its script's load, which reads cfg.json{_THREAD_GIVEN}"])
+        self.put(5)
+        self.assertAlmostEqual(self.build("made", "loaded.py")["facts"]["bounds"][0], 5.0, places=3)
+        self.build("valued", "loaded.py")
+        self.assertEqual(_counts(self.build("valued", "loaded.py")), (0, 1), "a number is keyed by what it is")
+        self.put(6)
+        report = self.build("valued", "loaded.py")
+        self.assertEqual(_counts(report), (1, 0))
+        self.assertAlmostEqual(report["facts"]["bounds"][0], 6.0, places=3)
+
+    def test_a_pool_that_only_computes_keeps_the_body_s_key(self) -> None:
+        first = self.build("computed")
+        self.assertEqual(first["retention"]["fallbacks"].get("threads.py::computed"), None)
+        self.assertEqual(_counts(self.build("computed")), (0, 1), "replayed")
+
+    def test_a_thread_the_model_did_not_start_is_none_of_its_bodies(self) -> None:
+        import threading
+
+        stop, reads = threading.Event(), []
+
+        def read() -> None:  # the engine's threads, and any other, read as they will while a body runs
+            while not stop.is_set():
+                reads.append((self.folder / "cfg.json").read_bytes())
+                time.sleep(0.001)
+
+        reader = threading.Thread(target=read, daemon=True)
+        reader.start()
+        try:
+            first = self.build("waited")
+            again = self.build("waited")
+        finally:
+            stop.set()
+            reader.join()
+        self.assertGreater(len(reads), 10)
+        self.assertEqual(first["retention"]["fallbacks"].get("threads.py::waited"), None)
+        self.assertEqual(_counts(again), (0, 1), "replayed: no thread of the model's read")
+
+
 FANNED = """
 import os
 from pathlib import Path
