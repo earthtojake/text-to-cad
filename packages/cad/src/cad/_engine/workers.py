@@ -40,7 +40,7 @@ from typing import Any, Callable
 from cad._engine import frames, record
 from cad._state import places
 from cad._engine.door import Connection, dial_at
-from cad._engine.worker import OTHER_ENV, RETIRING
+from cad._engine.worker import OTHER_ENV, RETIRING, goodbye
 
 __all__ = ["END_SECONDS", "OPT_OUT", "OTHER_ENV", "RETIRING", "START_SECONDS", "STOP_GRACE_SECONDS", "Worker",
            "WorkerLost", "answers", "awaited", "end", "key", "last_reason", "prestart", "reach", "retire", "retire_all", "running",
@@ -107,9 +107,15 @@ class Worker:
                 payload: bytes = b"") -> tuple[dict[str, Any], bytes]:
         """``message`` asked (``payload`` after it), every frame before the answer given to ``on_log`` (a ``log``
         or a ``progress``), and the answer returned with the bytes after it. ``WorkerLost`` when the worker goes
-        first. Nothing is asked twice."""
+        first -- but one that went by its own rule before it said anything of the request (``retired``: it retired as
+        the request crossed) took none of it, and that is answered as it answers a request it will not take, the
+        ``retiring`` refusal. Nothing is asked twice."""
+        heard = False
         try:
             frames.write(self.connection.writer, message, payload)
+        except (OSError, ValueError):
+            pass  # it went as this was written: what it said before it went is read all the same
+        try:
             while True:
                 found = frames.read(self.connection.reader)
                 if found is None:
@@ -117,10 +123,14 @@ class Worker:
                 answer, data = found
                 if "done" in answer or "failed" in answer:
                     return answer, data
+                heard = True
                 on_log(answer)
         except (OSError, EOFError, ValueError):
             pass
         self.close()
+        if not heard and retired(self.entry, self.pid):
+            reader = self.entry.folder.parent.name == record.READERS  # a reader's refusal, in its words
+            return {**goodbye(), **({"failed": "the reader is retiring"} if reader else {})}, b""
         raise lost(self.entry)
 
     def close(self) -> None:
@@ -131,6 +141,18 @@ class Worker:
 
     def __exit__(self, *_exc: Any) -> None:
         self.close()
+
+
+def retired(item: record.Entry, pid: int | None) -> bool:
+    """Whether the member that was process ``pid`` of ``item``, its connection ended, went as one that retires goes,
+    not as one that dies: its entry let go (its folder gone, or another process's by now), or marked retiring
+    (``record._retiring``: asked to go, or going by its own rule, whatever ended it then). A member that dies at its
+    work leaves its folder, its record and no such mark; one stopped past its memory ceiling says so in its state
+    (``lost``), and is never this."""
+    made = item.record()
+    if made is None or made.get("pid") != pid:
+        return True
+    return not (item.state() or {}).get("overMemory") and record._retiring(item)
 
 
 def lost(item: record.Entry) -> WorkerLost:

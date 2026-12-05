@@ -182,7 +182,7 @@ What it answers, one frame each way (`cad._engine.frames`):
 
 | Request | Answer |
 |---|---|
-| `{"op": "build", "key", "script", "functions", "cwd", "verify", "profile", "run", "program", "env"}` | `log` and `progress` frames, then `{"done": reports, "worker": {"pid", "fresh"}, "release"}`; another key's build is refused `other_env` |
+| `{"op": "build", "key", "script", "functions", "cwd", "verify", "profile", "run", "program", "env"}` | `log` and `progress` frames, then `{"done": reports, "worker": {"pid", "fresh"}, "release"}`; another key's build is refused `other_env`, and one asked of a worker that goes `retiring` ([workers.md](workers.md), **Going**) |
 | `{"op": "state"}` | `{"done": state.json}` |
 | `{"op": "parameters", "document"}` | `{"done": {script, name, rows, generation}}`, or null |
 | `{"op": "preview", "document", "values"}` | `{"done": ...}` and the `.xbf`'s bytes; refused `busy` while a build runs or waits (**Parameters**) |

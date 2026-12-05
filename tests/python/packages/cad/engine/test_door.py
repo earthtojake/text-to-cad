@@ -377,6 +377,28 @@ class EntryDoor:
         self.assertFalse(opening.path.exists(), "its file goes with it")
         self.assertIsNone(door.dial_at(self.folder, timeout=1))
 
+    def test_a_door_counts_the_connections_it_holds_and_a_closed_one_holds_what_it_had_and_takes_none(self) -> None:
+        from cad._engine import door
+
+        opening = self.opened()
+        self.assertEqual(opening.held(), 0)
+        connections = [door.dial_at(self.folder) for _ in range(2)]
+        self.assertEqual(opening.held(), 2)
+        closers = [threading.Thread(target=opening.close) for _ in range(4)]  # once, whoever asks it, and at once
+        for each in closers:
+            each.start()
+        for each in closers:
+            each.join(30)
+        self.assertEqual(opening.held(), 2, "a closed door serves the connections it took")
+        self.assertIsNone(door.dial_at(self.folder, timeout=1))
+        self.assertEqual(opening.held(), 2)
+        for each in connections:
+            each.close()
+        deadline = time.monotonic() + 30
+        while opening.held() and time.monotonic() < deadline:
+            time.sleep(0.01)
+        self.assertEqual(opening.held(), 0, "each connection's end is counted")
+
 
 @unittest.skipIf(os.name == "nt", "FIFOs are POSIX's: Windows' entries take the loopback port")
 class EntryDoorFifoTest(EntryDoor, unittest.TestCase):

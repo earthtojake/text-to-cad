@@ -10,7 +10,7 @@ watches it, in the folder every process of cad finds (``places.engine_dir``, thi
     door, clients/         its door (``door.open_at``); on Windows ``port``, its loopback port and token
     record.json            what it is, written once (``Held.write``)
     state.json             what it does now, written by it alone
-    retiring               an admission asked it to go
+    retiring               it goes: an admission asked it to, or it says so itself (``worker.Serving.going``)
     watch/<holder>.lease   a holder watching it, renewed by the file's time (``Lease``)
     stderr.log             what it printed; kept as ``workers/<key>.crash.log`` for a day when it dies
   ids.jsonl                id -> path, one JSON line each, appended under ids.lock
@@ -45,6 +45,7 @@ import os
 import re
 import secrets
 import shutil
+import stat
 import time
 from dataclasses import dataclass
 from pathlib import Path
@@ -56,7 +57,7 @@ from cad._engine.file_lock import exclusive
 
 __all__ = ["LEASE_SECONDS", "LEAVING_SECONDS", "READERS", "STARTING_SECONDS", "WORKERS", "Admit", "Entry", "Held",
            "Lease", "Seen", "admit", "alive", "claim", "entries", "entry", "ids_append", "ids_lookup", "ids_said",
-           "lives", "read_json", "reader_cap", "sweep", "trim", "worker_cap", "write_json"]
+           "keep_output", "lives", "read_json", "reader_cap", "sweep", "trim", "worker_cap", "write_json"]
 
 # The kinds of member the record keeps, each in its own folder (``_members``).
 WORKERS = "workers"
@@ -130,6 +131,25 @@ def let_go_of_output() -> None:
         os.dup2(null, 1)
         os.dup2(null, 2)
         os.close(null)
+    except OSError:
+        pass
+
+
+def keep_output(folder: Path) -> None:
+    """A member that took its entry as the holder before it went (``claim`` waited for it) was started with its output
+    in that holder's ``stderr.log``, removed with the holder's folder: where its standard error is a file no folder
+    names any more, its output is its own folder's ``stderr.log`` from here, so its last lines are found where a
+    caller that lost it looks. Windows removes no folder that holds an open file: nothing there."""
+    if os.name == "nt":
+        return
+    try:
+        found = os.fstat(2)
+        if not stat.S_ISREG(found.st_mode) or found.st_nlink:
+            return
+        fd = os.open(folder / STDERR, os.O_WRONLY | os.O_CREAT | os.O_APPEND, 0o600)
+        os.dup2(fd, 1)
+        os.dup2(fd, 2)
+        os.close(fd)
     except OSError:
         pass
 

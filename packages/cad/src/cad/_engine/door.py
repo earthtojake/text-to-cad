@@ -428,10 +428,12 @@ class Door:
                 pending = b""  # no hello is this long: dropped up to the next newline
             for line in lines:
                 found = _hello(line)
-                if found is None or self.closed.is_set():
+                if found is None:
                     continue
                 ident, protocol = found
                 with self.lock:
+                    if self.closed.is_set():
+                        continue  # read as the door closes: no connection is held from then on (``close``)
                     if ident in self.holding:
                         continue  # one answer a pair: a second would greet twice and split its stream
                     self.holding.add(ident)
@@ -450,12 +452,20 @@ class Door:
             holding = set(self.holding)
         return sweep(self.clients, holding)
 
+    def held(self) -> int:
+        """How many connections it holds now: each hello it read whose connection has not ended, one not greeted
+        yet among them."""
+        with self.lock:
+            return len(self.holding)
+
     def close(self) -> None:
         """The door taken away: unlinked while it is still this daemon's, its reader woken and
-        gone. A client whose hello it did not read sees the door go and stops waiting."""
-        if self.closed.is_set():
-            return
-        self.closed.set()
+        gone. A client whose hello it did not read sees the door go and stops waiting. Once: a second
+        call, another thread's too, does nothing."""
+        with self.lock:
+            if self.closed.is_set():
+                return
+            self.closed.set()
         try:
             if os.stat(self.path).st_ino == self.identity:
                 self.path.unlink()
@@ -521,6 +531,8 @@ class Loopback:
         self.release = release
         self.token = secrets.token_hex(ID_CHARACTERS // 2)
         self.closed = threading.Event()
+        self.lock = threading.Lock()
+        self.holding = 0  # the connections taken that have not ended (``held``)
         self.listener = socket.socket(socket.AF_INET, socket.SOCK_STREAM)
         try:
             self.listener.bind(("127.0.0.1", 0))
@@ -541,7 +553,24 @@ class Loopback:
                 connection, _address = self.listener.accept()
             except OSError:
                 return  # closed
-            threading.Thread(target=self._answer, args=(connection,), daemon=True).start()
+            with self.lock:
+                if self.closed.is_set():  # taken as the door closes: no connection is held from then on (``close``)
+                    connection.close()
+                    return
+                self.holding += 1
+            threading.Thread(target=self._held, args=(connection,), daemon=True).start()
+
+    def _held(self, connection: socket.socket) -> None:
+        try:
+            self._answer(connection)
+        finally:
+            with self.lock:
+                self.holding -= 1
+
+    def held(self) -> int:
+        """How many connections it holds now: each it took that has not ended, one not greeted yet among them."""
+        with self.lock:
+            return self.holding
 
     def _answer(self, connection: socket.socket) -> None:
         reader, writer = connection.makefile("rb"), connection.makefile("wb")
@@ -567,10 +596,12 @@ class Loopback:
                     pass
 
     def close(self) -> None:
-        """The port let go and its file removed while it is still this door's: no connection is taken after."""
-        if self.closed.is_set():
-            return
-        self.closed.set()
+        """The port let go and its file removed while it is still this door's: no connection is taken after. Once:
+        a second call, another thread's too, does nothing."""
+        with self.lock:
+            if self.closed.is_set():
+                return
+            self.closed.set()
         try:
             if self.path.read_text(encoding="utf-8") == self.text:
                 self.path.unlink()

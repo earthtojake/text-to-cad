@@ -524,6 +524,7 @@ def serve(key: str, path: str) -> int:
     held = record.claim(key, record.READERS)
     if held is None:
         return 0  # another start took it: that one answers
+    record.keep_output(held.entry.folder)
     reading = Reading(held, key, path)
     try:
         os.chdir(_neutral_folder())

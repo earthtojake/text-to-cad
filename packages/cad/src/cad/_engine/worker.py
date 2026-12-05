@@ -602,6 +602,10 @@ OVER_MEMORY = 70
 # environment's), and any build or preview asked of a worker that is going.
 OTHER_ENV = "other_env"
 RETIRING = "retiring"
+# How long a worker that goes gives the connections still open at its door to end, each told it goes
+# (``Serving.farewell``): a run greeted as the door closed sends its build, reads that answer and hangs up within
+# milliseconds; a caller that holds a connection and asks nothing costs the exit this long.
+LINGER_SECONDS = 1.0
 
 
 def idle_seconds(variable: str = IDLE_VARIABLE, default: float = IDLE_SECONDS) -> float:
@@ -716,6 +720,7 @@ class Serving:
         self.lock = threading.Lock()
         self.saying = threading.Lock()  # what its state says it hands on (``handing``), changed by one thread at a time
         self.jobs: "queue.Queue[_Job | None]" = queue.Queue()
+        self.connections: set[Callable[..., None]] = set()  # how each connection open now is answered (its ``send``)
         self.waiting: dict[str, _Job] = {}  # per document, the preview that waits
         self.builds_waiting = 0
         self.busy = False
@@ -853,7 +858,9 @@ class Serving:
     # --- the door ------------------------------------------------------------------------------------------
 
     def connection(self, reader: Any, writer: Any) -> None:
-        """One connection: its requests read and answered in turn (``request``)."""
+        """One connection: its requests read and answered in turn (``request``). One greeted as the worker goes (its
+        hello read before the door closed) is told so at once, as every connection still open is when it leaves
+        (``farewell``): whatever it asks, that is its answer."""
         sending = threading.Lock()
 
         def send(message: dict[str, Any], payload: bytes = b"") -> None:
@@ -863,15 +870,23 @@ class Serving:
                 except (OSError, ValueError):
                     pass  # the caller went: its work goes on, and updates the state
 
-        while True:
-            try:
-                found = frames.read(reader)
-            except (OSError, EOFError, ValueError):
-                return
-            if found is None:
-                return
-            request, payload = found
-            self.request(request, payload, send)
+        with self.lock:
+            self.connections.add(send)
+        try:
+            if self.retiring.is_set():
+                send(goodbye())
+            while True:
+                try:
+                    found = frames.read(reader)
+                except (OSError, EOFError, ValueError):
+                    return
+                if found is None:
+                    return
+                request, payload = found
+                self.request(request, payload, send)
+        finally:
+            with self.lock:
+                self.connections.discard(send)
 
     def request(self, request: dict[str, Any], payload: bytes, send: Callable[..., None]) -> None:
         from cad._engine.parameters import ParameterRefused
@@ -883,7 +898,7 @@ class Serving:
             with quiet(), self.lock:
                 refusal = None
                 if self.retiring.is_set():
-                    refusal = {"failed": "the worker is retiring", "code": RETIRING}
+                    refusal = goodbye()
                 elif op == "build" and request.get("key") != self.key:
                     refusal = {"failed": "this worker builds for another environment", "code": OTHER_ENV}
                 elif op == "preview" and (self.builds_waiting or self.state["state"] == "building"):
@@ -906,10 +921,13 @@ class Serving:
                         replaced.send({"failed": "a newer preview took its place", "code": "superseded"})
                         replaced.done.set()
                     self.waiting[ident] = job
+                if refusal is None:
+                    # In the line before the lock is let go: a worker that leaves takes this lock to say so
+                    # (``leave``), and then finds in the line every request that was let in.
+                    self.jobs.put(job)
             if refusal is not None:
                 send(refusal)
                 return
-            self.jobs.put(job)
             self.set(queued=self.jobs.qsize())
             job.done.wait()
             return
@@ -963,13 +981,27 @@ class Serving:
         once the line is done."""
         if self.retiring.is_set():
             return
-        self.retiring.set()
         self.giver.stop()
+        self.going(handing={})
+        self.jobs.put(None)
+
+    def going(self, **said: Any) -> None:
+        """It goes once its line is done -- asked to, near its ceiling after a build, interrupted in one, or leaving:
+        no build or preview is taken from here, and the record says so (the entry's ``retiring`` mark, which a build
+        still in the line does not write over, and its state, with ``said``) before the door closes. So a run that
+        finds no door reads why: its start waits for the entry (``record.claim``) rather than for an answer nobody
+        gives, and no run is greeted by a worker that takes no build."""
+        from cad._engine import record
+
+        self.retiring.set()
+        try:
+            (self.folder / record.RETIRING).touch()
+        except OSError:
+            pass
         with self.saying:
-            self.set(state="retiring", handing={})
+            self.set(state=RETIRING, **said)
         if self.door is not None:
             self.door.close()
-        self.jobs.put(None)
 
     # --- the line: one build or preview at a time, in the order asked ----------------------------------------
 
@@ -1034,7 +1066,7 @@ class Serving:
             said.attach(reports)
             resident = resident_after_build(self.ceiling)
             if retirement(reports, resident, self.ceiling):
-                self.retiring.set()  # near its ceiling: it answers, then goes
+                self.going(busySince=None)  # near its ceiling: its door closed, it answers, then goes
             self.book.built(reports, request)
             self.built += 1
             answer = {"done": reports, "worker": {"pid": os.getpid(), "fresh": fresh}, "release": self.release}
@@ -1052,7 +1084,7 @@ class Serving:
         except BaseException as error:  # noqa: BLE001 - the worker answers every request
             answer = {"failed": "".join(traceback.format_exception(type(error), error, error.__traceback__))}
             if isinstance(error, KeyboardInterrupt):
-                self.retiring.set()
+                self.going(busySince=None)
         finally:
             self.busy = False
         if "failed" in answer:
@@ -1154,14 +1186,12 @@ class Serving:
         return goes(self)
 
     def leave(self) -> None:
-        """Gone: no request taken, what is in the line answered, nothing more handed on, and the entry let go (its
-        folder removed)."""
-        self.retiring.set()
+        """Gone: no request taken, what is in the line answered, each connection still open told (``farewell``),
+        nothing more handed on, and the entry let go (its folder removed)."""
+        with self.lock:  # every build or preview let in before this is in the line by now (``request``), none after
+            self.retiring.set()
         self.giver.stop()
-        with self.saying:
-            self.set(state=RETIRING, handing={})
-        if self.door is not None:
-            self.door.close()
+        self.going(handing={})
         while True:
             try:
                 job = self.jobs.get_nowait()
@@ -1169,11 +1199,41 @@ class Serving:
                 break
             if job is not None:
                 self.run(job)
+        self.farewell()
         from cad._engine import record
 
         record.let_go_of_output()  # or on Windows its folder would stay, counted as starting for a while
         with self.lock:  # no state write in flight while its folder goes (``Reading.leave``)
             self.held.let_go()
+
+    def farewell(self) -> None:
+        """Each connection still open as the worker leaves told it goes (``goodbye``), and given ``LINGER_SECONDS`` to
+        end. Its door is closed, so none comes after; but a run greeted a moment before has a build on its way, and
+        would read the end of its connection -- a worker lost under a build -- where the worker only went by its own
+        rule. Told first, it reads the refusal a caller builds in its own process after, whenever its request
+        lands. The telling has a thread of its own: a caller that reads nothing holds the exit no longer than the
+        others."""
+        with self.lock:
+            told = list(self.connections)
+        if self.door is None or not (told or self.door.held()):
+            return
+
+        def tell() -> None:
+            for send in told:
+                send(goodbye())
+
+        deadline = time.monotonic() + LINGER_SECONDS
+        teller = threading.Thread(target=tell, name="cad-farewell", daemon=True)
+        teller.start()
+        teller.join(LINGER_SECONDS)
+        while self.door.held() and time.monotonic() < deadline:
+            time.sleep(0.005)
+
+
+def goodbye() -> dict[str, Any]:
+    """What a worker that goes answers a build or a preview, and tells each connection it leaves open: the refusal a
+    caller builds in its own process after (``RETIRING``)."""
+    return {"failed": "the worker is retiring", "code": RETIRING}
 
 
 def watch_ceiling(busy: Callable[[], bool], stop: Callable[[float, float], None], ceiling: float | None) -> None:
@@ -1247,6 +1307,7 @@ def serve(key: str, script: str) -> int:
     held = record.claim(key)
     if held is None:
         return 0  # another start took it: that one answers
+    record.keep_output(held.entry.folder)
     serving = Serving(held, key, script)
     try:
         os.chdir(serving.neutral)

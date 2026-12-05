@@ -1,6 +1,6 @@
 """A script's worker over its door (``cad._engine.worker --serve``, ``cad._engine.workers``), against a real worker
 process: a build and its relayed prints, no read answered (a ``read`` is an unknown request), ``cad run``'s prestart where the worker answers already, one line of builds in the order asked, a preview and a ``parameters``
-question answered while a build runs, ``retire``, the exit of an idle worker nobody watches, a worker's memory as its
+question answered while a build runs, ``retire``, a build that crosses its worker's going, the exit of an idle worker nobody watches, a worker's memory as its
 own (idle workers stay whatever they hold together; near its memory ceiling after its build one goes), the memory
 ceiling, the pages freed handed back after the writer only while idle, a crash, the line a build with no worker says, and a build
 of another environment refused. Every test's record is a folder of its own,
@@ -321,6 +321,37 @@ class BuildTest(WorkerCase):
         self.assertNotEqual(worker.pid, os.getpid(), "the one started, once the entry was free")
         self.assertIn("done", worker.request(self.order(worker, script))[0])
 
+    def test_a_build_that_crosses_its_worker_s_going_is_refused_as_retiring_never_lost(self) -> None:
+        from cad._engine import record, workers
+
+        script = self.script("crossing")
+        # Two runs greeted while the worker serves, their builds not asked yet; then it is asked to go.
+        early, late = self.reached(script), self.reached(script)
+        pid = early.pid
+        self.assertTrue(workers.retire(early.entry))
+        # A build that lands as it goes -- its door closed, its line done, its exit a moment away -- is refused as a
+        # worker that goes refuses one: the caller builds in its own process (``api._in_worker``).
+        answer, _ = early.request(self.order(early, script))
+        self.assertEqual(answer, {"failed": "the worker is retiring", "code": "retiring"})
+        # And one that lands once it is gone reads what the worker told its connection as it left.
+        awaited(lambda: not alive(pid) and not record.entries(), what="the retired worker gone")
+        answer, _ = late.request(self.order(late, script))
+        self.assertEqual(answer, {"failed": "the worker is retiring", "code": "retiring"})
+
+    def test_a_worker_that_dies_before_it_says_anything_of_a_build_is_lost_not_retiring(self) -> None:
+        from cad._engine import workers
+
+        script = self.script("dies")
+        worker = self.reached(script)
+        os.kill(worker.pid, getattr(signal, "SIGKILL", signal.SIGTERM))  # Windows: TerminateProcess
+        awaited(lambda: not alive(worker.pid), what="the worker killed")
+        with self.assertRaises(workers.WorkerLost) as lost:
+            worker.request(self.order(worker, script))
+        self.assertEqual(lost.exception.reason, "exited")
+        from cad._engine import record
+
+        record.sweep()
+
 
 class StopTest(WorkerCase):
     """``cad stop``'s end of the workers (``workers.stop_all``): asked to retire, given the grace period, and ended
@@ -548,9 +579,20 @@ class LeaveTest(WorkerCase):
         self.assertTrue(answer["done"] and all(report["ok"] for report in answer["done"]), answer)
         for report in answer["done"]:
             self.assertIn("memory ceiling (CAD_WORKER_CEILING_MB)", report.get("retired", ""), report)
+        # It decided to go before it answered, and said so in the record before its door closed: no run is greeted
+        # by it once its answer is read, and a start waits for its entry.
+        self.assertIsNone(workers._dial(near.entry), "its door closed before its answer")
+        # The run's next build, asked at once, meets it going: built all the same, by the fresh worker that takes
+        # its place (or here), never by the one that said it goes and never an error.
+        from cad._engine import api
+
+        with redirect_stderr(io.StringIO()):
+            built = api.build_script(script, progress=False)
+        self.assertTrue(built.ok, built.models)
+        self.assertIsNot(built.fresh, False)
         awaited(lambda: not alive(near.pid), what="the worker near its ceiling gone")
-        record.sweep()
-        self.assertEqual(record.entries(), [])
+        workers.retire_all()
+        awaited(lambda: not record.sweep() and not record.entries(), what="the worker that took its place gone")
         workers.last_reason = None
 
     def test_a_build_past_the_memory_ceiling_stops_the_worker_and_says_so_once(self) -> None:

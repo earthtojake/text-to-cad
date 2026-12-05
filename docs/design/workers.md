@@ -58,6 +58,17 @@ A retired worker's documents are their `.xbf` files from then on, and the script
 which takes each model's document whole from its `.xbf` where its key is unchanged (**Build closure**, **The
 store**).
 
+**Going.** A worker that goes -- asked to (`retire`, `cad stop`, an admission at the cap), idle, or near its
+ceiling once its build is done -- says so in the record first (its entry's `retiring` mark and its state), then
+closes its door, and only then answers: no run is greeted by a worker that takes no build, and a start that finds
+the door closed waits for the entry and takes it as the worker goes (`record.claim`). It finishes its line (a
+request let in is in the line before the worker can leave), tells each connection still open that it goes -- the
+`retiring` refusal, its answer to whatever that connection asks -- and gives them a second to end
+(`worker.LINGER_SECONDS`) before it lets its entry go. A build that crosses its worker's going is so refused, never
+lost, and its run builds in its own process; a connection that ends with nothing said of the request, its worker's
+entry let go or marked retiring, is read as the same refusal (`workers.retired`). Only a worker that dies at its
+work fails the build it was asked.
+
 **The viewer** (`cad._viewer.service`, started by `cad mcp`, `cad viewer` and the kept
 `cad server start`, never by `cad run`) is one process per computer that serves the pages on port 3245 (and `/mcp`, for earlier
 releases' relays) and loads no kernel; `cad mcp` serves the CAD app in a process of its own, which knows the live
