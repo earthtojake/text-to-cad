@@ -108,8 +108,9 @@ body of the model how it went: `run` or `replayed`.
 must be a function of its inputs: a body that reads the clock or the environment
 is not seen to change, and nor is state one body leaves in a module for another
 (a registry it fills). A
-replayed body's features keep the `file:line` of the run that recorded them,
-so after a line-only edit the provenance the worker serves can name a line that moved.
+replayed body's features are the run's that recorded them; what made one
+(`made_by`, answered from the file) records no line and reads it from the
+source as it is now, so after a line-only edit it names the line moved to.
 
 Keys are worked out once a build, for every body the build asks about, against
 the namespaces as they are when the first body asks. A code object is read once

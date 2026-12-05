@@ -8,11 +8,12 @@ changed (`kernel/trace.py`). A name is its kind and its derivation: the atom it
 starts from, the n-th element of its kind a feature made, and a step per feature that
 made it out of another (`f:plate.body.3;M:plate.relief`: face 3 of the box, modified
 by the relief cut). A long derivation folds to its last feature and a digest
-(`f:plate.relief~5d1e0c2f9a3b`); the worker that built it spells it out. Every name is a
+(`f:plate.relief~5d1e0c2f9a3b`); the fold table its build writes in the file spells it out (`made_by`,
+any reader of the file). Every name is a
 reference the viewer's ref grammar parses (`cadRefs` in the bundled `@cad/core` runtime, mirrored as
 `refs.py`'s `ELEMENT_NAME`, which the naming in `kernel/trace.py` reads and which loads no kernel): a feature name has at most one dot, every segment
 is an identifier, and an atom ends in a number or a digest. A name holds no line or file (law 9): a line is
-what the worker serves, now.
+read from the source as it is now (`made_by`).
 
 A feature is the author's name for its result. A call whose result an assignment
 stores is `<function>.<target>` (`relief = body - hole` in `plate` is `plate.relief`;
