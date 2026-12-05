@@ -75,6 +75,23 @@ describe("the device flow", () => {
     expect((await browser.fetch(`/device?code=${flow.user_code}`)).status).toBe(404);
   });
 
+  it("says which account it would sign in, when cad login asked, and how to sign in as someone else", async () => {
+    const { browser } = await person();
+    const email = (await (await browser.fetch("/v1/account")).json<{ email: string }>()).email;
+    const flow = await start();
+    const key = `device:${await sha256(flow.device_code)}`;
+    const kept = await env.OAUTH_KV.get<{ expires: number }>(key, "json");
+    await env.OAUTH_KV.put(key, JSON.stringify({ ...kept, expires: kept!.expires - 2 * 60_000 - 5000 }));
+    const text = await (await browser.fetch(`/device?code=${flow.user_code}`)).text();
+    expect(text).toContain(`Signed in as <strong>${email}</strong>.`);
+    expect(text).toContain("cad login asked for it 2 minutes ago.");
+    expect(text).toContain("Allow it only if you have just run cad login yourself");
+    // Signing out there comes back to the code, signed in as someone else.
+    const out = await browser.post("/signout", { next: `/device?code=${flow.user_code}` });
+    expect(out.headers.get("Location")).toBe(`/signin?next=${encodeURIComponent(`/device?code=${flow.user_code}`)}`);
+    expect(browser.cookies.has("cad_session")).toBe(false);
+  });
+
   it("answers access_denied once the person denies it", async () => {
     const { browser } = await person();
     const flow = await start();

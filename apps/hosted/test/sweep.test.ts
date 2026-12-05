@@ -88,6 +88,24 @@ describe("the sweep", () => {
     expect(await sweep(env, now)).toMatchObject({ sessions: 0, tokens: 0 });
   });
 
+  it("deletes email codes and sign-in counters past their time", async () => {
+    const now = Date.now();
+    await env.DB.batch([
+      env.DB.prepare("INSERT INTO email_codes (id, email, hash, browser, tries, most, expires) VALUES "
+        + "('code-old', 'a@example.com', 'h', 'b', 0, 5, ?1), ('code-live', 'a@example.com', 'h', 'b', 0, 5, ?2)")
+        .bind(stamp(now - 1000), stamp(now + 60_000)),
+      env.DB.prepare("INSERT INTO counters (key, count, until) VALUES ('count-old', 1, ?1), ('count-live', 1, ?2)")
+        .bind(stamp(now - 1000), stamp(now + 60_000)),
+    ]);
+    const swept = await sweep(env, now);
+    expect(swept.codes).toBeGreaterThanOrEqual(1);
+    expect(swept.counters).toBeGreaterThanOrEqual(1);
+    const codes = await env.DB.prepare("SELECT id FROM email_codes WHERE id LIKE 'code-%'").all<{ id: string }>();
+    expect(codes.results).toEqual([{ id: "code-live" }]);
+    const counters = await env.DB.prepare("SELECT key FROM counters WHERE key LIKE 'count-%'").all<{ key: string }>();
+    expect(counters.results).toEqual([{ key: "count-live" }]);
+  });
+
   describe("the authorization server's grants", () => {
     afterEach(() => Object.assign(grantSweep, { checks: 500, batch: 100 }));
 

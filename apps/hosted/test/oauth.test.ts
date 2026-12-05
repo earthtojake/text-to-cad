@@ -31,6 +31,9 @@ describe("the authorization server", () => {
 
     const { handle, text } = await consent(browser, path);
     expect(text).toContain("Allow Some App to use your cad.fun account?");
+    const email = (await (await browser.fetch("/v1/account")).json<{ email: string }>()).email;
+    expect(text).toContain(`Signed in as <strong>${email}</strong>.`);
+    expect(text).toContain(`<input type="hidden" name="next" value="${path.replace(/&/g, "&#38;")}">`);
     expect(text).toContain("<strong>127.0.0.1</strong>");
     expect(text).toContain("an app on your computer");
     expect(text).toContain('value="cad:build"');

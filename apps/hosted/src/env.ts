@@ -35,7 +35,8 @@ export interface Env {
   /** The Google OAuth client's, for signing in with Google; unset, the sign-in page offers no Google. */
   GOOGLE_CLIENT_ID?: string;
   GOOGLE_CLIENT_SECRET?: string;
-  /** The key an export link is signed with (HMAC-SHA256); unset, no export is made. */
+  /** The key an export link is signed with (HMAC-SHA256), and email codes are kept under a key derived from (HKDF);
+   * unset, no export is made and no email code mailed. */
   EXPORT_KEY?: string;
   /** The operator's key, which the operator's routes (`/v1/admin/...`, src/api/admin.ts) take as a bearer token;
    * unset, every one of them answers 404. */

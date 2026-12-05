@@ -55,3 +55,8 @@ export async function signIn(env: Env, identity: Identity): Promise<string> {
   const signed = await env.DB.prepare("SELECT account FROM identities WHERE identity = ?").bind(key).first<string>("account");
   return signed!;
 }
+
+/** The address an account is known by, which the pages that grant access in its name show; null for none. */
+export async function emailOf(env: Env, account: string): Promise<string | null> {
+  return env.DB.prepare("SELECT email FROM accounts WHERE id = ?1").bind(account).first<string>("email");
+}

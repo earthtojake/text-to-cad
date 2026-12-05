@@ -34,7 +34,8 @@ export async function exportLink(env: Env, origin: string, id: string, name: str
 }
 
 /** `GET /x/<export>/<name>?e=&s=` (public: the link is the capability): the file, as an attachment. `403` for a
- * signature that does not hold, `410` past its expiry or once the file is gone. */
+ * signature that does not hold, `410` past its expiry, once the file is gone, or while its owner's account is
+ * suspended. */
 export async function exportFile(context: Context): Promise<Response> {
   const { env, params, url } = context;
   const expires = url.searchParams.get("e") ?? "";
@@ -49,7 +50,9 @@ export async function exportFile(context: Context): Promise<Response> {
   if (Number(expires) * 1000 <= Date.now()) {
     return refuse("gone", "This export link has expired: export the file again for a new one.");
   }
-  const row = await env.DB.prepare("SELECT name FROM exports WHERE id = ?1").bind(params.id).first<{ name: string }>();
+  // An export of an account suspended is gone while it is: its owner's files are read by no one.
+  const row = await env.DB.prepare("SELECT e.name FROM exports e JOIN accounts a ON a.id = e.account "
+    + "WHERE e.id = ?1 AND a.suspended IS NULL").bind(params.id).first<{ name: string }>();
   const object = row?.name === params.name ? await env.FILES.get(`x/${params.id}/${params.name}`) : null;
   if (!object) return refuse("gone", "This export is gone: export the file again.");
   return new Response(context.request.method === "HEAD" ? null : object.body, {

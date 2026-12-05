@@ -163,7 +163,7 @@ share's revision is kept as long as it pins it.
 A share that is down -- taken down by an operator, or its owner's account suspended -- answers `410 gone`, "This share
 is no longer available.", to every public read (and to a clone, a read on a machine, and its page), of this service's
 ids and the earlier service's alike, whatever took it down (**Reports and takedowns**). Public reads count in
-`LIMIT_PUBLIC`, by the client's address (`CF-Connecting-IP`), `429` past it. A share's reads
+`LIMIT_PUBLIC`, by the client (**Signing in, sessions and tokens**), `429` past it. A share's reads
 through the MCP server's `cad_http` (below) count in `LIMIT_ACCOUNT` instead, by the reading account, and not in
 `LIMIT_PUBLIC`: the share routes choose by the caller such a read carries (`readLimited`, `src/api/shares.ts`).
 
@@ -264,7 +264,7 @@ Daily (the cron trigger, `src/sweep.ts`, the Worker's `scheduled` handler):
 - Every object under `a/<account>/` of an account D1 no longer holds (an account is deleted at once in D1).
 - The rows of exports made over a day ago.
 - Sessions past their expiry, at once: an expired session answers nothing, and no row points at one. A session
-  signed out of is deleted then.
+  signed out of is deleted then. Email codes and the hourly counters of signing in, past theirs, at once too.
 - Personal tokens 30 days past their expiry: until then `/account` still lists one, with the day it ended, so a
   person sees why a CI job stopped signing in. A revoked token is deleted as it is revoked.
 - The authorization server's grants that expired (30 days after a refresh token's last use) or whose client is gone
@@ -277,7 +277,7 @@ Daily (the cron trigger, `src/sweep.ts`, the Worker's `scheduled` handler):
 Each step is bounded (a statement deletes 1,000 rows at most, the purge checks its keys) and holds when it is run twice
 or cut off: what it deletes is what no longer answers, decided in the statement that deletes it. KV expires the rest
 of what it keeps by itself, at its own time, and nothing of it is swept: device flows (5 minutes past their 10, so a
-late ask is told it expired) and the user codes that point at them, email codes, sign-in round trips, upload links,
+late ask is told it expired) and the user codes that point at them, sign-in round trips, upload links,
 used refresh tokens' marks, and the provider's grants and access tokens (KV's expiry is each one's own; the purge
 takes those whose expiry KV holds later than the grant's, or never, and the grants of a client gone).
 
@@ -294,7 +294,7 @@ it is null. The operator's procedure is [apps/hosted/ABUSE.md](../../apps/hosted
 **The report form** (`src/pages/report.ts`): `GET /report?share=<link or path>` is the form, the share's link filled
 in; `POST /report` takes `share` (a share's link, either kind, or its id), `reason` (one of `illegal`, `copyright`,
 `malware`, `harassment`, `other`), `details` (1 to 4,000 characters) and an optional `contact` (an email address).
-No sign-in. It is taken only with the service's own `Origin` (`403` otherwise), counts in `LIMIT_PUBLIC` by address,
+No sign-in. It is taken only with the service's own `Origin` (`403` otherwise), counts in `LIMIT_PUBLIC` by client,
 is refused (`429`, naming the abuse address) past 10 reports of one share in a day or 1,000 of all, and names a share
 this service holds or took down, or a live earlier link (`400` otherwise, saying what to change, the form filled
 again). It keeps a `reports` row (the share's id, the reason, the words, the contact or null, the time, `state` open)
@@ -317,9 +317,10 @@ tokens (`401`), an upload link it made is refused, and every share of it is down
 lifting the suspension restores all of it.
 
 **The operator's routes** (`src/api/admin.ts`), each under `/v1/admin/` and answering only `Authorization: Bearer
-<ADMIN_TOKEN>`, the Worker's secret, compared as SHA-256 digests in constant time, from an address within
+<ADMIN_TOKEN>`, the Worker's secret, compared as SHA-256 digests in constant time, from a client within
 `LIMIT_ADMIN` (60 a minute). One route takes every method there, so that anything else -- no key set, none given,
-another, an address past its limit, a method or path no operation has -- is the router's own `404`, alike:
+another, a client past its limit, a method or path no operation has -- is the router's own `404`, alike, and the check
+does the same work (the limiter, both digests, their comparison) whether a key is set or not:
 
 | Route | Answer |
 |---|---|
@@ -433,8 +434,8 @@ most); an export, `{"download": {"url", "expires", "name", "format", "bytes", "s
 **Export links** (`src/api/exports.ts`): the exported file is kept at `x/<export>/<name>` in R2, its row in
 `exports`; the link is `<origin>/x/<export>/<name>?e=<unix seconds>&s=<hex>`, `s` the HMAC-SHA256 under
 `EXPORT_KEY` of `<export>\n<name>\n<e>`, valid an hour. `GET` it with no caller: the file as an attachment
-(`Cache-Control: private, no-store`); `403 forbidden` for a signature that does not hold, `410 gone` past its hour
-or once the file is gone.
+(`Cache-Control: private, no-store`); `403 forbidden` for a signature that does not hold, `410 gone` past its hour,
+once the file is gone, or while its owner's account is suspended.
 
 ## Signing in, sessions and tokens
 
@@ -444,22 +445,50 @@ only as its SHA-256.
 **Signing in.** `GET /signin[?next=<path>]` offers GitHub (`/signin/github`, its OAuth app's web flow, scope
 `read:user user:email`, the primary verified address), Google (`/signin/google`, OpenID Connect's code flow with
 PKCE and a nonce; the ID token's issuer, audience, expiry, nonce and `email_verified` are checked) and an email code
-(`POST /signin/email {email}` mails a 6-digit code from `login@cad.fun` through `MAIL`, good for 10 minutes and 5
-tries; `POST /signin/email/verify {email, code}`). A provider's offer is shown only where its client id is set, and
-under the forms a line says that continuing agrees to the Terms (`/terms`) and acknowledges the Privacy Policy
+(`POST /signin/email {email}` mails an 8-digit code from `login@cad.fun` through `MAIL`, good for 10 minutes and 5
+tries; `POST /signin/email/verify {code}`; below). A provider's offer is shown only where its client id is
+set, and under the forms a line says that continuing agrees to the Terms (`/terms`) and acknowledges the Privacy Policy
 (`/privacy`), with no box to tick. A
 round trip through GitHub or Google is bound to the browser that started it: its random `state` is in the cookie
 `cad_signin` (`Path=/signin`, 10 minutes) and KV keeps what its second half needs under `signin:<sha256(state)>`,
 read once. An identity (`github:<id>`, `google:<sub>`, `email:<address>`) seen before signs in to its account; a new
 one whose verified address is an account's joins it; otherwise it makes an account. Signing up is open: cad.fun is a
 public service, and any address a provider or a code vouches for may make an account.
-`LIMIT_SIGNIN` holds the email code's two steps and the device flow's start and answer to 10 a minute an address
-(`CF-Connecting-IP`; `429`); an address is mailed 5 codes an hour, a client's address 20. `next` is a path of the
-service, never another origin; with none, a browser signed in goes to its home, `/home`.
+`next` is a path of the service, never another origin; with none, a browser signed in goes to its home, `/home`.
+
+**An email code** (`src/auth/email.ts`, D1 `email_codes` and `counters`, `migrations/0003_signin.sql`). Both posts
+are taken only with the service's own `Origin` (the sign-in page's referrer policy lets a browser send it with the
+form); any other, or none, is the sign-in page again with "start again here" (`403`). A code is 8 digits, drawn
+without bias, and belongs to the browser that asked for it: asking sets the cookie `cad_email` (`<code id>.<secret>`,
+HttpOnly, Secure, SameSite=Lax, `Path=/signin/email`, the code's 10 minutes), and the code's row keeps its id, its
+address, the HMAC-SHA256 of `<id>:<code>` under a key derived from `EXPORT_KEY` (HKDF, for this use alone; never the
+code), the SHA-256 of the cookie's secret, and its tries. Verifying reads which code from the cookie alone, never the
+form's address, so a page elsewhere cannot sign a browser in to an account of its own choosing, and a code entered in
+another browser is refused with a line saying so (the code page says it works only in this browser). A new code ends
+only the same browser's code before it: a stranger asking for an address ends nothing of its owner's, and several
+browsers may each hold a live code for one address. Every try counts, the right one too: it is taken in one statement,
+only while one of the 5 is left and the code has not expired, before the code is compared in constant time. A wrong
+one says how many tries are left ("Wrong code. 3 tries left."), and the fifth ends the code ("Too many wrong codes").
+A right code is used in one statement that only one request can win, so a code makes one session; the cookie is
+cleared once the code is used or dead. A new `EXPORT_KEY` ends the codes pending; with none set, email sign-in
+answers that it is not set up (`503`).
+
+**Limits.** Every limit counts a client: the address Cloudflare names (`CF-Connecting-IP`), an IPv6 one by its /64
+(the network one subscriber is handed), an IPv4-mapped one as IPv4 (`clientAddress`, `src/http.ts`). `LIMIT_SIGNIN`
+holds the email code's two steps and the device flow's start and answer to 10 a minute a client (`429`). The email
+code's counts are each one D1 statement that counts and answers the new count (`counters`, keyed by digests), so
+requests at once cannot each see the same one. Mail: 5 an hour to an address from one client, 20 an hour from a client,
+20 a day to an address; one past a cap is refused (`429`) with nothing mailed or kept. Wrong codes: 10 in an hour for
+an address from one client, after which that pair is refused until the hour is out, told so and that GitHub or Google
+sign-in still works where offered; and 100 in a day for an address, past which each new code for it takes one try.
+Someone who knows an address can spend its day's mail, so that its person signs in another way or waits; they cannot
+end a code its person already holds.
 
 **Sessions.** Signing in sets `cad_session` (HttpOnly, Secure, SameSite=Lax), 30 days from its last use, renewed at
 most hourly (D1 `sessions`). It answers for a read from anywhere, and for a change only where `Origin` is the
-service's own; the router takes it only where a route does (above). `POST /signout` ends it.
+service's own; the router takes it only where a route does (above). `POST /signout` from the service's own page ends
+it and clears the cookie (on to `/signin`, with the form's `next` where it names one); posted from anywhere else it
+changes nothing, the browser's cookie included.
 
 **The authorization server.** `src/auth/provider.ts`: `@cloudflare/workers-oauth-provider` in its
 authorization-server role, issuer `ORIGIN` (`https://cad.fun`), for two protected resources: the API,
@@ -469,22 +498,24 @@ token of one is refused by the other). A client that names no resource is given 
 and `device_authorization_endpoint`, `/oauth/device`, added), `/oauth/token` (the code and refresh grants; it also revokes, as
 `/oauth/revoke`, RFC 7009, which always answers `200`), `/oauth/register` (RFC 7591; a client may instead name
 itself by its metadata document's URL, which needs `global_fetch_strictly_public`) and `/oauth/authorize`, whose
-consent page is the service's own, behind the session: the app's name and where it sends the person, and the
-scopes, each kept or not. Access tokens live an hour; a refresh token rotates on each use, the one before good until
-the new one is used, and its grant ends 30 days after its last use. A refresh token used again after that (a copy
-someone kept) ends its whole grant: KV `refresh-used:<sha256(token)>` marks one that has worked. A grant's props are
+consent page is the service's own, behind the session: the account it is asked of ("Signed in as <email>", with a
+sign-out that comes back to it), the app's name and where it sends the person, and the scopes, each kept or not.
+Access tokens live an hour; a refresh token rotates on each use, the one before good until the new one is used, and
+its grant ends 30 days after its last use. A refresh token used again after that (a copy someone kept) ends its whole
+grant: KV `refresh-used:<sha256(token)>` marks one that has worked. A grant's props are
 `{account}`. The MCP server (below) is the provider's `OAuthResourceServer` on `mcp.cad.fun`, with
 `authorization_servers: ["https://cad.fun"]`, and checks tokens with the authorization server's `validateToken`.
 
 **The device flow** (RFC 8628, `src/auth/device.ts`), which `cad login` signs in by, for the public client
 `cad-cli` alone (made on first use, no secret). `POST /oauth/device` keeps a flow for 10 minutes in KV under
 `device:<sha256(device code)>`, with `device-user:<user code>` pointing at it; the user code is 8 consonants,
-`XXXX-XXXX`. `GET /device?code=` (behind the session) shows it with Allow and Deny, and `POST /device` records the
-answer. The device grant at `/oauth/token` answers `authorization_pending`, `slow_down` (an ask sooner than the
-interval, which grows by 5 seconds), `access_denied`, `expired_token`, and once allowed the tokens, made at that ask
-and never kept: the service completes an authorization for `cad-cli` (a PKCE pair of its own, the API's resource)
-and trades its code itself, so the answer is the provider's own. A flow answers with tokens once; each computer
-keeps a grant of its own.
+`XXXX-XXXX`. `GET /device?code=` (behind the session) shows it with Allow and Deny, the account it would sign in
+("Signed in as <email>", with a sign-out that comes back to it), how long ago `cad login` asked, and that only someone
+who has just run it themselves should allow it; `POST /device` records the answer. The device grant at `/oauth/token`
+answers `authorization_pending`, `slow_down` (an ask sooner than the interval, which grows by 5 seconds),
+`access_denied`, `expired_token`, and once allowed the tokens, made at that ask and never kept: the service
+completes an authorization for `cad-cli` (a PKCE pair of its own, the API's resource) and trades its code itself,
+so the answer is the provider's own. A flow answers with tokens once; each computer keeps a grant of its own.
 
 **Personal tokens**, for CI through `CAD_TOKEN` (which `cad` sends to the remote it is configured with alone, over
 https, never along a redirect to another origin): `cad_pat_` and 43 characters, D1 `tokens`, with a name, scopes
@@ -577,7 +608,7 @@ app holds: no cookie, no CORS and no credential is in the frame, and each reques
 scopes (`cad:read`). `cad_http` answers reads alone (`GET`, `HEAD`; any other method `405`) of `/app`, the view core's
 files (`/libcad/<file>`, the viewer's own assets), and a document's or share's reads by the routes the web viewer's
 page reads them by (`/v1/documents/<id>/manifest` and `/packs/<pack>`, the owner's alone; `/v1/shares/<id>` and its
-packs, anyone's, counted in `LIMIT_ACCOUNT` by the reading account, not in `LIMIT_PUBLIC` by an address, since every
+packs, anyone's, counted in `LIMIT_ACCOUNT` by the reading account, not in `LIMIT_PUBLIC` by a client, since every
 MCP call comes from its app's own servers; an account's reads of its own documents are not limited);
 anything else is `404`. A reply is the computer's (`cad._mcp.tunnel`): a body past 4 MiB is answered a range at a time
 as the page asks for it (`206`, `Content-Range`, the route's `ETag` or one of the body's SHA-256):
@@ -629,10 +660,10 @@ environment (`cad-fun-staging`), each its own, by name and never by id; staging'
 | `ACCOUNT` | The `Account` Durable Object (SQLite), one an account |
 | `BUILDER` | The `Builder` Durable Object and its container (`standard-1`), one an account; `dev.enable_containers` off, so tests and a plain `wrangler dev` need no Docker |
 | `DB` | D1 `cad-fun`: `migrations/0001_init.sql` makes `accounts`, `identities`, `sessions`, `tokens`, `files`, `revisions`, `packs`, `revision_packs`, `shares`, `builds`, `usage`, `exports`; an account's rows go with it; `0002_abuse.sql` adds `reports`, `takedowns`, `actions` and the accounts' suspension, whose rows outlast what they name |
-| `OAUTH_KV` | KV `cad-fun-oauth`: the provider's clients, grants and tokens; device flows, email codes, sign-in round trips, used refresh tokens' marks; upload tokens |
+| `OAUTH_KV` | KV `cad-fun-oauth`: the provider's clients, grants and tokens; device flows, sign-in round trips, used refresh tokens' marks; upload tokens |
 | `FILES`, `SHARES` | R2 `cad-fun` (packs, manifests, exports; its lifecycle rule, `files-lifecycle.json`, deletes `x/` a day after it is written) and `cad-shares` (the share service's, read and deleted from only: where the account holds none, the deploy makes it empty, and every earlier link answers `404`) |
 | `MAIL` | `send_email`, from `login@cad.fun`: sign-in codes |
-| `LIMIT_ACCOUNT`, `LIMIT_BUILDS`, `LIMIT_SIGNIN`, `LIMIT_PUBLIC`, `LIMIT_ADMIN` | 600 reads of shares a minute an account through `cad_http`, 30 builds a minute an account, 10 sign-ins a minute an address, 120 public reads and reports a minute an address, 60 of the operator's requests a minute an address |
+| `LIMIT_ACCOUNT`, `LIMIT_BUILDS`, `LIMIT_SIGNIN`, `LIMIT_PUBLIC`, `LIMIT_ADMIN` | 600 reads of shares a minute an account through `cad_http`, 30 builds a minute an account, 10 sign-ins a minute a client, 120 public reads and reports a minute a client, 60 of the operator's requests a minute a client (a client: an IPv4 address, or an IPv6 /64) |
 | `ASSETS` | The viewer's built client and the CAD app's page (`mcp/shell.html`, `mcp/app.js`) |
 
 Variables: `ORIGIN` and `MCP_ORIGIN` (`https://cad.fun`, `https://mcp.cad.fun`; staging's own), and the free

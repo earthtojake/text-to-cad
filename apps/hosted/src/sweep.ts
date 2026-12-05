@@ -6,7 +6,8 @@
  * - A pack no kept revision names, uploaded over a day ago (a commit may be about to name one younger).
  * - Every object of an account D1 no longer holds (an account deleted at once in D1, its objects here).
  * - The rows of exports made over a day ago (their files are R2's lifecycle rule's).
- * - Sessions past their expiry, at once: nothing answers to one, and nothing points at one.
+ * - Sessions past their expiry, at once: nothing answers to one, and nothing points at one. Email codes and the
+ *   hourly counters of signing in, past theirs, at once too.
  * - Personal tokens 30 days past their expiry: until then the account page still lists one, so a person sees why a
  *   CI job stopped signing in. A revoked token is deleted as it is revoked, a session ended as it is signed out of.
  * - Reports resolved over a year ago, and operators' actions made over a year ago (`KEPT_REPORT_MS`). An open report
@@ -14,7 +15,7 @@
  * - The authorization server's grants that expired or whose client is gone, and its tokens whose grant is gone (the
  *   provider's own purge, `grantSweep.checks` keys of each a sweep, the next sweep going on where this one stopped).
  *
- * KV expires what else it keeps by itself (device flows, email codes, sign-in round trips, upload links, used
+ * KV expires what else it keeps by itself (device flows, sign-in round trips, upload links, used
  * refresh tokens' marks, and most grants and access tokens): nothing of it is swept.
  */
 
@@ -40,6 +41,8 @@ export interface Swept {
   accounts: number;
   exports: number;
   sessions: number;
+  codes: number;
+  counters: number;
   tokens: number;
   reports: number;
   actions: number;
@@ -84,8 +87,8 @@ async function purgeGrants(env: Env): Promise<number> {
 /** One sweep at `now` (milliseconds): what it deleted, by kind. */
 export async function sweep(env: Env, now: number = Date.now()): Promise<Swept> {
   const before = new Date(now - KEPT_MS).toISOString();
-  const swept: Swept = { revisions: 0, packs: 0, accounts: 0, exports: 0, sessions: 0, tokens: 0, reports: 0, actions: 0,
-    grants: 0 };
+  const swept: Swept = { revisions: 0, packs: 0, accounts: 0, exports: 0, sessions: 0, codes: 0, counters: 0, tokens: 0,
+    reports: 0, actions: 0, grants: 0 };
 
   // Revisions no longer kept, and their manifests. The packs they named go below, in the same sweep.
   for (;;) {
@@ -139,8 +142,11 @@ export async function sweep(env: Env, now: number = Date.now()): Promise<Swept> 
   const exports = await env.DB.prepare("DELETE FROM exports WHERE created < ?1").bind(before).run();
   swept.exports = exports.meta.changes ?? 0;
 
-  // Sessions and personal tokens past their time: an expiry is a stamp, compared as text.
+  // Sessions, email codes, sign-in counters and personal tokens past their time: an expiry is a stamp, compared as
+  // text.
   swept.sessions = await deleteRows(env, "sessions", "SELECT rowid FROM sessions WHERE expires <= ?1", stamp(now));
+  swept.codes = await deleteRows(env, "email_codes", "SELECT rowid FROM email_codes WHERE expires <= ?1", stamp(now));
+  swept.counters = await deleteRows(env, "counters", "SELECT rowid FROM counters WHERE until <= ?1", stamp(now));
   swept.tokens = await deleteRows(env, "tokens", "SELECT rowid FROM tokens WHERE expires <= ?1",
     stamp(now - EXPIRED_TOKEN_MS));
 

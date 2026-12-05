@@ -157,6 +157,17 @@ describe("an export link", () => {
     await refusal(await call(path(unknown.url)), 410, "gone");
   });
 
+  it("is gone while its owner's account is suspended, and back once the suspension is lifted", async () => {
+    const id = await exported();
+    const owner = await env.DB.prepare("SELECT account FROM exports WHERE id = ?1").bind(id).first<string>("account");
+    const link = await exportLink(env, ORIGIN, id, "bracket.step");
+    await env.DB.prepare("UPDATE accounts SET suspended = ?1, suspended_reason = 'Spam' WHERE id = ?2")
+      .bind(new Date().toISOString(), owner).run();
+    await refusal(await call(path(link.url)), 410, "gone");
+    await env.DB.prepare("UPDATE accounts SET suspended = NULL, suspended_reason = NULL WHERE id = ?1").bind(owner).run();
+    expect(await (await call(path(link.url))).text()).toBe("STEP");
+  });
+
   it("is not signed without the service's key", async () => {
     await expect(exportLink({ ...env, EXPORT_KEY: undefined }, ORIGIN, newId(), "a.step")).rejects.toThrow("EXPORT_KEY");
   });
