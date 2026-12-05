@@ -225,6 +225,13 @@ RULES: tuple[Rule, ...] = (
     # ...and its copy of the verb tools' catalogue, held to the commands' parsers by the catalogue's own test.
     Rule(("apps/hosted/src/mcp/tools.generated.json",),
          select(packages=[f"{PACKAGES_SUITE}/cad/mcp/test_catalog.py"])),
+    # ...and its front pages, which its build renders from the docs site's components, styles and agents' pictures and
+    # the install guide's routes, and the palette every page of it wears (apps/hosted/site.mjs).
+    Rule(("apps/docs/src/cad-fun/**", "apps/docs/src/components/**", "apps/docs/src/lib/*", "apps/docs/src/app/globals.css",
+          "apps/docs/public/agents/**", "apps/docs/package.json", "docs/install.md", "packages/ui/src/styles/palette.css"),
+         select(flags=["hosted"])),
+    # The palette is the docs site's too (its globals.css imports it).
+    Rule(("packages/ui/src/styles/palette.css",), select(flags=["docs"])),
     # js-core, beside docs: check-dependencies.mjs walks every app's source, and the web and mcp
     # jobs run it for theirs.
     Rule(("apps/docs/**",), select(flags=["docs", "core_js"])),

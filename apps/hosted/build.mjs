@@ -19,7 +19,7 @@ import { dirname, join, resolve } from "node:path";
 import { fileURLToPath } from "node:url";
 import { parseArgs } from "node:util";
 
-import { PICTURES, renderSite } from "./site.mjs";
+import { PALETTE_MODULE, paletteModule, PICTURES, renderSite } from "./site.mjs";
 
 const here = dirname(fileURLToPath(import.meta.url));
 const { values } = parseArgs({ options: {
@@ -42,6 +42,9 @@ for (const built of [join(app, "shell.html"), join(app, "hosted", "app.js")]) {
   }
 }
 const site = await renderSite();
+// The service's own pages carry the project's palette in their inline style: written out from it again, so a deploy
+// always has the palette as it is (site.test.mjs fails where the copy kept with the source is behind it).
+writeFileSync(PALETTE_MODULE, paletteModule());
 rmSync(to, { recursive: true, force: true });
 cpSync(from, to, { recursive: true, filter: (source) => !source.endsWith(".map") });
 // The view core's modules are named by their content (`libcad.<16 hex>.wasm`): served without the Worker, they are

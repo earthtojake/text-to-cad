@@ -2,6 +2,7 @@
 
 import { ABUSE_ADDRESS } from "../abuse";
 import { cadFunLogo } from "./logo";
+import { DARK, LIGHT } from "./palette";
 
 /** `text` safe inside HTML, an attribute's value among it. */
 export function escape(text: string): string {
@@ -38,45 +39,39 @@ export const DISCORD_URL = "https://discord.gg/5FGB9DwJYU";
 /** Where signing up starts: the sign-in page, which makes an account on a first sign-in, then the dashboard. */
 export const GET_STARTED = "/signin?next=%2Fhome";
 
-// The docs site's colours (apps/docs/src/app/globals.css's `:root` and `.dark`, held to them by site.test.mjs),
-// light or dark as the system is, and its type: the pages read as the landing page does.
-const LIGHT = "--background:oklch(1 0 0);--foreground:oklch(0.145 0 0);--card:oklch(1 0 0);--brand:#2c7197;"
-  + "--primary:#2c7197;--primary-hover:#24658a;--primary-foreground:#f5fbff;--muted:oklch(0.97 0 0);"
-  + "--muted-foreground:oklch(0.556 0 0);--destructive:oklch(0.577 0.245 27.325);--border:oklch(0.922 0 0);"
-  + "--input:oklch(0.922 0 0);--ring:#2c7197";
-const DARK = "--background:oklch(0.28 0 0);--foreground:oklch(0.985 0 0);--card:oklch(0.31 0 0);--brand:#62b7ec;"
-  + "--primary:#30779d;--primary-hover:#2c7197;--primary-foreground:#f5fbff;--muted:oklch(0.34 0 0);"
-  + "--muted-foreground:oklch(0.75 0 0);--destructive:oklch(0.704 0.191 22.216);--border:oklch(1 0 0 / 10%);"
-  + "--input:oklch(1 0 0 / 15%);--ring:#94d9fa";
-
-// The header and footer, then a page's own text: headings, lists and tables of a long document, and forms.
+// The header and footer, then a page's own text: headings, lists and tables of a long document, and forms. Its colours
+// are the project's one palette (./palette.ts, written from the viewer's), light or dark as the system is; its
+// controls the viewer's: neutral, one filled button, a field's edge the input's, the focus ring the brand's.
 const STYLE = `:root{color-scheme:light;${LIGHT}}
 @media (prefers-color-scheme:dark){:root{color-scheme:dark;${DARK}}}
 *,::before,::after{box-sizing:border-box}
 body{margin:0;min-height:100vh;display:flex;flex-direction:column;background:var(--background);color:var(--foreground);
 font:16px/1.6 ui-sans-serif,system-ui,sans-serif;-webkit-font-smoothing:antialiased;-webkit-text-size-adjust:100%}
+::selection{background:var(--selection);color:var(--selection-foreground)}
 .site-header :focus-visible,.site-footer :focus-visible,.site-text :focus-visible{outline:2px solid var(--ring);
 outline-offset:2px}
-.cadfun-logo{font-weight:700;letter-spacing:-.04em;white-space:nowrap}.cadfun-logo-dot{color:var(--brand)}
+.cadfun-logo{font-weight:700;letter-spacing:-.04em;white-space:nowrap}.cadfun-logo-dot{color:var(--brand-text)}
 .site-header{position:sticky;top:0;z-index:40;height:3.5rem;flex:none;border-bottom:1px solid var(--border);
-background:var(--background)}
+background:var(--sidebar)}
 .site-bar,.site-footer nav{display:flex;align-items:center;max-width:1200px;margin:0 auto;padding:0 1rem}
 .site-bar{height:100%;gap:.75rem}
-.site-home{font-size:1.2rem;color:var(--foreground);text-decoration:none;border-radius:.375rem}
+.site-home{font-size:1.2rem;color:var(--foreground);text-decoration:none;border-radius:calc(var(--radius) - 2px)}
 .site-nav{margin-left:auto;display:flex;align-items:center;gap:.25rem}
-.site-nav a{display:inline-flex;align-items:center;justify-content:center;height:2rem;border-radius:.5rem;
+.site-nav a{display:inline-flex;align-items:center;justify-content:center;height:2rem;border-radius:calc(var(--radius) - 2px);
 font-size:.875rem;font-weight:500;color:var(--muted-foreground);text-decoration:none;white-space:nowrap}
-.site-nav a:hover{background:var(--muted);color:var(--foreground)}
+.site-nav a:hover{background:var(--accent);color:var(--accent-foreground)}
 .site-nav .site-icon{width:2rem}.site-icon svg{width:1rem;height:1rem;fill:currentColor}
 .site-nav .site-link{padding:0 .625rem}
 .site-nav .site-action{margin-left:.25rem;padding:0 .75rem;background:var(--primary);color:var(--primary-foreground)}
-.site-nav .site-action:hover{background:var(--primary-hover);color:var(--primary-foreground)}
+.site-nav .site-action:hover{background:color-mix(in oklab,var(--primary) 90%,transparent);color:var(--primary-foreground)}
 .site-main{flex:1 0 auto;width:100%;max-width:46rem;margin:0 auto;padding:2.5rem 1rem 4rem;overflow-wrap:break-word}
 .site-main.site-wide{max-width:none;padding:0}
 .site-footer{flex:none;border-top:1px solid var(--border);padding:1.5rem 0}
 .site-footer nav{flex-wrap:wrap;gap:.5rem 1.25rem;font-size:.8125rem}
-.site-footer a{color:var(--muted-foreground);text-decoration:none}.site-footer a:hover{color:var(--foreground)}
+.site-footer a{color:var(--muted-foreground);text-decoration:none}
+.site-footer a:hover{color:var(--foreground);text-decoration:underline;text-underline-offset:4px}
 @media (min-width:640px){.site-bar,.site-footer nav{padding:0 1.5rem}.site-footer nav{justify-content:flex-end}}
+.site-text{font-size:.9375rem;line-height:1.75}
 .site-text h1{font-size:1.75rem;line-height:1.25;letter-spacing:-.02em;font-weight:600;margin:0 0 1rem}
 .site-text h2{font-size:1.25rem;line-height:1.4;letter-spacing:-.01em;font-weight:600;margin:2.25rem 0 .75rem;
 padding-top:1.5rem;border-top:1px solid var(--border)}
@@ -88,24 +83,28 @@ padding-top:1.5rem;border-top:1px solid var(--border)}
 .site-text a{font-weight:500;color:var(--foreground);text-decoration:underline;text-decoration-color:var(--border);
 text-underline-offset:4px}.site-text a:hover{text-decoration-color:var(--foreground)}
 .site-text code,.code{font-family:ui-monospace,SFMono-Regular,Menlo,Consolas,monospace}
-.site-text :not(pre)>code{font-size:.86em;background:var(--muted);border-radius:.375rem;padding:.1em .3em}
-.site-text pre{overflow-x:auto;background:var(--muted);border:1px solid var(--border);border-radius:.75rem;padding:.75rem 1rem;
-font-size:.8125rem}
-.site-text table{display:block;max-width:100%;overflow-x:auto;border-collapse:collapse;font-size:.9rem}
+.site-text :not(pre)>code{font-size:.86em;background:var(--muted);border-radius:calc(var(--radius) - 2px);padding:.1em .3em}
+.site-text pre{overflow-x:auto;background:var(--muted);border:1px solid var(--border);border-radius:var(--radius);
+padding:.75rem 1rem;font-size:.8125rem}
+.site-text table{display:block;max-width:100%;overflow-x:auto;border-collapse:collapse;font-size:.875rem}
 .site-text td,.site-text th{text-align:left;vertical-align:top;padding:.5rem 1rem .5rem 0;border-bottom:1px solid var(--border)}
-.site-text th{font-weight:600}.site-text hr{border:0;border-top:1px solid var(--border);margin:2rem 0}
+.site-text th{font-weight:500}.site-text hr{border:0;border-top:1px solid var(--border);margin:2rem 0}
 .code{font-size:1.6rem;letter-spacing:.15em}
 .site-text form{margin:1rem 0;display:flex;flex-wrap:wrap;align-items:center;gap:.5rem}.site-text td form{margin:0}
 .site-text label{display:inline-flex;flex-wrap:wrap;align-items:center;gap:.5rem}
-.site-text :is(input,select,button){font:inherit;font-size:.9375rem;color:var(--foreground)}
+.site-text :is(input,select,button,textarea){font:inherit;font-size:.875rem;color:var(--foreground)}
 .site-text :is(input:not([type=checkbox],[type=radio],[type=hidden]),select){height:2.25rem;max-width:100%;
-padding:0 .75rem;border:1px solid var(--input);border-radius:.5rem;background:var(--background)}
+padding:0 .75rem;border:1px solid var(--input);border-radius:calc(var(--radius) - 2px);background:var(--background);
+box-shadow:0 1px 2px 0 rgb(0 0 0 / .05)}
+.site-text :is(input,select,textarea):focus-visible{outline:none;border-color:var(--ring);
+box-shadow:0 0 0 3px color-mix(in oklab,var(--ring) 50%,transparent)}
+.site-text input[type=checkbox]{accent-color:var(--primary)}
 .site-text :is(button,p>a:only-child[href^="/signin/"]){display:inline-flex;align-items:center;height:2.25rem;
-padding:0 .875rem;border:1px solid var(--border);border-radius:.5rem;background:var(--background);font-size:.875rem;
-font-weight:500;cursor:pointer;text-decoration:none}
-.site-text :is(button,p>a:only-child[href^="/signin/"]):hover{background:var(--muted)}
-.site-text textarea{font:inherit;width:100%;padding:.5rem .75rem;border:1px solid var(--input);border-radius:.5rem;
-background:var(--background);color:var(--foreground)}.site-text>footer{margin-top:2rem;font-size:.9rem}
+padding:0 1rem;border:1px solid var(--border);border-radius:calc(var(--radius) - 2px);background:var(--background);
+box-shadow:0 1px 2px 0 rgb(0 0 0 / .05);font-weight:500;cursor:pointer;text-decoration:none}
+.site-text :is(button,p>a:only-child[href^="/signin/"]):hover{background:var(--accent);color:var(--accent-foreground)}
+.site-text textarea{width:100%;padding:.5rem .75rem;border:1px solid var(--input);border-radius:calc(var(--radius) - 2px);
+background:var(--background)}.site-text>footer{margin-top:2rem;font-size:.875rem}
 .refusal{color:var(--destructive)}.muted{color:var(--muted-foreground)}`;
 
 const GITHUB_MARK = "M12 .3a12 12 0 0 0-3.8 23.4c.6.1.8-.3.8-.6v-2c-3.3.7-4-1.6-4-1.6-.5-1.3-1.2-1.6-1.2-1.6-1-.7.1-.7.1-.7 "

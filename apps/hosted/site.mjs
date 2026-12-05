@@ -1,10 +1,11 @@
 // The service's front pages as the deploy builds them (build.mjs): its landing page and its install guide, the docs
 // site's own components (apps/docs/src/cad-fun/, the homepage's hero and Features told what differs, and the guide)
 // rendered to plain HTML with React, and the one stylesheet that draws them, made by Tailwind from the docs site's
-// own styles (apps/docs/src/app/globals.css) for the classes the pages use. The pages carry no script: the docs
-// site's dark theme, which its script sets as a class, is the system's here, in CSS. The service shows each page
-// inside its header and footer (src/pages/site.ts, src/pages/page.ts), with its logo (src/pages/logo.ts), which the
-// hero shows too.
+// own styles (apps/docs/src/app/globals.css, the project's one palette among them) for the classes the pages use. The
+// pages carry no script: the dark theme, which the docs site's script sets as a class, is the system's here, in CSS.
+// The service shows each page inside its header and footer (src/pages/site.ts, src/pages/page.ts), with its logo
+// (src/pages/logo.ts), which the hero shows too; that frame's colours are the same palette's, which the build writes
+// out for it (`paletteModule`, src/pages/palette.ts).
 //
 // The docs components are compiled by TypeScript and run in Node, each import resolved as the site's build resolves
 // it: the site's own source by `@/`, its packages from its own dependencies, and `next/link` as a plain link. Any
@@ -28,6 +29,10 @@ const DOCS_SOURCE = join(DOCS, "src");
 export const INSTALL_GUIDE = resolve(here, "..", "..", "docs", "install.md");
 /** The docs site's styles. */
 export const GLOBALS = join(DOCS_SOURCE, "app", "globals.css");
+/** The project's one palette, the viewer's, which the docs site's styles import. */
+export const PALETTE = resolve(here, "..", "..", "packages", "ui", "src", "styles", "palette.css");
+/** Where the palette is written out for the service's own pages, which carry it in their inline style. */
+export const PALETTE_MODULE = join(here, "src", "pages", "palette.ts");
 /** The MCP server's address the pages are rendered with: production's, which the Worker makes its own. */
 export const MCP_URL = "https://mcp.cad.fun/mcp";
 /** The pictures the pages name (the agents' logos), the docs site's files, which the assets carry at the same path. */
@@ -78,10 +83,24 @@ export function load(file, loaded = new Map()) {
   return module.exports;
 }
 
-/** `globals`, the docs site's styles, for pages with no script: its dark theme the system's, by a media query, where
- * the site's script sets a class; and its classes found in `sources` alone. Each substitution fails the render where
- * what it replaces is not there once. */
-export function themed(globals, sources) {
+/** `css` with its dark blocks (`.dark { ... }`, each from a line of its own to the first brace that closes a line) the
+ * system's dark theme, by a media query, where the docs site's script sets a class. */
+export function systemDark(css) {
+  let out = "";
+  let at = 0;
+  for (let start = css.indexOf("\n.dark {"); start !== -1; start = css.indexOf("\n.dark {", at)) {
+    const end = css.indexOf("\n}\n", start);
+    if (end === -1) throw new Error("A `.dark` block of the styles does not end.");
+    out += `${css.slice(at, start)}\n@media (prefers-color-scheme: dark) {\n:root {${css.slice(start + 8, end)}\n}\n}\n`;
+    at = end + 3;
+  }
+  return out + css.slice(at);
+}
+
+/** `globals`, the docs site's styles, for pages with no script: the palette it imports put in its place, its dark
+ * theme the system's, by a media query, where the site's script sets a class; and its classes found in `sources`
+ * alone. Each substitution fails the render where what it replaces is not there once. */
+export function themed(globals, sources, palette = readFileSync(PALETTE, "utf8")) {
   const once = (text, find, replace) => {
     const at = text.indexOf(find);
     if (at === -1 || text.indexOf(find, at + 1) !== -1) {
@@ -91,15 +110,30 @@ export function themed(globals, sources) {
   };
   let css = once(globals, '@import "tailwindcss";',
     (rest) => `@import "tailwindcss" source(none);\n@source ${JSON.stringify(sources)};${rest}`);
-  css = once(css, "@custom-variant dark (&:is(.dark *):not(:is(.theme-light, .theme-light *)));",
+  css = once(css, '@import "../../../../packages/ui/src/styles/palette.css";', (rest) => `${palette}${rest}`);
+  css = once(css, "@custom-variant dark (&:is(.dark *):not(:is(.light, .light *)));",
     (rest) => `@custom-variant dark (@media (prefers-color-scheme: dark));${rest}`);
-  // The dark theme's colours, from `.dark { ... }` to the first brace that closes a line.
-  css = once(css, "\n.dark {", (rest) => {
-    const end = rest.indexOf("\n}\n");
-    if (end === -1) throw new Error("The docs site's `.dark` theme does not end.");
-    return `\n@media (prefers-color-scheme: dark) {\n:root {${rest.slice(0, end)}\n}\n}\n${rest.slice(end + 3)}`;
-  });
-  return css;
+  if (!css.includes("\n.dark {")) throw new Error("The docs site's styles have no `.dark` theme: the pages' render must be taught their new shape.");
+  return systemDark(css);
+}
+
+/** The palette's colours as the service's own pages carry them (src/pages/palette.ts): its light declarations and its
+ * dark ones, comments and spaces taken out. */
+export function paletteModule(palette = readFileSync(PALETTE, "utf8")) {
+  const block = (selector) => {
+    const at = palette.indexOf(`\n${selector} {`);
+    if (at === -1) throw new Error(`The palette has no \`${selector}\` block.`);
+    return palette.slice(palette.indexOf("{", at) + 1, palette.indexOf("\n}\n", at)).replace(/\/\*[\s\S]*?\*\//g, "")
+      .split(";").map((line) => line.trim().replace(/:\s+/, ":")).filter(Boolean).join(";");
+  };
+  return `// Written by build.mjs from packages/ui/src/styles/palette.css, the project's one palette (site.mjs's \`paletteModule\`;
+// site.test.mjs holds it to the palette). Not edited by hand.
+
+/** The palette's light colours, as CSS declarations. */
+export const LIGHT = ${JSON.stringify(block(":root, .light"))};
+/** Its dark colours. */
+export const DARK = ${JSON.stringify(block(".dark"))};
+`;
 }
 
 /** The pages: `landing` and `install`, each a fragment of HTML whose first line links the stylesheet; and the

@@ -7,7 +7,8 @@ import { readFileSync } from "node:fs";
 import { join } from "node:path";
 import { test } from "node:test";
 
-import { DOCS, GLOBALS, INSTALL_GUIDE, load, MCP_URL, renderSite, themed } from "./site.mjs";
+import { DOCS, GLOBALS, INSTALL_GUIDE, load, MCP_URL, PALETTE, PALETTE_MODULE, paletteModule, renderSite, systemDark, themed }
+  from "./site.mjs";
 
 const site = await renderSite();
 const guide = readFileSync(INSTALL_GUIDE, "utf8");
@@ -75,31 +76,40 @@ test("its stylesheet draws every choice the guide offers, and the dark theme by 
   for (const id of ids) {
     assert.ok(site.css.includes(`:has(#${id}:checked)`), id);
   }
-  assert.match(site.css, /@media \(prefers-color-scheme:dark\)\{:root\{color-scheme:dark;--background:/);
-  assert.doesNotMatch(site.css, /:is\(\.dark \*\)/);
+  // The palette's dark colours, and the docs site's own dark rules, by the system's theme; no rule waits on a class.
+  assert.match(site.css, /@media \(prefers-color-scheme:dark\)\{:root\{--background:#282b33;/);
+  assert.match(site.css, /@media \(prefers-color-scheme:dark\)\{:root\{color-scheme:dark\}\}/);
+  assert.doesNotMatch(site.css, /:is\(\.dark \*\)|(^|[}])\.dark\{/);
 });
 
 test("a change to the docs site's styles the render does not know fails it, naming what", () => {
   const globals = readFileSync(GLOBALS, "utf8");
   assert.throws(() => themed(globals.replace("@custom-variant dark", "@custom-variant darker"), "/x"), /custom-variant dark/);
   assert.throws(() => themed(globals.replace('@import "tailwindcss";', ""), "/x"), /tailwindcss/);
-  assert.throws(() => themed(globals.replace("\n.dark {", "\n.night {"), "/x"), /\.dark/);
+  assert.throws(() => themed(globals.replace("styles/palette.css\";", "styles/colours.css\";"), "/x"), /palette\.css/);
+  assert.throws(() => themed(globals.replace("\n.dark {", "\n.night {"), "/x", ""), /\.dark/);
+  assert.throws(() => systemDark("a\n.dark {\n  --x: 1;\n"), /does not end/);
 });
 
-test("the service's pages wear the docs site's colours and link its GitHub and Discord", () => {
-  const shell = readFileSync(join(import.meta.dirname, "src", "pages", "page.ts"), "utf8");
+test("the docs site and the service's pages wear the one palette, and link the same GitHub and Discord", () => {
+  const palette = readFileSync(PALETTE, "utf8");
+  // The docs site keeps no colour of its own: it imports the palette, and declares none of its colours.
   const globals = readFileSync(GLOBALS, "utf8");
-  const block = (selector) => {
-    const at = globals.indexOf(`${selector} {`);
-    return globals.slice(at, globals.indexOf("\n}\n", at));
-  };
-  for (const [theme, selector] of [["LIGHT", ":root,\n.theme-light"], ["DARK", "\n.dark"]]) {
-    const declared = new RegExp(`const ${theme} = ((?:"[^"]*"\\s*\\+?\\s*)+);`).exec(shell)[1].replace(/"\s*\+?\s*"?/g, "");
-    const site = block(selector);
-    for (const [, name, value] of declared.matchAll(/(--[a-z-]+):([^;]+)/g)) {
-      assert.ok(site.includes(`${name}: ${value};`), `${theme} ${name}: ${value}`);
-    }
+  assert.ok(globals.includes('@import "../../../../packages/ui/src/styles/palette.css";'));
+  const names = [...palette.matchAll(/^\s*(--[a-z-]+):/gm)].map(([, name]) => name);
+  assert.ok(names.includes("--background") && names.includes("--brand"));
+  for (const name of new Set(names)) assert.ok(!globals.includes(`${name}:`), `globals.css declares ${name}`);
+  // The service's pages carry the palette as the build writes it out, every colour of it, light and dark.
+  assert.equal(readFileSync(PALETTE_MODULE, "utf8"), paletteModule(), "src/pages/palette.ts is behind the palette: run build.mjs");
+  const { LIGHT, DARK } = load(PALETTE_MODULE);
+  for (const [declared, selector] of [[LIGHT, ":root, .light {"], [DARK, "\n.dark {"]]) {
+    const at = palette.indexOf(selector);
+    const block = palette.slice(at, palette.indexOf("\n}\n", at));
+    for (const [, name, value] of block.matchAll(/(--[a-z-]+):\s*([^;]+);/g)) assert.ok(declared.includes(`${name}:${value};`) || declared.endsWith(`${name}:${value}`), name);
   }
+  const shell = readFileSync(join(import.meta.dirname, "src", "pages", "page.ts"), "utf8");
+  assert.ok(shell.includes('import { DARK, LIGHT } from "./palette";'));
+  assert.doesNotMatch(shell.slice(shell.indexOf("const STYLE")), /#[0-9a-f]{3,6}\b|oklch\(/i, "the shell's style names no colour of its own");
   const github = load(join(DOCS, "src", "lib", "github.ts"));
   assert.ok(shell.includes(`export const GITHUB_URL = "${github.GITHUB_REPO_URL}";`));
   assert.ok(shell.includes(`export const DISCORD_URL = "${github.normalizeDiscordUrl("")}";`));
