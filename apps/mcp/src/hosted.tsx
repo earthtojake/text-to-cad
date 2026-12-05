@@ -12,8 +12,9 @@ import { HOSTED_PROTOCOL, readHostedLaunch } from './hosted/launch';
 import './styles.css';
 
 // The CAD app the hosted service's MCP server serves through its `cad_http` (`GET /app`), loaded by the same shell
-// the computer's `cad mcp` serves (`host/shell.ts`): one module, built beside the computer's app (`vite build --mode
-// hosted`, `dist/hosted/app.js`). It shows one document of the account, or a share (`hosted/HostedView.tsx`).
+// the computer's `cad mcp` serves (`host/shell.ts`): one module, built beside the computer's app (`npm run
+// build:hosted`, `vite.hosted.config.mjs`, into `dist/hosted/app.js`). It shows one document of the account, or a
+// share (`hosted/HostedView.tsx`).
 provideXbfLookEnvironment(lookEnvironment);
 
 const element = document.getElementById('root');

@@ -88,7 +88,7 @@ function inlineDocument(page) {
     name: 'cad-app-inline-document', enforce: 'post',
     generateBundle: { order: 'post', handler(_, bundle) {
       const html = bundle[page];
-      if (!html || html.type !== 'asset') throw new Error('The CAD app build needs index.html.');
+      if (!html || html.type !== 'asset') throw new Error(`The CAD app build needs ${page}.`);
       let document = String(html.source);
       const workers = [];
       for (const [workerName, worker] of Object.entries(bundle)) {
