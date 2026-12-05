@@ -112,6 +112,8 @@ from dataclasses import dataclass
 from pathlib import Path
 from typing import Any
 
+from cad._internal.atomic_replace import read_text_atomic
+
 SECTION = "auto_update"
 PLUGIN_SECTION = "plugin"
 RECORD = "auto-update.json"  # the last attempt, in the state folder
@@ -187,7 +189,7 @@ def _version() -> str:
 
 def _section(name: str, path: Path | None) -> dict[str, Any]:
     try:
-        kept = json.loads((path or _data() / "settings.json").read_text(encoding="utf-8")).get(name)
+        kept = json.loads(read_text_atomic(path or _data() / "settings.json")).get(name)
     except (OSError, ValueError, AttributeError):
         kept = None
     return kept if isinstance(kept, dict) else {}
@@ -389,23 +391,17 @@ class Unreadable(OSError):
     another process holds open as it replaces it. Not the same as no file."""
 
 
-READ_PAUSES = (0.05, 0.1, 0.2, 0.3, 0.35)  # the waits between the reads of a file that is refused: about a second
-
-
 def _read(path: Path) -> Any:
     """The JSON kept in ``path``; None where there is no file, or it holds none (a file no release wrote), or it
     cannot be opened for a reason that will not pass. Where the read is refused (``PermissionError``: on Windows, a
-    sharing violation or access denied while another process replaces the file, ``_keep``) it is read again after
-    each of ``READ_PAUSES``; ``Unreadable`` where it is refused still."""
-    for pause in (*READ_PAUSES, None):
-        try:
-            return json.loads(path.read_text(encoding="utf-8"))
-        except PermissionError as error:
-            if pause is None:
-                raise Unreadable(f"{path} cannot be read now: {error}") from error
-            time.sleep(pause)
-        except (OSError, ValueError):
-            return None
+    sharing violation or access denied while another process replaces the file, ``_keep``) it is read again for about
+    a second (``atomic_replace.read_text_atomic``); ``Unreadable`` where it is refused still."""
+    try:
+        return json.loads(read_text_atomic(path))
+    except PermissionError as error:
+        raise Unreadable(f"{path} cannot be read now: {error}") from error
+    except (OSError, ValueError):
+        return None
 
 
 def last(path: Path | None = None, *, strict: bool = False) -> dict[str, Any] | None:
@@ -565,7 +561,7 @@ def _blocked(found: Global, wanted: str, word: str, now: float) -> None:
 
     def counted() -> bool:
         try:
-            kept = json.loads(path.read_text(encoding="utf-8"))
+            kept = json.loads(read_text_atomic(path))
         except (OSError, ValueError):
             return False
         return isinstance(kept, dict) and {name: kept.get(name) for name in said} == said
@@ -1315,7 +1311,7 @@ def _lag(now: float) -> tuple[str, str | None, dict[str, Any]] | None:
     if chosen is not None and (underway(now) is not None or stale(chosen)):
         return None
     try:
-        kept = json.loads((_data() / NOTICE).read_text(encoding="utf-8"))
+        kept = json.loads(read_text_atomic(_data() / NOTICE))
     except (OSError, ValueError):
         kept = None
     return version, chosen, kept if isinstance(kept, dict) else {}

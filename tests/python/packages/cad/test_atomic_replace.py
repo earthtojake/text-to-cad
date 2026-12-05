@@ -331,6 +331,50 @@ def renames_directly(path: Path) -> bool:
     return bool(RENAMES.search(re.sub(r"#[^\n]*", "", path.read_text(encoding="utf-8"))))
 
 
+class ReadTextTest(unittest.TestCase):
+    """A reader of a file another process renames over: refused for that moment on Windows, it reads again."""
+
+    def setUp(self) -> None:
+        import tempfile
+
+        folder = tempfile.TemporaryDirectory()
+        self.addCleanup(folder.cleanup)
+        self.path = Path(folder.name) / "record.json"
+        self.path.write_text('{"at": 5}', encoding="utf-8")
+
+    def refused(self, times: int | None):
+        """``Path.read_text`` of the file refused ``times`` reads (every read: None), as Windows refuses it."""
+        real, self.reads = Path.read_text, 0
+
+        def read_text(path, *args, **kwargs):
+            if path == self.path:
+                self.reads += 1
+                if times is None or self.reads <= times:
+                    raise sharing_violation()
+            return real(path, *args, **kwargs)
+
+        return mock.patch.object(Path, "read_text", read_text)
+
+    def test_a_read_refused_for_a_moment_is_read_again(self) -> None:
+        with self.refused(2), mock.patch.object(atomic_replace.time, "sleep") as sleep:
+            self.assertEqual(atomic_replace.read_text_atomic(self.path), '{"at": 5}')
+        self.assertEqual(self.reads, 3)
+        self.assertEqual([call.args for call in sleep.call_args_list], [(0.05,), (0.1,)])
+
+    def test_a_read_refused_throughout_raises_the_refusal_after_about_a_second(self) -> None:
+        with self.refused(None), mock.patch.object(atomic_replace.time, "sleep") as sleep:
+            with self.assertRaises(PermissionError):
+                atomic_replace.read_text_atomic(self.path)
+        self.assertEqual(self.reads, len(atomic_replace.READ_PAUSES) + 1)
+        self.assertAlmostEqual(sum(call.args[0] for call in sleep.call_args_list), 1.0)
+
+    def test_a_missing_file_raises_at_once(self) -> None:
+        self.path.unlink()
+        with mock.patch.object(atomic_replace.time, "sleep") as sleep, self.assertRaises(FileNotFoundError):
+            atomic_replace.read_text_atomic(self.path)
+        sleep.assert_not_called()
+
+
 class EveryRenameGoesThroughTheHelperTest(unittest.TestCase):
     """The point of the helper: one policy, not one per writer.
 

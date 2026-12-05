@@ -47,7 +47,7 @@ from pathlib import Path
 from typing import Any, Callable
 
 from cad._state.services import api_url
-from cad._internal.atomic_replace import write_bytes_atomic
+from cad._internal.atomic_replace import read_text_atomic, write_bytes_atomic
 
 LOG = logging.getLogger("cad._update.newest")
 
@@ -148,7 +148,7 @@ def _cache() -> Path:
 
 def _load(path: Path) -> dict[str, Any]:
     try:
-        kept = json.loads(path.read_text(encoding="utf-8"))
+        kept = json.loads(read_text_atomic(path))
     except (OSError, ValueError):
         return {}
     return kept if isinstance(kept, dict) else {}

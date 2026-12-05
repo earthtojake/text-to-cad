@@ -278,7 +278,11 @@ from then at most (`switched`, `LONGEST_SECONDS`). A person's ask while an autom
 `asked`; the button offers the update meanwhile (`idle`), and says `working` once it is asked or switching. It ends `installed`, `current` or `failed`, with `detail`, `restored`, `started` and, where it did
 not install what it was for, `cause`, one word of a closed list (`updater.CAUSES`), said in plain words by
 `auto_update.SAID`, and `worker`, the release whose worker ran. The release that began the attempt reads the record its
-worker writes, so the record only gains fields.
+worker writes, so the record only gains fields. Each file is replaced whole, and every process, the worker too,
+reads it and the update's other state files through `atomic_replace.read_text_atomic`: on Windows a read that meets
+another process renaming over the file is refused for that moment, so it is read again for about a second, never taken
+for no record (one refused still is `Unreadable`, on which nothing is begun); a rename refused by a reader's open
+handle waits it out the same way (`replace_atomic`).
 
 **The worker** (`cad/_update/updater.py`, whose entry is `cad_server._internal.auto_update_helper`) runs from the release the update goes to, never from the environment it
 replaces: uv builds that release in its cache first (`build`: where it cannot, the attempt fails with uv's cause and
