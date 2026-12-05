@@ -29,8 +29,8 @@ and open viewers; `python parts.py` prints each model's `id:` line, and `cad vie
 
 `cad viewer bracket.xbf`, `cad snapshot bracket.xbf view.png`, `cad export bracket.xbf part.step`, and `cad
 inspect bracket.xbf 'face 1'` take its `.xbf`; `cad inspect 'bracket.xbf#face 1'` uses the same reference syntax.
-Each reads the file as it is (and the engine's verbs, given the id, the document as the viewer service holds it -- the
-live worker's, else its `.xbf`):
+Each reads the file as it is (and the engine's verbs, given the id, the id's `.xbf`, found where the library or the
+workers' record says it is, `api.LOCATE`; a live worker's record adds its state and parameters, `api.LIVE`):
 editing the script changes nothing until Python runs it again, and no verb imports, runs or builds a script, nor
 writes one. (A page's preview of a model's parameters runs its script at other values for that page alone and
 writes nothing: **Parameters**.) An id whose `.xbf` is gone names nothing: `no document <id> is held`
@@ -46,4 +46,4 @@ A shape with no function -- a REPL's, a notebook cell's -- is saved instead: `ca
 "bracket.xbf")` returns the same kind of handle, its id its `.xbf`'s too (**Shapes handed over**).
 
 Ids live in the library's `cad._engine.ids`, document names (a CAD file's path or an id) in
-`cad._engine.addresses`; the live models, by id, are read from the workers' record ([engine/live.py](../../packages/cad/src/cad/_viewer/live.py)).
+`cad._engine.addresses`; the live models, by id, are read from the workers' record ([_viewer/live.py](../../packages/cad/src/cad/_viewer/live.py)).
