@@ -68,6 +68,28 @@ describe("the sweep", () => {
     expect((await env.DB.prepare("SELECT id FROM exports").all<{ id: string }>()).results).toEqual([{ id: "new" }]);
   });
 
+  it("deletes 1,000 rows a statement at most, and every row past its time all the same", async () => {
+    const owner = await account("manyexports00000000000");
+    await env.DB.prepare("WITH RECURSIVE n (i) AS (SELECT 1 UNION ALL SELECT i + 1 FROM n WHERE i < 1001) "
+      + "INSERT INTO exports (id, account, name, format, bytes, sha256, created) "
+      + "SELECT 'many' || i, ?1, 'k.step', 'step', 1, 'x', ?2 FROM n")
+      .bind(owner, new Date(Date.now() - 2 * DAY).toISOString()).run();
+    // The sweep under a database that notes each statement it is sent.
+    const sent: string[] = [];
+    const noting = { ...env, DB: new Proxy(env.DB, { get: (db, key) => {
+      if (key === "prepare") return (sql: string) => (sent.push(sql), db.prepare(sql));
+      const value = Reflect.get(db, key);
+      return typeof value === "function" ? value.bind(db) : value;
+    } }) } as typeof env;
+    expect(await sweep(noting, Date.now())).toMatchObject({ exports: 1001 });
+    expect(await env.DB.prepare("SELECT count(*) AS n FROM exports WHERE account = ?1").bind(owner).first("n")).toBe(0);
+    const deletes = sent.filter((sql) => sql.startsWith("DELETE FROM "));
+    expect(new Set(deletes.map((sql) => sql.split(" ")[2]))).toEqual(new Set(["revisions", "packs", "exports", "sessions",
+      "email_codes", "counters", "tokens", "reports", "actions"]));
+    for (const sql of deletes) expect(sql).toMatch(/ WHERE rowid IN \(.* LIMIT \?2\)/);
+    expect(deletes.filter((sql) => sql.startsWith("DELETE FROM exports "))).toHaveLength(2);
+  });
+
   it("deletes sessions past their expiry, and personal tokens 30 days past theirs", async () => {
     const owner = await account("sessions00000000000000");
     const now = Date.now();

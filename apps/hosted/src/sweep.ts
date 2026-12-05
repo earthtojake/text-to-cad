@@ -139,8 +139,7 @@ export async function sweep(env: Env, now: number = Date.now()): Promise<Swept> 
     cursor = page.cursor;
   }
 
-  const exports = await env.DB.prepare("DELETE FROM exports WHERE created < ?1").bind(before).run();
-  swept.exports = exports.meta.changes ?? 0;
+  swept.exports = await deleteRows(env, "exports", "SELECT rowid FROM exports WHERE created < ?1", before);
 
   // Sessions, email codes, sign-in counters and personal tokens past their time: an expiry is a stamp, compared as
   // text.
