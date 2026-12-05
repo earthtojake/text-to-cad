@@ -223,6 +223,26 @@ class AFileDocument(DocumentRoutesTestCase):
         self.assertEqual(glb_beside(str(path)), [str(self.root / "ok.png")])
         self.assertEqual([entry["name"] for entry in self.server.read(path)["files"]], ["hand.glb", "ok.png"])
 
+    def test_a_glb_whose_json_is_not_gltfs_shape_is_read_alone_and_said_to_be_there(self) -> None:
+        # Untrusted input: a GLB written by someone else names no file beside it where its JSON is not what glTF says,
+        # and is read alone, by its path and by its id, and its page's stream says it is there.
+        from cad._viewer import watcher
+        from cad._viewer.document_files import glb_beside
+
+        (self.root / "ok.png").write_bytes(b"\x89PNG")
+        odd = {"int-buffers": {"buffers": 5}, "string-images": {"images": "ok.png"},
+               "nul-uri": {"buffers": [{"uri": "a%00.bin"}], "images": [{"uri": "ok.png"}]},
+               "no-url": {"buffers": [{"uri": "//[x"}], "images": [{"uri": "ok.png"}]}}
+        for name, document in odd.items():
+            with self.subTest(name=name):
+                path = glb(self.root, f"{name}.glb", {"asset": {"version": "2.0"}, **document})
+                names = [f"{name}.glb", *(["ok.png"] if "images" in document and name != "string-images" else [])]
+                self.assertEqual(glb_beside(str(path)), [str(self.root / listed) for listed in names[1:]])
+                read = self.server.read(path)
+                self.assertEqual([entry["name"] for entry in read["files"]], names)
+                said, _looked = watcher._listed(read["id"], str(path), "glb")
+                self.assertEqual(([entry["name"] for entry in said["files"]], said.get("gone")), (names, None))
+
     def test_what_is_no_cad_file_or_no_file_is_refused_and_a_name_must_be_given(self) -> None:
         (self.root / "notes.txt").write_bytes(SECRET)
         status, _headers, body = self.server.request("GET", f"/api/documents?path={quote(str(self.root / 'notes.txt'))}")

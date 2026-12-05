@@ -47,8 +47,9 @@ the document's own first, each named by its path from the document's folder, `/`
 it is outside it): the file itself of a model's `.xbf`, a STEP, a DXF, an STL or a 3MF; of a GLB, the file and the
 buffers and images it names in its folder or below (`.bin`, `.png`, `.jpg`, `.jpeg`, `.webp`, `.ktx2`, names not
 hidden), each by its real path too (a link that leads out of the folder names nothing), never one a URI spells with a
-`\` or a `:`; a KiCad board's or schematic's project (**A KiCad document's project**); a robot's files (**A robot's
-files**). A file's `version` is its state from one `stat` -- its inode, size, modification time and change time
+`\`, a `:` or a NUL, and none where its JSON is not glTF's shape (the GLB alone); a KiCad board's or schematic's
+project (**A KiCad document's project**); a robot's files (**A robot's files**). A file's `version` is its state from
+one `stat` -- its inode, size, modification time and change time
 (`<ino>-<size>-<mtime_ns>-<ctime_ns>`, hexadecimal, `ids.stamp`), an opaque string to a page, the same `x-cad-version`
 its bytes are sent with and, quoted, their `etag`; a file rewritten with its time and size kept (`cp -p`, `rsync -t`,
 a restore) or replaced by a rename is another version. On Windows it has no change time (`<ino>-<size>-<mtime_ns>`):
