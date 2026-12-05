@@ -137,7 +137,8 @@ the viewer service and every worker; never stop a viewer service you did not sta
 
 The viewer service binds loopback on 3245, or, when another program holds it, the next free
 port, which it keeps (`cad status` says which and why). `--port N`
-pins its HTTP port and `--host ADDRESS` pins its bind address. If the running viewer service has a different
+pins its HTTP port and `--host ADDRESS` pins its bind address (a name is the address it binds: `localhost` is
+`127.0.0.1`; an IPv6 address may be bare or in brackets). If the running viewer service has a different
 port or address, the launch fails with that conflict; it never replaces a server
 or starts a second one. A taken port that `--port` names fails, naming its holder. There are no page sessions: every launch
 reuses the one page, and its folder replaces the last launch's as the one its relative files are read from.

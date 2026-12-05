@@ -132,7 +132,9 @@ def host_is_allowed(host_header, bound_host) -> bool:
     allowed: HTTP/1.0 clients omit it, and the browser (the threat this exists
     for) always sends it.
     """
-    if hostname_only(bound_host) not in _LOOPBACK_NAMES:
+    # The bound host is an address or name with no port after it: an IPv6 one's last group is none (``::1``).
+    bound = str(bound_host or "").strip()
+    if (bound[1:-1] if bound.startswith("[") and bound.endswith("]") else bound).lower() not in _LOOPBACK_NAMES:
         return True
     if not str(host_header or "").strip():
         return True

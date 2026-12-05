@@ -191,6 +191,42 @@ class NonLoopbackBindDisablesTheGate(unittest.TestCase):
         # binding 0.0.0.0 in a test would expose a port to the network.
         self.assertTrue(host_is_allowed("attacker.example", "0.0.0.0"))
         self.assertTrue(host_is_allowed("anything", "192.168.1.5"))
+        self.assertTrue(host_is_allowed("anything", "::"))
+
+
+def _ipv6_loopback():
+    try:
+        with socket.socket(socket.AF_INET6) as probe:
+            probe.bind(("::1", 0))
+    except (OSError, AttributeError):
+        return False
+    return True
+
+
+@unittest.skipUnless(_ipv6_loopback(), "no IPv6 loopback here")
+class AnIPv6LoopbackBind(unittest.TestCase):
+    def test_it_is_served_on_ipv6_bare_or_in_brackets_and_keeps_the_gate(self):
+        # A bound host has no port after it: ``::1``'s last group is not one, and its bind is loopback's.
+        for bound in ("::1", "[::1]"):
+            with self.subTest(bound=bound):
+                server = handler_module.serve(router(host=bound), bound, 0)
+                thread = threading.Thread(target=server.serve_forever, daemon=True)
+                thread.start()
+                try:
+                    self.assertEqual((server.address_family, server.server_address[0]), (socket.AF_INET6, "::1"))
+                    for host, status in (("[::1]:3245", 200), ("localhost", 200), ("attacker.example", 403)):
+                        conn = http.client.HTTPConnection("::1", server.server_address[1], timeout=10)
+                        try:
+                            conn.request("GET", "/api/server", headers={"Host": host})
+                            response = conn.getresponse()
+                            response.read()
+                            self.assertEqual(response.status, status, host)
+                        finally:
+                            conn.close()
+                finally:
+                    server.shutdown()
+                    server.server_close()
+                    thread.join(timeout=5)
 
 
 class BindAsksNoReverseDns(unittest.TestCase):

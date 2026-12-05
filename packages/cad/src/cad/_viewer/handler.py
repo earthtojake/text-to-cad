@@ -112,7 +112,11 @@ class CadHTTPServer(ThreadingHTTPServer):
     def __init__(self, address, handler_class, app):
         self.app = app
         self._slots = threading.BoundedSemaphore(MAX_CONNECTIONS)
-        super().__init__(address, handler_class)
+        host, port = address
+        if ":" in host:  # an IPv6 address (``--host ::1``), bare or in a URL's brackets: a socket of its family
+            self.address_family = socket.AF_INET6
+            host = host.strip("[]")
+        super().__init__((host, port), handler_class)
 
     def process_request(self, request, client_address):  # noqa: D102
         if not self._slots.acquire(blocking=False):

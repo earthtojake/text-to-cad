@@ -213,6 +213,25 @@ def _answers(host: str, port: int) -> bool:
     return True
 
 
+def _bind_host(host: str | None) -> str | None:
+    """``host`` (``--host``) as a socket binds it: an IPv6 address bare, as ``[::1]`` writes it in a URL's brackets."""
+    return host[1:-1] if host and host.startswith("[") and host.endswith("]") else host
+
+
+def _binds_as(host: str, server: Any) -> bool:
+    """Whether a listener asked for on ``host`` (``--host``) is ``server``'s, by the address its socket took: the
+    same address however it is named -- ``localhost`` binds as ``127.0.0.1``, ``[::1]`` as ``::1`` --, of the family
+    the listener takes for it (``handler.CadHTTPServer``: IPv6 for an address with a ``:``)."""
+    host, bound = _bind_host(host) or "", server.http.server_address[0]
+    if host == bound:
+        return True
+    try:
+        found = socket.getaddrinfo(host, None, socket.AF_INET6 if ":" in host else socket.AF_INET, socket.SOCK_STREAM)
+        return ipaddress.ip_address(found[0][4][0]) == ipaddress.ip_address(bound)
+    except (OSError, ValueError, IndexError):
+        return False  # a name with no address here, or none to compare: another bind
+
+
 class PortHeld(ValueError):
     """The engine's port is another process's (``bind``): ``who`` holds it, in words. A port named
     (``--port``, ``CAD_VIEWER_PORT``) is refused in one line that names the holder; the default
@@ -634,7 +653,7 @@ class Service:
             if self.refusal is not None:
                 raise self.refusal  # stopping: its port is another's
             if self.server is None:
-                host = request.get("host") or "127.0.0.1"
+                host = _bind_host(request.get("host")) or "127.0.0.1"
                 try:
                     self.server, where = bind(host, int(request["port"]) if request.get("port") else self.port,
                                               lambda port, token: self._made(port, token, host))
@@ -671,10 +690,10 @@ class Service:
                     application.worked = self.stamp  # an agent's tool call is a command too (``mcp.http.Sessions``)
                 self.server.start()
             elif request.get("port") and int(request["port"]) != self.server.port and request.get("op") == "http" \
-                    and not (request.get("host") and request["host"] != self.server.http.server_address[0]):
+                    and not (request.get("host") and not _binds_as(request["host"], self.server)):
                 self._take_port(int(request["port"]))  # an updater handing the pages' port on
             elif ((request.get("port") and int(request["port"]) != self.server.port)
-                  or (request.get("host") and request["host"] != self.server.http.server_address[0])):
+                  or (request.get("host") and not _binds_as(request["host"], self.server))):
                 raise ValueError("the viewer already serves another host/port; stop it (`cad stop`) before changing "
                                  "its bind")
             server = self.server

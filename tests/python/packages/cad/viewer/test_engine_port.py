@@ -65,6 +65,16 @@ def listening(port: int) -> bool:
     return True
 
 
+def ipv6_loopback() -> bool:
+    """Whether a listener can bind IPv6's loopback (``::1``) here: a container may have none."""
+    try:
+        with socket.socket(socket.AF_INET6) as probe:
+            probe.bind(("::1", 0))
+    except (OSError, AttributeError):
+        return False
+    return True
+
+
 class EnginePortTest(unittest.TestCase):
     def setUp(self) -> None:
         self.root = Path(tempfile.mkdtemp(prefix="eport-", dir="/tmp" if os.name != "nt" else None)).resolve()
@@ -241,12 +251,15 @@ class EnginePortTest(unittest.TestCase):
         asked = [("--port", str(free_port()))]
         if sys.platform.startswith("linux"):  # all of 127/8 is loopback on Linux alone
             asked.append(("--host", "127.0.0.2"))
+        if ipv6_loopback():  # an IPv6 address, served on a listener of its family, its URL's host in brackets
+            asked.append(("--host", "::1"))
         for option, value in asked:
             done = viewer_service.run([sys.executable, "-m", "cad._viewer", "--api-only", "--json", option, value],
                                      env=self.env, cwd=self.root)
             self.assertEqual(done.returncode, 0, done.stdout + done.stderr)
             served = json.loads(done.stdout)
-            self.assertIn(f"//{value}:" if option == "--host" else f":{value}/", served["url"])
+            shown = f"[{value}]" if ":" in value else value
+            self.assertIn(f"//{shown}:" if option == "--host" else f":{value}/", served["url"])
             self.assertFalse(listening(self.default) and option == "--port", "nothing serves the last run's port")
             self.stop()
 
@@ -595,6 +608,54 @@ class OffLoopbackTest(unittest.TestCase):
 
         self.assertEqual([said.get("notice") for said in launched()], [line])
         self.assertEqual([said.get("notice") for said in launched()], [None], "once")
+
+
+class BoundHostTest(unittest.TestCase):
+    """``--host`` names an address however it is written: a name is the address it binds (``localhost`` binds as
+    ``127.0.0.1``), and an IPv6 address, bare or in a URL's brackets, is served on a listener of its family. A launch
+    that names the address the viewer serves on is served there, whatever the launch that bound it named. Each
+    listener here is the viewer's own kind (``handler.CadHTTPServer``), bound on loopback where it is asked."""
+
+    def served(self, request: dict) -> Any:
+        """A viewer service serving as ``request`` asks, on a listener bound where it says."""
+        from http.server import BaseHTTPRequestHandler
+
+        from cad._viewer import service
+        from cad._viewer.handler import CadHTTPServer
+
+        engine = service.Service()
+        self.addCleanup(engine.live.stop)
+        with mock.patch.object(service, "HTTP_FACTORY", lambda _server, host, port: CadHTTPServer(
+                (host, port), BaseHTTPRequestHandler, types.SimpleNamespace(sessions=lambda: 0))):
+            self.addCleanup(engine.serve({"op": "viewer", **request, "port": free_port()}).stop)
+        return engine
+
+    def test_a_launch_naming_the_address_the_viewer_serves_on_by_any_name_is_served_there(self) -> None:
+        for first, then in ((None, "localhost"), ("localhost", "localhost"), ("localhost", "127.0.0.1"),
+                            ("127.0.0.1", "localhost")):
+            with self.subTest(first=first, then=then):
+                engine = self.served({"host": first} if first else {})
+                self.assertEqual(engine.server.http.server_address[0], "127.0.0.1")
+                self.assertIs(engine.serve({"op": "viewer", "host": then}), engine.server)
+                for other in ("127.0.0.2", "0.0.0.0", "::1", "[::1]"):
+                    with self.assertRaisesRegex(ValueError, "^the viewer already serves another host/port"):
+                        engine.serve({"op": "viewer", "host": other})
+
+    @unittest.skipUnless(ipv6_loopback(), "no IPv6 loopback here")
+    def test_an_ipv6_address_bare_or_in_brackets_is_served_on_a_listener_of_its_family(self) -> None:
+        for asked in ("::1", "[::1]"):
+            with self.subTest(host=asked):
+                engine = self.served({"host": asked})
+                server = engine.server
+                self.assertEqual((server.http.address_family, server.http.server_address[0]), (socket.AF_INET6, "::1"))
+                self.assertEqual(server.url, f"http://[::1]:{server.port}")
+                socket.create_connection(("::1", server.port), timeout=5).close()
+                self.assertEqual(engine.status()["serving"]["bind"], "::1")
+                for again in ("::1", "[::1]", "0:0:0:0:0:0:0:1"):
+                    self.assertIs(engine.serve({"op": "viewer", "host": again}), server)
+                for other in ("127.0.0.1", "localhost", "::"):
+                    with self.assertRaisesRegex(ValueError, "^the viewer already serves another host/port"):
+                        engine.serve({"op": "viewer", "host": other})
 
 
 class PortHolderTest(unittest.TestCase):
