@@ -838,21 +838,45 @@ test('schema 14 reads everything schema 13 does, its rows keyed alike, and every
   assert.deepEqual(fourteen.rows, thirteen.rows);
 });
 
+// Schema 15: schema 14 with a GSL model's files counted as their own format.
+const MODELLING = { ...COMMANDING, schema: 15 };
+
+test('schema 15 counts a GSL model\'s files as their own kind, which no earlier schema sends', async () => {
+  const events = [
+    { name: 'files', kind: 'gsl', count: 1 },
+    { name: 'snapshot', kind: 'gsl', count: 2, failed: 1, seconds: 3 },
+    command({ command: 'inspect' }),
+  ];
+  const store = memory();
+  assert.equal((await send(store, 'POST', '/v1/events', JSON.parse(JSON.stringify({ ...MODELLING, events })))).status, 204);
+  assert.deepEqual(store.rows.map(row => [row.event, row.kind ?? null]), [['files', 'gsl'], ['snapshot', 'gsl'], ['command', null]]);
+  for (const older of [COMMANDING, CAUSING, PINNED]) {
+    assert.equal((await send(memory(), 'POST', '/v1/events', { ...older, events: [events[0]] })).status, 400, `schema ${older.schema}`);
+  }
+  for (const kind of ['GSL', 'gsl.mesh', 'omega']) {
+    assert.equal((await send(memory(), 'POST', '/v1/events', { ...MODELLING, events: [{ name: 'files', kind, count: 1 }] })).status, 400, kind);
+  }
+  const [fourteen, fifteen] = [memory(), memory()];
+  assert.equal((await send(fourteen, 'POST', '/v1/events', { ...PINNED, schema: 14 })).status, 204);
+  assert.equal((await send(fifteen, 'POST', '/v1/events', { ...PINNED, schema: 15 })).status, 204);
+  assert.deepEqual(fifteen.rows, fourteen.rows);
+});
+
 test('a schema newer than the receiver reads is "try later", never refused: the sender keeps it for when it does', async () => {
   // A release can reach people before the receiver that reads its schema is deployed: its batches wait, not lost.
   const store = memory();
   const lines = await logged(async () => {
-    for (const schema of [15, 40]) {
+    for (const schema of [16, 40]) {
       const later = await send(store, 'POST', '/v1/events', { ...PINNED, schema, somethingNew: true });
       assert.deepEqual([later.status, later.headers.get('retry-after'), await later.json()],
         [503, '3600', { error: 'schema not read yet' }], `schema ${schema}`);
     }
   });
   assert.deepEqual(store.rows, []);
-  assert.deepEqual(lines.warn, ['telemetry /v1/events deferred 503: a schema newer than this receiver reads (schema 15, release 0.8.0)',
+  assert.deepEqual(lines.warn, ['telemetry /v1/events deferred 503: a schema newer than this receiver reads (schema 16, release 0.8.0)',
     'telemetry /v1/events deferred 503: a schema newer than this receiver reads (schema 40, release 0.8.0)']);
   // Anything else unknown is refused as ever: a schema that is not a whole number, or one no release sent.
-  for (const schema of [14.5, '15', 0, -1, null]) {
+  for (const schema of [14.5, '16', 0, -1, null]) {
     assert.equal((await send(memory(), 'POST', '/v1/events', { ...PINNED, schema })).status, 400, `schema ${schema}`);
   }
   assert.equal((await send(memory(), 'POST', '/v1/events', PINNED)).status, 204);

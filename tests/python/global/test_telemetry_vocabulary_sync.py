@@ -65,13 +65,14 @@ class TheKindsAreOneVocabulary(unittest.TestCase):
         extra = names(CADGEN, "KINDS = frozenset({", "})")
         receiver = set(names(RECEIVER, "const KINDS = new Set([", "]);")
                        + names(RECEIVER, "const KINDS_6 = new Set([", "]);")
-                       + names(RECEIVER, "const KINDS_8 = new Set([", "]);"))
+                       + names(RECEIVER, "const KINDS_8 = new Set([", "]);")
+                       + names(RECEIVER, "const KINDS_15 = new Set([", "]);"))
         self.assertEqual(formats | set(extra) | RETIRED_KINDS, receiver)
         self.assertFalse(RETIRED_KINDS & (formats | set(extra)), "a retired kind is no current sender's")
         self.assertIn("model", extra)
         self.assertIn("xbf", formats)
         schema = ast.literal_eval(assignments["SCHEMA"])
-        self.assertRegex(RECEIVER.read_text(encoding="utf-8"), rf"\[{schema}, \{{[^\n]*kinds: KINDS_8")
+        self.assertRegex(RECEIVER.read_text(encoding="utf-8"), rf"\[{schema}, \{{[^\n]*kinds: KINDS_15")
 
 
 class TheKernelCausesAreOneVocabulary(unittest.TestCase):
@@ -148,7 +149,7 @@ class TheCommandShapesAreOne(unittest.TestCase):
         ours = re.search(r"(?m)^MAX_FLAGS = ([0-9_]+)", sender)
         theirs = re.search(r"(?m)^const MAX_FLAGS = ([0-9_]+);$", receiver)
         self.assertEqual(int(ours.group(1)), int(theirs.group(1)))
-        # Both name the event by the same fields, and the sender's schema is the receiver's first to read it.
+        # Both name the event by the same fields, the sender's schema reads it, and schema 14 is the receiver's first to.
         tree = ast.parse(sender)
         table = next(node.value for node in tree.body
                      if isinstance(node, ast.AnnAssign) and getattr(node.target, "id", "") == "EVENTS")
@@ -160,7 +161,8 @@ class TheCommandShapesAreOne(unittest.TestCase):
                       and any(getattr(target, "id", "") == "SCHEMA" for target in node.targets))
         schemas = receiver.split("const SCHEMAS = new Map([", 1)[1]
         self.assertIn("'command'", schemas.split(f"[{schema}, {{", 1)[1].split("}],", 1)[0])
-        self.assertNotIn("'command'", schemas.split(f"[{schema}, {{", 1)[0])
+        self.assertIn("'command'", schemas.split("[14, {", 1)[1].split("}],", 1)[0])
+        self.assertNotIn("'command'", schemas.split("[14, {", 1)[0])
 
 
 class TheUpdateWordsAreOneVocabulary(unittest.TestCase):

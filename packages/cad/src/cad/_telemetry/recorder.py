@@ -209,6 +209,7 @@ LOG = logging.getLogger("cad._telemetry.recorder")
 OWN = frozenset({"cad", "cadgen", "cad_server"})
 
 PRIVACY_URL = "https://www.texttocad.dev/privacy-policy"
+# 15: a GSL model's files are counted as a format of their own (kind ``gsl``);
 # 14: each ``cad`` command that ran, by its words and the options its parser matched, and whether it failed (``command``);
 # 13: why an update did not install a newer cad (``update``'s ``cause``), and the updates that never said how they
 # ended (``lost``) or could not begin (``blocked``);
@@ -225,7 +226,7 @@ PRIVACY_URL = "https://www.texttocad.dev/privacy-policy"
 # engine's documents (kind ``xbf``) and a command's sender (process ``cli``); 5: why builds and snapshots
 # failed, and each batch's id and time; 4: why tool calls failed; 3: the old build daemon's counts, and files as
 # numbers; 2: the install's channel replaced `source`
-SCHEMA = 14
+SCHEMA = 15
 # What a yes agreed to: the fields and events this module sends. Raise it when that grows, and a yes
 # to less counts as no answer again; a no stays a no. Restarts and updates that send nothing new keep
 # the answer: it lives in the state folder, which every release reads, not in its code. Neither schema 4, 5 nor 6 raised it
@@ -264,7 +265,7 @@ SCHEMA = 14
 # cad's commands ran and whether each failed, and which of its own options each was given, by the name cad gave the
 # option -- the use ``feature``, ``build`` and ``snapshot`` count already, told apart by command and option, words of
 # cad's own as a control's are, never a value, a path, a file's name or anything else of the command line, under the
-# same ids.
+# same ids. Nor schema 15: one more format (``gsl``), as schema 6's ``xbf`` and 8's KiCad kinds were.
 DISCLOSURE = 1
 # What the notice told (``notify``): what is sent by default, without a yes. Raise it when that grows,
 # and the next ``cadgen`` command says it again; nothing is sent by default until it has.

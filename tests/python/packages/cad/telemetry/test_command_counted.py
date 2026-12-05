@@ -202,7 +202,7 @@ class EveryOptionOfEveryCommandTest(_State):
             self.cad("server", "-y")
             self.cad("server", "--rotate-token", "--yes")
         [batch] = self.sent()
-        self.assertEqual((batch["schema"], batch["process"]), (14, "cli"))
+        self.assertEqual((batch["schema"], batch["process"]), (15, "cli"))
         self.assertEqual([event for event in batch["events"]], [
             {"name": "command", "command": "cache", "flags": "--json", "count": 1, "failed": 1},
             {"name": "command", "command": "export", "flags": "--as,--json", "count": 1, "failed": 0},
