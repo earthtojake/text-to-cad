@@ -81,9 +81,8 @@ runs:
         fi
         printf '%s' "$answering" | sudo tee "$mirrors"
 
-    # The engine's stills are drawn by OCCT in an OpenGL context, which on a machine with no
-    # screen is made on an X server's: Xvfb, with Mesa's software GL, and the font the stills'
-    # text is set in. Nothing is fetched when the image already has them all; when it does not,
+    # The OpenGL library the CAD kernel (OCP) links against and the font the stills' text is set in
+    # (the stills are drawn in software and need no display; a job's Xvfb is its own choice). Nothing is fetched when the image already has them all; when it does not,
     # apt gives up on a connection that says nothing for 30 s and tries again (an `apt-get
     # update` once waited 39 minutes on one, to the job's timeout).
     - name: Install system packages

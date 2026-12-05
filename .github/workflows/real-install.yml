@@ -41,7 +41,7 @@ jobs:
   wheel:
     name: wheel
     runs-on: ubuntu-latest
-    timeout-minutes: 20
+    timeout-minutes: 130
     steps:
       - name: Check out repository
         uses: actions/checkout@v7
@@ -55,7 +55,24 @@ jobs:
           npm: packages/core packages/ui apps/web apps/mcp
           playwright: "false"
 
+      # cad's wheel carries libcad, the core every kernel file is read with (check-wheel-contents.sh builds it): its
+      # native library first, the calling run's (test.yml's libcad-build), else linked here (a dispatch of this
+      # workflow alone; a cold OCCT cache costs its build).
+      - name: Take libcad's library
+        timeout-minutes: 60
+        uses: ./.github/actions/libcad-native
+
+      # The view core's module: the calling run's (test.yml's libcad-build), else built here (a dispatch of this
+      # workflow alone; a cold OCCT cache costs its build).
+      - name: Take the view core's module
+        timeout-minutes: 70
+        uses: ./.github/actions/libcad-wasm
+
+      # A page without the view core opens no model: the page's build fails without its module, which cad's wheel
+      # carries too.
       - name: Bundle production outputs from clean
+        env:
+          CAD_VIEWCORE: required
         run: scripts/bundle/bundle.sh --clean
 
       - name: Build and check the wheels
@@ -73,6 +90,15 @@ jobs:
           if-no-files-found: error
           retention-days: 1
 
+      # The bundle cad's wheel carries, for the job that builds cad's wheel for its own system.
+      - name: Keep the bundle for the programs' jobs
+        uses: actions/upload-artifact@v7
+        with:
+          name: real-install-bundle
+          path: packages/cad/src/cad/_static
+          if-no-files-found: error
+          retention-days: 1
+
   programs:
     name: real programs (${{ matrix.os }})
     needs: wheel
@@ -81,7 +107,7 @@ jobs:
       matrix:
         os: [windows-latest, macos-latest, ubuntu-latest]
     runs-on: ${{ matrix.os }}
-    timeout-minutes: 45
+    timeout-minutes: 110
     steps:
       - name: Check out repository
         uses: actions/checkout@v7
@@ -122,6 +148,40 @@ jobs:
         with:
           name: real-install-wheels
           path: ${{ runner.temp }}/wheels
+
+      # cad's wheel for this system in place of the Linux one: the bundle the wheel job built, this system's native
+      # library, the calling run's for this system (test.yml's libcad-build), else linked here (a dispatch alone; a
+      # cold OCCT cache costs its build), and the run's module (scripts/release/wheel_contents.py build).
+      - name: Take the bundle
+        uses: actions/download-artifact@v8
+        with:
+          name: real-install-bundle
+          path: packages/cad/src/cad/_static
+
+      - name: Take libcad's library
+        id: library
+        timeout-minutes: 60
+        uses: ./.github/actions/libcad-native
+
+      - name: Take the view core's module
+        timeout-minutes: 10
+        uses: ./.github/actions/libcad-wasm
+
+      - name: cad's wheel for this system
+        timeout-minutes: 10
+        shell: bash
+        env:
+          WHEELS: ${{ runner.temp }}/wheels
+          PLATFORM: ${{ steps.library.outputs.platform }}
+        run: |
+          # build in an environment of its own.
+          python -m venv "$RUNNER_TEMP/wheel-build"
+          build="$RUNNER_TEMP/wheel-build/bin/python"
+          [ -x "$build" ] || build="$RUNNER_TEMP/wheel-build/Scripts/python.exe"
+          "$build" -m pip install --quiet --disable-pip-version-check build
+          if command -v cygpath >/dev/null; then WHEELS=$(cygpath -m "$WHEELS"); fi
+          rm -f "$WHEELS"/cad-[0-9]*.whl
+          "$build" scripts/release/wheel_contents.py build "$WHEELS" --platform "$PLATFORM"
 
       # The computer in the runner's own short temporary folder: Windows' paths stay well under its old limit.
       - name: The install script against them

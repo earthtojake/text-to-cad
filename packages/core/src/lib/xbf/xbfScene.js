@@ -1,4 +1,4 @@
-// A cadgen engine document's scene (`../viewer/sceneContract.js`): the ONE builder of an
+// A cad engine document's scene (`../viewer/sceneContract.js`): the ONE builder of an
 // `.xbf`'s scene. The viewer's xbf renderer (`@cad/ui` renderers/xbf) and the parity
 // page's headless stage (`common/headlessScene.js`) both call it, so neither can draw a document
 // the other does not.

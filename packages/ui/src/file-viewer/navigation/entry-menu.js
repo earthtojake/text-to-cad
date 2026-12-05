@@ -24,7 +24,7 @@ export const ENTRY_ACTIONS = Object.freeze(["copy-path", "copy-link", "reveal", 
  * @typedef {"darwin"|"win32"|"linux"} Platform
  * @typedef {{ action: EntryAction, label: string, enabled?: boolean, reason?: string }} EntryMenuItem
  *   `enabled` false: drawn disabled, `reason` its hint (Open in's entries; a home card's are always enabled).
- * @typedef {"places"|"source"|"exports"|"default"} OpenInGroup
+ * @typedef {"places"|"source"|"default"} OpenInGroup
  * @typedef {{ action: EntryAction|"app", label: string, enabled: boolean, reason?: string, group: OpenInGroup,
  *   target?: string, app?: string }} OpenInEntry  One place Open in opens the document in: an app's
  *   (`action: "app"`) names the file (`target`) and the app (`app`, or `"default"`, the OS's own).
@@ -85,42 +85,70 @@ function appOpens(app, kind, t) {
  *
  *  - `places`: the document's page in the person's browser (the CAD app's), then the desktop's file
  *    manager, by its name -- each where the host can do it (`capabilities`);
- *  - `source`: the apps that take the document's source (a model's script, a file's own file), by
- *    their product names (a KiCad's says its version);
- *  - `exports`: each file a model's last build wrote that is on disk, its apps as "App (file name)";
- *  - `default`: Default app, the OS's own handler for the source.
+ *  - `source`: the apps that take the document's own file, by their product names (a KiCad's says its version);
+ *  - `default`: Default app, the OS's own handler for the file.
  *
  * The apps come from the host (`files`, its answer for the document; null until and unless it
- * answers, when the menu is the places alone). Each entry says whether it opens now: what opens the
- * source -- the file manager, the source's apps, Default app -- is disabled, with the reason, while the
- * source was moved or deleted (`sourceMissing`, or the answer's `present: false`); an app that cannot
- * read its file (the answer's `refuses`: a KiCad older than the file's format) is disabled, with why;
- * the browser needs none, and an export whose file is gone is left out.
+ * answers, when the menu is the places alone). An app that cannot read the file (the answer's `refuses`: a KiCad
+ * older than the file's format) is drawn disabled, with why; a file gone since is said by the host when it is asked
+ * to open it.
  *
  * @param {Platform} platform
  * @param {ReadonlySet<EntryAction>} capabilities What this host can perform on the document on screen.
  * @param {(key: string, params?: Record<string, unknown>) => string} [t] The view's translator; English by default.
- * @param {{ sourceMissing?: boolean, files?: OpenInFiles | null }} [state] The document's source, and the host's apps for its files.
+ * @param {{ files?: OpenInFiles | null }} [state] The host's apps for the document's file.
  * @returns {OpenInEntry[]}
  */
-export function openInMenu(platform, capabilities, t = english, { sourceMissing = false, files = null } = {}) {
+export function openInMenu(platform, capabilities, t = english, { files = null } = {}) {
   const source = files?.targets?.find((item) => item.target === "source") ?? null;
-  const missing = sourceMissing || source?.present === false;
-  const opens = missing ? { enabled: false, reason: t("file.sourceMissing") } : { enabled: true };
   /** @type {OpenInEntry[]} */
   const entries = [
     { action: "browser", label: t("file.browser"), enabled: true, group: "places" },
-    { action: "reveal", label: fileManagerName(platform, t), group: "places", ...opens },
+    { action: "reveal", label: fileManagerName(platform, t), enabled: true, group: "places" },
   ].filter((item) => capabilities.has(/** @type {EntryAction} */ (item.action)));
   if (!files) return entries;
-  for (const app of source?.apps ?? []) entries.push({ action: "app", label: app.name, group: "source", target: "source", app: app.id, ...(missing ? opens : appOpens(app, source.kind, t)) });
-  for (const exported of files.targets ?? []) {
-    if (!exported.target.startsWith("export:") || !exported.present) continue;
-    for (const app of exported.apps ?? []) {
-      entries.push({ action: "app", label: `${app.name} (${exported.name})`, group: "exports", target: exported.target, app: app.id, ...appOpens(app, exported.kind, t) });
-    }
-  }
+  for (const app of source?.apps ?? []) entries.push({ action: "app", label: app.name, group: "source", target: "source", app: app.id, ...appOpens(app, source.kind, t) });
   // Default app is offered unless the server says the OS's handler is never started on the file (a KiCad file's).
-  if (source && source.default !== false) entries.push({ action: "app", label: t("file.defaultApp"), group: "default", target: "source", app: "default", ...opens });
+  if (source && source.default !== false) entries.push({ action: "app", label: t("file.defaultApp"), group: "default", target: "source", app: "default", enabled: true });
   return entries;
+}
+
+/**
+ * What a home's ⋯ lists under Open in for a file that is no document (a folder's PDF, script or another tool's native
+ * file), as Open in's entries in its order: the apps the host lists for it (`files`: its one target, the file itself),
+ * by their names; then Default app, unless the host says the OS's own handler is not offered (`default: false`: an
+ * extension it will not start, anything that could be a program); then the desktop's file manager, by its name, where
+ * the caller asks for it (`capabilities`). Nothing until the host answers, and nothing where it lists no app and no handler.
+ *
+ * @param {Platform} platform
+ * @param {ReadonlySet<EntryAction>} capabilities What this host can perform on a file that the menu lists here.
+ * @param {(key: string, params?: Record<string, unknown>) => string} [t] The view's translator; English by default.
+ * @param {{ files?: OpenInFiles | null }} [state] The host's apps for the file.
+ * @returns {OpenInEntry[]}
+ */
+export function fileOpenMenu(platform, capabilities, t = english, { files = null } = {}) {
+  const file = files?.targets?.[0] ?? null;
+  /** @type {OpenInEntry[]} */
+  const entries = [];
+  for (const app of file?.apps ?? []) entries.push({ action: "app", label: app.name, group: "source", target: file.target, app: app.id, ...appOpens(app, file.kind, t) });
+  if (file && file.default !== false) entries.push({ action: "app", label: t("file.defaultApp"), group: "default", target: file.target, app: "default", enabled: true });
+  if (capabilities.has("reveal")) entries.push({ action: "reveal", label: fileManagerName(platform, t), enabled: true, group: "places" });
+  return entries;
+}
+
+/**
+ * What a press on a file that is no document opens it with, from the host's answer for it (`files`): the OS's own
+ * handler where the host offers it (`"default"`: every file but one whose target says `default: false`), else the
+ * first app the host lists that can read the file (its order: an editor, for code); null where the host lists neither,
+ * the file is gone, or it answered nothing: nothing here opens it.
+ *
+ * @param {OpenInFiles | null | undefined} files
+ * @returns {{ target: string, app: string } | null}
+ */
+export function fileOpener(files) {
+  const file = files?.targets?.[0] ?? null;
+  if (!file || file.present === false) return null;
+  if (file.default !== false) return { target: file.target, app: "default" };
+  const app = (file.apps ?? []).find((entry) => !entry.refuses);
+  return app ? { target: file.target, app: app.id } : null;
 }

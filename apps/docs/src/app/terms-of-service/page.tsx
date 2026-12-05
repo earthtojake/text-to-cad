@@ -10,11 +10,22 @@ export const metadata: Metadata = {
 
 export default function TermsOfServicePage() {
   return (
-    <LegalPage title="Terms of Service" updated="November 3, 2026">
+    <LegalPage title="Terms of Service" updated="December 5, 2026">
       <LegalSection>
         <p>
           These terms govern your use of text-to-cad, provided by Thompson Labs LLC (“we”, “us”): the
           text-to-cad plugin and its skills, the software they run, and this website, texttocad.dev. By using text-to-cad you agree to them.
+        </p>
+        <p>
+          cad.fun is a separate service with its own{" "}
+          <a className="underline underline-offset-4 hover:text-foreground" href="https://cad.fun/terms">
+            Terms of Use
+          </a>{" "}
+          and{" "}
+          <a className="underline underline-offset-4 hover:text-foreground" href="https://cad.fun/privacy">
+            Privacy Policy
+          </a>
+          .
         </p>
       </LegalSection>
 

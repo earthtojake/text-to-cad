@@ -1,6 +1,6 @@
 // The articulation player.
 //
-// cadgen resolves a robot's kinematics into ONE artifact (`cad_server.robot_payload`'s): controls
+// The page resolves a robot's kinematics into ONE artifact (`lib/urdf/robotDescription.js`'s): controls
 // with their limits and rest values, joints in their rest frames with affine rows over the
 // controls, what a drag gesture writes and the opening pose. This module plays it and decides
 // nothing: control values go to joint values by dot products, and joint values to one
@@ -12,7 +12,7 @@
 // a mimic is a row with a leader term and a bias, and a continuous joint has no limits. A row
 // may also carry a `curve` (a four-bar linkage's
 // crank): a sampled function of its driver row's value, played by linear interpolation of
-// the keys cadgen sampled from the closed form, as a glTF LINEAR sampler is played; the
+// the keys the resolver sampled from the closed form, as a glTF LINEAR sampler is played; the
 // page solves nothing of the linkage.
 
 const DEG_TO_RAD = Math.PI / 180;

@@ -20,7 +20,7 @@ import { fileURLToPath, pathToFileURL } from 'node:url';
 export const KIT_ROOT = 'packages/ui/src/renderers/kit';
 
 // Core modules that belong to one file family, or to the STEP assembly pipeline.
-const FAMILY_CORE_IMPORT = /^@cad\/core\/(?:glb\/|lib\/(?:dxf|glb|parts|render|selectors|step|urdf|xbf)\/|lib\/(?:cadRefs|entryAssets|fileFormats|renderCapabilities|renderAssetClient)\.js|common\/(?:renderMeshScene|articulation|topology\w*)\.js)/;
+const FAMILY_CORE_IMPORT = /^@cad\/core\/(?:glb\/|lib\/(?:dxf|glb|parts|render|selectors|step|urdf|xbf)\/|lib\/(?:cadRefs|fileFormats|renderCapabilities)\.js|common\/(?:renderMeshScene|articulation|topology\w*)\.js)/;
 
 const FORBIDDEN_WORDS = [
   ['a file format', /urdf|srdf|(?<![a-z])sdf(?![a-z])|glb|gltf|dxf|(?<![a-z])stl(?![a-z])|3mf|b-?rep(?![a-z])/i],
@@ -96,7 +96,7 @@ export function checkKitBoundaries(repo, { allowlist = KIT_WORD_ALLOWLIST } = {}
 // lazy-loaded and deleted alone. Every file family is on this list; `workspace`
 // is held to the same rule.
 export const RENDERERS_ROOT = 'packages/ui/src/renderers';
-export const RENDERER_SLICES = ['board', 'dxf', 'glb', 'mesh', 'robot', 'schematic', 'workspace', 'xbf'];
+export const RENDERER_SLICES = ['board', 'dxf', 'mesh', 'robot', 'schematic', 'workspace', 'xbf'];
 const SLICE_SHARED = ['kit', 'workspace'];
 
 export function checkRendererSlices(repo, { slices = RENDERER_SLICES } = {}) {
@@ -171,7 +171,8 @@ export const VIEW_FRAME_PARTS = [
   ['renders ViewerLoadingOverlay', /<ViewerLoadingOverlay\b/],
   ['renders HoverTip', /<HoverTip\b/],
   ['draws the strip\'s column (data-cad-tool-groups)', /data-cad-tool-groups=/],
-  ['says its panel toggle to the navbar (usePanelToggles)', /\busePanelToggles\s*\(/],
+  // Through the panel's frame (`file-viewer/panelFrame.jsx`'s `usePanelFrame`, which the home's sidebar mounts too), or itself.
+  ['says its panel toggle to the navbar (usePanelFrame, usePanelToggles)', /\busePanel(?:Frame|Toggles)\s*\(/],
   ['calls useFlatPanelState', /(?<!function\s+)\buseFlatPanelState\s*\(/],
 ];
 
@@ -200,25 +201,27 @@ export function checkViewFrame(repo, { frame = VIEW_FRAME, parts = VIEW_FRAME_PA
 // ONE SCENE BUILDER PER FILE FAMILY, TWO CALLERS. The OCCT parity bench's headless page
 // (`HEADLESS_SCENE`) and the viewer's renderer for a family draw that family's files with
 // the same core module: the same loader, the same builder, the same look and the same
-// player (a robot's pose is cadgen's articulation, played by `common/articulation.js` in
+// player (a robot's pose is cad's articulation, played by `common/articulation.js` in
 // both). So each shared piece is imported by BOTH from ONE module, is defined
 // nowhere else, and the headless render path imports no mesh flattener of its own — a
 // still that drew a GLB, a mesh or a robot its own way is exactly what this stops.
 export const HEADLESS_ENTRY = 'packages/core/src/common/headlessRenderEntry.js';
 export const HEADLESS_SCENE = 'packages/core/src/common/headlessScene.js';
 export const SHARED_SCENE_PIECES = [
+  { what: 'the mesh loader', module: 'packages/core/src/lib/render/meshDocument.js',
+    viewer: ['packages/ui/src/renderers/mesh/meshReader.js', ['loadMeshDocument']], headless: ['loadMeshDocument'] },
   { what: 'the GLB scene', module: 'packages/core/src/lib/render/glbScene.js',
-    viewer: ['packages/ui/src/renderers/glb/useGlbScene.js', ['createGlbScene']], headless: ['createGlbScene'] },
+    viewer: ['packages/ui/src/renderers/mesh/meshReader.js', ['createGlbScene']], headless: ['createGlbScene'] },
   { what: 'the mesh scene', module: 'packages/core/src/lib/render/meshScene.js',
-    viewer: ['packages/ui/src/renderers/mesh/useMeshScene.js', ['buildMeshScene']], headless: ['buildMeshScene'] },
+    viewer: ['packages/ui/src/renderers/mesh/meshReader.js', ['buildMeshScene']], headless: ['buildMeshScene'] },
   { what: 'the robot scene', module: 'packages/core/src/lib/urdf/robotScene.js',
     viewer: ['packages/ui/src/renderers/robot/RobotRenderer.jsx', ['createRobotScene']], headless: ['createRobotScene'] },
   { what: 'the robot loader', module: 'packages/core/src/lib/urdf/loadRobot.js',
-    viewer: ['packages/ui/src/renderers/robot/useRobotDocument.js', ['loadRobotMeshes', 'robotModel']], headless: ['loadRobot'] },
+    viewer: ['packages/ui/src/renderers/robot/robotReader.js', ['loadRobotDocument']], headless: ['loadRobotDocument'] },
   { what: 'the engine document scene', module: 'packages/core/src/lib/xbf/xbfScene.js',
-    viewer: ['packages/ui/src/renderers/xbf/useXbfScene.js', ['createXbfScene']], headless: ['createXbfScene'] },
+    viewer: ['packages/ui/src/renderers/xbf/xbfReader.js', ['createXbfScene']], headless: ['createXbfScene'] },
   { what: 'the engine document loader', module: 'packages/core/src/lib/xbf/xbfDocument.js',
-    viewer: ['packages/ui/src/renderers/xbf/useXbfScene.js', ['loadXbfDocument']], headless: ['loadXbfDocument'] },
+    viewer: ['packages/ui/src/renderers/xbf/xbfReader.js', ['loadXbfDocument']], headless: ['loadXbfDocument'] },
   { what: 'the surface look', module: 'packages/core/src/common/sceneSettings.js',
     viewer: ['packages/ui/src/renderers/kit/shell/ShellViewport.jsx', ['resolveSceneSurfaceLook']], headless: ['resolveSceneSurfaceLook'] },
 ];

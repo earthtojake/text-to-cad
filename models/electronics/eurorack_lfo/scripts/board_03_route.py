@@ -1,4 +1,5 @@
-"""Step 3: the tracks and vias, routed by cad.kicad.route as this plan directs. Run: cad run scripts/board_03_route.py
+"""Step 3: the tracks and vias, routed by the samples' router (models/electronics/router) as this plan directs.
+Run: cad run scripts/board_03_route.py
 
 The plan is the agent's, and the router routes only what it names, in its order:
 
@@ -23,34 +24,33 @@ import sys
 from pathlib import Path
 
 sys.path.insert(0, str(Path(__file__).resolve().parent))
+sys.path.insert(0, str(Path(__file__).resolve().parents[2]))  # the samples' shared code: models/electronics/router
 from boardlib import BOARD  # noqa: E402
+from router import route  # noqa: E402
 
 from cad import kicad_pcb  # noqa: E402
-from cad.kicad import route  # noqa: E402
 
 FIRST = ["/LFO A/INTEG", "/LFO B/INTEG", "/LFO A/RATE_W", "/LFO B/RATE_W", "-12V"]
 TIES = [("R113.2", "U102.3"), ("R213.2", "U202.3"), ("U101.3", "U101.6")]
 BACK = {"B.Cu": 1.0, "F.Cu": 2.5}
 FRONT = {"F.Cu": 1.0, "B.Cu": 2.5}
 
-board = kicad_pcb.read(BOARD)
-pads: dict[str, list] = {}
-for pad in board.pads:
-    if pad.net and pad.net != "GND" and not pad.net.startswith("unconnected"):
-        pads.setdefault(pad.net, []).append(pad.at)
 
-
-def span(net: str) -> float:
+def span(at: list) -> float:
     """How far a net's pads lie apart: each pad's distance to its nearest pad of the net, summed."""
-    at = pads[net]
     return sum(min(math.dist(a, b) for b in at if b is not a) for a in at)
 
 
-nets = FIRST + sorted((net for net in pads if len(pads[net]) > 1 and net not in FIRST), key=lambda net: (span(net), net))
-plan = [{"net": net, "layers": FRONT if net == "+12V" else BACK} for net in nets]
-plan += [{"pads": list(tie), "layers": {"B.Cu": 1.0, "F.Cu": 3.0}, "via_cost": 4.0} for tie in TIES]
-
 with kicad_pcb.edit(BOARD) as b:
+    pads: dict[str, list] = {}
+    for pad in b.get_pads():  # KiPy's: nanometres, in the board's frame
+        net = pad.net.name
+        if net and net != "GND" and not net.startswith("unconnected"):
+            pads.setdefault(net, []).append((pad.position.x / 1e6, pad.position.y / 1e6))
+    nets = FIRST + sorted((net for net in pads if len(pads[net]) > 1 and net not in FIRST),
+                          key=lambda net: (span(pads[net]), net))
+    plan = [{"net": net, "layers": FRONT if net == "+12V" else BACK} for net in nets]
+    plan += [{"pads": list(tie), "layers": {"B.Cu": 1.0, "F.Cu": 3.0}, "via_cost": 4.0} for tie in TIES]
     copper = list(b.get_tracks()) + list(b.get_vias())
     if copper:
         b.remove_items(copper)

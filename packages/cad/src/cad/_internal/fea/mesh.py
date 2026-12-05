@@ -219,7 +219,7 @@ def mesh_occurrence(
 def shape_diagonal(shape) -> float:
     from OCP.Bnd import Bnd_Box
     from OCP.BRepBndLib import BRepBndLib
-    from cad.engine.kernel.bounds import box_limits
+    from cad._engine.kernel.bounds import box_limits
 
     box = Bnd_Box()
     BRepBndLib.Add_s(shape, box)
@@ -316,7 +316,7 @@ def check_domains(nodes, tets, domain, parts) -> None:
 
     from OCP.Bnd import Bnd_Box
     from OCP.BRepBndLib import BRepBndLib
-    from cad.engine.kernel.bounds import box_limits
+    from cad._engine.kernel.bounds import box_limits
 
     corners = nodes[tets[:, :4]]
     volumes = curved_volumes(nodes, tets)

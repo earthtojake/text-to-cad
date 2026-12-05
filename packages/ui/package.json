@@ -36,6 +36,7 @@
     },
     "./styles.css": "./dist/styles.css",
     "./tokens.css": "./dist/styles/tokens.css",
+    "./palette.css": "./dist/styles/palette.css",
     "./package.json": "./package.json",
     "./file-viewer/presentation": {
       "types": "./dist/file-viewer/presentation.d.ts",
@@ -64,6 +65,10 @@
     "./update": {
       "types": "./dist/update/index.d.ts",
       "import": "./dist/update/index.js"
+    },
+    "./shell": {
+      "types": "./dist/shell/index.d.ts",
+      "import": "./dist/shell/index.js"
     },
     "./tab-store": {
       "types": "./dist/tab-store/index.d.ts",

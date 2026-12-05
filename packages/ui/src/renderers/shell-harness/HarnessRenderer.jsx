@@ -5,6 +5,7 @@ import { createSurfaceLook } from "@cad/core/lib/viewer/surfaceLook.js";
 import { releaseGeometry, shareGeometry } from "@cad/core/lib/render/sharedGeometry.js";
 import { createPromptContext, referencePart, textPart } from "@cad/core/prompt";
 import RendererShell from "../kit/shell/RendererShell.jsx";
+import { subjectReference } from "../kit/shell/promptContext.js";
 import { SHELL_TOOL, useRendererShell } from "../kit/shell/useRendererShell.js";
 import { usePreviewScene } from "../kit/shell/usePreviewScene.js";
 import { createToolModes } from "../kit/tools/toolModes.js";
@@ -60,8 +61,8 @@ function FrameContextNote() {
 const LOAD_STAGES = Object.freeze({
   idle: { load: {} },
   finding: { load: { busy: true, finding: true } },
-  // Queued work of the person's own, with nothing of it on screen yet.
-  editing: { load: { editPending: true } },
+  // A newer version of the file read behind the model on screen, which stays until it is ready.
+  updating: { load: { updating: true } },
   // A newer revision failed and the model on screen survives it: the viewport's card says
   // so, and can be put away, because the previous version is still there to use.
   failed: {
@@ -173,9 +174,10 @@ function HarnessSurface({ view, data }) {
     live, onCameraSettled, runtimeLifecycle,
     // A test's stand-in animation runtime, when it brings one.
     animation: data.animation ?? null,
-    // A renderer whose references are its own vocabulary assembles its own snapshot.
-    promptContext: ({ resource: shown, references, capture }) => createPromptContext([
-      referencePart({ resource: { ...shown }, target: { kind: "whole-resource" } }, "source"),
+    // A renderer whose references are its own vocabulary assembles its own snapshot, naming the file as the host's
+    // prompts do (`subject`).
+    promptContext: ({ resource: shown, references, capture, subject }) => createPromptContext([
+      referencePart(subjectReference({ resource: { ...shown }, target: { kind: "whole-resource" } }, shown, subject), "source"),
       ...references.map((reference, index) => textPart(`harness:${reference.note}`, `note-${index}`)),
       { id: "capture", kind: "attachment", name: "harness-view.png", mimeType: "image/png", content: capture, about: ["source"] }
     ]),

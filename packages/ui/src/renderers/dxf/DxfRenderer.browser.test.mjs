@@ -3,13 +3,15 @@ import { after, before, test } from 'node:test';
 import { readFile } from 'node:fs/promises';
 import { createServer } from 'node:http';
 import { harnessBundle } from '../harness/bundle.mjs';
+import { documentRoutes } from '../harness/documents.mjs';
 import { chromium } from 'playwright';
 import { PNG } from 'pngjs';
 import { APP_THEME_COLORS } from '@cad/core/lib/appTheme.js';
+import { fixtureDxf } from '@cad/core/lib/xbf/__fixtures__/served.js';
 
-// The drawing under test is a COMMITTED payload: exactly what
-// a DXF document's `drawing` answered for `__fixtures__/sample.dxf`, so this test
-// needs neither Python nor ezdxf and cannot drift from the route by accident.
+// The drawing under test is a COMMITTED payload: exactly the drawing the view core makes of
+// `__fixtures__/sample.dxf` (the Python suite holds it to the core), served as the file's bytes for the
+// harness's stand-in for the core (`fixtureDxf`), so this test needs neither Python nor the module.
 // `__fixtures__/README.md` says how to regenerate the pair.
 const SAMPLE = JSON.parse(await readFile(new URL('./__fixtures__/sample.drawing.json', import.meta.url), 'utf8'));
 
@@ -27,35 +29,16 @@ before(async () => {
   const { bundle } = await harnessBundle();
   const css = await readFile(new URL('../../../dist/styles.css', import.meta.url));
   const files = ['sample.dxf'];
+  const routes = documentRoutes(files.map(file => ({ path: `/models/${file}`, id: file, version: () => 'v1',
+    bytes: () => Buffer.from(fixtureDxf(DRAWINGS[file])) })));
   server = createServer((request, response) => {
     const url = new URL(request.url, 'http://test');
     const root = url.pathname.split('/')[1];
-    if (url.pathname.endsWith('/api/v1/documents') && request.method === 'POST') {
-      // A file opened by its path: its document's reads are under its kind, by an id (here its name).
-      let body = '';
-      request.on('data', chunk => { body += chunk; });
-      request.on('end', () => {
-        const file = String(JSON.parse(body || '{}').path || '').split('/').pop();
-        response.statusCode = 201;
-        response.setHeader('Content-Type', 'application/json');
-        response.end(JSON.stringify({ id: file, kind: file.split('.').pop(), api: `/api/v1/documents/${file.split('.').pop()}/${file}` }));
-      });
-      return;
-    }
+    // Each drawing's read, its file's bytes (the drawing, for the stand-in core) and its stream: its id its name.
+    if (routes.answer(request, response, url)) return;
     if (url.pathname === '/harness.js') { response.setHeader('Content-Type', 'text/javascript'); response.end(bundle); }
     else if (url.pathname === '/styles.css') { response.setHeader('Content-Type', 'text/css'); response.end(css); }
-    else if (url.pathname.endsWith('/drawing')) {
-      // Asked for under the document's id, which names the fixture.
-      const drawing = DRAWINGS[url.pathname.split('/').at(-2)];
-      response.setHeader('Content-Type', 'application/json');
-      response.end(JSON.stringify(drawing));
-    } else if (url.pathname.endsWith('/api/v1/documents') && request.method === 'GET') {
-      response.setHeader('Content-Type', 'application/json');
-      response.end(JSON.stringify({ documents: (files.map(file => (
-        { kind: 'dxf', file: `/models/${file}`, url: `/${file}`, hash: `${root}-${file}`, bytes: 4096 }))).map(entry => ({ entry, revision: entry.hash })) }));
-    } else if (url.pathname.endsWith('/api/v1/server')) {
-      response.setHeader('Content-Type', 'application/json'); response.end(JSON.stringify({ backend: 'cadgen' }));
-    } else { response.setHeader('Content-Type', 'text/html'); response.end(`<!doctype html><html><head><title>Host title</title><link rel="stylesheet" href="/styles.css">${HARNESS_SIZE}</head><body><div id="root"></div><script type="module" src="/harness.js"></script></body></html>`); }
+    else { response.setHeader('Content-Type', 'text/html'); response.end(`<!doctype html><html><head><title>Host title</title><link rel="stylesheet" href="/styles.css">${HARNESS_SIZE}</head><body><div id="root"></div><script type="module" src="/harness.js"></script></body></html>`); }
   });
   await new Promise((resolve, reject) => { server.once('error', reject); server.listen(0, '127.0.0.1', resolve); });
   browser = await chromium.launch({ headless: true });

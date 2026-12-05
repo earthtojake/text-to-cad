@@ -1,6 +1,6 @@
 """Every job the engine runs says where it is in one progress event (``progress.py``): a build's stages
 and each body it runs, by name, one frame each, over the worker's pipe and through the daemon -- to the
-build's caller, to ``cad status`` from another shell, to a page waiting on a served document, and,
+build's caller, to ``cad server status`` from another shell, to a page waiting on a served document, and,
 last, in each report; an export's, a snapshot's and a measurement's stages the same way, to their
 callers; and a terminal draws any of them as a bar."""
 
@@ -16,15 +16,14 @@ import tempfile
 import textwrap
 import time
 import unittest
-import urllib.request
 from pathlib import Path
 from unittest import mock
-from tests.python.support import engine_daemon
+from tests.python.support import viewer_service
 from tests.python.support.paths import add_sources
 
 SRC = add_sources()  # the three packages' sources, as PYTHONPATH names them
 
-from cad.engine import progress  # noqa: E402
+from cad._engine import progress  # noqa: E402
 
 
 def await_(condition, what: str, seconds: float = 120.0):
@@ -112,13 +111,13 @@ class BodiesTest(unittest.TestCase):
         self.assertEqual(reports[2]["progress"]["job"], "a.py::b", "no frame of its own: the build's last")
 
     def test_a_build_names_each_memo_call_and_child_model_its_body_runs(self) -> None:
-        from cad.engine import api
+        from cad._engine import api
 
         folder = Path(tempfile.mkdtemp(prefix="engine-bodies-")).resolve()
         self.addCleanup(shutil.rmtree, folder, ignore_errors=True)
         (folder / "hand.py").write_text(textwrap.dedent("""
             import build123d as bd
-            from cad.engine import memo, model, xbf
+            from cad._engine import memo, model
 
             @memo
             def finger(at):
@@ -128,7 +127,7 @@ class BodiesTest(unittest.TestCase):
             def palm():
                 return bd.Box(12, 8, 2)
 
-            @xbf("XBF/hand.xbf")
+            @model("XBF/hand.xbf")
             def hand():
                 return bd.Compound(children=[palm().shape, finger(0), finger(1)], label="hand")
         """), encoding="utf-8")
@@ -149,19 +148,19 @@ class StagesTest(unittest.TestCase):
     its document and each file it writes, a child's files after its target's."""
 
     def test_a_build_says_each_stage_of_each_model_it_writes(self) -> None:
-        from cad.engine import api
+        from cad._engine import api
 
         folder = Path(tempfile.mkdtemp(prefix="engine-stages-")).resolve()
         self.addCleanup(shutil.rmtree, folder, ignore_errors=True)
         (folder / "kit.py").write_text(textwrap.dedent("""
             import build123d as bd
-            from cad.engine import step, xbf
+            from cad._engine import step, model
 
-            @xbf("XBF/peg.xbf")
+            @model("XBF/peg.xbf")
             def peg():
                 return bd.Cylinder(1, 4)
 
-            @xbf("XBF/kit.xbf")
+            @model("XBF/kit.xbf")
             @step("kit.step")
             def kit():
                 return bd.Compound(children=[bd.Box(4, 4, 1), bd.Pos(0, 0, 2) * peg().shape], label="kit")
@@ -243,7 +242,7 @@ class EventTest(unittest.TestCase):
         self.assertLessEqual(len(sent), 4)
 
     def test_the_summary_s_measurement_is_counted_a_part_at_a_time(self) -> None:
-        from cad.engine import api
+        from cad._engine import api
 
         structure = {"name": "kit", "prototypes": [{"key": "a", "name": "box"}, {"key": "b", "name": "peg"}],
                      "instances": [], "kinematics": {}}
@@ -251,23 +250,23 @@ class EventTest(unittest.TestCase):
         self.enterContext(mock.patch.object(progress, "INTERVAL", 0))
         asked: list[str] = []
 
-        def read(route: str, counted=None) -> dict:
+        def read(what: str, counted=None) -> dict:
             # The engine's read of the parts' facts: each part told as it comes in, before the answer.
-            asked.append(route)
+            asked.append(what)
             for done, key in enumerate(("a", "b"), 1):
                 self.assertEqual(len(frames), done, "a part is counted when the engine has it, not after")
                 counted(done, 2, key)
             return {key: {"volume": 1.0, "box": None} for key in ("a", "b")}
 
         api._summary(structure, Path("/x/kit.xbf"), read, "id", frames.append)
-        self.assertEqual(asked, ["/volumes"], "one read for every part")
+        self.assertEqual(asked, ["volumes"], "one read for every part")
         self.assertEqual([(frame["kind"], frame["stage"], frame["job"], frame["detail"], frame["done"], frame["total"])
                           for frame in frames],
                          [("inspect-measure", "measure", "kit", "", 0, 2), ("inspect-measure", "measure", "kit", "box", 1, 2),
                           ("inspect-measure", "measure", "kit", "peg", 2, 2)])
 
     def test_structure_requests_no_measurements_and_emits_no_measurement_progress(self) -> None:
-        from cad.engine import api
+        from cad._engine import api
 
         read = mock.Mock(side_effect=AssertionError("structure requested measurements"))
         frames: list[dict] = []
@@ -329,7 +328,7 @@ class BarTest(unittest.TestCase):
 SLOW = """
 import pathlib, time
 import build123d as bd
-from cad.engine import memo, xbf
+from cad._engine import memo, model
 
 FOLDER = pathlib.Path(__file__).parent
 
@@ -363,7 +362,7 @@ def {last}(size):
     return bd.Pos(9, 0, 0) * bd.Box(1, 1, size)
 
 
-@xbf("XBF/slow.xbf")
+@model("XBF/slow.xbf")
 def slow():
     parts = [one({size}), two({size}), three({size}), {last}({size})]
     return bd.Compound(children=parts, label="slow")
@@ -373,19 +372,19 @@ if __name__ == "__main__":
 """
 
 
-class DaemonProgressTest(unittest.TestCase):
-    """Frames from a slow build in a worker, as each reader takes them."""
+class WorkerProgressTest(unittest.TestCase):
+    """Frames from a slow build in a worker, as each reader takes them: its caller, frame by frame, and ``cad
+    status``, from the worker's record."""
 
     def setUp(self) -> None:
         self.folder = Path(tempfile.mkdtemp(prefix="engine-progress-")).resolve()
         self.state = Path(tempfile.mkdtemp(prefix="eng-", dir="/tmp" if os.name != "nt" else None)).resolve()
-        self.env = engine_daemon.watched({**os.environ, "PYTHONPATH": str(SRC), "CAD_ENGINE_DIR": str(self.state),
+        self.env = viewer_service.watched({**os.environ, "PYTHONPATH": str(SRC), "CAD_RUNTIME_DIR": str(self.state),
                                           "CAD_STATE_DIR": str(self.state / "state"),
                                           "CAD_CACHE_DIR": str(self.state / "cache"),
-                                          "CAD_LAUNCHER_DIR": str(self.state / "bin"),
-                                          "CAD_ENGINE_MESH": "inline"}, self.addCleanup)
-        # This process asks the test's daemon what it holds (``busy``), never starting one.
-        self.enterContext(mock.patch.dict(os.environ, {"CAD_ENGINE_DIR": str(self.state)}))
+                                          "CAD_LAUNCHER_DIR": str(self.state / "bin")}, self.addCleanup)
+        # This process reads the test's record of workers (``busy``), never starting anything.
+        self.enterContext(mock.patch.dict(os.environ, {"CAD_RUNTIME_DIR": str(self.state)}))
         self.addCleanup(self._stop)
 
     def _stop(self) -> None:
@@ -394,7 +393,7 @@ class DaemonProgressTest(unittest.TestCase):
         shutil.rmtree(self.state, ignore_errors=True)
 
     def cli(self, *args: str) -> subprocess.CompletedProcess:
-        return engine_daemon.run([sys.executable, "-m", "cad_server.engine", *args], cwd=self.folder, env=self.env)
+        return viewer_service.run([sys.executable, "-m", "cad._cli.engine_verbs", *args], cwd=self.folder, env=self.env)
 
     def write(self, size: int = 2, last: str = "lid", fail: bool = False) -> None:
         """The slow model: three bodies, each waiting on its gate file, and a fourth named ``last``."""
@@ -415,14 +414,14 @@ class DaemonProgressTest(unittest.TestCase):
     def _reap(process: subprocess.Popen) -> None:
         if process.poll() is None:
             process.kill()
-        engine_daemon.reap(process)
+        viewer_service.reap(process)
 
     def busy(self) -> dict | None:
-        """The busy worker's last frame, as ``cad status`` has it."""
-        from cad.engine.client import request
+        """The building worker's last frame, as ``cad status`` has it (``engine.live.LiveModels.models``)."""
+        from cad._viewer.live import LiveModels
 
-        status = request({"op": "status"}, start=False) or {}
-        return next((worker.get("progress") for worker in status.get("workers", []) if worker.get("busy")), None)
+        return next((worker.get("progress") for worker in LiveModels().models() if worker.get("state") == "building"),
+                    None)
 
     def test_a_slow_build_s_frames_reach_status_in_order_and_its_report_holds_the_last(self) -> None:
         self.write()
@@ -430,7 +429,7 @@ class DaemonProgressTest(unittest.TestCase):
 
         def frame_named(name: str) -> dict | None:
             if building.poll() is not None:
-                out, err = engine_daemon.communicate(building, self.env)
+                out, err = viewer_service.communicate(building, self.env)
                 self.fail(f"build exited with {building.returncode} before the frame naming {name}\n"
                           f"stdout:\n{out}\nstderr:\n{err}")
             frame = self.busy()
@@ -442,10 +441,10 @@ class DaemonProgressTest(unittest.TestCase):
             seen.append((frame["stage"], frame["done"], frame["total"], frame["detail"]))
             if name == "two":
                 text = self.cli("status").stdout
-                self.assertIn("building slow.py::slow · Building geometry · two", text)
+                self.assertRegex(text, r"\n  slow\.py +\d+  building Building geometry · two ")
             (self.folder / f"{name}.go").touch()
         self.assertEqual(seen, [("body", 0, None, "one"), ("body", 1, None, "two"), ("body", 2, None, "three")])
-        out, err = engine_daemon.communicate(building, self.env)
+        out, err = viewer_service.communicate(building, self.env)
         self.assertEqual(building.returncode, 0, err)
         report = json.loads(out.strip().splitlines()[-1])
         last = report["progress"]
@@ -458,7 +457,7 @@ class DaemonProgressTest(unittest.TestCase):
         for name in ("one", "two", "three"):
             (self.folder / f"{name}.go").touch()
         failed = self.start()
-        out, _err = engine_daemon.communicate(failed, self.env)
+        out, _err = viewer_service.communicate(failed, self.env)
         report = json.loads(out.strip().splitlines()[-1])
         self.assertFalse(report["ok"])
         self.assertEqual((report["progress"]["stage"], report["progress"]["detail"]), ("body", "seal"))
@@ -470,13 +469,12 @@ class DaemonProgressTest(unittest.TestCase):
         probe = textwrap.dedent("""
             import json, os
             from pathlib import Path
-            from cad.engine.client import request
+            from cad._engine import api
             frames = []
-            answer = request({"op": "build", "script": str(Path("slow.py").resolve()), "cwd": os.getcwd(),
-                              "env": dict(os.environ)}, on_progress=frames.append)
-            print(json.dumps({"ok": all(report["ok"] for report in answer["done"]), "frames": frames}))
+            report = api.build_script(Path("slow.py").resolve(), progress=frames.append)
+            print(json.dumps({"ok": report.ok, "frames": frames}))
         """)
-        done = engine_daemon.run([sys.executable, "-c", probe], cwd=self.folder, env=self.env)
+        done = viewer_service.run([sys.executable, "-c", probe], cwd=self.folder, env=self.env)
         self.assertEqual(done.returncode, 0, done.stderr)
         found = json.loads(done.stdout.strip().splitlines()[-1])
         self.assertTrue(found["ok"])
@@ -496,95 +494,18 @@ class DaemonProgressTest(unittest.TestCase):
         for name in ("one", "two", "three"):
             (self.folder / f"{name}.go").touch()
         running = self.start("slow.py")
-        _out, err = engine_daemon.communicate(running, self.env)
+        _out, err = viewer_service.communicate(running, self.env)
         self.assertEqual(running.returncode, 0, err)
         self.assertIn("wrote XBF/slow.xbf", err)
         self.assertFalse({"\r", "▕", "✓"} & set(err), err)
 
-    def test_a_page_waiting_on_a_model_is_woken_by_its_build_s_progress_and_its_file_s_page_hears_nothing(
-            self) -> None:
-        from cad.engine.ids import model_id
-
-        self.write()
-        for name in ("one", "two", "three"):
-            (self.folder / f"{name}.go").touch()
-        first = self.start("slow.py")
-        engine_daemon.communicate(first, self.env)
-        self.assertEqual(first.returncode, 0)
-        from urllib.parse import urlsplit, parse_qs
-
-        def route(document: str):
-            served = self.cli("serve", document)
-            self.assertEqual(served.returncode, 0, served.stderr)
-            page = urlsplit(served.stdout.strip())
-            token = parse_qs(page.query)["token"][0]
-            base = f"{page.scheme}://{page.netloc}/api/v1/documents/{page.path.strip('/')}/version"
-
-            def get(query: str) -> dict:
-                with urllib.request.urlopen(urllib.request.Request(f"{base}?{query}",
-                            headers={"Authorization": "Bearer " + token}), timeout=120) as response:
-                    return json.loads(response.read())
-            return get
-
-        get = route(model_id(self.folder / "slow.py", "slow"))  # the model's page
-        file = route("XBF/slow.xbf")  # the xbf it declares, opened as a file
-        quiet = {"building": None, "failed": None}
-
-        def heard(answer: dict) -> dict:
-            return {key: answer[key] for key in quiet}
-
-        idle = get("")
-        self.assertEqual(heard(idle), quiet)
-        version, mark = idle["version"], idle["progress"]
-        before = file("")
-        self.assertEqual(heard(before), quiet)
-        self.write(size=4)
-        building = self.start("slow.py")
-        seen = []
-        while not seen or seen[-1]["detail"] != "one":
-            answer = get(f"after={version}&progress={mark}&wait=60")
-            self.assertEqual(answer["version"], version, "the version moves only when the build is done")
-            mark = answer["progress"]
-            if answer["building"]:
-                seen.append(answer["building"])
-        self.assertEqual((seen[-1]["kind"], seen[-1]["job"]), ("build", "slow.py::slow"))
-        self.assertIn(str(self.folder / "XBF" / "slow.xbf"), seen[-1]["outputs"])
-        self.assertEqual((heard(file("")), file("")["progress"]), (quiet, before["progress"]),
-                         "a file's page hears nothing of the model writing it")
-        for name in ("one", "two", "three"):
-            (self.folder / f"{name}.go").touch()
-        moved = False
-        while not (moved and answer["building"] is None):
-            answer = get(f"after={version}&progress={mark}&wait=60")
-            mark = answer["progress"]
-            if answer["version"] != version:
-                moved, version = True, answer["version"]
-        self.assertIsNone(answer["failed"])
-        engine_daemon.communicate(building, self.env)
-        self.assertEqual(building.returncode, 0)
-        # A build that fails says so to the model's page, and where it was; the file's, nothing.
-        self.write(size=5, last="seal", fail=True)
-        for name in ("one", "two", "three"):
-            (self.folder / f"{name}.go").touch()
-        failed = self.start("slow.py")
-        while not answer["failed"]:
-            answer = get(f"after={version}&progress={mark}&wait=60")
-            mark = answer["progress"]
-        self.assertIsNone(answer["building"])
-        self.assertEqual(answer["failed"]["model"], "slow.py::slow")
-        self.assertIn("RuntimeError: no", answer["failed"]["error"])
-        self.assertEqual(answer["failed"]["progress"]["detail"], "seal")
-        engine_daemon.communicate(failed, self.env)
-        self.assertEqual(failed.returncode, 1)
-        self.assertEqual((heard(file("")), file("")["progress"]), (quiet, before["progress"]))
-
 
 def setUpModule() -> None:
     # The registry and cache of every engine this module starts are its own, never the developer's
-    # (``engine_daemon.isolate``); each test still names its own engine folder.
-    from tests.python.support import engine_daemon
+    # (``viewer_service.isolate``); each test still names its own engine folder.
+    from tests.python.support import viewer_service
 
-    engine_daemon.isolate(unittest.addModuleCleanup)
+    viewer_service.isolate(unittest.addModuleCleanup)
 
 
 if __name__ == "__main__":

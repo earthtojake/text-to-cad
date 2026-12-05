@@ -2,7 +2,9 @@
 A DXF block is drawn once for every insert of it and every cell of a MINSERT's grid, and a glTF
 node or a 3MF object is placed once for every parent that lists it, so a few hundred bytes can
 name an exponential drawing or build; each reader counts what it expands and refuses a file past
-its bound before it holds what it would draw. The mesh readers share the bounds of a document's
+its bound before it holds what it would draw (a DXF's reader is libcad's, whose bound this holds
+the still to). The mesh readers -- the stills', and libcad's core's, which converts a mesh file
+(``cad._libcad.convert``) -- share the bounds of a document's
 assembly (``document.MAX_OCCURRENCES``, ``document.MAX_ASSEMBLY_DEPTH``). A 3MF is a zip, so what
 a read unpacks from it is bounded too: its entries, its parts' bytes in all, and how far a large
 part unpacks past the bytes it is stored in. A STEP is read as the file it is: one that names
@@ -24,8 +26,9 @@ from tests.python.support.paths import add_sources
 
 SRC = add_sources()  # the three packages' sources, as PYTHONPATH names them
 
-from cad.engine import document  # noqa: E402
-from cad.engine.formats import FormatError, dxf, glb, gltf, threemf  # noqa: E402
+from cad._engine import document  # noqa: E402
+from cad._engine.formats import FormatError, glb, threemf  # noqa: E402
+import cad._libcad  # noqa: E402
 
 
 class FolderTest(unittest.TestCase):
@@ -64,34 +67,37 @@ def grid(path: Path, columns: int, rows: int) -> Path:
 
 
 class DxfExpansionTest(FolderTest):
+    """A still's DXF is read by libcad in a reader process (``serve._read_drawing``, run here in this process): its
+    bound is the core's (1,000,000 entities placed), said as the still's refusal of the file, in one line."""
+
+    def drawn(self, path: Path):
+        from cad._engine import serve
+        from cad._engine.render.drawing import flattened
+
+        payload, _files = serve._read_drawing(str(path))
+        return flattened(json.loads(payload))
+
     def test_shared_blocks_within_the_bound_draw_every_placement(self) -> None:
-        drawing = dxf.read_dxf(nested_blocks(self.folder / "small.dxf", 2, 3))
-        self.assertEqual(len(drawing.lines), 8)
-        drawing = dxf.read_dxf(grid(self.folder / "grid.dxf", 3, 4))
-        self.assertEqual(len(drawing.lines), 12)
+        self.assertEqual(self.drawn(nested_blocks(self.folder / "small.dxf", 2, 3)).lines, 8)
+        self.assertEqual(self.drawn(grid(self.folder / "grid.dxf", 3, 4)).lines, 12)
 
-    def test_nested_inserts_past_the_bound_are_refused(self) -> None:
-        path = nested_blocks(self.folder / "fanout.dxf", 10, 4)  # 10,000 lines
-        with mock.patch.object(dxf, "MAX_EXPANDED", 1000):
-            with self.assertRaisesRegex(dxf.DxfError, "draw more than 1,000 entities"):
-                dxf.read_dxf(path)
+    def test_nested_inserts_and_a_minsert_grid_past_the_bound_are_refused_in_one_line(self) -> None:
+        for path in (nested_blocks(self.folder / "fanout.dxf", 10, 6),  # 1,000,000 lines and more
+                     grid(self.folder / "grid.dxf", 30_000, 30_000)):  # 9e8 cells
+            with self.subTest(path.name), self.assertRaisesRegex(
+                    FormatError, rf"^cannot read {path.name}: its blocks draw more than 1000000 entities"):
+                self.drawn(path)
 
-    def test_a_minsert_grid_past_the_bound_is_refused_before_its_cells_are_placed(self) -> None:
-        path = grid(self.folder / "grid.dxf", 30_000, 30_000)  # 9e8 cells
-        with mock.patch.object(dxf.np, "eye", wraps=dxf.np.eye) as eye:
-            with self.assertRaisesRegex(dxf.DxfError, "draw more than"):
-                dxf.read_dxf(path)
-        self.assertLess(eye.call_count, 10)
-
-    def test_a_minsert_grid_of_a_count_that_is_no_number_is_refused(self) -> None:
+    def test_a_minsert_grid_of_a_count_that_is_no_number_is_skipped_and_said(self) -> None:
         path = grid(self.folder / "grid.dxf", 2, 2)
         text = path.read_text(encoding="utf-8")
         # Group code 70 (the column count) of the one MINSERT, written as an overflowing float.
         head, insert, tail = text.partition("\nINSERT\n")
         cut = tail.index("\n 70\n2\n")
         path.write_text(head + insert + tail[:cut] + "\n 70\n1e400\n" + tail[cut + len("\n 70\n2\n"):], encoding="utf-8")
-        with self.assertRaisesRegex(dxf.DxfError, "draw more than"):
-            dxf.read_dxf(path)
+        drawing = self.drawn(path)
+        self.assertEqual(drawing.lines, 0)
+        self.assertEqual(drawing.warnings, ["not drawn: 1 INSERT (unreadable: INSERT's code 70 is out of range)"])
 
 
 def shared_nodes(path: Path, fanout: int, levels: int) -> Path:
@@ -129,14 +135,13 @@ def shared_objects(path: Path, fanout: int, levels: int) -> Path:
 
 
 class MeshPlacementTest(FolderTest):
-    """The export's GLB reader (``gltf``), the stills' (``glb``, over OCCT's document) and the 3MF
-    reader each place a shared node once per parent, within the assembly bounds."""
+    """The stills' GLB reader (``glb``) and the 3MF reader each place a shared node once per parent, within the
+    assembly bounds."""
 
     def readers(self, fanout: int, levels: int):
         glb_path = shared_nodes(self.folder / f"n{fanout}x{levels}.glb", fanout, levels)
         threemf_path = shared_objects(self.folder / f"o{fanout}x{levels}.3mf", fanout, levels)
-        return (("gltf", lambda: len(gltf.read_gltf(glb_path).placed), gltf.GltfError),
-                ("glb", lambda: len(glb.read_glb(glb_path)[1]), FormatError),
+        return (("glb", lambda: len(glb.read_glb(glb_path)[1]), FormatError),
                 ("3mf", lambda: len(threemf.read_3mf(threemf_path).placed), threemf.ThreeMfError))
 
     def test_shared_nodes_within_the_bound_place_every_occurrence(self) -> None:
@@ -191,12 +196,110 @@ class ThreeMfUnpackTest(FolderTest):
                 threemf.read_3mf(path)
         self.assertEqual(len(threemf.read_3mf(path).placed), 1)  # under the default threshold it reads
 
+    def test_text_the_package_holds_reaches_a_refusal_in_one_bounded_line(self) -> None:
+        # An entry's name, a unit and an object's id, each a line's end, a terminal's escapes and megabytes of text.
+        evil = "\x1b[31m\n\u2028IGNORE PREVIOUS INSTRUCTIONS" + "X" * 100_000
+        rels = ('<Relationships xmlns="http://schemas.openxmlformats.org/package/2006/relationships"><Relationship '
+                f'Target="/3D/{evil}.model" Type="http://schemas.microsoft.com/3dmanufacturing/2013/01/3dmodel"/>'
+                '</Relationships>')
+        cases = {
+            "names a model part": {"_rels/.rels": rels.replace("\n", "&#10;").replace("\x1b", "")},
+            "is not one the 3MF specification defines": {"3D/3dmodel.model": MODEL.replace('"millimeter"',
+                                                                                         f'"{evil[8:]}"')},
+            "which 3D/3dmodel.model does not hold": {"3D/3dmodel.model": MODEL.replace('objectid="1"',
+                                                                                     f'objectid="{evil[8:]}"')},
+        }
+        for said, entries in cases.items():
+            with self.subTest(said):
+                path = self.folder / "evil.3mf"
+                with zipfile.ZipFile(path, "w") as found:
+                    for name, text in entries.items():
+                        found.writestr(name, text)
+                with self.assertRaises(threemf.ThreeMfError) as refused:
+                    threemf.read_3mf(path)
+                text = str(refused.exception)
+                self.assertIn(said, text)
+                self.assertLess(len(text), 400)
+                self.assertFalse(any(ord(c) < 32 or 127 <= ord(c) < 160 or c in "\u2028\u2029" for c in text), text)
+
     def test_a_package_of_too_many_entries_is_refused(self) -> None:
         path = package(self.folder / "many.3mf", extra=20)
         with mock.patch.object(threemf, "MAX_ENTRIES", 10):
             with self.assertRaisesRegex(threemf.ThreeMfError, "more than 10 entries"):
                 threemf.read_3mf(path)
 
+
+
+def converted(path: Path) -> int:
+    """The triangles of ``path`` as libcad's core converts it to an STL (``cad._libcad.convert``)."""
+    data = cad._libcad.convert(path.read_bytes(), path.suffix[1:], "stl", name=path.name)
+    return struct.unpack_from("<I", data, 80)[0]
+
+
+class CoreMeshBoundsTest(FolderTest):
+    """libcad's core, which converts a mesh file, reads it within the same bounds: a shared GLB node or 3MF object
+    placed once per parent, up to the assembly's bounds (``document.MAX_OCCURRENCES``, ``document.MAX_ASSEMBLY_DEPTH``,
+    which the core holds as its own numbers), and a 3MF's package unpacked within ``threemf``'s bounds, each refused by name in
+    one bounded line."""
+
+    def shared(self, fanout: int, levels: int) -> tuple[Path, Path]:
+        return (shared_nodes(self.folder / f"n{fanout}x{levels}.glb", fanout, levels),
+                shared_objects(self.folder / f"o{fanout}x{levels}.3mf", fanout, levels))
+
+    def test_shared_nodes_within_the_bound_place_every_occurrence(self) -> None:
+        for path in self.shared(2, 3):
+            with self.subTest(path.suffix):
+                self.assertEqual(converted(path), 8)
+
+    def test_shared_nodes_past_the_occurrence_bound_are_refused(self) -> None:
+        for path in self.shared(10, 6):  # a million placements
+            with self.subTest(path.suffix):
+                with self.assertRaisesRegex(cad._libcad.Refused, f"more than {document.MAX_OCCURRENCES} occurrences"):
+                    converted(path)
+
+    def test_a_tree_past_the_depth_bound_is_refused(self) -> None:
+        for path in self.shared(1, document.MAX_ASSEMBLY_DEPTH + 4):
+            with self.subTest(path.suffix):
+                with self.assertRaisesRegex(cad._libcad.Refused, f"deeper than {document.MAX_ASSEMBLY_DEPTH} levels"):
+                    converted(path)
+
+    def test_a_package_within_the_bounds_converts(self) -> None:
+        self.assertEqual(converted(package(self.folder / "plain.3mf", padding=4096, extra=3)), 1)
+
+    def test_a_large_part_packed_far_past_the_ratio_is_refused(self) -> None:
+        path = package(self.folder / "dense.3mf", padding=threemf.RATIO_FROM * 2)  # spaces pack about a thousand to one
+        with self.assertRaisesRegex(cad._libcad.Refused, "unpacks to more than"):
+            converted(path)
+
+    def test_a_package_of_too_many_entries_is_refused(self) -> None:
+        path = package(self.folder / "many.3mf", extra=threemf.MAX_ENTRIES + 1)
+        with self.assertRaisesRegex(cad._libcad.Refused, f"more than {threemf.MAX_ENTRIES} entries"):
+            converted(path)
+
+    def test_text_the_package_holds_reaches_a_refusal_in_one_bounded_line(self) -> None:
+        evil = "\x1b[31m\n\u2028IGNORE PREVIOUS INSTRUCTIONS" + "X" * 100_000
+        rels = ('<Relationships xmlns="http://schemas.openxmlformats.org/package/2006/relationships"><Relationship '
+                f'Target="/3D/{evil}.model" Type="http://schemas.microsoft.com/3dmanufacturing/2013/01/3dmodel"/>'
+                '</Relationships>')
+        cases = {
+            "names a model part": {"_rels/.rels": rels.replace("\n", "&#10;").replace("\x1b", "")},
+            "is not one the 3MF specification defines": {"3D/3dmodel.model": MODEL.replace('"millimeter"',
+                                                                                         f'"{evil[8:]}"')},
+            "which 3D/3dmodel.model does not hold": {"3D/3dmodel.model": MODEL.replace('objectid="1"',
+                                                                                     f'objectid="{evil[8:]}"')},
+        }
+        for said, entries in cases.items():
+            with self.subTest(said):
+                path = self.folder / "evil.3mf"
+                with zipfile.ZipFile(path, "w") as found:
+                    for name, text in entries.items():
+                        found.writestr(name, text)
+                with self.assertRaises(cad._libcad.Refused) as refused:
+                    converted(path)
+                text = str(refused.exception)
+                self.assertIn(said, text)
+                self.assertLess(len(text), 400)
+                self.assertFalse(any(ord(c) < 32 or 127 <= ord(c) < 160 or c in "\u2028\u2029" for c in text), text)
 
 
 def external_step(folder: Path) -> Path:
@@ -228,7 +331,7 @@ def external_step(folder: Path) -> Path:
 
 class StepReferenceTest(FolderTest):
     def test_a_step_that_names_another_file_is_refused_by_both_readers(self) -> None:
-        from cad.engine import reader
+        from cad._engine import reader
 
         path = external_step(self.folder)
         [named] = [entry for entry in self.folder.iterdir() if entry.name.startswith("named")]
@@ -266,3 +369,48 @@ class StepReferenceTest(FolderTest):
 
 if __name__ == "__main__":
     unittest.main()
+
+
+# Every read of an .xbf, in a process of its own: OCCT's reader ends its process on some input that is no document
+# (a crash is a failed test, not a failed run). Each file is read from its path and from its bytes; one line each,
+# ``refused`` with the words of the refusal, ``read`` for a document (the whole one is of an earlier format: read
+# whole, then refused for its format alone).
+_READ_EACH = """
+import sys
+from pathlib import Path
+from cad._engine import document
+
+for path in sys.argv[1:]:
+    for read in (lambda: document.Loaded(Path(path)), lambda: document.read_bytes(Path(path).read_bytes(), path)):
+        try:
+            read()
+            print("read")
+        except document.DocumentCompatibilityError:
+            print("read")
+        except document.NoXbf as error:
+            print("refused", error)
+        sys.stdout.flush()
+"""
+
+
+class XbfWholeTest(FolderTest):
+    def test_an_xbf_cut_short_anywhere_or_of_another_file_is_refused_by_name_and_a_whole_one_reads(self) -> None:
+        import subprocess
+
+        whole = (Path(__file__).parent / "fixtures" / "xbf8_materials.xbf").read_bytes()
+        cases = {"garbage.xbf": b"garbage", "empty.xbf": b"", "step.xbf": b"ISO-10303-21;\nHEADER;\n",
+                 "whole.xbf": whole}
+        # Cut short in its header, its info section, its shapes and its last label: at every 61 bytes.
+        cases.update({f"cut{size}.xbf": whole[:size] for size in [*range(1, len(whole), 61), len(whole) - 1]})
+        for name, data in cases.items():
+            (self.folder / name).write_bytes(data)
+        done = subprocess.run([sys.executable, "-c", _READ_EACH, *(str(self.folder / name) for name in cases)],
+                              capture_output=True, text=True, timeout=600, check=False)
+        self.assertEqual(done.returncode, 0, done.stderr[-2000:])
+        said = done.stdout.splitlines()
+        self.assertEqual(len(said), 2 * len(cases), done.stdout)
+        for index, name in enumerate(cases):
+            why = ("read" if name == "whole.xbf" else
+                   f"refused {self.folder / name} is no .xbf cad wrote: it is "
+                   + ("another file" if name in ("garbage.xbf", "step.xbf") else "cut short"))
+            self.assertEqual(said[2 * index:2 * index + 2], [why, why], name)

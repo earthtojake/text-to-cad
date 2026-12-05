@@ -27,7 +27,7 @@ function box([x, y, z], size) {
   const faces = [[0, 2, 1, 0, 3, 2], [4, 5, 6, 4, 6, 7], [0, 1, 5, 0, 5, 4], [2, 3, 7, 2, 7, 6], [1, 2, 6, 1, 6, 5], [3, 0, 4, 3, 4, 7]];
   return new Float32Array(faces.flat().flatMap(index => corners[index]));
 }
-// cadgen's exports of two boxes, a polished red base and a blue rider (`fixtures/README.md`):
+// cad's exports of two boxes, a polished red base and a blue rider (`fixtures/README.md`):
 // `pair.glb` static, and `pair.slide.glb` with the rider's clip, one named node per occurrence.
 function glbBytes(name = "pair.glb") {
   const bytes = readFileSync(new URL(`../lib/render/fixtures/${name}`, import.meta.url));
@@ -70,6 +70,8 @@ test("every file family the parity page draws reaches its viewer builder; a STEP
   for (const kind of ["step", "stp", "dxf", ""]) assert.equal(headlessSceneFamily(job(kind)), null, kind || "(none)");
   assert.equal(headlessSceneFamily(job("stl")), headlessSceneFamily(job("3mf")), "STL and 3MF are one family: the mesh renderer's");
   assert.equal(headlessSceneFamily(job("urdf")), headlessSceneFamily(job("srdf")), "URDF and SRDF are one family: the robot renderer's");
+  // A model's document, held or its file, is the engine document's family.
+  assert.equal(headlessSceneFamily(job("xbf")).name, "xbf");
 
   // What each family's build returns IS its builder's scene: the viewer renderer's own object.
   const document = await buildGlbDocumentFromBuffer(glbBytes());
@@ -114,7 +116,7 @@ test("the look is really worn: a GLB keeps its authored finish in Solid and Rend
   render.dispose();
 });
 
-// A robot job carries the payload cadgen resolved and the control vector it validated.
+// A robot job names its file and the control vector it validated.
 const robotJob = (kind, robot, controls) => job(kind, { resolved: { kind, url: `/__render_asset/part.${kind}`, inputPath: `/models/part.${kind}`, robot, controls } });
 
 test("a robot opens on the headless stage at the control vector cadgen resolved for the job, through its joint matrices", async () => {
@@ -135,7 +137,8 @@ test("a robot opens on the headless stage at the control vector cadgen resolved 
     const rowMajor = expected.transpose().toArray();
     frame.forEach((value, index) => assert.ok(Math.abs(value - rowMajor[index]) < 1e-9, `${link}[${index}]`));
   }
-  await assert.rejects(family.load(job("urdf"), { resources: null }), /resolved\.robot/, "a job without the payload is refused, never parsed on the page");
+  await assert.rejects(family.load({ resolved: { kind: "urdf", url: "http://engine.test/" } }), /resolved\.inputPath/,
+    "a job that names no file is refused: the page reads a robot from its files alone");
   opened.dispose();
   posed.dispose();
 });

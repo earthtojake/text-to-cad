@@ -20,7 +20,7 @@
 // chords (`NON_LANGUAGE`). Anything else that must stay as written is one line of
 // `UI_STRINGS_ALLOWLIST` — a file, the text, and why — and a line that no longer matches anything
 // fails too, so the list never outlives what it excuses. An exception's message is no label: what
-// a viewer throws is a diagnostic, said as written, like cadgen's own words.
+// a viewer throws is a diagnostic, said as written, like cad's own words.
 import fs from 'node:fs';
 import path from 'node:path';
 import { fileURLToPath, pathToFileURL } from 'node:url';
@@ -189,17 +189,12 @@ export async function checkUiStrings(repo, { allowlist = UI_STRINGS_ALLOWLIST, r
 // What stays as written, one line each: [file, text on the line or the literal, why].
 export const UI_STRINGS_ALLOWLIST = [
   ['packages/ui/src/annotation/views.js', 'current view', "a view's name in the prompt the agent reads, not on screen"],
-  ['packages/ui/src/renderers/kit/tools/quick-edit/quickEditPrompt.js', 'Snapshot (${})', "a file's label in the prompt the agent reads"],
   ['packages/ui/src/file-viewer/navigation/NavbarLinks.jsx', 'Feedback:', "the title of the GitHub issue Feedback opens, for the project's own tracker"],
   ['packages/ui/src/export/ExportControls.tsx', 'font-normal! leading-(--cad-leading-xs)!', "Sonner's class names for a toast's title, no words"],
   ['packages/ui/src/renderers/kit/camera/viewportCameraKit.js', 'Jump to', "each view's English name; `viewPlaneTitle` says it on screen from its sides"],
   ['packages/ui/src/renderers/kit/status/ViewUpdateStatus.jsx', 'Meshing parts', "the status vocabulary's counted meshing line, said by its key (`statusLabels.js`)"],
   ['packages/ui/src/renderers/xbf/xbfMenus.js', 'Viewer', "the empty-space menu descriptor's own name, never drawn"],
   ['apps/mcp/src/host/bridge.ts', 'is not supported', "a JSON-RPC error to the host, not to a person"],
-  ['packages/ui/src/export/formats.ts', 'Gerbers', "a fabrication file format's own name, as KiCad and every fab write it"],
-  ['packages/ui/src/export/formats.ts', 'BOM', "a fabrication file's own name, as KiCad and every assembler write it"],
-  ['packages/ui/src/export/formats.ts', 'ODB++', "a fabrication file format's own name"],
-  ['packages/ui/src/export/formats.ts', 'IPC-2581', "a fabrication file format's standard's name"],
 ];
 
 const isMain = process.argv[1] && path.resolve(process.argv[1]) === fileURLToPath(import.meta.url);

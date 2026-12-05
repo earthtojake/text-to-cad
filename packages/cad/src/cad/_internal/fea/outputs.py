@@ -2,7 +2,7 @@
 (``result.vtu``) and a picture of each field.
 
 ``result.glb`` is a binary glTF of the deformed boundary surface, coloured by the value ramp as a texture -- a one-row
-PNG of :data:`RAMP` -- read at ``TEXCOORD_0``, the stress normalised to the ramp's range, so OCCT's stills, three.js
+PNG of :data:`RAMP` -- read at ``TEXCOORD_0``, the stress normalised to the ramp's range, so the engine's stills, three.js
 and any other glTF viewer colour it the same, and a contour stays sharp across a triangle where vertex colours would
 blur it. The raw fields ride along as attributes (``_VON_MISES``, ``_DISPLACEMENT`` in glTF metres and axes, unscaled;
 ``_FACE``; :func:`write_glb`), and the mesh's ``extras`` say what each is, with the ramp, the face refs, the study and
@@ -12,7 +12,7 @@ result path adds no dependency the solver did not already need.
 ``result.vtu`` is VTK's unstructured grid, binary: the volume's linear tetrahedra with the displacement vector and von
 Mises at each node (and each element's part, for an assembly), which meshio, PyVista and ParaView read as they are.
 
-The pictures are the engine's stills of the GLB (``cad.engine.api.snapshot``), one per field, each with a colour bar
+The pictures are the engine's stills of the GLB (``cad._engine.api.snapshot``), one per field, each with a colour bar
 under it giving the field, its units and its range (:func:`draw_pictures`).
 """
 
@@ -260,7 +260,7 @@ def write_glb(path: Path, *, positions: "np.ndarray", displacement: "np.ndarray"
     binary = b"".join(blobs)
     total = 12 + 8 + len(header) + 8 + len(binary)
     path.parent.mkdir(parents=True, exist_ok=True)
-    from cad.engine.export.glb import BIN_CHUNK, JSON_CHUNK, MAGIC, VERSION
+    from cad._engine.export.glb import BIN_CHUNK, JSON_CHUNK, MAGIC, VERSION
 
     with open(path, "wb") as handle:
         handle.write(struct.pack("<III", MAGIC, VERSION, total))
@@ -317,12 +317,12 @@ def draw_pictures(folder: Path, *, glb: Path, stress_png: str, displacement_png:
                   max_von_mises_mpa: float, max_displacement_mm: float) -> str | None:
     """``stress_png``, the engine's still of ``glb``, and ``displacement_png``, of the same surface coloured by how far
     each point moved, both into ``folder``, each with its colour bar under it (:func:`colour_bar`). None when both are
-    drawn; else why none could be (no display to draw on, the stills' renderer missing), in a line, and neither is left
+    drawn; else why none could be (the stills' renderer missing), in a line, and neither is left
     behind."""
     import numpy as np
 
     try:
-        from cad.engine.api import snapshot
+        from cad._engine.api import snapshot
 
         moved = folder / "displacement.glb"
         magnitude = np.linalg.norm(np.asarray(surface["displacement"]), axis=1)

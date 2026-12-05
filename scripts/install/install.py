@@ -54,7 +54,7 @@ ended non-zero or could not run at all; 75 where that step ran nothing because a
 status for it, which only a run a cad server began gets); 2 for an option.
 
 ``CAD_INSTALL_REPORT`` names a file where the run says what it did (``write_report``), for the hand-over of cad
-0.11.12 and 0.11.13 (their ``cad_server._internal.install_script``, which sets it and judges the file the moment it
+0.11.12 and 0.11.13 (their ``cad._compat.bridge.install_script``, which sets it and judges the file the moment it
 is there): ``{"schema": "text-to-cad install report/1", "release": <the cad this computer has after the run; null
 where it has none>, "setup": <the cad step's exit status: 0 where cad was installed, installed again, or was here
 already and starts>, "apps": {<app>: "installed" | "updated" | "removed" | "skipped" | "failed" | "not found"}}``,

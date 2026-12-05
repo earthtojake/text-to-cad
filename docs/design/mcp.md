@@ -1,0 +1,59 @@
+# cad mcp
+
+What an agent app starts for cad's CAD app (`cad mcp`; `cad-mcp`, its command in releases before, is the same entry
+point): it serves the app MCP on its standard input and output, in its own process. Imported as `cad._mcp.stdio`, part of the
+`cad` distribution.
+
+Every message is answered by the protocol core (`cad._mcp.core`), the same one the viewer's `/mcp` route
+answers earlier releases' stdio relays with, over a router of this process's own (`transport.App`). The CAD app's page
+reads through it, by its card's call (`cad_http`), the documents' bytes, the view core's files beside the page, and
+the models live workers hold, from the record they keep. Two of these processes at once (an app starts one per
+conversation) share what must be shared through files: the record, the library.
+
+**Its tools.** The Codex app is offered `cad_open` and `cad_show`, which show a model in a tab, the page's own tools,
+and the verb tools, `cad_inspect`, `cad_snapshot`, `cad_export` and `cad_dfm`; every other app is offered none
+(`cad._mcp.host`). A verb tool is its `cad` command: one catalogue (`cad._mcp.catalog`) reads each tool off its
+command's parser -- its title the command, its description the verb's summary and forms, an argument per positional
+and option with the parser's own help: the file is `source`, the file `cad export` and `cad snapshot` write `dst`,
+`--min-volume` is `min_volume`, a repeated option an array, a switch a boolean. A call runs the command with `--json`,
+in a process of its own, from the agent's folder (where any other path an option names is read from), and answers what
+it printed: its JSON as the result's structured content and as its text, and a refusal of the command's own (`{"ok":
+false, "error", "reason"}`) as an error result with that JSON. `cad_snapshot` answers beside its JSON each picture the
+command wrote, read from the file its answer names (`output`, or each of `pictures`'), as MCP image content (base64,
+`image/png`), so an agent that cannot open a file of this computer still sees it: at most 8 pictures, each at most 3
+MiB of PNG (its base64 under the 5 MB an image most hosts take, `catalog.IMAGES`); one past either, gone or no PNG is
+named by its path in a text item after the images, and is still its file. `source` and `dst` are absolute paths, as every tool
+names a model; a model's id or a share's link is the command's to read. There is no build tool and no account tool,
+and `cad mcp` never signs in. The remote's MCP server lists its tools from the same catalogue, where each argument says
+which server offers it (`dst` and the options that name a path of the computer's locally alone, an export's `format`
+hosted alone): its copy is `apps/hosted/src/mcp/tools.generated.json`, written by `scripts/generated/regenerate.py`
+and held to the parsers by `tests/python/packages/cad/mcp/test_catalog.py`. Each tool's exchanges are data, `tests/mcp/verbs/<tool>.json` (a call,
+then the structured content it answers, what changes from run to run masked, and the images beside it), which `cad mcp` answers over stdio and
+its command prints alike.
+
+What it does on its own:
+
+- **Starts the viewer and the base as it begins**, on a thread it never waits for, so the first answer is never
+  late for them. The viewer is started where none runs, detached, and silent where it cannot start. Where cad is
+  installed globally and this process is another cad (Codex's plugin line runs `cad mcp` from uvx's cache, at the
+  plugin's release), it is the installed cad's, by its own `cad server start`, so the viewer is the one that updates
+  itself. Where no cad is installed and this process runs from uv's cache, it first installs cad, once, with
+  `uv tool install --managed-python --python 3.14 cad` (the Python flags are cad's own and may change with any
+  release), within four minutes, never with `--force`: where uv refuses, the viewer is started by this process's
+  Python and the log says why. Run from anywhere else, it starts the viewer, detached and never waited for, where none runs. The base, the
+  environment the CAD kernel runs in, is made where it is not.
+- **Serves the CAD app at its own release**, the plugin's, whatever release the viewer runs. The app is never offered
+  an update: its page has no update button and its agent no update line.
+- **Asks the viewer for what only it has**: a web viewer page's link (`cad_show` in an app that shows no views), a
+  card's Copy link, and whether a browser page shows a model (its `page` op; a viewer of an earlier release, which
+  has none, cannot say, so this process opens the browser on each model once). Where no viewer answers, a launch waits
+  for the one it started only while that start may still be under way, then answers in one line.
+- **Opens the person's browser** where a `cad_show` in an app that shows no views asks, in the app's own environment,
+  and tells its session whether it opened.
+- **Says which app started it**, read from its parent processes: the server offers its tools to the Codex app
+  alone, told from `codex exec` and the Codex terminal UI by that program, whatever the app declares.
+  `CAD_MCP_PRESENTATION=tabs|text` in this process's environment is a development switch: that presentation is
+  then served to any app, for testing. `--startup-timeout SECONDS`, which configs of releases before give, is taken
+  and ignored.
+
+Ending: it leaves when its input closes, or on SIGTERM, SIGHUP or SIGINT, its app closed whatever signals follow.

@@ -1,6 +1,6 @@
 import assert from 'node:assert/strict';
 import { test } from 'node:test';
-import { clientOf, FORGET_LIMIT, INSTALL_LIMIT, rateLimiter } from './limit.mjs';
+import { bindingLimiter, clientOf, FORGET_LIMIT, INSTALL_LIMIT, rateLimiter } from './limit.mjs';
 
 const clock = (at = 0) => { const now = () => at; now.advance = ms => { at += ms; }; return now; };
 
@@ -36,8 +36,21 @@ test('the map keeps at most its size, the oldest key evicted first', () => {
   assert.equal(limiter.size, 3);
 });
 
-test("the client is Vercel's forwarded address, else x-forwarded-for's first hop, else none", () => {
-  assert.equal(clientOf(new Headers({ 'x-vercel-forwarded-for': '203.0.113.7', 'x-forwarded-for': '198.51.100.1' })), '203.0.113.7');
-  assert.equal(clientOf(new Headers({ 'x-forwarded-for': '198.51.100.1, 10.0.0.1' })), '198.51.100.1');
+test("the client is the address Cloudflare connected from, never x-forwarded-for's, which a client writes; else none", () => {
+  assert.equal(clientOf(new Headers({ 'cf-connecting-ip': '203.0.113.7', 'x-forwarded-for': '198.51.100.1' })), '203.0.113.7');
+  assert.equal(clientOf(new Headers({ 'x-forwarded-for': '198.51.100.1, 10.0.0.1' })), null);
   assert.equal(clientOf(new Headers()), null);
+});
+
+test("the Worker's limiter asks the binding under a salted hash of the key, and a refusal waits the binding's period", async () => {
+  const asked = [];
+  const counts = new Map();
+  const binding = { async limit({ key }) { asked.push(key); counts.set(key, (counts.get(key) ?? 0) + 1); return { success: counts.get(key) <= 1 }; } };
+  const limiter = bindingLimiter(binding, { period: 60, salt: 'version-a' });
+  assert.deepEqual(await limiter.take('address 203.0.113.7'), { ok: true });
+  assert.deepEqual(await limiter.take('address 203.0.113.7'), { ok: false, retryAfter: 60 });
+  assert.deepEqual(await limiter.take('address 198.51.100.1'), { ok: true });
+  // The binding never sees the address, and another salt (a new version of the Worker) counts afresh.
+  assert.ok(asked.every(key => /^[A-Za-z0-9_-]{43}$/.test(key) && !key.includes('203')));
+  assert.deepEqual(await bindingLimiter(binding, { period: 60, salt: 'version-b' }).take('address 203.0.113.7'), { ok: true });
 });

@@ -55,6 +55,11 @@
  *             updated or skipped, so which agent apps a computer has is never sent. Which (`app`, the install's own
  *             key for it, checked by its shape), why (`INSTALL_FAILURES`), a word cad chose, and the whole seconds it
  *             took. Its row names the app `plugin_app`: a row's `app` is the batch's, the agent app running cad.
+ *   command   runs of one `cad` command with one set of options (schema 14's): its words (`command`: `export`, `kicad
+ *             drc`), the options its own parser matched on its command line, each by its long name, sorted and joined
+ *             by `,` (`flags`: `--json,--yes`; empty for none), how many such runs there were and how many failed, by
+ *             their exit status. Words and names checked by their shapes (`COMMAND`, `FLAG`), an open set as an app
+ *             is: never an option's value, a positional, a path or a word the command's parser does not take.
  *
  * cadgen 0.7.7 to 0.7.15 (schemas 1 and 2) send `tool`, `view` and `file`: one distinct file, once a day,
  * by a salted code. Its code goes no further: a batch's are read as `files`, one of each format they name.
@@ -99,6 +104,9 @@
  * it did not install a newer cad (`UPDATE_CAUSES`, by outcome; `none` where the attempt's record names none), never
  * uv's words; and two outcomes no schema before it sends, `lost` and `blocked`. A row of schema 12 or
  * earlier keeps its key, and carries no cause.
+ *
+ * Schema 14 is schema 13 with `command`, which no schema before it sends: each `cad` command that ran, with the names
+ * of the options it was given, where before only what a command built, exported or drew was counted.
  */
 
 import { createHash } from 'node:crypto';
@@ -196,10 +204,13 @@ export const CONTROLS = new Set([
   // A model's routines (the sidebar's Animation or Motion, Preview's playbar), and its Position.
   'animation_play', 'animation_clip', 'animation_speed', 'animation_loop', 'animation_autoplay', 'animation_release',
   'position_joint', 'position_preset', 'position_reset', 'position_knob',
+  // A model's Params tab: on screen, a preview built, the values sent in a prompt.
+  'parameters_tab', 'parameters_preview', 'parameters_prompt',
   // The floating sidebar's sections (which older releases send), and the trees.
   'sidebar_tree', 'sidebar_position', 'sidebar_animation', 'sidebar_layers', 'sidebar_sdf',
   'tree_filter', 'tree_visibility', 'layer_visibility',
-  // A part's menu, over the model or in its tree, and the view's menu's Select tangent faces and edges.
+  // A part's menu, over the model or in its tree, and the view's menu's Select tangent faces and edges (which older
+  // releases send).
   'menu_copy_reference', 'menu_select', 'menu_isolate', 'menu_exit_all_isolates', 'menu_hide_others', 'menu_show_all',
   'menu_hide', 'menu_reveal', 'menu_expand', 'menu_collapse', 'menu_expand_all', 'menu_collapse_all', 'menu_zoom_fit',
   'menu_zoom_selection',
@@ -210,16 +221,29 @@ export const CONTROLS = new Set([
   'look_at', 'isolate', 'view_cube', 'view_cube_drag', 'fit',
   // Quick Edit's Copy, Queue and Send.
   'quick_edit_copy', 'quick_edit_queue', 'quick_edit_send', 'quick_edit_shown', 'quick_edit_dismissed', 'board_side', 'board_dimension',
-  // The navbar, its file menu and its name menu's Models and Files (the explorer), and the app menu.
+  // The navbar, its file menu (Open in new tab, a standalone document's Import its folder as a project, a shared
+  // document's Download files, Previous and Next in project, which [ and ] count too), the project's name before the document's, the logo (`home`: the way home) and the app menu. The name
+  // menu's Models and Files (the explorer), gone since projects replaced them: no view sends them now, but older
+  // releases do. Then the search of every document: opened, a document picked from it, one opened beside the view.
   'navbar_back', 'navbar_forward', 'models', 'models_open', 'models_filter',
   'explorer', 'explorer_filter', 'file_copy_path', 'file_copy_link', 'file_reveal', 'file_open_app', 'home',
+  'file_import_folder', 'file_open_beside', 'file_download_files', 'project_crumb', 'project_previous', 'project_next',
+  'search_open', 'search_pick', 'search_new_tab',
   'theme_system', 'theme_light', 'theme_dark', 'language', 'feedback',
   // Export, by format.
   'export_step', 'export_stl', 'export_threemf', 'export_glb', 'export_dxf', 'export_xbf', 'export_original',
   'export_gerbers', 'export_drill', 'export_pos', 'export_bom', 'export_odb', 'export_ipc', 'export_pdf',
-  // The home.
-  'home_search', 'home_filter_all', 'home_filter_models', 'home_filter_files', 'home_layout_grid', 'home_layout_list',
+  // The home: `home_pick` is Import's File (its Open,
+  // before), `home_import_folder` its Folder; and a project's menu and a long place's Show more (`home_project_more`). Older releases also send a kind's chip (`home_kind_<kind>`, All's
+  // `home_kind_all`) and `home_sort_kind`, which are still counted.
+  'home_search', 'home_kind_all', 'home_kind_models', 'home_kind_drawings', 'home_kind_boards', 'home_kind_schematics', 'home_kind_robots',
+  'home_layout_grid', 'home_layout_list',
   'home_open', 'home_pick', 'home_copy_path', 'home_copy_link', 'home_reveal', 'home_pin', 'home_unpin', 'home_delete', 'home_delete_cancel',
+  'home_import_folder', 'home_project_copy_path', 'home_project_reveal', 'home_project_remove', 'home_project_more',
+  // The home's places (a row of its sidebar: pinned, peeking or a phone's sheet), its Sort, a document's and a project's Open
+  // in new tab (or Open in browser), and the way back to the document just left (its button, or Escape).
+  'home_place_recents', 'home_place_pinned', 'home_place_standalone', 'home_place_project',
+  'home_sort_activity', 'home_sort_name', 'home_sort_kind', 'home_sort_viewed', 'home_sort_edited', 'home_open_new_tab', 'home_project_open_new_tab', 'home_back',
 ]);
 const WHERE = new Set(['tool', 'route', 'request', 'build', 'command', 'page']);
 // Why a CAD tool's call failed (`cad_server/analytics.py`: `FAILURES`): the caller's, the view's, the machine's or
@@ -302,6 +326,12 @@ const INSTALL_COLOURS = new Set(['24bit', '256', 'none']);
 const INSTALL_FAILURES = new Set(['timeout', 'command', 'network', 'exception', 'other']);
 const MAX_INSTALL_SECONDS = 100_000;
 const MAX_INSTALL_APPS = 64;
+// A `cad` command that ran, schema 14's (`cad_server/analytics.py`: `COMMAND`, `FLAG`, `MAX_FLAGS`): its words, a command
+// and, for an integration's operation, the operation; and the options its parser matched, each by its long name, at most
+// so many. Read by their shapes, never against a list: a release's new command or option is counted as any other.
+const COMMAND = /^[a-z][a-z0-9_-]{0,31}(?: [a-z][a-z0-9_-]{0,31})?$/;
+const FLAG = /^--[a-z0-9][a-z0-9-]{0,39}$/;
+const MAX_FLAGS = 32;
 // A batch's time, in whole seconds since 1970: any a clock can say (a wrong one included), never a fraction.
 export const MAX_AT = 100_000_000_000;
 // Ours: the namespace every row's id is made in (`idOf`).
@@ -327,6 +357,7 @@ export const FIELDS = {
   install: ['by', 'outcome', 'logo', 'colour', 'seconds', 'found', 'failed', 'count'],
   // `plugin_app`: the event's `app`, the app where the plugin's install failed (a row's `app` is the batch's)
   install_failure: ['plugin_app', 'reason', 'seconds', 'count'],
+  command: ['command', 'flags', 'count', 'failed'],
 };
 
 export class Invalid extends Error {}
@@ -567,6 +598,22 @@ const READERS = {
     return { key: `install_failure ${JSON.stringify([app, reason, took])}`,
       fields: { plugin_app: app, reason, seconds: took, count } };
   },
+  // The options as the client joins them: each a long name, each once, in order, none for a command line that gave none.
+  command(event, at) {
+    exactly(event, FIELDS.command, at);
+    const command = matches(event.command, COMMAND, `${at}.command`);
+    if (typeof event.flags !== 'string') fail(`${at}.flags is not a string`);
+    const flags = event.flags === '' ? [] : event.flags.split(',');
+    if (flags.length > MAX_FLAGS) fail(`${at}.flags names more than ${MAX_FLAGS} options`);
+    flags.forEach((flag, index) => {
+      matches(flag, FLAG, `${at}.flags[${index}]`);
+      if (index && flag <= flags[index - 1]) fail(`${at}.flags are not sorted, each once`);
+    });
+    const runs = some(event.count, `${at}.count`);
+    const failed = count(event.failed, `${at}.failed`);
+    if (failed > runs) fail(`${at} counts more failures than runs`);
+    return { key: `command ${JSON.stringify([command, event.flags])}`, fields: { command, flags: event.flags, count: runs, failed } };
+  },
 };
 
 // Before schema 3 only the apps sent, and the browser viewer said so by how it shows CAD.
@@ -632,6 +679,13 @@ const SCHEMAS = new Map([
   // Schema 12 with why an update did not install a newer cad (`cause`), and the updates that never said how they ended
   // (`lost`) or could not begin (`blocked`).
   [13, { fields: ['app', 'process', 'batch', 'at'], events: new Set([...NAMED_EVENTS, 'control', 'arrival', 'update', 'install', 'install_failure']), kinds: KINDS_8,
+    origin: batch => ({ channel: null, app: matches(batch.app, APP, 'app'),
+      legacy_channel: null, source: null, process: oneOf(batch.process, PROCESSES_6, 'process') }),
+    current: true, named: true, maxEvents: MAX_EVENTS_7, parts: true,
+    snapshotFailures: SNAPSHOT_FAILURES_9, buildFailures: BUILD_FAILURES_10, toolFailures: FAILURES_10, causes: true,
+    updateCauses: true }],
+  // Schema 13 with each `cad` command that ran, and the names of the options it was given.
+  [14, { fields: ['app', 'process', 'batch', 'at'], events: new Set([...NAMED_EVENTS, 'control', 'arrival', 'update', 'install', 'install_failure', 'command']), kinds: KINDS_8,
     origin: batch => ({ channel: null, app: matches(batch.app, APP, 'app'),
       legacy_channel: null, source: null, process: oneOf(batch.process, PROCESSES_6, 'process') }),
     current: true, named: true, maxEvents: MAX_EVENTS_7, parts: true,

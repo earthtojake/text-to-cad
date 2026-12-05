@@ -180,8 +180,8 @@ def _events(result) -> list[tuple[str, str | None, list | None]]:
 
 class CorpusTest(unittest.TestCase):
     def test_precision_and_recall_per_code(self) -> None:
-        from cad.engine import refs
-        from cad.engine.document import Loaded
+        from cad._engine import refs
+        from cad._engine.document import Loaded
 
         started = time.perf_counter()
         tally: dict[str, list[int]] = {}   # code: [true positives, false positives, false negatives]

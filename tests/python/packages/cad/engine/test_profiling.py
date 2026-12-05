@@ -12,8 +12,8 @@ import unittest
 from pathlib import Path
 from unittest import mock
 
-from cad.engine.api import build_script, stop
-from cad.engine.profiling import describe
+from cad._engine.api import build_script, stop
+from cad._engine.profiling import describe
 
 
 class ProfilingTest(unittest.TestCase):
@@ -24,13 +24,31 @@ class ProfilingTest(unittest.TestCase):
         cls.root = Path(temporary.name).resolve()
         state = tempfile.TemporaryDirectory(prefix="eng-", dir="/tmp" if os.name != "nt" else None)
         cls.addClassCleanup(state.cleanup)
-        cls.enterClassContext(mock.patch.dict(os.environ, {"CAD_ENGINE_DIR": state.name}))
-        # A warm worker keeps its cwd open on Windows. Stop this class's own engine
-        # before removing any fixture directory; all cases still share its warm daemon.
-        cls.addClassCleanup(stop)
-        from tests.python.support import engine_daemon
+        cls.enterClassContext(mock.patch.dict(os.environ, {"CAD_RUNTIME_DIR": state.name}))
+        # A script's worker, and a document's reader, holds its lock in the engine folder until it goes, and Windows
+        # removes no open file: this class's own viewer, workers and readers are stopped, and awaited gone, before any
+        # folder goes.
+        cls.addClassCleanup(cls.stop_everything)
+        from tests.python.support import viewer_service
 
-        engine_daemon.start()
+        viewer_service.start()
+
+    @staticmethod
+    def stop_everything() -> None:
+        import time
+
+        from cad._engine import record, workers
+        from tests.python.packages.cad.engine.test_worker_channel import no_reader_left
+
+        stop()
+        workers.retire_all()
+        deadline = time.monotonic() + 60
+        while record.sweep() or record.entries():
+            if time.monotonic() > deadline:
+                raise AssertionError(f"workers left running: {[item.key for item in record.entries()]}")
+            time.sleep(0.05)
+        # Each document a worker wrote is handed to its file's reader behind the run's answer.
+        no_reader_left(60.0)
 
     def setUp(self) -> None:
         self.folder = self.root / self._testMethodName
@@ -90,16 +108,16 @@ class ProfilingTest(unittest.TestCase):
         script = self.folder / "pin.py"
         script.write_text(textwrap.dedent('''
             import build123d as bd
-            from cad import model
+            from cad import xbf
 
             def make_pin():
                 return bd.Cylinder(2, 5)
 
-            @model
+            @xbf
             def pin():
                 return make_pin()
 
-            @model
+            @xbf
             def broken():
                 raise ValueError("broken")
         '''), encoding="utf-8")
@@ -115,7 +133,8 @@ class ProfilingTest(unittest.TestCase):
         self.assertIn("broken", {row["function"] for row in failed["profile"]["project_cumulative"]})
         ordinary = build_script(script, ["pin"], daemon=False, progress=False).models[0]
         self.assertNotIn("profile", ordinary)
-        self.assertEqual([path.name for path in self.folder.iterdir()], ["pin.py"])
+        # Beside the script its declared .xbf alone: no profile, no record of the build.
+        self.assertEqual(sorted(path.name for path in self.folder.iterdir()), ["pin.py", "pin.xbf"])
 
 
 class QuietTest(unittest.TestCase):
@@ -128,7 +147,7 @@ class QuietTest(unittest.TestCase):
         import threading
         import time
 
-        from cad.engine.profiling import Profile, quiet
+        from cad._engine.profiling import Profile, quiet
 
         recording = [False]
         ran: list[bool] = []
@@ -140,13 +159,17 @@ class QuietTest(unittest.TestCase):
             with quiet():
                 elsewhere()
 
-        def held(thread: threading.Thread) -> bool:  # the thread stands at quiet's door
+        door = other.__code__.co_firstlineno + 1  # its `with quiet():`, which waits in the lock, running no Python
+
+        def at_door(thread: threading.Thread) -> bool:
             frame = sys._current_frames().get(thread.ident)
-            while frame is not None:
-                if frame.f_code.co_name == "quiet":
-                    return True
-                frame = frame.f_back
-            return False
+            return frame is not None and frame.f_code is other.__code__ and frame.f_lineno == door
+
+        def held(thread: threading.Thread) -> bool:  # the thread stands at quiet's door, and stays there
+            if not at_door(thread):
+                return False
+            time.sleep(0.05)
+            return at_door(thread) and not ran
 
         with Profile(project=Path(__file__).parent) as measured:
             recording[0] = True
@@ -164,7 +187,7 @@ class QuietTest(unittest.TestCase):
 
 def setUpModule() -> None:
     # The registry and cache of every engine this module starts are its own, never the developer's
-    # (``engine_daemon.isolate``); each test still names its own engine folder.
-    from tests.python.support import engine_daemon
+    # (``viewer_service.isolate``); each test still names its own engine folder.
+    from tests.python.support import viewer_service
 
-    engine_daemon.isolate(unittest.addModuleCleanup)
+    viewer_service.isolate(unittest.addModuleCleanup)

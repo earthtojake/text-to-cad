@@ -11,13 +11,13 @@
     "check": "npm run lint && npm run build && npm run icon:verify",
     "predev": "npm run installer:copy && npm run icon:generate",
     "prebuild": "npm run installer:copy && npm run icon:generate",
+    "postbuild": "node scripts/markdown-pages.mjs",
     "icon:generate": "node scripts/icon/export.mjs",
     "icon:verify": "node scripts/icon/verify.mjs",
     "installer:copy": "node scripts/install-scripts.mjs"
   },
   "dependencies": {
     "@cad/core": "*",
-    "@vercel/analytics": "^2.0.1",
     "class-variance-authority": "^0.7.1",
     "clsx": "^2.1.1",
     "github-slugger": "^2.0.0",

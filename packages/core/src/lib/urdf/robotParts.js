@@ -1,9 +1,9 @@
 import { paletteIndices } from "../render/meshObjects.js";
 
 // The once-per-load part list a robot scene is built from: one part per visual of the
-// payload cadgen resolved (`cad_server.robot_payload`), or per NAMED object of a visual's mesh,
+// payload the page resolved (`robotDescription.js`), or per NAMED object of a visual's mesh,
 // each with its link, its rest placement, the mesh it draws in that mesh's own units and
-// frame (a loaded link mesh, or the primitive cadgen meshed into the store), the colour the
+// frame (a loaded link mesh, or the primitive the page meshed), the colour the
 // description gives it, and the place "Color by part" deals it. Every part is a component
 // (a row of the Links tree, pickable in the viewport, hidden and revealed by its eye): a
 // visual whole, or each named object of its mesh. Posing never touches this list: a pose is
@@ -75,7 +75,7 @@ function placementOf(visual) {
  * A visual whose mesh is not in `meshesByUrl` has no part: the loader fails a robot with a
  * missing link mesh before it gets here.
  *
- * @param {object} robot  The payload (`cad_server.robot_payload`).
+ * @param {object} robot  The payload (`robotDescription.js`).
  * @param {Map<string, object> | Record<string, object>} meshesByUrl  Every mesh the visuals name, loaded, by URL.
  */
 export function robotVisualParts(robot, meshesByUrl) {
@@ -111,14 +111,14 @@ export function robotVisualParts(robot, meshesByUrl) {
 // Keep each source mesh object independently pickable through the shared mesh renderer.
 // Split before posing so every object retains its visual's link and placement.
 // A loader that finds no name for an object names it anyway: `glb:3`, `3mf:0`, three's
-// GLTFLoader's `mesh_0` (the primitives cadgen meshes carry no name), or the CAD
+// GLTFLoader's `mesh_0` (the primitives the page meshes carry no name), or the CAD
 // occurrence token the node carries (`o:4b1f9e2a7c03`). Those are identity, not something
 // a person wrote, and an inventory of them is noise -- so they are what this rejects.
 //
-// It is NOT "the name equals the id". cadgen's own GLB writer stamps each node's
+// It is NOT "the name equals the id". cad's own GLB writer stamps each node's
 // cadOccurrenceId extra with the node's authored name, so every part of every GLB this
 // repo writes arrives with name === id === occurrenceId (`elbow_pitch_link:color0`).
-// Reading that as "unnamed" left a robot built from cadgen meshes with no components at
+// Reading that as "unnamed" left a robot built from cad meshes with no components at
 // all, which is every robot in the corpus.
 const SYNTHETIC_OBJECT_NAME = /^(?:[a-z0-9]+:\d+|o:[0-9a-f]{12}|(?:mesh|node)_\d+(?:_\d+)*)$/i;
 
@@ -267,7 +267,7 @@ export function robotComponents(meshData) {
  * mesh, the colour its description gives it (`descriptionColor`) and the place "Color by
  * part" deals it. Posing never touches this list.
  *
- * @param {object} robot  The payload cadgen resolved.
+ * @param {object} robot  The payload the page resolved.
  * @param {Map<string, object>} meshesByUrl  Every mesh the payload's visuals name, loaded, by URL.
  * @returns {{ parts: object[], components: ReturnType<typeof robotComponents> }}
  */

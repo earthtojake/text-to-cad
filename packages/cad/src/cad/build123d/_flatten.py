@@ -1,11 +1,11 @@
 """Flat patterns from 3D topology: exact 2D geometry for ``@dxf`` drawings.
 
 Every name here is build123d's own call under a name of ours (``Plane.to_local_coords``, ``offset``, ``fuse``), so
-none is the library's any more: each answers its earlier spelling through ``cad._internal.aliases``, with a warning
+none is the library's any more: each answers its earlier spelling through ``cad._compat.aliases``, with a warning
 that names build123d's call, until the release that removes it. A drawing calls build123d.
 
 A drawing model returns build123d 2D geometry and the engine writes the DXF
-(``cad.engine.export.dxf``). This module is the bridge from a solid to that
+(``cad._engine.export.dxf``). This module is the bridge from a solid to that
 geometry: pick the planar faces that make up the flat pattern, lay each one into
 the XY plane, fuse them, and — where the cutting process needs it — offset for
 kerf. Everything it hands back is build123d geometry, ready to return from a
@@ -26,8 +26,8 @@ from __future__ import annotations
 import math
 from typing import Iterable, Sequence
 
-# Bound, not loaded: `from cadgen import flatten` sits in a drawing script's module body, and
-# cadgen makes `import build123d` lazy (`_internal/lazy_kernel.py`); every use below is
+# Bound, not loaded: `from cad import flatten` sits in a drawing script's module body, and
+# cad makes `import build123d` lazy (`_internal/lazy_kernel.py`); every use below is
 # attribute-style (`build123d.Plane`), so the real ~2.5s import happens on the first call.
 import build123d
 

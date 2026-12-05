@@ -1,5 +1,5 @@
-import type { CadWorkspaceService } from '@cad/core/client';
-import type { PromptContextPort } from '@cad/core/prompt';
+import type { ViewportBackground } from '@cad/core/client';
+import type { PromptContextPort, ResourceRef } from '@cad/core/prompt';
 import type { FileActions, FileSource } from '../file-viewer/types.js';
 import type { ControlCount } from '../usage/controls.js';
 
@@ -15,41 +15,40 @@ export interface ClipboardPort {
   writeImage(image: Blob | Promise<Blob>): Promise<void>;
 }
 /**
- * A Quick Edit's .snapshot.json, made at Copy/Queue/Send: shared input, inline annotation
- * and measurements, with one job per drawn view (`cad <type> snapshot --annotation PACKET --camera authored` draws each),
- * and, from a board, the references the prompt names in it (`references`: its selectors, which `--job` lights).
- * `create` returns compact inline JSON up to 1024 UTF-8 bytes, otherwise writes it and answers its path; `read` fetches it. `createHttpPromptFiles` (`@cad/core/client`) is the
+ * How a host's Quick Edit names the files on this computer (a Quick Edit's snapshot packet is the page's own, made
+ * for every host alike: `@cad/core/prompt`'s `snapshotPacket`). `createHttpPromptFiles` (`@cad/core/client`) is the
  * viewer server's.
  */
 export interface PromptFiles {
-  create(request: {
-    name: string; input: string;
-    views: Array<Record<string, unknown> & { label: string }>;
-    annotation: Record<string, unknown> | null;
-    references?: string[];
-  }): Promise<{ snapshot: string; inline?: never } | { inline: string; snapshot?: never }>;
-  read(path: string): Promise<Blob>;
   /** The folders a Quick Edit's message names its files by (`displayPath`): the workspace and the home. */
-  folders?(): Promise<{ start?: string; home?: string }>;
+  folders(): Promise<{ start?: string; home?: string }>;
 }
 /**
- * What the app menu links to — the running version (its release notes), the source and the
+ * What this host's prompts name the document on screen by, where an agent reading them could not reach it as the
+ * view names it (a shared model, whose page is on another computer than the agent): `resource` stands for it in a
+ * Quick Edit's and a screenshot's prompt, as its file, in each reference into it, which keeps its target, and in its
+ * snapshot packet's `input`, and in what Copy Reference and a chip copy.
+ */
+export interface PromptSubject {
+  resource?: ResourceRef;
+}
+/**
+ * What Settings and the panel's foot link to — the running version (its release notes), the source and the
  * community — and how a link is followed. Build it with
  * `viewerLinks` (`@cad/ui/links`), which fills in the defaults.
  */
 export interface ViewerLinks {
   /**
-   * The version this host runs, as the app menu shows it and a new issue names it: `0.7.4` for the
+   * The version this host runs, as Settings' About shows it and a new issue names it: `0.7.4` for the
    * release's own build, `0.7.4-dev.<build>` for a custom build of it (`viewerLinks`' `build`).
    */
   version: string;
   /** The release notes of the release it is, or a custom build was built on. */
   release: string;
-  x: string;
   github: string;
   discord: string;
   /**
-   * Where a person opens a new issue (GitHub's `issues/new`): the app menu's Send feedback (over
+   * Where a person opens a new issue (GitHub's `issues/new`): Send feedback (over
    * every file and on the home) and an alert's Report Issue fill one in for them to finish, through GitHub's `title`, `labels`
    * and `body` parameters: a title begun ("Feedback: ", "Issue: ") and, for Report Issue, the
    * `bug` label. Empty: none of them is offered.
@@ -61,26 +60,63 @@ export interface ViewerLinks {
    */
   open?(url: string): Promise<void>;
 }
-/** One export the page started and has not yet handed to the browser: its request and the name it downloads as. */
-export interface ExportRecord { request: import('@cad/core/client').ExportRequest; filename: string }
+/**
+ * One measure of what an account used against what its plan allows: machine time (`time`, in seconds) or what it keeps
+ * (`storage`, in bytes), this month's.
+ */
+export interface AccountUsage { id: 'time' | 'storage'; used: number; limit: number }
+/**
+ * The account the page is signed in to, where the host's pages are a service's that people sign in to: who it is, what
+ * it used of its plan, the page where it is managed, and signing out. The panel's foot shows it beside Settings, on the
+ * home and over a document; a host with no account (an engine's page, a share opened by anyone) has none.
+ */
+export interface AccountPort {
+  /** Its name, where it has one ("" for none), and its email. */
+  name: string;
+  email: string;
+  usage?: readonly AccountUsage[];
+  /** The account's own page, an address of the host's: its tokens, files and shares, and deleting it. */
+  manage?: string | null;
+  /** Sign out, as the host signs out: the page goes where the host sends it. */
+  signOut(): Promise<void>;
+}
 /** The browser's own downloads. No picker, handle or server path crosses this port. */
 export interface DownloadPort {
-  /** Hands the browser a same-origin file URL to download as `filename`; where it goes is the browser's setting. */
+  /** Hands the browser a file URL of this page to download as `filename`; where it goes is the browser's setting. */
   save(url: string, filename: string): void;
-  /** The exports still under way when the page was last here, to pick up again. */
-  restore?(): ExportRecord[];
-  /** Keeps the exports under way, for `restore` after a reload; never a file. */
-  remember?(value: ExportRecord[]): void;
 }
+/**
+ * A place on the host's home: the documents opened lately across every project (`recents`), the starred ones
+ * (`pinned`), or one project's page, by the project's id: one folder of it, `path` below its root (`/`-separated; none,
+ * or `""`, its root).
+ */
+export type HomeLocation = { view: 'recents' | 'pinned' } | { view: 'project'; project: string; path?: string };
+/** What a link or Open in new tab names: a document, by its id (one whose row carries none: its path), or a place on the home. */
+export type NavigationTarget = { document: string } | { home: HomeLocation };
 export interface ViewerHost {
-  background?: CadWorkspaceService['background'];
+  /**
+   * The person's Background, the model area's, the same in every file and every CAD view: System (the default: the
+   * app's theme, `environment.colorScheme`), Light or Dark, and Display's Background row that changes it. Kept by the
+   * host (`CadViewer`: the shell's settings, `ViewerShell.display`). Absent: System, as the renderers' own preferences
+   * say otherwise only in a host of tests.
+   */
+  background?: { value: ViewportBackground; onChange(value: ViewportBackground): void } | null;
   downloads?: DownloadPort;
   files: FileSource;
   fileActions?: FileActions;
   clipboard: ClipboardPort;
   promptContext: PromptContextPort;
-  /** Makes a Quick Edit's views and annotation as one snapshot JSON file. Absent: a prompt carries none of them. */
+  /** How a Quick Edit's message names this computer's files: from the workspace, else `~/`. Absent: each by its absolute path. */
   promptFiles?: PromptFiles;
+  /** What a prompt names the document on screen by. Absent: as the view names it. */
+  promptSubject?: PromptSubject;
+  /**
+   * The files of the document on screen, where a share holds them: its files' link (a share's `<origin>/<id>.zip`, of
+   * the page's own origin: the file and its assets), which the document's ⋯ offers as Download files. Absent: no item,
+   * as on every page an engine serves, where the files are the person's own, and on a kernel document's share, whose
+   * exports offer its file.
+   */
+  sharedFiles?: { url: string };
   /**
    * Show a file, by its absolute path, in this view: a pick in the explorer, a renderer's link.
    * `home` shows the host's home in this view: its recent models, what it shows with no file. A
@@ -90,23 +126,44 @@ export interface ViewerHost {
    */
   navigation: {
     openFile?(path: string): void;
-    home?(): void;
+    /** The home, at a place on it where one is named (a project's page: the navbar's project name). */
+    home?(location?: HomeLocation): void;
+    /**
+     * A target's own address in this host, for a real link (`<a href>`): a person opens it in a new tab with ⌘ or Ctrl
+     * and a click, a middle click, or the link's own menu, and a plain click shows it in this view. Null for a target
+     * with no address. A host whose pages have no address of their own (a page in a sandboxed frame) has none of this,
+     * and every row is a button.
+     */
+    hrefOf?(target: NavigationTarget): string | null;
+    /**
+     * Open a target beside this view, which stays as it is: the item every document's and project's menu offers.
+     * `kind` says where, which is the item's words: `"tab"`, a new tab of this browser (the web page: "Open in new
+     * tab"), or `"browser"`, the person's browser (a page in an app's frame: "Open in browser"). Absent: no item.
+     * `places: false`: the host opens a document beside the view but not a place on the home (the CAD app, whose
+     * server opens a document's page by its name and nothing else): a project's menu then has no such item.
+     */
+    openBeside?: { kind: 'tab' | 'browser'; places?: boolean; open(target: NavigationTarget): void | Promise<void> };
   };
   /**
    * The person's navigation: the control every 3D view's corner turns the camera with, the axis balls (`axes`, the
    * default) or the view cube (`cube`), and Display's Navigation row that changes it. Kept for every CAD view by the host
-   * (`CadViewer` reads and keeps it through its client's `navigation`: `useNavigationGizmo`). Absent: the axis balls, and
-   * no row.
+   * (`CadViewer`: the shell's settings, `ViewerShell.display`). Absent: the axis balls, and no row.
    */
   navigationGizmo?: { value: 'axes' | 'cube'; onChange(value: 'axes' | 'cube'): void } | null;
   /**
    * Whether the person's 3D views show the floor grid (on by default), and Display's Show grid that changes it: kept for
-   * every CAD view by the host as `navigationGizmo` is (`CadViewer`: its client's `grid`, `useShowGrid`). Absent: each
-   * file keeps its own, as before.
+   * every CAD view by the host as `navigationGizmo` is. Absent: each file keeps its own.
    */
   showGrid?: { value: boolean; onChange(value: boolean): void } | null;
-  /** The navbar's links: the version, X, Discord, GitHub and new issues. A host with none gets none. */
+  /** The navbar's links: the version, Discord, GitHub and new issues. A host with none gets none. */
   links?: ViewerLinks;
+  /**
+   * The navbar's logo, where the host's pages wear a mark of their own (a hosted service's): the address of a picture
+   * drawn at 16px square in the logo's place, doing all the logo does. Absent: the text-to-cad "C".
+   */
+  mark?: string;
+  /** The account the page is signed in to, in the panel's foot beside Settings, where the host has one (`AccountPort`). */
+  account?: AccountPort | null;
   /**
    * What the person used, for the host to count: its telemetry, never what they made. Absent, nothing is
    * counted. `quickEdit`: a Quick Edit reached its destination -- copied, queued or sent. `controls`: which of
@@ -117,7 +174,7 @@ export interface ViewerHost {
   /**
    * `platform` names the keyboard's modifiers (⌘ on `darwin`, Ctrl elsewhere); `reducedMotion` is
    * the app's own motion setting, honoured beside the system's `prefers-reduced-motion`. `compact`
-   * is a view drawn with no chrome (the library's picture of a model, drawn out of sight): a
+   * is a view drawn with no chrome (a small inline view): a
    * renderer draws the model alone — not its tools, its view's controls, its cube or its Quick
    * Edit — and the view has no navbar. `locale` is the language the view reads in, as the host
    * resolved it (`@cad/ui/i18n`'s `useLanguage`: the person's choice, else what the context

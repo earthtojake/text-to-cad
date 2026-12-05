@@ -1,6 +1,6 @@
 """The manufacturing check's processes, type side: their options, their rules and what their findings say.
 
-A manufacturing check (``cad.<type>.dfm(source, process=...)``, ``cad._internal.manufacturing``) is two
+A manufacturing check (``cad.dfm(source, process=...)``, ``cad._internal.manufacturing``) is two
 layers. The **measurement** is an integration's: exact geometry -- a STEP, an xbf, a document the engine
 holds -- is measured on its B-rep by the build123d integration (``cad.build123d._dfm_*``), a mesh -- an STL,
 a 3MF, a GLB -- by the trimesh integration (``cad.trimesh``); each answers a report of plain data, facts
@@ -41,11 +41,9 @@ bends) is named in the report's ``not_measured`` (``{family: why}``), its rules 
 saying so once (``families_not_measured``, a fact). A family a report simply lacks, where a rule that applies
 reads it, was not measured (``measurement_failed``).
 
-**No stopping from inside.** A measurement runs to its end or its process ends: a check the engine runs is
-measured in one of its checks processes, which holds nothing of anyone's, and the engine stops one by killing
-that process -- a check past its time or its memory, one nobody waits for, the engine stopping. A check its
-caller measures is measured in a process of its own that the caller holds to the same limits from outside and
-kills past them (``manufacturing._watched``). Nothing here asks a measurement to stop.
+**No stopping from inside.** A measurement runs to its end or its process ends: a check of a file is measured in
+a process of its own that its caller holds to a check's limits from outside and kills past them
+(``manufacturing._watched``). Nothing here asks a measurement to stop.
 """
 
 from __future__ import annotations

@@ -1,9 +1,9 @@
 #!/usr/bin/env bash
 set -euo pipefail
 
-# The packages' floor: the library's suite, the server's and the shim's, on the oldest Python the packages declare
+# The packages' floor: cad's suite, on the oldest Python the packages declare
 # (requires-python in packages/cad/pyproject.toml). Our own installs run cad on a newer one
-# (cad_server._internal.launch.PYTHON), and so does every other job. But pip, pipx or a plain `uv tool install cad`
+# (cad._update.launch.PYTHON), and so does every other job. But pip, pipx or a plain `uv tool install cad`
 # on a system Python puts cad on whatever Python meets the floor. A call the floor's standard library lacks parses
 # there and fails only when it runs (one already slipped into the server: argparse's suggest_on_error), so nothing
 # but running the suites on it holds the floor.
@@ -27,6 +27,4 @@ if [ -z "$floor" ] || [ "$have" != "$floor" ]; then
   exit 1
 fi
 
-run_python_unittest "cad (the library) Python tests, on Python $floor" "tests/python/packages/cad" "${PACKAGE_SOURCES[@]}"
-run_python_unittest "cad-server Python tests, on Python $floor" "tests/python/packages/cad_server" "${PACKAGE_SOURCES[@]}"
-run_python_unittest "cad-mcp (the shim) Python tests, on Python $floor" "tests/python/packages/cad_mcp" "${PACKAGE_SOURCES[@]}"
+run_python_unittest "cad Python tests, on Python $floor" "tests/python/packages/cad" "${PACKAGE_SOURCES[@]}"

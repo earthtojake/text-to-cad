@@ -4,7 +4,7 @@ Each test runs install.py in a fresh temporary home with stand-in programs on PA
 uv, pipx, curl, a ``cad``), which record how they were called and change nothing else. No real app, network, uv or cad
 runs: every proxy is a closed port, and a failure's report goes to a stand-in receiver on loopback (``Receiver``).
 What the plugin's step does in each agent app, and the terminal's logo and live line, are tested where cad's own table
-of apps is (``tests/python/packages/cad_server/plugin``): here that step is the stand-in ``cad``.
+of apps is (``tests/python/packages/cad/plugin``): here that step is the stand-in ``cad``.
 
 ``run_install`` runs the checkout's own file, which reports nothing (a development run); ``run_hosted`` a copy alone
 in a folder, as the hosted one is run.
@@ -54,7 +54,7 @@ ARCH = re.sub(r"[^A-Za-z0-9_.+:-]+", "-", platform.machine().lower())[:16]
 FIELDS = ["schema", "run", "at", "stage", "outcome", "code", "platform", "arch", "by", "uv"]
 
 
-# A cad of 0.11.13, as far as this command reaches it (v0.11.13's `cad_server/cli/plugin.py`): no `cad plugin install`
+# A cad of 0.11.13, as far as this command reaches it (v0.11.13's `cad/_cli/plugin.py`): no `cad plugin install`
 # (argparse's usage error, exit 2, nothing run); `cad plugin update`, which downloads and runs the hosted install command
 # -- here this checkout's, once, with what 0.11.13 sets, so a loop would show as a second run of it --; and `cad plugin
 # update auto on`, the switch, which keeps a setting and runs nothing. Each call is noted in the stand-ins' log, with the
@@ -339,7 +339,7 @@ class InstallScriptTests(AgentApps):
         bin_.mkdir(parents=True)
         old = exe(bin_ / "cad.exe", "# cad proxy: 11\n# The cad command on Windows (cad.exe)\nimport json\n")
         cmd = self.write(".local/bin/cad.cmd", "@echo off\r\nrem cad proxy: 9\r\nrem The cad command\r\n")
-        uv_made = exe(self.root / "uv-cad.exe", "import sys\nfrom cad_server.cli import main\nsys.exit(main())\n")
+        uv_made = exe(self.root / "uv-cad.exe", "import sys\nfrom cad._cli import main\nsys.exit(main())\n")
         self.assertEqual([install.old_launcher(path) for path in (old, cmd, uv_made)], [True, True, False])
         # And the Python 0.11's cad.exe ran: cad-launcher beside it, a virtual environment its shebang names.
         self.write(".local/bin/cad-launcher/pyvenv.cfg", "home = C:\\Python314\nuv = 0.9.5\n")
@@ -620,7 +620,7 @@ class InstallScriptTests(AgentApps):
         # Refused, failed, or still queued behind a busy server (exit 1): one line, and the run goes on. Its reason is
         # cad's own line that says most, as cad chooses one for an app's failure: the first that reads as an error,
         # else the last.
-        from cad_server.plugin import computer
+        from cad._plugin import computer
 
         self.assertEqual(install.ERROR_SAID.pattern, computer.ERROR_SAID.pattern)
         self.assertEqual(install.ERROR_SAID.flags, computer.ERROR_SAID.flags)
@@ -840,7 +840,7 @@ class InstallScriptTests(AgentApps):
             self) -> None:
         # 0.11.12 and 0.11.13 never read the run's exit status: by the report alone they take the run as done, and
         # stop running it, or as failed, and run it again later. Their rule, which no release can change now
-        # (v0.11.13, `cad_server._internal.install_script.judge`).
+        # (v0.11.13, `cad._compat.bridge.install_script.judge`).
         def judged(found: dict) -> str:
             steps = found.get("apps") if isinstance(found, dict) else None
             if not isinstance(steps, dict):
@@ -946,7 +946,7 @@ class InstallScriptTests(AgentApps):
         # cad runs this command with its output in a log, or thrown away (0.11.12's and 0.11.13's `cad plugin
         # update`, the server's run of it, the bridge's install mode): a line said there is read by nobody, and
         # nothing is sent before a person was told. What cad told them, it keeps in its settings.
-        from cad_server import analytics
+        from cad._telemetry import recorder as analytics
 
         self.assertEqual((install.TOLD, install.AGREED), (analytics.NOTICE, analytics.DISCLOSURE))
         self.tools(cad="0.11.13")

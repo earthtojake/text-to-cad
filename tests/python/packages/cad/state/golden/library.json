@@ -1,0 +1,58 @@
+{
+  "files": {
+    "<id:arm>": {
+      "created": 1764000000.0,
+      "opened": 1764000000.0,
+      "path": "<work>/arm.xbf",
+      "pinned": true
+    },
+    "<id:copy>": {
+      "created": 1764000000.0,
+      "imported": "https://cad.fun/BBBBBBBBBBBBBBBBBBBBBB",
+      "origin": {
+        "id": "CCCCCCCCCCCCCCCCCCCCCC",
+        "link": "https://cad.fun/d/CCCCCCCCCCCCCCCCCCCCCC",
+        "name": "copy.xbf",
+        "owned": true
+      },
+      "path": "<work>/copy.xbf"
+    },
+    "<id:named>": {
+      "created": 1764000000.0,
+      "opened": 1764000000.0,
+      "path": "<work>/named.xbf",
+      "reached": "<work>/linked/named.xbf"
+    },
+    "<id:plate>": {
+      "created": 1764000000.0,
+      "path": "<work>/plate.xbf",
+      "remote": {
+        "https://cad.fun": {
+          "id": "PPPPPPPPPPPPPPPPPPPPPP",
+          "name": "plate.xbf",
+          "revision": 2,
+          "share": {
+            "id": "SSSSSSSSSSSSSSSSSSSSSS",
+            "link": "https://cad.fun/s/SSSSSSSSSSSSSSSSSSSSSS"
+          }
+        }
+      },
+      "shares": {
+        "https://cad.fun": {
+          "delete": "ddddddddddddddddddddddddddddddddddddddddddd",
+          "expires": "2999-01-01T00:00:00Z",
+          "link": "https://cad.fun/AAAAAAAAAAAAAAAAAAAAAA",
+          "write": "wwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwww"
+        }
+      }
+    }
+  },
+  "projects": {
+    "<id:project>": {
+      "created": 1764000000.0,
+      "opened": 1764000000.0,
+      "root": "<work>/project"
+    }
+  },
+  "schema": 1
+}

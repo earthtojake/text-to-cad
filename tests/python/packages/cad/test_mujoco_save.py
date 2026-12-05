@@ -34,11 +34,11 @@ from cad.mujoco import collisions, decompose, fit, parts, save, spec
 MODEL = """
 import build123d as bd
 from bd_materials import metals
-from cad import model
+from cad import xbf
 from cad.build123d import frame, limits, mass, mechanism_state, point_mass
 
 
-@model
+@xbf
 def hinge():
     return made()
 
@@ -198,8 +198,8 @@ class MuJoCoFunctionTest(unittest.TestCase):
     def test_what_names_no_spec_no_part_two_parts_or_no_solid_is_refused_by_name(self) -> None:
         import build123d as bd
 
-        from cad.engine.describe import fit as kernel_fit
-        from cad.engine.description import DescriptionError
+        from cad._engine.describe import fit as kernel_fit
+        from cad._engine.description import DescriptionError
 
         wheels = []
         for side in ("left", "right"):

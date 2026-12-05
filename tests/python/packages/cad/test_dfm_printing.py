@@ -1239,7 +1239,7 @@ class DefaultPrinterTest(unittest.TestCase):
         from bd_materials.processes import fdm, machined, vat
 
         with self.named(self.threemf(self.SETTINGS)):
-            snapshot = manufacturing.default_printer("model", None, {})
+            snapshot = manufacturing.default_printer("xbf", None, {})
             _, resolved, _ = manufacturing.declared("step", [("a", plastics.pla(process=fdm()))], {},
                                                     printer_snapshot=snapshot)
             self.assertEqual((resolved["build_volume"], resolved["printer"]["named_by"]), ("256x256x250", "CAD_PRINTER"))
@@ -1264,7 +1264,7 @@ class DefaultPrinterTest(unittest.TestCase):
 
         gone = self.root / "gone.3mf"
         with self.named(gone):
-            snapshot = manufacturing.default_printer("model", None, {})
+            snapshot = manufacturing.default_printer("xbf", None, {})
             _, resolved, _ = manufacturing.declared("step", [("a", metals.aluminum(process=machined()))], {},
                                                     printer_snapshot=snapshot)
             self.assertNotIn("printer", resolved)

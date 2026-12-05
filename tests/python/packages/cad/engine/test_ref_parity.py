@@ -5,7 +5,7 @@ engine does, case for case.
 the refs it copies and the ones pasted back to it) and a second speller of canonical refs (what Copy
 Prompt writes). The ``refCases`` and ``spellingCases`` of its ``cadRefs.parity.json`` are asserted
 there against those, and here against ``refs.parse`` and ``refs.resolve_structure`` -- the
-resolution ``cad <type> inspect`` runs on the structure it serves -- so the two cannot drift.
+resolution ``cad inspect`` runs on the structure it serves -- so the two cannot drift.
 """
 
 from __future__ import annotations
@@ -15,7 +15,7 @@ import unittest
 from pathlib import Path
 from typing import Any
 
-from cad.engine.refs import RefError, Selector, parse, resolve_structure
+from cad._engine.refs import RefError, Selector, parse, resolve_structure
 
 # The viewer's fixture (read, never imported: the engine stands alone).
 PARITY = Path(__file__).resolve().parents[5] / "packages/core/src/lib/cadRefs.parity.json"

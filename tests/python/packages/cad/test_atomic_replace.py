@@ -1,4 +1,4 @@
-"""Every rename cadgen makes retries the Windows errors that are worth retrying.
+"""Every rename cad makes retries the Windows errors that are worth retrying.
 
 A file is written to a temp file and renamed into place. On a Windows SMB share that rename can
 lose to ``WinError 32`` -- the redirector still holds the handle Python just closed (issue #241:
@@ -314,21 +314,65 @@ EXEMPT = {
     # The go-between of a start outside a Windows app package: run by its file, isolated, it imports the standard
     # library alone, so not the helper. Its one rename moves its own answer under a name nobody holds before it is
     # there, and it waits out a scanner's moment itself.
-    "packages/cad/src/cad/engine/handoff.py",
+    "packages/cad/src/cad/_engine/handoff.py",
     # cad's update worker: its rename writes no file. It moves a running cad.exe aside, under a name of its own, before
     # uv runs, and puts it back where uv left none. A rename that fails is skipped on purpose: uv then meets the file,
     # and the worker's repair follows.
-    "packages/cad/src/cad_server/_internal/auto_update_helper.py",
+    "packages/cad/src/cad/_update/updater.py",
     # BRIDGE-ONLY: the global install moves the cad command of 0.10.0 to 0.11.11 aside before uv runs, and back where
     # uv failed. Its rename writes no file either. The helper's fallback would copy the command and leave it where it
     # was, so uv would refuse; a rename that fails is skipped, and uv then says why it refused.
-    "packages/cad/src/cad_server/_internal/tool_install.py",
+    "packages/cad/src/cad/_update/tool_install.py",
 }
 RENAMES = re.compile(r"\bos\.replace\(|\.replace\(\s*target")
 
 
 def renames_directly(path: Path) -> bool:
     return bool(RENAMES.search(re.sub(r"#[^\n]*", "", path.read_text(encoding="utf-8"))))
+
+
+class ReadTextTest(unittest.TestCase):
+    """A reader of a file another process renames over: refused for that moment on Windows, it reads again."""
+
+    def setUp(self) -> None:
+        import tempfile
+
+        folder = tempfile.TemporaryDirectory()
+        self.addCleanup(folder.cleanup)
+        self.path = Path(folder.name) / "record.json"
+        self.path.write_text('{"at": 5}', encoding="utf-8")
+
+    def refused(self, times: int | None):
+        """``Path.read_text`` of the file refused ``times`` reads (every read: None), as Windows refuses it."""
+        real, self.reads = Path.read_text, 0
+
+        def read_text(path, *args, **kwargs):
+            if path == self.path:
+                self.reads += 1
+                if times is None or self.reads <= times:
+                    raise sharing_violation()
+            return real(path, *args, **kwargs)
+
+        return mock.patch.object(Path, "read_text", read_text)
+
+    def test_a_read_refused_for_a_moment_is_read_again(self) -> None:
+        with self.refused(2), mock.patch.object(atomic_replace.time, "sleep") as sleep:
+            self.assertEqual(atomic_replace.read_text_atomic(self.path), '{"at": 5}')
+        self.assertEqual(self.reads, 3)
+        self.assertEqual([call.args for call in sleep.call_args_list], [(0.05,), (0.1,)])
+
+    def test_a_read_refused_throughout_raises_the_refusal_after_about_a_second(self) -> None:
+        with self.refused(None), mock.patch.object(atomic_replace.time, "sleep") as sleep:
+            with self.assertRaises(PermissionError):
+                atomic_replace.read_text_atomic(self.path)
+        self.assertEqual(self.reads, len(atomic_replace.READ_PAUSES) + 1)
+        self.assertAlmostEqual(sum(call.args[0] for call in sleep.call_args_list), 1.0)
+
+    def test_a_missing_file_raises_at_once(self) -> None:
+        self.path.unlink()
+        with mock.patch.object(atomic_replace.time, "sleep") as sleep, self.assertRaises(FileNotFoundError):
+            atomic_replace.read_text_atomic(self.path)
+        sleep.assert_not_called()
 
 
 class EveryRenameGoesThroughTheHelperTest(unittest.TestCase):

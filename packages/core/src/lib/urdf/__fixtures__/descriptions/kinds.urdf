@@ -1,0 +1,35 @@
+<?xml version="1.0"?>
+<!-- Every joint a robot has (fixed, revolute, continuous, prismatic), a mimic chain across units with an offset,
+     the three primitives, colours named, inline and missing, a link's inertial and collisions, and link meshes of
+     the three formats the page draws, named by a path, a scale and a file: URI. -->
+<robot name="kinds">
+  <material name="steel"><color rgba="0.6 0.62 0.65 1"/></material>
+  <material name="paint"><color rgba="1.2 -0.1 0.333 0.5"/></material>
+  <link name="footprint"/>
+  <link name="base">
+    <inertial><origin xyz="0 0 0.05" rpy="0 0 0"/><mass value="2.5"/><inertia ixx="0.02" ixy="0" ixz="0" iyy="0.02" iyz="0" izz="0.03"/></inertial>
+    <visual name="plinth"><origin xyz="0 0 0.05"/><geometry><box size="0.4 0.3 0.1"/></geometry><material name="steel"/></visual>
+    <visual><origin xyz="0.1 0 0.12" rpy="0 1.5707963267948966 0"/><geometry><cylinder radius="0.03" length="0.08"/></geometry><material name="paint"/></visual>
+    <collision><origin xyz="0 0 0.05"/><geometry><box size="0.4 0.3 0.1"/></geometry></collision>
+    <collision name="pad"><geometry><sphere radius="0.02"/></geometry></collision>
+  </link>
+  <link name="turret">
+    <inertial><mass value="1"/><inertia ixx="0.01" ixy="0.001" ixz="0" iyy="0.01" iyz="0" izz="0.01"/></inertial>
+    <visual><geometry><mesh filename="meshes/turret.stl" scale="0.001 0.001 0.001"/></geometry><material name="unknown_name"/></visual>
+  </link>
+  <link name="arm">
+    <visual><origin xyz="0.2 0 0" rpy="0.1 0.2 0.3"/><geometry><mesh filename="meshes/arm.glb"/></geometry><material name="inline"><color rgba="0.1 0.4 0.9 1"/></material></visual>
+    <visual name="arm_cover"><geometry><mesh filename="file:meshes/odd%20name.3mf" scale="0.001 0.002 0.001"/></geometry></visual>
+  </link>
+  <link name="wrist"><visual><geometry><sphere radius="0.025"/></geometry><material name="bad"><color rgba="0.5 0.5"/></material></visual></link>
+  <link name="slider"><visual><geometry><box size="0.05 0.05 0.05"/></geometry></visual></link>
+  <link name="follower"><visual><geometry><cylinder radius="0.01" length="0.1"/></geometry></visual></link>
+  <link name="second"><visual><geometry><box size="0.01 0.02 0.03"/></geometry></visual></link>
+  <joint name="mount" type="fixed"><parent link="footprint"/><child link="base"/><origin xyz="0.5 -0.25 0"/></joint>
+  <joint name="yaw" type="continuous"><parent link="base"/><child link="turret"/><origin xyz="0 0 0.1"/><axis xyz="0 0 1"/><limit effort="5" velocity="2"/></joint>
+  <joint name="pitch" type="revolute"><parent link="turret"/><child link="arm"/><origin xyz="0 0.02 0.15" rpy="0.3 -0.2 1.1"/><axis xyz="0 0.6 0.8"/><limit lower="-1.2" upper="2.0943951023931953" effort="10" velocity="1.5"/><dynamics damping="0.1" friction="0.05"/></joint>
+  <joint name="roll" type="revolute"><parent link="arm"/><child link="wrist"/><origin xyz="0.4 0 0"/><limit lower="-3.14159" upper="3.14159" effort="1" velocity="1"/></joint>
+  <joint name="slide" type="prismatic"><parent link="base"/><child link="slider"/><origin xyz="-0.1 0.1 0.1"/><axis xyz="1 1 0"/><limit lower="-0.05" upper="0.15" effort="20" velocity="0.2"/></joint>
+  <joint name="follow" type="revolute"><parent link="slider"/><child link="follower"/><origin xyz="0 0 0.05"/><axis xyz="1 0 0"/><limit lower="-2" upper="2" effort="1" velocity="1"/><mimic joint="slide" multiplier="10" offset="0.1"/></joint>
+  <joint name="follow_again" type="prismatic"><parent link="follower"/><child link="second"/><origin xyz="0 0 0.1"/><axis xyz="0 0 1"/><limit lower="-1" upper="1" effort="1" velocity="1"/><mimic joint="follow" multiplier="-0.5"/></joint>
+</robot>

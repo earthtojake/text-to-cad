@@ -1,0 +1,109 @@
+# Progress
+
+A page of [the design documentation](README.md). A name in bold in parentheses, such as (**Kinematics**), is another page or a named paragraph of one: the index says which.
+
+Every job the viewer service runs says where it is in one **progress event** (`progress.py`), and nothing
+in a model says it: the viewer service reports what it runs, by name. A job is a build, an import (a STEP a
+page reads, which the page says itself), an export, a snapshot, or a measurement (`inspect`'s summary, a volume per part):
+
+```json
+{"kind": "build", "stage": "body", "job": "hand.py::hand", "outputs": ["/abs/XBF/hand.xbf"],
+ "detail": "middle", "done": 2, "total": null, "elapsedMs": 4120}
+```
+
+- `kind`: `build`, `import`, `export`, `snapshot` or `inspect-measure` (`progress.KINDS`).
+- `stage`: one of the kind's stages, a closed vocabulary (`progress.STAGES`, below; an unknown kind
+  or stage is refused by name, naming the set).
+- `job`: what the job is of, as the viewer service names it -- a build's model as its report does
+  (`script::function`, the script alone while it loads); an import's, an export's or a snapshot's
+  source file by its name, a held document by its id; a measurement's document by its name.
+- `outputs`: the absolute paths of the files the job writes -- a build's declared files, an export's
+  destinations, a snapshot's picture; an import and a measurement write none.
+- `detail`: a name the viewer service gives of what is in flight within the stage -- a body's function, the
+  file being written, an import's file and its size -- never a sentence, never a model's own words.
+- `done` of `total`: the stage's units where it has any; `total` null where they cannot be counted (a
+  build's bodies, whose `done` still counts: how many there will be is not known).
+- `elapsedMs`: since the job began.
+
+The stages, in the order a job passes them, with the words the viewer service gives them (`progress.words`,
+what a terminal and `cad status` print); a page says each in its own language by the key
+`progress.<kind>.<stage>`:
+
+| `kind` | `stage` | words | counted |
+| --- | --- | --- | --- |
+| `build` | `load` | Loading the script | -- |
+| | `body` | Building geometry | bodies done, of no total; `detail` the innermost body running |
+| | `names` | Naming elements | -- |
+| | `document` | Making the document | -- |
+| | `write` | Writing files | files written of the model's; `detail` the file |
+| `import` | `read` | Importing model | -- ; the page's own, while it reads a STEP |
+| `export` | `read` | Reading the document | -- ; `detail` the file (a held document reads nothing) |
+| | `write` | Writing files | destinations written of them all; `detail` the file |
+| `snapshot` | `scene` | Making the scene | -- ; a job's pictures of one document say it once |
+| | `draw` | Drawing the picture | pictures drawn, where a job draws several |
+| | `write` | Writing the picture | pictures written, where a job writes several; `detail` the file |
+| `inspect-measure` | `measure` | Measuring parts | parts measured of the document's, as the viewer service has each (`render.kept.Kept.measured`); `detail` the last one in |
+
+A stage opens with a frame of its own; the frames a stage says as its count moves (a body done, a part
+measured) come at least 100 ms apart (`progress.INTERVAL`), the latest held one sent when
+the interval is up, so a job of a thousand small steps sends a frame an interval and a job's last
+state is always its last frame. The end of a job is no stage: it is the job's answer on the same
+channel -- a build's report, the verb's `wrote` line, an operation's
+`succeeded`. No frame is a guess: a stage is said where the job reaches it, never on a timer, and a
+stage with no countable units says its stage alone.
+
+**A build's stages** are said where the build reaches them (`build.py`, through `progress.current`):
+`load` (the script loads), `body` (a model's body runs), `names` (its result collected and its
+elements named), `document` (its XCAF document made) and `write` (each file written, counted of the
+model's files). Inside `body`, each `@memo` call and each child model the body calls is a body of its
+own, said where it begins and where it ends by its function's name (`BuildContext.memo` and `child`,
+through `Progress.entering` and `leaving`):
+
+```python
+@memo
+def finger(name): ...                                     # "Building geometry  finger"
+
+@xbf("XBF/hand.xbf")
+def hand():
+    fingers = [finger(name) for name in FINGERS]
+    return bd.Compound(children=[palm(), *fingers], label="hand")
+```
+
+While a body runs the detail is its name, the innermost when they nest; when it ends the detail
+goes back to the body around it and `done` counts it. A body the memo replays begins and ends too; a
+placement of a result this build already made says nothing, and a body that raises says no end, so
+the build's last frame names it. A script's worker (**A script's worker**) sends each frame to the run that
+asked, on its connection (`{"progress"}`), and writes the latest to its `state.json` (`progress`, at most ten
+times a second), where any process reads where a build is. The run passes it on as it does the log's lines
+(`api._in_worker`): `python model.py` draws a bar on stderr when it is a terminal -- each stage finished a line
+with its time, the one in flight repainted in place -- and nothing when it is not (`progress.Bar`;
+`api.build_script(progress=)` takes the frames instead, `False` none); a build in the run's own process says
+its frames the same way. A run killed meanwhile (a shell's time limit) leaves its build running, nothing
+cancelled, and a rerun waits for it in the worker's line. A page hears none of them: it reads the document's
+file again once the build rewrote it (**The page's stream**).
+
+Each model's report holds its last frame (`progress`), so a failed build
+says where it was; a worker that dies during a build fails it with where it was in the words.
+
+**An export's, a snapshot's and a measurement's stages** reach their caller the same way. An export
+runs under a job of kind `export` in the command's own process (`worker.job_progress`): `read` as the document's
+file is read, then `write` for each destination -- said by the file's reader, where it reads and writes it, and relayed
+as the command's own. A snapshot's are three: `scene` while the document is read, meshed and its scene made, `draw`
+while the frame is drawn, `write` as the PNG is written -- the first two said by the file's reader where it draws it
+(`readers.draw`), else by the command's own process (`render.stills.draw_each`, `render.service.draw_here_each`). A measurement's are `inspect`'s summary
+measuring a volume per part, in the process that asks (`api._summary`). `cad export`, `cad
+snapshot` and `cad inspect` draw them as `python model.py` draws a build's: the one bar, on a
+terminal, nothing piped (`api.export(progress=)`, `api.snapshot(progress=)` and
+`api.inspect(progress=)` take the frames instead, `False` none, as `build_script` does). An export's or a
+snapshot's frames are the request's: no page is woken by them.
+
+**The page's stream.** A page's event stream (`GET /api/events`, **Wire format**) says a document's files' changes
+as its `document` events, whoever wrote them, and nothing of any job: the viewer reads no build from the workers'
+record and sends no build's frames, so a page says only its own loading (reading its file, meshing, drawing). A build
+running is nothing to a page until the file it writes is read, and the model on screen stays meanwhile; a build that
+fails writes nothing, so the page keeps the model it shows and says nothing (the run that asked says what failed). A
+page reads a STEP itself, as it reads an `.xbf`, so its open reads nothing and waits on no import.
+A file's version is its state (its inode, size, modification time and, but on Windows, change time: `ids.stamp`): the viewer
+looks at them each time the file is asked for and at least twice a second while a page's stream names it (by the
+viewer service's one watcher), and the page reads the file again when they changed -- whatever program wrote it, a model's run writing
+the xbf it declares among them: no run sends a file's page anything (**Document lifetime**).

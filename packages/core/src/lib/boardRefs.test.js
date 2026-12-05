@@ -11,7 +11,7 @@ import {
   splitBoardRefSelectors,
 } from "./boardRefs.js";
 
-// The same fixture cad/engine/formats/kicad/refs.py asserts: one language, two implementations.
+// The language's cases (`boardRefs.parity.json`).
 const fixture = JSON.parse(readFileSync(new URL("./boardRefs.parity.json", import.meta.url), "utf8"));
 
 test("every selector case parses as the fixture says", () => {

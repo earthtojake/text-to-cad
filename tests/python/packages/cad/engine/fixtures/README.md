@@ -1,30 +1,24 @@
 # Saved-format fixtures
 
 `xbf8_materials.xbf` is a 15.9 KiB BinXCAF file written by **published cadgen
-0.8.0**, build123d 0.11.1 and cadquery-ocp-novtk 7.9.3.1.1. It exercises the real
-old OCCT binary reader; a document produced by the current engine and relabelled
-`xbf/8` cannot replace it. `xbf8_materials.json` records the producer versions,
-SHA-256, original writer/build closure and the released reader's expected
-structure, physics and appearance.
+0.8.0**, build123d 0.11.1 and cadquery-ocp-novtk 7.9.3.1.1, in the format `xbf/8`:
+two small boxes and a cylinder in a nested assembly, with materials. The engine reads
+`xbf/10` alone, so both its readers refuse this file in one line; the tests hold that
+refusal on the bytes an earlier release wrote, which this checkout cannot write. It
+also serves as a small whole `.xbf` to cut short. Tests read its saved bytes and never
+regenerate it.
 
-The fixture contains only two small boxes and a cylinder, in a nested assembly.
-The pin is placed twice, with distinct instance colours. They share one physical
-material card but have distinct part/face colours and
-visual-material references. One visual has different core PBR factors from the
-shared physical card. The legacy metadata covers Pa-based mechanical properties,
-density, thermal properties, source, standard, description, anisotropy,
-transmission, clearcoat and emission. Its closure deliberately points to absent
-source/data files. Tests read saved bytes; they never regenerate the fixture or
-execute the missing model.
+`xbf9_materials.xbf` is a 24.4 KiB BinXCAF file written by the engine of release
+**0.11.22** (its tagged source), build123d 0.13.0 and cadquery-ocp-novtk 8.0.1.1, in the
+format `xbf/9`, its parts keyed by the rule of one read: a box of a material, and a
+nested assembly of a painted box and a cylinder of another material (`test_upgrade.py`'s
+`MATERIALS`, saved as `materials.xbf`). libcad reads it by that rule, and the engine's
+kernel reads its upgrade to `xbf/10` and writes that over the file it read; the tests
+hold both on the bytes the release before this format wrote, which this checkout cannot
+write. Tests read a copy of it in a temporary folder, never the tracked file, and never
+regenerate it.
 
-To regenerate deliberately, use a separate old environment, never the checkout's
-current development interpreter:
-
-```sh
-python3.13 -m venv /tmp/cadgen-xbf8-fixture
-/tmp/cadgen-xbf8-fixture/bin/python -m pip install cadgen==0.8.0
-/tmp/cadgen-xbf8-fixture/bin/python tests/python/packages/cad/engine/fixtures/make_xbf8_fixture.py
-```
-
-The generator checks all three package versions before writing. Review the XBF
-and provenance JSON together. It invokes no daemon and uses no sample corpus.
+`xbf9_plate.xbf` is an 11.4 KiB BinXCAF file the same release wrote, with the same
+libraries, in `xbf/9`: a flat plate with four holes and a turned mark
+(`test_upgrade.py`'s `PLATE`), the document a DXF is drawn from. Tests read a copy of
+it, as of `xbf9_materials.xbf`, and never regenerate it.

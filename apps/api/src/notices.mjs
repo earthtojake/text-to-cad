@@ -7,7 +7,7 @@
  * (README, "Posting a notice"). A cad from the first release that reads them on reads them at most once an hour in the
  * background, beside PyPI, which says which release is newest (`cad_server/updates.py` in packages/cad), and checks each
  * by the same rules again (`parse_notices`): what it is answered is never trusted. With none posted, `{"notices": []}`.
- * Read from the Vercel project's settings alone, never from PyPI, so it answers whatever PyPI does.
+ * Read from the Worker's settings alone, never from PyPI, so it answers whatever PyPI does.
  */
 
 const RELEASE = /^(0|[1-9]\d*)\.(0|[1-9]\d*)\.(0|[1-9]\d*)$/; // `cad_server/updates.py`'s own `_RELEASE`
@@ -34,7 +34,7 @@ function noticeRefused(notice) {
 }
 
 /**
- * The notices the Vercel project posts: `CAD_NOTICES`, a JSON list of `{id, below, text, url?}` (README, "Posting a
+ * The notices the Worker posts: `CAD_NOTICES`, a JSON list of `{id, below, text, url?}` (README, "Posting a
  * notice"), each kept with those keys alone, in order, at most `NOTICES_MAX`, an id once. An entry that breaks a rule
  * is dropped, and logged with the rule so a mistake is seen; a variable that is no JSON list gives none, logged.
  * Unset or blank: none, and nothing logged.

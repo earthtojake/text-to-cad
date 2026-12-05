@@ -122,15 +122,18 @@ class PythonTestRunnerFailsClosed(unittest.TestCase):
                 stub.write_text(f"#!/usr/bin/env bash\nexit {code}\n", encoding="utf-8")
                 stub.chmod(0o755)
             hung, failed = (subprocess.run(
-                ["bash", str(REPO_ROOT / "scripts/test/test-python.sh"), "--keep-going", "--select", "cadgen"],
+                ["bash", str(REPO_ROOT / "scripts/test/test-python.sh"), "--keep-going", "--select", "all"],
                 cwd=REPO_ROOT, env={**os.environ, "PYTHON_BIN": str(Path(tmp) / name), "CAD_TEST_JOBS": "1"},
                 capture_output=True, text=True, check=False) for name in ("hangs", "fails"))
         self.assertEqual(hung.returncode, 1, hung.stdout + hung.stderr)
-        self.assertIn("A FILE HUNG in: cad (the library) Python tests. No further suite runs.", hung.stderr)
-        self.assertNotIn("cad-server Python tests", hung.stderr)
+        self.assertIn("A FILE HUNG in: cad Python tests. No further suite runs.", hung.stderr)
+        self.assertNotIn("skill Python tests", hung.stderr)
+        skills = [path.parent.name for path in sorted((REPO_ROOT / "skills").glob("*/SKILL.md"))
+                  if (REPO_ROOT / "tests/python/skills" / path.parent.name).is_dir()]
+        self.assertTrue(skills, "no skill suite to run after cad's")
         self.assertEqual(failed.returncode, 1, failed.stdout + failed.stderr)
-        self.assertIn("cad-mcp (the shim) Python tests", failed.stderr)
-        self.assertIn("FAILING SUITES (3)", failed.stdout)
+        self.assertIn(f"{skills[-1]} skill Python tests", failed.stderr)
+        self.assertIn(f"FAILING SUITES ({1 + len(skills)})", failed.stdout)
 
 
 if __name__ == "__main__":

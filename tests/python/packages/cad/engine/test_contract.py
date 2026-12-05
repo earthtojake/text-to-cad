@@ -1,23 +1,20 @@
-"""The worker contract the library and the server both state (``cad.engine.contract``): an order names the
+"""The worker contract the library and the server both state (``cad._engine.contract``): an order names the
 Python it comes from; a contract that is not the server's is refused in one line naming which side to
-update and to what release; one contract of two releases builds, and the run then says once which side
-to update."""
+update and to what release. A run's builds are its script's worker's, of its own release (``cad._engine.workers``):
+no build of another release is said."""
 
 from __future__ import annotations
 
-import io
-import os
 import re
 import sys
 import tomllib
 import unittest
-from pathlib import Path
 from unittest import mock
 
 from tests.python.support.paths import LIBRARY
 
-from cad import model
-from cad.engine import api, contract, places
+from cad._engine import contract
+from cad._state import places
 
 OURS = {"protocol": 2, "format": "xbf/9", "kernel": "OCP 8.0"}
 
@@ -29,7 +26,7 @@ def named(release: str, protocol: int) -> dict:
 
 class ContractTest(unittest.TestCase):
     def test_the_contract_is_the_worker_protocol_the_document_format_and_the_pinned_kernel(self) -> None:
-        from cad.engine.previous import FORMAT
+        from cad._engine.previous import FORMAT
 
         self.assertEqual(contract.CONTRACT, {"protocol": contract.PROTOCOL, "format": FORMAT,
                                              "kernel": f"OCP {contract.KERNEL}"})
@@ -90,62 +87,11 @@ class ContractTest(unittest.TestCase):
         base = {"executable": "/base/bin/python", "prefix": "/base", "root": "/"}
         with mock.patch.object(places, "HOME", base):
             self.assertIsNone(contract.interpreter(), "cad run's script is built in the server's own environment")
-        # An environment of a model's own packages (``cad run --with``, a script's header): its Python, and
-        # the requirements ``cad run --with`` handed the program, which build its documents again.
-        named = '{"with": ["pandas"], "script": "/w/check.py", "header": ["scipy"]}'
-        with mock.patch.object(places, "HOME", base), mock.patch.object(places, "EXTRAS", ("pandas", "scipy")), \
-                mock.patch.dict(os.environ, {places.RUN_WITH: named}):
+        # An environment of a model's own packages (``cad run --with``, a script's header): its Python.
+        with mock.patch.object(places, "HOME", base), mock.patch.object(places, "EXTRAS", ("pandas", "scipy")):
             here = contract.interpreter()
-        self.assertEqual((here["executable"], here["with"], here["header"]),
-                         (sys.executable, ["pandas"], {"script": "/w/check.py", "with": ["scipy"]}))
-
-
-@model
-def plate():  # built by a stand-in engine below, never run here
-    raise AssertionError("the engine is a stand-in")
-
-
-class NoticeTest(unittest.TestCase):
-    """The run of a script in its own Python says once, after its report, which side to update when the
-    server that built it is another release of one contract."""
-
-    def setUp(self) -> None:
-        api._NOTICE.update(pid=None, line=None, said=False)
-        self.orders: list[dict] = []
-
-    def run_twice(self, here: str, server: str, home: dict | None = None) -> str:
-        """``plate()`` called twice, built by a server of the release ``server`` for this library of
-        ``here``: what the run said on stderr."""
-        report = {"ok": True, "id": plate.id, "model": "plate", "source": {"script": str(plate.script), "name": "plate"}}
-
-        def ask(order, *_args, **_kwargs):
-            self.orders.append(order)
-            return {"done": [report], "worker": {"pid": 1, "fresh": False}, "release": server}
-
-        said = io.StringIO()
-        with mock.patch.object(api, "_ask", ask), mock.patch.object(contract, "release", lambda: here), \
-                mock.patch.object(places, "HOME", home), mock.patch("sys.stderr", said):
-            plate()
-            plate()
-        return said.getvalue()
-
-    def test_a_cad_older_than_the_server_says_to_update_it_here_once_a_run(self) -> None:
-        self.assertEqual(self.run_twice("0.10.0", "0.10.2"),
-                         "cad here is 0.10.0; the cad server is 0.10.2: update the cad package in this environment to 0.10.2 "
-                         "for its fixes and features\n")
-        self.assertEqual(self.orders[0]["interpreter"]["release"], "0.10.0", "the build names its Python and release")
-
-    def test_a_cad_newer_than_the_server_says_to_update_cad_server(self) -> None:
-        self.assertEqual(self.run_twice("0.10.3", "0.10.2"),
-                         "cad here is 0.10.3; the cad server is 0.10.2: update this computer's cad, which runs the server, to 0.10.3\n")
-
-    def test_one_release_says_nothing(self) -> None:
-        self.assertEqual(self.run_twice("0.10.2", "0.10.2"), "")
-
-    def test_cad_run_s_script_in_the_server_s_own_environment_says_nothing(self) -> None:
-        base = {"executable": "/base/bin/python", "prefix": "/base", "root": "/"}
-        self.assertEqual(self.run_twice("0.10.0", "0.10.2", home=base), "")
-        self.assertNotIn("interpreter", self.orders[0])
+        self.assertEqual(set(here), {"executable", "prefix", "release", "contract"})
+        self.assertEqual(here["executable"], sys.executable)
 
 
 if __name__ == "__main__":

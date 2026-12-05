@@ -5,7 +5,7 @@ search path, where Python puts it first.
 So a project's module that bears the library's name -- a ``cad.py`` beside a model -- never stands in for
 the library, and the program's own modules still import by their names. ``-P`` keeps the working folder
 off the path from the interpreter's start. The server's ``run`` verb runs every program so, and the
-engine's worker seats a model's folder the same way (``cad.engine.model.seat``).
+engine's worker seats a model's folder the same way (``cad._engine.model.seat``).
 
 A program written for cadgen 0.7 stops at its first import of a name 0.8 took out of ``cadgen``
 (``build123d``, ``revolute``, ``read_scene``, ...): the failure is said as Python says it, then one line
@@ -85,6 +85,14 @@ if __name__ == "__main__":
     utf8()  # the program's words are the command's: on Windows, UTF-8 to a pipe or a file, as the command's own
     try:
         main(sys.argv[1:])
+    except KeyboardInterrupt as error:
+        said = getattr(error, "cad_said", None)
+        if said is None:
+            raise
+        # Interrupted while its build runs in the script's worker: one line, which says where it goes on and how to
+        # end it (``api._in_worker``), and the status a shell gives an interrupted command.
+        print(said, file=sys.stderr)
+        sys.exit(130)
     except ImportError as error:
         line = EARLIER if earlier(error) else fix(error)
         if line is None:

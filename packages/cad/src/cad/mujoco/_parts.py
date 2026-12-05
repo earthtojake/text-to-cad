@@ -1,6 +1,6 @@
 """A spec's parts, remembered: ``parts``, ``collisions``, ``fit`` and ``decompose`` on a spec ``spec`` made.
 
-A MuJoCo function chooses a part's collision by the part's label path, the path ``cad model inspect``
+A MuJoCo function chooses a part's collision by the part's label path, the path ``cad inspect``
 prints (``hinge/arm``): a last segment is enough where only one part ends in it (``arm``), and any
 trailing run of segments names the parts it ends; one that names two is refused with their full paths,
 and one that names none with the parts there (the first dozen: ``parts`` answers them all, for a function
@@ -39,7 +39,7 @@ collision (``<part>_collision`` where its visual holds ``<part>``), which keeps 
 settings (class, friction, contact types). A spec read from an MJCF has no solid and is refused, as a
 part read from a mesh file is.
 
-**``decompose``.** CoACD's convex hulls of the part's mesh (``cad.engine.hulls``: its cache, its child
+**``decompose``.** CoACD's convex hulls of the part's mesh (``cad._engine.hulls``: its cache, its child
 process, its refusals where coacd cannot run), each a mesh ``<mesh>_hull<i>`` (a file
 ``<model>_<mesh>_hull<i>.stl`` in the engine's cache, ``places.cache_dir()/mjcf/hulls/<digest>``) and a
 collision geom ``<part>_hull<i>`` where the part's collision was. It needs the
@@ -55,7 +55,7 @@ from typing import Any
 
 import numpy as np
 
-from cad.engine.hulls import MAX_HULLS
+from cad._engine.hulls import MAX_HULLS
 
 __all__ = ["SOURCES", "attached", "collisions", "decompose", "fit", "parts", "remember_document", "remember_mjcf"]
 
@@ -170,7 +170,7 @@ def _one(part: Part, said: str) -> None:
 def _part(source: Source, part: Any, said: str) -> Part:
     """The part ``part`` names (the module docstring's label path), refused by name where it names none or two."""
     if not isinstance(part, str) or not part.strip("/"):
-        raise TypeError(f"{said}: a part's label path (as `cad model inspect` prints it), not {part!r}")
+        raise TypeError(f"{said}: a part's label path (as `cad inspect` prints it), not {part!r}")
     wanted = part.strip("/")
     if wanted in source.parts:
         return source.parts[wanted]
@@ -225,7 +225,7 @@ def fit(spec: Any, part: str, kind: str) -> list[Any]:
     or ``capsule``) the kernel fits to its solid (the module's **fit**). Returns its collision geoms, the one."""
     import mujoco
 
-    from cad.engine.description import DescriptionError
+    from cad._engine.description import DescriptionError
 
     source = _source(spec, "fit")
     if kind not in PRIMITIVES:
@@ -237,11 +237,11 @@ def fit(spec: Any, part: str, kind: str) -> list[Any]:
         raise ValueError(f"fit {found.path!r}: this spec was read from an MJCF, which holds meshes and no solids, and "
                          f"a {kind} is fitted to a part's exact solid: make the spec from the model, its STEP or its "
                          ".xbf, or set the geom's type and size with MuJoCo's API")
-    from cad.engine.describe import fit as fitted
+    from cad._engine.describe import fit as fitted
 
     shape = None
     if found.solid is not None:
-        from cad.engine.mesh import read_shape
+        from cad._engine.mesh import read_shape
 
         shape = read_shape(found.solid)
     try:
@@ -270,7 +270,7 @@ def decompose(spec: Any, part: str, *, max_hulls: int | None = MAX_HULLS, thresh
     geoms, one per hull."""
     import mujoco
 
-    from cad.engine import hulls as hulling
+    from cad._engine import hulls as hulling
 
     source = _source(spec, "decompose")
     options = hulling.options(max_hulls, threshold)
@@ -356,8 +356,8 @@ def _hull_meshes(mujoco: Any, spec: Any, source: Source, part: Part, made: list[
     mesh, and their names: those ``decompose`` made of the part before are removed first."""
     import hashlib
 
-    from cad.engine.export.mjcf import _stem, _stl
-    from cad.engine.places import cache_dir
+    from cad._engine.export.mjcf import _stem, _stl
+    from cad._state.places import cache_dir
 
     stem = part.mesh or part.name
     for at in range(len(spec.meshes) * 2):  # a hull mesh of the last decomposition: its names are these
@@ -374,7 +374,7 @@ def _hull_meshes(mujoco: Any, spec: Any, source: Source, part: Part, made: list[
         folder = cache_dir() / "mjcf" / "hulls" / hashlib.sha256(data).hexdigest()[:32]
         file = folder / f"{_stem(source.model)}_{_stem(name)}.stl"
         if not file.is_file():
-            from cad.engine.atomic_replace import put
+            from cad._engine.atomic_replace import put
 
             folder.mkdir(parents=True, exist_ok=True)
             put(file, lambda staged: Path(staged).write_bytes(data))
@@ -426,7 +426,7 @@ def _replace(mujoco: Any, spec: Any, source: Source, part: Part, count: int) -> 
 
 def _place(geom: Any, frame: np.ndarray) -> None:
     """``geom`` at ``frame``, a 4x4 matrix in its body (metres)."""
-    from cad.engine.export.mjcf import _quaternion
+    from cad._engine.export.mjcf import _quaternion
 
     geom.pos = [float(value) for value in frame[:3, 3]]
     geom.quat = [float(value) for value in _quaternion(frame)]

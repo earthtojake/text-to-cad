@@ -5,7 +5,7 @@ per-file guard, so one malformed file aborts the import and every cad command wi
 it, raising a fontTools error that names no file. A font with no family name aborts it
 the same way, with OCCT's error (`EmptyFamily`, #636).
 
-cadgen filters that one folder listing so such a file is never opened (`GlobGuard`,
+cad filters that one folder listing so such a file is never opened (`GlobGuard`,
 `EmptyFamily`), and a checker names it (`CheckFontsCommand`). The permanent fix
 belongs upstream, in `register_folder`.
 """

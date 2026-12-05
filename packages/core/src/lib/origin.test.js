@@ -1,0 +1,50 @@
+// Every URL the file-view surface builds, at both origins it is ever built for:
+// "" (the standalone viewer, served BY its own backend) and an absolute origin
+// (a host embedding <CadFileView> against another `cad viewer`).
+//
+// The "" column is the regression guard that matters most: it is the shipping
+// viewer, and every one of these must stay byte-identical to the root-relative
+// URL that shipped before the origin existed.
+import assert from "node:assert/strict";
+import test from "node:test";
+
+import {
+  isAbsoluteViewerUrl,
+  normalizeViewerOrigin,
+  viewerOriginUrl,
+} from "./origin.js";
+
+const REMOTE = "http://127.0.0.1:3250";
+
+test("normalizeViewerOrigin keeps the same-origin default empty", () => {
+  assert.equal(normalizeViewerOrigin(undefined), "");
+  assert.equal(normalizeViewerOrigin(""), "");
+  assert.equal(normalizeViewerOrigin("   "), "");
+  assert.equal(normalizeViewerOrigin(REMOTE), REMOTE);
+  assert.equal(normalizeViewerOrigin(`${REMOTE}/`), REMOTE);
+  assert.equal(normalizeViewerOrigin(`${REMOTE}//`), REMOTE);
+});
+
+test("viewerOriginUrl leaves root-relative URLs alone at the same origin", () => {
+  assert.equal(viewerOriginUrl("", "/api/documents"), "/api/documents");
+  assert.equal(viewerOriginUrl("", "/api/look"), "/api/look");
+});
+
+test("viewerOriginUrl prefixes a remote origin exactly once", () => {
+  assert.equal(viewerOriginUrl(REMOTE, "/api/documents"), `${REMOTE}/api/documents`);
+  assert.equal(viewerOriginUrl(REMOTE, "api/documents"), `${REMOTE}/api/documents`);
+  // Applying it twice is a no-op: the URL is already absolute.
+  assert.equal(
+    viewerOriginUrl(REMOTE, viewerOriginUrl(REMOTE, "/api/documents")),
+    `${REMOTE}/api/documents`,
+  );
+  assert.equal(viewerOriginUrl(REMOTE, ""), "");
+});
+
+test("isAbsoluteViewerUrl separates the two URL shapes", () => {
+  assert.equal(isAbsoluteViewerUrl("/api/local/files?path=x"), false);
+  assert.equal(isAbsoluteViewerUrl(`${REMOTE}/api/local/files?path=x`), true);
+  assert.equal(isAbsoluteViewerUrl("https://example.test/a"), true);
+  assert.equal(isAbsoluteViewerUrl(""), false);
+});
+

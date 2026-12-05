@@ -7,11 +7,14 @@ name: Publish Release
 # merge that was not up to date -- every Test job runs on the release commit first. Nothing
 # ships untested.
 #
-# The publish job builds what ships from that commit -- the plugin ZIP, the runtime bundle, and
-# the wheel and sdist of each of the release's four projects on PyPI (the one distribution `cad`, and
-# `cad-server`, `cad-mcp` and `cadgen`, empty aliases that each require `cad` at the same release) --
-# and installs and exercises the wheels of `cad`, `cad-server` and `cad-mcp` together. The pypi job
-# alone uploads them, in the `release` environment, which deploys from main only and is the one each
+# The core job links libcad's native library (packages/libcad, the C++ core every kernel file is read with) on
+# each of the five platforms cad ships a wheel for. The publish job builds what ships from that commit -- the plugin
+# ZIP, the runtime bundle, the page's WebAssembly module (once), a wheel of `cad` for each platform with that
+# platform's library and the module in it, and the wheel and sdist of each of `cad-server`, `cad-mcp` and `cadgen`,
+# empty aliases that each require `cad` at the same release (no sdist of `cad` ships: it holds no core) -- and
+# installs and exercises the Linux wheels of `cad`, `cad-server` and `cad-mcp` together; the wheel-test job checks
+# each platform's wheel of `cad` on that platform, installed with what it requires. The pypi job alone uploads
+# them, once every platform's wheel answered, in the `release` environment, which deploys from main only and is the one each
 # project's trusted publisher names: `cad` first, then `cad-server` and `cad-mcp` in one upload, then
 # `cadgen`, each step listed by PyPI's index before the next goes
 # (each alias requires `cad` at its own release). Only then does anything that
@@ -190,17 +193,94 @@ jobs:
       full: true
       ref: ${{ needs.gate.outputs.release_sha }}
 
-  publish:
-    name: Publish
+  # libcad's native library for each platform cad ships a wheel for, by the action every workflow links it with
+  # (.github/actions/libcad-native): the Test call's where it linked the target's, else linked here -- OCCT from the
+  # cache its pins key, or built when the cache has none -- and checked (what it exports and needs). Handed to the
+  # publish job as cad-core-<target>: the library, its record and the wheel's platform tag.
+  core:
+    name: Core (${{ matrix.target }})
     needs:
       - gate
       - test
     # `test` is skipped when the gate found the tree tested; anything else but success stops here.
     if: ${{ !cancelled() && needs.gate.outputs.should_publish == 'true' && (needs.test.result == 'success' || (needs.test.result == 'skipped' && needs.gate.outputs.tested == 'true')) }}
-    runs-on: ubuntu-latest
-    timeout-minutes: 40
+    strategy:
+      fail-fast: true
+      matrix:
+        include:
+          - target: linux-x86_64
+            runner: ubuntu-latest
+            library: libcad.so
+            tag: manylinux_2_28_x86_64
+          - target: linux-aarch64
+            runner: ubuntu-24.04-arm
+            library: libcad.so
+            tag: manylinux_2_28_aarch64
+          - target: macos-arm64
+            runner: macos-15
+            library: libcad.dylib
+            tag: macosx_11_0_arm64
+          - target: macos-x86_64
+            runner: macos-15-intel
+            library: libcad.dylib
+            tag: macosx_11_0_x86_64
+          - target: windows-amd64
+            runner: windows-2025
+            library: libcad.dll
+            tag: win_amd64
+    runs-on: ${{ matrix.runner }}
+    # OCCT's native build is 18 (macOS arm64) to 36 (Windows) minutes when its cache is cold.
+    timeout-minutes: 150
     permissions:
       contents: read
+    steps:
+      - name: Check out release commit
+        uses: actions/checkout@v7
+        with:
+          ref: ${{ needs.gate.outputs.release_sha }}
+          persist-credentials: false
+
+      - name: Take or link the library
+        id: library
+        timeout-minutes: 140
+        uses: ./.github/actions/libcad-native
+
+      - name: Check the library is the target's and record its tag
+        shell: bash
+        env:
+          BUILT: ${{ steps.library.outputs.target }}
+          TARGET: ${{ matrix.target }}
+          TAG: ${{ matrix.tag }}
+        run: |
+          [ "$BUILT" = "$TARGET" ] || { echo "::error::the runner for $TARGET linked a library for $BUILT"; exit 1; }
+          printf '%s\n' "$TAG" >packages/libcad/dist/platform
+
+      - name: Hand the library to the publish job
+        uses: actions/upload-artifact@v7
+        with:
+          name: cad-core-${{ matrix.target }}
+          path: |
+            packages/libcad/dist/${{ matrix.library }}
+            packages/libcad/dist/library.json
+            packages/libcad/dist/platform
+          if-no-files-found: error
+          retention-days: 7
+
+  publish:
+    name: Publish
+    needs:
+      - gate
+      - test
+      - core
+    # `test` is skipped when the gate found the tree tested; anything else but success stops here, and so does a
+    # platform whose library the core job did not hand over.
+    if: ${{ !cancelled() && needs.gate.outputs.should_publish == 'true' && needs.core.result == 'success' && (needs.test.result == 'success' || (needs.test.result == 'skipped' && needs.gate.outputs.tested == 'true')) }}
+    runs-on: ubuntu-latest
+    timeout-minutes: 205
+    permissions:
+      contents: read
+    outputs:
+      occt_archive: ${{ steps.occt-archive.outputs.packed }}
 
     steps:
       - name: Check out release commit
@@ -242,6 +322,7 @@ jobs:
         with:
           playwright: "false"
           npm: packages/core packages/ui apps/web apps/mcp
+          apt: zlib1g-dev
 
       # The bundle feeds the WHEEL, and it is the only thing that does: the viewer
       # client and the CAD app are both
@@ -249,9 +330,69 @@ jobs:
       # here writes to git -- the wheel is the release asset. CAD_RELEASE names the
       # version this build releases, so the Viewer and the CAD app it bundles show it as it is;
       # any other build shows where it came from (`-dev.<commit>`, @cad/ui/build-id).
+      # The view core's module, which the page reads every model with: the Test call's (its libcad-build), else, where
+      # the gate found the tree tested and Test did not run, built here -- OCCT from the cache its pins key, or built
+      # when the cache has none, so a release never waits on a warm cache, only longer without one.
+      - name: Take the view core's module
+        timeout-minutes: 70
+        uses: ./.github/actions/libcad-wasm
+        with:
+          occt: "true"
+
+      # Every platform's native library, from the core job; Linux x86_64's into packages/libcad/dist, where cad's
+      # engine, which the steps below hold the module to and build the fixtures with, reads every .xbf and STEP
+      # through it.
+      - name: Take every platform's library
+        uses: actions/download-artifact@v8
+        with:
+          pattern: cad-core-*
+          path: ${{ runner.temp }}/core
+
+      - name: Put Linux x86_64's library where the engine reads it
+        run: cp "$RUNNER_TEMP/core/cad-core-linux-x86_64/libcad.so" "$RUNNER_TEMP/core/cad-core-linux-x86_64/library.json" packages/libcad/dist/
+
+      # The module built from this release's tree, whichever way it came (the Test call's, or built above where the
+      # gate found the tree tested in an earlier run), which every wheel of cad carries and this release's server
+      # serves the page: held to this release's engine as test.yml's libcad job holds it, the parity, the bars and
+      # the damaged files (scripts/test/test-libcad.sh), on these bytes, before anything is published.
+      - name: Hold the shipped view core to the engine
+        timeout-minutes: 35
+        run: |
+          libs=$(python -c 'import sysconfig; print(sysconfig.get_paths()["purelib"])')/cadquery_ocp_novtk.libs
+          packages/libcad/tools/native.sh "$RUNNER_TEMP/occt-wasm/include/opencascade" "$libs" "$RUNNER_TEMP/libcad-engine.so"
+          scripts/test/test-libcad.sh packages/libcad/dist/libcad.wasm "$RUNNER_TEMP/libcad-engine.so"
+
+      # OCCT for WebAssembly, which the module above was linked from, archived for developers: their
+      # packages/libcad/scripts/wasm.sh takes it from the release that carries its key (wasm-key.sh) rather than
+      # build it (15 to 30 minutes on four cores). Only the release where the key changed carries it: where an
+      # earlier release carries the archive already, nothing is packed. Nothing ships it to a user; it is not cad's.
+      - name: Archive OCCT for WebAssembly where no release carries its key
+        id: occt-archive
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          if packages/libcad/scripts/wasm.sh released --releases "$GITHUB_API_URL/repos/$GITHUB_REPOSITORY/releases"; then
+            echo "an earlier release carries OCCT for WebAssembly at this key"
+          else
+            packages/libcad/scripts/wasm.sh pack "$RUNNER_TEMP/occt-wasm" "$RUNNER_TEMP/occt-archive"
+            ls -l "$RUNNER_TEMP/occt-archive"
+            echo "packed=true" >>"$GITHUB_OUTPUT"
+          fi
+
+      - name: Hand the OCCT archive to the release
+        if: steps.occt-archive.outputs.packed == 'true'
+        uses: actions/upload-artifact@v7
+        with:
+          name: occt-wasm-${{ needs.gate.outputs.version }}
+          path: ${{ runner.temp }}/occt-archive/
+          if-no-files-found: error
+          retention-days: 7
+
       - name: Bundle production outputs
         env:
           CAD_RELEASE: ${{ needs.gate.outputs.version }}
+          # A page without the view core opens no model: the release's build of the page fails without its module.
+          CAD_VIEWCORE: required
         run: scripts/bundle/bundle.sh --clean
 
       - name: Validate production bundle layout
@@ -274,26 +415,39 @@ jobs:
           path: ${{ runner.temp }}/sourcemaps/zip/
           if-no-files-found: error
 
-      # Package data fails quietly: a glob that stops matching produces a wheel that
-      # imports fine and cannot build a DXF preview or serve the Viewer.
-      - name: Check the wheels' contents
-        run: scripts/release/check-wheel-contents.sh
-
-      # The release's four projects on PyPI, a wheel and an sdist each, into one folder: cad, then its
-      # aliases, in the order they are uploaded.
-      - name: Build the four distributions
+      # cad's wheel for each platform, into dist: the bundle above (the page's module in it) and the platform's library
+      # laid into a staged copy of packages/cad (scripts/release/wheel_contents.py build), tagged for the platform.
+      - name: Build cad's wheel for each platform
         run: |
-          for project in cad aliases/cad-server aliases/cad-mcp aliases/cadgen; do
+          for core in "$RUNNER_TEMP"/core/cad-core-*; do
+            library=$(ls "$core"/libcad.so "$core"/libcad.dylib "$core"/libcad.dll 2>/dev/null)
+            python3 scripts/release/wheel_contents.py build dist --library "$library" --platform "$(cat "$core/platform")"
+          done
+          ls -l dist
+
+      # Package data fails quietly: a glob that stops matching produces a wheel that
+      # imports fine and cannot build a DXF preview or serve the Viewer. Each platform's wheel of cad, and the
+      # aliases' built here.
+      - name: Check the wheels' contents
+        run: scripts/release/check-wheel-contents.sh dist/cad-*.whl
+
+      # The aliases, a wheel and an sdist each, into the same folder, in the order they are uploaded after cad.
+      - name: Build the aliases
+        run: |
+          for project in aliases/cad-server aliases/cad-mcp aliases/cadgen; do
             python3 -m build --outdir dist "packages/$project"
           done
 
-      # What ships is exactly the four projects' wheels and sdists at the release's version.
+      # What ships is exactly cad's five platforms' wheels and the aliases' wheels and sdists at the release's version.
       - name: Check the distributions are the release's
         env:
           VERSION: ${{ needs.gate.outputs.version }}
         run: |
           expected=()
-          for name in cad cad_server cad_mcp cadgen; do
+          for tag in manylinux_2_28_x86_64 manylinux_2_28_aarch64 macosx_11_0_arm64 macosx_11_0_x86_64 win_amd64; do
+            expected+=("cad-$VERSION-py3-none-$tag.whl")
+          done
+          for name in cad_server cad_mcp cadgen; do
             expected+=("$name-$VERSION-py3-none-any.whl" "$name-$VERSION.tar.gz")
           done
           found="$(cd dist && ls | sort)"
@@ -307,11 +461,11 @@ jobs:
       # The wheels about to ship, cad's and its aliases cad-server and cad-mcp, installed together
       # into a fresh venv with no repo on the path: the front door, the viewer verb, the shim's command
       # and the doctor all answer (0.10's doctor takes no skill folder). test-installed.sh then drives the same wheels through a
-      # real build.
+      # real build. cad's wheel is this runner's, Linux x86_64's.
       - name: Install the built wheels and exercise them
         run: |
           python3 -m venv "$RUNNER_TEMP/install-test"
-          "$RUNNER_TEMP/install-test/bin/python" -m pip install --quiet --no-deps dist/cad-[0-9]*.whl \
+          "$RUNNER_TEMP/install-test/bin/python" -m pip install --quiet --no-deps dist/cad-[0-9]*-manylinux_2_28_x86_64.whl \
             dist/cad_server-*.whl dist/cad_mcp-*.whl
           (cd "$RUNNER_TEMP" && "$RUNNER_TEMP/install-test/bin/cad" --help >/dev/null)
           (cd "$RUNNER_TEMP" && "$RUNNER_TEMP/install-test/bin/cad" viewer --help >/dev/null)
@@ -322,26 +476,42 @@ jobs:
       # The paranoid half of the same question check-wheel-contents.sh answers, asked of
       # the wheel that actually ships rather than one rebuilt in scratch: the runtime is
       # built minutes earlier by a step that could fail soft, and a wheel without it
-      # installs cleanly and then cannot serve a Viewer or the CAD app.
-      - name: Assert the shipping cad wheel carries its built runtime
+      # installs cleanly and then cannot serve a Viewer or the CAD app. Every platform's wheel.
+      - name: Assert the shipping cad wheels carry their built runtime
         run: |
-          wheel="$(find dist -name 'cad-[0-9]*.whl' -type f | head -n 1)"
-          [ -n "$wheel" ] || { echo "no cad wheel under dist" >&2; exit 1; }
-          listing="$(unzip -l "$wheel")"
-          echo "$listing" | grep -E 'cad_server/_runtime/' || true
-          for required in \
-            cad_server/_runtime/viewer/index.html \
-            cad_server/_runtime/viewer/THIRD_PARTY_LICENSES.txt \
-            cad_server/_runtime/mcp/shell.html \
-            cad_server/_runtime/mcp/app.js \
-            cad_server/_runtime/mcp/THIRD_PARTY_LICENSES.txt; do
-            if ! printf '%s\n' "$listing" | grep -qF " $required"; then
-              echo "$(basename "$wheel") does not contain $required" >&2
-              echo "scripts/bundle/bundle.sh produces it; [tool.setuptools.package-data] ships it." >&2
-              exit 1
-            fi
-          done
-          echo "$(basename "$wheel") carries its built runtime."
+          wheels="$(find dist -name 'cad-[0-9]*.whl' -type f | sort)"
+          [ -n "$wheels" ] || { echo "no cad wheel under dist" >&2; exit 1; }
+          while IFS= read -r wheel; do
+            listing="$(unzip -l "$wheel")"
+            for required in \
+              cad/_static/viewer/index.html \
+              cad/_static/viewer/THIRD_PARTY_LICENSES.txt \
+              cad/_static/mcp/shell.html \
+              cad/_static/mcp/app.js \
+              cad/_static/mcp/THIRD_PARTY_LICENSES.txt \
+              cad/_static/viewer/libcad/manifest.json \
+              cad/_libcad/licenses/LICENSE_LGPL_21.txt; do
+              if ! printf '%s\n' "$listing" | grep -qF " $required"; then
+                echo "$(basename "$wheel") does not contain $required" >&2
+                echo "scripts/bundle/bundle.sh and wheel_contents.py build produce it; [tool.setuptools.package-data] ships it." >&2
+                exit 1
+              fi
+            done
+            echo "$(basename "$wheel") carries its built runtime."
+          done <<<"$wheels"
+
+      # A document each platform's wheel reads in the wheel-test job, written by this release's engine.
+      - name: Build the wheels' test document
+        timeout-minutes: 15
+        run: packages/libcad/tools/fixtures.sh "$RUNNER_TEMP/wheel-test" solid
+
+      - name: Hand the test document to the wheel tests
+        uses: actions/upload-artifact@v7
+        with:
+          name: cad-wheel-test-${{ needs.gate.outputs.version }}
+          path: ${{ runner.temp }}/wheel-test/
+          if-no-files-found: error
+          retention-days: 7
 
       # The distribution is kept whether or not it ships: a rehearsal's artifact is
       # what you inspect instead of a PyPI upload, and a main run's is the record of
@@ -381,10 +551,103 @@ jobs:
           mkdir -p "$RUNNER_TEMP/installer"
           cp scripts/install/install.sh scripts/install/install.ps1 scripts/install/install.py "$RUNNER_TEMP/installer/"
           (cd "$RUNNER_TEMP/installer" && sha256sum install.sh install.ps1 install.py > SHA256SUMS)
-          for file in dist/cad-*.whl dist/cad-*.tar.gz "$RUNNER_TEMP"/plugin/*.zip "$RUNNER_TEMP"/installer/*; do
-            args+=(--asset "$file")
+          for file in dist/cad-*.whl "$RUNNER_TEMP"/plugin/*.zip "$RUNNER_TEMP"/installer/* "$RUNNER_TEMP"/occt-archive/*; do
+            [ -f "$file" ] && args+=(--asset "$file")
           done
           scripts/release/publish-github-release.sh "${args[@]}"
+
+  # Each platform's wheel of cad, on that platform, before anything is uploaded: held to the library the core job
+  # linked for it (tools/wheelcheck.py wheel; auditwheel agreeing on Linux), installed into a fresh environment with
+  # what it requires, and its version, the loader, the doctor and a read of a document this release's engine
+  # wrote (`cad inspect`) all answer.
+  wheel-test:
+    name: Wheel test (${{ matrix.target }})
+    needs:
+      - gate
+      - publish
+    if: ${{ !cancelled() && needs.publish.result == 'success' }}
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - target: linux-x86_64
+            runner: ubuntu-latest
+            tag: manylinux_2_28_x86_64
+          - target: linux-aarch64
+            runner: ubuntu-24.04-arm
+            tag: manylinux_2_28_aarch64
+          - target: macos-arm64
+            runner: macos-15
+            tag: macosx_11_0_arm64
+          - target: macos-x86_64
+            runner: macos-15-intel
+            tag: macosx_11_0_x86_64
+          - target: windows-amd64
+            runner: windows-2025
+            tag: win_amd64
+    runs-on: ${{ matrix.runner }}
+    timeout-minutes: 30
+    permissions:
+      contents: read
+    defaults:
+      run:
+        shell: bash
+    steps:
+      - name: Check out release commit
+        uses: actions/checkout@v7
+        with:
+          ref: ${{ needs.gate.outputs.release_sha }}
+          persist-credentials: false
+
+      - name: Set up Python
+        uses: actions/setup-python@v7
+        with:
+          python-version: "3.13"
+
+      - name: Take the distributions
+        uses: actions/download-artifact@v8
+        with:
+          name: dist-${{ needs.gate.outputs.version }}
+          path: ${{ runner.temp }}/dist
+
+      - name: Take the library's record
+        uses: actions/download-artifact@v8
+        with:
+          name: cad-core-${{ matrix.target }}
+          path: ${{ runner.temp }}/core
+
+      - name: Take the test document
+        uses: actions/download-artifact@v8
+        with:
+          name: cad-wheel-test-${{ needs.gate.outputs.version }}
+          path: ${{ runner.temp }}/document
+
+      - name: Check the wheel
+        env:
+          TAG: ${{ matrix.tag }}
+          VERSION: ${{ needs.gate.outputs.version }}
+        run: |
+          if [ "$RUNNER_OS" = Linux ]; then python -m pip install --quiet --disable-pip-version-check auditwheel; fi
+          python packages/libcad/tools/wheelcheck.py wheel "$RUNNER_TEMP/dist/cad-$VERSION-py3-none-$TAG.whl" \
+            --library-record "$RUNNER_TEMP/core/library.json"
+
+      - name: Install the wheel and exercise it
+        env:
+          TAG: ${{ matrix.tag }}
+          VERSION: ${{ needs.gate.outputs.version }}
+        run: |
+          work="$RUNNER_TEMP/wheel-test"
+          mkdir -p "$work"
+          export CAD_STATE_DIR="$work/state" CAD_CACHE_DIR="$work/cache" CAD_RUNTIME_DIR="$work/engine" CAD_UPDATE_CHECK=0
+          python -m venv "$work/venv"
+          bin="$work/venv/bin"
+          [ -d "$bin" ] || bin="$work/venv/Scripts"
+          "$bin/python" -m pip install --quiet --disable-pip-version-check "$RUNNER_TEMP/dist/cad-$VERSION-py3-none-$TAG.whl"
+          cd "$work"
+          "$bin/cad" --version
+          "$bin/python" -I -c 'import cad._libcad as core; problem = core.unavailable(load=True); assert problem is None, problem; print("libcad", core.occt_version(), "loads", core.library())'
+          "$bin/cad" doctor
+          "$bin/cad" inspect "$RUNNER_TEMP/document/solid.xbf"
 
   # The upload alone, and the one job that may mint a token PyPI takes (id-token): it runs in the
   # `release` environment, which deploys from main only, and each of the four projects' trusted
@@ -400,7 +663,8 @@ jobs:
     needs:
       - gate
       - publish
-    if: ${{ !cancelled() && needs.publish.result == 'success' && needs.gate.outputs.is_main == 'true' && github.ref == 'refs/heads/main' }}
+      - wheel-test
+    if: ${{ !cancelled() && needs.publish.result == 'success' && needs.wheel-test.result == 'success' && needs.gate.outputs.is_main == 'true' && github.ref == 'refs/heads/main' }}
     runs-on: ubuntu-latest
     timeout-minutes: 20
     environment: release
@@ -611,6 +875,14 @@ jobs:
           name: cad-openai-plugin-${{ needs.gate.outputs.version }}
           path: ${{ runner.temp }}/plugin
 
+      # OCCT for WebAssembly, where the publish job archived it: no earlier release carries its key.
+      - name: Download the OCCT archive
+        if: needs.publish.outputs.occt_archive == 'true'
+        uses: actions/download-artifact@v8
+        with:
+          name: occt-wasm-${{ needs.gate.outputs.version }}
+          path: ${{ runner.temp }}/occt-archive
+
       # The pages' source maps the publish job uploaded to PostHog: kept on the release, so this
       # version's can be uploaded again (a new PostHog project, or past its retention).
       - name: Download the pages' source maps
@@ -631,9 +903,9 @@ jobs:
           (cd "$RUNNER_TEMP/installer" && sha256sum install.sh install.ps1 install.py > SHA256SUMS && cat SHA256SUMS)
 
       # A push-triggered run has no `publish` input: it publishes. Only a manual
-      # dispatch can ask for a draft. cad's wheel and sdist (the aliases' are empty, and PyPI keeps them),
-      # the plugin ZIP, the source maps and the installer's scripts are attached to the release; a resumed
-      # run attaches them to the release that already exists.
+      # dispatch can ask for a draft. cad's wheels (the aliases' are empty, and PyPI keeps them),
+      # the plugin ZIP, the source maps, the installer's scripts and, where the publish job made one, the OCCT
+      # archive are attached to the release; a resumed run attaches them to the release that already exists.
       - name: Create release tag and GitHub Release
         env:
           GH_TOKEN: ${{ github.token }}
@@ -644,9 +916,10 @@ jobs:
             args+=(--publish)
           fi
           ls -l "$RUNNER_TEMP/dist" "$RUNNER_TEMP/plugin" "$RUNNER_TEMP/sourcemaps" "$RUNNER_TEMP/installer"
-          for file in "$RUNNER_TEMP"/dist/cad-*.whl "$RUNNER_TEMP"/dist/cad-*.tar.gz "$RUNNER_TEMP"/plugin/*.zip "$RUNNER_TEMP"/sourcemaps/*.zip \
+          ls -l "$RUNNER_TEMP/occt-archive" 2>/dev/null || true
+          for file in "$RUNNER_TEMP"/dist/cad-*.whl "$RUNNER_TEMP"/plugin/*.zip "$RUNNER_TEMP"/sourcemaps/*.zip \
               "$RUNNER_TEMP"/installer/install.sh "$RUNNER_TEMP"/installer/install.ps1 "$RUNNER_TEMP"/installer/install.py \
-              "$RUNNER_TEMP"/installer/SHA256SUMS; do
+              "$RUNNER_TEMP"/installer/SHA256SUMS "$RUNNER_TEMP"/occt-archive/*; do
             [ -f "$file" ] && args+=(--asset "$file")
           done
           scripts/release/publish-github-release.sh "${args[@]}"

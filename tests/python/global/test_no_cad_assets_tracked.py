@@ -27,8 +27,12 @@ TINY = 64 * KIB
 # matches no tracked file fails, so the list never outlives what it excuses.
 ALLOWED: tuple[tuple[str, int, str], ...] = (
     ("tests/python/packages/cad/engine/fixtures/xbf8_materials.xbf", TINY,
-     "the 15.9 KiB document written by published cadgen 0.8.0/OCP 7.9; migration tests must read real "
-     "old BinXCAF bytes, which the current engine/kernel cannot regenerate"),
+     "the 15.9 KiB document written by published cadgen 0.8.0/OCP 7.9, in xbf/8: the refusal of an earlier "
+     "format is held on the bytes an earlier release wrote, which the current engine cannot write"),
+    ("tests/python/packages/cad/engine/fixtures/xbf9_*.xbf", TINY,
+     "the documents (24.4 and 11.4 KiB) written by release 0.11.22's engine/OCP 8.0, in xbf/9: libcad's read of the "
+     "format before this one and the kernel's upgrade of it are held on the bytes that release wrote, which the "
+     "current engine cannot write"),
     ("apps/docs/public/hero/planetary.glb", 256 * KIB,
      "the docs homepage hero, served as a static file by a site with no backend; to be built by Deploy Docs "
      "from the planetary model instead, which is the owner's call"),
@@ -42,15 +46,17 @@ ALLOWED: tuple[tuple[str, int, str], ...] = (
      "the link mesh of the robot renderer's arm.urdf (two named objects, 3.5 KB), written once by a JS "
      "writer the repository no longer keeps; the robot renderer's JS tests open it"),
     ("packages/ui/src/renderers/robot/__fixtures__/primitives/*.glb", TINY,
-     "the meshes cadgen makes for the robot fixtures' primitive shapes (named by sha256, ~1.5 KB each); "
-     "make_fixtures.py writes them and test_robot_payload.py holds them current, for JS tests that cannot "
-     "run the engine"),
+     "the meshes the page's resolver makes for the robot fixtures' primitive shapes (named by sha256, ~1.5 KB "
+     "each); make_fixtures.mjs writes them and robotFixtures.test.ts holds them current, for unit tests that "
+     "read a robot without resolving one"),
     ("packages/ui/src/renderers/dxf/__fixtures__/*.dxf", TINY,
      "the DXF renderer's test drawings; make_fixture.py writes them, and the JS tests that open them "
      "need neither Python nor ezdxf"),
 )
 
-OUTPUT_FOLDERS = ("STEP/x.step", "STL/x.stl", "GLB/x.glb", "3MF/x.3mf", "DXF/x.dxf", "XBF/x.xbf")
+# Each folder a sample's files are written to on request, and the .xbf a run writes beside a script (bare @model).
+OUTPUT_FOLDERS = ("STEP/x.step", "STL/x.stl", "GLB/x.glb", "3MF/x.3mf", "DXF/x.dxf", "XBF/x.xbf", "src/x.xbf",
+                  "src/deep/x.xbf")
 
 
 def _pattern(path: str) -> re.Pattern[str]:

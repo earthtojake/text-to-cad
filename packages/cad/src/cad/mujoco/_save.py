@@ -61,8 +61,8 @@ def save(spec: Any, path: str | Path) -> Path:
     target = Path(path).absolute()
     if target.suffix.lower() not in SUFFIXES:
         raise ValueError(f"save writes an MJCF: name the file {target.stem}.xml, not {target.name}")
-    from cad.engine.atomic_replace import replace_atomic, same_bytes, staging
-    from cad.engine.export.mjcf import SCENE, _stale
+    from cad._engine.atomic_replace import replace_atomic, same_bytes, staging
+    from cad._engine.export.mjcf import SCENE, _stale
     from cad.mujoco._parts import attached
 
     attached(spec, "save")
@@ -155,7 +155,7 @@ def _floored(mujoco: Any, spec: Any) -> bool:
 
 def _said(call: Any) -> list[str]:
     """What ``call`` says through the export's ``note``, as lines."""
-    from cad.engine.export import _NOTES
+    from cad._engine.export import _NOTES
 
     heard: list[str] = []
     token = _NOTES.set(heard)
@@ -170,8 +170,8 @@ def _scene(mujoco: Any, target: Path, name: str) -> str:
     """``scene.xml`` written beside ``target``, around the model's geometry at zero; what to say of it."""
     import numpy as np
 
-    from cad.engine.atomic_replace import put
-    from cad.engine.export.mjcf import SCENE, scene_around
+    from cad._engine.atomic_replace import put
+    from cad._engine.export.mjcf import SCENE, scene_around
 
     model = mujoco.MjModel.from_xml_path(str(target))
     data = mujoco.MjData(model)

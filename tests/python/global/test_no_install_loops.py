@@ -5,7 +5,7 @@ and runs the hosted install command (``scripts/install/install.py``), and their 
 the hosted command never starts ``cad plugin update`` but as the switch (``cad plugin update auto on``, which keeps a
 setting and starts nothing on any release) and never ``cad setup`` (the bridge's, which runs it); else of ``cad plugin``
 it starts ``install`` alone, and ``install --help`` before it, which argparse answers on every release, running nothing;
-and what cad runs for the plugin (``cad_server/plugin/``, ``cad_server/cli/plugin.py``,
+and what cad runs for the plugin (``cad/_plugin/``, ``cad/_cli/plugin.py``,
 ``_internal/plugin_catch_up.py``) never reaches the hosted command, nor cad's own update, and starts cad itself in one
 place alone: the server's ``cad plugin install``. Read off the sources, so a change that opens an edge fails here before
 any run of it. That the hosted command run against a cad of 0.11.13 never loops is ``test_install_script.py``'s
@@ -20,10 +20,9 @@ from pathlib import Path
 
 from tests.python.support.paths import REPO_ROOT
 
-SERVER = REPO_ROOT / "packages" / "cad" / "src" / "cad_server"
+CAD = REPO_ROOT / "packages" / "cad" / "src" / "cad"
 # What cad runs for the plugin, and whatever runs it.
-PLUGIN = sorted((SERVER / "plugin").glob("*.py")) + [SERVER / "cli" / "plugin.py",
-                                                    SERVER / "_internal" / "plugin_catch_up.py"]
+PLUGIN = sorted((CAD / "_plugin").glob("*.py")) + [CAD / "_cli" / "plugin.py", CAD / "_update" / "plugin_catch_up.py"]
 SCRIPT = REPO_ROOT / "scripts" / "install" / "install.py"
 # The hosted install command, by any of its names; and what runs it (``install_script.run`` is gone and stays gone).
 HOSTED = ("texttocad.dev", "install.sh", "install.ps1", "install_script.run", "INSTALLER_WINDOWS")
@@ -60,13 +59,13 @@ class ThePluginsCodeNeverReachesTheHostedCommandOrCadsUpdate(unittest.TestCase):
                 if isinstance(node, ast.ImportFrom):
                     where = f"{path.relative_to(REPO_ROOT)}:{node.lineno}"
                     names = {alias.name for alias in node.names}
-                    if node.module == "cad_server._internal.install_script":
+                    if node.module == "cad._compat.bridge.install_script":
                         self.assertLessEqual(names, INSTALL_SCRIPT_NAMES, where)
-                    self.assertNotEqual(node.module, "cad_server.cli.update", where)
-                    if node.module == "cad_server.cli":
+                    self.assertNotEqual(node.module, "cad._cli.update", where)
+                    if node.module == "cad._cli":
                         self.assertFalse(names & {"main", "update", "setup"}, where)
                 if isinstance(node, ast.Import):
-                    self.assertNotIn("cad_server.cli.update", {alias.name for alias in node.names}, path)
+                    self.assertNotIn("cad._cli.update", {alias.name for alias in node.names}, path)
 
     def test_cad_itself_is_started_in_one_place_and_only_as_cad_plugin_install(self) -> None:
         """A ``cad update``, a ``cad plugin update`` (on an older cad, the hosted command) or a ``cad setup`` would

@@ -17,7 +17,7 @@ import { useStripTouch } from "../stripTouch.js";
  * One setting's row: its name, its value muted at the right against the chevron, and its submenu
  * (`children`), named after the setting. A phone has no room beside the menu for a submenu, so on a
  * touch strip the same row opens its choices under it, in the menu itself (`DropdownMenuInlineSub`, as
- * the app menu's Language and the strip's More do).
+ * Settings' Language and the strip's More do).
  *
  * @param {{ label: string, value: string, rowProps?: object, children: import("react").ReactNode }} props
  */

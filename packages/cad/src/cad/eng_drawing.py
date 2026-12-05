@@ -1510,7 +1510,7 @@ def _write_pdf(docs, sheets: Sequence[Sheet], path: Path) -> None:
 
 
 def _counted(run: Callable[..., list[Path]]) -> Callable[..., list[Path]]:
-    """``run``, counted for telemetry: a drawing made, or a mistake in cadgen's own code making one,
+    """``run``, counted for telemetry: a drawing made, or a mistake in cad's own code making one,
     told to the server's telemetry where it is installed in this process (``cad._internal.counts``),
     and neither ever changes what the drawing does."""
 
@@ -1535,7 +1535,7 @@ def eng_drawing(func: Callable[..., Any] | None = None, *, out: str | Path | Non
     page per sheet at ``out`` and returns the path written.
 
     ``out`` is required and relative paths resolve against the script, because
-    cadgen has no opinion on where a document belongs -- the caller does.
+    cad has no opinion on where a document belongs -- the caller does.
     """
 
     def apply(fn: Callable[..., Any]) -> Callable[..., Any]:
@@ -1557,7 +1557,7 @@ def eng_drawing(func: Callable[..., Any] | None = None, *, out: str | Path | Non
             sheets = list(result) if isinstance(result, (list, tuple)) else [result]
             if not sheets or not all(isinstance(s, Sheet) for s in sheets):
                 raise TypeError(f"@eng_drawing {fn.__name__} must return a Sheet or a list of Sheets")
-            from cad.engine.export.dxf import raise_on_error_findings, validate_drawing_document
+            from cad._engine.export.dxf import raise_on_error_findings, validate_drawing_document
 
             target = target_spec if target_spec.is_absolute() else (script.parent / target_spec).resolve()
             docs = []

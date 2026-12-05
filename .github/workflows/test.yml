@@ -6,9 +6,9 @@
 #
 # The tiers:
 #   static     every change, nothing installed: the version and tree checks, the light contracts,
-#              the API's tests.
-#   unit       the packages' suites on Linux (packages), the JS workspaces (js-*), docs, skills.
-#   platform   the packages' suites on Windows; the router's unit files on macOS.
+#              the API's handler's and the share service's tests.
+#   unit       the packages' suites on Linux (packages), the JS workspaces (js-*), docs, skills, hosted, api.
+#   platform   the packages' suites on Windows.
 #   integration  fea, kicad, blender, packaging, viewer-e2e: each with what it drives installed.
 #   release    a full run only (and a change to the thing itself): the packages' suites on their
 #              oldest Python, the installer rehearsals and the real install.
@@ -85,9 +85,12 @@ jobs:
       kicad: ${{ steps.select.outputs.kicad }}
       fea: ${{ steps.select.outputs.fea }}
       bpy: ${{ steps.select.outputs.bpy }}
+      libcad: ${{ steps.select.outputs.libcad }}
+      libcad_build: ${{ steps.select.outputs.libcad_build }}
       floor: ${{ steps.select.outputs.floor }}
-      routing: ${{ steps.select.outputs.routing }}
       installer: ${{ steps.select.outputs.installer }}
+      hosted: ${{ steps.select.outputs.hosted }}
+      api: ${{ steps.select.outputs.api }}
       packages: ${{ steps.select.outputs.packages }}
       packages_tests: ${{ steps.select.outputs.packages_tests }}
       linux_shards: ${{ steps.select.outputs.linux_shards }}
@@ -134,7 +137,7 @@ jobs:
   # a release, only a branch of this repository may carry one, and only to a version past the
   # target's and the latest tag: scripts/release/check-pr-version.sh); the tracked tree's rules;
   # the light contracts -- the policy tests and skill suites that read only the repository's
-  # text, where one that needs more fails; and the API's tests, which install nothing.
+  # text, where one that needs more fails; and the API's and the share service's tests, which install nothing.
   static:
     name: static
     runs-on: ubuntu-latest
@@ -191,6 +194,9 @@ jobs:
       - name: Run the API tests
         run: scripts/test/test-api.sh
 
+      - name: Run the share service's tests
+        run: scripts/test/test-share.sh
+
   # ---- unit and platform: the packages' suites ---------------------------------------------------
 
   # The library's, the server's (the engine's and the viewer backend's included) and the
@@ -201,7 +207,7 @@ jobs:
   # request's own test is reported in a minute or two.
   packages-linux:
     name: packages (Linux ${{ matrix.shard }})
-    needs: changes
+    needs: [changes, libcad-build]
     if: needs.changes.outputs.packages == 'true'
     runs-on: ubuntu-latest
     timeout-minutes: 25
@@ -228,8 +234,15 @@ jobs:
         with:
           playwright: "false"
           npm: packages/core
-          # The display the engine's stills draw on.
-          apt: xvfb libgl1-mesa-dri fonts-dejavu-core
+          # The kernel's OpenGL library and the stills' font (the stills are drawn in software: no display).
+          apt: libgl1-mesa-dri fonts-dejavu-core
+
+      # cad's engine reads every .xbf and STEP through libcad's native library: this run's, for this system.
+      - name: Take libcad's library
+        timeout-minutes: 15
+        uses: ./.github/actions/libcad-native
+        with:
+          from: run
 
       - name: Check the packages' types (basic)
         if: startsWith(matrix.shard, '1/')
@@ -243,8 +256,7 @@ jobs:
         run: |
           # TESTS is a space-separated list of repo paths: split on purpose.
           # shellcheck disable=SC2086
-          xvfb-run -a -s "-screen 0 1920x1080x24 +extension GLX" \
-            scripts/test/test-python.sh --select cadgen $TESTS
+          scripts/test/test-python.sh --select packages $TESTS
 
       - name: Run the packages' suites
         env:
@@ -252,8 +264,7 @@ jobs:
           CAD_TEST_SHARD: ${{ matrix.shard }}
         run: |
           # shellcheck disable=SC2086
-          xvfb-run -a -s "-screen 0 1920x1080x24 +extension GLX" \
-            scripts/test/test-python.sh --select cadgen --print-weights $TESTS
+          scripts/test/test-python.sh --select packages --print-weights $TESTS
 
   # Why Windows runs at all: four of five user-reported bugs in one stretch were Windows-only
   # (#260, #266, #267, #269) and every one passed CI -- the coverage existed, the runner did
@@ -264,7 +275,7 @@ jobs:
   # win32 branches only on Windows.
   packages-windows:
     name: packages (Windows ${{ matrix.shard }})
-    needs: changes
+    needs: [changes, libcad-build]
     if: needs.changes.outputs.packages == 'true'
     runs-on: windows-latest
     timeout-minutes: 25
@@ -292,6 +303,13 @@ jobs:
           playwright: "false"
           npm: packages/core
 
+      # cad's engine reads every .xbf and STEP through libcad's native library: this run's, for this system.
+      - name: Take libcad's library
+        timeout-minutes: 15
+        uses: ./.github/actions/libcad-native
+        with:
+          from: run
+
       - name: Check the packages' types (basic)
         if: startsWith(matrix.shard, '1/')
         run: |
@@ -304,7 +322,7 @@ jobs:
           TESTS: ${{ needs.changes.outputs.changed_tests }}
         run: |
           # shellcheck disable=SC2086
-          scripts/test/test-python.sh --keep-going --select cadgen $TESTS
+          scripts/test/test-python.sh --keep-going --select packages $TESTS
         shell: bash
 
       # --keep-going: report every failing suite in one round trip rather than one per
@@ -315,50 +333,8 @@ jobs:
           CAD_TEST_SHARD: ${{ matrix.shard }}
         run: |
           # shellcheck disable=SC2086
-          scripts/test/test-python.sh --keep-going --select cadgen --print-weights $TESTS
+          scripts/test/test-python.sh --keep-going --select packages --print-weights $TESTS
         shell: bash
-
-  # The router's copper is the same bits on every OS, or it is not deterministic: its unit files hold one
-  # board's copper to a digest (test_kicad_routing_determinism.py). The packages jobs run them on Linux
-  # (glibc) and Windows (the MSVC runtime); this job runs them on macOS, the third C library, with every
-  # change to the packages. The library alone (numpy; no kernel, no KiCad): under a minute, most of it
-  # the runner and Python starting.
-  routing-macos:
-    name: routing (macOS)
-    needs: changes
-    if: needs.changes.outputs.routing == 'true'
-    runs-on: macos-latest
-    timeout-minutes: 10
-
-    steps:
-      - name: Check out repository
-        uses: actions/checkout@v7
-        with:
-          ref: ${{ inputs.ref }}
-
-      - name: Set up Python
-        id: python
-        timeout-minutes: 5
-        uses: actions/setup-python@v7
-        with:
-          python-version: "3.14"
-
-      - name: Set up uv
-        timeout-minutes: 5
-        uses: astral-sh/setup-uv@v10.4.0
-        with:
-          enable-cache: true
-          cache-dependency-glob: uv.lock
-
-      # The workspace's members and none of its groups: the library alone, from the lock.
-      - name: Install the library alone
-        timeout-minutes: 5
-        env:
-          PYTHON_PATH: ${{ steps.python.outputs.python-path }}
-        run: uv sync --locked --no-default-groups --python "$PYTHON_PATH"
-
-      - name: Run the router's unit files
-        run: scripts/test/test-routing.sh
 
   # ---- release tier: a full run, or a change to the thing itself ---------------------------------
 
@@ -373,7 +349,7 @@ jobs:
   # minutes, the longest job of a full run once the update rehearsal was split.
   packages-floor:
     name: packages (Python 3.11 floor ${{ matrix.shard }})
-    needs: changes
+    needs: [changes, libcad-build]
     if: needs.changes.outputs.floor == 'true'
     runs-on: ubuntu-latest
     timeout-minutes: 25
@@ -398,20 +374,28 @@ jobs:
           python-version: "3.11"
           playwright: "false"
           npm: none
-          apt: xvfb libgl1-mesa-dri fonts-dejavu-core
+          # The kernel's OpenGL library and the stills' font (the stills are drawn in software: no display).
+          apt: libgl1-mesa-dri fonts-dejavu-core
+
+      # cad's engine reads every .xbf and STEP through libcad's native library: this run's, for this system.
+      - name: Take libcad's library
+        timeout-minutes: 15
+        uses: ./.github/actions/libcad-native
+        with:
+          from: run
 
       - name: Run the library's, the server's and the shim's suites on the floor
         env:
           PYTHON_BIN: python
           CAD_TEST_SHARD: ${{ matrix.shard }}
-        run: xvfb-run -a -s "-screen 0 1920x1080x24 +extension GLX" scripts/test/test-floor.sh
+        run: scripts/test/test-floor.sh
 
   # The installer rehearsals: install.sh and install.ps1 on a fresh machine, the way a person
   # runs them, against the wheel this tree builds (install-linux.yml, install-windows.yml).
   # Before a release ships (a full run), and on a change to the installers themselves.
   install-linux:
     name: install (Linux)
-    needs: changes
+    needs: [changes, libcad-build]
     if: needs.changes.outputs.installer == 'true'
     uses: ./.github/workflows/install-linux.yml
     with:
@@ -419,7 +403,7 @@ jobs:
 
   install-windows:
     name: install (Windows)
-    needs: changes
+    needs: [changes, libcad-build]
     if: needs.changes.outputs.installer == 'true'
     uses: ./.github/workflows/install-windows.yml
     with:
@@ -432,7 +416,7 @@ jobs:
   # Windows the slowest. With the rehearsals: a full run, nightly, and a change to the installers.
   real-install:
     name: real install
-    needs: changes
+    needs: [changes, libcad-build]
     if: needs.changes.outputs.installer == 'true'
     uses: ./.github/workflows/real-install.yml
     with:
@@ -441,10 +425,12 @@ jobs:
   # cad's updates rehearsed end to end, each on a private computer of its own (scripts/test/rehearse-update.py): this
   # tree published as releases no index holds (wheels uv reads beside the index, a local version feed), real uv, real
   # servers and the real install command; this build's servers there tend themselves every 2 s, not every 30 s
-  # (CAD_ENGINE_TEND_SECONDS). cad updating itself in place by the computer's own uv (`self`): at the server's next
-  # start once the feed as last read names a newer release, by the viewer's button and a typed `cad update` (PyPI
-  # reachable or not, with and without a server running), never in the background however busy the server, nor with
-  # automatic updates off; back by itself from a release whose server cannot start, then held back; untouched by one uv
+  # (CAD_ENGINE_TEND_SECONDS). cad updating itself in place by the computer's own uv (`self`): by the hourly check a
+  # command or the server's tending starts once PyPI names a newer release, waiting while a page is in view and while a
+  # command runs, by the viewer's button and a typed `cad update` (PyPI reachable or not, with and without a server
+  # running), never with automatic updates off; while a build worker of the release before runs from an environment
+  # linked from uv's cache (on Windows the case where replacing a file another environment has loaded under another
+  # link could fail: neither waited for nor stopped, cad healthy, the route says whether the worker repaired); back by itself from a release whose server cannot start, then held back; untouched by one uv
   # cannot install; through a source file held open and an upgrade stopped past its RECORD (the repair); while three
   # callers run `cad` every 50 ms; never against a person's own pin, never across a major; after its worker was stopped
   # midway; from 0.11.17's own update in place; and the install command repairing a cad that does not start while a
@@ -464,7 +450,7 @@ jobs:
   # Windows took 21 to 26 minutes, most of it the shipped releases' own clocks; a shard about 12 to 14.
   update-rehearsal:
     name: update rehearsal (${{ matrix.os }} ${{ matrix.shard }})
-    needs: changes
+    needs: [changes, libcad-build]
     if: needs.changes.outputs.installer == 'true'
     strategy:
       fail-fast: false
@@ -491,7 +477,14 @@ jobs:
 
       # The rehearsal builds this tree's wheels from the source with the standard library alone
       # (tests/python/support/machine.py): nothing of cad is installed here.
-      - name: cad updating itself in place (at a start, by the button, typed, never in the background, back from a server that cannot start, uninstallable, held open and repaired, called all along, pinned, inside its major, stopped midway, from 0.11.17; the install command's repair)
+      # cad's engine reads every .xbf and STEP through libcad's native library: this run's, for this system.
+      - name: Take libcad's library
+        timeout-minutes: 15
+        uses: ./.github/actions/libcad-native
+        with:
+          from: run
+
+      - name: cad updating itself in place (by the hourly check once no page is in view and no command runs, by the button, typed, never with updates off, beside a build worker on linked files, back from a server that cannot start, uninstallable, held open and repaired, called all along, pinned, inside its major, stopped midway, from 0.11.17; the install command's repair)
         if: matrix.shard == '1/2'
         timeout-minutes: 30
         run: python scripts/test/rehearse-update.py self --uv-cache "${{ runner.temp }}/uv"
@@ -524,15 +517,15 @@ jobs:
 
   # ---- integration: each with what it drives installed -------------------------------------------
 
-  # The stress study (cad <type> solve) and its result (cad fea) with their integrations installed as on a
-  # person's computer: netgen, cad[netgen], meshes, and CalculiX's ccx, cad[calculix] (the cad-ccx package), solves.
+  # The stress study (cad fea) with its integrations installed as on a person's computer: netgen,
+  # cad[netgen], meshes, and CalculiX's ccx, cad[calculix] (the cad-ccx package), solves.
   # Its suite (tests/python/packages/fea, test-fea.sh) is this job's alone: the study's parse, checks and
   # materials, the solves against hand calculations, assemblies, the results folder and its pictures (drawn under
   # Xvfb), and the command through the library's runner of one operation. The full suite stays on Linux.
   # The Windows job below runs one real solve through the command with the wheel for that platform.
   fea:
     name: fea
-    needs: changes
+    needs: [changes, libcad-build]
     if: needs.changes.outputs.fea == 'true'
     runs-on: ubuntu-latest
     timeout-minutes: 20
@@ -551,13 +544,20 @@ jobs:
         with:
           playwright: "false"
           npm: packages/core
-          # A solve draws a picture of each field with the engine's stills.
+          # A solve draws a picture of each field with the engine's stills (in software: no display needed).
           apt: xvfb libgl1-mesa-dri fonts-dejavu-core
 
       # The netgen and calculix integrations' extras, the lock's `fea` group (the root pyproject.toml), with
       # netgen pinned to the version the accuracy tests' margins were measured with; the extra keeps the
       # floor. The calculix extra pins cad-ccx (conda-forge's CalculiX, repackaged: earthtojake/ccx), the wheel
       # PyPI has for this runner. A ccx that does not run fails here by name rather than as every solve failing.
+      # cad's engine reads every .xbf and STEP through libcad's native library: this run's, for this system.
+      - name: Take libcad's library
+        timeout-minutes: 15
+        uses: ./.github/actions/libcad-native
+        with:
+          from: run
+
       - name: Install the netgen and calculix integrations
         timeout-minutes: 5
         run: |
@@ -570,7 +570,7 @@ jobs:
 
   fea-windows:
     name: fea (Windows smoke)
-    needs: changes
+    needs: [changes, libcad-build]
     if: needs.changes.outputs.fea == 'true'
     runs-on: windows-latest
     timeout-minutes: 20
@@ -588,11 +588,18 @@ jobs:
           playwright: "false"
           npm: packages/core
 
+      # cad's engine reads every .xbf and STEP through libcad's native library: this run's, for this system.
+      - name: Take libcad's library
+        timeout-minutes: 15
+        uses: ./.github/actions/libcad-native
+        with:
+          from: run
+
       - name: Install the netgen and calculix integrations
         timeout-minutes: 5
         run: uv sync --locked --inexact --group fea
 
-      - name: Solve a cantilever through cad step solve
+      - name: Solve a cantilever through cad fea
         timeout-minutes: 4
         run: |
           python -c "from cad._internal.fea.mesh import require_fea_stack; require_fea_stack()"
@@ -609,7 +616,7 @@ jobs:
   # bpy's wheel is one build per platform and no runner has a GPU. About 2 minutes.
   blender:
     name: blender
-    needs: changes
+    needs: [changes, libcad-build]
     if: needs.changes.outputs.bpy == 'true'
     runs-on: ubuntu-latest
     timeout-minutes: 20
@@ -635,17 +642,25 @@ jobs:
             libx11-6 libxfixes3 libxi6 libxrender1 libxxf86vm1 libxkbcommon0 libsm6 libice6
             libgl1 libegl1 libglx-mesa0 libegl-mesa0 libgl1-mesa-dri xvfb fonts-dejavu-core
 
+      # cad's engine reads every .xbf and STEP through libcad's native library: this run's, for this system.
+      - name: Take libcad's library
+        timeout-minutes: 15
+        uses: ./.github/actions/libcad-native
+        with:
+          from: run
+
       - name: Run the blender suite
         run: scripts/test/test-blender.sh
 
   # Native KiCad boards through kicode's kicad-cli and KiPy, in the environment of cad[kicad] the server
   # makes, as on a person's computer: DRC, every export, a STEP and mesh round trip of a saved board, and a
-  # board's and a schematic's edit through the headless api-server. It runs with every change to
-  # the packages, as fea and blender do: viewing and drawing a board need no KiCad and are the package suites'.
+  # board's and a schematic's edit through the headless api-server, and the page's KiCad reader (run by Node,
+  # no package installed) held to KiCad's netlist. It runs with every change to the packages, as fea and
+  # blender do: viewing and drawing a board need no KiCad and are the JavaScript suites'.
   # kicode is ~110 MB from PyPI for Linux (kicode-pcb and kicode-sch), some 10 s; no apt, no PPA.
   kicad:
     name: kicad
-    needs: changes
+    needs: [changes, libcad-build]
     if: needs.changes.outputs.kicad == 'true'
     runs-on: ubuntu-latest
     timeout-minutes: 20
@@ -665,6 +680,13 @@ jobs:
           playwright: "false"
           npm: none
 
+      # cad's engine reads every .xbf and STEP through libcad's native library: this run's, for this system.
+      - name: Take libcad's library
+        timeout-minutes: 15
+        uses: ./.github/actions/libcad-native
+        with:
+          from: run
+
       - name: Run the KiCad suite
         # Makes the environment of cad[kicad] (the checkout's library, editable, and kicode) once, then runs.
         run: scripts/test/test-kicad.sh
@@ -673,7 +695,7 @@ jobs:
   # ones are `static`'s). Repository properties, so Linux only.
   skills:
     name: skills
-    needs: changes
+    needs: [changes, libcad-build]
     if: needs.changes.outputs.skills == 'true'
     runs-on: ubuntu-latest
     timeout-minutes: 20
@@ -695,6 +717,13 @@ jobs:
           npm: packages/core
 
       # Each runner takes the files the change selected; with none it would run its whole suite.
+      # cad's engine reads every .xbf and STEP through libcad's native library: this run's, for this system.
+      - name: Take libcad's library
+        timeout-minutes: 15
+        uses: ./.github/actions/libcad-native
+        with:
+          from: run
+
       - name: Run the policy gates that load the packages or their runtime
         if: needs.changes.outputs.skills_policy != ''
         env:
@@ -849,6 +878,200 @@ jobs:
       - name: Run documentation checks
         run: scripts/test/test-docs.sh
 
+  # The hosted service (apps/hosted): its type check and its tests in workerd, every binding local; then its
+  # machine's runner on this checkout's cad, real builds and reads in a temporary folder, no container.
+  hosted:
+    name: hosted
+    needs: [changes, libcad-build]
+    if: needs.changes.outputs.hosted == 'true'
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+
+    steps:
+      - name: Check out repository
+        uses: actions/checkout@v7
+        with:
+          ref: ${{ inputs.ref }}
+
+      - name: Set up dependencies
+        timeout-minutes: 10
+        uses: ./.github/actions/setup-deps
+        with:
+          playwright: "false"
+          # apps/docs: the front pages are its components, rendered and tested by the hosted suite (apps/hosted/site.mjs).
+          npm: apps/docs apps/hosted
+          # The kernel's OpenGL library and the stills' font (the stills are drawn in software: no display).
+          apt: libgl1-mesa-dri fonts-dejavu-core
+
+      # The runner's builds read and write every .xbf through libcad's native library: this run's, for Linux.
+      - name: Take libcad's library
+        timeout-minutes: 15
+        uses: ./.github/actions/libcad-native
+        with:
+          from: run
+
+      - name: Run the hosted service's tests
+        run: scripts/test/test-hosted.sh
+
+  # The API's Worker (apps/api): its entry's tests in workerd, every binding local. Its handler's tests are static's.
+  api:
+    name: api
+    needs: changes
+    if: needs.changes.outputs.api == 'true'
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+
+    steps:
+      - name: Check out repository
+        uses: actions/checkout@v7
+        with:
+          ref: ${{ inputs.ref }}
+
+      - name: Set up dependencies
+        timeout-minutes: 10
+        uses: ./.github/actions/setup-deps
+        with:
+          python: "false"
+          playwright: "false"
+          npm: apps/api
+
+      - name: Run the API Worker's tests
+        run: scripts/test/test-api-worker.sh
+
+  # What libcad (packages/libcad) makes for the run, once, each part on a runner of its own and handed to every job
+  # that takes it: the view core's WebAssembly module (`modules`), which every job that builds the viewer's page or
+  # packages it takes (`.github/actions/libcad-wasm`), and libcad's native library for each system a job that
+  # installs cad runs on (`.github/actions/libcad-native`: Linux x86_64 linked in the manylinux_2_28 image, as the
+  # published wheel is, so it loads in any image a job installs into; macOS arm64, macos-latest's; Windows amd64). Each
+  # part restores OCCT's build from the cache its pins key (every workflow keys it alike) and, where that is cold,
+  # builds it and saves it -- a cold cache costs this job the build, never a consumer a missing part. Warm, a part takes
+  # one to three minutes; cold, OCCT's WebAssembly build is 15 to 30 minutes, its native build 18 (macOS) to 36
+  # (Windows), with the runner's setup besides. A pull request's first run starts cold where GitHub's cache scopes give
+  # it no cache of its base or default branch.
+  libcad-build:
+    name: libcad (${{ matrix.part }})
+    needs: changes
+    if: needs.changes.outputs.libcad_build == 'true'
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - part: modules
+            runner: ubuntu-latest
+          - part: linux-x86_64
+            runner: ubuntu-latest
+          - part: macos-arm64
+            runner: macos-latest
+          - part: windows-amd64
+            runner: windows-latest
+    runs-on: ${{ matrix.runner }}
+    timeout-minutes: 150
+
+    steps:
+      - name: Check out repository
+        uses: actions/checkout@v7
+        with:
+          ref: ${{ inputs.ref }}
+
+      - name: Set up dependencies
+        if: matrix.part == 'modules'
+        timeout-minutes: 10
+        uses: ./.github/actions/setup-deps
+        with:
+          python: "false"
+          playwright: "false"
+          npm: none
+          apt: ninja-build
+
+      - name: Build the module
+        if: matrix.part == 'modules'
+        timeout-minutes: 70
+        uses: ./.github/actions/libcad-wasm
+        with:
+          build: "true"
+
+      - name: Hand the module to the run
+        if: matrix.part == 'modules'
+        uses: actions/upload-artifact@v7
+        with:
+          name: libcad-wasm
+          path: packages/libcad/dist/libcad.wasm
+          if-no-files-found: error
+          retention-days: 7
+
+      - name: Link the native library
+        id: library
+        if: matrix.part != 'modules'
+        timeout-minutes: 120
+        uses: ./.github/actions/libcad-native
+        with:
+          from: here
+
+      - name: Hand the library to the run
+        if: matrix.part != 'modules'
+        uses: actions/upload-artifact@v7
+        with:
+          name: libcad-library-${{ steps.library.outputs.target }}
+          path: |
+            packages/libcad/dist/*libcad.*
+            packages/libcad/dist/library.json
+          if-no-files-found: error
+          retention-days: 7
+
+  # libcad held to this checkout's engine (scripts/test/test-libcad.sh): the run's module, the core built natively
+  # on the kernel cad's wheel carries (on OCCT's WebAssembly build's headers, from the cache the run's module build
+  # filled), and cad's wheel for Linux x86_64 with the run's library and module in it (libcad-build's, linked in the
+  # manylinux_2_28 image as the published wheel's is), on fixture models the runner builds, as .xbf and as STEP: the
+  # wheel installed fresh, the core's unit tests, the parity, the bars and the damaged files. About fifteen minutes.
+  libcad:
+    name: libcad
+    needs: [changes, libcad-build]
+    if: needs.changes.outputs.libcad == 'true'
+    runs-on: ubuntu-latest
+    timeout-minutes: 60
+
+    steps:
+      - name: Check out repository
+        uses: actions/checkout@v7
+        with:
+          ref: ${{ inputs.ref }}
+
+      - name: Set up dependencies
+        timeout-minutes: 10
+        uses: ./.github/actions/setup-deps
+        with:
+          playwright: "false"
+          npm: none
+          apt: zlib1g-dev ninja-build
+
+      - name: Take libcad's library
+        timeout-minutes: 15
+        uses: ./.github/actions/libcad-native
+        with:
+          from: run
+
+      - name: Take the module and OCCT's headers
+        timeout-minutes: 75
+        uses: ./.github/actions/libcad-wasm
+        with:
+          occt: "true"
+
+      - name: Build the core natively
+        timeout-minutes: 10
+        run: |
+          libs=$(python -c 'import sysconfig; print(sysconfig.get_paths()["purelib"])')/cadquery_ocp_novtk.libs
+          packages/libcad/tools/native.sh "$RUNNER_TEMP/occt-wasm/include/opencascade" "$libs" "$RUNNER_TEMP/libcad-engine.so"
+
+      - name: Build cad's wheel
+        timeout-minutes: 10
+        run: python scripts/release/wheel_contents.py build "$RUNNER_TEMP/cad-wheel" --platform manylinux_2_28_x86_64
+
+      - name: Hold libcad to the engine
+        timeout-minutes: 40
+        run: |
+          scripts/test/test-libcad.sh packages/libcad/dist/libcad.wasm "$RUNNER_TEMP/libcad-engine.so" \
+            "$RUNNER_TEMP"/cad-wheel/cad-*-py3-none-manylinux_2_28_x86_64.whl
+
   # ---- integration: what ships, and the viewer it serves -----------------------------------------
 
   # The tree as it ships: the production bundle from clean, the published-tree contract, the
@@ -856,7 +1079,7 @@ jobs:
   # Properties of the tree, not of an operating system, so Linux only.
   packaging:
     name: packaging
-    needs: changes
+    needs: [changes, libcad-build]
     if: needs.changes.outputs.packaging == 'true'
     runs-on: ubuntu-latest
     timeout-minutes: 15
@@ -874,7 +1097,21 @@ jobs:
           playwright: "false"
           npm: packages/core packages/ui apps/web apps/mcp
 
+      # cad's engine reads every .xbf and STEP through libcad's native library: this run's, for this system.
+      - name: Take libcad's library
+        timeout-minutes: 15
+        uses: ./.github/actions/libcad-native
+        with:
+          from: run
+
+      - name: Take the view core's module
+        timeout-minutes: 20
+        uses: ./.github/actions/libcad-wasm
+
+      # A page without the view core opens no model: a build that must ship it fails without its module.
       - name: Bundle production outputs from clean
+        env:
+          CAD_VIEWCORE: required
         run: scripts/bundle/bundle.sh --clean
 
       - name: Check production bundle layout
@@ -882,8 +1119,8 @@ jobs:
 
       # The server ships the JS it executes as package data. A package-data glob that stops
       # matching produces a wheel that imports fine and fails on a user's machine, so the
-      # wheels (the library's, the server's and the shim's) are built and inspected here rather
-      # than trusted.
+      # wheels (cad's for this system, with libcad's library and module in it, and its aliases') are built and
+      # inspected here rather than trusted.
       - name: Check the wheels' contents
         timeout-minutes: 10
         env:
@@ -898,14 +1135,16 @@ jobs:
         run: scripts/test/test-installed.sh --wheels "$RUNNER_TEMP/cadgen-wheel-check"
 
   # The client the wheel ships, served by the real backend and drawn in Chromium: the launch
-  # smoke test, then the format and camera gates. The bundle is built here, not passed from
+  # smoke test, then the format, camera and prompt gates. The bundle is built here, not passed from
   # `packaging`: an artifact would put this job behind that one for longer than the bundle takes.
   viewer-e2e:
     name: viewer-e2e
-    needs: changes
+    needs: [changes, libcad-build]
     if: needs.changes.outputs.web_viewer == 'true'
     runs-on: ubuntu-latest
-    timeout-minutes: 15
+    # About twice its slowest run, 15 minutes: Playwright's `--with-deps` fetched 35 MB of fonts and Mesa from apt at
+    # 123 kB/s (4 min 45 s; the two browsers themselves took 8 s), and the browser gates took 8.5 minutes.
+    timeout-minutes: 30
 
     steps:
       - name: Check out repository
@@ -922,7 +1161,20 @@ jobs:
           # drive npm Playwright's.
           ui-browser: "true"
 
+      # cad's engine reads every .xbf and STEP through libcad's native library: this run's, for this system.
+      - name: Take libcad's library
+        timeout-minutes: 15
+        uses: ./.github/actions/libcad-native
+        with:
+          from: run
+
+      - name: Take the view core's module
+        timeout-minutes: 20
+        uses: ./.github/actions/libcad-wasm
+
       - name: Bundle production outputs from clean
+        env:
+          CAD_VIEWCORE: required
         run: scripts/bundle/bundle.sh --clean
 
       - name: Launch the bundled viewer through the backend
@@ -956,7 +1208,6 @@ jobs:
       - static
       - packages-linux
       - packages-windows
-      - routing-macos
       - packages-floor
       - install-linux
       - install-windows
@@ -972,7 +1223,11 @@ jobs:
       - js-web
       - js-mcp
       - docs
+      - hosted
+      - api
       - packaging
+      - libcad-build
+      - libcad
       - viewer-e2e
     if: always()
     runs-on: ubuntu-latest

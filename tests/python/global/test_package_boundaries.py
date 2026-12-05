@@ -46,7 +46,7 @@ class PackagesNeverImportApps(unittest.TestCase):
 
 # The ships-alone law. Two surfaces leave this repo whole:
 #   - packages/cad builds into a PyPI wheel (its README.md is the long description; the
-#     server's @cad/core and viewer client arrive already bundled under _runtime/), and each
+#     server's @cad/core and viewer client arrive already bundled under _static/), and each
 #     alias under packages/aliases into a wheel of metadata alone, its README the description.
 #   - skills/ installs standalone: the Skills CLI copies skills/<name> by
 #     itself, and Claude Code and Codex copy the PUBLISHED tree, which has no
@@ -102,7 +102,7 @@ _MD_UNBOUNDED_PHRASES: dict[str, tuple[str, ...]] = {
         r"[Rr]epository fixtures",
     ),
 }
-_MD_SKIPPED_DIRS = {"node_modules", "dist", "dist-verify", ".vite", "tmp", "__pycache__", "_runtime"}
+_MD_SKIPPED_DIRS = {"node_modules", "dist", "dist-verify", ".vite", "tmp", "__pycache__", "_static"}
 _URL_RE = re.compile(r"https?://\S+")
 # A Markdown link's target, its fragment apart.
 _MD_LINK = re.compile(r"\]\(([^)\s#]*)(?:#[^)\s]*)?(?:\s+\"[^\"]*\")?\)")

@@ -17,8 +17,12 @@ os.chdir(HERE.parent)
 
 from cad import kicad_pcb  # noqa: E402
 
+sys.path.insert(0, str(Path(__file__).resolve().parents[2]))  # the samples' shared code (models/electronics/shared)
+from shared import facts  # noqa: E402
+
 BOARD = "macropad.kicad_pcb"
-R = kicad_pcb.read(BOARD)
+with kicad_pcb.edit(BOARD) as _b:  # a read: a block that changes nothing saves nothing
+    R = facts.read(_b, BOARD)
 PADS = {}
 for part in R.parts:
     for pad in part.pads:

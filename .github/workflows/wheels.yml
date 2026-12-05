@@ -1,0 +1,354 @@
+# cad's wheels, one a platform, each carrying libcad (packages/libcad) in cad/_libcad: built and held on every platform
+# a wheel of cad is published for, whenever the core, its loader or how the wheels are built changes. Nothing is
+# published here: Publish Release builds and publishes the release's wheels the same way (release-publish.yml).
+#
+#   fixtures  the checks' fixture models built by this checkout's engine, each as .xbf and STEP (tools/fixtures.sh),
+#             for the platforms that have no engine; the engine reads them through Linux x86_64's library.
+#   library   per target, by .github/actions/libcad-native, the one way every workflow links it: OCCT built
+#             natively and statically (scripts/occt-native.sh), cached by the target's tag, OCCT's tag and the build
+#             scripts, and the native library linked (scripts/library.sh), zlib compiled in; its exports and what it
+#             needs checked (tools/wheelcheck.py library). Linux in the manylinux_2_28 image of its architecture,
+#             macOS for 11.0, Windows with MSYS2's MinGW-w64 (UCRT64), every runtime static.
+#   wheel     per target, on the runner itself: cad's wheel with the target's library
+#             (scripts/release/wheel_contents.py build, tagged for the target; auditwheel agreeing on Linux), checked
+#             (tools/wheelcheck.py wheel), installed into a fresh environment of the platform's Python, which runs
+#             `cad --version`, the core's unit tests on the library it installed with the Linux-made fixtures, and
+#             its answers to every fixture written (tools/smoke.py).
+#   report    every target's answers held to Linux x86_64's by the page module's bars (tools/compare.py, through
+#             tools/wheelcheck.py compare), the five wheels counted and uploaded as one artifact (cad-wheels), and the
+#             run's summary.
+#
+# Not part of Test's required check (CI): a run here is its own check, on pushes and on pull requests into main.
+name: cad wheels
+
+on:
+  push:
+    branches: ["**"]
+    paths:
+      - packages/libcad/**
+      - packages/cad/src/cad/_libcad/**
+      - packages/cad/setup.py
+      - packages/cad/pyproject.toml
+      - scripts/release/wheel_contents.py
+      - tests/python/packages/libcad/**
+      - .github/workflows/wheels.yml
+      - .github/actions/libcad-native/**
+  pull_request:
+    branches: [main]
+    paths:
+      - packages/libcad/**
+      - packages/cad/src/cad/_libcad/**
+      - packages/cad/setup.py
+      - packages/cad/pyproject.toml
+      - scripts/release/wheel_contents.py
+      - tests/python/packages/libcad/**
+      - .github/workflows/wheels.yml
+      - .github/actions/libcad-native/**
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+# A newer push or pull request supersedes a run of the same branch.
+concurrency:
+  group: ${{ github.workflow }}-${{ github.ref }}-${{ github.event_name }}
+  cancel-in-progress: true
+
+env:
+  # The target every other's answers are held to.
+  REFERENCE: linux-x86_64
+
+jobs:
+  # The engine reads every kernel file through libcad's library (the tree's, which cad's loader in the development
+  # environment reads from packages/libcad/dist), so the fixtures wait for Linux x86_64's: whatever became of another target's.
+  fixtures:
+    name: Fixtures
+    needs: [library]
+    if: ${{ !cancelled() && (github.event_name != 'pull_request' || github.event.pull_request.head.repo.full_name != github.repository) }}
+    runs-on: ubuntu-latest
+    timeout-minutes: 30
+    steps:
+      - name: Check out repository
+        uses: actions/checkout@v7
+        with:
+          persist-credentials: false
+
+      - name: Set up dependencies
+        timeout-minutes: 10
+        uses: ./.github/actions/setup-deps
+        with:
+          playwright: "false"
+          npm: none
+
+      - name: Take Linux x86_64's library
+        uses: actions/download-artifact@v8
+        with:
+          name: libcad-library-${{ env.REFERENCE }}
+          path: packages/libcad/dist
+
+      - name: Build the fixtures with this checkout's engine
+        timeout-minutes: 15
+        run: packages/libcad/tools/fixtures.sh tmp/ci/fixtures
+
+      - name: Hand the fixtures to the targets
+        uses: actions/upload-artifact@v7
+        with:
+          name: libcad-fixtures
+          path: tmp/ci/fixtures
+          if-no-files-found: error
+          retention-days: 7
+
+  library:
+    name: Library (${{ matrix.target }})
+    if: github.event_name != 'pull_request' || github.event.pull_request.head.repo.full_name != github.repository
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - target: linux-x86_64
+            runner: ubuntu-latest
+            library: libcad.so
+          - target: linux-aarch64
+            runner: ubuntu-24.04-arm
+            library: libcad.so
+          - target: macos-arm64
+            runner: macos-15
+            library: libcad.dylib
+          - target: macos-x86_64
+            runner: macos-15-intel
+            library: libcad.dylib
+          - target: windows-amd64
+            runner: windows-2025
+            library: libcad.dll
+    runs-on: ${{ matrix.runner }}
+    # OCCT's native build is 18 (macOS arm64) to 36 (Windows) minutes when its cache is cold.
+    timeout-minutes: 150
+    steps:
+      - name: Check out repository
+        uses: actions/checkout@v7
+        with:
+          persist-credentials: false
+
+      # The action every workflow links the library with, for the machine it runs on (Linux in the manylinux_2_28
+      # image of its architecture): OCCT from its cache, built and saved where that is cold, the link, and its check.
+      - name: Link the library and check what it exports and needs
+        id: library
+        timeout-minutes: 140
+        uses: ./.github/actions/libcad-native
+        with:
+          from: here
+
+      - name: Check the library is the target's
+        shell: bash
+        env:
+          BUILT: ${{ steps.library.outputs.target }}
+          TARGET: ${{ matrix.target }}
+        run: |
+          [ "$BUILT" = "$TARGET" ] || { echo "::error::the runner for $TARGET linked a library for $BUILT"; exit 1; }
+
+      - name: Hand the library to cad's wheel
+        uses: actions/upload-artifact@v7
+        with:
+          name: libcad-library-${{ matrix.target }}
+          path: |
+            packages/libcad/dist/${{ matrix.library }}
+            packages/libcad/dist/library.json
+          if-no-files-found: error
+          retention-days: 7
+
+  wheel:
+    name: Wheel (${{ matrix.target }})
+    needs: [fixtures, library]
+    # Each target whose library was built, whatever became of another's: a target without one fails at its download.
+    if: ${{ !cancelled() && needs.fixtures.result == 'success' }}
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - target: linux-x86_64
+            runner: ubuntu-latest
+            tag: manylinux_2_28_x86_64
+          - target: linux-aarch64
+            runner: ubuntu-24.04-arm
+            tag: manylinux_2_28_aarch64
+          - target: macos-arm64
+            runner: macos-15
+            tag: macosx_11_0_arm64
+          - target: macos-x86_64
+            runner: macos-15-intel
+            tag: macosx_11_0_x86_64
+          - target: windows-amd64
+            runner: windows-2025
+            tag: win_amd64
+    runs-on: ${{ matrix.runner }}
+    timeout-minutes: 30
+    defaults:
+      run:
+        shell: bash
+    steps:
+      - name: Check out repository
+        uses: actions/checkout@v7
+        with:
+          persist-credentials: false
+
+      - name: Set up Python
+        timeout-minutes: 10
+        uses: actions/setup-python@v7
+        with:
+          python-version: "3.14"
+
+      - name: Set up uv
+        timeout-minutes: 10
+        uses: astral-sh/setup-uv@v10.4.0
+
+      # The library job's for this runner's target, by the action every job takes it with.
+      - name: Take the library
+        timeout-minutes: 5
+        uses: ./.github/actions/libcad-native
+        with:
+          from: run
+
+      - name: Take the fixtures
+        uses: actions/download-artifact@v8
+        with:
+          name: libcad-fixtures
+          path: tmp/ci/fixtures
+
+      - name: Build cad's wheel for the target
+        timeout-minutes: 10
+        env:
+          TAG: ${{ matrix.tag }}
+        run: |
+          python -m pip install --quiet --disable-pip-version-check build
+          python scripts/release/wheel_contents.py build tmp/ci/wheel --platform "$TAG"
+
+      - name: Check the wheel
+        timeout-minutes: 10
+        run: |
+          if [ "$RUNNER_OS" = Linux ]; then uv tool install --quiet auditwheel; fi
+          python packages/libcad/tools/wheelcheck.py wheel tmp/ci/wheel/cad-*.whl \
+            --library-record packages/libcad/dist/library.json --record tmp/ci/out/wheel.json
+
+      # cad alone, without what it requires: the core's loader and its tests need nothing else, and Publish Release
+      # installs each platform's wheel with everything it requires.
+      - name: Install the wheel into a fresh environment
+        timeout-minutes: 10
+        run: |
+          python -m venv tmp/ci/venv
+          venv=tmp/ci/venv/bin/python
+          [ -x "$venv" ] || venv=tmp/ci/venv/Scripts/python.exe
+          "$venv" -m pip install --quiet --no-index --no-deps --disable-pip-version-check tmp/ci/wheel/cad-*.whl
+          "$venv" -I -c 'import cad._libcad as core; problem = core.unavailable(load=True); assert problem is None, problem; print("libcad", core.occt_version(), "loads", core.library())'
+          echo "VENV_PYTHON=$venv" >>"$GITHUB_ENV"
+
+      - name: Run the package's unit tests on the library it installed
+        timeout-minutes: 10
+        env:
+          CAD_OCCT_FIXTURES: tmp/ci/fixtures
+        run: '"$VENV_PYTHON" -m unittest -v tests/python/packages/libcad/test_libcad.py'
+
+      - name: Answer every fixture
+        timeout-minutes: 10
+        run: |
+          library=$("$VENV_PYTHON" -I -c 'import cad._libcad; print(cad._libcad.library())')
+          for kind in xbf step; do
+            "$VENV_PYTHON" packages/libcad/tools/smoke.py --native "$library" --exports tmp/ci/out/answers/$kind \
+              tmp/ci/fixtures/*.$kind
+          done
+
+      - name: Hand the wheel to the report
+        uses: actions/upload-artifact@v7
+        with:
+          name: cad-wheel-${{ matrix.target }}
+          path: tmp/ci/wheel/cad-*.whl
+          if-no-files-found: error
+          retention-days: 7
+
+      - name: Hand the answers to the report
+        uses: actions/upload-artifact@v7
+        with:
+          name: libcad-answers-${{ matrix.target }}
+          path: tmp/ci/out
+          if-no-files-found: error
+          retention-days: 7
+
+  report:
+    name: Compare and report
+    needs: [wheel]
+    # Whatever targets passed are compared and reported; one missing fails the count of the wheels. Where no wheel
+    # job ran (a pull request from this repository: its push runs them), there is nothing to report.
+    if: ${{ !cancelled() && needs.wheel.result != 'skipped' }}
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+    steps:
+      - name: Check out repository
+        uses: actions/checkout@v7
+        with:
+          persist-credentials: false
+
+      - name: Set up Python
+        timeout-minutes: 10
+        uses: actions/setup-python@v7
+        with:
+          python-version: "3.14"
+
+      - name: Set up uv
+        timeout-minutes: 10
+        uses: astral-sh/setup-uv@v10.4.0
+
+      - name: Take every target's answers
+        uses: actions/download-artifact@v8
+        with:
+          pattern: libcad-answers-*
+          path: tmp/ci/targets
+
+      - name: Take every target's wheel
+        uses: actions/download-artifact@v8
+        with:
+          pattern: cad-wheel-*
+          path: tmp/ci/wheels
+          merge-multiple: true
+
+      - name: Hold every target's answers to the reference's
+        run: |
+          reference=tmp/ci/targets/libcad-answers-$REFERENCE/answers
+          failed=()
+          for folder in tmp/ci/targets/libcad-answers-*; do
+            target=${folder#tmp/ci/targets/libcad-answers-}
+            [ "$target" = "$REFERENCE" ] && continue
+            echo "==> $target against $REFERENCE"
+            python packages/libcad/tools/wheelcheck.py compare "$reference" "$folder/answers" \
+              --record "$folder/compare.json" || failed+=("$target")
+          done
+          if [ "${#failed[@]}" -gt 0 ]; then
+            echo "::error::answers apart from $REFERENCE's past the bars: ${failed[*]}"
+            exit 1
+          fi
+
+      - name: Count the wheels
+        run: |
+          ls -l tmp/ci/wheels
+          count=$(ls tmp/ci/wheels/cad-*-py3-none-*.whl | wc -l)
+          if [ "$count" -ne 5 ]; then
+            echo "::error::$count wheels of cad, not the five platforms'"
+            exit 1
+          fi
+
+      - name: Upload the wheels
+        uses: actions/upload-artifact@v7
+        with:
+          name: cad-wheels
+          path: tmp/ci/wheels/cad-*.whl
+          if-no-files-found: error
+          retention-days: 30
+
+      - name: Write the summary
+        if: always()
+        run: |
+          {
+            echo "## cad $(cat VERSION) wheels, on OCCT $(packages/libcad/scripts/version.sh)"
+            echo
+            python packages/libcad/tools/wheelcheck.py summary tmp/ci/targets --reference "$REFERENCE"
+          } >tmp/ci/summary.md
+          cat tmp/ci/summary.md
+          cat tmp/ci/summary.md >>"$GITHUB_STEP_SUMMARY"

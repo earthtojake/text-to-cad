@@ -15,9 +15,9 @@ named ``latest`` before it clones (there is none: it clones); that one request r
 
 1. install: exit 0 and every line the app phase prints; cad installed as a uv tool at this run's release, its command
    in uv's bin folder; ``cad --version``; cad's automatic updates on (``cad update auto``) and the plugin's turned on
-   by the install command's last step (``cad plugin update auto``); no server started by the install; each program holds our plugin (``text-to-cad@earthtojake``; Gemini CLI: the extension ``text-to-cad`` from
+   by the install command's last step (``cad plugin update auto``); nothing started by the install; each program holds our plugin (``text-to-cad@earthtojake``; Gemini CLI: the extension ``text-to-cad`` from
    GitHub at ``latest``) exactly once, copied from the local repository.
-2. cad: ``cad server start``; a box built by ``cad run`` and its page link answering with its token, refused without;
+2. cad: ``cad server start``; a box built by ``cad run`` and its page link (``cad viewer --json``) answering with its token, refused without;
    a file shown by ``cad viewer`` the same way; ``cad doctor`` exit 0.
 3. again: the local repository moved on as a release moves it; the command again: cad found ("Updating cad"), nothing
    newer for it (a person's run asks it, ``cad update``) and no install, each app ``updated``, one copy each, the new
@@ -78,10 +78,10 @@ OURS, OLD_OURS = f"{PLUGIN}@{CATALOG}", f"{PLUGIN}@{OLD_CATALOG}"
 PLUGIN_SWITCH = "plugin update auto: on"
 GITHUB = f"https://github.com/{rc.REPOSITORY}"
 CI = rc.CI
-BOX = '''from cad import model
+BOX = '''from cad import xbf
 
 
-@model
+@xbf
 def box():
     import build123d as bd
 
@@ -104,10 +104,10 @@ def echo(line: str) -> None:
 
 
 def load_apps():
-    """cad's table of agent apps (``cad_server.plugin``, which ``cad plugin install`` runs): the commands it looks
+    """cad's table of agent apps (``cad._plugin``, which ``cad plugin install`` runs): the commands it looks
     for. Loaded from this tree's files as a package of its own, without cad: these modules are the standard library
     alone."""
-    folder = REPO_ROOT / "packages" / "cad" / "src" / "cad_server" / "plugin"
+    folder = REPO_ROOT / "packages" / "cad" / "src" / "cad" / "_plugin"
     spec = importlib.util.spec_from_file_location("text_to_cad_plugin", folder / "__init__.py",
                                                   submodule_search_locations=[str(folder)])
     module = importlib.util.module_from_spec(spec)
@@ -127,7 +127,7 @@ class Run:
         if self.wheel is None:
             raise rc.Failed(f"no cad-{VERSION} wheel in {wheels}")
         with zipfile.ZipFile(self.wheel) as wheel:
-            self.client = any(name.startswith("cad_server/_runtime/viewer/") for name in wheel.namelist())
+            self.client = any(name.startswith("cad/_static/viewer/") for name in wheel.namelist())
         self.cad_path = computer.bin / ("cad.exe" if rc.WINDOWS else "cad")
 
     @property
@@ -248,7 +248,7 @@ class Run:
 
     def installed(self, ran: rc.Ran) -> None:
         """What the install command's cad step left (step 1, see the module): cad a uv tool at this run's release, its
-        command in uv's bin folder, its environment this run's wheel, both switches on, and no server started."""
+        command in uv's bin folder, its environment this run's wheel, both switches on, and nothing started."""
         c = self.computer
         if "Installing cad with uv. The first run downloads it, which takes a minute." not in ran.lines():
             raise rc.Failed("the install command did not install cad")
@@ -260,8 +260,8 @@ class Run:
             raise rc.Failed(f"the cad command is not in uv's bin folder {c.bin}: {tool}")
         with zipfile.ZipFile(self.wheel) as wheel:
             files = {name: wheel.read(name) for name in wheel.namelist()
-                     if name.startswith("cad_server/") and name.endswith(".py")}
-        site = sorted(Path(tool["env"]).rglob("site-packages/cad_server"))
+                     if name.startswith(("cad/", "cad_server/")) and name.endswith(".py")}
+        site = sorted(Path(tool["env"]).rglob("site-packages/cad"))
         differ = [name for name, data in sorted(files.items()) if not site
                   or (site[0].parent / name).read_bytes() != data] if files else ["(none in the wheel)"]
         if differ:
@@ -273,11 +273,12 @@ class Run:
                     + self.cad("plugin", "update", "auto", "status").lines())
         if switches[-2:] != ["update auto: on", PLUGIN_SWITCH]:
             raise rc.Failed(f"cad update auto status and cad plugin update auto status said {switches}")
-        status = self.cad("server", "status", "--json").out.strip().splitlines()[-1:]
-        if status != ["null"]:
-            raise rc.Failed(f"the install command started a server: {status}")
+        said = self.cad("status", "--json").out  # stdout and stderr together: the answer is its one JSON object
+        status = json.loads(said[said.find("{"):])
+        if status["viewer"] is not None or status["workers"]:
+            raise rc.Failed(f"the install command started something: {status}")
         say(f"ok    cad {VERSION}: a uv tool in the computer ({len(files)} modules, the wheel's), its command in uv's "
-            "bin folder, cad --version, both switches on, no server started")
+            "bin folder, cad --version, both switches on, nothing started")
 
     def tool(self) -> dict | None:
         """uv's tool ``cad`` in the computer: its version, its environment, its ``cad`` command; None with none."""
@@ -318,11 +319,13 @@ class Run:
         built = self.computer.must([self.cad_path, "run", "box.py"], cwd=models, echo=echo).out
         if not re.search(r"(?m)^built \S+", built) or not re.search(r"bounds 40\D+20\D+6 mm", built):
             raise rc.Failed(f"cad run box.py built no box:\n{built}")
-        link = re.search(r"(?m)^\s*view:\s+(http://\S+\?token=\S+)", built)
-        if not link:
-            raise rc.Failed(f"cad run box.py printed no view: link with a token:\n{built}")
-        self.page(link[1], "cad run box.py")
-        say("ok    cad server start; cad run box.py built the box; its page answers 200 with its token, 403 without")
+        opened = self.cad("viewer", "--json", "box.xbf", *([] if self.client else ["--api-only"]), cwd=models).out
+        link = json.loads(opened)["documents"][0]["url"]
+        if not re.fullmatch(r"http://\S+\?token=\S+", link):
+            raise rc.Failed(f"cad viewer --json box.xbf gave no page link with a token:\n{opened}")
+        self.page(link, "cad viewer --json box.xbf")
+        say("ok    cad server start; cad run box.py built the box; its page, from cad viewer --json, answers 200 with "
+            "its token, 403 without")
         (models / "part.stl").write_text(STL, encoding="ascii")
         if not self.client:
             say("note  cad viewer not run: these wheels carry no packaged client, which it refuses to start without")

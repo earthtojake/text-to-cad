@@ -1,6 +1,6 @@
 """``python -m cad.coacd._decomposer JOB RESULT``: CoACD's convex hulls of the meshes in ``JOB``, written to ``RESULT``.
 
-The child process of the engine's decomposition (``cad.engine.hulls``, which says why it is a process of its
+The child process of the engine's decomposition (``cad._engine.hulls``, which says why it is a process of its
 own and keeps the hulls in the engine's cache): it reads the meshes the parent wrote (a pickled list of
 ``{"positions", "triangles", "options"}``), welds each tessellation's repeated corners into one vertex
 (exactly equal positions; a triangle that loses a corner goes), so a closed solid reaches CoACD as the
@@ -25,7 +25,7 @@ import numpy as np
 __all__ = ["DONE", "main", "welded"]
 
 #: The start of the line said on stderr as each mesh is done: ``<DONE> <index> <hulls> <seconds>`` (hulls -1 where it
-#: failed). The parent (``cad.engine.hulls``) reads it; it is never shown as it is.
+#: failed). The parent (``cad._engine.hulls``) reads it; it is never shown as it is.
 DONE = "cad-coacd-done"
 
 

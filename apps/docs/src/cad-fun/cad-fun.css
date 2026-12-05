@@ -1,0 +1,13 @@
+/* cad.fun's front pages' own rules, after the documentation site's styles (apps/hosted/site.mjs appends them). */
+
+/* The connect block as the header's Get started arrives at it (`/#connect`): ringed once, then as it was. */
+@media (prefers-reduced-motion: no-preference) {
+  #connect:target { animation: cf-arrive 1.6s ease-out 0.2s; }
+}
+@keyframes cf-arrive {
+  0%, 60% { box-shadow: 0 0 0 0.75rem color-mix(in oklab, var(--ring) 14%, transparent); background: color-mix(in oklab, var(--ring) 14%, transparent); }
+  to { box-shadow: 0 0 0 0.75rem transparent; background: transparent; }
+}
+
+/* The hero's logo, once the page's script builds it again when pressed. */
+[data-logo][data-live] { cursor: pointer; }

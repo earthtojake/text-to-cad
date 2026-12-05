@@ -2,13 +2,12 @@
  * A page left open across a new build of the CAD Viewer it was served (a release installed, or a checkout's
  * bundle rebuilt, under a server that keeps running): the page still names the old build's chunks, by their
  * hashed names, and the server no longer has them. The first view that needs one it has not loaded yet -- a
- * board's 3D view, a renderer for another kind of file -- fails to import it, and the view's boundary said
+ * board's Preview, a renderer for another kind of file -- fails to import it, and the view's boundary said
  * "Could not display that file" until the person reloaded.
  *
  * Vite says so on the window (`vite:preloadError`, for every dynamic import of the build), and the remedy is
  * the page of the build the server has now: a reload, once nothing typed would be lost (`reloadWhenClean`).
- * The tab's views are its store's (`tab-store`, sessionStorage), so the file comes back as it was left, the
- * board in 3D included. Once a reload was made for it within `STALE_BUILD_WINDOW_MS`, another failure is a
+ * The tab's views are its store's (`tab-store`, sessionStorage), so the file comes back as it was left. Once a reload was made for it within `STALE_BUILD_WINDOW_MS`, another failure is a
  * chunk the new build lacks too: the page is not reloaded again, and the view says it could not display.
  */
 import { reloadWhenClean } from "./reloadWhenClean.js";

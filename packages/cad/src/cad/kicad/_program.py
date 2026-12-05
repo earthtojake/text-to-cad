@@ -84,12 +84,12 @@ def library_variables(folder: str | os.PathLike | None) -> dict[str, str]:
 
 
 def _libraries() -> dict[str, str]:
-    """KiCad's own libraries, each of its variables naming it: the 3D library the viewer reads first
-    (``models3d.library_roots``: ``CAD_KICAD_3DMODELS``'s first folder, else the newest installed KiCad's), and
+    """KiCad's own libraries, each of its variables naming it: the 3D library a board's export reads first
+    (``_models3d.library_roots``: ``CAD_KICAD_3DMODELS``'s first folder, else the newest installed KiCad's), and
     each of the others (:data:`STOCK_VARIABLES`) the first folder of its name in an installation of KiCad: one
     whose ``3dmodels`` folder ``CAD_KICAD_3DMODELS`` names, in its order, then each installed KiCad
-    (``models3d.installations``, newest first). A library no installation has is unnamed."""
-    from cad.engine.formats.kicad.models3d import installations, library_roots
+    (``_models3d.installations``, newest first). A library no installation has is unnamed."""
+    from ._models3d import installations, library_roots
 
     roots = library_roots()
     found = library_variables(roots[0] if roots else None)
@@ -177,7 +177,7 @@ def headless_env(root: str | os.PathLike, cli: Path | None = None) -> dict[str, 
     ``KICAD_CONFIG_HOME`` (``root/settings``), ``KICAD_DOCUMENTS_HOME`` and ``KICAD_CACHE_HOME``.
 
     KiCad's library variables name KiCad's own libraries (``_libraries``): the 3D ones
-    (:data:`LIBRARY_VARIABLES`) the library the viewer reads a board's models in first --
+    (:data:`LIBRARY_VARIABLES`) the library a board's export reads its models in first --
     ``CAD_KICAD_3DMODELS``'s first folder, else the newest installed KiCad's -- and the footprint, symbol,
     template and design-block ones (:data:`STOCK_VARIABLES`) the folders of KiCad's installation; none where
     there is none. No path variable of KiCad's is what this process's environment or the person's KiCad

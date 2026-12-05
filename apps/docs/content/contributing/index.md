@@ -15,13 +15,13 @@ text-to-cad is MIT-licensed and built in the open. Here is how to take part and 
 ## Where the code lives
 
 - `skills/`: the agent skills and their references. The skills are the product.
-- `packages/`: the published Python distribution, `cad` (the library, the server and the `cad` command, and the transport an agent app starts as `cad mcp`), its empty aliases, and the shared JavaScript packages.
-- `apps/`: the viewer's web client (`apps/web`), the CAD app (`apps/mcp`), this documentation site (`apps/docs`) and the API cad talks to, for the version feed and usage stats (`apps/api`).
+- `packages/`: the published Python distribution, `cad` (the library, the viewer and the `cad` command, and the transport an agent app starts as `cad mcp`), its empty aliases, and the shared JavaScript packages.
+- `apps/`: the viewer's web client (`apps/web`), the CAD app (`apps/mcp`), this documentation site (`apps/docs`), the API cad talks to, for the version feed and usage stats (`apps/api`), the hosted service that keeps the files `cad push` publishes and the account they are kept in (`apps/hosted`), and the earlier share service, whose links it still reads (`apps/share`).
 - `models/`: example models, each built with `python model.py`.
 - `tests/`: the test suites for the skills, the packages, the viewer and repository-wide policy.
 - `docs/`: the install guide, the contributing guides and the migration guides.
 
-How the pieces fit together is written for contributors in the repository: [AGENTS.md](repo:AGENTS.md) maps the tree and its rules, the [engine README](repo:packages/cad/src/cad_server/engine/README.md) covers the server's daemon, its workers, documents and exports, each package's README holds its own laws (start with [the library's](repo:packages/cad/README.md)), and [SECURITY.md](repo:SECURITY.md) draws the trust boundary.
+How the pieces fit together is written for contributors in the repository: [AGENTS.md](repo:AGENTS.md) maps the tree and its rules, the [engine README](repo:docs/design/README.md) covers the workers, the documents' readers, the viewer, documents and exports, each package's README holds its own laws (start with [the library's](repo:docs/design/laws.md)), and [SECURITY.md](repo:SECURITY.md) draws the trust boundary.
 
 ## Setting up a checkout
 

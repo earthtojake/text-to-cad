@@ -30,10 +30,11 @@ from typing import Any
 
 import numpy as np
 
-from cad.engine import build as engine_build
-from cad.engine import document, mechanism
-from cad.engine.export import keys
-from cad.engine.mesh_format import DEVIATION
+from cad._engine import build as engine_build
+from cad._engine import document, mechanism
+from cad._engine.export import keys
+from cad._engine.mesh_format import DEVIATION
+from tests.python.support.documents import kernel_bytes
 from tests.python.support.paths import REPO_ROOT
 
 FIXTURES = REPO_ROOT / "packages/core/src/lib/render/fixtures"
@@ -311,7 +312,7 @@ def _smooth(s: float) -> float:
 
 class _Folder(unittest.TestCase):
     def setUp(self) -> None:
-        from cad.engine.kernel import memo
+        from cad._engine.kernel import memo
 
         self.folder = Path(tempfile.mkdtemp(prefix="engine-animation-")).resolve()
         self.addCleanup(shutil.rmtree, self.folder, ignore_errors=True)
@@ -387,10 +388,10 @@ class HarvestTest(_Folder):
         source = textwrap.dedent("""
             import build123d as bd
             from cad.build123d import animation
-            from cad.engine import xbf
+            from cad._engine import model
 
 
-            @xbf("XBF/bot.xbf")
+            @model("XBF/bot.xbf")
             def bot():
                 def part(label, x):
                     solid = bd.Pos(x, 0, 0) * bd.Box(10, 10, 10)
@@ -433,13 +434,13 @@ class HarvestTest(_Folder):
             tree = document.collect(shape(animated), "pair")
             self.assertEqual(tree.animations is not None, animated)
             path = self.folder / f"pair-{animated}.xbf"
-            document.save(document.to_xcaf(tree, document.Kept()), path, compare=False)
+            document.write_bytes(path, document.saved_bytes(tree, path.stem))
             loaded.append(document.Loaded(path))
             trees.append(tree)
             # The same document with its record forgotten: what remains is the plain one's bytes.
-            doc = document.to_xcaf(tree, document.Kept())
+            doc = document.read_bytes(path.read_bytes())
             doc.Main().ForgetAttribute(Standard_GUID(document.ANIMATIONS_GUID))
-            written.append(document.to_bytes(doc))
+            written.append(kernel_bytes(doc))
         self.assertEqual(written[0], written[1], "the record is all an animation adds to the document")
         self.assertIsNone(loaded[0].animations)
         self.assertEqual(loaded[1].animations, trees[1].animations, "the compiled tracks, as the harvest made them")
@@ -450,16 +451,16 @@ class RefinementLoopTest(unittest.TestCase):
     must not spin the baker's refinement loop forever: a pass that adds no new key is refused."""
 
     def test_a_channel_that_cannot_settle_is_refused_not_looped(self) -> None:
-        from cad.engine.export import ExportRefused
-        from cad.engine.export.animation import _channel
+        from cad._engine.export import ExportRefused
+        from cad._engine.export.animation import _channel
 
         edge = 0.5
         nxt = math.nextafter(edge, 1.0)  # one ulp above 0.5; its midpoint with 0.5 rounds back to 0.5
 
         class StubMotion:
             duration = 1.0
-            def value(self, index, path, t):  # a step jump across the edge, larger than any tolerance
-                return np.array([0.0, 0.0, 0.0]) if t <= edge else np.array([30.0, 0.0, 0.0])
+            def values(self, index, path, times):  # a step jump across the edge, larger than any tolerance
+                return np.array([[0.0, 0.0, 0.0] if t <= edge else [30.0, 0.0, 0.0] for t in times])
 
         start = time.monotonic()
         with self.assertRaises(ExportRefused) as refused:
@@ -519,9 +520,9 @@ class KeysTest(unittest.TestCase):
 
 
 class GlbTest(_Folder):
-    def test_a_restart_takes_an_animated_model_from_the_cache_and_its_glb_is_the_cold_builds(self) -> None:
-        from cad.engine import export
-        from cad.engine.kernel import memo
+    def test_a_restart_takes_an_animated_model_from_its_xbf_and_its_glb_is_the_cold_builds(self) -> None:
+        from cad._engine import export
+        from cad._engine.kernel import memo
 
         source = """
             import build123d as bd
@@ -540,17 +541,46 @@ class GlbTest(_Folder):
         """
         self.build(source, "pair")
         self.assertNotIn("animations", document.Loaded(self.folder / "XBF/pair.xbf").closure, "the record is its own")
-        from tests.python.support import engine_cache
+        from tests.python.support import engine_restart
 
-        cache = self.folder / "cache"
-        engine_cache.restart(cache)  # a fresh worker: no memo, no document in memory, the engine's cache
-        (again,) = engine_build.build(self.folder / "model.py", ["pair"], cwd=self.folder, cache=str(cache))
-        self.assertEqual(again["cache"], {"used": True, "from": "cache"})
-        self.assertEqual(again["memo"]["bodies_run"], 0, "taken from the engine's cache: nothing ran")
+        engine_restart.restart()  # a fresh worker: no memo, no document in memory, its .xbf as the engine wrote it
+        (again,) = engine_restart.build(self.folder / "model.py", ["pair"], cwd=self.folder)
+        self.assertEqual(again["cache"], {"used": True, "from": "xbf"})
+        self.assertEqual(again["memo"]["bodies_run"], 0, "taken from its .xbf: nothing ran")
         out = self.folder / "again.glb"
         export.translate(engine_build.held(self.folder / "model.py", "pair"), None, out)
         self.assertEqual([clip["name"] for clip in _glb(out)[0]["animations"]], ["slide"])
         self.assertEqual(out.read_bytes(), (self.folder / "pair.glb").read_bytes())
+
+    def test_a_pose_works_its_mechanism_s_frames_out_once_however_often_the_bake_samples_it(self) -> None:
+        """The ``pose`` channel's every sample is each pair's motion and the products along the chain
+        (``mechanism.LinkWorlds``, made once per animation): no frame is read or inverted again per sample."""
+        from unittest import mock
+
+        from cad._engine import export
+        from cad._engine.export import translate
+
+        self.channels()
+        made, sampled = [], []
+        real = mechanism.LinkWorlds
+
+        class Counted(real):  # type: ignore[misc, valid-type]
+            def __init__(self, kinematics: dict) -> None:
+                made.append(self)
+                super().__init__(kinematics)
+
+            def __call__(self, values: dict) -> list:
+                sampled.append(values)
+                return super().__call__(values)
+
+        out = self.folder / "again.glb"
+        # The kernel's GLB writer, which bakes in Python: libcad writes the GLB at the engine's mesh (``_by_libcad``).
+        with mock.patch.object(mechanism, "LinkWorlds", Counted), \
+                mock.patch.object(export, "_by_libcad", return_value=None):
+            translate(self.folder / "XBF/channels.xbf", None, out)
+        self.assertEqual(out.read_bytes(), (self.folder / "channels.glb").read_bytes())
+        self.assertEqual(len(made), 1, "one animation with a pose: its frames worked out once")
+        self.assertGreater(len(sampled), 20, "the bake samples the pose many times")
 
     def test_a_declared_glb_bakes_every_path_and_interpolation_within_the_tolerance(self) -> None:
         self.channels()
@@ -673,7 +703,8 @@ class GlbTest(_Folder):
         it names; the same document writes the same bytes."""
         from unittest import mock
 
-        from cad.engine.export import translate
+        from cad._engine import export
+        from cad._engine.export import translate
 
         self.build(FIDELITY, "fidelity")
         recorded = []
@@ -685,7 +716,8 @@ class GlbTest(_Folder):
             return found
 
         out = self.folder / "fidelity-again.glb"
-        with mock.patch.object(keys, "linear", spy):
+        # The kernel's GLB writer, which bakes in Python: libcad writes the GLB at the engine's mesh (``_by_libcad``).
+        with mock.patch.object(keys, "linear", spy), mock.patch.object(export, "_by_libcad", return_value=None):
             translate(self.folder / "XBF/fidelity.xbf", None, out)
         self.assertEqual(out.read_bytes(), (self.folder / "fidelity.glb").read_bytes(),
                          "the same document writes the same bytes")
@@ -726,7 +758,7 @@ class GlbTest(_Folder):
         self.assertEqual(steps, 1)
 
     def test_a_glb_from_the_xbf_is_the_declared_one_and_an_edit_of_an_animation_rewrites_both(self) -> None:
-        from cad.engine.export import translate
+        from cad._engine.export import translate
 
         self.build(MOTION.replace("    return configuration_sequence(box", "    from cad.build123d import animation\n"
                                   "    animation(box, 'drop', duration=1).translation('lid', by=(0, 0, 5))\n"
@@ -785,7 +817,7 @@ class NestedTest(_Folder):
                      for at, instance in enumerate(self.structure["instances"])}
 
     def test_its_nodes_are_the_assembly_tree_and_every_part_stands_where_the_document_places_it(self) -> None:
-        from cad.engine.export import translate
+        from cad._engine.export import translate
 
         nodes = self.gltf["nodes"]
 
@@ -816,7 +848,7 @@ class NestedTest(_Folder):
         translate(self.folder / "XBF/nested.xbf", None, again)
         self.assertEqual(again.read_bytes(), (self.folder / "nested.glb").read_bytes(), "the xbf's GLB is the build's")
         # A still reads the tree with OCCT: its instances' paths are the document's, not each name repeated.
-        from cad.engine.formats.glb import read_glb
+        from cad._engine.formats.glb import read_glb
 
         _parts, placed, _tree, _warnings = read_glb(self.folder / "nested.glb")
         self.assertEqual([item.path for item in placed], [instance["path"] for instance in self.structure["instances"]])
@@ -897,9 +929,9 @@ class TurnedParentTest(_Folder):
         return keyed
 
     def test_a_motion_keys_a_sub_assembly_under_a_turned_parent_where_forward_kinematics_puts_it(self) -> None:
-        from cad.engine.export import Source
-        from cad.engine.export.glb import _size
-        from cad.engine.export.mesh import meshes
+        from cad._engine.export import Source
+        from cad._engine.export.glb import _size
+        from cad._engine.export.mesh import meshes
 
         self.assertEqual(self.keyed("sweep"), ["outer/inner"], "the link is a sub-assembly: its node moves")
         view = Source.read(self.folder / "XBF/turned.xbf").view()
@@ -919,11 +951,11 @@ class TurnedParentTest(_Folder):
         """The same animation baked with every part its own node under the root (``within`` the
         identity, so no frame is changed), sampled as glTF does, is where the GLB's tree puts each
         part, within the keys' own tenth of a millimetre and of a degree."""
-        from cad.engine.export import Source
-        from cad.engine.export.animation import bake
-        from cad.engine.export.glb import _size
-        from cad.engine.export.mesh import meshes
-        from cad.engine.export.motion import Target
+        from cad._engine.export import Source
+        from cad._engine.export.animation import bake
+        from cad._engine.export.glb import _size
+        from cad._engine.export.mesh import meshes
+        from cad._engine.export.motion import Target
 
         self.assertEqual(self.keyed("show"), ["outer/inner/blade_1", "outer/inner/blade_2"],
                          "the blades move apart: each its own node")

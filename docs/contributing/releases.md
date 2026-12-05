@@ -21,25 +21,29 @@ tests, so those still run when a stamp is wrong.
 - **Making one**: [shipping](#shipping-a-release),
   [the OpenAI upload](#submitting-the-plugin-to-openai), [resuming](#resuming-and-republishing),
   [rehearsing](#rehearsing-on-build-test), [fallbacks](#local-and-manual-fallbacks),
-  [the docs site](#redeploying-the-docs-site)
+  [the docs site](#redeploying-the-docs-site), [the core in cad's wheels](#the-core-in-cads-wheels)
 - **What it stands on**: [the install branches](#the-install-branches),
   [the version feed](#the-version-feed), [repository settings](#repository-settings)
 
 ## Build artifacts live in the wheel, never in git
 
 `main` is source. What the server serves that is not Python (the viewer client under
-`cad_server/_runtime/viewer`, the CAD app page under `_runtime/mcp`) is gitignored and built by
+`cad/_static/viewer`, the CAD app page under `_static/mcp`) is gitignored and built by
 `scripts/bundle/bundle.sh`: a committed bundle can drift from the source that claims to produce it.
 What a release builds, and where it goes:
 
-- **Four projects**, a wheel and an sdist each: `cad`, and its empty aliases `cad-server`, `cad-mcp`
-  and `cadgen`, which each require `cad` at the same release. To PyPI, where uv installs them from;
+- **Four projects**: `cad`, a wheel for each of five platforms with libcad's core in it and no sdist
+  ([The core in cad's wheels](#the-core-in-cads-wheels)), and its empty aliases `cad-server`, `cad-mcp` and
+  `cadgen`, a wheel and an sdist each, which each require `cad` at the same release. To PyPI, where uv installs them from;
   `cad`'s are also attached to the GitHub Release, the provenance copy of what shipped.
 - **The plugin alone**, onto the branches installers and stores follow
   ([The install branches](#the-install-branches)).
 - **The plugin ZIP**, `cad-openai-plugin-<version>.zip`, to the GitHub Release
   ([Submitting the plugin to OpenAI](#submitting-the-plugin-to-openai)).
 - **The pages' source maps**, to PostHog and the GitHub Release.
+- **OCCT for WebAssembly**, `occt-wasm-<key>.tar.gz` with its `.sha256`, to the GitHub Release where no earlier
+  release carries its key: a developer's `packages/libcad/scripts/wasm.sh` takes it rather than build it
+  ([libcad](../../packages/libcad/README.md#building-and-checking)). No user gets it.
 - **The docs site**, deployed from the release commit.
 
 ## Versions a release cannot take
@@ -47,7 +51,7 @@ What a release builds, and where it goes:
 The PyPI project `cad` was transferred to this project on 2026-10-31, and its previous owner had
 published these versions: `0.8.0`, `0.8.1`, `0.8.2`, `0.8.3`, `0.8.4`, `0.8.5`, `0.9.0`, `0.9.1`, `0.9.5`, `0.9.6`, `0.9.7`, `0.9.8`, `0.9.9.1`, `0.9.9.3`, `1.0`, `1.0.1`, `1.0.2`, `1.0.3`, `1.0.4`, `1.1.1`, `1.1.2`.
 PyPI never accepts a filename again, yanked or deleted or not, and `VERSION` is one number for every
-distribution, so no release can carry any of them, nor 1.0.0: a trailing `.0` is insignificant to
+distribution (`packages/libcad/VERSION` names OCCT's release the core is built on, and no distribution's version), so no release can carry any of them, nor 1.0.0: a trailing `.0` is insignificant to
 PyPI. `scripts/release/unavailable-versions.txt` is the machine-checked list. `check-version.sh` and
 `bump-version.sh` (which `Prepare Release` runs) refuse a `VERSION` on it, and
 `tests/python/global/test_unavailable_versions.py` keeps this list identical to the file. So
@@ -74,27 +78,27 @@ minor. Nothing else declares a break, no flag in any config.
 Choose the bump by what the release asks of people, not by its size. When in doubt, it is the
 breaking slot. The release to 1.0 bumps the major.
 
-**What breaks.** [Law 14](../../packages/cad/README.md#the-design-laws) ("Compatibility, by who pays
+**What breaks.** [Law 14](../design/laws.md#the-design-laws) ("Compatibility, by who pays
 for a break") sorts what a release can change into four tiers and is the one statement of what
 compatibility each keeps. This table says which slot a change in each tier takes. The list in
 [What must stay the same](#what-must-stay-the-same) is outside every slot.
 
 | Law 14's tier | Breaks nothing: the patch below 1.0, the minor or patch from 1.0 | Breaking: the breaking slot, with a migration guide |
 | --- | --- | --- |
-| 1. What an agent reads each session: the skills, the `cad` command's verbs and options, the CAD tools | any change, in any release, once no skill text of the last 30 days uses what it removes | nothing: the 30-day rule keeps what released skills use |
+| 1. What an agent reads each session: the skills, the `cad` command's verbs and options, the CAD tools | an addition; a command or option replaced, its old spelling answering in one line with the new one | a command or option removed with nothing to name in its place |
 | 2. The library's public imports | an addition; a rename or a move whose earlier spelling stays an alias of the same object, its interface unchanged (a deprecation, which bumps the minor from 1.0) | the alias's removal; a change to a name's contract (what it takes or returns), including a spelling kept by something that is not the same object with the same interface |
 | 3. A person's data | a new form, with the previous shipped release's read and migrated on first touch | a release that cannot read what the previous shipped release wrote, or reads it as meaning something else |
 | 4. Protocols where two releases meet while both run | an addition within a number; a new number whose newer side keeps answering the previous one | a new number whose newer side stops answering the previous one |
 
-- **Tier 1, the 30-day rule.** What the skills of any release in the last 30 days use keeps working,
-  hidden if need be: a `cad` command, an option, a `--json` key, an exit status, an MCP tool or its
-  arguments. No test holds it: the change that removes one says which releases' skills used it.
-  Past the window it may change or go in any release, a hard cutover and not a breaking
-  change. A person's own script that runs `cad` commands may then need an edit: the release notes say
-  what changed.
-- **Tier 2 changes in two steps, and only the second breaks.** The rename keeps its alias for a
-  release at least: the non-breaking slot, and no guide, since its warning names the new spelling and
-  `cad._internal.aliases` pins the table. It is listed in a migration guide when a breaking release
+- **Tier 1, replaced, not kept.** A `cad` command or option the skills used is replaced, not kept: its
+  old spelling runs nothing and answers in one line with the new one, from one table
+  (`cad/_cli/__init__.py`'s `_hint`), and the change that replaces it says which releases' skills
+  used it. Nothing another program calls (an installer, an earlier release's updater, an agent app's
+  launch) is removed before its replacement ships. A person's own script that runs `cad` commands may then
+  need an edit: the migration guide says what changed.
+- **Tier 2 changes in two steps, and only the second breaks.** The rename keeps its alias, with a warning,
+  for at least one minor release: the non-breaking slot, and no guide, since its warning names the new spelling and
+  `cad._compat.aliases` pins the table. It is listed in a migration guide when a breaking release
   next writes one, at the latest the release that removes it, where it must be. The removal takes the
   breaking slot.
 - **In tier 4 the number is the protocol's, not the release's.** A new one makes the release
@@ -116,16 +120,22 @@ major](#before-the-first-release-of-a-higher-major).
 ## How a release reaches a computer
 
 - **cad updates itself, to the newest release.** A global install that uv made does, unless `cad update
-  auto off`, and only at a person's ask (the viewer's button, `cad update`) or as its server next
-  starts: nothing is done in the background. Where PyPI, as cad last read it, names a newer release, uv
-  builds the newest release in its cache (`cad@latest`), and a worker of that release, which uv runs
-  from there (an older release starts a newer one's worker by its entry, `auto_update.HELPER`, which
-  every release keeps), stops the server and runs the person's own uv on the installed cad, `uv tool
+  auto off`. Any `cad` process outside an agent's sandbox (a command, the viewer service, which repeats it
+  every hour it stays up) that finds the last look at PyPI an hour old starts the hourly check in a process
+  of its own, detached, and never waits on it; inside a sandbox nothing is started or said. Where PyPI
+  names a newer release, the check begins the update; with automatic updates off it only notes the
+  release, for the viewer's button and `cad update`. uv builds the newest release in its cache
+  (`cad@latest`), and a worker of that release, which uv runs from there (an older release starts a
+  newer one's worker by its entry, `auto_update.HELPER`, which every release keeps), waits, however
+  long, until no page of the viewer is in view and no `cad` command runs (a lock every command holds
+  shared while it runs, which the worker takes exclusively for the switch; nothing waits on a script's
+  build workers), then stops the viewer and runs the person's own uv on the installed cad, `uv tool
   upgrade cad`, in place; on Windows after moving uv's `cad.exe` aside and stopping every process of
   the environment, since uv deletes the old files one by one with no rollback and a running process
   holds them. It checks that the new release runs and starts its server, goes back to the release
   before where it does not, and where no cad runs installs cad again whole (`uv tool install --force
-  cad`). A typed `cad update` does the same at once. Only a cad `uv tool install` made updates itself:
+  cad`). A person's ask (`cad update`, the viewer's button) does the same at once, waiting for no page
+  (only for the `cad` commands running, which the switch would cut short). Only a cad `uv tool install` made updates itself:
   one pipx or pip installed is updated the way it was installed, and one pinned to a release by hand is
   left alone. Nothing installs an older release.
 - **Nothing names a release or holds a major back.** cad's update, its install of itself where a
@@ -138,13 +148,13 @@ major](#before-the-first-release-of-a-higher-major).
   as its last step) and cad is newer than the release the plugin is up to date for (the one a run of
   the global install keeps where every app it found went well), cad's server runs `cad plugin
   install` once, a minute or more after it starts, however cad got newer
-  (`cad_server/_internal/plugin_catch_up.py`). It is cad's own code, the table of apps of the release
+  (`cad/_update/plugin_catch_up.py`). It is cad's own code, the table of apps of the release
   installed, and downloads no script. That run has 15 minutes and a hard stop a minute past them; a
   failed run, or one where any app failed, is tried again an hour or more later, at most three times
   for one release. One run goes at a time (a lock in the state folder); cad's own update does not wait
   for it. `cad update` itself never runs it.
 - **A correction to an agent app's row needs a release.** The table of apps ships in cad
-  (`cad_server/plugin/apps.py`), so a fix reaches a computer when its cad updates, and a cad that
+  (`cad/_plugin/apps.py`), so a fix reaches a computer when its cad updates, and a cad that
   does not update keeps its table while `latest` moves on. 0.11.12 and 0.11.13 carry no table: their
   `cad plugin update` downloads the hosted install command, which runs the newest release's `cad
   plugin install` from uv's cache.
@@ -152,12 +162,12 @@ major](#before-the-first-release-of-a-higher-major).
   it is on PyPI, unless the project yanks it there. 0.11.12 to 0.11.18 read
   [the version feed](#the-version-feed) instead: an hour after, unless the project holds it back.
 - **A plugin store** (Codex's directory, claude.ai's) updates the copy it installed. Its skills may
-  be older than cad, which the 30-day rule covers.
+  be older than cad: a command they run that cad replaced answers with the new one (tier 1, below).
 - **Releases 0.10.0 to 0.11.11** are carried over once by their own updater
   ([No version left behind](#no-version-left-behind)).
 
 The mechanism, module by module, is the server README's
-[cad's own update](../../packages/cad/src/cad_server/README.md#cads-own-update); the reasons are in
+[cad's own update](../design/viewer-service.md#cads-own-update); the reasons are in
 [Decisions](decisions.md).
 
 ## What must stay the same
@@ -214,10 +224,12 @@ the agents running them reach for them, and nothing shipped later can change wha
    - **The record** is written by the newer release and read by the older. A key or a phase may be
      added; none that an installed release reads is removed or renamed. Six keys it cannot do
      without: `release` and `at` (a record without them is no record to it), `outcome` (`underway`,
-     then `installed`, `current` or `failed`), `beat`, `phase` (`switching`, `repairing`) and
-     `from`. The others (`tries`, `wanted`, `asked`, and the worker's `cause`, `detail`, `restored`,
-     `started`) it reads where they are there and does without where they are not; a `cause` it
-     does not know it takes for none.
+     then `installed`, `current` or `failed`), `beat`, `phase` (`waiting`, `switching`, `repairing`)
+     and `from`. The others (`tries`, `wanted`, `asked`, `quiet`, `switched`, and the worker's
+     `cause`, `detail`, `restored`, `started`) it reads where they are there and does without where
+     they are not; a `cause` it does not know it takes for none. A release before `waiting` takes an
+     attempt that waits for six hours or more for lost and may begin another: the worker checks the
+     record is still its own once nothing is in use, and switches nothing where it is not.
    - **While the worker runs, the installed release goes by its own clock and rules**, which are on
      computers already. It lets a server of the release being left start again once the `beat` is
      150 seconds old, and takes the attempt for lost after twenty minutes without one: a worker
@@ -225,6 +237,13 @@ the agents running them reach for them, and nothing shipped later can change wha
      sets `CAD_UPDATE_WORKER` to the attempt's `at` for every command it runs, so the server it
      starts on the way back to that release is let through. And both write the record under the
      state folder's lock, `settings.lock`.
+   - **The moment nothing is in use** is told by the installed release and read by the newer
+     worker. Every `cad` command holds `commands.lock` in the record folder (`CAD_RUNTIME_DIR`)
+     shared while it runs (`flock` on macOS and Linux, `LockFileEx` on its first byte on Windows),
+     and the worker takes it exclusively for its switch; the running viewer's `status` answers
+     `visible`, the browser pages' event streams open on it, which the worker waits to be 0. So every
+     later release keeps that file, those locks and that field. A release before them holds no lock
+     and says no `visible`: its commands and pages are not waited for, once.
    - **`told`** is written by the older release and read by the newer. A worker may use any key that
      every release still updating this way sends, and needs none of them: it can find each itself.
      A later release may stop sending a key where the workers after it do without. The one thing
@@ -239,7 +258,7 @@ the agents running them reach for them, and nothing shipped later can change wha
    that is all uv goes by.
 
    And `api.texttocad.dev/v1/notices` keeps answering `{"notices": [...]}`.
-   `tests/python/packages/cad_server/test_update_handshake.py` holds the lines, what this release
+   `tests/python/packages/cad/update/test_update_handshake.py` holds the lines, what this release
    sends in `told`, and the record against `update_handshake.json`, so a change to any of them is
    made on purpose. It lasts as long as the releases that update this way are to update by
    themselves. This is what lets everything else about the
@@ -255,7 +274,7 @@ by the install script. Two things that look fixed are instances of the rule:
 - **The names `text-to-cad` (the plugin) and `earthtojake` (the catalog)** are words in our own
   manifests, not GitHub's: moving the repository changes neither. A new name is carried by `cad
   plugin install`, which removes the copies under the old one, as it does for the older names
-  (`cad_server/plugin/source.py`); a copy it never runs on stays under the old name.
+  (`cad/_plugin/source.py`); a copy it never runs on stays under the old name.
 - **Where cad keeps its data** (one folder per user). A later release may move it, carrying the old
   folder along.
 
@@ -268,7 +287,7 @@ As many past releases as reasonable can reach the latest one:
   the computer onto a global cad that updates itself: by the hosted install command, run once, where
   our install command set that computer up before (it installs cad as a uv tool and hands the apps
   to that cad's `cad plugin install`), and by installing cad with uv itself elsewhere, or where that
-  run installed no cad. This is the bridge (`cad_server/cli/setup.py`, kept apart to
+  run installed no cad. This is the bridge (`cad/_compat/bridge/setup.py`, kept apart to
   be deleted in one change once those releases are gone;
   [Decisions](decisions.md#the-bridge-for-0100-to-01111)). A known gap: its last step (`setup.once`,
   the install command run once) has no deadline, so a run that hangs lives on, and a later catch-up
@@ -277,7 +296,7 @@ As many past releases as reasonable can reach the latest one:
 - **Older releases** reach the latest when a person or an agent runs the install command. The script
   removes the `cad` command 0.10.0 to 0.11.11 wrote (`scripts/install/install.py`, `old_launcher`),
   and the cad it installs removes what each past layout left in the agent apps
-  (`cad_server/plugin/apps.py`: the `handler` of each row of `APPS` that has old copies, and
+  (`cad/_plugin/apps.py`: the `handler` of each row of `APPS` that has old copies, and
   `remove_loose_skills`).
 - **0.11.12 and 0.11.13** update themselves, and their plugin's catch-up downloads the hosted install
   command, which finds no `cad plugin install` in them and runs the newest release's from uv's cache.
@@ -314,6 +333,20 @@ first one ships:
 A mention of the release must never reach anything an installer tracks before PyPI has its wheel:
 whoever updated in between would get a server that cannot start. That is why the install commands
 follow `latest` ([The install branches](#the-install-branches)), and why it moves last.
+
+**The core ships inside cad.** libcad (`packages/libcad`), the C++ core on OCCT every kernel file is read with,
+is no distribution of its own: each of cad's wheels carries it in `cad/_libcad/`, and cad has a wheel per platform
+and no other (Linux x86_64 and aarch64 for `manylinux_2_28`, macOS arm64 and x86_64 for 11.0, Windows amd64), each
+holding that platform's native library, OCCT's licence texts and notice, and the digest of the core's sources,
+beside the page's build, which carries the page's WebAssembly module ([The core in cad's wheels](#the-core-in-cads-wheels)). So a cad
+release is the core it was built and tested with, and a change to the core is released the way any change is: in
+cad's next release. cad's licence (`MIT AND LGPL-2.1-only WITH OCCT-exception-1.0`) and its licence files say what
+the wheels carry. cad ships no sdist: one would hold no core, and a wheel built from it is refused in one line.
+
+The page's own build keeps a copy of the module beside the page (`cad/_static/viewer/libcad/`), which cad's
+server serves at `/libcad/`, and the share service deploys its own copy of the page, the module and its texts
+beside it, built in its deploy from the tree ([apps/share](../../apps/share/README.md)). The install test serves
+the page's manifest and module from the installed cad and holds them to the tree's.
 
 The steps, for whoever ships one:
 
@@ -408,13 +441,23 @@ On the merge commit, in this order (the workflow's comments say why each step is
    `bundle.sh --clean` (the release commit carries no runtime; `CAD_RELEASE` makes the pages show
    `v<VERSION>`, where every other build shows `v<VERSION>-dev.<commit>`), `check-builds.sh`, the
    pages' source maps (`scripts/release/sourcemaps.py`: a page whose maps PostHog could not use
-   stops the release), the wheel-contents check, and `python -m build` of the four projects into one
-   folder, which must hold a wheel and an sdist of each at the release's version and nothing else.
-4. **Install test.** The `cad`, `cad-server` and `cad-mcp` wheels together into a fresh venv
-   (`cad --help`, `cad viewer --help`, `cad-mcp --help`, `cad doctor`), then
-   `scripts/test/test-installed.sh --wheels <the built folder>`, then an `unzip -l` assertion that
-   the `cad` wheel about to ship holds `_runtime/viewer` and `_runtime/mcp`. The distributions are
-   kept as the workflow artifact `dist-<version>`.
+   stops the release). The `core` job, beside it, links libcad's native library on each of the five platforms
+   (`.github/actions/libcad-native`: the `Test` call's where it linked that platform's, else linked there, OCCT
+   from its cache or built where that is cold) and hands each over as `cad-core-<target>`. Then cad's wheel for
+   each platform (`scripts/release/wheel_contents.py build --library <that platform's> --platform <its tag>`), the
+   wheel-contents check of all five and of the aliases, and `python -m build` of the three aliases into the same
+   folder, which must hold cad's five wheels and a wheel and an sdist of each alias at the release's version and
+   nothing else.
+4. **Install test.** The Linux x86_64 `cad` wheel and the `cad-server` and `cad-mcp` wheels together into a fresh
+   venv (`cad --help`, `cad viewer --help`, `cad-mcp --help`, `cad doctor`), then
+   `scripts/test/test-installed.sh --wheels <the built folder>` (which serves the page's module
+   from them), then an `unzip -l` assertion that
+   every `cad` wheel about to ship holds `_static/viewer`, `_static/mcp` and the core's manifest and licence
+   texts. The distributions are kept as the workflow artifact `dist-<version>`. Then the `wheel-test` job, on each
+   of the five platforms: that platform's wheel held to the library the `core` job linked
+   (`packages/libcad/tools/wheelcheck.py wheel`, `auditwheel` agreeing on Linux), installed into a fresh venv with
+   what it requires, and `cad --version`, the loader, `cad doctor` and `cad inspect` of a document this release's
+   engine wrote. The PyPI upload waits for all five.
 
    Every step from here is irreversible and runs on `main` only.
 
@@ -430,11 +473,14 @@ On the merge commit, in this order (the workflow's comments say why each step is
 6. **Install branches.** `plugin_branch.py` commits the plugin alone onto `latest`, `claude-plugin`
    and `codex-plugin`, in one atomic push. Only now does an installer see the version.
 7. **Announce**, in the same job. The `v<VERSION>` tag and the GitHub Release, with these assets:
-   `cad`'s wheel and sdist as PyPI serves them (the `pypi` job's artifact,
+   `cad`'s wheels as PyPI serves them (the `pypi` job's artifact,
    `dist-<version>-released`; the aliases' are empty, and PyPI keeps them), the plugin ZIP, the
    source maps (`text-to-cad-sourcemaps-<version>.zip`, to upload a version's maps again) and the
-   one-line installer, `install.sh`, `install.ps1` and `install.py`, with their `SHA256SUMS`. The
-   installer files are kept for the record and install no particular release: wherever they are run
+   one-line installer, `install.sh`, `install.ps1` and `install.py`, with their `SHA256SUMS`; and, where
+   no earlier release carries its key (`packages/libcad/scripts/wasm-key.sh`), the OCCT for WebAssembly the
+   module was linked from (`wasm.sh pack`: `occt-wasm-<key>.tar.gz`, its `.sha256`, OCCT's licence texts and
+   a note of its tag and commit), for developers. The installer files are kept for the record and install
+   no particular release: wherever they are run
    from, `install.sh` and `install.ps1` download the newest `install.py` from texttocad.dev. Then
    `Deploy Docs`, whose header names the release: it starts once that job ends, and runs where the
    branches moved though the tag failed; PyPI lists the release by then, so its check of PyPI's newest
@@ -567,17 +613,68 @@ and the release that carries it, production cannot be redeployed from `main`, fo
 either. A release's own deploy passes; a preview is not asked, nor is a ref from before the check (a
 past release's tag).
 
-To look at a branch's site before it merges, deploy it as a preview: a URL of its own behind Vercel
-Authentication, with production untouched. Dispatch from the branch, so the run uses its workflow
-and scripts; the run's summary gives the URL:
+To look at a branch's site before it merges, deploy it as a preview: a version of the docs Worker at a
+preview address of its own (on workers.dev, open to anyone who has it unless Cloudflare Access guards the
+Worker's preview addresses), with production untouched. Dispatch from the branch, so the run uses its
+workflow and scripts; the run's summary gives the URL. No pull request deploys one: a fork's would build its
+own code beside the deploy's token.
 
 ```bash
 gh workflow run deploy-docs.yml --ref my-branch -f ref=my-branch -f preview=true
 ```
 
-`Deploy API` (`.github/workflows/deploy-api.yml`) deploys `api.texttocad.dev` on every change to
-`apps/api` on `main`, and redeploys `main` on dispatch (`gh workflow run deploy-api.yml`). It follows
-no release.
+`Deploy Docs` deploys the site to its Cloudflare Worker (`apps/docs`, [Build and
+deploy](../../apps/docs/README.md#build-and-deploy)); a past release's tag from before the site moved to
+Cloudflare cannot be deployed.
+
+`Deploy API` (`.github/workflows/deploy-api.yml`) deploys `api.texttocad.dev`, a Cloudflare Worker, on
+every change to `apps/api` on `main`, and redeploys `main` on dispatch (`gh workflow run deploy-api.yml`).
+It follows no release.
+
+`Deploy Hosted` (`.github/workflows/deploy-hosted.yml`) deploys the hosted service (`apps/hosted`) on dispatch,
+to staging or production (`gh workflow run deploy-hosted.yml --ref main -f environment=staging`), or on a push of any
+commit to `deploy/hosted-staging` or `deploy/hosted-production`, each a
+GitHub environment of its own (`hosted-staging`, `hosted-production`, which asks its reviewer first). It follows no
+release; its one-time set-up is in its [README](../../apps/hosted/README.md#set-up-once).
+
+`Deploy Share` (`.github/workflows/deploy-share.yml`) deploys the share service (`apps/share`) on
+dispatch alone (`gh workflow run deploy-share.yml --ref main`). It follows no release either; its
+one-time set-up is in its [README](../../apps/share/README.md#set-up-once).
+
+## The core in cad's wheels
+
+libcad (`packages/libcad`), the C++ core on OCCT every kernel file is read with, is built into cad's wheels and
+released with cad, by `Publish Release`, never apart: there is no `libcad` distribution, nothing requires one,
+and no workflow publishes one. `packages/libcad/VERSION` names OCCT's release the core is built on (`8.0.1`): the
+tag every build fetches (`scripts/version.sh --tag`) and part of the key of OCCT's build caches. Beside it,
+`scripts/occt-config.sh` pins OCCT and zlib by commit: every build refuses a checkout at another one, so a tag
+moved upstream builds nothing. A new OCCT is a change to both, released in cad's next release.
+
+Each of cad's wheels is one platform's (`py3-none-<platform>`: no Python extension, so any Python 3 loads it) and
+carries in `cad/_libcad/`, beside its loader:
+
+- the native library of that platform (`libcad.so`, `libcad.dylib` or `libcad.dll`), linked by
+  `.github/actions/libcad-native` (OCCT built natively and statically, `scripts/occt-native.sh`; the link,
+  `scripts/library.sh`, zlib compiled in) and checked (`tools/wheelcheck.py library`);
+- the licence texts in `licenses/`, which cad's metadata names as licence files;
+- `SOURCES`, the digest of the core's sources the library was built from (`scripts/sources.py`: the
+  core, the build scripts and their pins, and the licence texts), which tells an install from a checkout and names
+  the light the stills keep; never a kept mesh, which is named by what decides its bytes alone.
+
+`scripts/release/wheel_contents.py build OUT --library FILE --platform TAG` builds one: it copies `packages/cad`
+to a staging folder, lays those files into the copy's `src/cad/_libcad/`, and builds the wheel there, tagged
+`TAG`; the source tree is never written. The page's WebAssembly module, built once on Linux
+(`.github/actions/libcad-wasm`), goes in with the page's build (`cad/_static/viewer/libcad/`: the module by its
+digest's name, its manifest, OCCT's licence texts and the notice), the one copy a wheel carries.
+`packages/cad/setup.py` makes the wheel platlib and refuses a wheel without one library, in one line, which is why cad ships no sdist. In a checkout, cad's loader reads
+`packages/libcad/dist` instead ([its README](../../packages/libcad/README.md#building-and-checking)).
+
+The targets: Linux x86_64 and aarch64 (`manylinux_2_28`, linked in that image), macOS arm64 and x86_64
+(`macosx_11_0`), Windows amd64 (MSYS2's MinGW-w64, every runtime static). `cad wheels`
+(`.github/workflows/wheels.yml`, [Testing](testing.md#cads-wheels)) builds and tests all five on every change to
+the core, its loader or the wheel's build, and publishes nothing; `Publish Release` builds them the same way from
+the release commit and tests each on its platform before the upload
+([What `Publish Release` does](#what-publish-release-does)). Any `libcad` PyPI already holds stays there.
 
 ## The install branches
 
@@ -653,7 +750,7 @@ refuses.
 ## The version feed
 
 The releases after 0.11.18 read no feed: they ask PyPI itself (its index page for cad, `pypi.org/simple/cad/`, at most once
-an hour, in the background, and once more for `cad update`) whether a newer release is out, have uv
+an hour, by the hourly check any cad process starts in the background, and once more for `cad update`) whether a newer release is out, have uv
 install the newest it finds, which is never a yanked one, and read the project's notices from
 `api.texttocad.dev/v1/notices`. So **a release is held back from them by yanking it on PyPI**, and
 nothing else: no hour's wait, no list of holds, and a yank holds from the moment it is made, since no
@@ -673,21 +770,20 @@ the full account) serves the feed at two addresses, both from one read of PyPI:
 What a release depends on:
 
 - **Nothing in a release touches the feed.** It reads the index of `cadgen`, the last of the four
-  projects a release uploads, so a release it names is installable under every name. Its edge keeps
-  an answer five minutes.
+  projects a release uploads, so a release it names is installable under every name. Each Cloudflare
+  location keeps an answer five minutes.
 - **It says when.** 0.11.12 to 0.11.18 update when it names a newer release of their major, to
   PyPI's newest of that major. The install command, `cad update`, the plugin's server line and the skills' `uv tool install cad`
   read no feed: they take PyPI's newest (on 0.11.12 to 0.11.18, `cad update` and the server line: of
   the installed major).
 - **So a hold slows 0.11.12 to 0.11.18, and nothing else.** Holding a release back
-  (`CAD_HELD_RELEASES`, an environment variable of the Vercel project, then `gh workflow run
-  deploy-api.yml --ref main`: [Holding a release](../../apps/api/README.md#holding-a-release)) keeps
+  (`CAD_HELD_RELEASES`, a variable of the API's Worker, saved in the Cloudflare dashboard, which deploys
+  it at once: [Holding a release](../../apps/api/README.md#holding-a-release)) keeps
   the feed from naming it, but they install PyPI's newest of their major once the feed names any newer
   one, and later releases read no feed. To pull a release from everyone, yank it on PyPI.
 - **A notice reaches the computers a release cannot.** Where an update keeps failing in a way no
   message of cad's foresaw, or a change of how cad installs leaves computers behind, post a notice
-  (`CAD_NOTICES`, an environment variable of the Vercel project, served at `/v1/notices`, then the
-  same redeploy:
+  (`CAD_NOTICES`, a variable of the API's Worker, served at `/v1/notices`, saved the same way:
   [Posting a notice](../../apps/api/README.md#posting-a-notice)): one line of text, and a link on
   texttocad.dev or the repository, for every cad older than a release you name. cad says it after a
   command's output once a day, in `cad doctor` and in the viewer, until it is taken down; releases
@@ -695,13 +791,13 @@ What a release depends on:
   posted, nothing anywhere changes ([Decisions](decisions.md#notices-reach-what-a-release-cannot)).
 - **A new telemetry schema ships with its receiver.** Telemetry passes through the same API to
   PostHog. A release that sends a new schema carries the receiver that reads it, deployed by its
-  merge (`Deploy API`, which needs the project's PostHog settings in Vercel: `/v1/health` checks
+  merge (`Deploy API`, which needs the Worker's PostHog secrets: `/v1/health` checks
   them). Until that deploy is live, the receiver answers the new schema's batches "try later" (503)
   and the senders keep them, so check that `Deploy API` succeeded after the merge.
 
 ## Repository settings
 
-What the workflows count on, in GitHub's, PyPI's and Vercel's settings and not in the tree:
+What the workflows count on, in GitHub's, PyPI's and Cloudflare's settings and not in the tree:
 
 - **`main`** requires a pull request with one status check, `CI` ([the gate](testing.md#the-gate)),
   from GitHub Actions as its source, and strict: up to date with `main`, which is what makes a merged
@@ -738,9 +834,17 @@ What the workflows count on, in GitHub's, PyPI's and Vercel's settings and not i
   deploy key is their one bypass). A new install branch needs both rulesets extended to it before
   its first release, the owner's change once in the repository's settings: without it the branch is
   not protected, though the release's push still succeeds.
+- **The deploys to Cloudflare** (`Deploy Docs`, `Deploy API`, `Deploy Share`) take two secrets,
+  `CLOUDFLARE_API_TOKEN` (a token that may edit the account's Workers) and `CLOUDFLARE_ACCOUNT_ID`, and each
+  a repository variable, the origin its check after the deploy asks: `DOCS_ORIGIN`
+  (`https://www.texttocad.dev`), `API_ORIGIN` (`https://api.texttocad.dev`) and `SHARE_ORIGIN`. `Deploy Hosted`
+  takes the same two, and its environments' secrets ([its set-up](../../apps/hosted/README.md#set-up-once)). The
+  docs', the API's and the hosted service's custom domains are their `wrangler.jsonc`'s, which each deploy
+  attaches; the share service's is attached in Cloudflare. The API's PostHog settings are
+  secrets of its Worker ([its set-up](../../apps/api/README.md#build-and-deploy)).
 - **The source map upload** needs three more secrets: `POSTHOG_CLI_API_KEY`, a PostHog personal API
   key scoped to the telemetry project with `error_tracking:write` alone (not the receiver's, which
-  lives in Vercel); `POSTHOG_CLI_PROJECT_ID`; and `POSTHOG_CLI_HOST` (`https://us.posthog.com` or
+  is a secret of the API's Worker); `POSTHOG_CLI_PROJECT_ID`; and `POSTHOG_CLI_HOST` (`https://us.posthog.com` or
   `https://eu.posthog.com`).
 - **Tags and releases.** Keep the tag ruleset, `Release tags`: no deletion or update of a tag
   `v[0-9]*.[0-9]*.[0-9]*` or of the bare form before 0.5.0. Keep immutable releases too, if the

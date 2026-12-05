@@ -1,6 +1,6 @@
-// One part's tessellation as cadgen's engine serves it (`GET /api/v1/documents/<kind>/<id>/parts/<key>`): the
-// XBM2 wire format (`cad/engine/mesh.py`, `Mesh.to_bytes`). It is read the way the engine
-// writes it for: typed-array views over the fetched bytes, no parse and no copy. A face is a
+// One part's tessellation as the view core makes it from a document's bytes in the page (`xbfDocument.js`), and as
+// the engine's mesher writes it (`cad/_engine/mesh.py`, `Mesh.to_bytes`): the XBM2 format. It is read as typed-array
+// views over the bytes, no parse and no copy. A face is a
 // range of the index buffer, an edge a range of the polyline buffer, a vertex a row of the
 // vertex table; every element is named by its ordinal, the part's `TopExp.MapShapes` ordinal,
 // which the document's element names use too.
@@ -63,7 +63,7 @@ export function readXbmPart(buffer) {
     if (offset % 4 || offset + count * 4 > buffer.byteLength) throw new Error("XBM2 part buffer: an array lies outside the buffer");
     return new Kind(buffer, offset, count);
   };
-  return {
+  const part = {
     positions: view(Float32Array, 0, nodes * 3),
     normals: view(Float32Array, 1, nodes * 3),
     indices: view(Uint32Array, 2, indices),
@@ -75,6 +75,19 @@ export function readXbmPart(buffer) {
     angular: head.getFloat32(64, true),
     byteLength: buffer.byteLength
   };
+  // A buffer is drawn, picked and kept as it is: one whose numbers are not all finite, or whose triangles name a node it
+  // does not have, is refused here, before anything holds it (a cache, the GPU).
+  for (const name of ["positions", "normals", "edgePoints", "vertices"]) {
+    const values = part[name];
+    for (let at = 0; at < values.length; at += 1) {
+      if (!Number.isFinite(values[at])) throw new Error(`XBM2 part buffer: its ${name} hold a number that is not finite`);
+    }
+  }
+  const { indices: corners } = part;
+  for (let at = 0; at < corners.length; at += 1) {
+    if (corners[at] >= nodes) throw new Error("XBM2 part buffer: a triangle names a node it does not have");
+  }
+  return part;
 }
 
 /** How many triangles a part has. */

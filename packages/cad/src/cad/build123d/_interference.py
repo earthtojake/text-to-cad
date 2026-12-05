@@ -74,12 +74,12 @@ __all__ = ["held", "measure"]
 _PLACES = 7
 # How long one pair may take before its process is stopped and it is reported unmeasured, and how long a
 # whole check may before the pairs not reached are; under the engine's own limit on any check
-# (``CAD_ENGINE_CHECK_SECONDS``), so that a long check answers with what it measured and goes on from there
+# (``CAD_CHECK_SECONDS``), so that a long check answers with what it measured and goes on from there
 # when asked again. No option of the check: a pair the kernel takes longer over is measured on its own
 # (``overlap_volume``).
 PAIR_SECONDS = 300.0
 SECONDS = 1200.0
-# Why a pair is unmeasured, by the words the engine's checks use (``cad.engine.api``): past its time, or the
+# Why a pair is unmeasured, by the words the engine's checks use (``cad._engine.api``): past its time, or the
 # check's; its process gone under it; the kernel's refusal of the two.
 OVER_TIME, PROCESS_LOST, ERROR = "over_time", "process_lost", "error"
 # The slowest measurements a report names.
@@ -93,7 +93,7 @@ SLACK = 1.5
 MARGIN = 0.05
 # What is kept (``_Kept``): the folder of the engine's cache, and how often it is written while a check runs.
 KEPT = "interference"
-_KEY = re.compile(r"[0-9a-f]{16,64}")  # a geometry key (``document.geometry_key``): what a kept file is named by
+_KEY = re.compile(r"[0-9a-f]{16,64}")  # a geometry key (``document.part_key``): what a kept file is named by
 RECIPE = "1"  # of a measurement and of the first pass: another makes every kept one unknown
 SAVED_EVERY = 10.0
 
@@ -103,7 +103,7 @@ class Refused(ValueError):
 
 
 def held(source: Any, check: dict[str, Any], read: Any = None) -> dict[str, Any]:
-    """The check one of the engine's checks processes runs of a document it holds (``source``, an
+    """The check a measuring process runs of a document it read (``source``, an
     ``export.Source``: a STEP's or an xbf's file, a held document's bytes), as ``check`` asks it
     (``{"type", "process": "interference", "resolved"}``, its options resolved by the caller,
     ``cad._internal.interference.options``). Plain data: ``{"measured": {"process", "resolved", "report"}}``,
@@ -115,7 +115,7 @@ def held(source: Any, check: dict[str, Any], read: Any = None) -> dict[str, Any]
                                "message": f"{read or getattr(source, 'name', 'the document')} holds no B-rep to measure"}}
     resolved = dict(check.get("resolved") or {})
     try:
-        from cad.engine import places
+        from cad._state import places
 
         report = measure(loaded.structure(), [prototype.shape for prototype in loaded.prototypes], resolved,
                          kept=places.cache_dir() / KEPT)
@@ -136,7 +136,7 @@ def _poses(structure: dict[str, Any], options: dict[str, Any]) -> list[tuple[str
     ``poses`` as the mechanism poses it (``mechanism.resolve``: a mechanism state's name, a
     configuration sequence at a time of it, ``walk@0.6``, or ``{joint or coupling: value}``), named as
     it was given."""
-    from cad.engine import mechanism
+    from cad._engine import mechanism
 
     found = [("as built", [_matrix(instance["matrix"]) for instance in structure["instances"]])]
     poses = list(options.get("poses") or [])
@@ -178,7 +178,7 @@ def _own_box(shape: Any) -> tuple[np.ndarray, np.ndarray] | None:
 
 def _paths(structure: dict[str, Any]) -> dict[int, str]:
     """Each instance's occurrence path (``hand/finger.2``), as a ref names it."""
-    from cad.engine import refs
+    from cad._engine import refs
 
     return {int(node.payload["instance"]): "/".join(step.segment for step in node.path())
             for node in refs.structure_tree(structure).parts() if "instance" in node.payload}
@@ -228,7 +228,7 @@ def _boxes_meet(ca: np.ndarray, ra: np.ndarray, ha: np.ndarray, cb: np.ndarray, 
 def _named(structure: dict[str, Any], name: str) -> set[int]:
     """The instances a fit's name holds: a ref's part, or every part of its assembly, or of each
     occurrence a glob matches (``refs.matching``)."""
-    from cad.engine import refs
+    from cad._engine import refs
 
     try:
         if refs.GLOB & set(name) and '"' not in name:
@@ -263,9 +263,9 @@ class _Surface:
         from OCP.TopLoc import TopLoc_Location
         from OCP.TopoDS import TopoDS
 
-        from cad.engine import mesh
+        from cad._engine import mesh
 
-        self.shape = local = mesh.read_shape(mesh.shape_bytes(shape, read=True))
+        self.shape = local = mesh.read_shape(mesh.shape_bytes(shape))
         self.linear = min(mesh.deflection(local), TOLERANCE)
         _mesh(local, self.linear)
         self.whole, self.count = True, 0
@@ -315,7 +315,7 @@ def _mesh(shape: Any, linear: float) -> None:
     from OCP.BRepMesh import BRepMesh_IncrementalMesh
     from OCP.IMeshTools import IMeshTools_Parameters
 
-    from cad.engine import mesh
+    from cad._engine import mesh
 
     parameters = IMeshTools_Parameters()
     parameters.Deflection, parameters.Angle, parameters.Relative, parameters.InParallel = linear, mesh.ANGULAR, False, True
@@ -446,7 +446,7 @@ class _Kept:
 
     def save(self) -> None:
         """Write every measurement and every box not yet written."""
-        from cad.engine.atomic_replace import put
+        from cad._engine.atomic_replace import put
 
         with self.lock:
             new, self.new, self.saved = self.new, {}, time.monotonic()
@@ -481,7 +481,7 @@ def measure(structure: dict[str, Any], shapes: list[Any], options: dict[str, Any
     ``kept``: the folder measurements are kept in and read from (``_Kept``); none keeps nothing."""
     import tempfile
 
-    from cad.engine import mesh
+    from cad._engine import mesh
 
     started = time.monotonic()
     seconds = float(options.get("seconds") or SECONDS)
@@ -563,7 +563,7 @@ def measure(structure: dict[str, Any], shapes: list[Any], options: dict[str, Any
 
             with tempfile.TemporaryDirectory(prefix="cad-interference-") as folder:
                 for index in sorted({order[side] for order in asked for side in ("a", "b")}):
-                    (Path(folder) / f"{index}.brep").write_bytes(mesh.shape_bytes(shapes[index], read=True))
+                    (Path(folder) / f"{index}.brep").write_bytes(mesh.shape_bytes(shapes[index]))
                 crew = _Crew(Path(folder), int(options.get("jobs") or _jobs()),
                              float(options.get("pair_seconds") or PAIR_SECONDS), deadline, done)
                 answers.update(crew.run(asked))
@@ -649,7 +649,7 @@ class _Guard:
     def __init__(self) -> None:
         import subprocess
 
-        from cad.engine.places import windowless
+        from cad._state.places import windowless
 
         self.lock = threading.Lock()
         try:
@@ -717,7 +717,7 @@ class _Crew:
         import site
         import subprocess
 
-        from cad.engine.places import windowless
+        from cad._state.places import windowless
 
         # This library first on the child's path where its interpreter would not find it by itself (a
         # checkout, a test's path): as a check a caller measures itself starts its process.
@@ -818,7 +818,7 @@ def _serve() -> None:
     from OCP.gp import gp_Trsf
 
     from cad.build123d._geometry import _overlap_volume
-    from cad.engine import mesh
+    from cad._engine import mesh
 
     folder = Path(sys.argv[1])
     out = os.fdopen(os.dup(1), "w", encoding="utf-8")

@@ -14,10 +14,10 @@ from unittest import mock
 
 SCRIPT = """
 import build123d as bd
-from cad.engine import stl, xbf
+from cad._engine import stl, model
 
 
-@xbf("XBF/secret_plate.xbf")
+@model("XBF/secret_plate.xbf")
 @stl("secret_plate.stl")
 def secret_plate():
     plate = bd.Box(10, 10, 2)
@@ -27,7 +27,7 @@ def secret_plate():
     return bd.Compound(children=[plate, peg], label="secret_plate")
 
 
-@xbf("XBF/secret_broken.xbf")
+@model("XBF/secret_broken.xbf")
 def secret_broken():
     raise ValueError("the secret part did not fit")
 """
@@ -35,14 +35,14 @@ def secret_broken():
 
 class ObserversTest(unittest.TestCase):
     def setUp(self) -> None:
-        from cad.engine import api
+        from cad._engine import api
 
         self.api = api
         self.folder = Path(tempfile.mkdtemp(prefix="engine-observers-")).resolve()
         self.addCleanup(shutil.rmtree, self.folder, ignore_errors=True)
         (self.folder / "secret.py").write_text(textwrap.dedent(SCRIPT), encoding="utf-8")
         self.told: list[dict] = []
-        # This test's observer alone: cadgen's own counts nothing here.
+        # This test's observer alone: cad's own counts nothing here.
         patched = mock.patch.object(api, "observers", [self.told.append])
         patched.start()
         self.addCleanup(patched.stop)
@@ -69,8 +69,8 @@ class ObserversTest(unittest.TestCase):
         self.assertEqual(built["worker"], {"fresh": None, "retired": False, "died": None})  # built here, no worker
         error = built["error"]
         self.assertEqual((error["type"], error["engine"], error["refused"], error["here"]), ("ValueError", False, False, False))
-        # The whole traceback, innermost last, each file as Python has it: cadgen's frames too, so telemetry
-        # (and a page's Report Issue) can tell a mistake of cadgen's from the model's own (``build._raised``).
+        # The whole traceback, innermost last, each file as Python has it: cad's frames too, so telemetry
+        # (and a page's Report Issue) can tell a mistake of cad's from the model's own (``build._raised``).
         named = [(Path(frame["file"]).name, frame["function"]) for frame in error["frames"]]
         self.assertEqual(named[-1], ("secret.py", "secret_broken"), "the model's frame, innermost")
         self.assertIn(("build.py", "_build"), named, "cadgen's frames as well")
@@ -80,7 +80,7 @@ class ObserversTest(unittest.TestCase):
         self.assertIsNone(exported["error"])
         self.assertEqual((drawn["verb"], drawn["ok"], drawn["source"], drawn["found"]), ("snapshot", False, "xbf", False))
         self.assertEqual((drawn["error"]["type"], drawn["error"]["refused"], drawn["error"]["here"]),
-                         ("cad.engine.snapshot.SnapshotRefused", True, True))
+                         ("cad._engine.snapshot.SnapshotRefused", True, True))
 
     def test_an_observer_that_raises_never_fails_the_verb(self) -> None:
         def broken(_facts: dict) -> None:
@@ -96,19 +96,20 @@ class ObserversTest(unittest.TestCase):
         self.assertEqual((exported["verb"], exported["source"], exported["ok"]), ("export", "xbf", True))
 
     def test_a_worker_s_words_are_read_for_its_error_and_its_death(self) -> None:
-        """What the daemon answers when its worker failed or died (``worker.main``, ``daemon.Worker.build``)
-        is all that comes back of it: the engine reads the error's type and frames from it, and the death's
-        exit status, and tells those."""
+        """What comes back of a worker that failed is its words (``worker.main``): the engine reads the error's
+        type and frames from them. A worker that went under the work (``workers.WorkerLost``) tells its death."""
         api = self.api
         crash = "".join(["Traceback (most recent call last):\n",
-                         '  File "/site/cad/engine/worker.py", line 401, in main\n    reports = build(script)\n',
-                         '  File "/site/cad/engine/document.py", line 88, in to_xcaf\n    label = kept.labels[key]\n',
+                         '  File "/site/cad/_engine/worker.py", line 401, in main\n    reports = build(script)\n',
+                         '  File "/site/cad/_engine/document.py", line 88, in to_xcaf\n    label = kept.labels[key]\n',
                          "        ~~~~~~~~~~~^^^^^\n", "KeyError: 'secret'\n"])
-        cases = {crash: {"type": "KeyError", "functions": ["main", "to_xcaf"], "died": None},
-                 "the worker for secret.py exited (-11) during the build": {"type": None, "functions": [], "died": -11}}
-        for text, expected in cases.items():
+        lost = api.EngineError("the worker exited during the build")
+        lost.lost, lost.refusal = True, False
+        cases = ((api.EngineError(crash), {"type": "KeyError", "functions": ["main", "to_xcaf"], "died": None}),
+                 (lost, {"type": None, "functions": [], "died": True}))
+        for raised, expected in cases:
             worker = {"fresh": None, "retired": False, "died": None}
-            error = api._error(api.EngineError(text), [], worker)
+            error = api._error(raised, [], worker)
             self.assertEqual((error["type"], [frame["function"] for frame in error["frames"]], worker["died"]),
                              (expected["type"], expected["functions"], expected["died"]))
             self.assertEqual((error["engine"], error["refused"], error["here"]), (True, False, False))

@@ -23,22 +23,22 @@ from typing import Any
 
 import numpy as np
 
-from cad.engine import build as engine_build
-from cad.engine import document, mechanism
-from tests.python.support import opengl
+from cad._engine import build as engine_build
+from cad._engine import document, mechanism
+from tests.python.support.canonical import differences
 
 # The spec's finger: four bones along +X, a knuckle across each joint between two, straight as
 # built, and one control curling all three knuckles.
 FINGER = """
 import build123d as bd
 from cad.build123d import configuration_sequence, gear_pair, mechanism_state, rack_and_pinion_pair, screw_pair
-from cad.engine import xbf
+from cad._engine import model
 
 CURL = {{"index_mcp_flexion": 90, "index_pip": 100, "index_dip": 70}}  # degrees at a full curl
 BONES = {{"base": 30, "proximal": 40, "middle": 25, "distal": 20}}  # lengths along +X
 
 
-@xbf("XBF/index_finger.xbf")
+@model("XBF/index_finger.xbf")
 def index_finger():
     bones, x = [], -BONES["base"]
     for name, length in BONES.items():
@@ -67,13 +67,13 @@ BARE = FINGER.format(coupling="return finger", extra="")
 HYPERCAR = """
 import build123d as bd
 from cad.build123d import gear_pair, mechanism_state, screw_pair
-from cad.engine import xbf
+from cad._engine import model
 
 SWEEP = {"left": -70, "right": 70}  # each door's turn when open, degrees
 TRAVEL = 40  # and its travel along the hinge, mm
 
 
-@xbf("XBF/hypercar.xbf")
+@model("XBF/hypercar.xbf")
 def hypercar():
     chassis = bd.Box(4400, 900, 400, align=(bd.Align.CENTER, bd.Align.CENTER, bd.Align.MIN))
     chassis.label = "chassis"
@@ -97,12 +97,12 @@ def hypercar():
 TRAIN = """
 import build123d as bd
 from cad.build123d import configuration_sequence, gear_pair, mechanism_state
-from cad.engine import xbf
+from cad._engine import model
 
 RATIOS = {{"sun": 1.0, "idler": -2.0, "ring": 0.5}}
 
 
-@xbf("XBF/train.xbf")
+@model("XBF/train.xbf")
 def train():
     plate = bd.Box(200, 60, 5, align=(bd.Align.MIN, bd.Align.CENTER, bd.Align.MAX))
     plate.label = "plate"
@@ -126,7 +126,7 @@ def train():
 HAND = """
 import build123d as bd
 from cad.build123d import gear_pair, mechanism_state
-from cad.engine import xbf
+from cad._engine import model
 
 
 def finger(name):
@@ -145,7 +145,7 @@ def finger(name):
     return gear_pair(found, "curl", pip=100, dip=70)
 
 
-@xbf("XBF/hand.xbf")
+@model("XBF/hand.xbf")
 def hand():
     palm = bd.Box(10, 60, 12, align=(bd.Align.MAX, bd.Align.CENTER, bd.Align.CENTER))
     palm.label = "palm"
@@ -201,10 +201,10 @@ def _couplers(loaded: document.Loaded) -> dict[str, list[tuple]]:
 GRIPPER = """
 import build123d as bd
 from cad.build123d import mechanism_state, rack_and_pinion_pair
-from cad.engine import xbf
+from cad._engine import model
 
 
-@xbf("XBF/gripper.xbf")
+@model("XBF/gripper.xbf")
 def gripper():
     palm = bd.Box(80, 20, 20)
     palm.label = "palm"
@@ -225,11 +225,11 @@ def gripper():
 # The finger posed by a model of its own: a posed file is a function, never an export's option.
 POSED = """
 from cad.build123d import posed
-from cad.engine import xbf
+from cad._engine import model
 from index_finger import index_finger
 
 
-@xbf("XBF/posed_finger.xbf")
+@model("XBF/posed_finger.xbf")
 def posed_finger():
     return posed(index_finger().shape, {pose})
 """
@@ -237,7 +237,7 @@ def posed_finger():
 
 class _Folder(unittest.TestCase):
     def setUp(self) -> None:
-        from cad.engine.kernel import memo
+        from cad._engine.kernel import memo
 
         self.folder = Path(tempfile.mkdtemp(prefix="engine-couplings-")).resolve()
         self.addCleanup(shutil.rmtree, self.folder, ignore_errors=True)
@@ -257,11 +257,12 @@ class _Folder(unittest.TestCase):
 
     def cold(self, name: str, source: str) -> bytes:
         """The model built by a process that never built it: its xbf's bytes."""
-        from cad.engine.kernel import memo
+        from cad._engine.kernel import memo
 
         memo.clear()
         engine_build._WRITTEN.clear()
         engine_build._PARTS.clear()
+        document.let_go()
         (self.folder / f"XBF/{name}.xbf").unlink()
         self.assertFalse(self.build(name, source)["converted"]["patched"])
         return (self.folder / f"XBF/{name}.xbf").read_bytes()
@@ -338,11 +339,12 @@ class FingerTest(_Folder):
              ["index_mcp_flexion", "index_pip"]),
             ("KinematicPairWithMotionCoupling", "gear_pair", (70.0, -90.0), "rotation,rotation",
              ["index_mcp_flexion", "index_dip"])]})
-        # The structure serves it, its range its joints' limits, the same from the file as from the build's tree.
+        # The structure serves it, its range its joints' limits, the same from the file as from the build's tree but
+        # for the placements the file holds in their canonical form.
         block = loaded.structure()["kinematics"]
         self.assertEqual(block["couplings"], {"index_curl": {"range": [0.0, 1.0], "terms": [
             [label, 0, float(ratio)] for label, ratio in RATIOS.items()]}})
-        self.assertEqual(block, document.tree_structure(document.saved(path), path)["kinematics"])
+        self.assertEqual(differences(block, document.tree_structure(document.saved(path), path)["kinematics"]), [])
 
     def test_forward_kinematics_at_a_coupling_value_is_the_joints_set_by_hand(self) -> None:
         self.finger()
@@ -404,14 +406,9 @@ class FingerTest(_Folder):
             self.assertFalse(out.exists(), pose)
 
     def test_a_snapshot_draws_a_coupling_as_its_joints_set_by_hand(self) -> None:
-        from cad.engine.render import context
-        from cad.engine.snapshot import SnapshotRefused, snapshot
+        from cad._engine.snapshot import SnapshotRefused, snapshot
 
         self.finger()
-        previous = os.environ.get("CAD_ENGINE_MESH")
-        os.environ["CAD_ENGINE_MESH"] = "inline"  # one part at a time on this thread: no pool
-        self.addCleanup(lambda: os.environ.pop("CAD_ENGINE_MESH") if previous is None
-                        else os.environ.__setitem__("CAD_ENGINE_MESH", previous))
         path = self.folder / self.XBF
         out = self.folder / "stale.png"
         out.write_bytes(b"before")
@@ -424,7 +421,6 @@ class FingerTest(_Folder):
         by_hand = mechanism.posed_instances(structure, mechanism.resolve(structure["kinematics"], BY_HAND,
                                                                          own=True)[0])
         np.testing.assert_allclose([i["matrix"] for i in coupled["instances"]], by_hand, atol=1e-9)
-        opengl.require(context.available(), "the posed structure is checked; drawing it needs an OpenGL context")
         drawn = {}
         for name, pose in (("rest", None), ("coupled", {"index_curl": 0.6}), ("by_hand", BY_HAND)):
             if name == "by_hand":  # the bare finger, its joints set by hand
@@ -522,7 +518,7 @@ class ConstraintTest(_Folder):
         self.assertEqual(mechanism.resolve(kinematics, "quarter")[0]["ring"], (45.0,))
         timeline = mechanism.Timeline(kinematics, "run")
         self.assertEqual(timeline.values(1.0), quarter)
-        from cad.engine.export import translate
+        from cad._engine.export import translate
 
         glb = self.folder / "train.glb"
         translate(self.folder / "XBF/train.xbf", None, glb)

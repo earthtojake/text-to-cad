@@ -1,25 +1,8 @@
-"""cadgen's stills drawn by OCCT (`engine/render`): the headless context, a document held and drawn
-from the engine's meshes, and golden pictures of the material fixture. Each material reaching OCCT's
-face aspect is `test_render_material_transport.py`'s; the render process the daemon keeps warm per
-served document, and an engine drawing on a display of its own, are `test_render_daemon.py`'s.
-
-Every test that draws makes an OpenGL context (`render/context.py`) and is skipped, saying why,
-where none can be made -- but fails on CI with an X display, which was set up to draw
-(`tests/python/support/opengl.py`). macOS draws on a hidden Cocoa window. Linux needs an X server
-with GLX -- under Xvfb: `xvfb-run -a scripts/test/test-python.sh tests/python/packages/cad/engine/test_render.py`
--- or an OCCT built with EGL; an engine with no display draws on an Xvfb it starts itself
-(`test_render_daemon.py`'s `EngineDisplayTest`). Windows draws on a hidden window.
-
-The golden pictures (`render_golden/*.png`) are the material fixture (`test_materials.py`'s bench,
-its pane hinged on the plate for a pose) at 320x240, drawn on macOS: one per display mode, and Explode,
-Clip, a pose, and an annotation with a measurement; and `cap.png`, Clip's cap on a box holding
-another (`CapTest`). A picture matches its golden when at most 1.5%
-of its pixels are more than 32 levels from every golden pixel within one pixel of them (anti-aliasing
-and drivers apart, a line a pixel over still matches). Where a platform's OpenGL draws a row apart,
-the row has a golden of that platform's own (`render_golden/<platform>/<row>.png`), held to the same
-bound; a row missed in CI prints the picture it drew (`GOLDEN <platform>/<row>`, base64), that
-platform's golden once a person has looked at it. A deliberate change to the look makes them
-again: `CAD_RENDER_GOLDENS=write scripts/test/test-python.sh tests/python/packages/cad/engine/test_render.py`.
+"""cad's stills as a document held and drawn (`engine/render/service.py`'s `Held`, by the software renderer):
+the authored camera, the modes' rules, refusals, Preview's studio, and a new version that keeps what it shares
+with the last. The golden pictures of the material fixture (`render_golden/*.png`, which `ROWS` names) are
+`test_render_software.py`'s, as is Clip's cap; each material reaching a face's draw is
+`test_render_material_transport.py`'s.
 """
 
 from __future__ import annotations
@@ -36,13 +19,9 @@ from unittest import mock
 
 import numpy as np
 
-from cad.engine.render import context
-from cad.engine.snapshot import SnapshotRefused, Still, parse_display
-from tests.python.support.render_stills import (BENCH, PLATFORM, SIZE, X_VARIABLES, build, drawn, gl, mismatch,
-                                                pixels, served, shapes)
+from cad._engine.snapshot import SnapshotRefused, Still, parse_display
+from tests.python.support.render_stills import BENCH, SIZE, build, drawn, mismatch, pixels, served, shapes
 
-GOLDEN = Path(__file__).resolve().parent / "render_golden"
-WRITE = os.environ.get("CAD_RENDER_GOLDENS") == "write"
 
 # Ink on the plate (instance 1, in its own frame: its top face is z 2) and a dimension along its front.
 ANNOTATION = {"units": "mm", "parts": {}, "marks": [
@@ -64,105 +43,6 @@ ROWS = {
 }
 
 
-class ContextTest(unittest.TestCase):
-    def test_a_linux_with_no_display_is_refused_naming_what_to_install(self) -> None:
-        # Neither the request's DISPLAY nor the engine's (an Xvfb it starts where one is installed).
-        environment = {key: value for key, value in os.environ.items() if key not in X_VARIABLES}
-        with mock.patch.object(context, "platform", return_value="linux"), \
-                mock.patch.object(context, "_has_xlib", return_value=True), mock.patch.dict(os.environ, environment, clear=True):
-            with self.assertRaisesRegex(context.Unavailable, "apt-get install xvfb libgl1 libgl1-mesa-dri"):
-                context.driver()
-            self.assertIn("Xvfb", context.available())
-
-    def test_a_request_with_no_display_draws_on_the_engine_s(self) -> None:
-        # A worker adopts its request's environment; the engine's display is what it draws on where that has
-        # none, named to OCCT: never this process's DISPLAY, which the request did not give.
-        named = []
-
-        def connect(*given):  # the display named, and the authority Xlib reads as it connects
-            named.append(([str(arg.ToCString()) for arg in given], os.environ.get("XAUTHORITY")))
-            return object()
-
-        environment = {**{key: value for key, value in os.environ.items() if key not in X_VARIABLES},
-                       "CAD_ENGINE_DISPLAY": ":42", "CAD_ENGINE_XAUTHORITY": "/engine/cookie", "XAUTHORITY": "/mine"}
-        with mock.patch.object(context, "platform", return_value="linux"), \
-                mock.patch.dict(os.environ, environment, clear=True), \
-                mock.patch.object(context, "_CONNECTION", threading.local()), \
-                mock.patch("OCP.Aspect.Aspect_DisplayConnection", side_effect=connect):
-            self.assertEqual(context.display(), ":42")
-            context._connection()
-            context._connection()  # one connection a display, kept
-            self.assertEqual(os.environ["XAUTHORITY"], "/mine", "the request's own, put back")
-            os.environ["DISPLAY"] = ":5"
-            context._connection()  # the request's own, as OCCT reads it
-        self.assertEqual(named, [([":42"], "/engine/cookie"), ([], "/mine")])
-
-    def test_a_refused_connection_is_asked_again_at_the_next_canvas(self) -> None:
-        # One refused connection (an X server busy for a moment) fails that canvas, not the process's.
-        gl()
-        with mock.patch.object(context, "_CONNECTION", threading.local()), \
-                mock.patch("OCP.Aspect.Aspect_DisplayConnection", side_effect=RuntimeError("Can not connect")):
-            with self.assertRaisesRegex(context.Unavailable, "Can not connect"):
-                context.driver()
-        context.Canvas(16, 16).close()
-        self.assertIsNone(context.available())
-
-    def test_the_canvases_of_a_thread_share_one_display_connection(self) -> None:
-        # One X client per thread, however many scenes it holds: an X server refuses clients past
-        # its limit, and every process drawing on it counts against that.
-        gl()
-        first, second = context.Canvas(16, 16), context.Canvas(24, 16)
-        self.addCleanup(first.close)
-        self.addCleanup(second.close)
-        self.assertIs(first.driver.GetDisplayConnection(), second.driver.GetDisplayConnection())
-
-    def test_a_canvas_draws_at_the_size_asked_whatever_its_window(self) -> None:
-        gl()
-        canvas = context.Canvas(64, 48)
-        self.addCleanup(canvas.close)
-        canvas.width, canvas.height = 200, 120
-        found = pixels(canvas.png())
-        self.assertEqual(found.shape, (120, 200, 3))
-
-    def test_a_picture_no_stream_takes_is_handed_over_through_a_file(self) -> None:
-        # Windows' OCP saves a picture to a file but to no stream (#709): the same pixels either way,
-        # and the file gone after.
-        from OCP.Image import Image_AlienPixMap, Image_Format
-        from OCP.Quantity import Quantity_Color, Quantity_ColorRGBA, Quantity_TOC_RGB
-
-        image = Image_AlienPixMap()
-        image.InitZero(Image_Format.Image_Format_RGB, 5, 3, 0, 0)
-        image.SetPixelColor(1, 2, Quantity_ColorRGBA(Quantity_Color(1, 0, 0, Quantity_TOC_RGB), 1.0), False)
-
-        class NoStream:
-            def Save(self, *args):  # noqa: N802 - OCCT's name
-                return False if isinstance(args[0], io.BytesIO) else image.Save(*args)
-
-        folder = tempfile.mkdtemp(prefix="picture-")
-        self.addCleanup(shutil.rmtree, folder, ignore_errors=True)
-        with mock.patch.object(tempfile, "tempdir", folder):
-            found = context.pixels(NoStream())
-        np.testing.assert_array_equal(found, context.pixels(image))
-        self.assertEqual(found[2, 1].tolist(), [255, 0, 0])
-        self.assertEqual(os.listdir(folder), [])
-
-    def test_an_opengl_1_1_context_is_no_canvas_though_it_hands_a_picture_over(self) -> None:
-        # Windows' GDI Generic (a CI runner with no GPU driver) is OpenGL 1.1: OCCT draws nothing on
-        # it. Once its pictures hand over (#709), its version is what says so.
-        from types import SimpleNamespace
-
-        from OCP.Image import Image_AlienPixMap, Image_Format
-
-        image = Image_AlienPixMap()
-        image.InitZero(Image_Format.Image_Format_RGB, 16, 16, 0, 0)
-        gl = SimpleNamespace(IsGlGreaterEqual=lambda major, minor: (1, 1) >= (major, minor),
-                             VersionMajor=lambda: 1, VersionMinor=lambda: 1)
-        canvas = SimpleNamespace(pixmap=lambda: image, close=lambda: None,
-                                 driver=SimpleNamespace(GetSharedContext=lambda: gl))
-        with mock.patch.object(context, "Canvas", return_value=canvas), mock.patch.object(context, "_DRAWS", []):
-            self.assertIn("OpenGL 1.1 is older than 2.1", context.available())
-
-
 class StillTest(unittest.TestCase):
     def test_a_still_travels_as_json(self) -> None:
         still = Still({"mode": "xray"}, {"position": [1, 2, 3], "target": [0, 0, 0], "up": [0, 0, 1],
@@ -177,8 +57,7 @@ class HeldTest(unittest.TestCase):
 
     @classmethod
     def setUpClass(cls) -> None:
-        gl()
-        from cad.engine.render.service import Held
+        from cad._engine.render.service import Held
 
         cls.folder = Path(tempfile.mkdtemp(prefix="engine-render-")).resolve()
         cls.document = build(cls.folder, BENCH, "bench")
@@ -193,28 +72,6 @@ class HeldTest(unittest.TestCase):
 
     def draw(self, size: tuple[int, int] = SIZE, **fields) -> tuple[bytes, dict]:
         return self.held.draw(Still(**{"size": size, **fields}))
-
-    def test_the_material_fixture_draws_as_its_golden_pictures(self) -> None:
-        GOLDEN.mkdir(exist_ok=True) if WRITE else None
-        for name, row in ROWS.items():
-            with self.subTest(row=name):
-                data, report = self.draw(**row)
-                found = drawn(data, SIZE)
-                self.assertEqual((report["renderer"], report["width"], report["height"]), ("occt", *SIZE))
-                own = GOLDEN / PLATFORM / f"{name}.png"
-                golden = own if own.is_file() else GOLDEN / f"{name}.png"
-                if WRITE:
-                    golden.write_bytes(data)
-                    continue
-                share = mismatch(found, pixels(golden.read_bytes()))
-                if share > 0.015 and os.environ.get("GITHUB_ACTIONS") == "true":
-                    import base64
-
-                    print(f"GOLDEN {PLATFORM}/{name} {base64.b64encode(data).decode()}")
-                self.assertLessEqual(share, 0.015, f"{name}: {share:.1%} of its pixels are not the golden's")
-        if not WRITE:
-            self.assertEqual(sorted(path.stem for path in GOLDEN.glob("*.png")), sorted([*ROWS, "cap"]),
-                             "a golden per row, and the cap's")
 
     def test_hidden_and_isolated_parts_are_left_out_of_every_look(self) -> None:
         # From one camera: the block isolated and the block hidden together cover what the whole
@@ -246,7 +103,7 @@ class HeldTest(unittest.TestCase):
         with self.assertRaisesRegex(SnapshotRefused, "leave nothing of"):
             covered({"isolated": []})
         # A Quick Edit packet carries what the viewer hid and isolated; --display reads the same.
-        from cad.engine.snapshot import packet_visibility
+        from cad._engine.snapshot import packet_visibility
 
         packet = {"annotation": {"marks": []}, "views": [], "hidden": ["block"], "isolated": ["bench"]}
         self.assertEqual(packet_visibility(packet), {"hidden": ["block"], "isolated": ["bench"]})
@@ -340,21 +197,17 @@ class HeldTest(unittest.TestCase):
                     np.testing.assert_allclose(pinned["settledCamera"][key], value, atol=1e-9)
 
     def test_x_ray_is_the_colour_only_model_and_gives_the_look_back(self) -> None:
-        """X-ray draws the look's colour-only model (``look.py``) on OCCT's Phong program: a part's
+        """X-ray draws the look's colour-only model (``look.py``) by the renderer's Phong shading: a part's
         material is its colour alone, so the fixture with its materials taken away draws the same;
         and the next mode is drawn under the look's own PBR rig again, as if X-ray never was."""
-        from OCP.Graphic3d import Graphic3d_TypeOfShadingModel
-
-        from cad.engine.render.look import LOOK
-        from cad.engine.render.service import Held
+        from cad._engine.render.service import Held
 
         solid = pixels(self.draw(**ROWS["solid"])[0])
         xray = pixels(self.draw(**ROWS["xray"])[0])
         scene = self.held.scenes[False]
-        self.assertEqual(scene.canvas.view.ShadingModel(), Graphic3d_TypeOfShadingModel.Graphic3d_TypeOfShadingModel_Phong)
-        self.assertEqual(len(scene.lights), 1 + len(LOOK.xray.lights), "its ambient light and its directional lights")
+        self.assertIn("phong", scene.describe()[0])
         self.assertLess(mismatch(pixels(self.draw(**ROWS["solid"])[0]), solid), 0.001, "Solid as before X-ray")
-        self.assertEqual(scene.canvas.view.ShadingModel(), Graphic3d_TypeOfShadingModel.Graphic3d_TypeOfShadingModel_Pbr)
+        self.assertNotIn("phong", scene.describe()[0])
         bare = json.loads(json.dumps(self.structure))
         bare["version"] = "bare"
         for prototype in bare["prototypes"]:
@@ -412,7 +265,7 @@ class HeldTest(unittest.TestCase):
         """Preview's floor is under the model wherever it was authored (the viewer's default
         placement, Lowest point): the bench's block reaches 15 below Z=0, and the floor is there,
         not at the document's origin; a pose that moves the lowest point moves the floor with it."""
-        from cad.engine.render.explode import placed_box
+        from cad._engine.render.explode import placed_box
 
         def lowest(scene) -> float:
             return min(placed_box(scene.boxes[i["prototype"]], scene.placement(n))[0][2]
@@ -440,17 +293,17 @@ class HeldTest(unittest.TestCase):
         self.assertLess(mismatch(second, first), 0.05, "the same look, with ink")
 
     def test_preview_tone_maps_the_model_as_the_viewer_does_and_leaves_its_studio_as_drawn(self) -> None:
-        """three's NeutralToneMapping, which OCCT's raster has none of: the sheen a dielectric adds taken
+        """three's NeutralToneMapping, laid over the renderer's frame: the sheen a dielectric adds taken
         off a dark colour, a middle one kept, a bright one eased under 1. Laid over the model's pixels
         alone, so the studio's floor and backdrop (drawn in the viewer's finished colours) stay as drawn."""
-        from cad.engine.render.occt import neutral
+        from cad._engine.render.occt import neutral
 
         mapped = neutral(np.array([[0.02, 0.02, 0.02], [0.5, 0.5, 0.5], [1.0, 1.0, 1.0], [4.0, 4.0, 4.0]]))
         np.testing.assert_allclose(mapped[:, 0], [6.25 * 0.02 ** 2, 0.46, 1 - 0.24 ** 2 / 0.44, 1 - 0.24 ** 2 / 3.44],
                                    atol=1e-9)
         found = pixels(self.draw(display={}, preview=True)[0])
         scene = self.held.scenes[True]
-        bare = scene.canvas.frame()  # the frame as OCCT draws it, before the painter
+        bare = scene.canvas.frame()  # the frame as the renderer draws it, before the painter
         model = scene._tone().any(-1)
         self.assertTrue(0.05 < model.mean() < 0.95, "the model and its studio are both in the frame")
         np.testing.assert_array_equal(found[~model], bare[~model])
@@ -458,24 +311,12 @@ class HeldTest(unittest.TestCase):
         self.assertLess(found[model].mean(), bare[model].mean() - 2)
         np.testing.assert_array_equal(scene.canvas.frame(), bare, "the studio is put back behind the model")
         self.assertIsNone(scene._through(), "from above, the floor is behind the model")
-        # From under the floor the model is seen through it (the viewer draws its floor from both sides), and
-        # the curve changes the picture by the share of the model's light the floor lets through.
-        from cad.engine.render.occt import FLOOR_OPACITY
-
-        self.draw(display={}, preview=True, camera="bottom")
-        bare, through = scene.canvas.frame(), scene._through()
-        self.assertEqual(through.shape, (*bare.shape[:2], 1))
-        model = scene._tone().any(-1)
-        self.assertTrue(model.any())
-        self.assertLessEqual(float(through[model].max()), 1 - FLOOR_OPACITY + 0.02, "no more than the floor passes")
-        self.assertGreater(float(through[model].max()), 0.2)
-        np.testing.assert_array_equal(scene.canvas.frame(), bare, "the model and its studio are put back")
 
     def test_a_new_version_s_scenes_are_new_and_draw_as_the_last_did(self) -> None:
         """A version replaced: its scenes let go of whole between pictures and made again, and
         Preview's environment lights the new scene as it lit the last (a scene collected while
         another drew took that one's environment map with it)."""
-        from cad.engine.render.service import Held
+        from cad._engine.render.service import Held
 
         held = Held(self.document)
         self.addCleanup(held.close)
@@ -492,7 +333,7 @@ class HeldTest(unittest.TestCase):
             old = dict(held.scenes)
 
     def test_a_new_version_keeps_the_shapes_it_shares_and_makes_its_scene_at_once(self) -> None:
-        from cad.engine.render.service import Held
+        from cad._engine.render.service import Held
 
         held = Held(self.document)
         self.addCleanup(held.close)
@@ -515,7 +356,7 @@ class GridPaperTest(unittest.TestCase):
     """The viewer's grid rule (core's stageGrid.js): the round step and the cells of a model at rest."""
 
     def test_the_step_is_the_round_number_nearest_on_a_log_scale(self) -> None:
-        from cad.engine.render.grid import round_step
+        from cad._engine.render.grid import round_step
 
         for target, expected in ((1.0, (1.0, 1)), (1.4, (1.0, 1)), (1.5, (2.0, 2)), (3.0, (2.0, 2)), (3.3, (5.0, 5)),
                                  (7.0, (5.0, 5)), (7.2, (10.0, 1)), (0.031, (0.02, 2)), (450.0, (500.0, 5))):
@@ -524,7 +365,7 @@ class GridPaperTest(unittest.TestCase):
             self.assertEqual(digit, expected[1], target)
 
     def test_the_paper_of_a_model_at_rest(self) -> None:
-        from cad.engine.render.grid import paper
+        from cad._engine.render.grid import paper
 
         sheet = paper((0, 0, 0), (100, 60, 30))  # its diagonal 120.4: framing 125.2, a step near 6.26
         self.assertAlmostEqual(sheet.framing, float(np.linalg.norm((100, 60, 30))) * 1.04)
@@ -537,74 +378,16 @@ class GridPaperTest(unittest.TestCase):
         self.assertEqual((two.cell, two.every, two.major), (2.0, 5, 10.0))
 
 
-class CapTest(unittest.TestCase):
-    """Clip's cap as the viewer draws it: unlit, flat, in the part's colour as a lit face's albedo
-    (linear, squared), hiding what is inside the cut part -- a small box held in a big one."""
-
-    def setUp(self) -> None:
-        gl()
-        import build123d as bd
-
-        from cad.engine.mesh import mesh_shape
-        from cad.engine.render.occt import Scene
-
-        outer, inner = mesh_shape(bd.Box(20, 20, 20).wrapped), mesh_shape(bd.Box(6, 6, 6).wrapped)
-        identity = [1, 0, 0, 0, 0, 1, 0, 0, 0, 0, 1, 0, 0, 0, 0, 1]
-        inside = [1, 0, 0, 0, 0, 1, 0, 0, 0, 0, 1, 0, -4, 0, 0, 1]  # column-major: x -7..-1, in the kept half
-        self.red, blue = (0.8, 0.1, 0.1), (0.05, 0.2, 0.9)
-        structure = {"prototypes": [{"key": "outer", "color": [*self.red, 1]}, {"key": "inner", "color": [*blue, 1]}],
-                     "instances": [{"prototype": 0, "matrix": identity}, {"prototype": 1, "matrix": inside}]}
-        self.scene = Scene(Path("caps.xbf"), {"outer": outer.to_bytes(), "inner": inner.to_bytes()}, size=SIZE,
-                           structure=structure)
-        self.addCleanup(self.scene.canvas.close)
-
-    def draw(self, display: dict) -> tuple[np.ndarray, tuple[int, int]]:
-        self.scene.show(display)
-        self.scene.frame("iso")
-        x, y = np.rint(self.scene.project(np.array([[0.0, 0.0, 0.0]]))[0]).astype(int)  # the cut's middle
-        return pixels(self.scene.canvas.png()), (x, y)
-
-    def cap(self, found: np.ndarray, at: tuple[int, int]) -> np.ndarray:
-        x, y = at
-        return found[y - 12:y + 13, x - 12:x + 13].reshape(-1, 3)
-
-    def test_the_cap_is_flat_in_the_part_s_colour_and_hides_what_is_inside(self) -> None:
-        from cad.engine.render.clip import CAP
-        from cad.engine.render.grid import hex_colour, to_linear, to_srgb
-        from cad.engine.render.look import LOOK
-
-        clip = {"enabled": True, "axis": "x"}
-        found, at = self.draw({"mode": "solid", "clip": clip})
-        golden = GOLDEN / "cap.png"
-        if WRITE:
-            golden.write_bytes(self.scene.canvas.png())
-        else:
-            share = mismatch(found, pixels(golden.read_bytes()))
-            self.assertLessEqual(share, 0.015, f"cap: {share:.1%} of its pixels are not the golden's")
-        expected = np.rint(to_srgb(np.array(self.red) ** LOOK.colour_power) * 255)
-        patch = self.cap(found, at)
-        self.assertLessEqual(int(np.abs(patch - expected).max()), 3, "unlit, in the red box's colour, the blue unseen")
-        plain, _ = self.draw({"mode": "solid", "clip": {**clip, "partColors": False}})
-        expected = np.rint(to_srgb(to_linear(hex_colour(CAP))) * 255)
-        self.assertLessEqual(int(np.abs(self.cap(plain, at) - expected).max()), 3, "#e9a451 without part colours")
-        uncut, _ = self.draw({"mode": "solid"})
-        self.assertGreater(int(np.abs(self.cap(uncut, at) - patch).max()), 16, "no clip: the box's lit side")
-        self.assertEqual(self.scene.caps, [], "no carrier shown without a clip")
-        wire, _ = self.draw({"mode": "wireframe", "clip": clip})
-        self.assertEqual(self.scene.caps, [], "nor in Wireframe, which draws no faces")
-
-
 class SeeThroughTest(unittest.TestCase):
     """A translucent part lying on an opaque one -- a pane resting on a dark box, as the orbit clock's diffuser rests
     on its baffle -- drawn whole: where its faces lie at the box's depth, it is in front of the box at every pixel
     (``occt.SEE_THROUGH_OFFSET``), never decided pixel by pixel in shards along each one's triangles."""
 
     def test_a_pane_resting_on_a_box_is_one_colour_through_its_top(self) -> None:
-        gl()
         import build123d as bd
 
-        from cad.engine.mesh import mesh_shape
-        from cad.engine.render.occt import Scene
+        from cad._engine.mesh import mesh_shape
+        from cad._engine.render.core import CoreScene as Scene
 
         base, pane = mesh_shape(bd.Box(30, 30, 10).wrapped), mesh_shape(bd.Box(20, 20, 4).wrapped)
         identity = [1, 0, 0, 0, 0, 1, 0, 0, 0, 0, 1, 0, 0, 0, 0, 1]
@@ -625,12 +408,63 @@ class SeeThroughTest(unittest.TestCase):
         self.assertLessEqual(spread, 4, f"the pane over the box varies by {spread} levels: shards where it lies on it")
 
 
+PILLAR = """
+import build123d as bd
+from cad._engine import model
+
+
+@model("XBF/pillar.xbf")
+def pillar():
+    return bd.Box(10, 10, 40)
+"""
+
+
+class PreviewShadowTest(unittest.TestCase):
+    """Preview's floor shadow where its key light puts it: a pillar seen from above casts it away from the key."""
+
+    def test_a_pillar_s_shadow_falls_on_the_floor_away_from_the_key_light(self) -> None:
+        from cad._engine.render.occt import KEY_DIRECTION
+        from cad._engine.render.service import Held
+
+        folder = Path(tempfile.mkdtemp(prefix="engine-shadow-")).resolve()
+        self.addCleanup(shutil.rmtree, folder, ignore_errors=True)
+        document = build(folder, PILLAR, "pillar")
+        held = Held(document)
+        self.addCleanup(held.close)
+        held.hold(*served(document))
+        data, _report = held.draw(Still({"camera": {"projection": "orthographic"}}, camera="top", preview=True,
+                                        size=(400, 400), padding=0.3))
+        scene = held.scenes[True]
+        grey = pixels(data).astype(float).mean(-1)
+        # The pillar stands on the floor (z -20) with its top (z 20) over its footprint; the floor around it, outside
+        # that square, darkened by its shadow below the floor's own grey (its brightest twentieth).
+        top = np.rint(scene.project(np.array([[-5, -5, 20], [5, 5, 20]], float))).astype(int)
+        (x0, y0), (x1, y1) = top.min(0), top.max(0)
+        floor = np.ones_like(grey, bool)
+        floor[y0:y1 + 1, x0:x1 + 1] = False
+        dark = np.clip(np.percentile(grey[floor], 95) - grey, 0, None) * floor
+        rows, columns = np.indices(grey.shape)
+        centroid = np.array([(dark * columns).sum(), (dark * rows).sum()]) / dark.sum()
+        # Away from the key: along the key's direction over the floor, turned back.
+        away = -np.array([KEY_DIRECTION[0], KEY_DIRECTION[1], 0.0])
+        centre, toward = scene.project(np.array([[0, 0, -20], [0, 0, -20] + away], float))
+        want = (toward - centre) / np.linalg.norm(toward - centre)
+        reach = np.linalg.norm(centroid - centre)
+        angle = np.degrees(np.arccos(np.clip(want @ ((centroid - centre) / reach), -1, 1)))
+        self.assertLess(angle, 12, f"the shadow's weight lies {angle:.0f} degrees off the way away from the key")
+        self.assertGreater(reach, 0.3 * (x1 - x0), "and well off the pillar's centre, not round it")
+        # Beside the pillar's face away from the key the floor is darker than beside the face toward it.
+        near = np.rint(scene.project(np.array([[0, 6, -20], [0, -6, -20]], float))).astype(int)
+        (shaded, lit) = (grey[y, x] for x, y in near)
+        self.assertGreater(lit - shaded, 30, (shaded, lit))
+
+
 def setUpModule() -> None:
     # The registry and cache of every engine this module starts are its own, never the developer's
-    # (``engine_daemon.isolate``); each test still names its own engine folder.
-    from tests.python.support import engine_daemon
+    # (``viewer_service.isolate``); each test still names its own engine folder.
+    from tests.python.support import viewer_service
 
-    engine_daemon.isolate(unittest.addModuleCleanup)
+    viewer_service.isolate(unittest.addModuleCleanup)
 
 
 if __name__ == "__main__":

@@ -1,7 +1,7 @@
 """The controls a CAD view counts are one vocabulary in three languages.
 
 The page names what a person used (`@cad/ui`'s `usage/controls.js`), cadgen notes only names it
-knows (`cad_server/analytics.py`: `CONTROLS`), and the receiver refuses any other (`apps/api/src/events.mjs`:
+knows (`cad/_telemetry/recorder.py`: `CONTROLS`), and the receiver refuses any other (`apps/api/src/events.mjs`:
 `CONTROLS`). A name one of them lacks is a count lost without a word: the page's never noted, or a whole
 batch refused. The kinds a file is counted as are its document type's (the library's registry,
 `cad.registry`, kernel-free), as the schemas spell them, and the receiver keeps the kinds of the types since
@@ -18,7 +18,7 @@ from pathlib import Path
 
 ROOT = Path(__file__).resolve().parents[3]
 PAGE = ROOT / "packages/ui/src/usage/controls.js"
-CADGEN = ROOT / "packages/cad/src/cad_server/analytics.py"
+CADGEN = ROOT / "packages/cad/src/cad/_telemetry/recorder.py"
 RECEIVER = ROOT / "apps/api/src/events.mjs"
 # The kinds of document types cad no longer has: released clients count them, so the receiver keeps reading them.
 RETIRED_KINDS = {"sdf"}
@@ -49,7 +49,9 @@ class TheControlsAreOneVocabulary(unittest.TestCase):
 class TheKindsAreOneVocabulary(unittest.TestCase):
     def test_current_sender_kinds_match_its_receiver_schema(self) -> None:
         # File suffixes are local lookup keys; only their formats and the closed model word cross the wire:
-        # each document type's wire spelling (the registry's), which the sender's FILE_KINDS is made of.
+        # each document type's wire spelling (the registry's), which the sender's FILE_KINDS is made of -- but a
+        # model's file, its .xbf, which crosses as the schemas' word for that format, xbf (``model`` is a live
+        # model's, counted apart).
         import sys
 
         sys.path.insert(0, str(ROOT / "packages/cad/src"))
@@ -59,7 +61,7 @@ class TheKindsAreOneVocabulary(unittest.TestCase):
         assignments = {target.id: node.value for node in tree.body if isinstance(node, ast.Assign)
                        for target in node.targets if isinstance(target, ast.Name)}
         self.assertEqual("_file_kinds()", ast.unparse(assignments["FILE_KINDS"]))
-        formats = {entry.wire for entry in DOCUMENT_TYPES.values()}
+        formats = {"xbf" if entry.held else entry.wire for entry in DOCUMENT_TYPES.values()}
         extra = names(CADGEN, "KINDS = frozenset({", "})")
         receiver = set(names(RECEIVER, "const KINDS = new Set([", "]);")
                        + names(RECEIVER, "const KINDS_6 = new Set([", "]);")
@@ -132,6 +134,34 @@ class TheInstallWordsAreOneVocabulary(unittest.TestCase):
         self.assertEqual(fields["install_failure"], ["plugin_app", "reason", "seconds", "count"], "no status")
 
 
+class TheCommandShapesAreOne(unittest.TestCase):
+    def test_cadgen_and_the_receiver_read_a_command_and_its_options_by_the_same_shapes(self) -> None:
+        # A command that ran (schema 14's ``command``): its words and its options' long names, read by their shapes at
+        # both ends, never against a list -- a shape the receiver does not read refuses the batch; one cadgen does not
+        # send is a command never counted.
+        sender, receiver = CADGEN.read_text(encoding="utf-8"), RECEIVER.read_text(encoding="utf-8")
+        for name in ("COMMAND", "FLAG"):
+            ours = re.search(rf'(?m)^{name} = re\.compile\(r"([^"]+)"\)$', sender)
+            theirs = re.search(rf"(?m)^const {name} = /\^(.+)\$/;$", receiver)
+            self.assertIsNotNone(ours and theirs, name)
+            self.assertEqual(ours.group(1), theirs.group(1), name)
+        ours = re.search(r"(?m)^MAX_FLAGS = ([0-9_]+)", sender)
+        theirs = re.search(r"(?m)^const MAX_FLAGS = ([0-9_]+);$", receiver)
+        self.assertEqual(int(ours.group(1)), int(theirs.group(1)))
+        # Both name the event by the same fields, and the sender's schema is the receiver's first to read it.
+        tree = ast.parse(sender)
+        table = next(node.value for node in tree.body
+                     if isinstance(node, ast.AnnAssign) and getattr(node.target, "id", "") == "EVENTS")
+        names, counted = next(ast.literal_eval(value) for key, value in zip(table.keys, table.values)
+                              if key.value == "command")
+        fields = re.findall(r"'([a-z_]+)'", receiver.split("\n  command: [", 1)[1].split("]", 1)[0])
+        self.assertEqual([*names, *counted], fields)
+        schema = next(ast.literal_eval(node.value) for node in tree.body if isinstance(node, ast.Assign)
+                      and any(getattr(target, "id", "") == "SCHEMA" for target in node.targets))
+        schemas = receiver.split("const SCHEMAS = new Map([", 1)[1]
+        self.assertIn("'command'", schemas.split(f"[{schema}, {{", 1)[1].split("}],", 1)[0])
+        self.assertNotIn("'command'", schemas.split(f"[{schema}, {{", 1)[0])
+
 
 class TheUpdateWordsAreOneVocabulary(unittest.TestCase):
     def test_cadgen_the_receiver_and_the_update_s_record_name_the_same_outcomes_and_causes(self) -> None:
@@ -141,8 +171,8 @@ class TheUpdateWordsAreOneVocabulary(unittest.TestCase):
         import sys
 
         sys.path.insert(0, str(ROOT / "packages/cad/src"))
-        from cad_server import analytics
-        from cad_server._internal import auto_update_helper
+        from cad._telemetry import recorder as analytics
+        from cad._update import updater as auto_update_helper
 
         receiver = RECEIVER.read_text(encoding="utf-8")
         self.assertEqual(sorted(names(CADGEN, "UPDATE_OUTCOMES = frozenset({", "})")),

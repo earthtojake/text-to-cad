@@ -19,7 +19,7 @@ class WheelContentsTests(unittest.TestCase):
         with tempfile.TemporaryDirectory() as directory:
             root = Path(directory)
             source = root / "source"
-            paths = ["src/cad_server/_runtime/viewer/new.js", "build/lib/cad_server/_runtime/viewer/old.js",
+            paths = ["src/cad/_static/viewer/new.js", "build/lib/cad/_static/viewer/old.js",
                      "src/cadgen.egg-info/SOURCES.txt", "src/cadgen/__pycache__/module.pyc"]
             for name in paths:
                 path = source / name
@@ -32,7 +32,7 @@ class WheelContentsTests(unittest.TestCase):
             self.assertTrue((source / paths[1]).exists(), "developer build scratch is not ours to remove")
 
     def test_runtime_requires_exact_paths_and_bytes(self):
-        name = "cad_server/_runtime/viewer/current.js"
+        name = "cad/_static/viewer/current.js"
         with tempfile.TemporaryDirectory() as directory:
             root = Path(directory)
             source = root / "src" / name
@@ -40,7 +40,7 @@ class WheelContentsTests(unittest.TestCase):
             source.write_bytes(b"current bytes")
             cases = [
                 ([(name, b"current bytes")], None),
-                ([(name, b"current bytes"), ("cad_server/_runtime/viewer/old.js", b"stale")], "extra"),
+                ([(name, b"current bytes"), ("cad/_static/viewer/old.js", b"stale")], "extra"),
                 ([], "missing"),
                 ([(name, b"old bytes")], "different bytes"),
                 ([(name, b"current bytes"), (name, b"current bytes")], "duplicate"),

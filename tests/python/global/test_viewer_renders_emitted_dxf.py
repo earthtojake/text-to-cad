@@ -1,9 +1,10 @@
 """What the DXF engine writes is what the Viewer and the CLI can draw.
 
-Two halves of one product: the engine's DXF export (``cad.engine.export.dxf``)
-writes drawings through build123d's ``ExportDXF``, and ``cad.engine.drawing_payload`` is
-what the Viewer's DXF pane gets them back through (`GET /api/v1/documents/dxf/<id>/drawing`). An entity
-the engine emits and the payload does not carry simply vanishes from the picture: a
+Two halves of one product: the engine's DXF export (``cad._engine.export.dxf``)
+writes drawings through build123d's ``ExportDXF``, and the view core (libcad's
+``cad_open_dxf`` and ``cad_drawing``, the module's drawing the native library's byte for byte)
+is what the Viewer's DXF pane draws them by, in the page, from the file's bytes. An entity
+the engine emits and the drawing does not carry simply vanishes from the picture: a
 hole that is cut but not shown, which is the worst kind of silence in a cut file.
 
 The engine's set is not restated here as a constant; it is MEASURED, by building
@@ -11,15 +12,16 @@ a drawing that exercises every converter ``ExportDXF`` has (line, circle, arc,
 ellipse, spline) and reading back what came out. So an upstream change that
 starts emitting something new fails this test rather than the user's part.
 
-This used to compare that set against a JavaScript DXF parser's entity dispatch.
-There is no such parser any more — flattening is ezdxf's, on the server, once —
-so the question is answered where it is now decided: every layer the drawing
-declares must reach the payload with primitives on it.
+This once compared that set against a JavaScript DXF parser's entity dispatch, then
+held it to the server's ezdxf flattening; flattening is the view core's now, so the
+question is answered where it is decided: every layer the drawing declares must reach
+the drawing with primitives on it, and nothing it emits is left undrawn (``skipped``).
 """
 
 from __future__ import annotations
 
 import collections
+import json
 import tempfile
 import unittest
 from pathlib import Path
@@ -36,7 +38,7 @@ EXPECTED_LAYERS = ("CUT", "CUT_HOLES", "ENGRAVE")
 def _emitted_document():
     import build123d as bd
 
-    from cad.engine.export.dxf import _emit
+    from cad._engine.export.dxf import _emit
 
     with bd.BuildSketch() as blank:
         bd.Rectangle(60, 40)
@@ -62,15 +64,16 @@ def _emitted_entity_types() -> collections.Counter:
 
 
 def _payload_for_emitted_drawing() -> dict:
-    from cad.engine.drawing_payload import build_drawing_payload
+    import cad._libcad
 
     document = _emitted_document()
-    # A fresh temp directory of its own: the payload is read from a FILE, which
-    # is the door the route uses.
+    # A fresh temp directory of its own: the drawing is made of the file's bytes, as
+    # the page reads them.
     with tempfile.TemporaryDirectory(prefix="cadgen-emitted-dxf-") as tmp:
         path = Path(tmp) / "coverage.dxf"
         document.saveas(path)
-        return build_drawing_payload(path)
+        with cad._libcad.open(path.read_bytes(), format="dxf") as drawing:
+            return json.loads(drawing.drawing())
 
 
 class ViewerRendersEmittedDxfTest(unittest.TestCase):
@@ -83,6 +86,7 @@ class ViewerRendersEmittedDxfTest(unittest.TestCase):
     def test_the_drawing_payload_carries_every_emitted_layer(self) -> None:
         payload = _payload_for_emitted_drawing()
         self.assertTrue(payload["primitives"], "the emitted drawing flattened to nothing at all")
+        self.assertEqual(payload["skipped"], {}, "the view core leaves something the engine emits undrawn")
         self.assertIsNotNone(payload["bounds"], "a drawing with geometry must have bounds to fit")
         drawn = {str(layer["name"]): int(layer["entities"]) for layer in payload["layers"]}
         for layer in EXPECTED_LAYERS:
@@ -97,7 +101,7 @@ class ViewerRendersEmittedDxfTest(unittest.TestCase):
                 self.assertGreater(drawn[layer], 0)
 
     def test_every_primitive_is_a_shape_the_shared_drawing_code_knows(self) -> None:
-        # The client half (packages/core/src/lib/drawing2d) THROWS on a primitive
+        # The page's half (packages/core/src/lib/drawing2d) THROWS on a primitive
         # type it does not know rather than dropping it, so a new shape here is a
         # drawing that refuses to open. Pinned against the same six names.
         known = {"point", "lines", "path", "filled-paths", "filled-polygon", "text"}

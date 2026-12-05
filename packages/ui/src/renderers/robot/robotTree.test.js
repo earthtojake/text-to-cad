@@ -4,8 +4,8 @@ import test from "node:test";
 import { fixturePayload } from "./__tests__/robotFixtures.js";
 import { buildRobotTree, robotJointSummary, robotLinkFacts, robotTreeAncestorIds } from "./robotTree.js";
 
-// Payload-shaped robots (`cad_server.robot_payload`: `links`, `joints` with `parent`/`child`, `root`),
-// hand-built where a shape cadgen would refuse (a cycle, a second parent) is the point.
+// Payload-shaped robots (`@cad/core`'s `lib/urdf/robotDescription.js`: `links`, `joints` with `parent`/`child`, `root`),
+// hand-built where a shape cad would refuse (a cycle, a second parent) is the point.
 const joint = (name, type, parent, child, extra = {}) => ({ name, type, parent, child, axis: null, origin: null, limit: null, mimic: null, ...extra });
 const arm = () => ({
   root: "base_link",
@@ -134,7 +134,7 @@ test("link facts report what the payload says and nothing it does not", () => {
   assert.equal(base.centerOfMass, null);
   assert.equal(base.inertia, null);
 
-  // What the description wrote is carried as cadgen read it.
+  // What the description wrote is carried as cad read it.
   const origin = { xyz: [0, 0, 0.1], rpy: [0, 0, 0] };
   const inertia = { ixx: 1, ixy: 0, ixz: 0, iyy: 2, iyz: 0, izz: 3 };
   const said = robotLinkFacts({ joints: [], links: [{ name: "l", inertial: { mass: 1, origin, inertia },
@@ -145,7 +145,7 @@ test("link facts report what the payload says and nothing it does not", () => {
   assert.deepEqual([said.mass, said.centerOfMass, said.inertia], [1, origin, inertia]);
   assert.deepEqual(base.childJoints.map(child => child.name), ["shoulder", "camera_mount"]);
 
-  // A fixed joint has no axis: cadgen records none.
+  // A fixed joint has no axis: cad records none.
   assert.equal(robotLinkFacts(robot, "camera_link").parentJoint.axis, null);
   assert.deepEqual(robotLinkFacts(robot, "wrist_link").endEffectors, ["gripper"]);
 });

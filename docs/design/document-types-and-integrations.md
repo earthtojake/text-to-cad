@@ -1,0 +1,287 @@
+# Document types and integrations
+
+A page of [the design documentation](README.md). A name in bold in parentheses, such as (**Kinematics**), is another page or a named paragraph of one: the index says which.
+
+The words are the library README's (**Definitions**, laws 22 to 27); this is how they work.
+
+**The registry.** `cad.registry` is one table, the standard library alone: `DOCUMENT_TYPES` (each a
+`DocumentTypeEntry`: `id`, `title`, `extensions`, `mime`, `view`, `content`, `operations` -- each an
+`Operation` with the integration it needs -- `decorator`, `reader` and `wire`) and `INTEGRATIONS` (each
+an `Integration`: `name`, `extra`, `process`, the `commands` its extra installs, for an external program
+its `Probe` -- the program, the minimum version, the install hint and the variable that names it outright
+-- and its `operations`, its tool's own checks of its files, with the `files` those on one file take
+(`FILE_OPERATIONS`): `kicad`'s `drc` on `.kicad_pcb` and `erc` on `.kicad_sch`, `mujoco`'s `check` on `.xml`
+and `.mjcf`, which is no document type's; `orcaslicer`'s `presets` and `complete`, on presets found by name, take
+none). `by_extension` and
+`type_of` map a file to its type. Every layer reads it: the viewer's file kinds, the content types its
+file route sends, the extensions a page opens, the formats each kind
+exports, the CAD app's list of formats, the analytics kinds, and the format tables of the @cad/core
+runtime bundled at build time, which are generated from it (`python -m cad.registry --js`) and checked
+against it. `wire` is the one other spelling, the frozen
+protocols': `3mf` for `threemf` in a document's `kind` and in the analytics schemas.
+
+**A type's object.** Each `cad/<type>/__init__.py` ends by binding its module to `DocumentType`
+(`cad._internal.document_type.bind`), the module class of every type (`XbfType` for `cad.xbf`, whose
+`__call__` is the engine's `model` itself): `__call__` is the decorator (`cad._engine.model`'s, for a type
+with one), and `read` the type's reader. What a type does for the verbs (`cad.export`, `cad.snapshot`,
+`cad.inspect`, `cad.dfm`, `cad.fea`: `cad._internal.verbs`) is its operations: for `export`, `snapshot` and
+`inspect` the engine's functions (`api`) behind a check that the source is the type's (`refuse_other`: no file of
+another type; for `xbf`, a handle, an id or the `.xbf` a model is saved as, and no other file; for a file's type,
+no handle or id), so `xbf` is a model held or saved, one type in every layer, and `.xbf` names it
+(`by_extension(".xbf")`); given that file they read it as the file it is (`is_file`). `cad.xbf.read` is the reader
+of that file (`cad._engine.model.read_xbf`). `model`, the earlier id of that document, is an alias of `xbf`
+in the registry (`ALIASES`: `DOCUMENT_TYPES["model"]` is `xbf`'s, listed nowhere), and `cad.model` a module
+alias of `cad.xbf` (below); a mesh's `export` takes no `tolerance` or `angle`.
+`dfm` is the manufacturing check's (below), `validate` the type's own function (`cad.<type>._check`), and KiCad's
+`drc` and `erc` the kicad integration's (`cad.kicad.drc`, `cad.kicad.erc`). A type's operation under its own name
+(`cad.<type>.<operation>`) is the verb's earlier spelling: an alias that warns once
+and runs what the verb runs for a source of that type (`verbs.per_type`), as a decorator given a shape warns naming
+`cad.save` or `cad.export`. Each attribute is resolved on first use and kept, so `cad.step.read
+is cad._engine.model.read_step` and `import cad` loads no kernel. The earlier spellings resolve through
+`cad._compat.aliases`: names through `lookup` (a module's `__getattr__`), modules through a
+meta-path finder that hands out the new module under the old name (and runs it, for `python -m`), each
+warning once per process from the lookup, at the caller's line (`skip_file_prefixes` skips the
+library's and the import system's frames). Importing `cadgen`, or any module under it, warns the same way, from
+`cadgen`'s own import.
+
+**Producers.** A producer is `(type, matcher, writer, integration)` with what it accepts and provides
+(`cad.registry.Producer`), registered by its integration (`cad/build123d/_producers.py`) and gathered
+by `cad.registry.producers_for`. A model's result is checked against them before anything is made of
+it (`model.check_result`): for the document and each file the model declares, exactly one producer
+must take the value (`registry.producer_for`), else the build fails, naming what the type is made of
+and the integration that would take the value. Today the build123d integration's producers take a
+build123d `Shape` for every type with a decorator, and the engine's writers -- the XCAF document
+(libcad's, of `document.py`'s description) and its translations (`export.translate`) -- make the files, as before. Every decorated function is the engine's model.
+
+**Edits.** A KiCad board or schematic is no producer's: it is changed in place by its type's edit
+(`cad.registry.Edit`), `with kicad_pcb.edit(path) as board:` and `with kicad_sch.edit(path) as
+schematic:`, run in the caller's process, never in a worker or the viewer (`cad.kicad._session.edit`): a
+private headless `kicad-cli api-server` on the file (kicode's, in private KiCad homes), KiPy connected to
+it and the open document handed to the block -- a schematic's project symbol libraries loaded first; a file
+not there yet made by KiCad (`CreateDocument`); a shell whose sandbox refuses the server's socket refused in one
+line before it starts (`_refused`), and a slow start said once while it waits -- and saved at the block's end when the block changed it
+or KiCad made it, never when it raises. One server serves a project: an edit of the project's other file
+inside the block joins it (`OpenDocument`), each document saved at its own block's end. Nothing is
+declared, and nothing is written from the edited file but what explicit calls after the block write
+(`cad.export(board, dst, as_=kind)`, `cad.kicad.drc`, `cad.kicad.erc`).
+
+**The commands.** The verbs (`cad export`, `cad inspect`, `cad snapshot`, `cad dfm`, `cad fea`:
+`cad._cli.verbs`) read a file's type from its suffix and hand its command line to what that type does for
+them (`cad.registry.operation_for`); `cad._cli.document_types` makes those runs from the registry:
+`OPERATIONS` maps `(type, operation)` to its run -- the engine's verbs (`_cli/engine_verbs.py`'s parsers and
+runners) for `export`, `snapshot` and `inspect`, each with its source said as the type's and a mesh's export
+without `--tolerance` or `--angle`; the type's own function for `dfm`, `interference`, `solve`, `ranges` and
+`validate` (generated from the function's signature, `cad._cli.from_function`, or an adapter's
+parser where a flag repeats). A parameter whose type is a `Literal` of strings is an enumeration, its values the flag's
+choices (`dfm`'s `process`, `rules`, `units` and `technology`), so a value outside them is the
+parser's usage error, naming the flag; a value the function itself refuses by name raises the library's
+`ArgumentRefused` (`cad._internal.refused`), which the command says as the command line's
+(`invalid_argument`, exit 2), never as a failure of the work. A `Path` option is a file the operation
+reads (an SRDF's `--urdf`): one that is not there is refused before it runs (`not_found`), as
+its own file is. A file whose type lacks the verb is refused in one line naming the types that have it; `resolve`
+and `build_parser_for` give a command line's parser. `xbf`'s runs take its file, the `.xbf` a model is saved as;
+`cad <type> <operation>`, `cad model ...` and the other spellings the command had run nothing and answer with the
+verb that does it now (**CLI**). An
+integration's operations on its tool's own files are made the same way, by `cad._cli.integrations`
+(`INTEGRATION_COMMANDS`, `cad._cli.<integration>`): each generated from its function's signature,
+its file refused by name where it is a document type's (which names that type's own check), any other
+file's, or not there, and run in this process where it holds the integration, else in that integration's
+environment. A name is a type's, an integration's or a verb's, never two.
+
+**The manufacturing check.** A 3D type's `dfm` (`xbf`, `step`, `stl`, `glb`, `threemf`) and a DXF's (a
+sheet's cut file) are the registry's `dfm` operation of family `manufacturing`, one function the library
+makes for each type (`cad._internal.manufacturing.dfm_for`, bound by `DocumentType`), its signature the
+type's: its processes the `--process` choices (a mesh's `printing`, its default -- `cnc`, `sheet` and
+`molding` offered and refused with the reason and the fix, judged on exact geometry -- a DXF's `sheet`, its
+default), and their options alone; the operation names
+the integration that measures the type: `build123d` for `xbf`, `step` and `dxf`, `trimesh` for the meshes.
+Its options belong to a process -- `cnc`, `sheet`, `molding`, `printing`, each a module of
+`cad._internal.dfm` with its options, its rules, findings and summary -- or to all (`material`,
+`units`), and are resolved there, the standard library alone: an option of another process, a process the
+type cannot be measured for (CNC or sheet of a mesh), a pull beside `--candidates`, a unit for a type that
+declares its own and a value of another kind are refused before anything is
+read, as a STEP given no process is (it keeps none). An xbf or a model given none is checked for the one
+its parts declare, its process's options refused once the document is read.
+
+**A B-rep's check is measured from its file: by its reader's kernel process, else by its caller.** The caller
+(the command, or `cad.dfm` in any Python) resolves the options and asks `api.check`: a STEP's or an xbf's file -- a
+model's handle or document id is its `.xbf` (`api._file_of`: the handle's own, else where the process finds the id,
+`api.LOCATE`, which the `cad` command sets to its library's files) -- is measured by the kernel process of the
+document's reader (`api._kernel_check`, `readers.kernel`, `kernel_child`: warm, holding the file's version it last
+read, held by the reader to the check's limits the caller sends, `api.kernel_limits`); where no reader can be had,
+in a process the caller starts and holds to those limits itself (`manufacturing._watched`, `checks.measure`).
+Either runs in the caller's Python where it holds the kernel, else the kernel's environment's (`api.KERNEL`: for
+the `cad` command, the installation's base, made on first need). The process reads
+the file, takes its bytes' digest before and after, and measures in memory (`cad.build123d._dfm_check.held`) --
+nothing exported or written -- each part on a copy that shares nothing with the document read; a file rewritten
+while it was read is read again, three times at most (`superseded` past them). A handle whose document is no file
+(a shape a program holds) is exported to an xbf in a temporary folder first. The answer says the release that
+measured it and `measured_in: "caller"` (`api.IN_CALLER`, wherever it was measured); every finding's location is a ref `inspect` resolves,
+and the result equals the one the same document gets read from its file in any process.
+
+**The interference check** (`cad inspect FILE --interference`, `cad.inspect(source, interference=True)`: a model's,
+an xbf's, a STEP's) is asked and answered the same way and is no manufacturing process's: the caller resolves its
+options (`cad._internal.interference.options`: the poses, the mechanism states, the configuration sequences and
+their samples, the named fits, its limits) and asks `api.check` with `process: "interference"`, which the
+measuring process hands to its own measurer (`registry.interference_check`, `cad.build123d._interference`, whose
+docstring is the mechanism), with a check's limits and its kept result by the file's bytes and the options.
+What it measures: each pose is every part's placement (as built,
+or the mechanism's forward kinematics at a pose or at a sample of a sequence); the pairs whose boxes meet there
+-- each part's tight box, turned with the part -- are answered once
+for each way two parts stand to one another, so the copies of a part and the parts no pose moves cost one
+answer. An answer is read from what was kept, else ruled out by the two parts' meshes, else measured. **Kept**:
+each answer is written to the cache (`<cache>/interference`) under the two parts' geometry keys and the
+placement of one in the other's frame, as it is made, with each geometry's tight box; so a model built again is
+measured only where a part that changed is one of the two, a check stopped by its time goes on from what it had
+measured, and a check that left a pair unmeasured is not kept whole (`partial`), so it is asked again. **Ruled
+out**: the kernel takes seconds over a pair and minutes over a maker's drive beside a lofted cover, and most pairs
+whose boxes meet have air between them, so the two parts are meshed (0.05 mm at most) and asked of the kernel's
+own proximity test (`BRepExtrema_ShapeProximity`: a tree of each mesh's triangles); with no triangle of one
+within the two meshes' deflections of the other's, and no shell of either inside a solid of the other, they share
+nothing. **Measured**: every other pair, by `overlap_volume` on the parts' own solids, the pairs of the fewest
+faces first. The pairs are measured in a few processes the check's process starts for the check (one a
+core, four at most, each a kernel of its own, each ended by a small guard process the moment the check's process is
+gone), because a
+Boolean cannot be stopped from inside: a pair past its time (five minutes) has its process killed and is
+answered **unmeasured** (`over_time`), as is one whose process exited (`process_lost`), one the kernel refused
+(`error`) and every pair not reached
+within the check's own time (twenty minutes, kept under `CAD_CHECK_SECONDS`, so a long check answers with
+what it measured and goes on from there when asked again); neither limit is an option of the check. The result is a
+`CheckResult`: `failed` with an `overlapping_parts` finding a pair, as a stress study names the same fact; `not_checked` (`unmeasured`) where none was found
+but a pair went unmeasured; `ok` only with none of either.
+
+**A check that does not complete** is `not_checked` by one word for why (`reason`), for its caller to tell from a
+part that fails its rules: `over_time`, `over_memory` -- past a check's own limits, `CAD_CHECK_SECONDS`
+measuring (half an hour by default) or `CAD_CHECK_RSS_MB` resident in its process, `0` for no limit, which
+the caller reads every second from outside the process (`/proc`, `ps`, the system's count on Windows; where the
+system says no memory, the time limit alone), so a kernel call that never returns is stopped all the same;
+`process_lost` -- its process exited before it answered (one the system killed: usually for memory, and said so);
+`error` -- the measuring itself raised: its type and words, in one line. The process ends with its caller: it
+holds the read end of a pipe the caller keeps open and leaves when that closes. A check whose file was rewritten
+under every read of it raises an `api.EngineError` whose `reason` is `superseded`.
+
+**The kept results** ([checks.py](../../packages/cad/src/cad/_engine/checks.py), `checks.Disk`): each clean result -- never a
+document that did not read, a refused check or a family not measured -- is written to the cache folder under its
+document id (`<cache>/documents/<id>/checks/`, so deleting a document removes its results with it) by the file's
+bytes' digest and the check (type, process, resolved options, candidates, the options given with no process, the
+release, and the library code's digest, `contract.measuring`'s `code`: so a result of other code at the same
+release is never served), with what measured it -- that code and its libraries' versions -- beside it, served to a
+caller that process measures for (`contract.measures_for`). The same check of the same bytes, in any process, is
+answered from it with no process started (`reused`); other bytes, even of the same size and time, are measured
+again. Each is written whole, a document keeps one version's, the store holds 1024 results and 256 MB at most,
+least recently used (by its time on disk, set again by a read) first, and an entry that does not read is removed,
+never served, and a document's `checks/` folder left empty goes with its last. The half-written files a stopped
+process left are swept as the folder is first listed; one gone since (its folder wiped) leaves the list as it is
+asked for; and a cache folder that cannot be written keeps nothing there, each result trying its own write.
+
+A part an edit left untouched is
+measured again with its document: a check is the document's whole. A mesh is read as before (an STL as it is; a 3MF or a GLB written as one STL by
+the library's readers), by its caller, in a process of its own the caller holds to a check's limits
+(`cad._internal.manufacturing._watched`, `worker.check_limits`), as a B-rep's is. The process measures (`cad.build123d._dfm_<process>`, `cad.trimesh._<process>`),
+the type side judges the report against the process's rules (`cad._internal.dfm.rules.evaluate`: general
+practice, each rule cited, no shop's limits), and the result is
+a `CheckResult` whose `measurements` is the report with every rule's outcome (`measurements["rules"]`). A
+mesh's or a DXF's command runs it in its own process when its environment holds the type's integration
+(`cad._envs.integration_env.carries`: a checkout's, one installed with the extras); else in that
+integration's environment at the installation's release -- `cad[build123d]` is the base the kernel's
+processes already run in, `cad[trimesh]` one the first command that needs it makes once, as `cad run` makes a program's
+(`extras.ensure`) -- whose Python runs the library's runner of one operation (`cad._internal.operation`: the
+call on stdin, the result on stdout), the result printed as it would be here. A refusal there -- an option
+the declared process does not take, an id that names no document -- comes back with its reason
+(`invalid_argument`, `not_found`: `integration_env.Refused`), the command line's mistake, exit 2, as it is
+here. The families, the JSON and
+every rule are the library's `docs/design/dfm.md`.
+
+**The stress study.** A B-rep type's `solve` (`xbf`, `step`: the registry's `solve` operation of the
+`calculix` integration, which `cad fea` and `cad.fea` run) is one function the library makes for each (`cad._internal.fea.operation.solve_for`, bound by
+`DocumentType`): with no study, the study's setup, which writes nothing; with a study and `--out`, the solve.
+The options of the other use (`--out` or `--deck` with no study, `--occurrence` beside one, an `--out` that is a
+file) are refused there, the standard library alone, before anything is read. The study reads a file's B-rep with
+the kernel in its own process (`cad._internal.fea.document`; a model's, from its `.xbf`), meshes it with netgen in a process of netgen's own (`cad.netgen._mesher`) and solves it with
+CalculiX (`cad.calculix`: the `calculix` integration's probe, `CAD_CCX`, else the cad-ccx package's `ccx`, run headless
+in a private folder by `cad._internal.programs`; `--deck` keeps the input of the solve written). Its answer is a
+`cad.results.FeaResult`, a check's: findings, `measurements` and the files `written` into the folder `--out` names
+(`cad._internal.fea.run`): `result.json` (that answer), `result.glb` (the deformed surface coloured by a ramp
+texture), `result.vtu` (the volume's fields) and `stress.png` and `displacement.png`, the stills of the GLB drawn
+by this engine's snapshot in the study's own process (none, and a `solver_note`, where it cannot draw). The command runs the study in its own process when its environment holds the
+kernel, netgen and ccx (`integration_env.carries("calculix")`, the kernel and netgen being calculix's
+`alongside`: a checkout's with the extras, one installed with them); else in the environment of
+`cad[build123d,calculix,netgen]` at the installation's release, made once by the command, by the library's runner
+of one operation, and the result is printed as it would be here (`FeaResult.from_data`).
+
+**The KiCad board's DRC, the schematic's ERC and their exports.** `cad kicad drc BOARD` and `cad export BOARD DST
+[--as KIND]` are the library's `cad.kicad.drc` and `cad.export(board, dst, as_=kind)`, the `kicad` integration's
+(`cad.kicad._check`, `_export`), run the same way: in the command's own process where it runs KiCad itself (`cad.kicad._program.carried`: `CAD_KICAD_CLI`
+names a `kicad-cli`, or kicode is installed there), else in the environment of `cad[kicad]` at the
+installation's release, made once by the command (about 100 MB to download from PyPI, mostly kicode, and 340 MB on disk, the first time). kicad-cli
+is found by the library's helper (`cad._internal.programs`: the override, then `kicode.executable()`; never
+`PATH` or KiCad's installation folders) and run headless in a private folder, with `kicode.environment(root)`
+for kicode's. An export writes what DST says (`cad.kicad._destination`), checked before KiCad runs, so a refusal
+writes nothing: a one-file output (a `.step`, a `.glb`, a `.dxf`, an `.xml`, a `.csv` with `--as pos` or `bom`) at
+the file named, KiCad's files of the others (`--as gerbers`, `drill`, `odb`, `pdf`) into the folder named or zipped
+into the `.zip` (an ODB++ KiCad's own zip, into a folder its tree), KiCad writing into a folder of its own first.
+Its result is a `cad.results.ExportResult` (the files written, the warnings). A board's GLB holds its copper, mask
+and silkscreen too, each KiCad's own mesh named by its layer (`<board>_copper`, `_pad`, `_via`, `_silkscreen`,
+`_soldermask`, `_PCB`); its STEP holds the board and its parts alone. A schematic's `cad kicad erc` and `cad export
+SCHEMATIC DST` (a `.pdf`, a `.net`, a `.csv`; its SVGs into a folder or a `.zip`) are `cad.kicad.erc` and
+`cad.export` (`cad.kicad._schematic`), run the same way. KiCad's own checks are the integration's operations on its tool's
+files (`cad.registry`'s `INTEGRATION_OPERATIONS`, each taking the suffixes its `Operation.files` names), and `cad
+dfm` of a board or a schematic is refused, naming its check.
+
+**A MuJoCo model's check.** An MJCF is MuJoCo's own file and no document type: the engine writes one
+(`export/mjcf.py`) and reads none, the viewer lists none, and no still is drawn of one -- MuJoCo Studio shows
+it (`cad run mujoco-studio --model FILE`). What cad does with one is the `mujoco` integration's operation,
+`cad mujoco check FILE` (`cad.mujoco.check`, `_cli/integrations.py`: the registry gives an integration
+operations only on its tool's own files, with the suffixes they take). It is MuJoCo's compiler on the file
+(`cad.mujoco._compile`: `MjModel.from_xml_path`, its warnings caught through `mju_user_warning`), what it
+refuses an error and what it warns a warning, in its words; the model-health checks on the compiled model
+(`_health`); and two facts as infos, each row of them in the result's `measurements` (`_report`): what the
+model collides as (the geoms with a `contype` or `conaffinity` not 0, by kind and by body, and the moving
+bodies that collide as nothing) and each contact exclude with how far apart its two bodies' collision geoms
+stand at `qpos0` (`mj_geomDistance`). It runs in the command's own process where that holds mujoco, else
+in the environment of `cad[mujoco]` at the installation's release, made once by the command (`mujoco-core`
+and `mujoco-studio`, about 20 MB: the compiler and the bindings, and Studio's web viewer, no GL). A
+MuJoCo function's `save` says the same of the file it wrote.
+
+**OrcaSlicer's presets (deprecated).** The `orcaslicer` integration is on its way out: a project saved from
+OrcaSlicer's app carries its settings and slices on its command line as it is, and from OrcaSlicer 2.5 the
+built-in presets are binary caches these commands cannot read. Its command, `cad orcaslicer`, runs nothing:
+it answers in one line with that (the registry entry's `deprecated`). What its library, `cad.orcaslicer`, does:
+OrcaSlicer keeps a preset as its differences from a parent (`inherits`), and its
+command line neither fills the parent in nor reads compatibility conditions. The `orcaslicer` integration's two
+operations take preset names, not a file: `presets(kind)` lists the
+selectable presets of one kind, and `complete(...)` writes a printer, a process and each filament
+merged with every parent, the process and filaments naming the printer as compatible, as `printer.json`,
+`process.json` and `filament-N.json` (`cad.orcaslicer._presets`: the folders given first, then the person's own,
+the Flathub build's and the app's profiles; of several vendors' presets of one name, the one that lists the
+printer, else the nearest). Every preset is resolved before a file is written. The integration has no extra:
+its code is the standard library alone, so it runs in its caller's process, asking the engine nothing.
+OrcaSlicer itself is never run.
+
+**A part's convex hulls.** `cad.mujoco.decompose(spec, part, max_hulls=16, threshold=None)` replaces a part's
+collision in a MuJoCo function's spec with the convex hulls CoACD cuts its mesh into, the `coacd` integration's
+(`cad.coacd._decomposer`), while its visual stays the part whole. It hands the mesh, with its options, to `hulls.py`,
+which reads each mesh's hulls from the engine's cache (`places.cache_dir()/hulls/<digest>.npz`, the digest of the
+recipe -- CoACD's release line, the weld, seed 0 --, the options and the mesh's bytes; never the model's folder),
+and decomposes the misses in one child interpreter of the calling environment, or of the coacd integration's
+environment (`python -m cad.coacd._decomposer`: CoACD's native library carries a TBB of its own beside OCCT's,
+logs from native code to file descriptor 1 and can die on a mesh it cannot repair, so the process that holds the
+kernel never loads it), keeping what it made. One decomposition is one mesh with one set of options. Each hull is a
+mesh asset `<mesh>_hull<i>` (a file in the engine's cache) and a collision geom `<part>_hull<i>`. A decomposition
+the cache does not hold needs coacd: where the calling environment does not hold it (a script `cad run` runs, whose
+imports name `cad[mujoco]`, or a Python of its own), the installation's maker makes `cad[coacd]`'s environment on
+first need, in a process of its own (`python -m cad._envs.integration_env coacd`, `integration_env.made`)
+and the child runs there, so no script names it in its header. It is refused by name, naming the part and the
+extra, only where CoACD has no wheel, the library is installed without the `cad` command, or the making fails; a hit needs no coacd at all. `cad[coacd]` is one wheel, about
+3 MB, for macOS arm64, Linux x86-64 and aarch64 and Windows x86-64.
+
+**A GLB in Blender's scene.** `cad.blender.load` is the `blender` integration's one helper, for a script that
+renders with bpy (Blender as a Python module, its extra `cad[blender]`), run by `cad run` in the environment
+**Running a model** describes; no command of the server's runs it. It reads the GLB with the library's own
+reader, hands Blender's glTF importer a copy whose JSON tags every node with its index (in the node's
+`extras`, which the importer keeps on the object it makes, as a custom property) and names every animation by
+its index, the binary chunk a file beside it in a temporary folder, and so knows each node's object and each
+clip's action whatever Blender names them: a node with no name, two of one name, a name Blender cuts short.
+The tags are taken off, each action is given its clip's name, every NLA track the import made is removed,
+and each node a clip moves is put back where the file places it (the importer leaves it at its first clip's
+start). `Model.play` assigns one clip's action to the objects it moves, the scene's frames 0 to its duration.

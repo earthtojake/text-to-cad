@@ -3,40 +3,57 @@
 ## Scope
 
 text-to-cad is a local development tool: agent skills and `cad`, one package that holds the
-library models import, the `cad` command and the server that builds, views and exports CAD models
-on your own machine. Everything below runs as you, with your files.
+library models import and the `cad` command, which build, view and export CAD models on your own
+machine. Everything below runs as you, with your files.
 
-**The server.** One warm server daemon on your computer does the building,
-viewing and exporting. It starts only when asked (`cad server start`, or the CAD
-app an agent app starts). Its clients reach it through its door, a named pipe with
-a pair of pipes per connection, that only you can open (on Windows, a loopback
-port and a token in a file only you can read). The door lives in the servers'
-folder (`CAD_ENGINE_DIR`, by default
+**Who builds and reads.** A model is built by its script's own worker: a process the script's run
+starts (the library, in the script's own process, whether `cad run` or any Python ran it) with the
+Python the script runs in, and keeps warm for that script's next runs. A document's file (an `.xbf`, a
+STEP) is read by its own reader, a process the command that reads it starts; a check or an export that
+needs the CAD kernel runs in that reader's kernel process, which the reader starts. Where no worker or
+reader can be had, the caller builds or reads in its own process. Each runs as the process that started
+it, inside whatever sandbox that process is in. `cad run` makes the environment it runs a program in
+itself, with uv, the network included (cad, and the packages its `--with` and a script's `# /// script`
+block name, from wherever they point); where a sandbox refuses that, the command says to run it once
+outside the sandbox or with its permission.
+
+**The doors.** A worker, a reader and the viewer service (below) are each reached through a door, a named
+pipe with a pair of pipes per connection, that only you can open (on Windows, a loopback port and a token
+in a file only you can read). The doors live in one folder (`CAD_RUNTIME_DIR`, by default
 `cad-engine` in `$XDG_RUNTIME_DIR`, else in a temporary folder that is yours alone (on macOS
 the system's per-user one, else `$TMPDIR`),
-else `/tmp/cad-<uid>`). The client and the daemon refuse a folder that
-another user owns or that others can write to. A shell inside an agent's
-sandbox that can open the door builds with the server's own rights, outside
-the sandbox -- in the Python its build names, too: a script's worker runs the
-interpreter the script was launched with; and the packages a `cad run` names
-(its `--with`, a script's `# /// script` block) the server installs with uv,
-the network included -- by design (the door is how a sandboxed agent reaches
-the server), so the boundary is your user account, not the sandbox.
+else `/tmp/cad-<uid>`), the same one for a process inside an agent's sandbox and one outside it, by
+design. A client refuses a folder that another user owns or that others can write to. A worker and a
+reader stay alive for whoever asks next: every later run of the same script, or read of the same file,
+with the same Python and release reaches the one alive. So a run inside a sandbox that can open those
+doors can be built, or read, by a worker or a reader a process outside it started, with that process's
+rights, outside the sandbox.
 
-**The viewer and the MCP endpoint.** The server serves the viewer and
+**The viewer service.** One viewer service on your computer serves the viewer's pages and the CAD app's
+MCP endpoint (below); it builds nothing and reads and exports no document (its pages read a file
+themselves), and a request an earlier release sends to
+have it build, export or read is refused in one line. It starts only when asked (`cad viewer`, or the CAD
+app an agent app starts, `cad mcp`), and runs with the rights of the process that started it. A shell inside a sandbox that can open its
+door has it act with those rights: open a page of any file by its path, hand over the page token (below),
+write cad's settings and what `cad push` and `cad clone` keep in cad's state folder, update cad now (as
+`cad update` does), stop it. It makes no environment for anyone: a request an earlier release sends to
+have it make one (an integration's, or the one `cad run` makes for a program) is answered as any request
+it does not know. So the boundary is your user account, not the sandbox.
+
+**The viewer and the MCP endpoint.** The viewer service serves the viewer and
 the CAD app's MCP endpoint over HTTP on `127.0.0.1` (port 3245 unless you name
 another; when another program holds it, the next free port, which your
-installation keeps and names in `cad server status`). Every route needs one of three
+installation keeps and names in `cad status`). Every route needs one of three
 credentials, all made from one token:
 
-- **The token** is yours, not one server's: made once, kept in a file only you
-  can read in cad's data folder (`engines/token`), and served by the server at
+- **The token** is yours, not one viewer's: made once, kept in a file only you
+  can read in cad's data folder (`engines/token`), and served by the viewer service at
   every start, through updates, until you rotate it. No URL carries it,
   and only `cad viewer --api-only --json` prints it, for the development
-  client's proxy. Your own clients read it through the server's door and send
+  client's proxy. Your own clients read it through the viewer service's door and send
   it as a Bearer header.
 - **A link** is what every URL text-to-cad prints or opens carries (`cad_show`'s,
-  `cad viewer`'s, a build's `view:` line, the page it opens in your
+  `cad viewer`'s, the page it opens in your
   browser): `?token=` with an expiry and the token's signature of it. It works
   until you rotate the token (`cad server --rotate-token`, which ends every link
   and every session at once), as a Jupyter server's URL token does; the token is
@@ -44,10 +61,10 @@ credentials, all made from one token:
   links. Every link of one token is the same text, whenever it is printed (its
   expiry is one fixed date, the start of the year 3000), until the token is rotated. It stays in the page's address (a page opened without one is given
   one), so the address copied into another browser on this machine opens the
-  same page. A link works only from this machine: the server listens on
+  same page. A link works only from this machine: the viewer service listens on
   loopback (unless you bind another `--host`, below) and refuses any other Host. It never leaves in a Referer
   (every page is sent `Referrer-Policy: no-referrer`). A page's
-  and a CAD app card's **Copy link** copy that link; the card asks for it
+  and a CAD app view's **Copy link** copy that link; the view asks for it
   through its tunnel, with a capability that already reaches everything a link
   does, so this widens nothing.
 - **The session cookie** is what a browser is given for a link it opens:
@@ -55,29 +72,28 @@ credentials, all made from one token:
   token's signature of its own expiry, never the token. It lasts 30 days from
   its last use: every page load renews it, and so does any request once it is a
   day old. It is what lets a reloaded page get the link for its address.
+  A browser sends a cookie to every port of the host it was set for, so this
+  one also goes to any other program that answers on a port of this host and
+  that your browser opens a page of: a known limit, which the checks below
+  narrow but do not close.
 
-A server checks a link or a cookie by signing it again, so it keeps no
+The viewer service checks a link or a cookie by signing it again, so it keeps no
 sessions: links and cookies outlive a restart, a reboot, a port that moved and
 an upgrade. `cad server --rotate-token` replaces the token once you say yes (it
 asks; `--yes` where it cannot), and with it every link and every session made
-before: it writes the new token, and the running server takes it at once. A server
+before: it writes the new token, and the running viewer service takes it at once. A server
 of 0.11.11 or earlier reads its token only as it starts, so it takes the new one
 when it restarts. Behind the credentials:
 
 - A Host check refuses DNS rebinding.
-- A request the cookie alone admits must come from the server's own pages or
+- A request the cookie alone admits must come from the viewer's own pages or
   from you (the browser says which in `Sec-Fetch-Site`), so another site, or a
-  page on another port of this host, cannot use it.
+  page on another port of this host, cannot use it from the browser. A program
+  that was sent the cookie (above) is not a browser, and can.
 - A state-changing request also needs a custom header, so a cross-site form or
   fetch cannot make one.
-- One cross-origin case is answered, and only that one: a request whose
-  `Authorization` header carries a link, and that request's
-  preflight, get CORS headers for the origin that sent it, so a CAD card whose
-  host carries none of its calls back can read the server from its sandbox
-  (`cad_server.viewer.engine_app`). A browser never sends that header by itself, so
-  only a page already holding the link can; no credentials header is ever sent,
-  so the session cookie never rides a cross-origin read. A link in a URL, the
-  cookie, your own token and `/mcp` get no CORS headers.
+- No route answers with CORS headers, so another site can make the browser
+  send a request but never read the answer.
 
 **The credentials are the boundary.** Whoever holds the token, a link, or a session cookie can read any CAD file on your machine by its path, list
 folders, export, and use every Viewer action. So keep links private: treat a
@@ -86,80 +102,69 @@ files on this computer. Do not bind
 a non-loopback `--host` unless you mean to offer exactly that to everyone who
 can reach the port.
 
-**The one route that writes code.** A model's Parameters Save in the viewer
-(`POST /api/v1/documents/model/<id>/parameters`) is the one page route that
-writes a file the server later runs as Python: the model's own script, which it
-then builds again. It is behind the same Host check, guard header and
-credentials as every route that changes something. Its body is
-`{"values": {name: number}}` (64 KiB at most) and its path names a document id:
-it never carries a path or text. The server writes only what a run of the script
-told it:
-
-- Only numbers: each a finite number of its parameter's kind (an integer
-  parameter takes an integral one), within the range the script declares for it,
-  and written in the server's own spelling (an integer's digits; a float rounded to
-  six decimals, in the shortest text that reads back as it). A value is never
-  written as the text it was sent as.
-- Only where a run recorded: the bytes of a `model.param` default that is a plain
-  numeric literal, at the position the script's last run recorded, in that model's
-  own script. A parameter declared in another module, or whose default is an
-  expression, is never written, nor is any other byte of the file.
-- Only after checking the bytes: the worker that recorded those positions must
-  still be live, the script's bytes on disk must be the ones that run read, and
-  each position must still spell the recorded value; otherwise nothing is written
-  (`script_changed`, `no_worker`). The file is replaced at once, its mode kept, only
-  while it still holds the bytes that were checked, and a build that fails at the new
-  values puts the old bytes back unless the file was changed meanwhile, which is
-  left as it is.
-
-So whoever holds a credential can change a model's declared numbers within their
-declared ranges and have the script's last run built again, which runs that
-script's own code as it ran before. They cannot pick the file, write any other
-file, or add or change code.
-
-**Its preview runs code and writes nothing.** Before a Save, the Parameters tab asks
-for the model at its drafts (`POST /api/v1/documents/model/<id>/preview`), behind the
-same Host check, guard header and credentials. Its body is `{"values": {name: number},
-"page": token}` (64 KiB at most; `page` 1 to 64 letters, digits, `-` and `_`): no path,
-no text the server runs. The values are checked exactly as a Save's are (the live
-worker, the parameter's kind and range, the script's bytes against its last run's),
-and the model's own script is then run in that worker with those numbers in place of
-its declared defaults, to build the one model on screen. It writes no file and changes
+**A preview of parameters runs code and writes nothing.** No page route writes a
+model's code: a value a person tries in the viewer's Parameters tab goes to the agent
+in a prompt, and the agent sets it in the code. The tab asks for the model at its
+drafts (`POST /api/documents/<id>/preview`), behind the same
+Host check, guard header and credentials as every route that changes something. Its body is
+`{"values": {name: number}, "page": token}` (64 KiB at most; `page` 1 to 64 letters,
+digits, `-` and `_`) and its path names a document id: no path, no text the viewer service runs.
+The values are checked against what a run of the script recorded: the worker
+that recorded the parameters must still be live; each value a finite number of its
+parameter's kind (an integer parameter takes an integral one), within the range the
+script declares for it; each parameter a `xbf.param` of the model's own script whose
+default is a plain numeric literal (one declared in another module, or whose default
+is an expression, is refused); and the script's bytes on disk the ones its last run
+read, each recorded position still spelling the recorded value (`script_changed`,
+`no_worker` otherwise). Then the model's own script is run in that worker with those
+numbers in place of its declared defaults, to build the one model on screen. It writes no file and changes
 no document, record or cache: what it built is held in memory under an unguessable id
 (`<id>~preview-<16 hex digits>`) told only to the page that asked, read at the
-document's read routes alone (no export, envelope, pose or version), and let go after
+document's read routes alone (no export, picture or listing), and let go after
 two minutes unread. So whoever holds a credential can run a model's own code at other
-values in range, as a Save would, without writing; they cannot
+values in range, without writing; they cannot
 write anything, pick the code run, or read another page's preview without its id. The
 work is bounded as a run's is: one preview builds per document at a time, a newer
-request replaces the one waiting, and the server holds at most two per page and
+request replaces the one waiting, and the viewer service holds at most two per page and
 sixteen in all.
 
-**The route that updates cad.** The update button's `POST /api/v1/local/update` is behind the
+**The route that updates cad.** The update button's `POST /api/local/update` is behind the
 same Host check, guard header and credentials as every route that changes something. Its body is
 `{}` or `{"dismiss": <a number>}` (1 KiB at most): it names no release, index, path or command. It
-asks the server what `cad update` asks: the newest release there is, from
+asks the viewer service what `cad update` asks: the newest release there is, from
 the package index uv already uses, never an older one; or it marks a
 failed attempt put away in the update's record. So whoever holds a credential can have cad update
 itself now, as it would by itself, and nothing more.
 
-**The CAD app in agent hosts.** The page's own tools (`cad_sync`,
-`cad_capture_reply` and `cad_http`, its requests of the viewer's routes) need a
-capability, one for each host connection. The server delivers it in tool-result metadata, which
-MCP Apps hosts keep out of the model's context; to Cursor, which hands its card no result
-metadata, in the metadata of the tool that opens the card (`cad_show`), which Cursor hands the
-card and keeps out of what its agent reads of the tool. The server refuses a call without it
+**The CAD app in agent hosts.** The agent's verb tools (`cad_inspect`, `cad_snapshot`, `cad_export`, `cad_dfm`) run
+the `cad` command of their name, with the call's arguments as its options, in a process of their own from the agent's
+folder: they read and write what that command run in the agent's shell would, a file by an absolute path, and nothing
+more. The page's own tools (`cad_sync`, which also carries its answer to the
+agent's screenshot, and `cad_http`, its requests of the viewer's routes) need a
+capability, one for each host connection. The CAD app delivers it in tool-result metadata alone, which
+MCP Apps hosts keep out of the model's context. The CAD app refuses a call without it
 before anything routes the request: no host is trusted to keep the page's tools from the model.
-Agents reach none of the viewer's routes.
-The page answers only messages from its host's window.
+Agents reach none of the viewer's routes, and a launch's document read (the file's path, a model's producers
+and parameters) rides in the result's UI-only metadata beside the capability, never in what the model reads. Every
+session's requests reach the viewer service's one router, the
+browser page's, with the same checks; what is a session's own (its usage counts, its agent's folder) goes
+with its requests, and what the router shares runs as no session (its watcher, its reads every request joins). One
+viewer service's export jobs are every page's and view's: a stream or a sync hears of a job only where it names its id. The
+page answers only messages from its host's window. What it keeps of a
+document's files (by the document's id, the file's name and its version, in the frame's own store, under one
+bound) is what the viewer service sent it, nothing more.
 
 **Files from others.** A STEP, xbf, GLB, STL, 3MF, DXF, URDF, SRDF, KiCad board or
-schematic written by someone else is untrusted input. The server reads it in separate
-processes (a KiCad file off its request threads, its refill in KiCad's own process) and bounds its work: assembly, node and block expansion, archive
-unpacking, and buffer reads. It fetches nothing a file names over the network. The 3D models a KiCad
-board names are read only as STEP files, and only inside the board's own folder, KiCad's installed 3D
-library and the folders `CAD_KICAD_3DMODELS` names, every symlink followed first; any other file a board
-names is shown as missing, and the page asks for a model's mesh by an id, never by a path. A name is
+schematic written by someone else is untrusted input. A command reads an `.xbf` or a STEP in
+its reader, a process of its own, and the viewer's page reads a file in your browser; each bounds its work: assembly, node and block expansion, archive
+unpacking, and buffer reads. A KiCad board or schematic is read by the page itself, in a Worker held to a deadline;
+the viewer service reads of one only the names of the sheets it names (and `cad push`, to share a board, the names of its 3D models), and sends the page only its project's
+KiCad files: a sheet outside the schematic's folder only where its hierarchy names it and it is a KiCad sheet the page
+opens by its path anyway, never a file of another kind a sheet names nor a link to one. It fetches nothing a file
+names over the network. An export of a KiCad board to a STEP or a GLB puts in the private 3D library
+kicad-cli reads only the models the board names that are STEP files inside the board's own folder, KiCad's
+installed 3D library and the folders `CAD_KICAD_3DMODELS` names, every symlink followed first (a name that is
+a place, `${KIPRJMOD}/...` or an absolute path, kicad-cli reads itself). A name is
 checked against those folders as text before any file system call is made for it, and one that is a
 network share (`\\server\share`), a device (`\\?\`, `\\.\`) or drive-relative is refused outright, on
 every platform: on Windows, opening a share would offer its server the person's credentials. A board
@@ -209,17 +214,18 @@ the newest release, not that one.
 
 **Automatic updates.** A cad installed globally with uv (`uv tool install cad`) installs
 new releases by itself, a new major version too, unless you turn that off with `cad update
-auto off`, and only at two moments: as its server starts, or when you ask (`cad update`, the
-viewer's update button). At most once an hour, in the background, cad asks PyPI
+auto off`: by itself, in the background, once no `cad` command is running and no page of its viewer is
+in view, or at once when you ask (`cad update`, the viewer's update button). At most once an hour, in
+the background, a cad process (never one inside an agent app's sandbox) starts a check that asks PyPI
 (its index page for `cad`, `pypi.org/simple/cad/`, the page uv installs from) which release is newest, leaving out every release we yanked there,
 and asks `api.texttocad.dev/v1/notices` for the project's notices, which are text it shows and
 never runs (releases 0.11.12 to 0.11.18 ask `api.texttocad.dev/v1/releases` instead, and
 releases before them `api.texttocad.dev/v1/versions`). PyPI's answer only says that there is
-something newer. When it does, cad, at its server's next start or when you ask, has your own
+something newer. When it does, cad, by that check or when you ask, has your own
 uv, with your uv's settings, find and download the newest release (`uv tool run --from
-cad@latest`, into uv's cache), stops its server at once and runs `uv tool upgrade cad` on its
+cad@latest`, into uv's cache), waits until nothing of cad is in use, stops its viewer and runs `uv tool upgrade cad` on its
 own environment, which replaces cad's files where they are with the newest release the package
-index uv uses holds, never one yanked there; then it checks that it runs and starts the server
+index uv uses holds, never one yanked there; then it checks that it runs and starts its viewer
 again. It names no release and sets no limit: what your uv would install for `cad` is what is
 installed. It never installs an older release, and leaves uv's record of the install as it is,
 so a range you gave uv there (`uv tool install "cad<0.13"`) still holds, but for one that only keeps
@@ -228,7 +234,7 @@ cad below a major version (`cad<1`, as cad 0.11.18 and earlier wrote it), which 
 to a release is left alone, and so is one pipx or pip installed, which you update the way you
 installed it. A typed `cad update` does the same, at once. It is what you could run
 yourself, so whoever can write cad's environment can change what `cad` runs, as always. Then, where `cad plugin update auto` is on, the
-server of the newer cad (however it got newer: by itself, by `cad update`, or by an
+viewer service of the newer cad (however it got newer: by itself, by `cad update`, or by an
 install by hand) runs its own `cad plugin install` once, unattended: code of the cad
 just installed, which fetches the plugin from GitHub and runs each agent app's own
 command-line program, as a typed `cad plugin install` does (above). It downloads no script
@@ -256,17 +262,20 @@ plugin install` installs, is `latest`, the newest of all.
 
 ### What we treat as a vulnerability
 
-- Reaching the server, its files or its actions without the token, a link or
+- Reaching the viewer service, its files or its actions without the token, a link or
   the session cookie, or taking one of them, from another origin, another
   local user, or a file you open.
 - A file from someone else that reads, writes or runs anything beyond what
   opening, viewing, exporting or snapshotting it should. This includes a file
-  that makes the server do unbounded work or hold unbounded memory.
-- A Parameters Save that writes anything but a number at a
-  position a run recorded in a model's own script, or writes when the script's
-  bytes are not the ones that run read; a preview that writes anything, runs a
-  script whose bytes are not the ones its last run read, or shows another page
-  or a verb what it built.
+  that makes cad do unbounded work or hold unbounded memory.
+- A press in the viewer that runs a file. A project's page lists every file in
+  its folder, and one cad does not show is handed to an app: an editor found on
+  the computer, or the operating system's own handler only for the kinds of
+  file it is listed for (text, PDFs, images, other CAD tools' files), never for
+  code and never for a kind it does not know.
+- A page route that writes a model's code; a parameters preview that writes
+  anything, runs a script whose bytes are not the ones its last run read, or shows
+  another page or a verb what it built.
 - An MCP tool that the model can use to act as the CAD app's page, or a frame
   that can act as its host.
 - A way to publish to PyPI or the install branches (`latest`, `claude-plugin`,
@@ -278,6 +287,92 @@ plugin install` installs, is `latest`, the newest of all.
 - `api.texttocad.dev`: anything beyond its documented behaviour (version feed,
   consented analytics), including a way to make the feed name a release it should
   not.
+- The hosted service (`cad.fun` and `mcp.cad.fun`, [apps/hosted](apps/hosted/README.md)):
+  a way to read an account's files or builds without its sign-in, a share without its
+  link, or an earlier share-service link without that link; to act for an account
+  without its sign-in or a token it made, or to sign a person's browser in to an
+  account not theirs; to make it keep or log a token, a code or a
+  secret; to reach beyond an account's own machine from it; or to make its pages fetch
+  from another origin. Its operator's routes (`/v1/admin/...`, which take down shares and
+  suspend accounts) are in scope too: a way to reach them without the operator's key, to
+  tell whether they are on, or to read a share taken down or act for an account suspended.
+  Content shared on it that breaks its rules is no vulnerability: report it at
+  `cad.fun/report` or to contact@cad.fun ([ABUSE.md](apps/hosted/ABUSE.md)).
+- `cad` sending the account's credential anywhere but the origin it belongs to: a
+  personal token in `CAD_TOKEN` goes to the configured remote alone, a sign-in to the
+  origin it was made with, either only over https or to this computer itself (plain
+  http only to `localhost`, `127.0.0.0/8` or `[::1]`), and never along a redirect to
+  another origin. A link to another host that `cad clone` is given is fetched with no
+  credential at all.
+- `cad login` telling the remote more of this computer than it says it does. Starting a
+  sign-in, it sends the computer's name and `cad` with its version, and nothing else of
+  the computer; the hosted service shows them, with the city, country and address the
+  request came from, on the page where the person approves the sign-in, so they can tell
+  one that is not theirs. They prove nothing (a computer names itself as it likes): the
+  code the terminal shows is the check. A way to make that page show them as anything but
+  text, or to make the service keep them past the answer or the code's 10 minutes, is a
+  vulnerability.
+- A share that `cad clone` writes outside the folder it names, or whose files make a
+  command later run in that folder, which the person did not choose to run, run code: a
+  version control's folder (`.git` and the like, which `git status` reads) or a
+  repository's bare form is refused, whatever origin served it, and the clone itself runs
+  and builds nothing. It writes only the assets of the share's kind (the same closed list
+  `cad push` sends by) and, beside a model's `.xbf`, the source its build record names,
+  each file byte for byte: a zip that holds anything else -- a file the record does not
+  name or of other bytes than it holds, a hidden file or folder, a file Python, a loader or
+  Windows runs without reading it as text (a name ending in `.pyc`, `.pyo`, `.so`, `.pyd`,
+  `.fwork`, `.dll`, `.dylib`, `.pth`, `.exe`, `.com`, `.bat`, `.cmd` or `.ps1`, or under a
+  `__pycache__`: an extension module is imported ahead of the `.py` of its name, and Windows
+  runs a program or a script of the current folder ahead of the one on `PATH` that `cad`,
+  `uv` or `python` typed there means), a file Python runs at start-up
+  (`sitecustomize.py`, `usercustomize.py`), an agent's instructions (`AGENTS.md`,
+  `CLAUDE.md` and the like) -- each name compared by one recipe of `cad push`'s, the
+  service's and the page's too (its compatibility form, ASCII letters in any case) -- is
+  refused whole, and nothing is written. Two paths one file where a system compares names
+  without their case are refused too, by one key the sender, the service and the page use
+  alike (each segment in that form, in Unicode's lowercase). A folder of the source with an
+  `__init__.py` is imported ahead of a `.py` of its name, and a module named like one of
+  Python's own (`json.py`) ahead of that one: code to read like any other. A model's source
+  is the code of whoever shared it: any command the person then runs in that folder runs
+  it -- a test runner, an install from its dependency files, and the printed `cad run`,
+  which first installs what the script's header and the project's `pyproject.toml`,
+  `uv.lock`, `uv.toml` or requirements name, from wherever they point (a package index, a
+  URL; a packaged project built by its own build backend), before the model's code runs.
+  The clone says so; and that the source matches the build record proves only that its
+  files are the ones a record, also written by whoever shared it, names: its code and those
+  files are the person's to read before running anything there. Reading a build record never touches
+  a path outside the folder it is judged against, and never reads anything but a regular
+  file: not on clone, not in `cad inspect`, not in `cad push`.
+- A file that `cad push` uploads that the person did not choose to publish: a push holds
+  the file and the assets its viewing reads, by one closed list per kind of document,
+  whatever a project or a reference in a file names; and, of a model, unless the person says
+  `--no-source`, its source: exactly what made it, each file its `.xbf`'s build record names
+  (its script, its modules, the files its build read, its project's dependency files)
+  inside its project -- found from the `.xbf`, and from its script only where that is there
+  with the bytes the record holds; a checkout's root or a project the viewer has, wherever
+  it is (at a mount point, over one, a disk's root that is one), never the home folder or a
+  folder over it; else the deepest folder holding them, never a disk's root, a mount point
+  nor a folder over one -- whose bytes are the ones the record holds for it, less what the project's
+  ignore rules skip (`.gitignore`, `info/exclude`, `$XDG_CONFIG_HOME/git/ignore` and every
+  `core.excludesFile` that `/etc/gitconfig` (or `GIT_CONFIG_SYSTEM`), the person's and the
+  repository's configuration name, `export-ignore`, another repository inside it; a file
+  the index holds goes, as `git ls-files` lists it; a system configuration git keeps
+  elsewhere, such as Git for Windows' beside the program, is not read), a hidden file, a
+  file of more than one name, two files one where a system compares names without their
+  case (both), and a name a clone refuses (a file a loader or Windows runs unread among
+  them, left out and said). A file of git's those rules come from that cannot be
+  read sends no source at all. A record names any path it likes: one outside the project is
+  never read, so an `.xbf` from elsewhere can send no file but one whose bytes its maker
+  already knew. Each file of the source is listed before anything is uploaded, on every
+  push. Each file is judged as the file it would read: through a link (or a folder reached
+  through one) only to a file inside the project that is itself on the list (a source file
+  never through a link), read once, never waiting on a pipe or reading a device, and sent as
+  the bytes it was judged by or not at all. The list is of names and kinds: a file of a
+  listed suffix whose contents are a script is not looked into, and is written as that
+  kind's file. A share pins one revision; shared with `--no-source` its readers get no source
+  from then on, and pushed and shared again it moves to the new revision, the one it pinned
+  going within a day once nothing pins it. Deleting the file removes every revision and share
+  of it at once.
 
 Out of scope: what someone who already has your token, a link or
 your session cookie, or already runs code as you, can do; and effects on your

@@ -1,7 +1,6 @@
-"""What the tests of cadgen's OCCT stills share (``tests/python/packages/cad/engine/test_render*.py``,
-and the render process's in ``cad_server``): the picture size and platform, the X variables a test takes
-away from a request, the material fixture, a document built and served in this process, and a picture
-read and matched against another. A test that draws asks ``gl`` first (``opengl.require``)."""
+"""What the tests of cad's stills share (``tests/python/packages/cad/engine/test_render*.py``, and the
+server's snapshot tests): the picture size, the material fixture, a document built and served in this process,
+and a picture read and matched against another."""
 
 from __future__ import annotations
 
@@ -12,13 +11,8 @@ from pathlib import Path
 
 import numpy as np
 
-from cad.engine.render import context
-from tests.python.support import opengl
 
 SIZE = (320, 240)
-PLATFORM = context.platform()  # a row a platform draws apart has a golden of its own there
-# What reaches an X display: taken from the engine's environment and its requests, where a test draws with none.
-X_VARIABLES = ("DISPLAY", "XAUTHORITY", "WAYLAND_DISPLAY", "CAD_ENGINE_DISPLAY", "CAD_ENGINE_XAUTHORITY")
 
 # The material fixture: a steel block, a brushed aluminium plate, a PLA part with a lacquered top,
 # a glass pane, and two placements of one bracket apart by a look alone. Its pane is hinged on the
@@ -26,7 +20,7 @@ X_VARIABLES = ("DISPLAY", "XAUTHORITY", "WAYLAND_DISPLAY", "CAD_ENGINE_DISPLAY",
 BENCH = """
 import build123d as bd
 from cad.build123d import mechanism_state
-from cad.engine import paint, xbf
+from cad._engine import paint, model
 from bd_materials import FinishedMaterial, metals, plastics, glass
 from bd_materials.core import RangeMaterial
 from threejs_materials import PbrProperties
@@ -47,7 +41,7 @@ STAINLESS = FinishedMaterial(metals.stainless().material,
     pbr=PbrProperties.create("stainless", color="#d6d4d1", metalness=1, roughness=0.3, anisotropy=0.3))
 
 
-@xbf("XBF/bench.xbf")
+@model("XBF/bench.xbf")
 def bench():
     block = bd.Box(30, 30, 30)
     block.label, block.material = "block", STEEL
@@ -69,11 +63,6 @@ def bench():
     root = bd.Compound(children=[block, plate, print_, pane, left, right], label="bench")
     return mechanism_state(root, "open", hinge=60)
 """
-
-
-def gl() -> None:
-    """Skip, saying why, where no OpenGL context can be made (on CI with a display, fail)."""
-    opengl.require(context.available())
 
 
 def pixels(data: bytes) -> np.ndarray:
@@ -113,7 +102,7 @@ def shapes(structure: dict) -> int:
 
 
 def build(folder: Path, source: str, name: str) -> Path:
-    from cad.engine import build as engine_build
+    from cad._engine import build as engine_build
 
     script = folder / f"{name}.py"
     script.write_text(textwrap.dedent(source), encoding="utf-8")
@@ -123,14 +112,14 @@ def build(folder: Path, source: str, name: str) -> Path:
 
 
 def served(document: Path) -> tuple[dict, dict[str, bytes]]:
-    """The document as the engine serves it, and every part's buffer, meshed in this process."""
-    from cad.engine.serve import Server
+    """The document as its reader holds it (``render.kept.Kept``), and every part's buffer, meshed in this process."""
+    from cad._engine.render.kept import Kept
+    from cad._engine.serve import MeshCache
 
-    server = Server(mesh_mode="inline")
+    kept = Kept(document, meshes=MeshCache())
     try:
-        doc = server.document(server.add(document))
-        server.mesh_all(doc, None)
-        structure = server.structure(doc)
-        return structure, {p["key"]: server.cache.get(p["key"]) for p in structure["prototypes"]}
+        kept.update()
+        # Each part's mesh is kept by what the file holds for its key (``kept_by``), never the key alone.
+        return kept.structure, {p["key"]: kept.meshes.get(kept.kept_by[p["key"]]) for p in kept.structure["prototypes"]}
     finally:
-        server.stop()
+        kept.close()

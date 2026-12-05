@@ -1,0 +1,337 @@
+"""A script's worker hands each document its build wrote on to that file's reader, once the run is answered: the
+description libcad saved the ``.xbf`` of and the parts the reader lacks, so the reader holds the file's new version
+with no file read (``reading``'s door: ``lacking``, ``parts``, ``take``).
+
+**What is handed** (``rows``): of a build answered ``done``, each document the run was asked for (the reports' roots,
+never their child models) whose ``.xbf`` that build wrote (its report's file ``written``), saved by this process of a
+description (``build.handed``: a model taken whole from its file holds none), whose file is still the size the build
+wrote, and where the run's environment does not say ``CAD_READER=0``: its path, the state the build left the file in
+(``ids.stamp``), the description, the keys of the parts it names, its build closure, the bytes of the parts this
+build gave libcad first (``document.fresh``) and the key of the file's reader (``readers.key``). The worker's state
+says so before the run is answered (``promised``: its ``handing``, by file, the version and the reader), and drops
+each once it is handed, whatever came of it: a read of that file's reader meanwhile waits for it rather than read
+the file (``reading``).
+
+**How** (``Giver``): on a thread of the worker's own (``cad-give``), never the line's, so a build asked meanwhile
+runs at once and its run is answered first; per file only the newest version waits, and one the next build rewrote
+before its turn is the reader's to refuse (``stale``). The thread dials the file's reader, or, where none is alive,
+starts one where there is room (``readers.begin``: under the readers' cap, asking none to retire; with no room
+nothing is handed, and the file is read by the reader the next read starts), asks what
+it ``lacking`` of the version (a reader just started holds nothing, and reads the file, which is it), and sends
+the description with the parts it lacks, each in libcad's canonical form (``cad._libcad.canonical``: the reader keeps
+it with no second read), in ``take``, or first in ``parts`` frames of ``PARTS_BYTES`` or ``PARTS_COUNT`` parts at most
+where they do not fit. A reader that holds the version, or lacks a part this build did not make (one dropped since,
+on both sides), is handed nothing more: it reads its file. Nothing waits on the hand-off; a worker that goes
+(``stop``) drops what was to come.
+
+**What a page reads of it** (``write``, ``Writer``): once a version is handed (whatever came of it), a second thread
+of the worker's own (``cad-pieces``), at the lowest priority the system gives a thread and paused while a build or a
+preview runs or waits, writes where the viewer's store answers a page (``kept.Parts``, this install's reader's folder,
+which the commands' meshes are kept in): the mesh of each part this build gave libcad first, made by libcad of its
+canonical bytes as a reader makes it, where none is kept yet, then the document's structure, of the document libcad
+opens of the description (``open_parts``: the bytes a reader's ``structure()`` of the file answers), by the name a page
+asks for it by (``structure/xbf:<the file's state>:<its stem>``), the structure it wrote of the file's version before
+removed. Nothing is written of a file no longer in the state the build left it in. A newer version of the file stops
+it between two parts, the parts it had yet to mesh carried to that version.
+"""
+
+from __future__ import annotations
+
+import hashlib
+import json
+import os
+import sys
+import threading
+from collections import OrderedDict
+from dataclasses import dataclass, field
+from pathlib import Path
+from typing import Any, Callable
+
+__all__ = ["Giver", "Row", "Writer", "hand", "promised", "rows", "structure_name", "write"]
+
+# The most bytes, and parts, one frame carries; past them the parts go first, in ``parts`` frames.
+PARTS_BYTES = 8 << 20
+PARTS_COUNT = 256
+
+
+@dataclass
+class Row:
+    """A version of one ``.xbf`` to hand to its reader (the module docstring)."""
+
+    path: str
+    version: str
+    description: bytes
+    keys: list[str]
+    closure: str | None
+    fresh: dict[str, bytes] = field(default_factory=dict)
+    reader: str = ""  # the key of the file's reader it is handed to (``readers.key``)
+
+
+def rows(reports: list[dict[str, Any]], fresh: dict[str, bytes]) -> list[Row]:
+    """What of a build's ``reports`` is handed on (the module docstring); ``fresh`` the parts it gave libcad first, by
+    key (``document.fresh``)."""
+    from cad._engine import build, readers
+    from cad._engine.ids import stamp
+
+    if os.environ.get("CAD_READER", "").strip() == "0":
+        return []
+    found = []
+    for report in reports:
+        xbf = (report.get("source") or {}).get("xbf")
+        if not report.get("ok") or not xbf or not ((report.get("files") or {}).get(xbf) or {}).get("written"):
+            continue
+        made = build.handed(xbf)
+        if made is None:
+            continue
+        description, keys, closure, size = made
+        try:
+            state = os.stat(xbf)
+        except OSError:
+            continue
+        if state.st_size != size:
+            continue  # rewritten since by another process: the file is the document, its reader's to read
+        path = str(Path(xbf).resolve())
+        found.append(Row(path, stamp(state), description, keys, closure,
+                         {key: fresh[key] for key in keys if key in fresh}, readers.key(path)))
+    return found
+
+
+def promised(found: list[Row]) -> dict[str, dict[str, str]]:
+    """What a worker's state says it will hand of ``found`` (its ``handing``), written before its run is answered: by
+    file, the version and the key of the reader it goes to. A read of that file's reader waits for it (``reading``)."""
+    return {row.path: {"version": row.version, "reader": row.reader} for row in found}
+
+
+def hand(row: Row) -> str:
+    """``row`` handed to its file's reader, started where none is alive and there is room (the module docstring): what
+    came of it -- ``taken``, ``holds``, ``read`` (a reader started, which read the file), ``no room``, ``lacks
+    parts``, or the reader's refusal's code."""
+    import cad._libcad
+
+    from cad._engine import readers, record, workers
+
+    reader = workers._dial(record.entry(row.reader or readers.key(row.path), record.READERS))
+    started = reader is None
+    if started:
+        reader = readers.begin(row.path)
+    if reader is None:
+        return "no room"
+    with reader:
+        answer, _ = reader.request({"op": "lacking", "version": row.version, "rule": "canonical", "keys": row.keys})
+        if "done" not in answer:
+            return str(answer.get("code") or "failed")
+        if answer["done"].get("holds"):
+            return "read" if started else "holds"
+        lacking = [str(key) for key in answer["done"].get("lacking") or []]
+        if any(key not in row.fresh for key in lacking):
+            return "lacks parts"
+        parts = [(key, cad._libcad.canonical(row.fresh[key])) for key in lacking]
+        sent = 0
+        while sent < len(parts):
+            batch, size = [], 0
+            for key, data in parts[sent:]:
+                if batch and (size + len(data) > PARTS_BYTES or len(batch) >= PARTS_COUNT):
+                    break
+                batch.append((key, data))
+                size += len(data)
+            if sent + len(batch) == len(parts) and size + len(row.description) <= PARTS_BYTES:
+                break  # the rest go with the description
+            answer, _ = reader.request({"op": "parts", "version": row.version,
+                                        "parts": [[key, len(data)] for key, data in batch]},
+                                       payload=b"".join(data for _key, data in batch))
+            if "done" not in answer:
+                return str(answer.get("code") or "failed")
+            sent += len(batch)
+        rest = parts[sent:]
+        answer, _ = reader.request({"op": "take", "version": row.version, "closure": row.closure,
+                                    "description": len(row.description),
+                                    "parts": [[key, len(data)] for key, data in rest]},
+                                   payload=row.description + b"".join(data for _key, data in rest))
+        if "done" not in answer:
+            return str(answer.get("code") or "failed")
+        return "taken" if answer["done"].get("taken") else "holds"
+
+
+def structure_name(path: str | os.PathLike, version: str) -> str:
+    """What a page names the structure of the ``.xbf`` at ``path`` by, the file in state ``version`` (``ids.stamp``, as
+    the viewer says it), as a piece kept in a reader's folder (``kept.Parts``)."""
+    return f"structure/xbf:{version}:{Path(path).stem}"
+
+
+def write(row: Row, go_on: Callable[[], bool] = lambda: True, before: str | None = None) -> dict[str, Any]:
+    """What a page reads of ``row``'s version written (the module docstring): each part of ``row.fresh`` meshed where
+    no mesh of it is kept, by its key (a part a build made is keyed by its geometry: a reader keeps its mesh by that
+    key, ``serve._kept_by``), taken from ``row.fresh`` as it is seen to, then the structure (``before``: the name of the
+    structure written of the version before, removed). ``go_on`` is asked before each; where it says no, what is left
+    stays in ``row.fresh``. What it did: ``meshed``, ``structure`` (its name, or None) and ``whole``."""
+    import cad._libcad
+
+    from cad._engine.ids import stamp
+    from cad._engine.render.kept import Parts
+
+    did: dict[str, Any] = {"meshed": 0, "structure": None, "whole": False}
+    parts = Parts()
+    # From the other end of the document than a reader's threads take its parts, so the two mesh one part twice the
+    # least.
+    for key in [key for key in reversed(row.keys) if key in row.fresh]:
+        if not go_on():
+            return did
+        data = cad._libcad.canonical(row.fresh.pop(key))
+        if parts.has(key):
+            continue
+        with cad._libcad.open_shape(data) as part:
+            mesh, unmeshed = part.mesh(0), json.loads(part.unmeshed(0))
+        if parts.put(key, mesh, unmeshed):
+            did["meshed"] += 1
+    if not go_on():
+        return did
+
+    def current() -> bool:
+        try:
+            return stamp(os.stat(row.path)) == row.version
+        except OSError:
+            return False
+
+    did["whole"] = True
+    if not current():
+        return did
+    with cad._libcad.open_parts(row.description) as document:
+        structure = document.structure()
+    name = structure_name(row.path, row.version)
+    if current() and parts.put(name, structure, {}):
+        did["structure"] = name
+        if before is not None and before != name:
+            parts.drop(before)
+    return did
+
+
+class _Newest:
+    """A thread of the worker's own that sees to rows in turn, only the newest of each file waiting (``give``);
+    ``stop`` drops what waits and ends it."""
+
+    name = "cad-give"
+
+    def __init__(self) -> None:
+        self.waiting: "OrderedDict[str, Row]" = OrderedDict()
+        self.changed = threading.Condition()
+        self.stopped = False
+        self.thread: threading.Thread | None = None
+
+    def give(self, found: list[Row]) -> None:
+        if not found:
+            return
+        with self.changed:
+            if self.stopped:
+                return
+            for row in found:
+                older = self.waiting.pop(row.path, None)
+                if older is not None:
+                    self.carried(older, row)
+                self.waiting[row.path] = row
+            if self.thread is None:
+                self.thread = threading.Thread(target=self._run, name=self.name, daemon=True)
+                self.thread.start()
+            self.changed.notify_all()
+
+    @staticmethod
+    def carried(older: Row, row: Row) -> None:
+        """What of ``older``, a row of the same file not seen to, ``row`` takes on: the parts it was given first that
+        ``row``'s version names too."""
+        keys = set(row.keys)
+        for key, data in older.fresh.items():
+            if key in keys:
+                row.fresh.setdefault(key, data)
+
+    def stop(self) -> None:
+        with self.changed:
+            self.stopped = True
+            self.waiting.clear()
+            self.changed.notify_all()
+
+    def started(self) -> None:
+        """Its thread, as it starts."""
+
+    def _run(self) -> None:
+        self.started()
+        while True:
+            with self.changed:
+                while not self.waiting and not self.stopped:
+                    self.changed.wait()
+                if self.stopped:
+                    return
+                _path, row = self.waiting.popitem(last=False)
+            self.see_to(row)
+
+    def see_to(self, row: Row) -> None:
+        raise NotImplementedError
+
+
+class Giver(_Newest):
+    """The thread that hands a worker's documents on (the module docstring): ``give`` queues a build's rows, the
+    newest per file; ``stop`` drops what waits and ends it, its ``writer`` too. ``told(row, outcome)`` hears what came
+    of each, and ``wrote(row, did)`` what was written of it for a page (``Writer``, paused while ``idle`` says no)."""
+
+    def __init__(self, told: Callable[[Row, str], None] = lambda _row, _outcome: None,
+                 wrote: Callable[[Row, dict[str, Any]], None] = lambda _row, _did: None,
+                 idle: Callable[[], bool] = lambda: True) -> None:
+        super().__init__()
+        self.told = told
+        self.writer = Writer(wrote, idle)
+
+    def stop(self) -> None:
+        super().stop()
+        self.writer.stop()
+
+    def see_to(self, row: Row) -> None:
+        try:
+            outcome = hand(row)
+        except Exception as error:  # noqa: BLE001 - a hand-off that fails leaves the file to be read
+            outcome = f"failed: {type(error).__name__}: {error}"
+        self.told(row, outcome)
+        self.writer.give([row])
+
+
+class Writer(_Newest):
+    """The thread that writes what a page reads of each version handed (the module docstring), at the lowest
+    priority, while ``idle`` says the worker is; ``wrote(row, did)`` hears what it wrote of each."""
+
+    name = "cad-pieces"
+    PAUSE_SECONDS = 0.05
+
+    def __init__(self, wrote: Callable[[Row, dict[str, Any]], None], idle: Callable[[], bool]) -> None:
+        super().__init__()
+        self.wrote = wrote
+        self.idle = idle
+        self.structures: dict[str, str] = {}  # by file, the structure written of its last version
+
+    def started(self) -> None:
+        if sys.platform.startswith("linux"):  # a thread's own priority: Linux's alone
+            try:
+                os.setpriority(os.PRIO_PROCESS, threading.get_native_id(), 19)
+            except (OSError, AttributeError):
+                pass
+
+    def go_on(self, row: Row) -> bool:
+        """Whether to write the next piece of ``row``: once the worker is idle; not where it goes or a newer version
+        of the file waits."""
+        while True:
+            with self.changed:
+                if self.stopped or row.path in self.waiting:
+                    return False
+                if self.idle():
+                    return True
+                self.changed.wait(self.PAUSE_SECONDS)
+
+    def see_to(self, row: Row) -> None:
+        try:
+            did = write(row, lambda: self.go_on(row), self.structures.get(row.path))
+        except Exception as error:  # noqa: BLE001 - nothing written: a page derives what it needs
+            did = {"failed": f"{type(error).__name__}: {error}"}
+        if did.get("structure"):
+            self.structures[row.path] = did["structure"]
+        with self.changed:
+            newer = self.waiting.get(row.path)
+            if newer is not None and row.fresh:
+                self.carried(row, newer)
+        row.fresh = {}
+        self.wrote(row, did)

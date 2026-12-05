@@ -1,3 +1,5 @@
+@import "./palette.css";
+
 /* Dark inside `.dark`, unless a `.light` scope is nearer (a light viewport in a dark app). */
 @custom-variant dark (&:where(.dark *):not(.light *));
 
@@ -82,10 +84,8 @@
   --color-sidebar-ring: var(--sidebar-ring);
 }
 
+/* The viewer's own surfaces, beside the palette: the frosted panel and the slider, light and dark. */
 :root, .light {
-  /* shadcn/ui v4, light, its chrome a cool grey: the sidebar and navbar #f5f7f9, borders and fills a step of the same
-   * blue-grey, over a cool-grey canvas. `.light` too: a light viewport in a dark app (`kit/shell/ViewFrame.jsx`) scopes it. */
-  --radius: 0.625rem;
   /* The frosted surface the view's panel is (`globals.css`, "The frosted surface"): white this opaque over a blur of the
    * model area under it, so over the light gradient it measures as the opaque navbar beside it (#f5f7f9) with only a
    * soft hint of the model. */
@@ -96,59 +96,6 @@
    * colour, or the dark picture through it greys it: white at 96% measures as the navbar beside it. */
   --frost-tint-over-dark: white;
   --frost-panel-over-dark: 96%;
-  --background: oklch(1 0 0);
-  --foreground: oklch(0.145 0 0);
-  --card: oklch(1 0 0);
-  --card-foreground: oklch(0.145 0 0);
-  --popover: oklch(1 0 0);
-  --popover-foreground: oklch(0.145 0 0);
-  --primary: oklch(0.205 0 0);
-  --primary-foreground: oklch(0.985 0 0);
-  --secondary: #eef1f5;
-  --secondary-foreground: oklch(0.205 0 0);
-  --muted: #eef1f5;
-  --muted-foreground: #6b7482;
-  --accent: #e4e8ee;
-  --accent-foreground: oklch(0.205 0 0);
-  --destructive: oklch(0.577 0.245 27.325);
-  --destructive-foreground: oklch(0.985 0 0);
-  --border: #dde2e8;
-  --input: #dde2e8;
-  --ring: var(--brand);
-  /* The canvas: the content area behind every view, 2D and 3D, a step under the chrome (--sidebar)
-   * so the panel and the navbar stand off it. Core's `lib/appTheme.js` writes it out for what
-   * cannot read a stylesheet; `src/styles/canvas.test.js` holds the two equal. */
-  --canvas: #dbe1e9;
-  --sidebar: #f5f7f9;
-  --sidebar-foreground: oklch(0.145 0 0);
-  --sidebar-primary: var(--primary);
-  --sidebar-primary-foreground: oklch(0.985 0 0);
-  --sidebar-accent: #e4e8ee;
-  --sidebar-accent-foreground: oklch(0.205 0 0);
-  --sidebar-border: #dde2e8;
-  --sidebar-ring: var(--brand);
-
-  /* Beyond shadcn's set: the brand (`--brand`, the 3D selection's outline blue #3b8cf0, 3.4:1 on white
-   * and 4.2:1 on the dark background, the graphics minimum; the logo keeps its own #249ddd); `--brand-text`,
-   * the brand where it is text, dark enough to read on the panel (a search's match: light #2a6fd0, 4.6:1
-   * on #f5f7f9); `--brand-icon`, the brand where it is a glyph, the tool in hand's icon, 3:1 at least on
-   * the pressed fill and on white (light #2f7de0: 3.3:1 on #e4e8ee, 4.1:1 on white), where text's 4.5:1
-   * would make it read dark; in the dark theme both #6aaeff (6.1:1 on #282b33); `--brand-subtle`, a selected tree row's fill, the brand
-   * 18% into the background in light, 22% in dark), the selection, the error's and the warning's ink. The brand is the focus
-   * ring, a text selection, a selected row, the tool in hand's icon, a search's match and the logo: nothing else
-   * (never a link in the chrome, which is muted, the foreground and underlined under the pointer),
-   * and never a button's fill (`docs/design-system.md`, "The palette"). */
-  --brand: #3b8cf0;
-  --brand-text: #2a6fd0;
-  --brand-icon: #2f7de0;
-  --brand-subtle: color-mix(in srgb, var(--brand) 18%, var(--background));
-  --selection: color-mix(in srgb, var(--brand) 30%, transparent);
-  --selection-foreground: var(--foreground);
-  --foreground-error: oklch(0.505 0.213 27.518);
-  --border-error: oklch(0.8 0.12 22);
-  /* A warning: `--warning` its icon, edge and tint (amber), `--warning-foreground` its words. */
-  --warning: oklch(0.769 0.188 70.08);
-  --warning-foreground: oklch(0.473 0.137 46.201);
   /* The slider (`primitives/slider.jsx`), quiet as Figma's: a faint neutral track, a fill a few steps
    * darker (never the accent or the primary's near-black), a white thumb held off the panel by a thin
    * mid-grey ring (3:1 against the panel) and a small shadow. Hover strengthens the fill a step. */
@@ -161,8 +108,6 @@
 }
 
 .dark {
-  /* Cool blue-grey surfaces: the sidebar, navbar and background #282b33, a card or popover a step up, borders a
-   * wash of white, over a dark blue-grey canvas. */
   /* A dark frost lets a sixth of the model through, so its own colour is near black with the sidebar's blue: over
    * a light model it measures as the dark navbar beside it. */
   --frost-tint: #01030b;
@@ -170,45 +115,6 @@
   /* Over a dark model area, a touch under the sidebar's colour at 80% measures as the navbar. */
   --frost-tint-over-dark: #27292f;
   --frost-panel-over-dark: 80%;
-  --background: #282b33;
-  --foreground: oklch(0.985 0 0);
-  --card: #2e323b;
-  --card-foreground: oklch(0.985 0 0);
-  --popover: #2e323b;
-  --popover-foreground: oklch(0.985 0 0);
-  --primary: oklch(0.922 0 0);
-  --primary-foreground: oklch(0.205 0 0);
-  --secondary: #343843;
-  --secondary-foreground: oklch(0.985 0 0);
-  --muted: #343843;
-  --muted-foreground: #aeb5c1;
-  --accent: #3b404c;
-  --accent-foreground: oklch(0.985 0 0);
-  --destructive: oklch(0.704 0.191 22.216);
-  --destructive-foreground: oklch(0.985 0 0);
-  --border: rgba(255, 255, 255, 0.1);
-  --input: oklch(1 0 0 / 15%);
-  --ring: var(--brand);
-  --canvas: #2c323d;
-  --sidebar: #282b33;
-  --sidebar-foreground: oklch(0.985 0 0);
-  --sidebar-primary: var(--primary);
-  --sidebar-primary-foreground: oklch(0.985 0 0);
-  --sidebar-accent: #3b404c;
-  --sidebar-accent-foreground: oklch(0.985 0 0);
-  --sidebar-border: rgba(255, 255, 255, 0.1);
-  --sidebar-ring: var(--brand);
-
-  --brand: #3b8cf0;
-  --brand-text: #6aaeff;
-  --brand-icon: #6aaeff;
-  --brand-subtle: color-mix(in srgb, var(--brand) 22%, var(--background));
-  --selection: color-mix(in srgb, var(--brand) 30%, transparent);
-  --selection-foreground: var(--foreground);
-  --foreground-error: oklch(0.808 0.114 19.571);
-  --border-error: oklch(0.45 0.15 25);
-  --warning: oklch(0.828 0.189 84.429);
-  --warning-foreground: oklch(0.879 0.169 91.605);
   /* The slider, dark: the same steps in white over the panel, the thumb a light grey rather than pure
    * white so it reads without glaring, ringed in black to part it from the fill. */
   --slider-track: oklch(1 0 0 / 12%);

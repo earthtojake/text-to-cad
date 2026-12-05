@@ -79,7 +79,7 @@ Name a skill for what the person is trying to get done, never for a file format,
 a tool.
 
 - **Not a document type.** Several skills write the same kind of file: the `cad` and `pcb` skills
-  both write STEP. A document type is the engine's
+  both write STEP. A document type is the library's
   ([Adding a document type](adding-a-document-type.md)); a skill teaches the work.
 - **Not an integration.** One skill can use several tools, and a tool can serve several skills. How
   a skill drives a tool is one of its references
@@ -102,8 +102,10 @@ skills/<name>/
   SKILL.md            the entry point
   references/*.md     one level deep, each linked from SKILL.md
   agents/openai.yaml  the Codex listing
-  LICENSE
 ```
+
+The repository's `LICENSE` covers every skill, and each `SKILL.md` names it (`license: MIT`). A skill
+gets a `LICENSE` of its own only to carry a notice the root file does not, and none does today.
 
 - **The description** (front matter) decides whether the skill loads at all. Third person, the words
   a person would use for the outcome, what it covers, and what it is not where a neighbouring skill
@@ -142,14 +144,14 @@ scripts/bench/skill_ab.py --base main --task cad-part     # one task
 ```
 
 It lays out, under `tmp/skill-ab`, one folder per task and skill set (the baseline ref's and the
-working tree's), each with its own copy of the skills, its fixtures, a server of its own and a
+working tree's), each with its own copy of the skills, its fixtures, cad's folders of its own and a
 `BRIEF.md`. Then:
 
 1. **Run one fresh agent per folder** on its `BRIEF.md`, on a model weaker than the one that wrote the
    change: a skill has to work for the least capable model that loads it. Each agent sees only its
    own folder. Keep `runs.tsv`, which says which folder had which skills, from the agents.
-2. **Grade against the task's `Expect`**, with your own `cad` commands on what the agent made, never
-   the agent's word: the geometry measures what it should, the check passes, the file exists.
+2. **Grade against the task's `Expect`**, with the grader it names or your own `cad` commands on what the
+   agent made, never the agent's word: the geometry measures what it should, the check passes, the file exists.
 3. **Read the agents' skill notes.** What the new text left unclear is the next edit. What both
    versions left unclear is often a tool to fix, not a sentence to add.
 4. **Put the table in the pull request**: task, model, correct or not for each side, tool calls and
@@ -216,9 +218,10 @@ for word, and tests keep the copies from drifting:
   install script, and no skill pre-approves a tool (`allowed-tools`). A new skill copies the block
   from one beside it.
   It changes only with a person's approval ([below](#what-changes-only-with-a-persons-approval)).
-- **Commands that last** (no test holds this one): a command, an option or a spelling the skills
-  stop using keeps working, hidden if need be, for 30 days after the release that stopped using it.
-  Say so in the pull request that removes it.
+- **Commands replaced, not kept** (`tests/python/packages/cad/cli/test_cli.py` holds the table): a command
+  or an option the skills stop using answers in one line with the one that replaced it, from one table
+  (`_hint`, in `packages/cad/src/cad/_cli/__init__.py`); a library spelling keeps working, with a
+  warning, for at least one minor release. Say so in the pull request that replaces it.
 - **Show the model** (`tests/python/global/test_skill_show_the_model.py`): how to show the person what
   was made, in every skill that makes something they look at. It covers an agent with the CAD app's
   tools (`cad_show`) and one without (the page's link).
@@ -254,8 +257,8 @@ part of a rewrite, a tidy-up or a fix that happens to reach them. Propose the ch
       a person's behalf are as they were, or a person approved the change by name.
 - [ ] A rewrite or a change of method was run A/B, with the table in the pull request, and a
       rewrite was audited against the text it replaced.
-- [ ] A command the skill stops using still works for 30 days.
-- [ ] Its name is in `SKILLS` in `packages/cad/src/cad_server/plugin/source.py`, in the same release (a
+- [ ] A command the skill stops using answers with its replacement (a row of `_hint`'s table).
+- [ ] Its name is in `SKILLS` in `packages/cad/src/cad/_plugin/source.py`, in the same release (a
       skill taken out moves to `RETIRED_SKILLS`): the names `cad plugin install` takes as ours. A copy
       under a name it does not know is someone else's, never replaced or removed
       (`tests/python/global/test_plugin_knows_the_skills_shipped.py`).

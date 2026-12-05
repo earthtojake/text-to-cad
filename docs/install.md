@@ -22,7 +22,7 @@ It does five things, and nothing else:
    for new terminals (on macOS and Linux in your shell's profile, on Windows in your user PATH).
    Setting `UV_NO_MODIFY_PATH` stops that.
 3. Where cad was installed already, brings it up to date with its own `cad update`: the newest
-   release ([Updating](#updating)), which restarts a running cad server on it
+   release ([Updating](#updating)), which restarts a running viewer on it
    at once; it waits for that 11 minutes at most. It says one line as it begins, and in its place one line of what
    came of it: the release cad was updated to, that it is the newest already, or why cad was not
    updated now, which never stops the run: cad updates itself.
@@ -33,7 +33,7 @@ It does five things, and nothing else:
 5. Turns on the plugin's automatic updates, with cad's own `cad plugin update auto on`
    ([Updating](#updating)).
 
-It takes no options and does not start cad's server. Run it again at any time to bring cad and the
+It takes no options and does not start the viewer. Run it again at any time to bring cad and the
 plugin up to date in every app. To do step 4 alone, leaving cad and the plugin's automatic updates as
 they are, run:
 
@@ -74,7 +74,7 @@ PowerShell 5.1 does not follow the redirect from `texttocad.dev`.
 ## What it sends
 
 `cad plugin install` counts each run in cad's telemetry: who started it (you,
-the install command or cad's server), how it ended, how many seconds it took, what the terminal was
+the install command or the viewer), how it ended, how many seconds it took, what the terminal was
 shown (the logo, and in which colours), and how many agent apps it found on your computer and how many
 of those failed, as numbers. cad names an agent app only where its install failed: by cad's own short
 name for it (`claude`, `codex`, `cursor`, ...), with its seconds and one word for why (a command that
@@ -376,11 +376,13 @@ cad and the plugin update separately.
 ### cad
 
 cad updates itself to every new release, in place,
-with your own uv, as
-its server next starts, or when you ask: the viewer's update button, which shows
-while a newer release is out, does it with one click. It does nothing in the background. An update stops
-the server at once, as `cad server stop` does; a command it cuts short says cad updated itself while it
-ran, and runs again as it was. Where an update leaves cad unable to run, cad installs itself again. A cad
+with your own uv: by itself, once an hour at most it looks for a newer release, and installs it once no
+`cad` command is running and no page of the viewer is in view (a hidden tab or a closed one is not), or
+when you ask: the viewer's update button, which shows while a newer release is out, does it with one
+click, and `cad update` at once. Nothing looks or updates from inside an agent app's sandbox; the viewer,
+outside it, does. An update restarts the viewer; a command that starts while cad's files are replaced
+waits a moment for it, then runs on the new release (on Windows, which cannot replace a file in use, it is
+ended instead, and says so: run it again). Where an update leaves cad unable to run, cad installs itself again. A cad
 you pinned to a release (`uv tool install cad==X`) is left as it is, and so is a cad something other
 than `uv tool install` put there (pipx, pip): move it onto uv (`pipx uninstall cad`, then
 `uv tool install cad`), or update it the way you installed it. To update it now:
@@ -415,9 +417,8 @@ own Python never does. Setting `CAD_UPDATE_CHECK=0` (or `CI`) where cad runs tur
 that process, and makes `cad update` refuse there too. You can also update cad with uv yourself:
 
 ```bash
-cad server stop
+cad stop
 uv tool upgrade cad
-cad server start
 ```
 
 cad's own update is that same `uv tool upgrade cad`: it takes the newest of all, a new major version
@@ -433,7 +434,7 @@ The install command turns on the plugin's automatic updates as its last step: ea
 newer than the release the plugin is up to date for, cad runs `cad plugin install` once, in the
 background, which puts the newest plugin in every agent app it finds. That holds however cad
 got newer: by itself, by `cad update`, or by `uv tool upgrade cad`. It happens
-the next time cad's server starts or looks after itself with nothing running. A run that fails (any
+the next time the viewer starts or looks after itself with nothing running. A run that fails (any
 app failing counts, though the others went well), or that is still running after 15 minutes and is stopped (a minute later for certain, whatever it is
 doing), is tried again an hour or more later: at most three runs for one release. To update the plugin now:
 
@@ -458,8 +459,8 @@ They are off until the install command turns them on, or you do: `cad plugin ins
 changes them, and cad never changes your apps where you did not ask it to.
 
 A copy from a plugin store (Codex's or Claude's) is updated by that store, on its own schedule. Its
-skills may then be older than cad. That is fine: a command the skills used keeps working for at least
-30 days after the skills stop using it.
+skills may then be older than cad. That is fine: a command they run that cad has replaced answers in one
+line with the command that does it now, which the agent runs instead.
 
 ### Staying on an older release
 
@@ -468,7 +469,7 @@ is what runs, whatever cad's own update installed beside it):
 
 ```bash
 cad update auto off
-cad server stop
+cad stop
 uv tool install cad==0.11.12
 cad server start
 ```
@@ -507,14 +508,14 @@ Remove the plugin from each app with that app's own command:
 | Kimi Code, Muse | remove text-to-cad in the app's plugin manager |
 | Other agents | delete our skills from the agent's skills folder |
 
-Then stop cad's server and remove cad:
+Then stop what cad runs and remove cad:
 
 ```bash
-cad server stop
+cad stop
 uv tool uninstall cad
 ```
 
-That removes the program. Your settings, Recents and the records of your models stay in two
+That removes the program. Your settings and the library stay in two
 folders, which you can delete by hand:
 
 | | Data | Cache |
@@ -526,18 +527,56 @@ folders, which you can delete by hand:
 `cad doctor` and `cad cache dir` print where they are on your computer; run them before you remove
 cad. What uv downloaded stays in uv's cache until you clear it (`uv cache prune`; `cad cache prune`
 clears cad's own releases there). The data folder also
-holds cad's settings, the documents' records and the update's record and log. The cache folder holds
+holds cad's settings, the library (the projects, and the files you opened, starred, built,
+shared or imported) and the update's record and log. The cache folder holds
 the CAD kernel environment of the release that runs, its files links into uv's cache where both are
-on one file system. cad removes by itself, as its server starts, what no process runs from of the
+on one file system. cad removes by itself, as the viewer starts, what no process runs from of the
 environments made for other releases and of the release folders cad 0.11.11 and earlier kept in the
 data folder. `cad cache prune` does the same now, and also clears cad's own entries from uv's cache
 (`uv cache clean cad`), where every release cad updated from stays unpacked, about 15 MB each; cad
 never touches uv's cache by itself.
 
+## An environment of your own
+
+The install command gives the computer one cad, which every agent app and terminal shares, with one viewer and
+one data folder. To work with a cad of your own beside it -- a release pinned for one project, a test, or a CI
+job -- install cad into an environment of its own and give it folders of its own, so its viewer, its library and
+its caches are apart from the computer's and from every other such environment:
+
+```bash
+uv venv .cad-env
+uv pip install --python .cad-env cad     # the newest release; pin another with cad==<release>
+export CAD_RUNTIME_DIR=$PWD/.cad/runtime CAD_STATE_DIR=$PWD/.cad/state CAD_CACHE_DIR=$PWD/.cad/cache
+export CAD_UPDATE_CHECK=0
+.cad-env/bin/cad doctor                # this cad, its folders, its kernel and the viewer
+.cad-env/bin/cad run model.py          # builds in a worker of this environment's cad
+.cad-env/bin/cad viewer --no-open      # starts this environment's viewer, prints its page
+.cad-env/bin/cad stop                  # stops its viewer and workers when you are done
+```
+
+On Windows, in PowerShell, set the same variables with `$env:CAD_RUNTIME_DIR = "$PWD\.cad\runtime"` and so on,
+and run `.cad-env\Scripts\cad.exe`.
+
+- The three folders are what keep it apart: the runtime folder (`CAD_RUNTIME_DIR`) holds the doors, locks and
+  records of its viewer and workers; the state folder (`CAD_STATE_DIR`) its settings, library and page token; the
+  cache folder (`CAD_CACHE_DIR`) its environments and what it derived of documents. Without them a second cad
+  reaches the computer's viewer and folders.
+- `CAD_UPDATE_CHECK=0` keeps it at the release you installed: it never looks for a newer one or updates itself.
+  In CI (where `CI` is set) it never looks either, and sends no usage stats or crash reports.
+- An export lasts only in its shell: set the variables in each step of a CI job, or in the same command as each
+  `cad` command where every command runs in a fresh shell.
+- Stop what it started (`cad stop`, with the same variables) before you remove its folders. A CI runner that is
+  thrown away after the job needs no stop.
+
 ## What it needs
 
-- A network connection to install cad, and again the first time a model is built or a STEP or DXF is
-  opened, when cad fetches the CAD kernel (OCP and build123d). cad itself is about 130 MB on disk; the kernel about 620 MB.
+- One of the systems cad has a wheel for: Linux on x86_64 or aarch64 with glibc 2.28 or later (manylinux_2_28;
+  not musl, as on Alpine), macOS 11 or later on Apple silicon or Intel, or Windows on x86_64. cad carries its
+  file reader, a native library, in that wheel, and publishes no source distribution, so an install anywhere else
+  (Windows on Arm, 32-bit systems, FreeBSD) finds no cad to install and fails.
+- A network connection to install cad, and again the first time cad needs the CAD kernel (OCP and build123d),
+  which it then fetches: to build a model, or for a check or an export only the kernel does (the CAD app fetches it
+  as it starts). Viewing a STEP or a DXF needs no kernel. cad itself is about 130 MB on disk; the kernel about 620 MB.
 - On Linux, the system's OpenGL library, `libGL.so.1` (the `libgl1` package on Debian and Ubuntu).
 - On Windows 11, Smart App Control turned off, or WSL. The CAD kernel's wheel ships an unsigned
   native module, which Smart App Control blocks: every `cad` command and `import build123d` then

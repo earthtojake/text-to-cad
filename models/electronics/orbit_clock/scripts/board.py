@@ -17,9 +17,12 @@ from pathlib import Path
 
 HERE = Path(__file__).resolve().parent
 sys.path.insert(0, str(HERE))
+sys.path.insert(0, str(Path(__file__).resolve().parents[2]))  # the samples' shared code (models/electronics/shared)
 
+import cad  # noqa: E402
 from cad import kicad_pcb, kicad_sch  # noqa: E402
-from cad.engine.formats.kicad import sexpr as S  # noqa: E402
+from shared import facts  # noqa: E402
+from shared import sexpr as S  # noqa: E402
 from kicode.board_types import (ArcTrack, BoardArc, BoardSegment, BoardText, Track, Via, Zone)  # noqa: E402
 from kicode.geometry import Angle, PolygonWithHoles, PolyLine, PolyLineNode, Vector2  # noqa: E402
 from kicode.proto.board.board_types_pb2 import BoardLayer as BL, ZoneConnectionStyle  # noqa: E402
@@ -77,7 +80,7 @@ def setup(b):
         b.create_items([arc, flat])
     # The schematic's parts and nets
     with tempfile.TemporaryDirectory() as tmp:
-        (netlist,) = kicad_sch.export(str(SCHEMATIC), "netlist", tmp).written
+        (netlist,) = cad.export(str(SCHEMATIC), Path(tmp) / "orbit.net").written
         result = b.import_netlist(str(netlist))
         print("netlist:", result.report.strip().splitlines()[-3:] if result.report else "", "new footprints",
               result.new_footprint_count, "errors", result.error_count)
@@ -196,7 +199,7 @@ LAYER = {"F.Cu": BL.BL_F_Cu, "B.Cu": BL.BL_B_Cu, "In1.Cu": BL.BL_In1_Cu, "In2.Cu
 
 def route(b):
     import routing
-    board = kicad_pcb.read(str(BOARD))
+    board = facts.read(b, BOARD)  # the open board, through KiPy
     bd, plan = routing.plan(board)
     nets = {n.name: n for n in b.get_nets()}
     old = list(b.get_tracks()) + list(b.get_vias())

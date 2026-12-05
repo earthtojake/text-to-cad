@@ -16,9 +16,9 @@ import { useDisplaySettings } from "./DisplaySettings.jsx";
  * A FLAT view's frame — a picture on a canvas, head on (a board, a schematic, a drawing) — which is
  * every view's (`ViewFrame.jsx`) with what a flat view puts in it: its strip (`flatViewTools`), Display in the
  * navbar (`viewGroups`), its update under the strip, Quick Edit (`useFlatHandover`'s `quickEdit`), its panel's tabs
- * (`panel`), and its corner, at the top-right: the zoom (`ZoomControl.jsx`) alone, the same corner while the picture is
- * shown in 3D, whose zoom it then is. The renderer brings the picture (its canvases and layers, `children`, in the box
- * the canvas view measures: `containerRef`). A flat view whose picture can be shown in 3D, lit, offers Preview
+ * (`panel`), and its corner, at the top-right: the zoom (`ZoomControl.jsx`) alone. The renderer brings the picture
+ * (its canvases and layers, `children`, in the box the canvas view measures: `containerRef`). A flat view whose
+ * picture can be shown in 3D, lit (a board), offers Preview
  * (`preview`, `usePreviewFrame.jsx`'s result, through `useFlatPreview.jsx`): its button after Display, in the navbar,
  * and while it is up the frame's Preview chrome, view and cover, exactly a 3D view's.
  *
@@ -74,9 +74,9 @@ export function flatViewTools(tools, { colorScheme, shown, selectMenu = null, se
  *   `quickEdit`: null for a view whose picture has nothing a note could carry.
  *   `inspect`: what is picked and how the view describes it: Quick Edit's chips' cards and the frame's hover tip (`ViewFrame.jsx`).
  *   `zoom`: the view's zoom (`ZoomControl.jsx`'s): the corner's one control, at the top-right where a 3D view's cube
- *   stands, and the zoom's keys either way; while the picture is shown in 3D, the 3D view's (`viewportZoom`).
- *   `viewGroups`: the view's settings as Display's card draws them (`DisplaySettings.jsx`: a board's Side, Mode, in 3D
- *   Projection, then Style and Background; a drawing's Background): the navbar's Display. `onResetDisplay`: the card's
+ *   stands, and the zoom's keys either way.
+ *   `viewGroups`: the view's settings as Display's card draws them (`DisplaySettings.jsx`: a board's Side, then Style
+ *   and Background; a drawing's Background): the navbar's Display. `onResetDisplay`: the card's
  *   Reset, where the view has settings of its own to put back (a board's).
  *   `contextMenuItems`: the view's menu on a secondary tap over its canvas (`canvasRef`), every view's
  *   (`ViewportContextMenu.jsx`, its entries `viewMenu.js`'s); a right drag still pans.
@@ -84,7 +84,7 @@ export function flatViewTools(tools, { colorScheme, shown, selectMenu = null, se
  *   `frame`, what `ViewFrame` takes while it is up; `navbarButton`, its button; `rootRef`, the frame's
  *   root, where its chrome watches the pointer); null or omitted, or not `offered`, the view has no Preview at all.
  */
-export default function FlatViewFrame({ surface, containerRef, busy, children, file, mobile, compact, chromeHidden, failed = undefined, loading, loadingLabel,
+export default function FlatViewFrame({ surface, containerRef, busy, children, file, mobile, compact, chromeHidden, failed = undefined, loading, loadingLabel, loadingProgress = null,
   updating, updateStatus, tools, toolRow = null, panel = null, panelControl = null, toolStack, onToolStackChange, notice = null, quickEdit,
   alert, cardAlert, alertDismissal, shown, onReload, canvasRef = null, contextMenuItems = null, zoom = null, inspect = null, viewport = null,
   viewGroups = null, onResetDisplay = null, preview = null }) {
@@ -92,8 +92,7 @@ export default function FlatViewFrame({ surface, containerRef, busy, children, f
   // has nothing of its own to retry: one that fails is the card's, whose Retry reloads the file.
   const status = { update: updating ? updateStatus : null };
   // The view's settings are Display's (`DisplaySettings.jsx`): the navbar's button and its card, docked at the view's
-  // right edge, the same on a desktop and a phone. The corner holds the zoom alone, the same whether the picture is
-  // drawn flat or in 3D (a phone's none).
+  // right edge, the same on a desktop and a phone. The corner holds the zoom alone (a phone's none).
   const previewing = Boolean(preview?.previewing);
   const display = useDisplaySettings({ groups: shown && viewGroups ? viewGroups : [], onReset: onResetDisplay, closeKey: file, closed: previewing });
   // Preview, where the view offers it, after Display.
@@ -111,7 +110,7 @@ export default function FlatViewFrame({ surface, containerRef, busy, children, f
       corner={cornerNode} navbar={navbarNode} card={display.card} notice={notice}
       quickEdit={quickEdit ? <QuickEdit key={file} className="self-stretch" hidden={chromeHidden} docked={mobile} {...quickEdit} /> : null}
       contextMenu={canvasRef && contextMenuItems ? { viewport: { hostRef: containerRef, canvasRef }, items: contextMenuItems } : null}
-      loading={{ opening: loading && !alert, progress: { label: loadingLabel } }}
+      loading={{ opening: loading && !alert, progress: { ...loadingProgress, label: loadingLabel } }}
       alert={{ alert: cardAlert, hasContent: shown, dismissed: alertDismissal.dismissed, onDismiss: alertDismissal.dismiss, onReload }}>
       {children}
     </ViewFrame>

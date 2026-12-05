@@ -1,6 +1,6 @@
 /**
- * Plots: a KiCad board drawn from its file, shared by the viewer's board view and the headless
- * snapshot bundle. Payload in (`GET /api/v1/documents/kicad_pcb/<id>/plot`, schema 4: geometry per layer), Canvas 2D out in
+ * Plots: a KiCad board drawn from its file, the viewer's board view's. Payload in (the page's KiCad reader's,
+ * `lib/kicad`, schema 4: geometry per layer), Canvas 2D out in
  * the viewer's two themes (`theme.js`: KiCad's default colours on the dark canvas, the same hues
  * darkened on the light one), the view maths drawing2d's; and the board's Display contract
  * (`boardDisplay.js`), which both read the same way; and what a board is made in (`stackup.js`: its

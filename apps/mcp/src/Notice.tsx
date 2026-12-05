@@ -1,5 +1,4 @@
 import { english, resolveLocale, translator } from '@cad/ui/i18n';
-import type { Ref } from 'react';
 import { OPEN_IN_VIEWER, unreachableKey } from './host/unreachable.js';
 import type { Refusal } from './host/server';
 
@@ -34,7 +33,7 @@ export default function Notice({ title, message, details, t = english }: { title
 }
 
 /**
- * What a card that cannot reach CAD's server says (`Connection.tsx`), and nothing else: no home, no
+ * What a view that cannot reach CAD's server says (`Connection.tsx`), and nothing else: no home, no
  * library, nothing the host or the server said. Its chat carries none of its calls (`host/channel.ts`),
  * or the server refused them for their capability (`refused`: none, or one from before CAD restarted,
  * which asks for the model to be shown again). `page` is the viewer's page of what the card was
@@ -42,11 +41,11 @@ export default function Notice({ title, message, details, t = english }: { title
  * the host opens links, and returns false where it does not (the link then opens as an ordinary one,
  * in a new window). Said in `t`'s language, in the look the shell's notice has too (`notice.css`).
  */
-export function Unreachable({ page, model, refused = null, open, t = english, ref }: {
-  page: string | null; model: boolean; refused?: Refusal | null; open?: (url: string) => boolean; t?: Translate; ref?: Ref<HTMLDivElement>;
+export function Unreachable({ page, model, refused = null, open, t = english }: {
+  page: string | null; model: boolean; refused?: Refusal | null; open?: (url: string) => boolean; t?: Translate;
 }) {
   const message = t(unreachableKey(Boolean(page), model, refused));
-  return <div ref={ref} className="cad-notice" role="alert" data-cad-unreachable="">
+  return <div className="cad-notice" role="alert" data-cad-unreachable="">
     <div className="cad-notice-body">
       <p className="cad-notice-line">{message}</p>
       {page ? <a href={page} target="_blank" rel="noopener noreferrer" className="cad-notice-button"

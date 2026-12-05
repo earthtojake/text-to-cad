@@ -501,11 +501,11 @@ class Cantilever(unittest.TestCase):
         np.testing.assert_allclose(x_mm[load], LENGTH, atol=1e-3)
 
     def test_the_cli_reports_the_same_numbers_as_json(self):
-        from cad_server import cli
+        from cad import _cli as cli
 
         out = io.StringIO()
         with redirect_stdout(out), quiet():
-            code = cli.main(["step", "solve", str(self.step), "--study", json.dumps(self.study),
+            code = cli.main(["fea", str(self.step), "--study", json.dumps(self.study),
                              "--out", str(self.out.with_name("again")), "--json"])
         self.assertEqual(code, 0, out.getvalue())
         payload = json.loads(out.getvalue().strip().splitlines()[-1])
@@ -600,7 +600,7 @@ class Cantilever(unittest.TestCase):
 
     def test_a_model_is_studied_from_an_xbf_of_it_and_named_by_its_document_id(self):
         import cad
-        from cad.engine import api
+        from cad._engine import api
 
         model = "0f0e0d0c-0b0a-4908-8706-050403020100"
         with tempfile.TemporaryDirectory() as tmp:
@@ -613,8 +613,8 @@ class Cantilever(unittest.TestCase):
                 shutil.copyfile(xbf, target)
 
             with mock.patch.object(api, "export", held), quiet():
-                listing = cad.model.solve(model)
-                result = cad.model.solve(model, study=self.study, out=Path(tmp) / "model")
+                listing = cad.xbf.solve(model)
+                result = cad.xbf.solve(model, study=self.study, out=Path(tmp) / "model")
             self.assertEqual([source for source, _ in written], [model, model])
             self.assertFalse(any(target.exists() for _, target in written))  # its temporary folder is gone
             self.assertEqual((listing.path, len(listing.faces)), (Path(model), 6))
@@ -646,14 +646,6 @@ class Cantilever(unittest.TestCase):
             self.assertEqual(sorted(path.name for path in out.iterdir()), ["result.glb", "result.json", "result.vtu"])
 
 
-def _can_draw() -> bool:
-    """Whether the engine's stills can draw here: anywhere but a Linux with no X display (the fea job runs the suite
-    under Xvfb, so its pictures are drawn there)."""
-    import os
-
-    return not sys.platform.startswith("linux") or bool(os.environ.get("DISPLAY"))
-
-
 @needs_fea
 class Pictures(unittest.TestCase):
     """A picture of each field, drawn by the engine's stills, and a computer they cannot be drawn on."""
@@ -668,7 +660,6 @@ class Pictures(unittest.TestCase):
                      "loads": [{"faces": [loaded], "type": "force", "vector_N": [0, 0, -FORCE]}],
                      "mesh": {"size_mm": 4.0}}
 
-    @unittest.skipUnless(_can_draw(), "no display for the engine's stills (the fea job runs under Xvfb)")
     def test_each_field_is_drawn_into_the_folder(self):
         out = self.directory / "drawn"
         result = solve(self.step, out, self.study, pictures=True)
@@ -695,16 +686,16 @@ class Pictures(unittest.TestCase):
         self.assertGreater(red[0], 200)
         self.assertLess(red[2], 60)
 
-    def test_no_display_writes_the_rest_and_says_so(self):
-        from cad.engine import api
+    def test_no_renderer_writes_the_rest_and_says_so(self):
+        from cad._engine import api
 
         out = self.directory / "undrawn"
-        with mock.patch.object(api, "snapshot", side_effect=RuntimeError("no X display for OpenGL")):
+        with mock.patch.object(api, "snapshot", side_effect=RuntimeError("libcad is not installed here")):
             result = solve(self.step, out, self.study, pictures=True)
         self.assertEqual(result.pictures, ())
         self.assertEqual(sorted(path.name for path in out.iterdir()), ["result.glb", "result.json", "result.vtu"])
         (note,) = notes(result)
-        self.assertIn("no pictures were drawn (no X display for OpenGL)", note)
+        self.assertIn("no pictures were drawn (libcad is not installed here)", note)
         self.assertTrue(result.ok)
 
 
@@ -1335,17 +1326,17 @@ class ModelMaterial(unittest.TestCase):
     def setUpClass(cls):
         import textwrap
 
-        from cad.engine import build as engine_build
+        from cad._engine import build as engine_build
 
         cls.directory = class_directory(cls)
         script = cls.directory / "bar.py"
         script.write_text(textwrap.dedent('''
             import build123d as bd
             from bd_materials import metals
-            from cad.engine import xbf
+            from cad._engine import model
 
 
-            @xbf(out="XBF/bar.xbf")
+            @model("XBF/bar.xbf")
             def bar():
                 part = bd.Box(40, 10, 10, align=(bd.Align.MIN, bd.Align.CENTER, bd.Align.CENTER))
                 part.material = metals.aluminum()

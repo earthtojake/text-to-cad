@@ -6,7 +6,6 @@ node_modules
 .next-build
 .next-dev
 .next-verify
-.vercel
 *.tsbuildinfo
 dist
 dist-verify

@@ -7,7 +7,7 @@ Report a security problem privately, as [SECURITY.md](SECURITY.md) says, never a
 request.
 
 - [Local Checkout](#local-checkout): Python, JavaScript, Linux with no screen, Windows
-- [Work In A Worktree](#work-in-a-worktree): a server of your own
+- [Work In A Worktree](#work-in-a-worktree): a viewer of your own
 - [Test In Agent Apps](#test-in-agent-apps): this checkout as the plugin
 - [Source Boundaries](#source-boundaries) and [Git Hygiene](#git-hygiene): the rules of the tree,
   with what holds each
@@ -34,7 +34,7 @@ uv run cad --version         # `uv run` runs a command in that environment
   before a release ships ([CI](docs/contributing/testing.md#ci), the release tier).
 - `uv sync` installs the root `pyproject.toml`'s `dev` group, whose comments say what each entry is
   for: `cad` editable with the extras the suites need, and the repository's tooling. So the `.venv`
-  carries the CAD kernel and is its own base environment: the server makes none for a checkout.
+  carries the CAD kernel and is its own base environment: cad makes none for a checkout.
 - The fea suite's netgen and CalculiX are the `fea` group (`uv sync --group fea`); a plain `uv sync`
   takes them out again. The KiCad and Blender suites make their own environments
   (`scripts/test/test-kicad.sh`, `test-blender.sh`).
@@ -65,21 +65,21 @@ scripts/bundle/bundle.sh     # the viewer's client and the CAD app's page, as th
 - `git config core.hooksPath .githooks` turns on the checked-in pre-commit hook, which runs
   `scripts/bundle/bundle.sh --check` when a commit touches `packages`, `apps`, `skills` or
   `scripts/bundle`.
-- Developing the viewer's client with hot reload against a running engine is
+- Developing the viewer's client with hot reload against a running viewer service is
   [apps/web's Launching](apps/web/README.md#launching). Each runner's options are in
   [scripts/README.md](scripts/README.md).
 
 ### Linux with no screen
 
-A snapshot is drawn by OCCT in an OpenGL context, which on Linux needs an X display
-([The viewer and the snapshot](packages/cad/src/cad_server/engine/docs/viewer-and-snapshot.md) says
-where the engine finds one). On a server or in a container, install Xvfb, Mesa's software GL and the
-font the stills set their text in, and run the package suites under `xvfb-run`, as CI does: they draw
-in the test process too.
+A snapshot is drawn in software and needs no display
+([The viewer and the snapshot](docs/design/viewer-and-snapshot.md) says
+how). On a server or in a container, install the OpenGL library the CAD kernel links against (OCP loads
+it, though nothing draws through it) and the font the stills set their text in. No package suite needs a
+display.
 
 ```bash
-sudo apt-get install -y xvfb libgl1-mesa-dri fonts-dejavu-core
-xvfb-run -a -s "-screen 0 1920x1080x24 +extension GLX" scripts/test/test-python.sh --select cadgen
+sudo apt-get install -y libgl1 fonts-dejavu-core
+scripts/test/test-python.sh --select packages
 ```
 
 ### Windows
@@ -100,53 +100,53 @@ does not work across the boundary.
 
 ## Work In A Worktree
 
-Iterate inside the worktree, on its own environment and its own server. A worktree is a checkout of
+Iterate inside the worktree, on its own environment and its own viewer. A worktree is a checkout of
 its own, set up as [Local Checkout](#local-checkout) says, with its own `.venv` (its own
-`packages/cad`, editable), `_runtime`, `node_modules` and server. Worktrees share only uv's download
+`packages/cad`, editable), `_static`, `node_modules` and viewer. Worktrees share only uv's download
 cache, which uv locks, so several can be worked in at once.
 
-A checkout's `cad` (`uv run cad`) reaches the computer's one server unless it is given folders of its
-own, and a server is told apart by its release, never by its checkout. At the `VERSION` of the cad
-installed on the computer, a worktree's commands are served by the installed server, which runs
-other code, with nothing to say so, and its `cad server start` joins that server, saying only that
-the server is already running. So give every command its own engine, state and cache folders, under
-`tmp/` (gitignored), and keep its server from looking for a newer release:
+A checkout's `cad` (`uv run cad`) reaches the computer's one viewer unless it is given folders of its
+own, and a viewer is told apart by its release, never by its checkout. At the `VERSION` of the cad
+installed on the computer, a worktree's commands are served by the installed viewer, which runs
+other code, with nothing to say so, and its `cad viewer` opens a page of that viewer. So give every
+command its own runtime, state and cache folders, under `tmp/` (gitignored), and keep its viewer from
+looking for a newer release:
 
 ```bash
-export CAD_ENGINE_DIR=$PWD/tmp/cad/engine CAD_STATE_DIR=$PWD/tmp/cad/state \
+export CAD_RUNTIME_DIR=$PWD/tmp/cad/runtime CAD_STATE_DIR=$PWD/tmp/cad/state \
        CAD_CACHE_DIR=$PWD/tmp/cad/cache CAD_UPDATE_CHECK=0
-uv run cad server start
-uv run python models/examples/src/l_bracket.py    # builds on this worktree's server, prints its id and page
+uv run cad viewer --no-open                       # starts this worktree's viewer, prints the home's page
+uv run python models/examples/src/l_bracket.py    # builds in this worktree, prints its id and page
 uv run cad viewer                                 # the home, served from this worktree's bundle
 ```
 
 On Windows, in PowerShell:
 
 ```powershell
-$env:CAD_ENGINE_DIR = "$PWD\tmp\cad\engine"; $env:CAD_STATE_DIR = "$PWD\tmp\cad\state"
+$env:CAD_RUNTIME_DIR = "$PWD\tmp\cad\runtime"; $env:CAD_STATE_DIR = "$PWD\tmp\cad\state"
 $env:CAD_CACHE_DIR = "$PWD\tmp\cad\cache"; $env:CAD_UPDATE_CHECK = "0"
-uv run cad server start
+uv run cad viewer --no-open
 ```
 
 - An export lasts only in its shell. Where each command runs in a fresh shell (an agent's), set the
   variables in the same command as each `cad` command, from the worktree's root.
 - Plain `cad`, without `uv run`, is the installed command, whatever folder the shell is in.
-- The server keeps the code it started with. After editing `packages/cad/src`, run
-  `uv run cad server stop` (with the same variables, so it stops this worktree's), then start it
-  again. Between edits of a model script leave it running: a build of the same script reuses its
+- The viewer and the workers keep the code they started with. After editing `packages/cad/src`, run
+  `uv run cad stop` (with the same variables, so it stops this worktree's), then start the viewer
+  again. Between edits of a model script leave them running: a build of the same script reuses its
   warm worker.
-- Stop the server when the worktree is done, and never stop one you did not start.
-- The test runners need none of this: each test file gets a server and folders of its own.
+- Run `uv run cad stop` when the worktree is done, and never stop a viewer you did not start.
+- The test runners need none of this: each test file gets a viewer and folders of its own.
 - A checkout's cad is a development build, which sends no telemetry by default
-  (`cad_server/_internal/editable.py`).
+  (`cad/_update/editable.py`).
 - A checkout serves its own web build; `CAD_VIEWER_DIST` and `CAD_MCP_APP_DIR` name another, for a
   test or a build elsewhere.
 
 ## Test In Agent Apps
 
-No agent app can be driven by a test, so a change to the skills, the plugin, the server or the CAD
+No agent app can be driven by a test, so a change to the skills, the plugin, the viewer or the CAD
 app is tried by hand in Claude Code, Codex and Cursor before it ships. Test what users get: the
-plugin, with the computer's `cad` and its server. One script installs this checkout into the agent
+plugin, with the computer's `cad` and its viewer. One script installs this checkout into the agent
 apps as the install command would ([scripts/README.md](scripts/README.md), `install/`), with the
 checkout in place of PyPI and GitHub:
 
@@ -169,9 +169,9 @@ scripts/install/dev_install.py --release       # back to the published release, 
   Cursor and Grok Build, which load Claude Code's plugins.
 - After a change to a skill or the plugin, run it again and start a new session in the app. After a
   change to the viewer or the CAD app, bundle again. After a change to Python alone, run
-  `cad server stop`: a running server keeps the code it started with and outlives the app, and the
-  next `cad server start` runs the new code.
-- The app menu of every view names the build it shows: any build but a release's own reads
+  `cad stop`: a running viewer keeps the code it started with and outlives the app, and the
+  next `cad viewer` runs the new code.
+- Settings' About in every view names the build it shows: any build but a release's own reads
   `v<VERSION>-dev.<commit>`, with `-dirty` when the checkout had uncommitted changes.
 - Keep one copy of the plugin per app: two show every skill twice. The scripts replace only our own
   copies, never a plugin store's (Codex's directory, claude.ai's): remove that one in the app before
@@ -181,9 +181,9 @@ scripts/install/dev_install.py --release       # back to the published release, 
   then automatic updates on.
 
 **To add an agent app, or correct one**, change its row of `APPS`, cad's one table of apps
-(`packages/cad/src/cad_server/plugin/apps.py`), and say in the row's comment how its commands were
+(`packages/cad/src/cad/_plugin/apps.py`), and say in the row's comment how its commands were
 checked: the vendor's documentation (its address), the CLI's own `--help`, or a run. Change its test
-in `tests/python/packages/cad_server/plugin/test_apps.py`, which runs the command against stand-in
+in `tests/python/packages/cad/plugin/test_apps.py`, which runs the command against stand-in
 app commands (`tests/python/support/agent_apps.py`), and its entry in
 [docs/install.md](docs/install.md) (install, update and remove by hand); a new app is also named in
 the README and the homepage's copy. Every test of the command runs it in a temporary home (the
@@ -192,11 +192,9 @@ The correction ships in the next release of cad and reaches a computer when its 
 
 In Codex, the one app given the CAD server, the server's output is in Codex's log database,
 `~/.codex/logs_2.sqlite`, in lines starting `MCP server stderr`. What the CAD app is and how each
-host presents it is [apps/mcp/README.md](apps/mcp/README.md). Its inline cards, which no app is
-offered, are reached with the development switch `CAD_MCP_PRESENTATION=inline` in the environment of
-`cad mcp` (`tabs` and `text` force the others): in a server added to Cursor by hand, or in the MCP
-Apps reference host (`basic-host`, from `modelcontextprotocol/ext-apps`), which speaks Streamable
-HTTP and so needs a local bridge to the stdio server.
+host presents it is [apps/mcp/README.md](apps/mcp/README.md). Its tabs, which only the Codex app is
+offered, are reached in another host with the development switch `CAD_MCP_PRESENTATION=tabs` in the
+environment of `cad mcp` (`text` offers no tools).
 
 ## Source Boundaries
 
@@ -221,8 +219,8 @@ policy tests under `tests/python/global/`:
 | A `.gitattributes` rule that changes a file on its way to a user: `filter` (so no Git LFS), `ident`, `working-tree-encoding`, `export-ignore`, `export-subst` | Installers clone without git-lfs and would get pointer files, and claude.ai's plugin directory validates files as stored and refuses a plugin whose installs could differ | `check-builds.sh` |
 | A file of 5 MiB or more | Every clone carries it, and claude.ai's directory stops validating at 5 MiB | `check-builds.sh` |
 | A CAD or mesh file (a STEP, STL, GLB, 3MF, DXF, XBF, `.blend` and the like) | It costs every clone and drifts from the code that makes it. A test makes what it needs in a temporary folder, and a sample exports on request into its project's gitignored `STEP/`, `STL/`, `GLB/`, `3MF/`, `DXF/` or `XBF/` | `test_no_cad_assets_tracked.py`, which lists the few tiny fixtures kept, each with the reason no test can make it |
-| A KiCad file a sample's scripts write | It is build output, made again by the sample's `cad run build.py`; a board no script makes is source | `test_generated_kicad_files_untracked.py`, which lists both |
-| The built runtime, `packages/cad/src/cad_server/_runtime/` | `scripts/bundle/bundle.sh` builds it and only the wheel ships it ([Build artifacts live in the wheel, never in git](docs/contributing/releases.md#build-artifacts-live-in-the-wheel-never-in-git)) | `.gitignore`; the `packaging` job builds it from clean |
+| A KiCad file a script writes | It is build output, made again by the sample's `cad run build.py`, or by the A/B bench's seeds when its runs are laid out under `tmp/`; a board no script makes is source | `test_generated_kicad_files_untracked.py`, which lists both; `.gitignore` for the bench's |
+| The built runtime, `packages/cad/src/cad/_static/` | `scripts/bundle/bundle.sh` builds it and only the wheel ships it ([Build artifacts live in the wheel, never in git](docs/contributing/releases.md#build-artifacts-live-in-the-wheel-never-in-git)) | `.gitignore`; the `packaging` job builds it from clean |
 | An environment file, a key or a certificate; a local environment, cache or `tmp/` | Secrets and local state are no one else's | `.gitignore`, `test_secret_files_ignored.py` |
 
 ## Releases

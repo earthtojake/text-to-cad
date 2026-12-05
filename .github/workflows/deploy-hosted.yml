@@ -1,0 +1,344 @@
+name: Deploy Hosted
+
+# Deploys the hosted service (apps/hosted) to Cloudflare: the Worker, its machine's image, its database's migrations,
+# its secrets and its custom domains, in one of two environments. A dispatch deploys the ref it runs on (a dispatch
+# runs only from the default branch's copy of this file); a push to the branch deploy/hosted-staging or
+# deploy/hosted-production deploys the commit pushed, from any line of work, with that commit's copy. Nothing else
+# starts it.
+#
+#   staging     the Worker cad-fun-staging on staging.cad.fun and mcp.staging.cad.fun (wrangler.jsonc's env.staging),
+#               in the GitHub environment hosted-staging
+#   production  the Worker cad-fun on cad.fun and mcp.cad.fun (wrangler.jsonc's top level), in hosted-production
+#
+# GitHub holds the account's settings alone: the repository's secrets CLOUDFLARE_API_TOKEN and CLOUDFLARE_ACCOUNT_ID.
+# The Worker's own -- GITHUB_CLIENT_ID and GITHUB_CLIENT_SECRET (its GitHub OAuth app's), GOOGLE_CLIENT_ID and
+# GOOGLE_CLIENT_SECRET (the Google web client's) and EXPORT_KEY (32 random bytes, `openssl rand -base64 32`) -- are
+# set on the Worker by hand and live there alone (the dashboard's Variables and Secrets, or `wrangler secret put`; the
+# client ids may be plain variables): the deploy sends none and keeps each (`keep_vars`), and stops before deploying
+# a Worker that lacks one. One more may be set the same way, and is never checked: ADMIN_TOKEN, the operator's key
+# (32 random bytes, `openssl rand -base64 32`), without which the operator's routes (/v1/admin/...) answer 404 and the
+# deploy goes on as ever. Nothing else is set by hand but what apps/hosted/README.md's "Set-up, once" lists: every resource is named in wrangler.jsonc, and the deploy makes each the account has not (the D1 database,
+# the KV namespace, the R2 buckets), sets the files bucket's lifecycle rule, and attaches the custom domains, whose
+# DNS records and certificates Cloudflare makes.
+
+on:
+  push:
+    branches:
+      - deploy/hosted-staging
+      - deploy/hosted-production
+  workflow_dispatch:
+    inputs:
+      environment:
+        description: Where to deploy.
+        required: true
+        default: staging
+        type: choice
+        options:
+          - staging
+          - production
+
+permissions:
+  contents: read
+
+# One deploy of an environment at a time, never cancelled half way; staging's never waits on production's.
+concurrency:
+  group: deploy-hosted-${{ inputs.environment || (github.ref_name == 'deploy/hosted-production' && 'production' || 'staging') }}
+  cancel-in-progress: false
+
+env:
+  # Wrangler, pinned: every command below runs this one.
+  WRANGLER: wrangler@4.167.0
+  # The dispatch's input, or the branch pushed.
+  TARGET: ${{ inputs.environment || (github.ref_name == 'deploy/hosted-production' && 'production' || 'staging') }}
+
+jobs:
+  deploy:
+    name: Deploy Hosted (${{ inputs.environment || github.ref_name }})
+    runs-on: ubuntu-latest
+    # Production's environment asks its reviewer before the job starts.
+    environment: hosted-${{ inputs.environment || (github.ref_name == 'deploy/hosted-production' && 'production' || 'staging') }}
+    # OCCT's native and WebAssembly builds are 36 and 30 minutes where their caches are cold.
+    timeout-minutes: 150
+
+    steps:
+      - name: Check the deploy's settings
+        env:
+          CLOUDFLARE_API_TOKEN: ${{ secrets.CLOUDFLARE_API_TOKEN }}
+          CLOUDFLARE_ACCOUNT_ID: ${{ secrets.CLOUDFLARE_ACCOUNT_ID }}
+        run: |
+          case "$TARGET" in
+            staging|production) ;;
+            *) echo "No environment $TARGET: staging or production." >&2; exit 1 ;;
+          esac
+          missing=0
+          for name in CLOUDFLARE_API_TOKEN CLOUDFLARE_ACCOUNT_ID; do
+            if [ -z "${!name:-}" ]; then
+              echo "Missing GitHub Actions secret: $name (of the repository)" >&2
+              missing=1
+            fi
+          done
+          [ "$missing" = 0 ] || exit 1
+
+      - name: Check out repository
+        uses: actions/checkout@v7
+        with:
+          persist-credentials: false
+
+      - name: Set up dependencies
+        timeout-minutes: 10
+        uses: ./.github/actions/setup-deps
+        with:
+          playwright: "false"
+          # apps/docs: the front pages are its components, rendered by the build (apps/hosted/site.mjs).
+          npm: packages/core packages/ui apps/web apps/mcp apps/docs apps/hosted
+          # The kernel's OpenGL library and the stills' font, for the machine's runner's tests.
+          apt: libgl1-mesa-dri fonts-dejavu-core
+
+      # The names this environment's Worker and resources have, read from wrangler.jsonc (by the workspaces'
+      # TypeScript, which reads JSON with comments): the one place they are written. The KV namespace's title is the
+      # Worker's name and `-oauth`. Its custom domains are its two origins.
+      - name: Read the environment's names
+        run: |
+          node --input-type=module - <<'EOF' >>"$GITHUB_ENV"
+          import { readFileSync } from "node:fs";
+          import { createRequire } from "node:module";
+          const ts = createRequire(`${process.cwd()}/`)("typescript");
+          const file = "apps/hosted/wrangler.jsonc";
+          const { config, error } = ts.parseConfigFileTextToJson(file, readFileSync(file, "utf8"));
+          if (error) throw new Error(ts.flattenDiagnosticMessageText(error.messageText, "\n"));
+          const target = process.env.TARGET === "production" ? config : config.env[process.env.TARGET];
+          const bucket = (binding) => target.r2_buckets.find((entry) => entry.binding === binding).bucket_name;
+          const names = {
+            WRANGLER_ENV: process.env.TARGET === "production" ? "" : process.env.TARGET,
+            WORKER: target.name,
+            ORIGIN: target.vars.ORIGIN,
+            MCP_ORIGIN: target.vars.MCP_ORIGIN,
+            DATABASE: target.d1_databases.find((entry) => entry.binding === "DB").database_name,
+            KV_TITLE: `${target.name}-oauth`,
+            FILES_BUCKET: bucket("FILES"),
+            SHARES_BUCKET: bucket("SHARES"),
+          };
+          const domains = target.routes.filter((route) => route.custom_domain).map((route) => route.pattern).sort();
+          const origins = [names.ORIGIN, names.MCP_ORIGIN].map((origin) => new URL(origin).host).sort();
+          if (JSON.stringify(domains) !== JSON.stringify(origins)) {
+            throw new Error(`${file}: the custom domains ${domains} are not the origins ${origins}`);
+          }
+          for (const [name, value] of Object.entries(names)) console.log(`${name}=${value}`);
+          EOF
+
+      # libcad's native library, for Linux x86_64 as cad's published wheel carries it: the runner's tests read every
+      # .xbf through it, and the machine's wheel carries it.
+      - name: Link libcad's library
+        timeout-minutes: 140
+        uses: ./.github/actions/libcad-native
+        with:
+          from: here
+
+      - name: Run the hosted service's tests
+        run: scripts/test/test-hosted.sh
+
+      - name: Build the shared packages
+        run: npm run build:packages
+
+      # The view core's module, which the viewer reads every model with: built here (a dispatch holds none of
+      # another run's), OCCT from the cache its pins key, or built when the cache has none.
+      - name: Build the view core's module
+        timeout-minutes: 70
+        uses: ./.github/actions/libcad-wasm
+
+      - name: Build the viewer
+        env:
+          CAD_VIEWCORE: required
+        run: npm run build -w @cad/web
+
+      # The CAD app's page the MCP server serves: the shell (apps/mcp/dist/shell.html) and the hosted app it loads
+      # (apps/mcp/dist/hosted/app.js).
+      - name: Build the CAD app's page
+        run: npm run build -w @cad/mcp && npm run build:hosted -w @cad/mcp
+
+      # apps/hosted/viewer: the viewer, and mcp/, the
+      # CAD app's page.
+      - name: Build the Worker's assets
+        run: npm --prefix apps/hosted run build
+
+      # The machine's image is built from apps/hosted/builder/Dockerfile, which installs the wheel it finds in
+      # wheels/ beside it: cad's wheel of this commit for Linux x86_64, with the library linked above.
+      - name: Build cad's wheel for the machine
+        timeout-minutes: 10
+        run: |
+          python -m pip install --quiet --disable-pip-version-check build
+          python scripts/release/wheel_contents.py build apps/hosted/builder/wheels --platform manylinux_2_28_x86_64
+          ls -l apps/hosted/builder/wheels
+
+      # Each resource made where the account has none of its name, so a first deploy needs nothing made by hand and
+      # a later one changes nothing: the database (before its migrations), the KV namespace, whose id is written
+      # into this run's copy of wrangler.jsonc (never committed), and both buckets, the files bucket's lifecycle rule
+      # set as files-lifecycle.json says, every rule of the bucket replaced by its.
+      - name: Make the environment's resources
+        working-directory: apps/hosted
+        env:
+          CLOUDFLARE_API_TOKEN: ${{ secrets.CLOUDFLARE_API_TOKEN }}
+          CLOUDFLARE_ACCOUNT_ID: ${{ secrets.CLOUDFLARE_ACCOUNT_ID }}
+        run: |
+          wrangler() { npx --yes "$WRANGLER" "$@"; }
+          if wrangler d1 list --json | jq -e --arg name "$DATABASE" 'any(.[]; .name == $name)' >/dev/null; then
+            echo "D1 $DATABASE: there"
+          else
+            wrangler d1 create "$DATABASE"
+          fi
+
+          kv_id() { wrangler kv namespace list | jq -r --arg title "$KV_TITLE" '.[] | select(.title == $title) | .id'; }
+          id="$(kv_id)"
+          if [ -z "$id" ]; then
+            wrangler kv namespace create "$KV_TITLE"
+            id="$(kv_id)"
+          fi
+          if ! [[ "$id" =~ ^[0-9a-f]{32}$ ]]; then
+            echo "No KV namespace titled $KV_TITLE, or more than one: $id" >&2
+            exit 1
+          fi
+          echo "KV $KV_TITLE: $id"
+          # Both environments' bindings read `{ "binding": "OAUTH_KV" }`; the one this deploy reads takes the id.
+          [ "$(grep -c '{ "binding": "OAUTH_KV" }' wrangler.jsonc)" = 2 ] || { echo "wrangler.jsonc's OAUTH_KV bindings are not as this step expects" >&2; exit 1; }
+          sed -i "s/{ \"binding\": \"OAUTH_KV\" }/{ \"binding\": \"OAUTH_KV\", \"id\": \"$id\" }/" wrangler.jsonc
+
+          for bucket in "$FILES_BUCKET" "$SHARES_BUCKET"; do
+            if wrangler r2 bucket info "$bucket" >/dev/null 2>&1; then
+              echo "R2 $bucket: there"
+            else
+              wrangler r2 bucket create "$bucket"
+            fi
+          done
+          wrangler r2 bucket lifecycle set "$FILES_BUCKET" --file files-lifecycle.json --force
+
+      - name: Apply the database's migrations
+        working-directory: apps/hosted
+        env:
+          CLOUDFLARE_API_TOKEN: ${{ secrets.CLOUDFLARE_API_TOKEN }}
+          CLOUDFLARE_ACCOUNT_ID: ${{ secrets.CLOUDFLARE_ACCOUNT_ID }}
+        run: npx --yes "$WRANGLER" d1 migrations apply DB --remote --env="$WRANGLER_ENV"
+
+      # The Worker's own secrets and client ids are on it already, set by hand, and the deploy sends none: it keeps
+      # every secret, and every plain variable wrangler.jsonc does not name (`keep_vars`). A Worker that lacks one stops
+      # the deploy before anything changes; a Worker not there yet is deployed (a first deploy), and set by hand after,
+      # which the sign-in check below says until it is. Names alone are read, never a value. The image is built and
+      # pushed by `wrangler deploy` (Docker is on the runner), the machines moved to it at once; the custom domains are
+      # attached, their DNS records and certificates made by Cloudflare.
+      - name: Deploy the Worker
+        working-directory: apps/hosted
+        env:
+          CLOUDFLARE_API_TOKEN: ${{ secrets.CLOUDFLARE_API_TOKEN }}
+          CLOUDFLARE_ACCOUNT_ID: ${{ secrets.CLOUDFLARE_ACCOUNT_ID }}
+        run: |
+          settings="$(curl -sS -H "Authorization: Bearer $CLOUDFLARE_API_TOKEN" \
+            "https://api.cloudflare.com/client/v4/accounts/$CLOUDFLARE_ACCOUNT_ID/workers/scripts/$WORKER/settings")"
+          if jq -e '.success' <<<"$settings" >/dev/null; then
+            held="$(jq -r '.result.bindings[] | select(.type == "secret_text" or .type == "plain_text") | .name' <<<"$settings")"
+            missing=0
+            for name in GITHUB_CLIENT_ID GITHUB_CLIENT_SECRET GOOGLE_CLIENT_ID GOOGLE_CLIENT_SECRET EXPORT_KEY; do
+              if ! grep -qx "$name" <<<"$held"; then
+                echo "$WORKER holds no $name: set it on the Worker (Variables and Secrets, or wrangler secret put)" >&2
+                missing=1
+              fi
+            done
+            [ "$missing" = 0 ] || exit 1
+          elif jq -e 'any(.errors[]?; .code == 10007)' <<<"$settings" >/dev/null; then
+            echo "$WORKER is not there yet: this first deploy makes it; set its five on it after"
+          else
+            echo "Could not read $WORKER's settings: $(jq -c '.errors' <<<"$settings")" >&2
+            exit 1
+          fi
+          npx --yes "$WRANGLER" deploy --env="$WRANGLER_ENV" --containers-rollout immediate
+
+      # The new version reaches every location within moments, and a custom domain's first certificate within
+      # minutes: each check is asked again, five seconds apart, for at most five minutes, until it answers what the
+      # deploy should. Staging may be private, behind Cloudflare Access, which answers every request without a
+      # credential with a redirect to its sign-in on a cloudflareaccess.com host: a staging whose two origins both do
+      # is private, and is not asked the public checks, which it cannot answer. A staging with one origin behind
+      # Access is a mistake, its other origin being public, and fails. Production is never private: it is always
+      # asked the public checks, which a production behind Access fails.
+      - name: Check the deployed service
+        run: |
+          check() {
+            local label="$1" expected="$2" url="$3" method="${4:-GET}" got=""
+            for _ in $(seq 1 60); do
+              got="$(curl -sS -o /dev/null -X "$method" -w '%{http_code} %{redirect_url}' "$url" || true)"
+              if [ "$got" = "$expected" ]; then
+                echo "$label: $got"
+                return 0
+              fi
+              sleep 5
+            done
+            echo "$label: expected '$expected', got '$got' from $method $url" >&2
+            return 1
+          }
+          # Whether the origin answers Cloudflare Access's sign-in: a redirect whose target's host (the authority
+          # between the scheme and the next / ? or #, without its credentials and port) ends in .cloudflareaccess.com.
+          # Asked as patiently as `check`, for as long as curl gets no HTTP answer.
+          behind_access() {
+            local url="$1" got="" code url_out authority host
+            for _ in $(seq 1 60); do
+              got="$(curl -sS -o /dev/null -w '%{http_code} %{redirect_url}' "$url" || true)"
+              code="${got%% *}"
+              [ -n "$code" ] && [ "$code" != 000 ] && break
+              sleep 5
+            done
+            case "$code" in
+              301|302|303|307) ;;
+              *) return 1 ;;
+            esac
+            url_out="${got#* }"
+            case "$url_out" in
+              https://*) ;;
+              *) return 1 ;;
+            esac
+            authority="${url_out#https://}"
+            authority="${authority%%[/?#]*}"
+            host="${authority##*@}"
+            host="${host%%:*}"
+            host="${host,,}"
+            case "$host" in
+              ?*.cloudflareaccess.com) return 0 ;;
+              *) return 1 ;;
+            esac
+          }
+          if [ "$TARGET" = staging ]; then
+            private=0
+            public=""
+            for origin in "$ORIGIN" "$MCP_ORIGIN"; do
+              if [ "$origin" = "$ORIGIN" ]; then path=/privacy; else path=/.well-known/oauth-protected-resource/mcp; fi
+              if behind_access "$origin$path"; then
+                echo "$origin: answers Cloudflare Access's sign-in, so it is private"
+                private=$((private + 1))
+              else
+                public="$origin"
+              fi
+            done
+            if [ "$private" = 2 ]; then
+              echo "Staging is private: the public checks are not asked of it."
+              exit 0
+            elif [ "$private" = 1 ]; then
+              echo "Staging is half private: Cloudflare Access does not answer for $public, which is public" >&2
+              exit 1
+            fi
+          fi
+          status=0
+          check "GET / leads to the project's site" "302 https://www.texttocad.dev/" "$ORIGIN/" || status=1
+          check "The privacy policy" "200 " "$ORIGIN/privacy" || status=1
+          check "The account needs a caller" "401 " "$ORIGIN/v1/account" || status=1
+          check "An unknown share is missing" "404 " "$ORIGIN/v1/shares/AAAAAAAAAAAAAAAAAAAAAA" || status=1
+          check "The earlier service's uploads are over" "410 " "$ORIGIN/v1/shares/AAAAAAAAAAAAAAAAAAAAAA" PUT || status=1
+          check "The authorization server's metadata" "200 " "$ORIGIN/.well-known/oauth-authorization-server" || status=1
+          check "The MCP server's metadata" "200 " "$MCP_ORIGIN/.well-known/oauth-protected-resource/mcp" || status=1
+          check "The MCP server needs a token" "401 " "$MCP_ORIGIN/mcp" POST || status=1
+          # The sign-in page offers each provider whose client id the Worker holds: both, once the secrets are up.
+          page="$(curl -sS "$ORIGIN/signin" || true)"
+          for provider in github google; do
+            if grep -q "href=\"/signin/$provider?" <<<"$page"; then
+              echo "The sign-in page offers $provider"
+            else
+              echo "The sign-in page offers no $provider: is its client id set on the Worker?" >&2
+              status=1
+            fi
+          done
+          exit "$status"

@@ -13,8 +13,9 @@ the index (``UV_FIND_LINKS``, ``CAD_UPDATE_FIND_LINKS``), and the version feed i
 seconds, not every half minute (``CAD_ENGINE_TEND_SECONDS``), and so wait two of those tendings, not a minute, after
 they start before the plugin first catches up; nothing else of their timing changes. Where a route needs time to pass
 beyond that, it sets back the stamp that time is read from, while nothing writes it: the feed's (an hour,
-``an_hour_passes``), and in ``self-stopped-midway`` the last beat of a worker it stopped (twenty minutes). No route
-waits for a server to be idle: cad's own update never does. No real agent app is on any PATH.
+``an_hour_passes``: the hourly check is then due, and the next command or tending starts it), and in
+``self-stopped-midway`` the last beat of a worker it stopped (twenty minutes). No route waits for a server to be idle:
+cad's own update waits for no page in view and no command running, never for idleness. No real agent app is on any PATH.
 
 Every computer has a folder of releases of its own, holding only those that are out (``Box.out``): the install command
 installs PyPI's newest, and so does cad's own update (``uv tool upgrade cad``, which reads that folder as ``uv tool
@@ -30,28 +31,34 @@ build's server runs once where cad got newer, installs the plugin with cad's own
 route of cad updating itself the count stays 0, and the run is read from cad's record of it (``caught_up``). The feed
 keeps which address each cad read it at (``addresses``): this build reads none of the feed's, but PyPI (the stand-in,
 ``pypi``) and the notices (``/v1/notices``); a shipped release 0.11.12 or later ``/v1/releases``, an older one
-``/v1/versions``; a route where one read the other's fails, ``self-at-start`` checks this build read PyPI and the
+``/v1/versions``; a route where one read the other's fails, ``self-checked`` checks this build read PyPI and the
 notices and ``updater`` the shipped release the old address.
 
 **cad updating itself** (a computer the install command set up, but where a route says otherwise: cad a uv tool, its
 automatic updates on). uv installed cad, and cad's update has the computer's own uv upgrade it where it is, to the
 newest release uv finds (``uv tool upgrade cad``, by the worker, ``auto_update_helper``, which uv runs from that
 release in its cache: built first as ``cad@latest``, then run ``--from "cad==<the release built>"``; the computer's
-folder of releases resolves it as it does the upgrade, and the record names it as the ``worker``), at two moments alone: a person's ask (the viewer's
-button, ``POST /api/v1/local/update``; a typed ``cad update``) and the server's next start, where the feed as last read
-names a newer release (the start becomes the update). So an update ends, wherever it is checked
+folder of releases resolves it as it does the upgrade, and the record names it as the ``worker``): at a person's ask
+(the viewer's button, ``POST /api/local/update``; a typed ``cad update``), at once, and when the hourly check, which a
+command or the server's tending starts once the last is an hour old, finds a newer release on PyPI: that update waits
+for no page in view and no command running before it switches. So an update ends, wherever it is checked
 (``in_place``), with uv listing the new release as its tool in the same environment, that environment holding its one
 ``cad-<release>.dist-info``, whole, and nothing left without its ``RECORD``, uv's receipt requiring what it did (no
 pin written), ``cad --version`` saying it and, where a server runs, the server answering as it from the environment.
 
-- ``self-own-command``: ``self-at-start``'s update at a start, but the server started by the environment's own ``cad``
-  (``Scripts\\cad.exe`` on Windows), as the MCP transport starts it: that command is spared and runs the program uv
-  replaces, which Windows refuses to delete; the update installs all the same.
-- ``self-at-start``: the next release out and an hour passed: the start goes by the feed as last read (nothing newer)
-  and starts the release installed; the server reads the feed and the button offers the next release, nothing begun;
-  then the server's next start is the update (``start_updates``): ``cad server start`` says the next release runs (exit
-  0), no server of the release before answered the door in between (a copy of its client looking every 50 ms), the
-  update automatic; that server serves the viewer and, the plugin's switch on, runs ``cad plugin install`` once.
+- ``self-checked``: the next release out and an hour passed: a ``cad status`` (or the server's tending) starts the
+  check, detached, and returns before the update ends (``checks_update``); the check reads PyPI and the notices and
+  begins the update, automatic, which switches at once (no page in view, no command running): the door answered as
+  the release before, then the next, never the first again; that server serves the viewer and, the plugin's switch
+  on, runs ``cad plugin install`` once.
+- ``self-own-command``: ``self-checked``'s update, the check begun by the environment's own ``cad``
+  (``Scripts\\cad.exe`` on Windows), as the MCP transport runs it, with no server running: the switch waits for that
+  command to end, and the update installs and starts the next release's server.
+- ``self-linked``: the update while a build worker of the release before runs from an environment of its own whose
+  files uv linked from the same cache as the tool's (hard links: one file under two names): the switch neither waits
+  for nor stops it; replacing the tool's files does not fail on the other environment's open ones, or the worker
+  repairs, which the route says; the build worker runs on and ends 0. The case for Windows, where a mapped file may
+  refuse the delete of another of its names.
 - ``self-button``: the viewer's button, PyPI out of reach (the stand-in answering 503): 202, the update a person's, the
   server restarted on the next release; then PyPI reachable, the button again, to the release after; an open page's
   port and token reach the last.
@@ -59,15 +66,16 @@ pin written), ``cad --version`` saying it and, where a server runs, the server a
   release on PyPI it updates and restarts the server, saying its one step on stderr, and the new server runs ``cad
   plugin install`` once; then with no server running and PyPI out of reach, it updates to the newest release uv
   finds and starts no server: nothing of the computer runs after it.
-- ``self-waits``: nothing updates in the background: a page asking every 2 s and a command every 3 s, the feed read
-  naming the next release, ten tendings, and the same server process, nothing begun, the environment as it was, the
-  button offering it; with automatic updates off a start starts the release installed; on again, the next start is the
-  update, the page and the commands going on.
+- ``self-waits``: with automatic updates off, the check an hour on reads the next release and begins nothing, the
+  button offering it; on, the check begins the update, which waits while a page is in view (its event stream open):
+  ten tendings, the same server, the environment as it was, the button offering it (``idle``); the page hidden, it
+  waits while a command runs (a hold of the commands' lock); the command ended, it switches, an agent's ``cad status``
+  every 3 s going on.
 - ``self-rollback``: a release whose server cannot start (its ``cad_server/_internal/engine_daemon.py`` raises),
-  named by the feed: the start that becomes the update goes back by itself (``failed``, ``start_failed``, ``restored``:
-  uv's tool the release before again, serving the pages' port), counted; another start does not try it again; a
-  typed ``cad update`` does, and says in one line that the release before runs again; then the release after it
-  updates at the next start.
+  out: the update the check began goes back by itself (``failed``, ``start_failed``, ``restored``: uv's tool the
+  release before again, serving the pages' port), counted; the next check does not try it again; a typed ``cad
+  update`` does, and says in one line that the release before runs again; then the release after it updates by the
+  next check.
 - ``self-uninstallable``: a release uv cannot install (it requires a package no index has), the newest there is: uv
   cannot build the worker's environment of the newest cad, so no worker starts, every file there is as it was, cad
   runs and its server answers; the cause read from uv's words (``no_release``, or ``config_index`` where an index
@@ -81,17 +89,17 @@ pin written), ``cad --version`` saying it and, where a server runs, the server a
   --version``, ``cad server status`` and ``cad server start``, as agent apps call it: cad ends healthy. Every call that
   failed overlapped the update (its record's ``at`` to ``ended``); on Windows each also failed fast (``FAST_SECONDS``)
   and never met a cad half replaced (``HALF_REPLACED``); elsewhere they are said.
-- ``self-pinned``: a person's own ``uv tool install cad==<release>``: the start, the feed naming the next release,
-  starts the release installed and counts the update blocked once (``pinned``); ``cad update`` refuses in one line
+- ``self-pinned``: a person's own ``uv tool install cad==<release>``: the check, PyPI naming the next release,
+  begins nothing and counts the update blocked once (``pinned``); ``cad update`` refuses in one line
   that says how to unpin; the button answers 409 ``pinned``; nothing begins, the receipt as the person wrote it.
 - ``self-major``: a new major version is a release as any other: ``cad update --major`` is no option (exit 2,
-  nothing begun); with a release a major up out, the server's next start is the update to it, on a computer whose
+  nothing begun); with a release a major up out, the check begins the update to it, on a computer whose
   uv still holds the range 0.11.12 to 0.11.17 wrote (``cad>=<release>,<N``): the upgrade keeps to it, so the worker
   installs cad over uv's record in place (``uv tool install --upgrade cad``), which replaces it, and the new major
   runs.
-- ``self-stopped-midway``: the worker of the update a start began stopped the moment it is seen (uv's run of it
+- ``self-stopped-midway``: the worker of the update the check began stopped the moment it is seen (uv's run of it
   and the worker both), before it reaches uv's upgrade: the record left underway, cad as it was; twenty minutes
-  pass with no beat (its last beat set back) and the attempt is lost; the next start begins nothing (the schedule waits an hour after a try); a typed ``cad update``
+  pass with no beat (its last beat set back) and the attempt is lost; the next check begins nothing (the schedule waits an hour after a try); a typed ``cad update``
   installs the release, the automatic try before kept as lost.
 - ``self-hop``: the shipped ``SHIPPED`` (0.11.18, the release most computers update from) installed from PyPI as a
   uv tool, its server running: its own ``cad
@@ -189,6 +197,7 @@ import os
 import re
 import shlex
 import shutil
+import socket
 import signal
 import subprocess
 import sys
@@ -240,13 +249,13 @@ INSTALL_PS1 = REPO_ROOT / "scripts" / "install" / "install.ps1"
 INSTALL_PY = REPO_ROOT / "scripts" / "install" / "install.py"
 # A server started as a page link starts it, by a Python of the release (its own client), and what it says: its token
 # and port.
-START = "import json\nfrom cad.engine import client\nprint(json.dumps(client.request({'op': 'http'})))"
+START = "import json\ntry:\n    from cad._engine import client\nexcept ImportError:  # an earlier release: cad.engine\n    from cad.engine import client\nprint(json.dumps(client.request({'op': 'http'})))"
 # Asked as no command (``internal``): a rehearsal's look never counts as work, which would keep a server from the quiet
 # moment the bridge's hand-over waits for.
 # Whether the shipped release's server answers its own client, asked by that client: "None" once it is gone.
-OLD_STATUS = ("from cad.engine import client\ntry:\n    gone = client.request({'op': 'status'}, start=False) is None\n"
+OLD_STATUS = ("try:\n    from cad._engine import client\nexcept ImportError:  # an earlier release: cad.engine\n    from cad.engine import client\ntry:\n    gone = client.request({'op': 'status'}, start=False) is None\n"
               "except ConnectionError:\n    gone = True\nprint(gone)")
-ASK = ("import json, sys\nfrom cad.engine import client\n"
+ASK = ("import json, sys\ntry:\n    from cad._engine import client\nexcept ImportError:  # an earlier release: cad.engine\n    from cad.engine import client\n"
        "print(json.dumps(client.request({'op': sys.argv[1], 'internal': True}, start=False)))")
 
 
@@ -461,12 +470,21 @@ class Box:
             return status, {"body": data[:200].decode("utf-8", "replace")}
 
     def read(self, name: str) -> dict:
-        """A JSON file of the state folder (the data folder of 0.11.11 and of a uv tool's cad alike), or {}."""
-        try:
-            found = json.loads((self.state / name).read_text(encoding="utf-8"))
-        except (OSError, ValueError):
-            return {}
-        return found if isinstance(found, dict) else {}
+        """A JSON file of the state folder (the data folder of 0.11.11 and of a uv tool's cad alike), or {}. A file
+        that is there and does not read is read again for a moment: cad replaces its records whole, and on Windows
+        a read that meets the replacement is refused, which is no empty record."""
+        path, deadline = self.state / name, time.monotonic() + 5.0
+        while True:
+            try:
+                found = json.loads(path.read_text(encoding="utf-8"))
+            except FileNotFoundError:
+                return {}
+            except (OSError, ValueError):
+                if time.monotonic() > deadline:
+                    return {}
+                time.sleep(0.05)
+                continue
+            return found if isinstance(found, dict) else {}
 
     def read_old(self, name: str) -> dict:
         """A JSON file of the shipped release's state folder, or {}."""
@@ -565,11 +583,13 @@ class Box:
         return found if isinstance(found, dict) else None
 
     def serving(self, version: str) -> dict | None:
-        """The server answering on the pages' port, with their token, as ``version``; its answer, else None."""
+        """The server answering on the pages' port, with their token, as ``version``; its answer, else None. Asked at
+        the address every release answers it at, a shipped one's and this build's alike: ``GET /api/v1/server``, which
+        a page of a shipped release reads to reload into the next (this build's hand-over to it, ``release``)."""
         status, answer = self.http("GET", "/api/v1/server")
         return answer if status == 200 and answer.get("release") == version else None
 
-    # The feed as last read, in the data folder: this build's (``cad_server.updates.FILE``) and 0.11.11's, each its own.
+    # The feed as last read, in the data folder: this build's (``cad._update.newest.FILE``) and 0.11.11's, each its own.
     FEED_FILES = ("releases.json", "versions.json")
 
     def an_hour_passes(self) -> None:
@@ -600,7 +620,7 @@ class Box:
         """The shipped release's server, as an hour passes while it runs: stopped by its own client and awaited until
         its door is gone, the feed's stamp set back, and started again as a page link starts it (the same port and
         token, which it keeps)."""
-        self.run([python, "-c", "from cad.engine import client\nclient.request({'op': 'stop'}, start=False)"],
+        self.run([python, "-c", "try:\n    from cad._engine import client\nexcept ImportError:  # an earlier release: cad.engine\n    from cad.engine import client\nclient.request({'op': 'stop'}, start=False)"],
                  check=False, timeout=60)
         self.until(lambda: self.run([python, "-c", OLD_STATUS], check=False, timeout=60).stdout.strip() == "True",
                    "the shipped release's server gone")
@@ -616,7 +636,7 @@ class Box:
             self.run([self.cad(), "server", "stop"], check=False, timeout=120)
         for python in self.pythons:
             if python.exists():
-                self.run([python, "-c", "from cad.engine import client\nclient.request({'op': 'stop'}, start=False)"],
+                self.run([python, "-c", "try:\n    from cad._engine import client\nexcept ImportError:  # an earlier release: cad.engine\n    from cad.engine import client\nclient.request({'op': 'stop'}, start=False)"],
                          check=False, timeout=60)
         deadline = time.monotonic() + rc.GONE_SECONDS
         left = self.computer.processes()
@@ -765,11 +785,11 @@ def launcher(path: Path) -> bool:
 
 # What the server's environment holds of the update's book, asked of the release that runs: why the last attempt did
 # not install what it was for (``auto_update.cause``: ``lost`` once its worker has been silent too long).
-CAUSE = "from cad_server._internal import auto_update as a\nprint(a.cause(a.last() or {}) or '')"
+CAUSE = "from cad._update import auto as a\nprint(a.cause(a.last() or {}) or '')"
 # How long an attempt's worker may be silent before the attempt is taken for lost (``auto_update.LOST_SECONDS``),
 # and a minute more: how far ``self-stopped-midway`` sets the last beat of a worker it stopped back.
 LOST_SECONDS = 21 * 60.0
-# What ``cad server start`` says (``cad.engine.client.start``): where it started a server of the release it is, and
+# What ``cad server start`` says (``cad._engine.client.start``): where it started a server of the release it is, and
 # where it stood by while cad's own update switched releases and the server that answered is the next release's -- a
 # start that became the update.
 STARTED = "started the cad server (cad {release})"
@@ -920,11 +940,11 @@ def read_json(path: Path) -> dict:
     return found if isinstance(found, dict) else {}
 
 
-def in_place(box: Box, before: Tool, release: str, *, server: bool = True, repaired: bool = False) -> None:
+def in_place(box: Box, before: Tool, release: str, *, server: bool = True, repaired: bool | None = False) -> None:
     """cad at ``release``, upgraded in place by uv, as the update leaves it: uv lists ``release`` as its tool, in the
     same environment; the environment holds that one ``cad-<release>.dist-info``, whole, and nothing without its
     ``RECORD``; uv's receipt as it was (no pin written), or, ``repaired`` (the worker's ``uv tool install --force``),
-    naming cad alone, no range; ``cad --version`` from uv's bin folder says ``release``; and, with ``server``, the server
+    naming cad alone, no range (None: either); ``cad --version`` from uv's bin folder says ``release``; and, with ``server``, the server
     answers as ``release`` from the environment."""
     tool = box.tool() or {}
     problems = []
@@ -934,9 +954,9 @@ def in_place(box: Box, before: Tool, release: str, *, server: bool = True, repai
         problems.append(f"the environment holds {dist_infos(before.env)}, without their RECORD {unrecorded(before.env)}")
     if box.version() != f"cad {release}":
         problems.append(f"cad --version says {box.version()!r}")
-    if not repaired:
+    if repaired is False:
         problems += before.same_receipt()
-    elif before.requires() != [{"name": "cad"}]:
+    elif before.requires() != [{"name": "cad"}] and (repaired or before.same_receipt()):
         problems.append(f"uv's receipt requires {before.requires()}, not cad alone")
     if problems:
         raise Failed(f"{box.label}: cad upgraded in place to {release}:\n  " + "\n  ".join(problems) + f"\n{box.said()}")
@@ -946,14 +966,14 @@ def in_place(box: Box, before: Tool, release: str, *, server: bool = True, repai
 
 def viewer(box: Box, release: str) -> str:
     """The viewer served by the server of ``release``: ``GET /api/v1/server`` names ``release``; and where this run's
-    wheels carry the built viewer (cad's wheel of ``release`` holds ``cad_server/_runtime/viewer/index.html``), ``GET
+    wheels carry the built viewer (cad's wheel of ``release`` holds ``cad/_static/viewer/index.html``), ``GET
     /`` answers 200 with that page and its module script 200. The route's line."""
     box.until(lambda: box.serving(release), f"{release}'s server answering GET /api/v1/server with the page token",
               seconds=90)
     wheel = next(box.wheels.glob(f"cad-{release}-*.whl"), None)
     try:
         with zipfile.ZipFile(wheel) as archive:
-            page = archive.read("cad_server/_runtime/viewer/index.html").decode("utf-8")
+            page = archive.read("cad/_static/viewer/index.html").decode("utf-8")
     except (TypeError, OSError, KeyError, zipfile.BadZipFile):
         return (f"`GET /api/v1/server` answered by {release}; the page itself not asked: this run's wheels carry no "
                 "built viewer (built from the source: pass --wheels)")
@@ -977,7 +997,7 @@ def pages(box: Box, version: str) -> None:
 
 
 # What a typed ``cad update`` says where its update left no cad that runs and the worker installs cad again whole:
-# once, on stderr, as that begins (``cad_server.cli.update.AGAIN``), and then how it ended, as of any update; on
+# once, on stderr, as that begins (``cad._cli.update.AGAIN``), and then how it ended, as of any update; on
 # Windows, where the command's own process holds the environment the repair removes, it says so and leaves instead
 # (``REPAIRING``), exit 1.
 AGAIN = "cad: the update could not finish in place, so cad is being installed again"
@@ -992,7 +1012,9 @@ def typed_update(box: Box, was: str, target: str, *, server: bool | None = True,
     updated to <target>`` (then ``also``) on stdout, exit 0. The step may go unsaid where the update was over before
     the command looked. ``repaired``: the update leaves no cad that runs and the worker installs it again whole, so the
     command says so on stderr (``AGAIN``) and waits for its end; on Windows it says so and exits 1 (``REPAIRING``).
-    None: either that or no repair. The record, ``installed`` and typed."""
+    That too may go unsaid: the command looks twice a second, and an install from uv's cache can be over between two
+    looks (the caller reads the repair in the worker's log; ``cad update``'s own tests hold what it says of each
+    phase it sees). None: either that or no repair. The record, ``installed`` and typed."""
     began = time.time()
     done = box.run([box.cad(), "update"], check=False, timeout=SECONDS + 60)
     step = f"cad: updating cad {was} to {named or f'cad {target}'}"
@@ -1003,7 +1025,7 @@ def typed_update(box: Box, was: str, target: str, *, server: bool | None = True,
     said = [line for line in said if not again or line != AGAIN]
     if repaired is not False and WINDOWS and done.returncode == 1 and REPAIRING in done.stderr:
         pass  # the repair's, where the command must leave: the record says how it ended
-    elif (repaired is True and not again) or (done.returncode, done.stdout.strip().splitlines()) != (
+    elif (done.returncode, done.stdout.strip().splitlines()) != (
             0, [f"cad {was} updated to {target}", *also]) or said not in (*steps, []):
         raise Failed(f"{box.label}: cad update exited {done.returncode}:\n{done.stdout}\n{done.stderr}\n{box.said()}")
     record = updated(box, target, after=began - 1)
@@ -1027,15 +1049,15 @@ def reads_the_feed(box: Box, latest: str) -> None:
 
 
 def button(box: Box) -> tuple[int | None, dict]:
-    """What the viewer's update button shows (``GET /api/v1/server``'s ``cadUpdate``), and the status."""
-    status, answer = box.http("GET", "/api/v1/server")
-    return status, answer.get("cadUpdate") or {}
+    """What this build's viewer's update button shows (``GET /api/server``'s ``update``), and the status."""
+    status, answer = box.http("GET", "/api/server")
+    return status, answer.get("update") or {}
 
 
 def click(box: Box) -> tuple[int | None, dict]:
-    """The viewer's update button clicked: ``POST /api/v1/local/update`` ``{}``, as a page posts it, answered once uv
-    has built the release the worker runs from."""
-    return box.http("POST", "/api/v1/local/update", body=b"{}",
+    """This build's viewer's update button clicked: ``POST /api/local/update`` ``{}``, as a page posts it, answered once
+    uv has built the release the worker runs from."""
+    return box.http("POST", "/api/local/update", body=b"{}",
                     headers={"x-cad-viewer": "1", "Content-Type": "application/json"}, timeout=SECONDS)
 
 
@@ -1051,7 +1073,10 @@ def nothing_begun(box: Box, why: str, *, at: object = None) -> None:
 # (``Watch``): a first line once it looks, then a line for each look, the release or null.
 WATCH = """import json, os, sys, threading, time
 sys.path.insert(0, sys.argv[1])
-from cad.engine import client
+try:
+    from cad._engine import client
+except ImportError:  # an earlier release: cad.engine
+    from cad.engine import client
 def end():
     sys.stdin.read()
     os._exit(0)
@@ -1106,78 +1131,76 @@ class Watch:
         return list(self.seen)
 
 
-def start_updates(box: Box, before: Tool, was: str, target: str, *, repaired: bool = False,
-                  starter: Path | None = None) -> tuple[dict, str]:
-    """The server's next start, with the feed as last read naming ``target`` newer than ``was``: stopped by its own
-    command, then ``cad server start``, which becomes the update -- the server of ``was`` it starts begins it and
-    serves nothing, the worker upgrades cad in place and starts ``target``'s, and the command returns once that one
-    answers, saying it runs (``UPDATED``), exit 0. No server of ``was`` answered the door from the stop until
-    ``target``'s did, as a client looking every 50 ms sees it (``Watch``). The update is automatic (not typed). The
-    record, and the route's line. ``starter``: the command that starts the server (uv's bin ``cad`` by default)."""
-    box.run([box.cad(), "server", "stop"])
+def checks_update(box: Box, before: Tool, was: str, target: str, *, repaired: bool | None = False,
+                  command: Path | None = None, stopped: bool = False) -> tuple[dict, str]:
+    """The hourly check due again (``an_hour_passes``), PyPI naming ``target`` newer than ``was``: a ``cad status``
+    (by ``command``: uv's bin ``cad`` by default) starts it, or the server's own tending does first, detached; the
+    command returns without waiting on it. The check begins the update, automatic, and, no page in view and no
+    command running, the worker upgrades cad in place and starts ``target``'s server. The door answered as ``was``'s
+    server until the switch (none, ``stopped``: the server was stopped first) and as ``target``'s after it, never
+    ``was``'s again, as a client looking every 50 ms sees it (``Watch``). The record, and the route's line."""
+    if stopped:
+        box.run([box.cad(), "server", "stop"], check=False)
     watch = Watch(box, before.env)
     try:
+        box.an_hour_passes()
         began = time.time()
-        done = box.run([starter or box.cad(), "server", "start"], check=False)
-        took = time.time() - began
+        done = box.run([command or box.cad(), "status"], check=False)
+        returned = time.time()
         record = updated(box, target, after=began - 1)
         box.until(lambda: watch.saw(target), f"the watch on the door seeing {target}'s server", seconds=60)
     finally:
         seen = watch.stop()
-    said = UPDATED.format(release=target, was=was)
-    if (done.returncode, done.stdout.strip()) != (0, said) or seen != [target]:
-        raise Failed(f"{box.label}: cad server start with {target} named exited {done.returncode} in {took:.1f} s:\n"
-                     f"{done.stdout}\n{done.stderr}\nthe door answered as {seen} ({watch.looks} looks)\n{box.said()}")
+    if done.returncode != 0 or seen != ([target] if stopped else [was, target]) or returned >= record.get("ended", 0):
+        raise Failed(f"{box.label}: the hourly check with {target} out: cad status exited {done.returncode}:\n"
+                     f"{done.stdout}\n{done.stderr}\nthe door answered as {seen} ({watch.looks} looks), the record "
+                     f"{record}\n{box.said()}")
     if (record.get("asked"), record.get("from")) != (False, was) or "restored" in record:
-        raise Failed(f"{box.label}: the update a start began: {record}\n{box.said()}")
+        raise Failed(f"{box.label}: the update the check began: {record}\n{box.said()}")
     in_place(box, before, target, repaired=repaired)
-    return record, (f"`cad server start`: {said!r} in {took:.1f} s (exit 0); no server of {was} answered the door "
-                    f"from the stop until {target}'s did, {watch.looks} looks")
+    return record, (f"the check an hour on: `cad status` returned before the update ended; the door answered as "
+                    f"{' then '.join(seen)}, {watch.looks} looks")
 
 
-def self_at_start(box: Box) -> None:
-    """The server's next start is the update, where the feed as last read names a newer release; the new server
-    serves the viewer and runs ``cad plugin install`` once."""
+def checked(box: Box) -> None:
+    """The hourly check due again (``an_hour_passes``), started by a ``cad status``, and awaited until it has read
+    PyPI and its process has ended: whatever it was to begin, it has begun."""
+    box.an_hour_passes()
+    began = time.time()
+    box.run([box.cad(), "status"])
+    box.until(lambda: box.read("releases.json").get("checked", 0) > began - 1 and not any(
+        "cad._update.check" in ((rc.windows_command_line(pid) or "") if WINDOWS else command)
+        for pid, command in box.computer.processes()), "the hourly check read PyPI and ended")
+
+
+def self_checked(box: Box) -> None:
+    """The hourly check is the update, where PyPI names a newer release: an hour on, a command (or the server's
+    tending) starts it, it reads PyPI and the notices, and begins the update, which switches with no page in view and
+    no command running; the new server serves the viewer and runs ``cad plugin install`` once."""
     box.set_up("on")
     before = Tool(box)
     box.out(NEXT)
-    # An hour passes: the start goes by the feed as last read, naming nothing newer, and starts the release installed;
-    # then the server reads the feed, and the button offers the next release. Nothing updates meanwhile.
-    started = box.hour_later()
-    if started != STARTED.format(release=NEW):
-        raise Failed(f"{box.label}: cad server start, the feed as last read naming nothing newer, said {started!r}")
-    reads_the_feed(box, NEXT)
+    record, line = checks_update(box, before, NEW, NEXT)
     read_feed(box, "pypi", "cad")  # PyPI itself names the release, and the notices come from their own address
     read_feed(box, "notices", "cad")
     if ("releases", "cad") in box.feed.reads:
         raise Failed(f"{box.label}: this build read the version feed of 0.11.12 to 0.11.18: {sorted(set(box.feed.reads))}")
-    status, shown = button(box)
-    if (status, shown.get("latest"), shown.get("state")) != (200, NEXT, "idle"):
-        raise Failed(f"{box.label}: the update button with {NEXT} named: {status} {shown}")
-    nothing_begun(box, "the server read the feed")
-    say(f"        {NEXT} out, an hour passed: `cad server start` started {NEW} ({started!r}); the server read the feed, "
-        f"the button offers {NEXT}, nothing begun")
-    record, line = start_updates(box, before, NEW, NEXT)
-    say(f"        then {line}; {NEW} -> {NEXT} in place: uv lists {NEXT}, its receipt as it was")
+    say(f"        {NEXT} out: {line}; {NEW} -> {NEXT} in place: uv lists {NEXT}, its receipt as it was")
     caught_up(box, NEXT)
     say(f"        {viewer(box, NEXT)}; the new server ran `cad plugin install`, once, exit 0 (tries {record['tries']})")
     pages(box, NEXT)
 
 
 def self_own_command(box: Box) -> None:
-    """The server's next start is the update where the command that starts it is the environment's own ``cad``
-    (``Scripts\\cad.exe`` on Windows), as the MCP transport starts the installed cad's server
-    (``cad_mcp.shim.installed``), not uv's bin one: that command is spared and runs the very program uv replaces, which
-    Windows refuses to delete. The update installs all the same (seen in the field and on a VM as `denied`)."""
+    """The check begun by the environment's own ``cad`` (``Scripts\\cad.exe`` on Windows), as the MCP transport runs
+    the installed cad, not uv's bin one, with no server running: the switch waits for that command to end (the lock
+    it holds), so nothing of the environment runs the program uv replaces, and the update installs and starts the
+    new server."""
     box.set_up("on")
     before = Tool(box)
     box.out(NEXT)
-    started = box.hour_later()
-    if started != STARTED.format(release=NEW):
-        raise Failed(f"{box.label}: cad server start, the feed as last read naming nothing newer, said {started!r}")
-    reads_the_feed(box, NEXT)
     own = before.env / ("Scripts/cad.exe" if WINDOWS else "bin/cad")
-    record, line = start_updates(box, before, NEW, NEXT, starter=own)
+    record, line = checks_update(box, before, NEW, NEXT, command=own, stopped=True)
     say(f"        by the environment's own {own.name}: {line}; {NEW} -> {NEXT} in place (tries {record['tries']})")
 
 
@@ -1210,7 +1233,7 @@ def self_button(box: Box) -> None:
     now = box.ask(rc.interpreter(before.env), "status") or {}
     if now.get("pid") == first.get("pid"):
         raise Failed(f"{box.label}: the server was not restarted: {first}, {now}")
-    say(f"        PyPI out of reach: the button's `POST /api/v1/local/update` {{}}: 202; {NEW} -> {NEXT} in place "
+    say(f"        PyPI out of reach: the button's `POST /api/local/update` {{}}: 202; {NEW} -> {NEXT} in place "
         f"({record['detail']!r}), the server restarted on it")
     pages(box, NEXT)
     box.out(AFTER)
@@ -1265,8 +1288,8 @@ def self_typed(box: Box) -> None:
 
 
 class Page:
-    """A viewer page open on the computer's port, and shown: it asks ``GET /api/v1/server`` every ``every`` seconds
-    until ``stop``. ``seen``: the release each question was answered by, None where none answered."""
+    """A viewer page of this build open on the computer's port, and shown: it asks ``GET /api/server`` every ``every``
+    seconds until ``stop``. ``seen``: the release each question was answered by, None where none answered."""
 
     def __init__(self, box: Box, every: float = 2.0) -> None:
         self.box, self.every, self.done = box, every, threading.Event()
@@ -1276,7 +1299,7 @@ class Page:
 
     def look(self) -> None:
         while True:
-            status, answer = self.box.http("GET", "/api/v1/server")
+            status, answer = self.box.http("GET", "/api/server")
             self.seen.append(answer.get("release") if status == 200 else None)
             if self.done.wait(self.every):
                 return
@@ -1288,8 +1311,8 @@ class Page:
 
 
 class Commands:
-    """An agent at work on the computer: ``cad server status`` run every ``every`` seconds, a command the server counts
-    as one (it is no rehearsal's look, ``ASK``), until ``stop``. ``ran``: when each one a server answered ended."""
+    """An agent at work on the computer: ``cad status`` run every ``every`` seconds, a command that holds the lock
+    the update's switch takes while it runs, until ``stop``. ``ran``: when each one that ended well ended."""
 
     def __init__(self, box: Box, every: float = 3.0) -> None:
         self.box, self.every, self.done = box, every, threading.Event()
@@ -1300,7 +1323,7 @@ class Commands:
     def call(self) -> None:
         while True:
             try:
-                done = self.box.run([self.box.cad(), "server", "status"], check=False, timeout=60)
+                done = self.box.run([self.box.cad(), "status"], check=False, timeout=60)
             except OSError:  # on Windows an update moves uv's bin cad.exe aside for a moment: the call fails at once
                 done = None
             if done is not None and done.returncode == 0:
@@ -1314,82 +1337,178 @@ class Commands:
         return list(self.ran)
 
 
+class Shown:
+    """A viewer page in view: its event stream (``GET /api/events``) held open on the computer's port with the page
+    token, as a page holds it while shown, until ``hide`` closes it, as a page hidden does."""
+
+    def __init__(self, box: Box) -> None:
+        self.socket = socket.create_connection(("127.0.0.1", box.port), timeout=SECONDS)
+        self.socket.sendall(f"GET /api/events?home=recents HTTP/1.1\r\nHost: 127.0.0.1:{box.port}\r\n"
+                            f"Authorization: Bearer {box.token}\r\n\r\n".encode())
+        head = b""
+        while b"\r\n\r\n" not in head:
+            chunk = self.socket.recv(4096)
+            if not chunk:
+                raise Failed(f"{box.label}: the page's event stream was refused")
+            head += chunk
+        if not head.startswith(b"HTTP/1.1 200"):
+            raise Failed(f"{box.label}: the page's event stream: {head[:200]!r}")
+
+    def hide(self) -> None:
+        self.socket.close()
+
+
+# A command running, as the lock every ``cad`` command holds while it runs sees it (``in_use.hold``), by the
+# environment's own Python: ``held`` once it holds it, and it lets go at a line on its stdin.
+HOLDS = "import sys\nfrom cad._update import in_use\nheld = in_use.hold()\nprint('held' if held else 'none', " \
+        "flush=True)\nsys.stdin.readline()\n"
+
+
 def self_waits(box: Box) -> None:
-    """Nothing updates in the background: a server kept busy by a page and an agent, the feed read naming a newer
-    release, ten tendings, and nothing begun; with automatic updates off a start starts the release installed; with
-    them on, the next start is the update, the page and the agent going on."""
+    """With automatic updates off, the hourly check notes the next release and installs nothing; on, it begins the
+    update, which waits, however long, while a page is in view (ten tendings: the same server, the environment as it
+    was, the button offering the release), then while a command runs; once the page is hidden and the command ends it
+    switches, an agent's commands going on every 3 s."""
     box.set_up("off")
     before = Tool(box)
     python = rc.interpreter(before.env)
     box.out(NEXT)
-    page, commands = Page(box), Commands(box)
+    switched = box.run([box.cad(), "update", "auto", "off"]).stdout.strip()
+    if switched != "update auto: off":
+        raise Failed(f"{box.label}: cad update auto off said {switched!r}")
+    box.an_hour_passes()
+    box.run([box.cad(), "status"])
+    reads_the_feed(box, NEXT)
+    tendings(box, before.env, 2)
+    nothing_begun(box, "automatic updates off")
+    status, shown = button(box)
+    if (status, shown.get("latest"), shown.get("state")) != (200, NEXT, "idle"):
+        raise Failed(f"{box.label}: the button, {NEXT} noted with automatic updates off: {status} {shown}")
+    say(f"        automatic updates off: the check an hour on read {NEXT} and began nothing; the button offers it")
+    switched = box.run([box.cad(), "update", "auto", "on"]).stdout.strip()
+    if switched != "update auto: on":
+        raise Failed(f"{box.label}: cad update auto on said {switched!r}")
+    page = Shown(box)
+    holder = subprocess.Popen([str(python), "-c", HOLDS], env=box.env, cwd=box.work, stdin=subprocess.PIPE,
+                              stdout=subprocess.PIPE, text=True)
+    commands = Commands(box)
+    watch = Watch(box, before.env)
     try:
-        box.hour_later()
-        reads_the_feed(box, NEXT)
+        if holder.stdout.readline().strip() != "held":
+            raise Failed(f"{box.label}: the command's hold on the lock was not taken")
+        box.an_hour_passes()
+        began = time.time()
+        box.run([box.cad(), "status"])
+        waiting = box.until(lambda: (lambda found: found if found.get("quiet") == "pages" and found.get("at", 0) >
+                                     began - 1 else None)(box.read("auto-update.json")), "the update waiting for the page")
         first = box.ask(python, "status") or {}
         since = first.get("up") or 0
         box.until(lambda: ((box.ask(python, "status") or {}).get("up") or 0) > since + 10 * TEND_SECONDS + 1,
                   "ten tendings more")
         now = box.ask(python, "status") or {}
         status, shown = button(box)
-        if now.get("pid") != first.get("pid") or box.tool()["version"] != NEW or before.changed() \
-                or (status, shown.get("latest"), shown.get("state")) != (200, NEXT, "idle"):
-            raise Failed(f"{box.label}: a busy server with {NEXT} named: {first} -> {now}, uv's tool {box.tool()}, "
+        if now.get("pid") != first.get("pid") or now.get("visible") != 1 or box.tool()["version"] != NEW \
+                or before.changed() or (status, shown.get("latest"), shown.get("state")) != (200, NEXT, "idle"):
+            raise Failed(f"{box.label}: a page in view, the update waiting: {first} -> {now}, uv's tool {box.tool()}, "
                          f"{before.changed()[:5]}, the button {status} {shown}\n{box.said()}")
-        nothing_begun(box, "a busy server's tendings")
-        say(f"        {NEXT} named by the feed the server read, ten tendings with a page asking every 2 s and a command "
-            f"every 3 s ({len(commands.ran)} answered): the same {NEW} server (pid {first.get('pid')}), nothing begun, "
-            "the environment as it was, the button offering it")
-        # Automatic updates off: a start starts the release installed.
-        switched = box.run([box.cad(), "update", "auto", "off"]).stdout.strip()
-        if switched != "update auto: off":
-            raise Failed(f"{box.label}: cad update auto off said {switched!r}")
-        box.run([box.cad(), "server", "stop"])
-        started = box.run([box.cad(), "server", "start"]).stdout.strip()
-        if started != STARTED.format(release=NEW):
-            raise Failed(f"{box.label}: cad server start with automatic updates off said {started!r}\n{box.said()}")
-        nothing_begun(box, "automatic updates off")
-        say(f"        automatic updates off: `cad server start` said {started!r}, nothing begun")
-        # On again: the next start is the update.
-        switched = box.run([box.cad(), "update", "auto", "on"]).stdout.strip()
-        if switched != "update auto: on":
-            raise Failed(f"{box.label}: cad update auto on said {switched!r}")
-        _record, line = start_updates(box, before, NEW, NEXT)
+        say(f"        on: the check an hour on began the update ({waiting['phase']}, for the page); ten tendings: the "
+            f"same {NEW} server (pid {first.get('pid')}), the environment as it was, the button offering {NEXT}")
+        page.hide()
+        box.until(lambda: box.read("auto-update.json").get("quiet") == "commands", "the update waiting for the command")
+        if box.tool()["version"] != NEW or before.changed():
+            raise Failed(f"{box.label}: a command running, the update switched: {box.tool()}\n{box.said()}")
+        say("        the page hidden: the update waits for the command running")
+        holder.stdin.write("\n")
+        holder.stdin.flush()
+        holder.wait(60)
+        record = updated(box, NEXT, after=began - 1)
+        box.until(lambda: watch.saw(NEXT), f"the watch on the door seeing {NEXT}'s server", seconds=60)
     finally:
-        seen, ran = page.stop(), commands.stop()
-    say(f"        automatic updates on: {line}; the page asked {len(seen)} times, {len(ran)} commands answered")
+        page.hide()
+        if holder.poll() is None:
+            holder.kill()
+        holder.wait(60)
+        ran, seen = commands.stop(), watch.stop()
+    if (record.get("asked"), seen) != (False, [NEW, NEXT]):
+        raise Failed(f"{box.label}: the update once nothing was in use: {record}, the door {seen}\n{box.said()}")
+    in_place(box, before, NEXT)
+    say(f"        the command ended: {NEW} -> {NEXT} in place, the door {' then '.join(seen)}; {len(ran)} commands "
+        "answered meanwhile")
     pages(box, NEXT)
 
 
+# A script's build worker, as it holds cad: the release's own ``cad``, its command's, and numpy's compiled modules
+# loaded from an environment of its own, which uv linked from the same cache as uv's tool (on Windows and Linux by hard
+# links: one file under two names). ``loaded`` once they are, and it ends at a line on its stdin.
+LOADED = "import sys\nimport cad, cad._cli, numpy\nprint('loaded', cad.__version__, flush=True)\n" \
+         "sys.stdin.readline()\n"
+
+
+def self_linked(box: Box) -> None:
+    """The update while a build worker of the release before runs from an environment of its own, its files linked
+    from uv's cache with the tool's (as a script's environment is made): the switch neither waits for that worker nor
+    stops it, and replacing the tool's files, the same files under other names, does not fail on them, or, where it
+    does (on Windows a mapped file under another link may refuse its delete), the worker repairs: cad installed and
+    healthy either way, which the route says. The worker runs on, on the release it loaded, until it ends."""
+    box.set_up("on")
+    before = Tool(box)
+    other = box.work / "worker-env"
+    box.run(["uv", "venv", "--managed-python", "--python", "3.14", str(other)], timeout=SECONDS)
+    python = rc.interpreter(other)
+    box.run(["uv", "pip", "install", "--python", str(python), "--link-mode", "hardlink", f"cad=={NEW}"],
+            timeout=SECONDS)
+    worker = subprocess.Popen([str(python), "-c", LOADED], env=box.env, cwd=box.work, stdin=subprocess.PIPE,
+                              stdout=subprocess.PIPE, stderr=subprocess.PIPE, text=True)
+    try:
+        said = worker.stdout.readline().split()
+        if said != ["loaded", NEW]:
+            raise Failed(f"{box.label}: the build worker of {NEW} did not load cad: {said}\n{worker.stderr.read()}")
+        shared = sum(1 for path in (site_packages(before.env) / "cad").glob("*.py")
+                     if path.stat().st_nlink > 1)
+        box.out(NEXT)
+        record, line = checks_update(box, before, NEW, NEXT, repaired=None)
+        if worker.poll() is not None:
+            raise Failed(f"{box.label}: the build worker was stopped by the update: exit {worker.returncode}")
+        log = (box.state / "auto-update.log").read_text(encoding="utf-8", errors="replace")
+        repaired = FORCED in log
+    finally:
+        if worker.poll() is None:
+            worker.stdin.write("\n")
+            worker.stdin.flush()
+        worker.wait(60)
+    if worker.returncode != 0:
+        raise Failed(f"{box.label}: the build worker ended {worker.returncode}: {worker.stderr.read()}")
+    say(f"        a build worker of {NEW} running from an environment linked from uv's cache ({shared} of cad's "
+        f"files linked more than once in the tool's): {line}; replacing them "
+        + ("failed on them, and the worker repaired" if repaired else "did not fail on them")
+        + f"; the build worker ran on, untouched, and ended 0 (tries {record['tries']})")
+
+
 def self_rollback(box: Box) -> None:
-    """A release whose server cannot start: at the start that becomes the update, and typed, cad goes back to the
+    """A release whose server cannot start: by the update the hourly check began, and typed, cad goes back to the
     release before by itself; it is not tried again by itself; the release after it updates as any does."""
     box.set_up("off")
     before = Tool(box)
     env = before.env
     box.out(NOSTART)
-    box.run([box.cad(), "server", "stop"])
-    feed_read(box, NOSTART)
     began = time.time()
-    done = box.run([box.cad(), "server", "start"], check=False)
+    box.an_hour_passes()
+    done = box.run([box.cad(), "status"], check=False)
     record = updated(box, NOSTART, "failed", after=began - 1)
     if (record.get("cause"), record.get("restored"), record.get("asked")) != ("start_failed", True, False) \
             or str(record.get("started", "")).startswith("not started"):
-        raise Failed(f"{box.label}: the way back from {NOSTART} at a start: {record}\n{box.said()}")
+        raise Failed(f"{box.label}: the way back from {NOSTART} by the check: {record}\n{box.said()}")
     in_place(box, before, NEW)
     box.until(lambda: box.serving(NEW), f"{NEW} serving again on the pages' port with their token")
     box.until(lambda: box.read("auto-update.json").get("reported") is True, "the failed update counted")
     said = (done.stdout.strip() or done.stderr.strip()).splitlines()[-1:]
-    say(f"        {NOSTART}, whose server cannot start, named by the feed: `cad server start` (exit {done.returncode}: "
-        f"{said}) became the update; cause start_failed, restored: uv lists {NEW} again and its server serves the "
+    say(f"        {NOSTART}, whose server cannot start, out: the check an hour on (`cad status` exit {done.returncode}: "
+        f"{said}) began the update; cause start_failed, restored: uv lists {NEW} again and its server serves the "
         "pages' port; counted")
-    # Not tried again by itself: another start, the feed still naming it.
-    box.run([box.cad(), "server", "stop"])
-    started = box.run([box.cad(), "server", "start"]).stdout.strip()
-    if started != STARTED.format(release=NEW):
-        raise Failed(f"{box.label}: cad server start after the way back said {started!r}\n{box.said()}")
+    # Not tried again by itself: another check an hour on, PyPI still naming it.
+    checked(box)
     nothing_begun(box, f"{NOSTART} held back", at=record["at"])
-    say(f"        another start, the feed still naming {NOSTART}: {started!r}, not tried again by itself")
+    say(f"        another check an hour on, PyPI still naming {NOSTART}: not tried again by itself")
     # Typed: tried again, and back again, said in one line.
     done = box.run([box.cad(), "update"], check=False, timeout=SECONDS + 60)
     typed = updated(box, NOSTART, "failed", after=record["at"])
@@ -1403,11 +1522,9 @@ def self_rollback(box: Box) -> None:
     in_place(box, before, NEW)
     serves(box, env, NEW)
     say(f"        `cad update` to it: {line[0]!r} (exit {done.returncode}); {NEW} runs again")
-    # The release after it, at the next start.
+    # The release after it, by the next check.
     box.out(AFTER)
-    box.run([box.cad(), "server", "stop"])
-    feed_read(box, AFTER)
-    _record, line = start_updates(box, before, NEW, AFTER)
+    _record, line = checks_update(box, before, NEW, AFTER)
     say(f"        then {AFTER} named: {line}")
     pages(box, AFTER)
 
@@ -1599,16 +1716,15 @@ def self_pinned(box: Box) -> None:
     box.run(["uv", "tool", "install", "--managed-python", "--python", "3.14", f"cad=={NEW}"], timeout=SECONDS)
     before = Tool(box)
     box.out(NEXT)
-    box.run([box.cad(), "server", "stop"], check=False)
-    feed_read(box, NEXT)
     started = box.run([box.cad(), "server", "start"]).stdout.strip()
     box.token = (box.ask(rc.interpreter(before.env), "http") or {}).get("token", "")
     if started != STARTED.format(release=NEW):
         raise Failed(f"{box.label}: cad server start, pinned, said {started!r}\n{box.said()}")
+    checked(box)
     blocked = box.until(lambda: box.read("auto-update-blocked.json") or None, "the blocked update counted")
     if (blocked.get("cause"), blocked.get("wanted")) != ("pinned", NEXT):
         raise Failed(f"{box.label}: the blocked update: {blocked}")
-    nothing_begun(box, "pinned, at a start")
+    nothing_begun(box, "pinned, by the hourly check")
     done = box.run([box.cad(), "update"], check=False, timeout=SECONDS + 60)
     line = done.stderr.strip().splitlines()[-1:]
     if done.returncode == 0 or not line or "pinned" not in line[0] or "uv tool install --force cad" not in line[0]:
@@ -1618,13 +1734,13 @@ def self_pinned(box: Box) -> None:
         raise Failed(f"{box.label}: the button, pinned, answered {status}: {answer}")
     nothing_begun(box, "pinned, asked")
     in_place(box, before, NEW)
-    say(f"        `uv tool install cad=={NEW}`, {NEXT} named: the start started {NEW} (cause pinned, counted once); "
+    say(f"        `uv tool install cad=={NEW}`, {NEXT} out: the check an hour on began nothing (cause pinned, counted once); "
         f"`cad update`: {line[0]!r}; the button 409 pinned; nothing begun, the receipt as the person wrote it")
 
 
 def self_major(box: Box) -> None:
     """A new major version is a release as any other: ``--major`` is no option, and with a release a major up out,
-    the server's next start is the update to it -- on a computer whose uv still holds the range 0.11.12 to 0.11.17
+    the hourly check begins the update to it -- on a computer whose uv still holds the range 0.11.12 to 0.11.17
     wrote as they updated (``cad>=<release>,<N``), which ``uv tool upgrade cad`` keeps to: the worker installs cad
     over uv's record in place (``uv tool install --upgrade cad``), which replaces the range; the environment is the
     same one, nothing is installed again whole, and no server of the release before answers meanwhile."""
@@ -1640,8 +1756,7 @@ def self_major(box: Box) -> None:
     if before.release != NEW or "specifier" not in json.dumps(before.receipt):
         raise Failed(f"{box.label}: uv's cad, installed as {capped}: {before.release}, {before.receipt}")
     box.out(HIGH)
-    feed_read(box, HIGH)
-    record, line = start_updates(box, before, NEW, HIGH, repaired=True)
+    record, line = checks_update(box, before, NEW, HIGH, repaired=True, stopped=True)
     log = (box.state / "auto-update.log").read_text(encoding="utf-8", errors="replace")
     over = " tool install --upgrade --managed-python --python 3.14 cad\n"
     if " tool upgrade cad\n" not in log or over not in log or FORCED in log or "repairing" in json.dumps(record):
@@ -1653,16 +1768,16 @@ def self_major(box: Box) -> None:
 
 
 def self_stopped_midway(box: Box) -> None:
-    """The worker of the update a start began, stopped before it reached uv: the record is left underway, cad as it
-    was; once its worker has been silent past the wait it is lost, the next start begins nothing (the schedule waits
+    """The worker of the update the hourly check began, stopped before it reached uv: the record is left underway, cad as it
+    was; once its worker has been silent past the wait it is lost, the next check begins nothing (the schedule waits
     after a try), and a typed ``cad update`` installs the release, the try before kept as lost."""
     box.set_up("off")
     before = Tool(box)
     python = rc.interpreter(before.env)
     box.out(NEXT)
     box.run([box.cad(), "server", "stop"])
-    feed_read(box, NEXT)
-    start = subprocess.Popen([str(box.cad()), "server", "start"], env=box.env, cwd=box.work,
+    box.an_hour_passes()
+    start = subprocess.Popen([str(box.cad()), "status"], env=box.env, cwd=box.work,
                              stdin=subprocess.DEVNULL, stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL)
     # The worker, stopped the moment it is seen: uv's run of it and the worker, each (whichever is seen first; the
     # worker would outlive uv), looked for until none is seen for a moment. It imports what it needs before it does
@@ -1689,20 +1804,19 @@ def self_stopped_midway(box: Box) -> None:
             or " tool upgrade " in log or before.changed() or box.version() != f"cad {NEW}":
         raise Failed(f"{box.label}: the worker stopped before uv: {record}; its log:\n{log}\n{before.changed()[:5]}\n"
                      f"{box.said()}")
-    say(f"        the worker of the update a start began, stopped at once (pid {worker}): the record left underway, "
+    say(f"        the worker of the update the check began, stopped at once (pid {worker}): the record left underway, "
         f"cad {NEW} as it was")
     # Twenty minutes pass with no beat from it: lost (its last beat set back, as the feed's stamp is for an hour).
     _keep(box.state / "auto-update.json", {**record, "beat": time.time() - LOST_SECONDS})
     cause = box.run([python, "-c", CAUSE], check=False, timeout=60).stdout.strip()
     if cause != "lost":
         raise Failed(f"{box.label}: the stopped attempt, silent past the wait, is taken as {cause!r}, not lost")
-    box.run([box.cad(), "server", "stop"], check=False)
-    started = box.run([box.cad(), "server", "start"]).stdout.strip()
-    if started != STARTED.format(release=NEW) or box.read("auto-update.json").get("at") != record["at"]:
-        raise Failed(f"{box.label}: the start after the lost attempt said {started!r}: {box.read('auto-update.json')}")
-    say(f"        silent past the wait: lost; the next start, its try an hour from due: {started!r}, nothing begun")
-    typed_update(box, NEW, NEXT, server=None)
-    in_place(box, before, NEXT)
+    checked(box)
+    if box.read("auto-update.json").get("at") != record["at"]:
+        raise Failed(f"{box.label}: the check after the lost attempt began one: {box.read('auto-update.json')}")
+    say("        silent past the wait: lost; the next check, its try an hour from due, began nothing")
+    typed_update(box, NEW, NEXT, server=False)
+    in_place(box, before, NEXT, server=False)
     tried = (box.read("tried").get("tried") or {}).get(NEXT) or {}
     if tried.get("cause") != "lost":
         raise Failed(f"{box.label}: the tries of {NEXT}: {tried}")
@@ -1770,7 +1884,7 @@ def self_forced(box: Box) -> None:
     receipt = before.env / "uv-receipt.toml"
     receipt.write_text(receipt.read_text(encoding="utf-8").replace("entrypoints = [", "entrypoints = 3\nold = [", 1),
                        encoding="utf-8")
-    (site_packages(before.env) / "cad_server" / "cli" / "__init__.py").unlink()
+    (site_packages(before.env) / "cad" / "_cli" / "__init__.py").unlink()
     if box.run([box.cad(), "--version"], check=False).returncode == 0:
         raise Failed(f"{box.label}: cad still starts")
     refused = box.run(["uv", "tool", "upgrade", f"cad=={NEW}"], check=False)
@@ -1881,7 +1995,7 @@ def install_repair(box: Box) -> None:
     before = Tool(box)
     box.run([box.cad(), "server", "stop"])
     packages = site_packages(before.env)
-    (packages / "cad_server" / "cli" / "__init__.py").unlink()  # `cad` no longer starts
+    (packages / "cad" / "_cli" / "__init__.py").unlink()  # `cad` no longer starts
     (packages / f"cad-{NEW}.dist-info" / "RECORD").unlink()
     if box.run([box.cad(), "--version"], check=False).returncode == 0:
         raise Failed(f"{box.label}: cad still starts")
@@ -2331,7 +2445,7 @@ def plugin_update(box: Box) -> None:
         f"exit 0, the plugin up to date for {old}, no server started")
 
 
-SELF = {"self-at-start": self_at_start, "self-own-command": self_own_command, "self-button": self_button, "self-typed": self_typed, "self-waits": self_waits,
+SELF = {"self-checked": self_checked, "self-own-command": self_own_command, "self-linked": self_linked, "self-button": self_button, "self-typed": self_typed, "self-waits": self_waits,
         "self-rollback": self_rollback, "self-uninstallable": self_uninstallable, "self-held": self_held,
         "self-called": self_called, "self-pinned": self_pinned, "self-major": self_major,
         "self-stopped-midway": self_stopped_midway, "self-hop": self_hop, "self-forced": self_forced,
@@ -2357,7 +2471,7 @@ def publish_all(source: Path | None, out: Path) -> None:
             shutil.copy2(wheel, base / wheel.name)
     for version in (NEW, NEXT, AFTER, HIGH):
         rc.publish(base, version, out)
-    rc.publish(base, BROKEN, out, replace={"cad_server/engine/daemon.py": BROKEN_DAEMON})
+    rc.publish(base, BROKEN, out, replace={"cad/_viewer/service.py": BROKEN_DAEMON})
     rc.publish(base, NOSTART, out, replace={"cad_server/_internal/engine_daemon.py": BROKEN_DAEMON})
     rc.publish(base, UNBUILDABLE, out, requires=[MISSING])
 

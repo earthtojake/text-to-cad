@@ -13,8 +13,6 @@ import { useViewerHost } from "../../host/context.js";
 import { useViewerMobile } from "../../file-viewer/responsive.js";
 import { annotationAt, withGroups } from "../../annotation/geometry.js";
 import { promptView } from "../../annotation/views.js";
-import { backgroundGroup } from "../kit/shell/DisplaySettings.jsx";
-import { useControlUsage } from "../../usage/controls.js";
 import FlatViewFrame, { flatViewTools } from "../kit/shell/FlatViewFrame.jsx";
 import { useFlatHandover, useFlatTools } from "../kit/shell/useFlatView.js";
 import { readFileView, writeFileView } from "../kit/shell/fileView.js";
@@ -32,14 +30,19 @@ import { groupChips } from "../kit/tools/select/groupChips.js";
 import { TOUCH_HIT_PX } from "../kit/viewport/dom.js";
 import { readFlatView } from "../kit/viewport/flatView.js";
 import { usePlotView } from "../kit/viewport/usePlotView.js";
-import { useWorkspaceDocument } from "../workspace/useWorkspaceDocument.js";
+import { useDocumentResource, useViewServices } from "../workspace/viewServices.js";
+import { useDocument } from "../workspace/useDocument.js";
+import { documentAlert } from "../kit/status/loadAlerts.js";
 import SchematicSection, { useSchematicTrees } from "./SchematicSection.jsx";
 import SchematicSelectFilter from "./SchematicSelectFilter.jsx";
 import SheetsSection from "./SheetsSection.jsx";
 import { useSchematicDescribe, useSchematicInspect, useSchematicReferences, useSchematicTip } from "./schematicReferences.jsx";
 import { createSchematicScene } from "./schematicScene.js";
 import { SCHEMATIC_NO_CAMERA, SCHEMATIC_NO_DISPLAY, SCHEMATIC_SELECT_KINDS, SCHEMATIC_TOOL, SCHEMATIC_TOOL_MODES, readSchematicFilter } from "./tools.js";
-import { useSchematicDocument } from "./useSchematicDocument.js";
+import { adoptSchematic, schematicReader, useSchematicSheet } from "./schematicReader.js";
+
+// A drawing's and a schematic's Display: none, its one view setting, the Background, being the person's.
+const NO_VIEW_GROUPS = Object.freeze([]);
 
 /**
  * A KiCad schematic, a sheet at a time, as the picture drawn from its files, on a canvas, head on, as a
@@ -49,9 +52,9 @@ import { useSchematicDocument } from "./useSchematicDocument.js";
  * symbol; Shift adds, a finger's tap too; a plain drag the box between its ends, every viewer's, taking what it touches),
  * Annotate and Measure (to
  * pins' and wires' ends, junctions and labels, in millimetres), Quick Edit's references (`#R1`, `#R1.2`,
- * `#net:/MID`, `#wire:<uuid>`, `#sheet:/Load/`) and its Export (KiCad's PDF, SVGs, netlist and BOM). The
- * payload comes from the BACKEND, a sheet at a time (`useSchematicDocument.js`); nothing here parses
- * KiCad's files.
+ * `#net:/MID`, `#wire:<uuid>`, `#sheet:/Load/`) and its document's Export (KiCad's PDF, SVGs, netlist and BOM). The
+ * payload is the page's KiCad reader's, from the document's files, a sheet at a time (`schematicReader.js`, through
+ * `useDocument`); nothing here parses KiCad's files.
  *
  * It follows the viewport's Background (not the app's theme), live: KiCad's light paper and dark ink on Light, a dark
  * sheet and light ink of the same hues on Dark (`plot2d/theme.js`'s `schematicColors`: a switch redraws, it reads nothing
@@ -90,22 +93,49 @@ function SchematicSurface({ view, data }) {
   const { t } = useI18n();
   const host = useViewerHost();
   const mobile = useViewerMobile();
-  const workspace = useWorkspaceDocument({ view, data });
+  const workspace = useViewServices({ view, data });
   // The viewport's theme (`kit/look/useViewportTheme.js`): the person's Background, whatever the app's light or dark.
   // The picture — its paper, its strokes, the marks over it — is drawn in its scheme; the chrome keeps the app's.
   const viewport = useViewportTheme(workspace.services.preferences, workspace.services.onPreferenceChange);
-  // Its view settings, Display's card (`kit/shell/DisplaySettings.jsx`): a drawing's one, the viewport's Background.
-  const usage = useControlUsage();
-  const viewGroups = [backgroundGroup({ value: viewport.background, onChange: viewport.setBackground }, t, usage.used)];
+  // No Display: its one view setting, the Background, is the person's (Settings' Appearance).
+  const viewGroups = NO_VIEW_GROUPS;
   const colorScheme = viewport.scheme;
 
   // ---- the file's view: the sheet shown, its transform, what is isolated ----
   const [stored] = useState(() => readFileView(view.state, SLICES));
   const [restored] = useState(() => readFlatView(stored.camera));
   const [sheet, setSheet] = useState(() => readSheet(stored.renderer.schematic));
-  const document = useSchematicDocument({ workspace, path: view.file.path, sheet });
-  const { file, plot, index, page, shown, alert } = document;
-  const shownSheet = document.sheet;
+  const file = view.file.path;
+  // The schematic on screen, plotted in the page from its document's files (`schematicReader.js`) and followed as they
+  // change (`useDocument`): a later version is read behind the sheet shown, with the sheet shown then, and one no longer
+  // there has the host reopen it, once. Each other sheet is read from the same document as it is shown; one whose file
+  // moved since has the document opened and read again (`adoptSchematic`).
+  const wantedRef = useRef(sheet);
+  wantedRef.current = sheet;
+  const kicadPlotter = data.services.kicadPlotter ?? null;
+  const read = useMemo(() => schematicReader(kicadPlotter, () => wantedRef.current), [kicadPlotter]);
+  const load = useDocument({ documents: workspace.client.documents, file, read, adopt: adoptSchematic, opening: null, onGone: view.reload });
+  const resource = useDocumentResource(view.file, load.version);
+  const shownRead = useSchematicSheet(load, canonicalSheetPath(sheet || "/"));
+  const { index } = shownRead;
+  const plot = shownRead.page?.plot ?? null;
+  const page = shownRead.page?.page ?? null;
+  const shownSheet = shownRead.page?.sheet ?? null;
+  // With a sheet on screen, a failure to read the files again, or another sheet, leaves that sheet to use.
+  const shown = Boolean(plot);
+  const loading = !shown && (load.busy || shownRead.pending);
+  const updating = shown && (load.updating || shownRead.pending);
+  // A sheet that would not plot is the schematic on screen lacking a part: said beside the sheet shown (`partial`).
+  const unread = shownRead.failure ? { sheet: shownRead.target, name: index?.sheetName(shownRead.target) || shownRead.target,
+    reason: String(shownRead.failure?.message || shownRead.failure) } : null;
+  // The schematic's own words for a failure said over the sheet on screen.
+  const words = useMemo(() => ({
+    kept: message => t("schematic.text.message_the_existing_schematic_remains_visible", { message }) }), [t]);
+  const alert = useMemo(() => documentAlert(load, { name: workspace.modelKey || file, t, words,
+    partial: unread ? { title: t("schematic.text.couldn_t_read_the_sheet"),
+      message: words.kept(t("schematic.text.sheet_could_not_be_read", { sheet: unread.name, reason: unread.reason })),
+      details: `File: ${workspace.modelKey || file}\nSheet: ${unread.sheet}\nOperation: plotting\n${unread.reason}` } : null }),
+  [load, unread?.sheet, unread?.name, unread?.reason, workspace.modelKey, file, t, words]);
   const canonicalPick = useCallback(id => index?.resolve(id)?.selector, [index]);
   const [restoredIsolation] = useState(() => readIsolation(stored.renderer.isolated?.selectors));
   const isolation = useIsolation({ index, restored: restoredIsolation, canonical: canonicalPick });
@@ -140,7 +170,7 @@ function SchematicSurface({ view, data }) {
   useEffect(() => () => window.clearTimeout(saveTimer.current), []);
 
   // ---- tools: measurements are the sheet's (`file` keys Measure's session) ----
-  const tools = useFlatTools({ toolModes: SCHEMATIC_TOOL_MODES, file: `${file}#sheet:${shownSheet || ""}`, revision: workspace.resource.revision, ready: Boolean(page) });
+  const tools = useFlatTools({ toolModes: SCHEMATIC_TOOL_MODES, file: `${file}#sheet:${shownSheet || ""}`, revision: resource.revision, ready: Boolean(page) });
   const { toolMode, selectTool, annotating, measuring, annotation, measure } = tools;
   const [filter, setFilter] = useState(SCHEMATIC_SELECT_KINDS);
   const changeFilter = useCallback(next => { setFilter(readSchematicFilter(next)); selectTool(SCHEMATIC_TOOL.SELECT); }, [selectTool]);
@@ -176,13 +206,13 @@ function SchematicSurface({ view, data }) {
   const selectionRef = useRef(selection);
   selectionRef.current = selection;
   const describe = useSchematicDescribe(index);
-  const { references, chips: pickChips } = useSchematicReferences({ scene, selection, resource: workspace.resource, describe });
+  const { references, chips: pickChips } = useSchematicReferences({ scene, selection, resource: resource, describe });
   // A block picked whole (its row menu's Select all parts) is one chip, not a chip a part.
   const trees = useSchematicTrees(index);
-  const chips = useMemo(() => groupChips({ selected: selection.selected, chips: pickChips, resource: workspace.resource, select: selection.select,
+  const chips = useMemo(() => groupChips({ selected: selection.selected, chips: pickChips, resource: resource, select: selection.select,
     groups: [...(trees?.parts.nodesById.values() || [])].filter(node => node.picks?.length > 1).sort((a, b) => b.picks.length - a.picks.length)
       .map(node => ({ id: node.id, label: node.label, picks: node.picks })),
-    label: group => t("chip.blockParts", { name: group.label, count: group.picks.length }) }), [selection.selected, selection.select, pickChips, workspace.resource, trees, t]);
+    label: group => t("chip.blockParts", { name: group.label, count: group.picks.length }) }), [selection.selected, selection.select, pickChips, resource, trees, t]);
   const overlay = useCallback((ctx, { transform, pixelRatio, width, height }) => {
     const drawn = pageRef.current, sheetLayout = sheetRef.current;
     if (!drawn || !sheetLayout) return;
@@ -402,9 +432,8 @@ function SchematicSurface({ view, data }) {
   useEffect(() => { requestPaint(); }, [annotation.items, annotation.selected, isolation.resolved, colorScheme, page, requestPaint]);
   useEffect(() => { handlers.hover(null, null); }, [toolMode, handlers]);
 
-  // The view on screen as a prompt carries it: the plan view's camera, the pane's shape, and the sheet shown,
-  // which `cad kicad_sch snapshot --display` draws again: light, whatever the viewer's theme, as every snapshot is,
-  // and on the whole drawing sheet the viewer shows (`border`: its frame and zone labels with the title block).
+  // The view on screen as its ink is kept with: the plan view's camera, the pane's shape, and the sheet shown, on the
+  // whole drawing sheet the viewer shows (`border`: its frame and zone labels with the title block).
   const currentView = useCallback(() => {
     const current = viewRef.current, size = current?.sizeRef.current;
     const camera = current && size ? planCamera(current.transformRef.current, size.width, size.height) : null;
@@ -419,7 +448,7 @@ function SchematicSurface({ view, data }) {
     measureModeActive: measuring, runtimeRef: measureRuntimeRef, mountRef: containerRef, preview: false, viewerReadyTick: 0
   });
 
-  const ready = shown && !document.loading && !document.updating && !alert;
+  const ready = shown && !loading && !updating && !alert;
 
   // A selection that names something on another sheet shows the first sheet it is on.
   const showSelected = useCallback(named => {
@@ -441,18 +470,18 @@ function SchematicSurface({ view, data }) {
       const found = named.filter(selector => index.resolve(selector));
       for (const selector of found) selectionRef.current.select(selector, { multiSelect: true });
       if (found.length) showSelected(found);
-    } else if (document.loading) return;
+    } else if (loading) return;
     handledSelect.current = selectKey;
     acknowledgeCommand?.("selectReference", selectKey);
-  }, [selectKey, selectRequest, index, document.loading, acknowledgeCommand, showSelected]);
+  }, [selectKey, selectRequest, index, loading, acknowledgeCommand, showSelected]);
 
   // ---- Quick Edit, the keys and the live command surface ------------------------
   const nameReference = useCallback(reference => {
-    const id = reference?.resource?.path === workspace.resource?.path && reference.target?.kind === "cad-selector" ? reference.target.selectors[0] : "";
+    const id = reference?.resource?.path === resource?.path && reference.target?.kind === "cad-selector" ? reference.target.selectors[0] : "";
     const described = id ? scene?.describePart(id) : null;
     return described ? { name: described.name, kind: described.glyph } : "";
-  }, [workspace.resource?.path, scene]);
-  const path = workspace.resource?.kind === "workspace-file" ? workspace.resource.path : "";
+  }, [resource?.path, scene]);
+  const path = resource?.kind === "workspace-file" ? resource.path : "";
   const copySelection = () => {
     const selected = selectionRef.current.selected;
     if (!selected.length || !path) return false;
@@ -475,8 +504,8 @@ function SchematicSurface({ view, data }) {
   };
   const runtime = {
     readState: () => ({
-      resource: { ...workspace.resource }, revision: String(workspace.resource.revision || ""),
-      loading: document.loading || document.updating, selection: references, camera: null, display: {},
+      resource: { ...resource }, revision: String(resource.revision || ""),
+      loading: loading || updating, selection: references, camera: null, display: {},
       schematicDisplay: { sheet: pageRef.current?.path || "/", border: true }
     }),
     setCamera() { throw new Error(SCHEMATIC_NO_CAMERA); },
@@ -487,10 +516,10 @@ function SchematicSurface({ view, data }) {
     capture,
     thumbnail
   };
-  // A note's packet names no references: `cad kicad_sch snapshot --job` lights none yet (a board's alone does), and the
-  // prompt-files route refuses them for any file but a board. The note itself still names every pick.
+  // A Quick Edit of a schematic carries no snapshot packet (`quickEditPrompt.js`): cad draws no still of a schematic;
+  // its note, file and references say what the person picked.
   const handover = useFlatHandover({
-    view, data, workspace, file, shown, ready, alert, tools, selection, references, chips, nameReference,
+    view, data, workspace, resource, file, shown, ready, alert, tools, selection, references, chips, nameReference,
     capture, currentView, annotationDocument: plotAnnotationDocument, runtime, live: SCHEMATIC_LIVE,
     copySelection: index ? copySelection : null, fit, captureFailed: t("alert.captureDrawingFailed")
   });
@@ -532,7 +561,7 @@ function SchematicSurface({ view, data }) {
   // ---- the frame ---------------------------------------------------------------
   const failed = Boolean(alert) && !shown;
   const compact = Boolean(view.appearance?.compact);
-  const chromeHidden = document.loading || failed;
+  const chromeHidden = loading || failed;
   const selectMenu = <SchematicSelectFilter value={filter} onChange={changeFilter} disabled={!shown} />;
   const { strip, row } = flatViewTools(tools, { colorScheme, shown, selectMenu, selectBadge: filterBadge(filter, SCHEMATIC_SELECT_KINDS), t });
   const toolRow = row;
@@ -546,7 +575,7 @@ function SchematicSurface({ view, data }) {
   const tip = useSchematicTip(index);
   const inspect = useSchematicInspect({ index, describe, tip, hovered });
   // Parts from the first frame, the schematic still loading (its rows arrive with it); Nets and Hierarchy after it.
-  const panel = index || document.loading ? { kind: "schematic", label: t("schematic.text.schematic_panel"), searchLabel: t("schematic.text.search_schematic"),
+  const panel = index || loading ? { kind: "schematic", label: t("schematic.text.schematic_panel"), searchLabel: t("schematic.text.search_schematic"),
     tabs: !index ? [{ id: "parts", label: t("board.text.parts"), searchLast: true, content: null }] : [
       { id: "parts", label: t("board.text.parts"), searchLast: true, content: list("parts") },
       { id: "nets", label: t("board.text.nets"), searchLast: true, content: list("nets") },
@@ -559,9 +588,9 @@ function SchematicSurface({ view, data }) {
   const zoom = { ...plotView.zoom, zoomToSelection: () => frameSelectors(selectionRef.current.selected), selectionAvailable: selection.selected.length > 0 };
   handover.zoomKeys.current = zoom;
   return (
-    <FlatViewFrame surface={SCHEMATIC_SURFACE} viewport={viewport} containerRef={containerRef} busy={document.loading || document.updating}
-      file={file} mobile={mobile} compact={compact} chromeHidden={chromeHidden} failed={failed} loading={document.loading} loadingLabel={t("schematic.text.reading_schematic")}
-      updating={document.updating} updateStatus={{ pending: true, label: t("schematic.text.updating_schematic") }} tools={index ? strip : []}
+    <FlatViewFrame surface={SCHEMATIC_SURFACE} viewport={viewport} containerRef={containerRef} busy={loading || updating}
+      file={file} mobile={mobile} compact={compact} chromeHidden={chromeHidden} failed={failed} loading={loading} loadingLabel={t("schematic.text.reading_schematic")}
+      loadingProgress={load.progress} updating={updating} updateStatus={{ pending: true, label: t("schematic.text.updating_schematic") }} tools={index ? strip : []}
       toolRow={index ? toolRow : null} viewGroups={viewGroups} panel={panel} panelControl={handover.panelControl} toolStack={handover.toolStack} onToolStackChange={handover.changeToolStack} notice={view.notice}
       quickEdit={index ? handover.quickEdit : null} alert={alert} cardAlert={handover.cardAlert} alertDismissal={handover.alertDismissal}
       shown={shown} onReload={view.reload} canvasRef={canvasRef} contextMenuItems={contextMenuItems}

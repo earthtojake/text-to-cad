@@ -14,9 +14,13 @@ and 7.5 + n x 5.08 mm, here slotted 2 mm along x for racks whose threaded strips
 
 from __future__ import annotations
 
+import sys
 from pathlib import Path
 
 from cad import kicad_pcb
+
+sys.path.insert(0, str(Path(__file__).resolve().parents[3]))  # the samples' shared code (models/electronics/shared)
+from shared import facts  # noqa: E402
 
 BOARD = Path(__file__).resolve().parents[2] / "twin_orbit.kicad_pcb"   # the project folder's
 
@@ -55,7 +59,8 @@ def kind_of(ref: str) -> str | None:
 
 def panel_parts() -> list[dict]:
     """Every panel part on the board: ref, kind, value, its axis in the assembly frame and the panel frame."""
-    board = kicad_pcb.read(BOARD)
+    with kicad_pcb.edit(BOARD) as b:  # a read: a block that changes nothing saves nothing
+        board = facts.read(b, BOARD)
     out = []
     for part in board.parts:
         kind = kind_of(part.ref)
