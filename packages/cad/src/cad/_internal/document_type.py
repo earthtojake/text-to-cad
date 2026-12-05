@@ -11,7 +11,8 @@ step`` is one object that is
   ``.snapshot``, shared by every type that has them, ``.inspect``, and those named for what they do
   (a 3D type's ``.dfm``, the manufacturing check, ``cad._internal.manufacturing``; a B-rep type's ``.solve``,
   the stress study, ``cad._internal.fea.operation``, and ``.ranges``, its mechanism's joint stops,
-  ``cad._internal.ranges``; a board's ``.drc``, a
+  ``cad._internal.ranges``; a mesh's ``.thumbnails``, the previews written into its G-code,
+  ``cad._internal.thumbnails``; a board's ``.drc``, a
   schematic's ``.erc``, a robot description's ``.validate``, each the type's own function), each where
   the type implements it;
 * the vocabulary its own standard defines, where that takes no third-party objects.
@@ -102,6 +103,13 @@ class DocumentType(types.ModuleType):
             from cad._internal.ranges import ranges_for
 
             value = ranges_for(entry.id)
+            self.__dict__[name] = value
+            return value
+        if name == "thumbnails" and "thumbnails" in entry.operation_names:
+            # The previews a mesh type writes into the G-code sliced from it (``cad._internal.thumbnails``).
+            from cad._internal.thumbnails import thumbnails_for
+
+            value = thumbnails_for(entry.id)
             self.__dict__[name] = value
             return value
         if name.startswith("__"):

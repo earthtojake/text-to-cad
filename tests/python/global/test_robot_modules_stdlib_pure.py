@@ -79,6 +79,9 @@ ALLOWED_CADGEN = {
     # A mechanism's joint stops (no robot type's): its signature and options, stdlib only; the kernel and the sweep
     # (``cad.engine.ranges``, numpy) are imported in the function that sweeps.
     "cad._internal.ranges",
+    # A mesh type's G-code thumbnails (no robot type's): stdlib only; Pillow and the engine's snapshot are imported in
+    # the functions that encode and draw.
+    "cad._internal.thumbnails",
     "cad._internal.aliases",  # the earlier spellings: stdlib only
     # A model's parameters (no robot type's): ``cad.model.param``, loaded on first use, and what a Save
     # checks and writes, stdlib only.

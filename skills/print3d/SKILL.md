@@ -121,7 +121,9 @@ agent nothing of the printer, so do not report a print as started.
 ## Any other printer
 
 The person prints the `.gcode` from their printer's app, its web interface (PrusaLink, OctoPrint,
-Mainsail, Fluidd) or an SD card.
+Mainsail, Fluidd) or an SD card. A headless slice has no preview picture for the printer's screen:
+`cad stl thumbnails model.stl --gcode plate_1.gcode` (`cad threemf` for a 3MF) writes the ones its
+`; thumbnails =` line asks for.
 
 ## Check each change
 

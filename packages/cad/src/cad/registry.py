@@ -13,6 +13,7 @@ content it provides. The **operations** are a closed set (``OPERATIONS``): ``exp
 shared by every type that has them, ``inspect`` where a type has it, and the rest named for what they do --
 ``dfm`` a 3D type's manufacturing check, ``interference`` a B-rep type's check that no two parts share volume,
 ``solve`` a B-rep type's stress study, ``ranges`` a mechanism's joint stops found from its geometry,
+``thumbnails`` a mesh's preview pictures, written into the G-code it was sliced to,
 ``drc`` a board's design rule check, ``erc`` a schematic's electrical rules check, ``validate`` a robot
 description's conformance check.
 
@@ -43,7 +44,8 @@ __all__ = ["DOCUMENT_TYPES", "FILE_OPERATIONS", "INTEGRATIONS", "INTEGRATION_OPE
 
 #: The operations, a closed set: ``export`` and ``snapshot`` shared by every type that has them, ``inspect``
 #: where a type has it, and the others named for what they do -- each a type implements where it makes sense.
-OPERATIONS = ("export", "snapshot", "inspect", "dfm", "interference", "solve", "ranges", "drc", "erc", "validate")
+OPERATIONS = ("export", "snapshot", "inspect", "dfm", "interference", "solve", "ranges", "thumbnails", "drc", "erc",
+              "validate")
 #: What an integration does to its tool's own files, which are no document type (files we check or write and
 #: never show): a closed set too. ``check`` takes one file and answers findings, as a type's check does
 #: (``cad.results.CheckResult``); ``presets`` lists the presets of one kind the tool's own folders hold, by name,
@@ -304,6 +306,13 @@ _RANGES = Operation("ranges", "each joint's stops found from the geometry: the j
                               "time each way, until its parts meet another part; the stops and which parts meet, "
                               "nothing written", _KERNEL)
 
+# The preview pictures a printer's screen shows (``cad._internal.thumbnails``): the mesh drawn as a snapshot is, at
+# each size the G-code's own ``; thumbnails =`` line asks for, written into that G-code (a file of a slicer's, which
+# is no document type). Drawn by the engine, so the caller needs no kernel.
+_THUMBNAILS = Operation("thumbnails", "draw it at the sizes a G-code sliced from it asks for (its `; thumbnails =` "
+                                      "line), written into that G-code as the previews a printer's screen shows "
+                                      "(--gcode)")
+
 # What a STEP holds of a document, and what only the engine's own document holds beside it: the kernel reads
 # AP242's kinematics and has no writer for them, so a STEP, posed or not, is placements only.
 _STEP_CONTENT = ("geometry", "assembly", "names", "colours", "materials", "element names")
@@ -328,7 +337,7 @@ _TYPES = (
         reader_integration=_KERNEL),
     DocumentTypeEntry(
         "stl", "STL", "a binary STL of one triangle mesh", (".stl",), "model/stl", "mesh", ("triangles",),
-        (_EXPORT_MESH, _SNAPSHOT, _DFM_MESH), decorator=True, reader=True, reader_integration=_KERNEL),
+        (_EXPORT_MESH, _SNAPSHOT, _DFM_MESH, _THUMBNAILS), decorator=True, reader=True, reader_integration=_KERNEL),
     DocumentTypeEntry(
         "glb", "GLB", "a binary glTF scene of triangle meshes", (".glb",), "model/gltf-binary", "mesh",
         ("triangles", "assembly", "names", "colours", "materials", "animations"),
@@ -336,7 +345,7 @@ _TYPES = (
     DocumentTypeEntry(
         "threemf", "3MF", "a 3D Manufacturing Format package of triangle meshes", (".3mf",), "model/3mf", "mesh",
         ("triangles", "assembly", "names", "colours", "materials"),
-        (_EXPORT_MESH, _SNAPSHOT, _DFM_MESH), decorator=True, wire="3mf"),
+        (_EXPORT_MESH, _SNAPSHOT, _DFM_MESH, _THUMBNAILS), decorator=True, wire="3mf"),
     DocumentTypeEntry(
         "dxf", "DXF", "a 2D drawing of a planar document", (".dxf",), "application/dxf", "drawing",
         ("2D geometry", "layers"), (_SNAPSHOT, _DFM_CUT), decorator=True),

@@ -89,7 +89,7 @@ These words mean one thing each, in the code, the commands and every document.
   `inspect` and `read` are where a type has them; every other operation is named for what it does: `dfm`
   (a 3D type's manufacturing check), `interference` (a B-rep type's check that no two parts share volume),
   `solve` (a B-rep type's stress study), `ranges` (a mechanism's joint stops,
-  found from its geometry), `drc` (a board's design rule check), `erc` (a schematic's electrical
+  found from its geometry), `thumbnails` (a mesh type's previews, written into the G-code sliced from it), `drc` (a board's design rule check), `erc` (a schematic's electrical
   rules check), `validate` (a robot description's conformance check). Each type implements those that make
   sense for it.
 
@@ -335,7 +335,7 @@ renumbers the list and every citation in the same change.
 26. **The CLI is `cad <document_type> <operation> <file>`.** *Every document.* `export` and `snapshot`
     are shared by every type that has them (`inspect` and `read` where a type has them); every other
     operation is named for what it does and means one thing: `dfm`, `interference`, `solve`, `ranges`,
-    `drc`, `erc`, `validate`. One result shape per operation: a check returns findings, each with
+    `thumbnails`, `drc`, `erc`, `validate`. One result shape per operation: a check returns findings, each with
     a severity, a code and a location (`cad.results.CheckResult`), and `export` says the files it wrote.
     A new shared operation must be code-free, frequently needed and meaningful across types. A file cad
     checks and never shows has no document type, and its check is its tool's integration's (`cad mujoco
@@ -491,6 +491,7 @@ src/cad/
                          #   command hands an environment that holds its integration (operation),
                          #   the joint stops a type with a mechanism runs (ranges: its signature
                          #   and options, stdlib only; the sweep is engine/ranges.py),
+                         #   the previews a mesh type writes into its G-code (thumbnails),
                          #   the earlier spellings (aliases), the
                          #   external programs our code runs, found and run headless (programs), the
                          #   runner `cad run` starts a program by (program: the program's
@@ -837,6 +838,24 @@ kernel and netgen `alongside`, so the `cad` command runs a study where all three
 when its environment holds them, else the environment of `cad[build123d,calculix,netgen]` (law 27); a
 script run with `cad run` that calls `cad.<type>.solve` names the extras in its header, and a solve
 without one says so in one line.
+
+## Thumbnails
+
+A mesh a slicer prints -- an STL, a 3MF -- answers `thumbnails`: `cad.stl.thumbnails(source, gcode=...)` and
+`cad.threemf.thumbnails`, one to one with `cad stl|threemf thumbnails MESH --gcode PLATE.gcode`. A slicer run
+without its window (OrcaSlicer's command line) writes the printer profile's `; thumbnails = 96x96/PNG,
+300x300/PNG` into the G-code and no picture of it, so the printer's file list shows a blank preview; this is
+the picture, and it is missing without us. It is no new renderer: each size the G-code's own line asks for is
+drawn by the snapshot (`engine.api.snapshot`, at that width and height, the engine's own meshes and look),
+encoded as the line says (PNG and JPG by Pillow, QOI by a short encoder of the specification's) and written as
+the `; thumbnail begin WxH LENGTH` blocks PrusaSlicer and OrcaSlicer write (`thumbnail_QOI` and `thumbnail_JPG`
+for the others; LENGTH the base64's characters, 78 to a line) inside OrcaSlicer's `THUMBNAIL_BLOCK` wrapper,
+after the header comment block and before the first G-code. Blocks already there are replaced, so it is run
+again with no harm, and the G-code is rewritten beside itself and moved into place (law 16): a failure, or a
+format it does not write (a printer's own, `BTT_TFT`, `ColPic`), is refused by name and leaves the file as it
+was. The operation is the mesh type's, not the slicer's: the G-code is a slicer's file and no document type
+(law 26), and the integration of OrcaSlicer's own presets (deprecated) holds nothing that draws. The picture
+is the snapshot's, on its flat backdrop: not the slicer's own view of the plate.
 
 ## Joint stops
 
