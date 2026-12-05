@@ -102,8 +102,8 @@ npm --prefix apps/hosted run typecheck
 scripts/test/test-hosted.sh              # both, then the machine's runner's tests (uv sync, libcad's native library)
 ```
 
-No test reaches Cloudflare: every binding runs locally in workerd. `npx wrangler deploy --dry-run --outdir <dir>
---env="" --containers-rollout=none` (or `--env=staging`) bundles the Worker and lists its bindings with no account.
+No test reaches Cloudflare: every binding runs locally in workerd. `npx wrangler@4.167.0 deploy --dry-run --outdir
+<dir> --env="" --containers-rollout=none` (or `--env=staging`), Wrangler at the deploy's pin, bundles the Worker and lists its bindings with no account.
 
 ## Run it locally
 
@@ -114,8 +114,8 @@ in `deploy-hosted.yml`). The assets are built at the root as the deploy builds t
 ```bash
 npm run build:web && npm run build -w @cad/mcp && npm run build:hosted -w @cad/mcp   # at the root: the viewer, the CAD app
 npm --prefix apps/hosted run build                                                  # ./viewer, with both and site/
-npx wrangler d1 migrations apply DB --local                 # D1's tables, once, before the first run
-npx wrangler dev --infer-origin-from-routes=false           # --enable-containers too: the machine, with Docker
+npx wrangler@4.167.0 d1 migrations apply DB --local                 # D1's tables, once, before the first run
+npx wrangler@4.167.0 dev --infer-origin-from-routes=false           # --enable-containers too: the machine, with Docker
 ```
 
 `--infer-origin-from-routes=false`, or Wrangler serves the Worker as the custom domains `routes` names. The two
@@ -129,7 +129,8 @@ x86_64 wheel in `builder/wheels/`, as the deploy puts it there.
 ## Deploy
 
 Deployment is the `Deploy Hosted` workflow only (`.github/workflows/deploy-hosted.yml`), on dispatch, with
-`environment` `staging` or `production`:
+`environment` `staging` or `production`, or on a push to `deploy/hosted-staging` or `deploy/hosted-production`
+(step 6 below):
 
 | | staging | production |
 |---|---|---|

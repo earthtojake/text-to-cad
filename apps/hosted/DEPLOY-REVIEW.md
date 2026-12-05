@@ -24,8 +24,8 @@ There are three Workers. Each name is fixed in its `wrangler.jsonc`, and no id i
 | `MAIL` | send_email | sender `login@cad.fun` (`allowed_sender_addresses`) | same | No resource. Needs cad.fun onboarded to Email Sending |
 | `ACCOUNT` | Durable Object (SQLite) | class `Account` | same | Migration tag `v1` |
 | `BUILDER` | Durable Object + container | class `Builder`; container app `cad-fun-builder`, `standard-1`, max 100 | app `cad-fun-staging-builder-staging`, `standard-1`, max 10 | `image: "./builder/Dockerfile"`. `wrangler deploy` builds it with Docker and pushes it to the account's registry (`registry.cloudflare.com`) |
-| `LIMIT_ACCOUNT/BUILDS/SIGNIN/PUBLIC` | Rate limit | namespaces 47301–47304 | 47311–47314 | No resource to create |
-| `ASSETS` | Static assets | `apps/hosted/viewer` (built by the deploy) | same | The viewer and the CAD app's page |
+| `LIMIT_ACCOUNT/BUILDS/SIGNIN/PUBLIC/ADMIN` | Rate limit | namespaces 47301–47305 | 47311–47315 | No resource to create |
+| `ASSETS` | Static assets | `apps/hosted/viewer` (built by the deploy) | same | The viewer, the front pages (`site/`), their pictures (`agents/`), the logo's files (`brand/`) and the CAD app's page (`mcp/`) |
 | cron | trigger | `17 4 * * *` (the daily sweep) | same | |
 
 - **Vars:**
@@ -107,21 +107,21 @@ OCCT native and wasm builds take 36 and 30 min when their caches are cold.
 
 1. **Check the settings.** The input must be valid, and the two Cloudflare secrets must be present. (The Worker's own five are checked against the Worker in step 14.)
 2. **Check out** the repo, without persisting credentials.
-3. **Set up dependencies** (`setup-deps`): Python 3.14 and `uv sync`; npm workspaces core, ui, web and hosted; apt packages `libgl1-mesa-dri` and `fonts-dejavu-core`.
+3. **Set up dependencies** (`setup-deps`): Python 3.14 and `uv sync`; npm workspaces core, ui, web, mcp, docs and hosted; apt packages `libgl1-mesa-dri` and `fonts-dejavu-core`.
 4. **Read the environment's names from `wrangler.jsonc`.** It parses the file with TypeScript's JSONC reader and writes `WRANGLER_ENV`, `WORKER`, `ORIGIN`, `MCP_ORIGIN`, `DATABASE`, `KV_TITLE`, `FILES_BUCKET` and `SHARES_BUCKET` to `GITHUB_ENV`. It fails if the custom domains are not exactly the two origins' hosts. Run locally for both environments, it gives the names section 1 lists.
 5. **Link libcad's native library**, for Linux x86_64 in the manylinux_2_28 image (`libcad-native from: here`).
-6. **Run the hosted tests** (`scripts/test/test-hosted.sh`): typecheck, Vitest in workerd, then the machine's runner tests.
+6. **Run the hosted tests** (`scripts/test/test-hosted.sh`): the logo check, typecheck, Vitest in workerd, then the machine's runner tests.
 7. **Build the shared packages** (`npm run build:packages`).
 8. **Build the view core's module** (`libcad-wasm`).
-9. **Build the viewer** with `CAD_VIEWCORE=required`.
-10. **Build the Worker's assets** (`npm --prefix apps/hosted run build`). This copies `apps/web/dist` into `apps/hosted/viewer`, leaving out source maps and writing `_headers`.
+9. **Build the viewer** with `CAD_VIEWCORE=required`, then the CAD app's page (`npm run build -w @cad/mcp && npm run build:hosted -w @cad/mcp`).
+10. **Build the Worker's assets** (`npm --prefix apps/hosted run build`). This copies `apps/web/dist` into `apps/hosted/viewer`, leaving out source maps and writing `_headers`, and adds `site/` (the landing page, the install guide, `connect.json`, their stylesheet and script), `agents/`, `brand/` and `mcp/` (the CAD app's page); it also writes `src/pages/palette.ts`.
 11. **Build cad's wheel for the machine.** `wheel_contents.py build apps/hosted/builder/wheels --platform manylinux_2_28_x86_64` produces it. The Dockerfile installs `wheels/cad-*-manylinux*_x86_64.whl`.
 12. **Create the environment's resources**, each idempotent:
     - **D1:** `d1 list --json`, then `d1 create <name>` if missing.
     - **KV:** `kv namespace list`, then `kv namespace create <title>` if missing. The step fails unless exactly one 32-hex id is found, then writes that id into both `{ "binding": "OAUTH_KV" }` lines of the run's own copy of `wrangler.jsonc`. It checks that there are exactly 2 such lines.
     - **R2:** `r2 bucket info <bucket>` for FILES and SHARES, then `r2 bucket create` for any that is missing.
     - **Lifecycle:** `r2 bucket lifecycle set <FILES> --file files-lifecycle.json --force`.
-13. **Apply the migrations:** `wrangler d1 migrations apply DB --remote --env=<"" | staging>`. In CI it does not prompt, and it takes a backup before applying.
+13. **Apply the migrations:** `wrangler d1 migrations apply DB --remote --env=<"" | staging>`. In CI it does not prompt; Wrangler captures a backup after applying.
 14. **Deploy:** the Worker must hold its five (above), unless it is not there yet. Then `wrangler deploy --env=<"" | staging> --containers-rollout immediate`, sending no secret. This one command:
     - builds and pushes the image;
     - uploads the Worker and its assets;
@@ -265,8 +265,8 @@ Containers Edit, and scope its zones to exactly `cad.fun` and `texttocad.dev`.
 | Durable Objects | Billed separately from Containers. Paid includes 1M requests and 400k GB-s a month, plus SQLite storage. Negligible at launch  |
 | R2 | 10 GB-month free, then $0.015/GB-month; Class A operations $4.50/M, Class B $0.36/M; free egress. Each account may store 1 GiB, so cost scales with active accounts |
 | D1 | Paid includes 25B rows read, 50M rows written and 5 GB storage a month. Negligible at launch |
-| KV | Paid includes 10M reads and 1M writes a month. Sign-ins, tokens and codes stay well under that |
-| Email Sending | Paid includes **3,000 emails a month** per account, then **$0.35 per 1,000**. Each email sign-in sends one mail; the code caps them at 5 an hour per address and 20 per client address |
+| KV | Paid includes 10M reads and 1M writes a month. Sign-in round trips, device flows, tokens and upload tokens stay well under that |
+| Email Sending | Paid includes **3,000 emails a month** per account, then **$0.35 per 1,000**. Each email sign-in sends one mail; the code caps them at 5 an hour to an address from one client, 20 an hour from a client, and 20 a day to an address |
 | Advanced Certificates for custom domains | No separate charge is stated on the custom-domains page, and none is expected |
 | Container image storage | **Not stated** on the image-management page. The image is about 482 MB compressed, and each deploy pushes only the layers that changed |
 | GitHub Actions | One cold Deploy Hosted run is up to ~2 h of ubuntu-latest time; warm runs take much less. Free on a public repository |

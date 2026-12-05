@@ -11,7 +11,7 @@ export interface Env {
   BUILDER: DurableObjectNamespace<Builder>;
   /** Accounts, sign-ins, files, revisions, packs, shares, builds and usage (migrations/). */
   DB: D1Database;
-  /** The authorization server's grants and tokens, device records, email codes and upload tokens. */
+  /** The authorization server's grants and tokens, device flows, sign-in round trips and upload tokens. */
   OAUTH_KV: KVNamespace;
   /** Packs, manifests and exports. */
   FILES: R2Bucket;
