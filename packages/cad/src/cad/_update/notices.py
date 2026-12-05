@@ -68,7 +68,8 @@ def for_viewer() -> list[dict[str, str]]:
 def lines(now: float | None = None, path: Path | None = None) -> list[str]:
     """The lines a ``cad`` command says on stderr after its own output: ``cad: <text>``, and `` (<url>)`` where there is
     one, for each notice that applies (``applying``) and that no command said within a ``DAY`` (a clock set back counts
-    as long ago). Noted as said in ``FILE`` before they are said, the file written whole, keeping only the notices
+    as long ago). Noted as said in ``FILE`` before they are said, the file read and written whole under the state
+    folder's lock (commands that end at the same moment say a notice once between them), keeping only the notices
     that still apply: a file that cannot be written says nothing, so a notice can never be said on every command.
     Never raises."""
     try:
@@ -82,21 +83,32 @@ def lines(now: float | None = None, path: Path | None = None) -> list[str]:
             path = state_dir() / FILE
         from cad._internal.atomic_replace import read_text_atomic
 
-        try:
-            kept = json.loads(read_text_atomic(path)).get("said")
-        except (OSError, ValueError, AttributeError):
-            kept = None
-        kept = kept if isinstance(kept, dict) else {}
-        last = {notice["id"]: kept.get(notice["id"]) for notice in found}
-        due = [notice for notice in found if not (_time(last[notice["id"]]) and 0 <= now - last[notice["id"]] < DAY)]
-        if not due:
-            return []
-        record = {key: value for key, value in last.items() if _time(value)}
-        record.update((notice["id"], now) for notice in due)
-        from cad._internal.atomic_replace import write_bytes_atomic
+        def owed() -> tuple[dict[str, Any], list[dict[str, str]]]:
+            """When each notice that applies was last said, as ``FILE`` holds it now, and the notices due."""
+            try:
+                kept = json.loads(read_text_atomic(path)).get("said")
+            except (OSError, ValueError, AttributeError):
+                kept = None
+            kept = kept if isinstance(kept, dict) else {}
+            last = {notice["id"]: kept.get(notice["id"]) for notice in found}
+            return last, [notice for notice in found
+                          if not (_time(last[notice["id"]]) and 0 <= now - last[notice["id"]] < DAY)]
 
+        if not owed()[1]:
+            return []
+        from cad._internal.atomic_replace import write_bytes_atomic
+        from cad._state.file_lock import state
+
+        # Read again once the lock is held: of the commands that end at the same moment, one notes a notice as said
+        # and says it, and the others find it said.
         path.parent.mkdir(parents=True, exist_ok=True)
-        write_bytes_atomic(path, json.dumps({"said": record}, sort_keys=True).encode("utf-8"))
+        with state(path.parent):
+            last, due = owed()
+            if not due:
+                return []
+            record = {key: value for key, value in last.items() if _time(value)}
+            record.update((notice["id"], now) for notice in due)
+            write_bytes_atomic(path, json.dumps({"said": record}, sort_keys=True).encode("utf-8"))
         return [f"cad: {said(notice)}" for notice in due]
     except Exception:  # noqa: BLE001 - a line never fails the command it follows, and one not kept is not said
         LOG.debug("could not say the notices", exc_info=True)

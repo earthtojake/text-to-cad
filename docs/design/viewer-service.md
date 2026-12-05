@@ -266,7 +266,7 @@ server (`stale`: `cad server start` replaces the server), nor for a release whos
 `pinned`, `no_installer`) is counted once for its release. `CAD_UPDATE_CHECK=0` turns the check off for a process.
 A global install behind a release for three days, the switch on, says so at most once a day on stderr
 after a command's output (`auto_update.notice`; not after `cad update`, `cad doctor`, `cad run`, `cad plugin`, the
-server's commands, help or `--json`), with what to do (`advice`, the line `cad doctor` and a failed `cad update` give).
+server's commands, help or `--json`; commands that end at the same moment say it once between them), with what to do (`advice`, the line `cad doctor` and a failed `cad update` give).
 
 **The schedule and the record.** A release that does not install is tried again by a later check: an hour after its
 first automatic try, then 2, 4, 8 and 16 hours, then a day after each (`next_try`), counted for that release, so a newer
@@ -275,7 +275,9 @@ person's own (`asked`) counts among them and spends no try. The attempt is kept 
 under the state folder's lock, so two processes begin one; its worker beats in it every minute, and one silent for 20
 minutes is `lost`. It waits in the phase `waiting` (no bound: no deadline forces it), and once it switches, six hours
 from then at most (`switched`, `LONGEST_SECONDS`). A person's ask while an automatic attempt waits joins it, marking it
-`asked`; the button offers the update meanwhile (`idle`), and says `working` once it is asked or switching. It ends `installed`, `current` or `failed`, with `detail`, `restored`, `started` and, where it did
+`asked`; the button offers the update meanwhile (`idle`), and says `working` once it is asked or switching. Every
+change of the record is of the record read under that lock, never of a copy read before (the claim, the trigger's own
+once uv has built the release, the worker's beat and outcome), so an ask that lands during the build is kept. It ends `installed`, `current` or `failed`, with `detail`, `restored`, `started` and, where it did
 not install what it was for, `cause`, one word of a closed list (`updater.CAUSES`), said in plain words by
 `auto_update.SAID`, and `worker`, the release whose worker ran. The release that began the attempt reads the record its
 worker writes, so the record only gains fields. Each file is replaced whole, and every process, the worker too,

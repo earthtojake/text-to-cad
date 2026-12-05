@@ -1297,6 +1297,55 @@ class HelperCommandTest(Case):
         self.assertEqual((found["release"], found["asked"], told["target"], told["start"]),
                          ("0.2.1", True, "0.2.1", True))
 
+    def test_a_person_s_ask_during_the_build_stays_in_the_record_and_reaches_the_worker(self) -> None:
+        # uv's build of the newest cad takes seconds or minutes, and the viewer's button first shows during it: a
+        # person's ask then joins the attempt (``_claim`` marks its record ``asked``). What the trigger writes after
+        # the build is the record as it is by then, never the copy its own claim returned.
+        record = self.state / auto_update.RECORD
+
+        def joined(named, code=0):
+            def build(uv, timeout=None):
+                said, found = auto_update._claim(release="0.2.0", wanted="0.2.0", version="0.1.0", automatic=False)
+                self.assertEqual((said, found["asked"]), (auto_update.UNDERWAY, True))
+                return named, code, f"cad {named}\n" if named else "error: no network\n"
+            return mock.patch.object(auto_update, "build", side_effect=build)
+
+        with joined("0.2.0"), mock.patch.object(auto_update.subprocess, "Popen") as popen:
+            kept = auto_update.trigger("0.2.0")
+        told = json.loads(popen.call_args.args[0][-1])
+        self.assertEqual((kept["asked"], auto_update.last()["asked"], told["asked"]), (True, True, True),
+                         "the ask is in the record and in what the worker is told: it waits for no page")
+        self.assertEqual((auto_update.last()["release"], auto_update.last()["outcome"], auto_update.last()["phase"]),
+                         ("0.2.0", "underway", "waiting"))
+        # The same where the attempt ends in the trigger: nothing newer built, no build at all, no worker started.
+        for name, build, popen, ended in (
+                ("current", joined("0.1.0"), mock.patch.object(auto_update.subprocess, "Popen"), "current"),
+                ("unbuilt", joined(None, 2), mock.patch.object(auto_update.subprocess, "Popen"), "failed"),
+                ("no worker", joined("0.2.0"),
+                 mock.patch.object(auto_update.subprocess, "Popen", side_effect=OSError("no such file")), "failed")):
+            with self.subTest(name=name):
+                record.unlink()
+                (self.state / auto_update.TRIED).unlink()  # no try of the release behind it: one is due
+                with build, popen:
+                    auto_update.trigger("0.2.0")
+                self.assertEqual((auto_update.last()["outcome"], auto_update.last()["asked"]), (ended, True),
+                                 "counted, and answered to the person who waits on it, as asked for")
+
+    def test_an_attempt_taken_for_lost_during_the_build_writes_nothing_over_the_one_begun_since(self) -> None:
+        # A build that outlasts ``LOST_SECONDS`` without a beat (a computer asleep) is taken for lost by another
+        # process, which begins an attempt of its own: the record is that one's, and so is the worker.
+        record = self.state / auto_update.RECORD
+
+        def build(uv, timeout=None):
+            auto_update._keep(record, {**auto_update.last(), "at": auto_update.last()["at"] + 1500.0, "tries": 2})
+            return "0.2.0", 0, "cad 0.2.0\n"
+
+        with mock.patch.object(auto_update, "build", side_effect=build), \
+                mock.patch.object(auto_update.subprocess, "Popen") as popen:
+            self.assertIsNone(auto_update.trigger("0.2.0"))
+        popen.assert_not_called()
+        self.assertEqual((auto_update.last()["tries"], auto_update.last()["outcome"]), (2, "underway"))
+
     def test_the_worker_is_told_whether_a_server_is_wanted_after_it(self) -> None:
         self.assertTrue(json.loads(self.triggered()[0][-1])["start"], "a server ran: it starts again")
         self.assertFalse(json.loads(self.triggered(automatic=False, start=False)[0][-1])["start"])
@@ -4177,6 +4226,17 @@ class NoticeTest(Case):
         with self.feed("0.2.0", {"0": "0.2.0"}):
             self.assertIsNone(self.notice(7 * day), "a release behind starts afresh")
             self.assertIsNone(self.notice(9 * day), "a healthy computer: a release out two days, nothing said")
+
+    def test_commands_that_end_at_the_same_moment_say_it_once_between_them(self) -> None:
+        # Two commands read the note before either wrote that the line was said: the one that takes the state
+        # folder's lock second judges by the file as it is then, and says nothing.
+        later = self.T0 + 3 * auto_update.DAY
+        seen = {"from": "0.1.0", "behind": "0.2.0", "since": self.T0}
+        auto_update._keep(self.state / auto_update.NOTICE, {**seen, "said": later})  # the other command, just now
+        with self.feed("0.2.0", {"0": "0.2.0"}), \
+                mock.patch.object(auto_update, "_lag", return_value=("0.1.0", "0.2.0", seen)):  # read before that
+            self.assertIsNone(auto_update.notice(now=later + 1.0))
+        self.assertEqual(self.kept(), {**seen, "said": later})
 
     def test_a_cad_updated_since_starts_afresh(self) -> None:
         with self.feed("0.3.0", {"0": "0.3.0"}):

@@ -67,8 +67,9 @@ attempt is kept in the state folder (``RECORD``: ``release``, ``wanted``, ``from
 ``auto_update_helper.CAUSES``, said in plain words by ``SAID``, and what to do about it by ``advice``, the one line
 ``cad doctor``, ``cad update`` and ``notice`` give; ``dismissed`` once the person put its failure away), which ``cad
 doctor`` and the viewer's update button (``button``) show, with the worker's log (``LOG``; the attempt before's
-``LOG_BEFORE``; never sent). Every change of it that another process may make at the same moment holds the state
-folder's lock: the claim, the worker's beat, ``dismiss``, ``report``. While the
+``LOG_BEFORE``; never sent). Every change of it holds the state folder's lock and is of the record read under it,
+never of a copy read before: the claim, the trigger's own after the build (``_amend``), the worker's beat and its
+outcome, ``dismiss``, ``report``. While the
 worker switches releases (``switching``, the phase it keeps once nothing is in use) a ``cad`` command that finds no
 server waits for the next
 (``cad._engine.client.SWITCHING``), and a server of the release being left starts none in its place (``leaving``). A
@@ -738,26 +739,33 @@ def _unbuilt(kept: dict[str, Any], line: list[str], uv: str,
     ``failed``, with uv's cause (``auto_update_helper.cause_of``) and its first error (``auto_update_helper.why``).
     Where the newest release uv finds is no newer than this one (PyPI named one uv does not take: yanked since, hidden
     by a setting of uv's, not on the person's index yet): ``current``, this release its ``release``. Written to the
-    record and the log."""
+    log, and to the record over the attempt as the record holds it by then (``_amend``: a person's ask that joined it
+    during the build stays in what it ended as); ``{}``, nothing written, where the record is another attempt's by
+    then."""
     from cad._update import updater as helper
 
     named, code, said = found
     log = helper.Log(str(_data() / LOG))
     log.begin(json.loads(line[-1]))
     log.ran(from_cache(uv, NEWEST, "cad", "--version"), code, seconds, said)
-    ended = {**{name: value for name, value in kept.items() if name not in ("phase", "beat")},
-             "ended": time.time(), "restored": True}
-    if named is None:
-        ended.update(outcome="failed", cause=helper.cause_of(1 if code == 0 else code, said, log),  # 0: no release named
-                     detail=f"uv could not build the newest cad to update to, and nothing was changed: "
-                            f"{helper.why(said) or 'uv said nothing'}")
-    else:
-        ended.pop("restored")
-        ended.update(outcome="current", release=kept["from"], start=False,
-                     detail=f"cad {kept['from']} is the newest release uv finds (it built cad {named})")
-    log.end(ended)
-    _keep(_data() / RECORD, ended)
-    return ended
+
+    def end(kept: dict[str, Any]) -> dict[str, Any]:
+        ended = {**{name: value for name, value in kept.items() if name not in ("phase", "beat")},
+                 "ended": time.time(), "restored": True}
+        if named is None:
+            ended.update(outcome="failed",
+                         cause=helper.cause_of(1 if code == 0 else code, said, log),  # 0: no release named
+                         detail=f"uv could not build the newest cad to update to, and nothing was changed: "
+                                f"{helper.why(said) or 'uv said nothing'}")
+        else:
+            ended.pop("restored")
+            ended.update(outcome="current", release=kept["from"], start=False,
+                         detail=f"cad {kept['from']} is the newest release uv finds (it built cad {named})")
+        return ended
+
+    ended = _amend(_data() / RECORD, kept, end)
+    log.end(ended if ended is not None else end(kept))
+    return ended if ended is not None else {}
 
 
 def _beating(record: Path, kept: dict[str, Any]) -> Any:
@@ -872,8 +880,10 @@ def _start(wanted: str | None, *, automatic: bool, start: bool,
     (``build``), the attempt beating while it does (``_beating``): where it gives no newer release, the attempt has
     ended (``_unbuilt``: ``(BEGUN, that record)``); else the record names the release uv built, its beat now, and the
     worker starts from that very release (``from_cache``), told what the record names (``helper_command``), outside
-    any Windows app package (``places.outside_package``). ``waiting``: the process that waits on the attempt
-    (``spared``)."""
+    any Windows app package (``places.outside_package``). Each of those writes is of the record as it is by then,
+    read again under the state folder's lock (``_amend``), never of the copy the claim returned: a person's ask that
+    joined the attempt during the build (``_claim``: ``asked``) is in the record and in what the worker is told.
+    ``waiting``: the process that waits on the attempt (``spared``)."""
     from cad._state.places import detached, outside_package
 
     found = global_install()
@@ -895,20 +905,29 @@ def _start(wanted: str | None, *, automatic: bool, start: bool,
         finally:
             beating.stop()
         target = built[0] if newer(built[0], version) else None
-        line = helper_command(target, now=kept["at"], version=version, record=str(record), install=found,
-                              tries=kept["tries"], asked=kept["asked"], start=start, wanted=kept["wanted"],
-                              log=str(record.with_name(LOG)), spare=spared(waiting))
+
+        def told(kept: dict[str, Any]) -> list[str]:
+            return helper_command(target, now=kept["at"], version=version, record=str(record), install=found,
+                                  tries=kept["tries"], asked=kept["asked"], start=start, wanted=kept["wanted"],
+                                  log=str(record.with_name(LOG)), spare=spared(waiting))
+
         if target is None:
-            return BEGUN, _unbuilt(kept, line, found.uv, built, time.monotonic() - began)
-        kept = {**kept, "release": target, "beat": time.time()}
-        _keep(record, kept)
-        outside_package(from_cache(found.uv, f"cad=={target}", *line), stdin=subprocess.DEVNULL,
+            ended = _unbuilt(kept, told(kept), found.uv, built, time.monotonic() - began)
+            return (BEGUN, ended) if ended else ("", {})
+        # The build took seconds or minutes, and a person's ask may have joined the attempt meanwhile (``_claim``):
+        # the release and the beat go into the record as it is now, never over it, and the worker is told from it.
+        current = _amend(record, kept, lambda now: {**now, "release": target, "beat": time.time()})
+        if current is None:
+            return "", {}  # taken for lost meanwhile, and another begun: that one's worker carries it out
+        kept = current
+        outside_package(from_cache(found.uv, f"cad=={target}", *told(kept)), stdin=subprocess.DEVNULL,
                         stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL, env=environ(), cwd=str(record.parent),
                         **detached(breakaway=True))
     except Exception as error:
         # Kept as underway, an attempt whose worker never started would hold every update for the hour: it failed.
-        _keep(record, {**kept, "outcome": "failed", "ended": time.time(), "cause": "helper_start",
-                       "detail": f"the update's worker could not start: {type(error).__name__}: {error}"})
+        _amend(record, kept, lambda now: {
+            **now, "outcome": "failed", "ended": time.time(), "cause": "helper_start",
+            "detail": f"the update's worker could not start: {type(error).__name__}: {error}"})
         raise
     return BEGUN, kept
 
@@ -935,6 +954,27 @@ def _keep(path: Path, record: dict[str, Any]) -> None:
 
     path.parent.mkdir(parents=True, exist_ok=True)
     write_bytes_atomic(path, json.dumps(record, sort_keys=True).encode("utf-8"))
+
+
+def _amend(path: Path, kept: dict[str, Any],
+           change: Callable[[dict[str, Any]], dict[str, Any]]) -> dict[str, Any] | None:
+    """The attempt ``kept`` (as this process last knew it) changed in its record ``path``: under the state folder's
+    lock, the record read again, ``change`` given the attempt as the record holds it now, and what it returns written
+    in its place, as every writer of the record does (``_claim``, the worker's ``Beat.mark``). A copy read before
+    is never written back: what another process changed meanwhile -- a person's ask that joined the attempt
+    (``asked``), a beat -- stays. Where the record is gone or cannot be read, the change is of ``kept``; where it
+    is another attempt's by now (this one was taken for lost and another begun), nothing is written and None is
+    returned. What was written otherwise. ``OSError`` where it cannot be written."""
+    from cad._state.file_lock import state
+
+    path.parent.mkdir(parents=True, exist_ok=True)
+    with state(path.parent):
+        found = last(path)
+        if found is not None and found.get("at") != kept.get("at"):
+            return None
+        changed = change(dict(found if found is not None else kept))
+        _keep(path, changed)
+    return changed
 
 
 # --- an update asked for: ``cad update`` ------------------------------------------------------------------------------
@@ -1253,7 +1293,8 @@ def notice(now: float | None = None) -> str | None:
     ``since``, when a cad of this release was first seen behind, whatever newer release came out since, and ``said``.
     The first time only the time is noted; from ``BEHIND_SECONDS`` after it, and not within a ``DAY`` of the last time
     (a clock set back counts as long ago), the line, noted as said first: a file it cannot write says nothing, so it
-    can never be said on every command. The line names both releases, why in plain words (``in_words``), and what
+    can never be said on every command; noted under the state folder's lock, by the file as it is then, so commands
+    that end at the same moment say it once between them. The line names both releases, why in plain words (``in_words``), and what
     to do (``advice``, the line ``cad doctor`` and ``cad update`` give for that cause): where none can begin
     (``blocked``), and where this release's last attempt did not install (``cause``); else, no attempt on record,
     ``cad update``. None otherwise. Never raises."""
@@ -1268,16 +1309,34 @@ def notice(now: float | None = None) -> str | None:
             if kept:
                 path.unlink()  # current: a release behind a later one starts afresh
             return None
-        since = kept.get("since")
-        if kept.get("from") != version or not _time(since) or since > now:
-            _keep(path, {"from": version, "behind": target, "since": now})
+
+        def noted(kept: dict[str, Any]) -> tuple[dict[str, Any] | None, bool]:
+            """What ``NOTICE`` is to hold in place of ``kept`` (None: as it is), and whether the line is said."""
+            since = kept.get("since")
+            if kept.get("from") != version or not _time(since) or since > now:
+                return {"from": version, "behind": target, "since": now}, False
+            said = kept.get("said")
+            if now - since < BEHIND_SECONDS or (_time(said) and 0 <= now - said < DAY):
+                return None, False
+            return {**kept, "behind": target, "said": now}, True
+
+        if noted(kept)[0] is None:
             return None
-        said = kept.get("said")
-        if now - since < BEHIND_SECONDS or (_time(said) and 0 <= now - said < DAY):
-            return None
-        line = behind_line(version, target, now)
-        _keep(path, {**kept, "behind": target, "said": now})
-        return line
+        from cad._state.file_lock import state
+
+        # Judged again by what the file holds once the lock is held: of the commands that end at the same moment (an
+        # agent runs several at once), one notes it and says the line, and the others find it said.
+        path.parent.mkdir(parents=True, exist_ok=True)
+        with state(path.parent):
+            try:
+                kept = json.loads(read_text_atomic(path))
+            except (OSError, ValueError):
+                kept = None
+            write, say = noted(kept if isinstance(kept, dict) else {})
+            if write is None:
+                return None
+            _keep(path, write)
+        return behind_line(version, target, now) if say else None
     except Exception:  # noqa: BLE001 - the line never fails the command it follows, and one not kept is not said
         return None
 

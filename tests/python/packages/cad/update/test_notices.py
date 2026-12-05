@@ -155,6 +155,33 @@ class LinesTest(Case):
         self.assertEqual(json.loads((self.state / notices.FILE).read_text(encoding="utf-8")),
                          {"said": {"plain": self.T0 + 3 * day}})
 
+    def test_commands_that_end_at_the_same_moment_say_a_notice_once_between_them(self) -> None:
+        # Two commands read the file before either noted the notice as said: the one that takes the state folder's
+        # lock second reads it again there, and finds it said.
+        from cad._internal import atomic_replace
+
+        self.keep({**FEED, "notices": [NOTICE]})
+        read, reads = atomic_replace.read_text_atomic, []
+
+        def before_the_other_said_it(path, *args, **kwargs):
+            if Path(path).name == notices.FILE:
+                reads.append(path)
+                if len(reads) == 1:  # this command's first look; the other command notes it and says it now
+                    found = read(path, *args, **kwargs) if Path(path).exists() else None
+                    (self.state / notices.FILE).write_text(json.dumps({"said": {NOTICE["id"]: self.T0}}),
+                                                           encoding="utf-8")
+                    if found is None:
+                        raise FileNotFoundError(path)
+                    return found
+            return read(path, *args, **kwargs)
+
+        self.state.mkdir(parents=True, exist_ok=True)
+        with mock.patch.object(atomic_replace, "read_text_atomic", side_effect=before_the_other_said_it):
+            self.assertEqual(self.said(1.0), [], "said by the other command a second ago")
+        self.assertEqual(len(reads), 2, "read again under the lock")
+        self.assertEqual(json.loads((self.state / notices.FILE).read_text(encoding="utf-8")),
+                         {"said": {NOTICE["id"]: self.T0}}, "and its time left as the other command wrote it")
+
     def test_a_record_that_cannot_be_written_says_nothing(self) -> None:
         self.keep({**FEED, "notices": [NOTICE]})
         with mock.patch("cad._internal.atomic_replace.write_bytes_atomic", side_effect=OSError("read-only")):
