@@ -785,7 +785,13 @@ class CadOcct(unittest.TestCase):
         cases = {
             "cut short": lambda: cad._libcad.open(xbf[: len(xbf) // 2]),
             "another file": lambda: cad._libcad.open(b"no document at all"),
-            "the reader refused it": lambda: cad._libcad.open(b"ISO-10303-21;\nHEADER;\n", format="step"),
+            # A STEP the reader refuses, said why: cut short, no STEP at all, or damaged within.
+            "^cannot read the STEP: it is cut short: no END-ISO-10303-21 ends it$": lambda: cad._libcad.open(
+                b"ISO-10303-21;\nHEADER;\n", format="step"),
+            "^cannot read the STEP: it has no ISO-10303-21 header, so it is no STEP$": lambda: cad._libcad.open(
+                b"hello", format="step"),
+            "^cannot read the STEP: the STEP reader refused it: it is damaged within$": lambda: cad._libcad.open(
+                b"ISO-10303-21;\nHEADER;\nFOO\nEND-ISO-10303-21;\n", format="step"),
             # A document cad wrote in another format, as cad 0.8.0 saved it.
             "it was written in xbf/8 by cadgen 0.8.0, and this cad reads xbf/10 alone: ": lambda: cad._libcad.open(
                 (REPO / "tests/python/packages/cad/engine/fixtures/xbf8_materials.xbf").read_bytes()),
