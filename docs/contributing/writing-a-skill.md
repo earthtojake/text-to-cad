@@ -198,6 +198,9 @@ for word, and tests keep the copies from drifting:
   than 0.11.12, run `uv tool install --force cad`. If it is older than the release this skill was written for, run
   `cad update`.
 
+  If cad cannot be installed, stop and say why: it installs from PyPI, which a workspace with no network access cannot
+  reach. Do not make by hand what cad would have made.
+
   If cad is a major or minor version newer than this skill, tell the person to update the text-to-cad plugin:
   https://github.com/earthtojake/text-to-cad
   A project written for an earlier version may need changes; the migration guides say what:
@@ -221,7 +224,8 @@ for word, and tests keep the copies from drifting:
   Say so in the pull request that removes it.
 - **Show the model** (`tests/python/global/test_skill_show_the_model.py`): how to show the person what
   was made, in every skill that makes something they look at. It covers an agent with the CAD app's
-  tools (`cad_show`) and one without (the page's link).
+  tools (`cad_show`), one without (the page's link), and one whose link the person cannot open (a
+  chat's sandbox: a snapshot and the files).
 
 ## What changes only with a person's approval
 

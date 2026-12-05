@@ -39,6 +39,9 @@ Written for `cad==0.11.22`. Before first use in a chat, run `cad --version`. If 
 than 0.11.12, run `uv tool install --force cad`. If it is older than the release this skill was written for, run
 `cad update`.
 
+If cad cannot be installed, stop and say why: it installs from PyPI, which a workspace with no network access cannot
+reach. Do not make by hand what cad would have made.
+
 If cad is a major or minor version newer than this skill, tell the person to update the text-to-cad plugin:
 https://github.com/earthtojake/text-to-cad
 A project written for an earlier version may need changes; the migration guides say what:
@@ -230,6 +233,10 @@ the first of these you have:
    Claude desktop app, the Browser pane's `preview_start` with the page's `url`, or its `navigate`):
    open the page there yourself, and give the person the link as well.
 3. Neither: give the person the link, to open in their browser.
+
+The link opens only on the computer cad runs on. Where that is not the person's own (a chat's sandbox, a cloud
+session), give no link: send a `cad <type> snapshot` picture and the files they asked for, and say that the live
+viewer is not available there.
 
 The page follows every run of the model. A file you export is a download: give its path. Showing is
 for the person: to check your own work, review with `cad <type> snapshot`, never a screenshot

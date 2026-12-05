@@ -30,6 +30,9 @@ Written for `cad==0.11.22`. Before first use in a chat, run `cad --version`. If 
 than 0.11.12, run `uv tool install --force cad`. If it is older than the release this skill was written for, run
 `cad update`.
 
+If cad cannot be installed, stop and say why: it installs from PyPI, which a workspace with no network access cannot
+reach. Do not make by hand what cad would have made.
+
 If cad is a major or minor version newer than this skill, tell the person to update the text-to-cad plugin:
 https://github.com/earthtojake/text-to-cad
 A project written for an earlier version may need changes; the migration guides say what:

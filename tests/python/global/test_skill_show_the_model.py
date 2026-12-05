@@ -39,6 +39,10 @@ class ShowTheModelTest(unittest.TestCase):
         self.assertIn("2. A tool that opens a page in the app's own browser pane", text)
         self.assertIn("open the page there yourself", text)
         self.assertIn("3. Neither: give the person the link", text)
+        # The link of a sandbox or a cloud session opens for nobody. An agent in Claude's chat held it back,
+        # against the section as it stood, and sent a snapshot: the section now says so.
+        self.assertIn("The link opens only on the computer cad runs on.", text)
+        self.assertIn("give no link: send a `cad <type> snapshot` picture and the files they asked for", text)
         self.assertIn("The page follows every run", text)
         self.assertRegex(text, r"`cad viewer")
         # Of the app's tools, only `cad_show` is named, and outside the section only beside `cad viewer` or as a
