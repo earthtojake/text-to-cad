@@ -10,6 +10,7 @@ from __future__ import annotations
 
 import json
 import os
+import re
 import shutil
 import struct
 import tempfile
@@ -627,8 +628,9 @@ class BuildFilesTest(unittest.TestCase):
         with mock.patch.object(atomic_replace.os, "access", return_value=False):
             with self.assertRaises(ExportRefused) as refused:
                 api.export(xbf, self.folder / "new" / "a.stl", daemon=False, progress=False)
-        self.assertRegex(str(refused.exception), rf"^cannot write {self.folder / 'new' / 'a.stl'}: the folder "
-                                                 rf"{self.folder} is not writable by this user \(mode \d{{4}}\)$")
+        self.assertRegex(str(refused.exception),
+                         rf"^cannot write {re.escape(str(self.folder / 'new' / 'a.stl'))}: the folder "
+                         rf"{re.escape(str(self.folder))} is not writable by this user \(mode \d{{4}}\)$")
         # A folder that refuses the staging folder, as a read-only one does: a new file there is refused as an input
         # (``FolderRefused``, a ValueError: the command's one line), never a crash.
         refusing = mock.patch.object(atomic_replace, "_stage", side_effect=PermissionError(errno.EACCES, "denied"))
