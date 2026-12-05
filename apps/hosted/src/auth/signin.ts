@@ -11,6 +11,7 @@ import type { Env } from "../env";
 import { nextPath, redirect } from "../pages/page";
 import { signinFailed, signinPage } from "../pages/signin";
 import { suspensionOf } from "../abuse";
+import { clientAddress } from "../http";
 import type { Context } from "../worker";
 import { signIn, type Identity } from "./accounts";
 import { cookie, endSession, sessionCookie, signedIn, startSession } from "./sessions";
@@ -35,12 +36,8 @@ export async function fields(request: Request): Promise<Record<string, string>> 
   return Object.fromEntries(form);
 }
 
-/** The address a request comes from, as Cloudflare says it; one key for every request that says none. */
-export function clientAddress(request: Request): string {
-  return request.headers.get("CF-Connecting-IP") ?? "unknown";
-}
-
-/** Whether `request`'s address may make another sign-in request this minute (`LIMIT_SIGNIN`). */
+/** Whether `request`'s client (its address, an IPv6 one by its /64: `clientAddress`) may make another sign-in request
+ * this minute (`LIMIT_SIGNIN`). */
 export async function signinAllowed(request: Request, env: Env): Promise<boolean> {
   return (await env.LIMIT_SIGNIN.limit({ key: clientAddress(request) })).success;
 }

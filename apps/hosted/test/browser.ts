@@ -25,9 +25,9 @@ export function form(fields: Record<string, string> | [string, string][]): Reque
     body: new URLSearchParams(fields).toString() };
 }
 
-/** A client's address no other test comes from: the sign-in limits count by it. */
+/** A client's address no other test comes from: the sign-in limits count by it, an IPv6 address by its /64. */
 export function someAddress(): string {
-  return `2001:db8::${crypto.randomUUID().slice(0, 4)}:${crypto.randomUUID().slice(0, 4)}`;
+  return `2001:db8:${crypto.randomUUID().slice(0, 4)}:${crypto.randomUUID().slice(0, 4)}::1`;
 }
 
 let addresses = 0;

@@ -1,18 +1,19 @@
 /**
  * Signing in with a code mailed to an address: `POST /signin/email {email}` mails a 6-digit code from
  * login@cad.fun (the `MAIL` binding), good for 10 minutes and 5 tries; `POST /signin/email/verify {email, code}`
- * signs in as `email:<address>`. An address gets 5 mails an hour and a client's address 20.
+ * signs in as `email:<address>`. An address gets 5 mails an hour and a client 20 (`clientAddress`).
  *
  * KV keeps a code's SHA-256 (with its address) under the address's, never the code.
  */
 
 import type { Env } from "../env";
+import { clientAddress } from "../http";
 import { nextPath } from "../pages/page";
 import { codePage, signinPage } from "../pages/signin";
 import type { Context } from "../worker";
 import { normalEmail, plausibleEmail } from "./accounts";
 import { sha256 } from "./secrets";
-import { clientAddress, fields, finish, SIGNED_IN, signinAllowed } from "./signin";
+import { fields, finish, SIGNED_IN, signinAllowed } from "./signin";
 
 export const CODE_SECONDS = 600;
 export const CODE_TRIES = 5;

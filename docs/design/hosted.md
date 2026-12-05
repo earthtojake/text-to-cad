@@ -161,7 +161,7 @@ share's revision is kept as long as it pins it.
 A share that is down -- taken down by an operator, or its owner's account suspended -- answers `410 gone`, "This share
 is no longer available.", to every public read (and to a clone, a read on a machine, and its page), of this service's
 ids and the earlier service's alike, whatever took it down (**Reports and takedowns**). Public reads count in
-`LIMIT_PUBLIC`, by the client's address (`CF-Connecting-IP`), `429` past it. A share's reads
+`LIMIT_PUBLIC`, by the client (**Signing in, sessions and tokens**), `429` past it. A share's reads
 through the MCP server's `cad_http` (below) count in `LIMIT_ACCOUNT` instead, by the reading account, and not in
 `LIMIT_PUBLIC`: the share routes choose by the caller such a read carries (`readLimited`, `src/api/shares.ts`).
 
@@ -287,7 +287,7 @@ it is null. The operator's procedure is [apps/hosted/ABUSE.md](../../apps/hosted
 **The report form** (`src/pages/report.ts`): `GET /report?share=<link or path>` is the form, the share's link filled
 in; `POST /report` takes `share` (a share's link, either kind, or its id), `reason` (one of `illegal`, `copyright`,
 `malware`, `harassment`, `other`), `details` (1 to 4,000 characters) and an optional `contact` (an email address).
-No sign-in. It is taken only with the service's own `Origin` (`403` otherwise), counts in `LIMIT_PUBLIC` by address,
+No sign-in. It is taken only with the service's own `Origin` (`403` otherwise), counts in `LIMIT_PUBLIC` by client,
 is refused (`429`, naming the abuse address) past 10 reports of one share in a day or 1,000 of all, and names a share
 this service holds or took down, or a live earlier link (`400` otherwise, saying what to change, the form filled
 again). It keeps a `reports` row (the share's id, the reason, the words, the contact or null, the time, `state` open)
@@ -570,7 +570,7 @@ app holds: no cookie, no CORS and no credential is in the frame, and each reques
 scopes (`cad:read`). `cad_http` answers reads alone (`GET`, `HEAD`; any other method `405`) of `/app`, the view core's
 files (`/libcad/<file>`, the viewer's own assets), and a document's or share's reads by the routes the web viewer's
 page reads them by (`/v1/documents/<id>/manifest` and `/packs/<pack>`, the owner's alone; `/v1/shares/<id>` and its
-packs, anyone's, counted in `LIMIT_ACCOUNT` by the reading account, not in `LIMIT_PUBLIC` by an address, since every
+packs, anyone's, counted in `LIMIT_ACCOUNT` by the reading account, not in `LIMIT_PUBLIC` by a client, since every
 MCP call comes from its app's own servers; an account's reads of its own documents are not limited);
 anything else is `404`. A reply is the computer's (`cad._mcp.tunnel`): a body past 4 MiB is answered a range at a time
 as the page asks for it (`206`, `Content-Range`, the route's `ETag` or one of the body's SHA-256):

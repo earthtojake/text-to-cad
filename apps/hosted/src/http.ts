@@ -78,9 +78,62 @@ export async function readAtMost(request: Request, declared: number, limit: numb
   return total === body.byteLength ? body : body.subarray(0, total);
 }
 
-/** The client's address, which Cloudflare sets on every request it passes to the Worker. */
+/** The client every limit counts a request against, by the address Cloudflare sets on every request it passes to the
+ * Worker (`CF-Connecting-IP`): an IPv4 address itself, an IPv6 one by its /64 (`2001:db8:1:2::/64`), the network one
+ * subscriber is handed, so its other addresses are the same client; `unknown` for a request that says none or none
+ * that parses. */
 export function clientAddress(request: Request): string {
-  return request.headers.get("CF-Connecting-IP") || "unknown";
+  return clientKey(request.headers.get("CF-Connecting-IP") ?? "");
+}
+
+/** The client of an address as `clientAddress` counts it. An IPv4-mapped IPv6 address is its IPv4 one. */
+export function clientKey(address: string): string {
+  const text = address.trim();
+  if (ipv4(text)) return text;
+  const groups = ipv6(text);
+  if (!groups) return "unknown";
+  if (groups.slice(0, 5).every((group) => group === 0) && groups[5] === 0xffff) {
+    return [groups[6] >> 8, groups[6] & 255, groups[7] >> 8, groups[7] & 255].join(".");
+  }
+  return `${groups.slice(0, 4).map((group) => group.toString(16)).join(":")}::/64`;
+}
+
+/** Whether `text` is a dotted IPv4 address: four decimal parts of 0 to 255, no leading zero. */
+function ipv4(text: string): boolean {
+  const parts = text.split(".");
+  return parts.length === 4 && parts.every((part) => /^(0|[1-9]\d{0,2})$/.test(part) && Number(part) <= 255);
+}
+
+/** The eight 16-bit groups of an IPv6 address (`::` expanded, a dotted IPv4 tail taken as two groups); null for what
+ * is none. */
+function ipv6(text: string): number[] | null {
+  if (!/^[0-9A-Fa-f:.]+$/.test(text) || text.split("::").length > 2) return null;
+  const [head, tail] = text.includes("::") ? text.split("::") : [text, null];
+  const part = (side: string): number[] | null => {
+    if (!side) return [];
+    const words: number[] = [];
+    const pieces = side.split(":");
+    for (const [index, piece] of pieces.entries()) {
+      if (index === pieces.length - 1 && piece.includes(".")) {
+        if (!ipv4(piece)) return null;
+        const [a, b, c, d] = piece.split(".").map(Number);
+        words.push((a << 8) | b, (c << 8) | d);
+      } else if (/^[0-9A-Fa-f]{1,4}$/.test(piece)) {
+        words.push(parseInt(piece, 16));
+      } else {
+        return null;
+      }
+    }
+    return words;
+  };
+  const before = part(head);
+  const after = tail === null ? [] : part(tail);
+  if (!before || !after) return null;
+  // A dotted tail ends the address: it cannot stand before `::`.
+  if (tail !== null && head.includes(".")) return null;
+  if (tail === null) return before.length === 8 ? before : null;
+  const missing = 8 - before.length - after.length;
+  return missing >= 1 ? [...before, ...new Array<number>(missing).fill(0), ...after] : null;
 }
 
 /** Whether `limiter` lets the client through: by its address, or by `account` where a signed-in account is counted
