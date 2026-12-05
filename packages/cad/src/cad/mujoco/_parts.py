@@ -63,7 +63,8 @@ __all__ = ["SOURCES", "attached", "collisions", "decompose", "fit", "parts", "re
 PRIMITIVES = ("box", "sphere", "cylinder", "capsule")
 #: How many parts a refusal names before it says how many more.
 SHOWN = 12
-#: The contact settings a geom put in a part's collision's place takes from it.
+#: The contact settings a geom put in a part's collision's place takes from it: each one the running MuJoCo's geom
+#: has (``_template``). ``solmix`` is a geom's in MuJoCo 4.0 and the model's one option from 4.1.
 CONTACT = ("contype", "conaffinity", "condim", "group", "priority", "friction", "solmix", "solref", "solimp",
            "margin", "gap")
 
@@ -384,12 +385,14 @@ def _hull_meshes(mujoco: Any, spec: Any, source: Source, part: Part, made: list[
 
 
 def _template(mujoco: Any, spec: Any, source: Source, part: Part) -> dict[str, Any]:
-    """What a geom put in place of the part's collision takes: the first collision geom's class and contact settings,
-    else the class named ``collision`` (an export's)."""
+    """What a geom put in place of the part's collision takes: the first collision geom's class and its contact
+    settings (those of ``CONTACT`` this MuJoCo's geom has: a release may move one off the geom), else the class named
+    ``collision`` (an export's)."""
     geoms = _geoms(mujoco, spec, source, part)
     if geoms:
         first = geoms[0]
-        return {"default": first.classname, **{key: _copied(getattr(first, key)) for key in CONTACT}}
+        return {"default": first.classname,
+                **{key: _copied(getattr(first, key)) for key in CONTACT if hasattr(first, key)}}
     return {"default": spec.find_default("collision")}
 
 

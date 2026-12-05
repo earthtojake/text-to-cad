@@ -195,6 +195,55 @@ class MuJoCoFunctionTest(unittest.TestCase):
         self.assertAlmostEqual(float(ball.size[0]), float(np.linalg.norm([0.06, 0.01, 0.005])), places=9)
         self.assertEqual(len(made.geoms), 4)
 
+    def test_fit_and_decompose_carry_every_contact_setting_this_mujoco_s_geom_has(self) -> None:
+        from cad._engine import hulls
+        from cad.mujoco._parts import CONTACT
+
+        made = self.hinge()
+        [mesh] = collisions(made, "arm")
+        chosen = {"contype": 2, "conaffinity": 4, "condim": 4, "group": 2, "priority": 1, "friction": [0.7, 0.01, 0.001],
+                  "solmix": 2.0, "solref": [0.01, 0.5], "solimp": [0.8, 0.9, 0.002, 0.5, 2.0], "margin": 0.002,
+                  "gap": 0.001}
+        self.assertEqual(sorted(chosen), sorted(CONTACT))
+        # A release may move a setting off the geom (MuJoCo 4.1 made solmix the model's): the ones it has are set.
+        chosen = {key: value for key, value in chosen.items() if hasattr(mesh, key)}
+        self.assertGreaterEqual(len(chosen), len(CONTACT) - 1)
+        for key, value in chosen.items():
+            setattr(mesh, key, value)
+        [capsule] = fit(made, "arm", "capsule")
+
+        def stand_in(meshes: object, _done: object = None) -> list[list[tuple[np.ndarray, np.ndarray]]]:
+            corners = np.array([[x, y, z] for x in (0, 0.01) for y in (0, 0.01) for z in (0, 0.01)], dtype=np.float32)
+            faces = np.array([[0, 1, 3], [0, 3, 2], [4, 6, 7], [4, 7, 5], [0, 4, 5], [0, 5, 1], [2, 3, 7], [2, 7, 6],
+                              [0, 2, 6], [0, 6, 4], [1, 5, 7], [1, 7, 3]], dtype=np.uint32)
+            return [[(corners, faces), (corners + np.float32(0.02), faces)] for _mesh in meshes]
+
+        with mock.patch.object(hulls, "_decompose", stand_in), contextlib.redirect_stderr(io.StringIO()):
+            cut = decompose(made, "arm")
+        self.assertEqual(len(cut), 2)
+        for geom in (capsule, *cut):
+            for key, value in chosen.items():
+                np.testing.assert_allclose(np.asarray(getattr(geom, key), dtype=float), value, err_msg=key)
+        made.compile()
+
+    def test_a_contact_setting_a_mujoco_s_geom_lacks_is_not_copied_and_one_it_has_is(self) -> None:
+        """What a new collision geom takes is read off the old one, whatever the MuJoCo: stood in for by plain
+        objects, one with every setting (4.0's geom) and one with no ``solmix`` (4.1's)."""
+        from types import SimpleNamespace
+
+        from cad.mujoco import _parts
+
+        for lacking in ((), ("solmix",)):
+            with self.subTest(lacking=lacking):
+                held = {key: [at, at] for at, key in enumerate(_parts.CONTACT) if key not in lacking}
+                old = SimpleNamespace(classname="collision", **held)
+                with mock.patch.object(_parts, "_geoms", return_value=[old]):
+                    template = _parts._template(None, None, None, None)
+                self.assertEqual(template, {"default": "collision", **held})
+                self.assertIsNot(template[_parts.CONTACT[0]], held[_parts.CONTACT[0]], "a copy, not the old geom's")
+                body = SimpleNamespace(add_geom=lambda default: SimpleNamespace(default=default))
+                self.assertEqual(vars(_parts._added(None, None, body, template)), {"default": "collision", **held})
+
     def test_what_names_no_spec_no_part_two_parts_or_no_solid_is_refused_by_name(self) -> None:
         import build123d as bd
 
