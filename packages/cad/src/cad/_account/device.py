@@ -1,7 +1,8 @@
 """The device flow (RFC 8628), which ``cad login`` signs in by, and the token endpoint's other two grants.
 
-``start`` asks the remote for a code (``POST /oauth/device``); the person opens its page, signs in and allows it; the
-command asks for the tokens (``POST /oauth/token``, the device grant) every ``interval`` seconds, five more after each
+``start`` asks the remote for a code (``POST /oauth/device``), saying which computer and which cad ask, so the page
+that approves the sign-in can show the person what they would sign in; the person opens that page, signs in and
+allows it; the command asks for the tokens (``POST /oauth/token``, the device grant) every ``interval`` seconds, five more after each
 ``slow_down``, until they come, the person denies it (``Denied``) or the code expires (``Expired``). ``refresh``
 trades a refresh token for a new pair (``invalid_grant``: None); ``revoke`` ends one (RFC 7009). The client is
 ``cad-cli``, the remote's registered public client.
@@ -9,6 +10,7 @@ trades a refresh token for a new pair (``invalid_grant``: None); ``revoke`` ends
 
 from __future__ import annotations
 
+import socket
 import time
 from collections.abc import Callable
 from dataclasses import dataclass
@@ -22,6 +24,8 @@ SCOPE = "cad:read cad:build"
 GRANT = "urn:ietf:params:oauth:grant-type:device_code"
 # The seconds a ``slow_down`` adds to the interval between asks.
 SLOW_DOWN = 5.0
+# The most characters of this computer's name a sign-in sends.
+NAMED = 64
 
 
 class Denied(Exception):
@@ -74,9 +78,25 @@ def _refused(answer: Answer, what: str) -> Refused:
     return Refused(f"the remote refused {what}: {words}")
 
 
+def asking() -> dict[str, str]:
+    """What a sign-in says of who asks, for the page that approves it to show: this computer's name
+    (``device_name``, left out where the system gives none) and this program (``client``: ``cad`` and its version).
+    The remote keeps both only while the code waits."""
+    import cad
+
+    said = {"client": f"cad {cad.__version__}"}
+    try:
+        name = " ".join(socket.gethostname().split())[:NAMED]
+    except (OSError, UnicodeError):
+        name = ""
+    if name:
+        said["device_name"] = name
+    return said
+
+
 def start(origin: str, *, now: Callable[[], float] = time.time) -> Pending:
     """A new device flow: its code, from the remote."""
-    answer = call(origin, "POST", "/oauth/device", form={"client_id": CLIENT, "scope": SCOPE})
+    answer = call(origin, "POST", "/oauth/device", form={"client_id": CLIENT, "scope": SCOPE, **asking()})
     body = answer.body or {}
     if answer.status != 200:
         raise _refused(answer, "to start a sign-in")

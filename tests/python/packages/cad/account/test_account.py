@@ -32,6 +32,7 @@ import keyring.backend  # noqa: E402
 import keyring.backends.fail  # noqa: E402
 import keyring.errors  # noqa: E402
 
+import cad  # noqa: E402
 import cad._cli as cli  # noqa: E402
 from cad._account import client, device, tokens  # noqa: E402
 from cad._cli.errors import Failure, document  # noqa: E402
@@ -180,6 +181,22 @@ class LoginAtATerminal(_Signing):
         self.assertEqual({"ok": True, "remote": self.remote.url, "store": "keychain",
                           "account": {"id": "acct_ada", "email": "ada@example.com", "name": "Ada", "via": "github"}},
                          json.loads(said))
+
+    def test_a_sign_in_says_which_computer_and_which_cad_ask(self) -> None:
+        with mock.patch.object(device.socket, "gethostname", return_value="ada's  laptop"):
+            run("login", "--wait")
+        form = self.remote.log[0][2]
+        self.assertEqual(("POST", "/oauth/device"), self.remote.log[0][:2])
+        self.assertEqual({"client_id": "cad-cli", "scope": "cad:read cad:build", "device_name": "ada's laptop",
+                          "client": f"cad {cad.__version__}"}, form)
+
+    def test_a_computer_with_no_name_or_a_long_one_still_signs_in(self) -> None:
+        with mock.patch.object(device.socket, "gethostname", side_effect=OSError("no name")):
+            self.assertEqual({"client": f"cad {cad.__version__}"}, device.asking())
+        with mock.patch.object(device.socket, "gethostname", return_value=""):
+            self.assertNotIn("device_name", device.asking())
+        with mock.patch.object(device.socket, "gethostname", return_value="x" * 300):
+            self.assertEqual("x" * 64, device.asking()["device_name"])
 
     def test_a_slow_down_and_a_429_are_waited_out(self) -> None:
         self.remote.slow_downs, self.remote.busy = 1, 1

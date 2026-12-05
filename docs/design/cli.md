@@ -228,7 +228,10 @@ alone). The remote is
 `CAD_REMOTE_URL` where it is an http(s) URL (`CAD_SHARE_URL`, its earlier name, read for one more minor release and
 said once on stderr when it is), else the `remote` setting `cad login URL` keeps (`cad/_state/remote.py`),
 else `https://cad.fun` (`services.remote_url()`). `cad login` signs in by the device flow (RFC 8628, client
-`cad-cli`, scopes `cad:read cad:build`): it says the page and the code; where a person can wait (a terminal, not
+`cad-cli`, scopes `cad:read cad:build`). Starting it, the command also tells the remote this computer's name
+(`device_name`: `socket.gethostname()`, 64 characters at most, left out where the system gives none) and itself
+(`client`: `cad <version>`), which the remote's page shows the person beside the code, so they can tell a sign-in
+that is theirs, and keeps only while the code waits. It says the page and the code; where a person can wait (a terminal, not
 `--json`, not CI; or `--wait`) it opens the page in a browser where there is a display and no SSH, and asks for the
 tokens every interval the remote names, 5 s more after each `slow_down`, a 429 waited out by its `Retry-After`;
 where no one can, it keeps the flow in `account.json` and answers `{"pending": true, "signin": {"url", "code",
