@@ -812,8 +812,8 @@ _PURE_MODULES = frozenset({"math", "cmath"})
 class _Pure:
     """A module's names a call can be made through and change nothing (``_inert``): ``calls``, its functions and the
     builtins it does not bind; ``modules``, the names it binds to a module of pure arithmetic alone; ``objects``, the
-    names it binds once, at its top level, to what a call made there (``parser = argparse.ArgumentParser()``): a
-    method called on one acts on the module's own object, which a body that reads it reaches."""
+    names it binds once, at its top level, to what a call made there (``parser``, bound to an ``argparse`` parser):
+    a method called on one acts on the module's own object, which a body that reads it reaches."""
 
     __slots__ = ("calls", "modules", "objects")
 
