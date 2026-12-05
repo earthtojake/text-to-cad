@@ -237,7 +237,7 @@ def _make_cube_top_subassembly():
 def _mate(fixed, fixed_frame: str, fixed_at: bd.Location, moving, moving_frame: str,
           moving_at: bd.Location, *, offset: float | None = None) -> None:
     """Seat ``moving`` on ``fixed`` (the old ``rigid_frame`` pair + ``face_to_face`` or
-    ``coaxial``): a RigidJoint on each part in its own frame, and ``connect_to`` moves
+    ``coaxial``): a RigidJoint on each part in its own frame, and ``attach`` moves
     ``moving`` so the two frames coincide. ``offset`` (mm along the fixed frame's Z)
     seats it from a second fixed joint, ``<fixed_frame>:offset``, as the old helper's
     ``offset=`` did."""
@@ -246,7 +246,7 @@ def _mate(fixed, fixed_frame: str, fixed_at: bd.Location, moving, moving_frame: 
         fixed_frame = f"{fixed_frame}:offset"
         bd.RigidJoint(fixed_frame, fixed, fixed_at * bd.Location((0.0, 0.0, offset)))
     bd.RigidJoint(moving_frame, moving, moving_at)
-    fixed.joints[fixed_frame].connect_to(moving.joints[moving_frame])
+    fixed.joints[fixed_frame].attach(moving.joints[moving_frame])
 
 
 @model

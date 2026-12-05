@@ -217,7 +217,7 @@ and `@dxf("arm.dxf")` declare translations. Relative paths are relative to the s
 There is no default decorator path. Beyond its path and optional `name=`, no file decorator
 takes anything else: a model's material, colours, joints, the pose its joints connect its parts at, its
 configurations, its motions and its animations are written in its body. Every declared file shows the model as
-built: where its joints' `connect_to` placed the parts. A model that wants a second pose on
+built: where its joints' `attach` placed the parts. A model that wants a second pose on
 every build is a second model function with other joint values. A model with no `@xbf` writes
 its derived files and nothing else.
 

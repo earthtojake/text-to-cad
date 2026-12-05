@@ -56,7 +56,7 @@ def hinge():
     {declare}
     bd.RevoluteJoint("elbow", base, axis=bd.Axis((40, 0, 20), (0, 1, 0)), angular_range=(-10, 120))
     bd.RigidJoint("mount", arm, bd.Location())
-    base.joints["elbow"].connect_to(arm.joints["mount"], angle=30)
+    base.joints["elbow"].attach(arm.joints["mount"], angle=30)
     root = bd.Compound(children=[base, arm], label="hinge")
     mechanism_state(root, "open", elbow=90)
     return root
@@ -78,7 +78,7 @@ def backwards():
     arm.label = "arm"
     bd.RevoluteJoint("elbow", arm, axis=bd.Axis((10, 0, 5), (0, 1, 0)), angular_range=(-10, 120))
     bd.RigidJoint("seat", base, bd.Plane(origin=(40, 0, 20), z_dir=(0, 1, 0)).location)
-    base.joints["seat"].connect_to(arm.joints["elbow"], angle=30)
+    base.joints["seat"].attach(arm.joints["elbow"], angle=30)
     root = bd.Compound(children=[base, arm], label="backwards")
     mechanism_state(root, "open", elbow=90)
     return root
@@ -103,13 +103,13 @@ def lift():
     arm.label = "arm"
     bd.LinearJoint("lift", base, axis=bd.Axis((0, 0, 5), (0, 0, 1)), linear_range=(10, 90))
     bd.RigidJoint("bore", carriage, bd.Location())
-    base.joints["lift"].connect_to(carriage.joints["bore"], position=40)
+    base.joints["lift"].attach(carriage.joints["bore"], position=40)
     bd.RigidJoint("side", carriage, bd.Location((15, 0, 0)))
     bd.RigidJoint("back", clamp, bd.Location())
-    carriage.joints["side"].connect_to(clamp.joints["back"])
+    carriage.joints["side"].attach(clamp.joints["back"])
     bd.RevoluteJoint("wrist", clamp, axis=bd.Axis((10, 0, 0), (1, 0, 0)), angular_range=(-90, 90))
     bd.RigidJoint("hub", arm, bd.Location())
-    clamp.joints["wrist"].connect_to(arm.joints["hub"], angle=20)
+    clamp.joints["wrist"].attach(arm.joints["hub"], angle=20)
     root = bd.Compound(children=[base, carriage, clamp, arm], label="lift")
     mechanism_state(root, "top", lift=90, wrist=45)
     return root
@@ -136,7 +136,7 @@ def finger():
         knuckle = bd.Axis(child.location.position, (0, 1, 0))
         bd.RevoluteJoint(joint, parent, axis=knuckle, angular_range=(0, CURL[joint]))
         bd.RigidJoint(joint, child, bd.Plane(origin=knuckle.position, z_dir=knuckle.direction).location)
-        parent.joints[joint].connect_to(child.joints[joint], angle=0)
+        parent.joints[joint].attach(child.joints[joint], angle=0)
     root = bd.Compound(children=bones, label="finger")
     gear_pair(root, "curl", **CURL)
     return mechanism_state(root, "half", curl=0.5)
@@ -176,7 +176,7 @@ def loop():
     bd.RevoluteJoint("far", base, axis=axis)
     bd.RigidJoint("near", arm, bd.Location())
     bd.RigidJoint("far", arm, bd.Location())
-    base.joints["near"].connect_to(arm.joints["near"], angle=30)
+    base.joints["near"].attach(arm.joints["near"], angle=30)
     return bd.Compound(children=[base, arm], label="loop")
 """
 
@@ -207,7 +207,7 @@ def hinge(name, holder, child, at, connect=True):
     joint = bd.RevoluteJoint(name, holder, axis=bd.Axis((at[0], 0, at[1]), (0, 1, 0)), angular_range=(-360, 360))
     bd.RigidJoint(name, child, joint.location)
     if connect:
-        joint.connect_to(child.joints[name], angle=0)
+        joint.attach(child.joints[name], angle=0)
 
 
 @xbf("XBF/four_bar.xbf")
@@ -245,7 +245,7 @@ def cylinder():
                                     ("c", base, barrel, (120, 0, 0))):
         joint = bd.RevoluteJoint(name, holder, axis=bd.Axis(at, (0, 1, 0)), angular_range=(-90, 90))
         bd.RigidJoint(name, child, joint.location)
-        joint.connect_to(child.joints[name], angle=0)
+        joint.attach(child.joints[name], angle=0)
     along = bd.Axis((120, 0, 0), (-3, 0, 1))  # from the barrel's hinge towards the rod's
     slide = bd.LinearJoint("s", barrel, axis=along, linear_range=(-50, 50))
     bd.RigidJoint("s", rod, bd.Location(along.position))
@@ -269,7 +269,7 @@ def gripper():
         finger.label = side
         slide = bd.LinearJoint(side, palm, axis=bd.Axis((x, 0, 10), (out, 0, 0)), linear_range=(0, 30))
         bd.RigidJoint(side, finger, bd.Location((x, 0, 10)))
-        slide.connect_to(finger.joints[side], position=0)
+        slide.attach(finger.joints[side], position=0)
         fingers.append(finger)
     bd.RevoluteJoint("pinion", palm, axis=bd.Axis((0, 0, 10), (0, 1, 0)), angular_range=(-360, 360))
     gripper = bd.Compound(children=[palm, *fingers], label="gripper")
@@ -549,10 +549,10 @@ def bodies():
         part.material = metals.aluminum()
     bd.RevoluteJoint("arm", base, axis=bd.Axis((40, 0, 20), (0, 1, 0)), angular_range=(-10, 120))
     bd.RigidJoint("arm", arm, bd.Location())
-    base.joints["arm"].connect_to(arm.joints["arm"], angle=30)
+    base.joints["arm"].attach(arm.joints["arm"], angle=30)
     bd.RigidJoint("tip", arm, bd.Location((120, 0, 0)))
     bd.RigidJoint("seat", cam, bd.Location())
-    arm.joints["tip"].connect_to(cam.joints["seat"])
+    arm.joints["tip"].attach(cam.joints["seat"])
     body(cam, "camera")
     root = bd.Compound(children=[base, arm, cam], label="bodies")
     return limits(root, "arm", effort=27, velocity=6.28)
@@ -635,7 +635,7 @@ def linked():
     upper = bd.Compound(children=[arm], label="upper")
     elbow = bd.RevoluteJoint("elbow", lower, axis=bd.Axis((40, 0, 20), (0, -1, 0)), angular_range=(-10, 120))
     bd.RigidJoint("elbow", upper, elbow.location)
-    elbow.connect_to(upper.joints["elbow"], angle=0)
+    elbow.attach(upper.joints["elbow"], angle=0)
     bd.RevoluteJoint("spare", lower, axis=bd.Axis((0, 0, 0), (0, 0, 1)))
     limits(lower, "spare", effort=1)
     root = bd.Compound(children=[lower, upper], label="linked")
@@ -968,10 +968,10 @@ def two():
         part.material = metals.aluminum()
     bd.RevoluteJoint("shoulder", plate, axis=bd.Axis((40, 0, 20), (0, 1, 0)), angular_range=(-10, 120))
     bd.RigidJoint("shoulder", upper, bd.Location())
-    plate.joints["shoulder"].connect_to(upper.joints["shoulder"], angle=0)
+    plate.joints["shoulder"].attach(upper.joints["shoulder"], angle=0)
     bd.RevoluteJoint("elbow", upper, axis=bd.Axis((120, 0, 10), (0, 1, 0)), angular_range=(-90, 90))
     bd.RigidJoint("elbow", fore, bd.Location())
-    upper.joints["elbow"].connect_to(fore.joints["elbow"], angle=0)
+    upper.joints["elbow"].attach(fore.joints["elbow"], angle=0)
     {declare}
     root = bd.Compound(children=[plate, upper, fore], label="two")
     {root}

@@ -46,7 +46,7 @@ def hinge():
     paint(base, base.faces().sort_by(bd.Axis.Z)[-1], "#1ae61a")
     bd.RevoluteJoint("elbow", base, axis=bd.Axis((40, 0, 20), (0, 1, 0)), angular_range=(-10, 120))
     bd.RigidJoint("mount", arm)
-    base.joints["elbow"].connect_to(arm.joints["mount"], angle=30)
+    base.joints["elbow"].attach(arm.joints["mount"], angle=30)
     return mechanism_state(bd.Compound(children=[base, arm], label="hinge"), "raised", elbow=90)
 """
 

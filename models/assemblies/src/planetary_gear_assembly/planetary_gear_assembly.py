@@ -236,7 +236,7 @@ def _revolute(fixed, moving, label: str, center: tuple[float, float], limits: tu
     point = (center[0], center[1], 0.0)
     bd.RevoluteJoint(label, fixed, axis=bd.Axis(point, _UP), angular_range=limits)
     bd.RigidJoint(label, moving, bd.Plane(origin=point, z_dir=_UP).location)
-    fixed.joints[label].connect_to(moving.joints[label], angle=0.0)
+    fixed.joints[label].attach(moving.joints[label], angle=0.0)
 
 
 def _fasten(fixed, moving, label: str, center: tuple[float, float]) -> None:
@@ -244,7 +244,7 @@ def _fasten(fixed, moving, label: str, center: tuple[float, float]) -> None:
     point = bd.Location((center[0], center[1], 0.0))
     bd.RigidJoint(label, fixed, point)
     bd.RigidJoint(label, moving, point)
-    fixed.joints[label].connect_to(moving.joints[label])
+    fixed.joints[label].attach(moving.joints[label])
 
 
 def _inspect_explode(assembly) -> None:
