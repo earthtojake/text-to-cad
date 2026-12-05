@@ -5,8 +5,9 @@
  * the host, takes `cad_open`'s launch and loads the app through `cad_http` (`GET /app`), and the app it loads here, the
  * hosted one (`dist/hosted/app.js`: the shared viewer over one document or share, read as the web viewer's page reads
  * it). The deploy's build copies both into the assets (`build.mjs`: `mcp/shell.html`, `mcp/app.js`). The resource's
- * URI is the computer's form, `ui://cad/<release>/<build>/app.html`, its build the shell's hash, so an app that keeps
- * a resource by its URI never pairs another page with this server; any build's URI reads as the current shell.
+ * URI is the computer's form, `ui://cad/<build>/app.html`, its build the shell's hash, so an app that keeps a resource
+ * by its URI never keeps another page under it, and a release that leaves the shell as it was leaves its URI as it
+ * was; any build's URI reads as the current shell, as does the earlier form with a release in it.
  *
  * The frame reaches no origin of its own: the resource declares the computer's policy (`data:` and `blob:` alone),
  * and every byte the page reads comes through `cad_http` as a tool call, on the token the app holds. So no cookie,
@@ -73,12 +74,13 @@ function page(env: Env): Promise<Page> {
   return found;
 }
 
-/** The resource's URI: `ui://cad/<release>/<build>/app.html`. */
+/** The resource's URI: `ui://cad/<build>/app.html`. */
 export async function pageUri(env: Env): Promise<string> {
-  return `${PREFIX}${packageJson.version}/${(await page(env)).build}${SUFFIX}`;
+  return `${PREFIX}${(await page(env)).build}${SUFFIX}`;
 }
 
-/** Whether `uri` names the page, of any build: a resource an app kept reads as the current one. */
+/** Whether `uri` names the page, of any build (or of the earlier `ui://cad/<release>/<build>/app.html`): a resource an
+ * app kept reads as the current one. */
 export function ownsUri(uri: unknown): boolean {
   return typeof uri === "string" && uri.startsWith(PREFIX) && uri.endsWith(SUFFIX);
 }

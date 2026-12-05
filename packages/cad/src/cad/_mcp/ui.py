@@ -1,5 +1,5 @@
-"""The CAD app a host renders: a small page, the shell, addressed by the release and its build,
-which loads the CAD app the engine serves.
+"""The CAD app a host renders: a small page, the shell, addressed by its build, which loads the
+CAD app the engine serves.
 
 Every CAD surface loads this same page; what it shows comes from the launch the
 opening tool returns. The resource is the shell (``shell.html``), which greets the
@@ -7,11 +7,13 @@ host, waits for the launch, and imports the app (``app.js``, one module of the w
 app) from the engine (``GET /app``, ``app_code``), through the call the host
 carries back: so a page a host keeps -- by its URI, or
 open across an update -- runs the engine's release, and loads the next one in place
-after an update. The URI carries the engine's release and a hash of the page,
-so a host that caches resources by URI can never pair a new server with an old
-page. Any build's URI reads as the current page: a tab the host restores after an
-update gets the current app, which checks the protocol of the launch it was
-restored with.
+after an update. The URI carries a hash of the page and nothing else, so it
+changes exactly when the page does: a host that caches resources by URI never
+keeps an old page for a new one, and a release that leaves the page as it was
+leaves its URI as it was. Any build's URI reads as the current page (and so
+does the earlier form, ``ui://cad/<release>/<build>/app.html``, which a host may
+have kept): a tab the host restores after an update gets the current app, which
+checks the protocol of the launch it was restored with.
 
 The page must not change while the host runs. Each MCP session reports the
 URI, and a host that sees it change drops the frames showing the old one. An
@@ -83,14 +85,13 @@ class AppPage:
 
     @property
     def uri(self) -> str:
-        """``ui://cad/<release>/<build>/app.html``: the release the engine runs and a hash of the page, so a
-        host that keys what it caches by the URI (OpenAI's, by its own guidance) never pairs a page with
-        an engine of another release."""
-        from cad import __version__
-
-        return f"{_PREFIX}{__version__}/{self.build}{_SUFFIX}"
+        """``ui://cad/<build>/app.html``: a hash of the page, so a host that keys what it caches by the URI
+        (OpenAI's, by its own guidance) never keeps another page under it. The page is the same for every
+        engine it loads the app of, so the engine's release is not in it."""
+        return f"{_PREFIX}{self.build}{_SUFFIX}"
 
     def owns(self, uri: object) -> bool:
+        """Whether ``uri`` names the page, of any build or of the earlier form with a release in it."""
         return isinstance(uri, str) and uri.startswith(_PREFIX) and uri.endswith(_SUFFIX)
 
     def html(self) -> str:

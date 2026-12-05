@@ -220,7 +220,7 @@ class TabServerTest(_Session):
         self.assertEqual([name for name, tool in tools.items() if not tool["annotations"]["readOnlyHint"]],
                          ["cad_snapshot", "cad_export", "cad_http"])
         uri = tools["cad_home"]["_meta"]["ui"]["resourceUri"]
-        self.assertRegex(uri, r"^ui://cad/[0-9A-Za-z.+_-]+/[0-9a-f]{16}/app\.html$")
+        self.assertRegex(uri, r"^ui://cad/[0-9a-f]{16}/app\.html$")
         self.assertEqual(tools["cad_open"]["_meta"]["ui"]["resourceUri"], uri)
         read = self.server.handle("resources/read", {"uri": uri}, None)["contents"][0]
         self.assertEqual((read["mimeType"], read["text"]), ("text/html;profile=mcp-app", "<!doctype html><title>CAD</title>"))

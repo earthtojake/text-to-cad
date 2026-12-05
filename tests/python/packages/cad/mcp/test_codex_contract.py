@@ -84,7 +84,7 @@ def converse(tmp: Path) -> dict:
         if isinstance(home, dict):  # a digest of this run's state
             home["revision"] = "<revision>"
     text = json.dumps(record, indent=1, sort_keys=True).replace(str(tmp), "<tmp>")
-    return json.loads(re.sub(r"ui://cad/[0-9A-Za-z.+_-]+/[0-9a-f]{16}/", "ui://cad/<release>/<build>/", text))
+    return json.loads(re.sub(r"ui://cad/[0-9a-f]{16}/", "ui://cad/<build>/", text))
 
 
 class CodexContractTest(unittest.TestCase):

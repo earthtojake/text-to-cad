@@ -1,5 +1,5 @@
-"""The CAD app as a host keeps it (``cad._mcp.ui``): the resource is the shell, addressed by the
-engine's release and its build, and the app it loads is the engine's own (``GET /app``),
+"""The CAD app as a host keeps it (``cad._mcp.ui``): the resource is the shell, addressed by its
+build alone, and the app it loads is the engine's own (``GET /app``),
 read through the call a card's host carries back (``cad_http``) as any viewer route is."""
 
 from __future__ import annotations
@@ -9,7 +9,6 @@ import gzip
 import hashlib
 import json
 import os
-import re
 import tempfile
 import unittest
 from pathlib import Path
@@ -38,11 +37,15 @@ class ShellTest(unittest.TestCase):
         self.app = app = router(self.page / "state")
         self.tunnel = lambda: ViewerTunnel(lambda: app, caller(self.page / "state"))
 
-    def test_the_resource_is_the_shell_named_by_the_engine_s_release(self) -> None:
+    def test_the_resource_is_the_shell_named_by_its_build_alone(self) -> None:
         page = ui.AppPage(self.page)
-        self.assertRegex(page.uri, r"^ui://cad/" + re.escape(cad.__version__) + r"/[0-9a-f]{16}/app\.html$")
+        build = hashlib.sha256(b"<!doctype html><title>CAD</title>").hexdigest()[:16]
+        self.assertEqual(page.uri, f"ui://cad/{build}/app.html")
+        self.assertNotIn(cad.__version__, page.uri)
         self.assertEqual(page.html(), "<!doctype html><title>CAD</title>")
-        self.assertTrue(page.owns("ui://cad/0.0.1/0123456789abcdef/app.html"), "any build's shell reads as this one")
+        self.assertTrue(page.owns("ui://cad/0123456789abcdef/app.html"), "any build's shell reads as this one")
+        self.assertTrue(page.owns("ui://cad/0.12.0/0123456789abcdef/app.html"), "so does the earlier form, with a release")
+        self.assertFalse(page.owns("ui://other/app.html"))
 
     def test_the_engine_serves_its_app_to_the_shell_through_the_card_s_call(self) -> None:
         answer = self.tunnel().serve(method="GET", url="http://cad.invalid/app", headers={}, body=b"")

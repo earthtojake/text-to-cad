@@ -421,7 +421,7 @@ hint.
 
 **The CAD app's page** (`app.ts`). Where an app shows MCP Apps, `cad_open` mounts the CAD app's page, the one resource
 the server lists (`resources/list`, `resources/read`; the `resources` capability): the shell the computer's `cad mcp`
-serves (`apps/mcp`, `shell.html`), under the computer's URI form, `ui://cad/<release>/<build>/app.html`, its build the
+serves (`apps/mcp`, `shell.html`), under the computer's URI form, `ui://cad/<build>/app.html`, its build the
 first 16 hex of the shell's SHA-256 (any build's URI reads as the current shell, so a view an app kept still opens). The
 shell takes `cad_open`'s `launch` (`{"protocol": 1, "page": "viewer", "surface": "agent", "model", "browser",
 "version"}`, `model` and `browser` the document's link) and loads the app through `cad_http` (`GET /app`): here the

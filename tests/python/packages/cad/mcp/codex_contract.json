@@ -268,7 +268,7 @@
   },
   "mimeType": "text/html;profile=mcp-app",
   "text": "<!doctype html><head><title>CAD</title></head>",
-  "uri": "ui://cad/<release>/<build>/app.html"
+  "uri": "ui://cad/<build>/app.html"
  },
  "resources": [
   {
@@ -293,7 +293,7 @@
    "mimeType": "text/html;profile=mcp-app",
    "name": "CAD",
    "title": "CAD",
-   "uri": "ui://cad/<release>/<build>/app.html"
+   "uri": "ui://cad/<build>/app.html"
   }
  ],
  "tools": [
@@ -309,7 +309,7 @@
      "preferredModelDisplayMode": "fullscreen"
     },
     "ui": {
-     "resourceUri": "ui://cad/<release>/<build>/app.html",
+     "resourceUri": "ui://cad/<build>/app.html",
      "visibility": [
       "app"
      ]
@@ -349,7 +349,7 @@
      ]
     },
     "ui": {
-     "resourceUri": "ui://cad/<release>/<build>/app.html",
+     "resourceUri": "ui://cad/<build>/app.html",
      "visibility": [
       "app"
      ]
@@ -402,7 +402,7 @@
      ]
     },
     "ui": {
-     "resourceUri": "ui://cad/<release>/<build>/app.html",
+     "resourceUri": "ui://cad/<build>/app.html",
      "visibility": [
       "app"
      ]
@@ -457,7 +457,7 @@
      "preferredModelDisplayMode": "fullscreen"
     },
     "ui": {
-     "resourceUri": "ui://cad/<release>/<build>/app.html"
+     "resourceUri": "ui://cad/<build>/app.html"
     }
    },
    "annotations": {

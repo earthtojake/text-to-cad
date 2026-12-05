@@ -366,8 +366,9 @@ list CAD twice in the Code tab.
   it yet, and what Codex is served is pinned (`test_codex_contract`).
 - **A shell the host keeps; the app the viewer service runs.** The resource a host fetches,
   and may keep as long as it likes, is a small shell (`dist/shell.html`: `src/shell.ts`,
-  `host/shell.ts`, built by `vite.shell.config.mjs`), named by the viewer service's release and
-  its build (`ui://cad/<release>/<build>/app.html`). It loads the app from the viewer service that
+  `host/shell.ts`, built by `vite.shell.config.mjs`), named by its build alone, a hash of the shell
+  (`ui://cad/<build>/app.html`), so a release that leaves the shell as it was leaves its URI as it
+  was; any build's URI, and the earlier form with the release in it, reads as the current shell. It loads the app from the viewer service that
   answers it (`GET /app`, `dist/app.js`), through `cad_http`; where the host refuses
   that call, or the server refuses the view's capability, it shows the app's own notice that this chat
   cannot connect (**A view says why it cannot work**, below), in words taken from `@cad/ui`'s

@@ -3,6 +3,7 @@ import { describe, expect, it } from "vitest";
 
 import packageJson from "../package.json";
 import { APP_ASSET, MIME, PROTOCOL, REPLY_BYTES, RESOURCE_META, SHELL_ASSET } from "../src/mcp/app";
+import { sha256Hex } from "../src/ids";
 import { ORIGIN } from "./browser";
 import { call, pushed } from "./hosted";
 import { fresh } from "./machine";
@@ -53,16 +54,20 @@ describe("the CAD app's page", () => {
     const started = await rpc(token, "initialize", { protocolVersion: "2025-11-25", capabilities: {} }, {}, bindings);
     expect(started.capabilities.resources).toEqual({ listChanged: false });
     const { resources } = await rpc(token, "resources/list", {}, {}, bindings);
-    expect(resources).toEqual([{ uri: expect.stringMatching(new RegExp(`^ui://cad/${packageJson.version.replaceAll(".", "\\.")}/[0-9a-f]{16}/app\\.html$`)),
+    expect(resources).toEqual([{ uri: expect.stringMatching(/^ui:\/\/cad\/[0-9a-f]{16}\/app\.html$/),
                                  name: "CAD", title: "CAD", mimeType: MIME, _meta: RESOURCE_META }]);
     const [{ uri }] = resources;
     // The frame reaches no origin of its own: every byte comes through cad_http.
     expect(RESOURCE_META.ui.csp).toEqual({ connectDomains: ["data:", "blob:"], resourceDomains: ["data:", "blob:"] });
     expect(await rpc(token, "resources/read", { uri }, {}, bindings))
       .toEqual({ contents: [{ uri, mimeType: MIME, text: SHELL, _meta: RESOURCE_META }] });
-    // A resource an app kept from another build reads as the current page.
-    const kept = "ui://cad/0.0.1/0123456789abcdef/app.html";
-    expect((await rpc(token, "resources/read", { uri: kept }, {}, bindings)).contents[0].text).toBe(SHELL);
+    // Named by the shell's build alone: a release that leaves the shell as it was leaves its URI as it was.
+    expect(uri).toBe(`ui://cad/${(await sha256Hex(SHELL)).slice(0, 16)}/app.html`);
+    // A resource an app kept from another build reads as the current page, as does one of the earlier form, with a
+    // release in it.
+    for (const kept of ["ui://cad/0123456789abcdef/app.html", "ui://cad/0.12.0/0123456789abcdef/app.html"]) {
+      expect((await rpc(token, "resources/read", { uri: kept }, {}, bindings)).contents[0].text).toBe(SHELL);
+    }
     expect((await rpcError(token, "resources/read", { uri: "ui://other/app.html" }, bindings)).code).toBe(-32002);
     expect(await rpc(token, "resources/templates/list", {}, {}, bindings)).toEqual({ resourceTemplates: [] });
 
