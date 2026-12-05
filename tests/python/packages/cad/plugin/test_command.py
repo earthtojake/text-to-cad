@@ -183,6 +183,9 @@ class InstallTests(PluginRuns):
         self.assertIn("{install}", listed)
         self.assertNotRegex(listed, r"(?m)^\s+update\s{2,}")  # no line of the list of commands
         self.assertNotIn("{install,update}", listed)
+        # The switch is no hidden command: the help that promises it names the command that does it.
+        self.assertIn("`cad plugin update auto` shows or changes whether cad's own updates update it too",
+                      " ".join(listed.split()))
         self.assertIn("usage: cad plugin update [-h] [auto [{status,on,off}]]",
                       self.cad_plugin("update", "--help").stdout)
         installed = self.run_install()
