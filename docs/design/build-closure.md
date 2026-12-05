@@ -61,7 +61,9 @@ value made of one that the key cannot take by what it is; code run from bytes no
 the key null (**Body retention**). A folder a body listed (`glob`, `os.listdir`, `os.walk`), or the load a body
 is held to did, is a `list`: `["list", "../parts", "5e0d..."]`, the SHA-256 of its names, each with what it names
 (a `null` digest for one it found missing); a file added there, removed or renamed builds the model and says so
-(`the folder ../parts changed`). Where a body, or the load a body is held to, named a file by a path
+(`the folder ../parts changed`). A body that started a program or connected to another process (`subprocess`,
+`os.system`, a `multiprocessing` pool, a socket), or the load a body is held to that did, took in what no input
+holds: the key is null, and the model builds on every run (**Body retention**). Where a body, or the load a body is held to, named a file by a path
 relative to the working folder, or read that folder to make one absolute (`Path("cfg.json").resolve()`),
 `["folder", ".."]` holds that folder, relative to the document's: from
 another folder the same name is another file, so a run there builds and says so (`the working folder its

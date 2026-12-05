@@ -144,6 +144,10 @@ uncached`) and named under it (`not retained: ...`):
   operation on that shape runs on every build (the line says `uncached`, and blames a
   shape no keyed call made): keep such data beside the shape, in a dict by label.
 - **A file read past the engine's readers**: [inputs](#inputs).
+- **A program the body runs** (`subprocess.run`, `os.system`, a `multiprocessing` pool)
+  or a server it connects to: what comes back is in no file, so the body runs on every
+  build, and so does one made of what the script's load asked a program. Read the files
+  the program would read in the body itself.
 
 What the engine cannot see is yours to keep out of a body. Beside the clock, environment
 variables and randomness, that is a file only tested for (`Path.exists`) and state one

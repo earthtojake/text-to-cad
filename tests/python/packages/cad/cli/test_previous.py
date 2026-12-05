@@ -1153,6 +1153,67 @@ class ListedFolderTest(unittest.TestCase):
                                  "a file renamed, warm")
 
 
+# A model whose body asks a program what a file holds, and one made of what the script's load asked it.
+STARTED = """
+import subprocess
+import sys
+from pathlib import Path
+
+import build123d as bd
+from cad._engine import model
+
+HERE = Path(__file__).resolve().parent
+ASK = [sys.executable, "-c", "import json, sys; print(json.load(open(sys.argv[1]))['w'])", str(HERE / "cfg.json")]
+MADE = bd.Box(float(subprocess.run(ASK, capture_output=True, text=True, check=True).stdout), 1, 1)
+
+
+@model("ran.xbf")
+def ran():
+    return bd.Box(float(subprocess.run(ASK, capture_output=True, text=True, check=True).stdout), 1, 1)
+
+
+@model("made.xbf")
+def made():
+    return bd.Compound(children=[MADE])
+"""
+
+
+class StartedProgramTest(unittest.TestCase):
+    """A model whose body, or the load it is held to, started a program took in what no file of its closure holds
+    (``memo._start_heard``): its document holds no key, so it builds on every run, warm and after a restart, and what
+    the program read is what it is made of."""
+
+    def setUp(self) -> None:
+        from cad._engine.kernel import memo
+
+        self.folder = Path(tempfile.mkdtemp(prefix="engine-started-")).resolve()
+        self.addCleanup(shutil.rmtree, self.folder, ignore_errors=True)
+        self.script = self.folder / "started.py"
+        self.script.write_text(textwrap.dedent(STARTED), encoding="utf-8")
+        engine_restart.restart()
+        self.addCleanup(engine_restart.restart)
+        memo.install()
+
+    def build(self, name: str, width: float) -> dict:
+        (self.folder / "cfg.json").write_text(json.dumps({"w": width}), encoding="utf-8")
+        (report,) = engine_restart.build(self.script, [name], cwd=self.folder)
+        self.assertTrue(report["ok"], report)
+        return report
+
+    def test_a_model_that_started_a_program_builds_warm_and_after_a_restart(self) -> None:
+        for name in ("ran", "made"):
+            with self.subTest(model=name):
+                self.assertEqual(self.build(name, 3)["facts"]["bounds"][0], 3.0)
+                self.assertIsNone(previous.of(self.folder / f"{name}.xbf")["key"])
+                report = self.build(name, 4)
+                self.assertEqual((report["cache"]["used"], report["cache"]["reason"], report["facts"]["bounds"][0]),
+                                 (False, "its last build wrote no key", 4.0))
+                engine_restart.restart()
+                report = self.build(name, 5)
+                self.assertEqual((report["cache"]["used"], report["cache"]["reason"], report["facts"]["bounds"][0]),
+                                 (False, "its .xbf holds no key", 5.0))
+
+
 # Models that load code as they run, each another way, and one that names all it loads.
 LOADING = """
 import importlib

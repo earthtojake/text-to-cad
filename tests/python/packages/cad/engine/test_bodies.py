@@ -5,8 +5,10 @@ file and the caller's own calls are what they would be had it run."""
 from __future__ import annotations
 
 import json
+import multiprocessing
 import os
 import shutil
+import sys
 import tempfile
 import textwrap
 import time
@@ -728,6 +730,155 @@ class ListingTest(unittest.TestCase):
                          "the script's folder, on the module search path, was listed to find what it asked")
         self.assertIn(["list", str(self.folder / "made")], [row[:2] for row in report["closure"]["inputs"]],
                       "a folder the load listed is held, the load's own listing")
+
+
+PROGRAMS = """
+import multiprocessing
+import os
+import subprocess
+import sys
+from pathlib import Path
+
+import build123d as bd
+from cad._engine import model, read_step
+
+HERE = Path(__file__).parent
+ASK = [sys.executable, "-c", "import json, sys; print(json.load(open(sys.argv[1]))['w'])", str(HERE / "cfg.json")]
+
+
+@model("XBF/ran.xbf")
+def ran():  # what the program read, as it said it
+    return bd.Box(float(subprocess.run(ASK, capture_output=True, text=True, check=True).stdout), 1, 1)
+
+
+@model("XBF/holder.xbf")
+def holder():  # starts nothing itself: the body it calls does
+    return bd.Compound(children=[ran().shape, bd.Pos(40, 0, 0) * bd.Box(1, 1, 1)])
+
+
+@model("XBF/system.xbf")
+def system():
+    return bd.Box(3 + os.system("exit 0"), 1, 1)
+
+
+@model("XBF/spawned.xbf")
+def spawned():  # a pool's process, started by its executable
+    with multiprocessing.get_context("spawn").Pool(1) as pool:
+        return bd.Box(pool.apply(abs, (-3,)), 1, 1)
+
+
+@model("XBF/served.xbf")
+def served():  # a pool's process, forked by the fork server it asks: started once, connected to on every build
+    with multiprocessing.get_context("forkserver").Pool(1) as pool:
+        return bd.Box(pool.apply(abs, (-3,)), 1, 1)
+
+
+@model("XBF/stocked.xbf")
+def stocked():  # parsed in the engine's own reader process: keyed by the file
+    return read_step(HERE / "stock.step")
+"""
+
+LOADED = """
+import subprocess
+import sys
+from pathlib import Path
+
+import build123d as bd
+from cad._engine import model
+
+HERE = Path(__file__).parent
+SAID = float(subprocess.run([sys.executable, "-c", "import json, sys; print(json.load(open(sys.argv[1]))['w'])",
+                             str(HERE / "cfg.json")], capture_output=True, text=True, check=True).stdout)
+MADE = bd.Box(SAID, 1, 1)  # a value the key takes by no canonical form
+
+
+@model("XBF/made.xbf")
+def made():
+    return bd.Compound(children=[MADE])
+
+
+@model("XBF/valued.xbf")
+def valued():  # a number: keyed by what it is
+    return bd.Box(SAID, 1, 1)
+"""
+
+_GIVEN = ": what another process gives it is in no file its key holds, so it runs on every build"
+
+
+class ProgramTest(unittest.TestCase):
+    """A body that starts a program, or connects to another process, takes in what no file it reads holds -- what the
+    program read, what it said (``_start_heard``): it is neither retained nor keyed, runs on every build, and the
+    report says why; so does a body that holds it, and one held to a load that started a program. A number the load
+    took from a program is keyed by what it is, and the engine's own reader process is no program of the model's."""
+
+    def setUp(self) -> None:
+        memo.clear()
+        self.addCleanup(memo.clear)
+        _replays_unchanged(self)
+        self.folder = Path(tempfile.mkdtemp(prefix="engine-programs-")).resolve()
+        self.addCleanup(shutil.rmtree, self.folder, ignore_errors=True)
+        (self.folder / "programs.py").write_text(textwrap.dedent(PROGRAMS), encoding="utf-8")
+        (self.folder / "loaded.py").write_text(textwrap.dedent(LOADED), encoding="utf-8")
+        bd.export_step(bd.Box(3, 1, 1), str(self.folder / "stock.step"))
+        self.put(3)
+
+    def put(self, width: float) -> None:
+        (self.folder / "cfg.json").write_text(json.dumps({"w": width}), encoding="utf-8")
+
+    def build(self, model: str, script: str = "programs.py") -> dict:
+        report = engine_build.build(self.folder / script, [model], cwd=self.folder)[-1]
+        self.assertTrue(report["ok"], report)
+        return report
+
+    def always_runs(self, model: str, script: str = "programs.py") -> list[str]:
+        """``model`` built twice, nothing changed between, running both times: what the second said of the
+        processes it started."""
+        self.build(model, script)
+        again = self.build(model, script)
+        self.assertEqual(_counts(again), (1, 0), f"{model} runs again")
+        self.assertIsNone(again["closure"]["key"])
+        said = [reason for reason in again["retention"]["fallbacks"].get(f"{script}::{model}", [])
+                if reason.endswith(_GIVEN)]
+        self.assertTrue(said, again["retention"]["fallbacks"])
+        return said
+
+    def test_a_body_that_starts_a_program_runs_on_every_build_and_says_which(self) -> None:
+        program = os.path.basename(sys.executable)
+        self.assertEqual(self.always_runs("ran"), [f"starts {program}{_GIVEN}"])
+        self.assertEqual(self.always_runs("system"), [f"starts exit{_GIVEN}"])
+        self.always_runs("spawned")
+        self.put(5)
+        report = self.build("ran")
+        self.assertEqual(_counts(report), (1, 0))
+        self.assertAlmostEqual(report["facts"]["bounds"][0], 5.0, places=3)
+
+    @unittest.skipUnless("forkserver" in multiprocessing.get_all_start_methods(), "no fork server on this platform")
+    def test_a_body_that_asks_a_fork_server_for_a_process_runs_on_every_build(self) -> None:
+        self.build("served")  # the fork server starts
+        said = self.always_runs("served")  # and is only connected to
+        self.assertTrue(any(reason.startswith("connects to ") for reason in said), said)
+
+    def test_a_body_holding_one_that_starts_a_program_runs_with_it(self) -> None:
+        self.build("holder")
+        self.assertEqual(_counts(self.build("holder")), (2, 0), "the starter runs, and its holder")
+
+    def test_a_body_held_to_a_load_that_started_a_program_runs_on_every_build(self) -> None:
+        self.assertEqual(self.always_runs("made", "loaded.py"),
+                         [f"is held to its script's load, which starts {os.path.basename(sys.executable)}{_GIVEN}"])
+        self.put(5)
+        report = self.build("made", "loaded.py")
+        self.assertAlmostEqual(report["facts"]["bounds"][0], 5.0, places=3)
+        self.build("valued", "loaded.py")
+        self.assertEqual(_counts(self.build("valued", "loaded.py")), (0, 1), "a number is keyed by what it is")
+        self.put(6)
+        report = self.build("valued", "loaded.py")
+        self.assertEqual(_counts(report), (1, 0))
+        self.assertAlmostEqual(report["facts"]["bounds"][0], 6.0, places=3)
+
+    def test_the_engine_s_own_reader_process_is_no_program_of_the_model_s(self) -> None:
+        first = self.build("stocked")
+        self.assertEqual(first["retention"]["fallbacks"].get("programs.py::stocked"), None)
+        self.assertEqual(_counts(self.build("stocked")), (0, 1), "replayed: the reader's process is the engine's")
 
 
 FANNED = """

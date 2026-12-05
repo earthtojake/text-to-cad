@@ -114,6 +114,18 @@ arguments -- is one coarse entry above its calls, kept in the worker's memory
   load resolved its relative paths in, or read, where the body is held to the files the load read (below);
 - the engine's own code.
 
+A body that starts a program, or connects to another process, takes in what no file it reads holds -- what
+the program read, what it answered, a file it wrote --, so it has no key: the same hook hears `subprocess`
+(`os.popen` with it), `os.system`, `os.posix_spawn`, `os.spawn*`, a fork, `multiprocessing`'s spawn and fork
+server (`_posixsubprocess.fork_exec`, which Python says from 3.14 and the engine's own wrapper of it before),
+Windows' `CreateProcess` and `os.startfile`, and `socket.connect` (a server, or the fork server a pool asks for
+each process once it runs) -- from its code or a library's it called, the engine's own aside, such as the
+process its STEP reader parses a file in (`kernel/memo.py`, `_start_heard`). It is neither retained nor keyed: it
+runs on every build, after a restart too (its closure holds no key), and so does every body that calls it, and
+`retention.fallbacks` says which: `starts python: what another process gives it is in no file its key holds,
+so it runs on every build`. A program the script's load starts leaves a body that holds what the load made with
+no key (below).
+
 A model's inputs are its code, what it reads through the engine, and every file
 its body reads, observed, by their bytes. A file read past the engine's readers is read
 in C or C++, where the hook on `open` hears nothing, into a shape no key names: build123d's
@@ -134,12 +146,12 @@ tested for (`Path.exists`, `os.stat`, a glob of a name with no wildcard: an open
 lookup is not), a file a C library opens for
 a reader not on that list, code a library reaches in a module already in memory by a name it was
 handed (no reference in the model's code says so, and nothing loads), a compiled extension module of
-the project's own, what another thread of the body's loads or reads, and what a module's load does through a
+the project's own, what another thread of the body's loads, reads or starts, and what a module's load does through a
 call no name reaches or a library's call made for its value (above). The engine hears Python's `open`,
-`os.listdir`, `os.scandir` and `os.getcwd`, its own readers and the calls on that list, and none of the rest:
-no interposer on the C library's `open` hears every open by any code (an OCCT reader of any name, a C
-extension's own reader, FreeType loading a font outside a text), every folder a C library lists, environment
-variable or program a model's code used.
+`os.listdir`, `os.scandir` and `os.getcwd`, the programs Python starts and the sockets it connects, its own
+readers and the calls on that list, and none of the rest: no interposer on the C library's `open` hears every
+open by any code (an OCCT reader of any name, a C extension's own reader, FreeType loading a font outside a
+text), every folder a C library lists or program it starts, or every environment variable a model's code used.
 
 A module falls back to its bytes, and those of every first-party module it
 imports, wherever the walk cannot follow a reference by its value: a `getattr`,
@@ -186,8 +198,10 @@ imported that counts by its bytes is held as well to every file the load read: t
 own code opened, and those it read through the engine or build123d's importers (`build.py`,
 `_opened`); and to every folder the load's code listed, by its names, as a body's own listing is (a
 shape made of each file a glob found holds the folder the glob listed: a file added there makes another).
-A value with a canonical form (a parsed JSON, a number read from a file, a list of the paths a glob found)
-is keyed by what it is.
+Where the load started a program or connected to another process, such a body has no key, as one that
+started it itself has not (above): a shape made of what a program said is made of no file.
+A value with a canonical form (a parsed JSON, a number read from a file, a list of the paths a glob found,
+a number a program said) is keyed by what it is.
 
 When the key is what it was in the body's last run in this worker, the body is
 not called. That run is replayed instead: each entry it hit or made is bound to

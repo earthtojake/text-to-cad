@@ -517,14 +517,15 @@ _MOVED = object()
 
 
 def _audit_reads() -> None:
-    """Hear every file a model body opens, and the working folder it reads (``_hear_working_folder``), once per
-    process (an audit hook stays)."""
+    """Hear every file a model body opens, the working folder it reads (``_hear_working_folder``) and the programs
+    it starts (``_hear_starts``), once per process (an audit hook stays)."""
     global _AUDITING
     if not _AUDITING:
         import sys
 
         sys.addaudithook(_audited)
         _hear_working_folder()
+        _hear_starts()
         _AUDITING = True
 
 
@@ -640,6 +641,8 @@ def _audited(event: str, args: tuple) -> None:
     An ``exec`` of a code object compiled from a first-party file -- an import that runs a
     module, ``runpy``, a loader driven by hand -- is code the body loads too (``_exec_heard``).
 
+    A program started, or another process connected to, leaves the body with no key (``_start_heard``).
+
     A file named by a relative path holds the body to the working folder it began in as well
     (``_relative_named``): run from another folder, the same name is another file.
 
@@ -650,6 +653,9 @@ def _audited(event: str, args: tuple) -> None:
         return
     if event in ("os.listdir", "os.scandir"):
         _listing_heard(args)
+        return
+    if event in _STARTS:
+        _start_heard(event, args)
         return
     if event != "open" or getattr(_LOCAL, "hashing", False):
         return
@@ -785,6 +791,104 @@ def _listed_by_model() -> bool:
     return False
 
 
+# The audit events that say another process is started -- by ``subprocess`` (``os.popen`` too), ``os.system``,
+# ``os.posix_spawn``, ``os.spawn*`` (a fork, outside Windows), a fork (``multiprocessing``'s, ``pty``'s),
+# ``multiprocessing``'s spawn and fork server (``_posixsubprocess.fork_exec``, ``_hear_starts``), Windows'
+# ``CreateProcess`` and ``os.startfile`` -- or connected to (``socket.connect``: a server, and the fork server
+# ``multiprocessing`` starts each child by once it runs).
+_STARTS = frozenset({"subprocess.Popen", "_posixsubprocess.fork_exec", "os.system", "os.posix_spawn", "os.spawn",
+                     "os.fork", "os.forkpty", "os.startfile", "os.startfile/2", "_winapi.CreateProcess",
+                     "socket.connect"})
+
+
+def _hear_starts() -> None:
+    """Hear the processes ``multiprocessing`` starts by spawn and its fork server where no audit event says so:
+    before Python 3.14 ``_posixsubprocess.fork_exec`` raises none, so its call says so first, as 3.14's own does
+    (``subprocess`` says each of its own, ``subprocess.Popen``)."""
+    if sys.version_info >= (3, 14):
+        return
+    try:
+        import _posixsubprocess
+    except ImportError:  # Windows: ``_winapi.CreateProcess`` says each
+        return
+    start = _posixsubprocess.fork_exec
+
+    @functools.wraps(start)
+    def started(*args: Any, **kwargs: Any) -> Any:
+        if len(args) > 1:
+            _start_heard("_posixsubprocess.fork_exec", (args[1], args[0]))  # the event's: executables, arguments
+        return start(*args, **kwargs)
+
+    _posixsubprocess.fork_exec = started
+
+
+def _start_heard(event: str, args: tuple) -> None:
+    """Another process started or connected to (``_STARTS``), heard. By a body's code, or a library's it called,
+    while the body runs (or a motion's function as it is sampled): what the body takes from it -- what a program
+    read, what it answered, a file it wrote -- is in no file the body's key holds, so the body is neither retained
+    nor keyed: it runs on every build, and the build says why (``_BodyLog.started``). By the script's load: the
+    load's (``_Run.starting``), which leaves a body held to what the load read with no key (``model.BuildContext
+    .loads``). Not the engine's own: one a patched call starts (the process the STEP reader parses a file in, keyed by
+    the file, runs deeper than the body), nor one its code starts (``_started_by_model``)."""
+    if getattr(_LOCAL, "hashing", False):
+        return
+    log = getattr(_LOCAL, "sampling", None)
+    state = getattr(_LOCAL, "run", None)
+    if log is None and (state is None or state.depth):
+        return
+    try:
+        if not _started_by_model():
+            return
+    except Exception:  # noqa: BLE001 - an audit hook never fails what it hears
+        return
+    try:
+        said = _start_said(event, args)
+    except Exception:  # noqa: BLE001 - said plainly where its arguments say no more
+        said = "connects to another process" if event == "socket.connect" else "starts a program"
+    if log is None and state.bodies:
+        log = state.bodies[-1]
+    if log is None:
+        state.starting.append(said)
+        return
+    log.retainable = log.keyed = False
+    log.started.append(said)
+
+
+def _started_by_model() -> bool:
+    """Whether the process being started or connected to is the model's: the innermost frame of first-party code or
+    the engine's (``_whose``) is first-party."""
+    frame = sys._getframe(1)
+    while frame is not None and frame.f_globals.get("__name__") == __name__:  # past the hearing, and a call said here
+        frame = frame.f_back
+    while frame is not None:
+        whose = _whose(frame.f_code.co_filename)
+        if whose is not None:
+            return whose == "model"
+        frame = frame.f_back
+    return False
+
+
+def _start_said(event: str, args: tuple) -> str:
+    """A start (``_STARTS``) as the build says it (``build``): the program by its name, or what was connected to."""
+    if event == "socket.connect":
+        address = args[1]
+        if isinstance(address, tuple):  # (host, port, ...)
+            address = ":".join(str(part) for part in address[:2])
+        return f"connects to {os.fsdecode(address) if isinstance(address, bytes) else address}"
+    if event in ("os.fork", "os.forkpty"):
+        return "forks its process"
+    if event == "os.system" or (event in ("subprocess.Popen", "_winapi.CreateProcess") and not args[0]
+                                and isinstance(args[1], (str, bytes))):  # a command line
+        line = os.fsdecode(args[0] if event == "os.system" else args[1]).strip()
+        program = line[1:].partition('"')[0] if line.startswith('"') else line.partition(" ")[0]
+    else:
+        program = args[1] if event == "os.spawn" else args[0] or args[1]
+        if isinstance(program, (list, tuple)):
+            program = program[0] if program else ""
+        program = os.fsdecode(program)
+    return f"starts {os.path.basename(program.rstrip('/' + os.sep)) or 'a program'}"
+
+
 def loaded_code(path: str) -> None:
     """A first-party module compiled from its source (``build``'s loader): while a body runs, code
     it loads."""
@@ -804,7 +908,8 @@ def _hold_code(log: "_BodyLog", closing: Callable[[list[str]], list] | None) -> 
     read is; a file whose code ran from bytes nobody read here (``None``) leaves the body with no
     key: it always runs, and the build says why (``unsourced``). And where it is held to what the
     script's load read: each file of it so, each folder the load listed (a ``_ListInput``) as one the
-    body listed, and the working folder the load's relative names resolved in (no path)."""
+    body listed, and the working folder the load's relative names resolved in (no path); a process the
+    load started or connected to (a ``_LoadStarted``) leaves it no key, as one the body started does."""
     if closing is None:
         return
     try:
@@ -818,6 +923,10 @@ def _hold_code(log: "_BodyLog", closing: Callable[[list[str]], list] | None) -> 
             continue
         if isinstance(path, _ListInput):  # a folder the load listed, held as one the body listed is
             log.listed.setdefault(path.path, digest)
+            continue
+        if isinstance(path, _LoadStarted):  # what the load took from another process is in no file
+            log.retainable = log.keyed = False
+            log.started.append(f"is held to its script's load, which {path.said}")
             continue
         if path in log.reads:
             continue
@@ -892,6 +1001,19 @@ class _ListInput:
 
 
 ListInput = _ListInput
+
+
+class _LoadStarted:
+    """A process the script's load started or connected to (``_start_heard``), as the build says it: a row of what a
+    body held to the load is made of (``model.BuildContext.loads``), which leaves it no key (``_hold_code``)."""
+
+    __slots__ = ("said",)
+
+    def __init__(self, said: str) -> None:
+        self.said = said
+
+
+LoadStarted = _LoadStarted
 
 
 def _listing(path: str) -> str | None:
@@ -2184,13 +2306,17 @@ class _Run:
         self.unread: dict[str, list[str]] = {}
         # Per body, the files whose code it ran from bytes nobody read (``_hold_code``): no key.
         self.unsourced: dict[str, list[str]] = {}
+        # Per body, each process it started or connected to (``_start_heard``): no key.
+        self.started: dict[str, list[str]] = {}
         # The files read through the engine, or past it, while no body ran -- as the script loaded --
         # each with the SHA-256 of its bytes then (``build._opened``); and the working folder a relative path the
-        # load named a file by resolved against (``_load_relative``), None where it named none; and the folders its
-        # code listed, each by what a listing of it showed then (``_listing_heard``).
+        # load named a file by resolved against (``_load_relative``), None where it named none; the folders its
+        # code listed, each by what a listing of it showed then (``_listing_heard``); and the processes it started
+        # or connected to (``_start_heard``).
         self.loading: dict[str, str] = {}
         self.loaded_in: str | None = None
         self.listing: dict[str, str | None] = {}
+        self.starting: list[str] = []
         # Per body, each file it read past the engine's readers, by the call that read it
         # (``_bypassed``): what keeps it running.
         self.bypassed: dict[str, list[tuple[str, str | None]]] = {}
@@ -2403,7 +2529,7 @@ class _BodyLog:
     it can be replayed."""
 
     __slots__ = ("events", "checks", "held", "keys", "ids", "retainable", "reads", "unread", "keyed", "children",
-                 "bypassed", "uncached", "code", "unsourced", "folder", "relative", "listed")
+                 "bypassed", "uncached", "code", "unsourced", "folder", "relative", "listed", "started")
 
     def __init__(self) -> None:
         # The working folder the body began in, and whether it named a file by a path relative to it
@@ -2419,7 +2545,7 @@ class _BodyLog:
         self.retainable = True
         # Whether the body's key -- its source and its checks -- says all it read: false for
         # a body that read what has no bytes to hold (a pipe, a file that moved under it, a
-        # file read past the engine's readers), or that called such a body. A body run plain
+        # file read past the engine's readers, another process), or that called such a body. A body run plain
         # is still keyed: it is not kept to replay, but what it makes is a function of its
         # key (``Run.keys``).
         self.keyed = True
@@ -2431,6 +2557,8 @@ class _BodyLog:
         self.unread: list[str] = []
         # The folders it listed (``_listing_heard``), each by what a listing of it showed then, or None: missing.
         self.listed: dict[str, str | None] = {}
+        # The processes it started or connected to, as the build says each (``_start_heard``), which leave it no key.
+        self.started: list[str] = []
         # The files it read past the engine's readers, each with the call (``_bypassed``).
         self.bypassed: list[tuple[str, str | None]] = []
         # The calls it ran uncached, each with how many times (``_ran_uncached``).
@@ -2536,6 +2664,8 @@ def body(name: str, source: Callable[[], str], function: Callable[[], Any], *, i
         state.unread[name] = list(dict.fromkeys(log.unread))
     if log.unsourced:
         state.unsourced[name] = list(dict.fromkeys(log.unsourced))
+    if log.started:
+        state.started[name] = list(dict.fromkeys(log.started))
     if log.bypassed:
         state.bypassed[name] = list(log.bypassed)
     if log.uncached:
