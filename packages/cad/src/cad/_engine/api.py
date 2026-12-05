@@ -1618,7 +1618,9 @@ def _held_file(ident: str, held: Any = None) -> Path:
 
 def _mesh(path: Path, named: str, query: str) -> Facts:
     """``inspect`` of a mesh file: a GLB's nodes, meshes and animations, each with its duration, read
-    from its JSON alone (``{"mesh": ...}``, without a ref); an STL's or a 3MF's, and any ref or
+    from its JSON (``{"mesh": ...}``, without a ref), once the file reads whole as a snapshot and an export
+    read it (``formats.glb.read_glb``): a GLB they refuse, cut short or damaged, is refused here in their
+    words; an STL's or a 3MF's, and any ref or
     closure of a mesh, refused in words. A mesh has no B-rep, so no ref names a face of it, and no
     build closure: only an .xbf carries one."""
     if not path.is_file():
@@ -1632,8 +1634,10 @@ def _mesh(path: Path, named: str, query: str) -> Facts:
                 "was exported from, inspected, tells the rest")
         raise ValueError(f"{path.name} is a mesh: it has no B-rep for a ref to name and no build closure (only an "
                          f".xbf carries one); {said}")
+    from cad._engine.formats.glb import read_glb
     from cad._engine.formats.gltf import _chunks
 
+    read_glb(path)  # one verdict per file: what the snapshot and the export refuse of it, refused here too
     gltf, _binary = _chunks(path)
     accessors = gltf.get("accessors") or []
     animations = []

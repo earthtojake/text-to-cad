@@ -257,7 +257,7 @@ class VerbsTest(unittest.TestCase):
 
 
 class MeshTest(unittest.TestCase):
-    """``inspect`` of a mesh file, which needs no engine: a GLB's own facts, read from its JSON; an
+    """``inspect`` of a mesh file, which needs no engine: a GLB's own facts, read from its JSON once it reads whole; an
     STL's, and a ref into any mesh, refused in words that say what to do."""
 
     def test_a_glb_tells_its_nodes_meshes_and_animations_and_an_stl_what_to_do(self) -> None:
@@ -291,6 +291,20 @@ class MeshTest(unittest.TestCase):
                                          "was exported from, inspected, tells the rest\n")
         self.assertIn("`cad inspect rotor.glb` alone tells its nodes, meshes and animations",
                       inspect("rotor.glb", "rotor").stderr)
+        # A GLB cut short -- its accessor reads more than its buffer holds -- is refused as the snapshot and the
+        # export refuse it: one verdict per file.
+        short = json.dumps({"asset": {"version": "2.0"}, "nodes": [{"mesh": 0}], "meshes": [{"primitives": [
+                                {"attributes": {"POSITION": 0}}]}], "buffers": [{"byteLength": 36}],
+                            "bufferViews": [{"buffer": 0, "byteLength": 36}],
+                            "accessors": [{"bufferView": 0, "count": 3, "componentType": 5126, "type": "VEC3"}]}).encode()
+        short += b" " * (-len(short) % 4)
+        binary = b"\0" * 12  # 12 of the 36 bytes its buffer view says
+        (folder / "short.glb").write_bytes(struct.pack("<III", 0x46546C67, 2, 28 + len(short) + len(binary))
+                                           + struct.pack("<II", len(short), 0x4E4F534A) + short
+                                           + struct.pack("<II", len(binary), 0x004E4942) + binary)
+        cut = inspect("short.glb")
+        self.assertEqual((cut.returncode, cut.stdout), (2, ""), cut.stderr)
+        self.assertIn("buffer view 0 does not hold the 3 elements an accessor reads", cut.stderr)
 
 
 if __name__ == "__main__":
