@@ -364,7 +364,37 @@ class StopTest(WorkerCase):
         self.assertEqual((row["answered"], row["ended"], row["left"]), (True, None, False), row)
         thread.join(60)
         self.assertTrue(all(report["ok"] for report in answers[0]["done"]), answers)
-        self.assertFalse(alive(worker.pid))
+        awaited(lambda: not alive(worker.pid), what="the worker gone by itself")
+
+    @unittest.skipIf(os.name == "nt", "a console's Ctrl-C is no signal a test sends one process on Windows")
+    def test_an_interrupted_run_exits_130_saying_in_one_line_where_its_build_goes_on_and_how_to_end_it(self) -> None:
+        from cad._engine import record, workers
+
+        script = self.script("endless", ENDLESS)
+        script.write_text(script.read_text(encoding="utf-8") + "\n\nendless()\n", encoding="utf-8")
+        program = subprocess.Popen([sys.executable, "-P", "-m", "cad._internal.program", str(script)],
+                                   cwd=script.parent, env={**os.environ, "PYTHONPATH": SOURCE_PATH},
+                                   stdout=subprocess.PIPE, stderr=subprocess.PIPE, text=True)
+        self.addCleanup(lambda: program.poll() is None and program.kill())
+
+        def looping() -> bool:
+            found = record.entries()
+            log = found[0].folder / record.STDERR if found else None
+            return log is not None and "in the loop" in log.read_text(encoding="utf-8", errors="replace")
+
+        awaited(looping, 120, "the model in its loop")
+        [item] = record.entries()
+        pid = (item.record() or {}).get("pid")
+        program.send_signal(signal.SIGINT)
+        _out, said = program.communicate(timeout=60)
+        self.assertEqual(program.returncode, 130, said)
+        self.assertNotIn("Traceback", said)
+        self.assertEqual([line for line in said.splitlines() if line.startswith("cad: ")],
+                         [f"cad: interrupted; the build of endless.py goes on in its worker (pid {pid}): "
+                          "`cad stop` ends it"])
+        self.assertEqual((item.state() or {}).get("state"), "building", "it goes on")
+        [row] = workers.stop_all(grace=0.0)
+        self.assertEqual(row["ended"], "terminated")
 
     def test_a_run_that_meets_its_worker_still_in_a_build_says_so_and_how_to_end_it(self) -> None:
         from cad._engine import record, workers

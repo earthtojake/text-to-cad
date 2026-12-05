@@ -538,6 +538,14 @@ def _in_worker(script: Path, functions: list[str] | None, cwd: Path, verify: boo
     with worker:
         try:
             answer, _payload = worker.request(order, relay)
+        except KeyboardInterrupt as interrupted:
+            # The run stops waiting; its build goes on in the worker, which outlives it. Said in one line where the
+            # program is ``cad run``'s (``cad._internal.program``), and beside the traceback elsewhere.
+            line = (f"cad: interrupted; the build of {script.name} goes on in its worker (pid {worker.pid}): "
+                    "`cad stop` ends it")
+            interrupted.add_note(line)
+            interrupted.cad_said = line  # type: ignore[attr-defined]
+            raise
         except workers.WorkerLost as lost:
             failed = EngineError(str(lost))
             failed.reason, failed.refusal = lost.reason, False  # the worker's state, not the request's

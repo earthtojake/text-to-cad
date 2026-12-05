@@ -85,6 +85,14 @@ if __name__ == "__main__":
     utf8()  # the program's words are the command's: on Windows, UTF-8 to a pipe or a file, as the command's own
     try:
         main(sys.argv[1:])
+    except KeyboardInterrupt as error:
+        said = getattr(error, "cad_said", None)
+        if said is None:
+            raise
+        # Interrupted while its build runs in the script's worker: one line, which says where it goes on and how to
+        # end it (``api._in_worker``), and the status a shell gives an interrupted command.
+        print(said, file=sys.stderr)
+        sys.exit(130)
     except ImportError as error:
         line = EARLIER if earlier(error) else fix(error)
         if line is None:

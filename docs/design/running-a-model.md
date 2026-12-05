@@ -203,7 +203,9 @@ A refusal says its `code`: `stale` (the file is in another state), `no_libcad`, 
 key than the one named), `rule`, `retiring` or `refused` (libcad's line).
 
 Builds and previews run one at a time, in the order asked; `state`, `parameters` and `retire` are
-answered at once, during a build too. A caller that goes is dropped: its build finishes and updates the state.
+answered at once, during a build too. A caller that goes is dropped: its build finishes and updates the state. A run interrupted while its worker builds
+(Ctrl-C) exits 130 with one line, not a traceback: the build goes on in that worker, its process named, and `cad
+stop` ends it (`api._in_worker`, `cad._internal.program`).
 What the model prints is said line by line to `stderr.log` (1 MiB, rotated once) and to the run that asked,
 which prints it as its own. **It goes** when asked (`retire`), when idle twenty minutes with no lease younger
 than 90 s watching it (`worker.IDLE_SECONDS`, `CAD_WORKER_IDLE_SECONDS`), when a start at the cap on workers
