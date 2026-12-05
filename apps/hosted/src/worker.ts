@@ -18,6 +18,7 @@ import { mcpFetch } from "./mcp/server";
 import { privacyPage, termsPage } from "./pages/legal";
 import { reportPageRoute, reportRoute } from "./pages/report";
 import { rulesPage } from "./pages/rules";
+import { installRoute, landingRoute } from "./pages/site";
 import { sweep } from "./sweep";
 
 export { Account } from "./objects/account";
@@ -60,8 +61,9 @@ export interface Route {
 
 /** The service's routes. */
 export const ROUTES: Route[] = [
-  // The service's own address leads to the project's site.
-  { path: "/", methods: { GET: { access: "public", handler: () => Response.redirect("https://www.texttocad.dev", 302) } } },
+  // The landing page, for a browser not signed in (one signed in goes to its dashboard), and the install guide.
+  { path: "/", methods: { GET: { access: "public", cookie: true, handler: landingRoute } } },
+  { path: "/install", methods: { GET: { access: "public", cookie: true, handler: installRoute } } },
   // The Terms of Use and the Privacy Policy, which the sign-in page and the sign-in providers' consent screens link to.
   { path: "/terms", methods: { GET: { access: "public", handler: termsPage } } },
   { path: "/privacy", methods: { GET: { access: "public", handler: privacyPage } } },

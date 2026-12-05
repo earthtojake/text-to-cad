@@ -21,7 +21,7 @@ function NavLink({ href, children }: { href: string; children: string }) {
       href={href}
       aria-current={current ? "page" : undefined}
       className={cn(
-        "rounded-md px-2.5 py-1.5 text-sm font-medium transition hover:bg-secondary hover:text-foreground",
+        "rounded-md px-2.5 py-1.5 text-sm font-medium transition hover:bg-accent hover:text-foreground",
         current ? "text-foreground" : "text-muted-foreground",
       )}
     >
@@ -43,7 +43,7 @@ export function SiteHeaderClient({
       : `Open text-to-cad on GitHub, ${formatGitHubStars(githubStars)} stars`;
 
   return (
-    <header className="sticky top-0 z-40 h-14 shrink-0 overflow-hidden border-b border-border bg-background">
+    <header className="sticky top-0 z-40 h-14 shrink-0 overflow-hidden border-b border-border bg-sidebar">
       <div className={cn("mx-auto flex h-full w-full items-center gap-3 px-4 sm:px-6", wide ? "max-w-[1400px]" : "max-w-[1200px]")}>
         {/* The C mark and the name, one link home, always there. */}
         <Link href="/" aria-label="text-to-cad home" className="flex shrink-0 items-center gap-2 rounded-md">

@@ -2,100 +2,27 @@
 @import "tw-animate-css";
 @import "shadcn/tailwind.css";
 
-/* Dark styles apply under .dark, except inside .theme-light: a page pinned to the light theme. */
-@custom-variant dark (&:is(.dark *):not(:is(.theme-light, .theme-light *)));
+/* The project's one palette, the viewer's (`packages/ui/src/styles/palette.css`): its light colours under `:root` and
+   in a `.light` scope (the Shop, light whatever the system says), its dark ones in `.dark`, which the site's script
+   sets as the system's theme is. The site keeps no colour of its own. */
+@import "../../../../packages/ui/src/styles/palette.css";
 
-/* The light theme: the whole site by default, and .theme-light (the Shop) whatever the system says. */
+/* Dark styles apply under .dark, except inside a .light scope. */
+@custom-variant dark (&:is(.dark *):not(:is(.light, .light *)));
+
 :root,
-.theme-light {
+.light {
   color-scheme: light;
-  /* Viewer neutral surfaces, with blue for brand emphasis and primary actions. */
-  --radius: 0.625rem;
-  --background: oklch(1 0 0);
-  --foreground: oklch(0.145 0 0);
-  --card: oklch(1 0 0);
-  --card-foreground: oklch(0.145 0 0);
-  --popover: oklch(1 0 0);
-  --popover-foreground: oklch(0.145 0 0);
-  /* Muted shades of the logo’s pastel blue, deepened for light labels: the viewer's `--brand-text` (#2c7197 light,
-   * #62b7ec dark), as this site's brand is always text or a fill under light text. */
-  --brand: #2c7197;
-  --primary: #2c7197;
-  --primary-hover: #24658a;
-  --primary-foreground: #f5fbff;
-  --secondary: oklch(0.97 0 0);
-  --secondary-foreground: oklch(0.205 0 0);
-  --muted: oklch(0.97 0 0);
-  --muted-foreground: oklch(0.556 0 0);
-  /* The viewer's hover and selected fill (`packages/ui/src/styles/tokens.css`'s light `--accent`'s step, Figma's bg-tertiary). */
-  --accent: #e4e4e4;
-  --accent-foreground: oklch(0.205 0 0);
-  --destructive: oklch(0.577 0.245 27.325);
-  --destructive-foreground: oklch(0.985 0 0);
-  --border: oklch(0.922 0 0);
-  --input: oklch(0.922 0 0);
-  --ring: #2c7197;
-  --chart-1: oklch(0.646 0.222 41.116);
-  --chart-2: oklch(0.6 0.118 184.704);
-  --chart-3: oklch(0.398 0.07 227.392);
-  --chart-4: oklch(0.828 0.189 84.429);
-  --chart-5: oklch(0.769 0.188 70.08);
-  --sidebar: oklch(0.985 0 0);
-  --sidebar-foreground: oklch(0.145 0 0);
-  --sidebar-primary: var(--primary);
-  --sidebar-primary-foreground: var(--primary-foreground);
-  --sidebar-accent: oklch(0.97 0 0);
-  --sidebar-accent-foreground: oklch(0.205 0 0);
-  --sidebar-border: oklch(0.922 0 0);
-  --sidebar-ring: var(--ring);
-
 }
 
 /* A light page under the dark theme keeps the light background past its edges (overscroll). */
-html.dark:has(.theme-light) {
+html.dark:has(.light) {
   color-scheme: light;
-  background-color: oklch(1 0 0);
+  background-color: var(--background);
 }
 
 .dark {
   color-scheme: dark;
-  /* Match the viewer’s charcoal surface hierarchy. */
-  --background: oklch(0.28 0 0);
-  --foreground: oklch(0.985 0 0);
-  --card: oklch(0.31 0 0);
-  --card-foreground: oklch(0.985 0 0);
-  --popover: oklch(0.31 0 0);
-  --popover-foreground: oklch(0.985 0 0);
-  /* A softer, brighter brand blue on charcoal surfaces. */
-  --brand: #62b7ec;
-  --primary: #30779d;
-  --primary-hover: #2c7197;
-  --primary-foreground: #f5fbff;
-  --secondary: oklch(0.34 0 0);
-  --secondary-foreground: oklch(0.985 0 0);
-  --muted: oklch(0.34 0 0);
-  --muted-foreground: oklch(0.75 0 0);
-  --accent: oklch(0.38 0 0);
-  --accent-foreground: oklch(0.985 0 0);
-  --destructive: oklch(0.704 0.191 22.216);
-  --destructive-foreground: oklch(0.985 0 0);
-  --border: oklch(1 0 0 / 10%);
-  --input: oklch(1 0 0 / 15%);
-  --ring: #94d9fa;
-  --chart-1: oklch(0.488 0.243 264.376);
-  --chart-2: oklch(0.696 0.17 162.48);
-  --chart-3: oklch(0.769 0.188 70.08);
-  --chart-4: oklch(0.627 0.265 303.9);
-  --chart-5: oklch(0.645 0.246 16.439);
-  --sidebar: oklch(0.30 0 0);
-  --sidebar-foreground: oklch(0.985 0 0);
-  --sidebar-primary: var(--primary);
-  --sidebar-primary-foreground: var(--primary-foreground);
-  --sidebar-accent: oklch(0.38 0 0);
-  --sidebar-accent-foreground: oklch(0.985 0 0);
-  --sidebar-border: oklch(1 0 0 / 10%);
-  --sidebar-ring: var(--ring);
-
 }
 
 /* The Features drawings, drawn in once as each tile first scrolls into view (`FeaturesReveal`,
@@ -137,8 +64,10 @@ html.dark:has(.theme-light) {
   --color-popover: var(--popover);
   --color-popover-foreground: var(--popover-foreground);
   --color-brand: var(--brand);
+  --color-brand-text: var(--brand-text);
+  --color-brand-subtle: var(--brand-subtle);
+  --color-canvas: var(--canvas);
   --color-primary: var(--primary);
-  --color-primary-hover: var(--primary-hover);
   --color-primary-foreground: var(--primary-foreground);
   --color-secondary: var(--secondary);
   --color-secondary-foreground: var(--secondary-foreground);
@@ -151,11 +80,6 @@ html.dark:has(.theme-light) {
   --color-border: var(--border);
   --color-input: var(--input);
   --color-ring: var(--ring);
-  --color-chart-1: var(--chart-1);
-  --color-chart-2: var(--chart-2);
-  --color-chart-3: var(--chart-3);
-  --color-chart-4: var(--chart-4);
-  --color-chart-5: var(--chart-5);
   --color-sidebar: var(--sidebar);
   --color-sidebar-foreground: var(--sidebar-foreground);
   --color-sidebar-primary: var(--sidebar-primary);
@@ -190,7 +114,8 @@ html.dark:has(.theme-light) {
   }
 
   ::selection {
-    background: color-mix(in oklch, var(--primary) 20%, transparent);
+    background: var(--selection);
+    color: var(--selection-foreground);
   }
 
   @media (prefers-reduced-motion: reduce) {
@@ -263,7 +188,7 @@ html.dark:has(.theme-light) {
 .docs-callout { @apply rounded-xl border border-border bg-muted/40 px-4 py-3 text-[14px] leading-6; }
 .docs-callout::before {
   content: attr(data-label);
-  @apply mb-1 block text-label font-medium tracking-[0.1em] text-brand uppercase;
+  @apply mb-1 block text-label font-medium tracking-[0.1em] text-brand-text uppercase;
 }
 .docs-callout:is([data-callout="warning"], [data-callout="caution"])::before { @apply text-destructive; }
 .docs-callout > :is(p, ul, ol) { @apply my-1; }

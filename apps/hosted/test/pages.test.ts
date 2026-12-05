@@ -61,8 +61,8 @@ describe("the viewer's pages", () => {
 });
 
 describe("the Terms of Use and the Privacy Policy", () => {
-  /** The page's text, its markup and entities taken out. */
-  const text = (html: string) => html.replace(/<[^>]*>/g, " ").replace(/&#(\d+);/g, (_, code) => String.fromCharCode(Number(code)));
+  /** The page's text, its style, markup and entities taken out. */
+  const text = (html: string) => html.replace(/<style>[^<]*<\/style>/g, " ").replace(/<[^>]*>/g, " ").replace(/&#(\d+);/g, (_, code) => String.fromCharCode(Number(code)));
   const DOCUMENTS = [
     { path: "/terms", title: "Terms of Use", other: "/privacy",
       sections: ["accounts", "your-content", "acceptable-use", "copyright", "privacy", "disclaimers",
@@ -110,7 +110,9 @@ describe("the Terms of Use and the Privacy Policy", () => {
     const terms = await (await call("/terms")).text();
     expect(terms).toContain('<a href="/privacy">Privacy Policy</a>');
     expect(terms).toContain('<a href="/privacy#cookies">');
-    expect(terms.match(/<a href="\/acceptable-use">/g)?.length).toBe(2);
+    // Twice in its own text, the pages' footer aside.
+    const own = terms.slice(terms.indexOf("<main"), terms.indexOf("</main>"));
+    expect(own.match(/<a href="\/acceptable-use">/g)?.length).toBe(2);
     expect((await (await call("/privacy")).text())).toContain('<a href="/terms">Terms of Use</a>');
   });
 

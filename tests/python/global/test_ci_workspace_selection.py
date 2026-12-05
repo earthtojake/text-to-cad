@@ -105,6 +105,7 @@ class EveryTestRunsInCI(unittest.TestCase):
             r"^apps/api/test/[^/]*\.test\.mjs$",                        # test-api-worker.sh (apps/api vitest.config.mjs)
             r"^apps/share/src/[^/]*\.test\.mjs$",                       # test-share.sh (node --test)
             r"^apps/hosted/test/[^/]*\.test\.ts$",                       # test-hosted.sh (apps/hosted vitest.config.ts)
+            r"^apps/hosted/site\.test\.mjs$",                             # test-hosted.sh (apps/hosted npm test, node --test)
             r"^tests/python/hosted/test_[^/]*\.py$",                     # test-hosted.sh (the machine's runner)
             r"^scripts/test/check-(dependencies|kit-boundaries|ui-strings)\.test\.mjs$",  # test-js.sh
             r"^tests/python/packages/cad(_server|_mcp)?/(.*/)?test_[^/]*\.py$",  # test-python.sh, test-floor.sh
@@ -647,11 +648,11 @@ class ChangesRunWhatCanBreak(unittest.TestCase):
             "apps/web/package.json": jobs_on("web_client", "web_viewer", "packaging"),
             "apps/web/README.md": jobs_on("web_client"),
             "apps/mcp/package.json": jobs_on("mcp", "packaging"),
-            "apps/docs/package.json": jobs_on("docs", "core_js"),
+            "apps/docs/package.json": jobs_on("docs", "core_js", "hosted"),
             # The documentation site sets the install guide, the migration guides and its own pages,
             # and resolves their links: its build is their check. Its copy of the registry runs the
             # registry's test.
-            "docs/install.md": jobs_on("docs"),
+            "docs/install.md": jobs_on("docs", "hosted"),
             "docs/migrations/migrating-0.8-to-0.10.md": jobs_on("docs"),
             "apps/docs/content/skills/render.md": jobs_on("docs"),
             "apps/docs/src/lib/docs/registry.generated.json": jobs_on("docs", "core_js", "packages"),
@@ -663,6 +664,10 @@ class ChangesRunWhatCanBreak(unittest.TestCase):
             "apps/share/src/worker.mjs": jobs_on("hosted"),
             "apps/share/src/share-names.json": jobs_on("hosted"),
             "apps/hosted/src/worker.ts": jobs_on("hosted"),
+            # The service's front pages are the docs site's components and the palette, rendered by its build.
+            "apps/docs/src/cad-fun/landing.tsx": jobs_on("docs", "core_js", "hosted"),
+            "apps/docs/public/agents/codex.svg": jobs_on("docs", "core_js", "hosted"),
+            "packages/ui/src/styles/palette.css": ui | jobs_on("docs", "hosted"),
             "apps/hosted/builder/runner.py": jobs_on("hosted"),
             "tests/python/hosted/test_runner.py": jobs_on("hosted"),
             # The API's Worker is tested in workerd; its handler's tests are static's, which runs on every change.

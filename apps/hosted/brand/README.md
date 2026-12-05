@@ -60,9 +60,11 @@ preference to a file it shows as an image. A page that shows one says so itself:
 </picture>
 ```
 
-## Not served yet
+## Where they are served
 
-No page names these files and no deploy carries them. The Worker's static assets are `apps/hosted/viewer/`, which
-`build.mjs` makes from the viewer's built client: to serve a file of this folder, `build.mjs` copies it there, where
-a path that is a file, and not an HTML one, is served as it is with the headers of `_headers`. `favicon.ico` at the
-root of `viewer/` takes the place of the viewer's own.
+`build.mjs` copies every drawn file (`.svg`, `.png`, `.ico`) into the Worker's static assets at `/brand/`, and
+`favicon.ico` to the root as well, which a browser asks for on any page, the viewer's among them (its client names no
+icon of its own). The service's pages name `favicon.svg`, `favicon.ico` and `apple-touch-icon.png` in their head
+(`src/pages/page.ts`); their header shows `cadfun-lockup.svg` (`src/pages/logo.ts`), and the landing page's hero
+`cadfun-hero-light` or `-dark`, animated unless the reader prefers less motion
+(`apps/docs/src/cad-fun/landing.tsx`). `_headers` keeps them a day.

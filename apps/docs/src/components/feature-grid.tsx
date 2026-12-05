@@ -6,6 +6,8 @@ import { FeaturesReveal } from "@/components/features-reveal";
 import { features } from "@/lib/content";
 import { siteConfig } from "@/lib/site";
 
+type Feature = (typeof features)[number];
+
 /**
  * The homepage's Features (`features`, the README's Features): one tile per feature, each a picture of
  * the file it makes over that file's name in a caption bar, then its name, linking to its page in
@@ -49,7 +51,7 @@ const BRACKET_SCRIPT = [
 function highlight(line: string) {
   return line.split(/(\b(?:import|from|as|def|return)\b|@xbf|\b\d+\b)/).map((part, index) => {
     if (!part) return null;
-    if (/^(import|from|as|def|return|@xbf)$/.test(part)) return <span key={index} className="text-brand">{part}</span>;
+    if (/^(import|from|as|def|return|@xbf)$/.test(part)) return <span key={index} className="text-brand-text">{part}</span>;
     if (/^\d+$/.test(part)) return <span key={index} className="text-foreground">{part}</span>;
     return part;
   });
@@ -71,10 +73,18 @@ function BracketScript() {
   );
 }
 
-export function FeatureGrid() {
+/** `items`: the features shown (the homepage shows them all); `pageOrigin`: the site their pages
+ * are on, for a page served elsewhere (none: this site's own paths). */
+export function FeatureGrid({
+  items = features,
+  pageOrigin = "",
+}: {
+  items?: readonly Feature[];
+  pageOrigin?: string;
+}) {
   return (
     <FeaturesReveal className="grid gap-4 md:grid-cols-2">
-      {features.map((feature, index) => {
+      {items.map((feature, index) => {
         const picture = (
           <div
             className={`flex min-w-0 items-center justify-center px-3 py-4 bg-[radial-gradient(color-mix(in_oklch,var(--muted-foreground)_22%,transparent)_1px,transparent_1px)] [background-size:14px_14px] [background-position:7px_7px] ${feature.id === "parts" ? "h-52 md:h-48 lg:h-full" : PICTURE}`}
@@ -103,7 +113,7 @@ export function FeatureGrid() {
             <div className="flex-1 space-y-1 px-4 pt-3 pb-4">
               <h3 className="text-sm font-medium text-foreground">
                 <Link
-                  href={feature.page}
+                  href={`${pageOrigin}${feature.page}`}
                   className="inline-flex items-center gap-1.5 rounded-sm underline-offset-4 hover:underline"
                 >
                   {feature.name}

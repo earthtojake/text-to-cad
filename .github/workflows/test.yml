@@ -898,7 +898,8 @@ jobs:
         uses: ./.github/actions/setup-deps
         with:
           playwright: "false"
-          npm: apps/hosted
+          # apps/docs: the front pages are its components, rendered and tested by the hosted suite (apps/hosted/site.mjs).
+          npm: apps/docs apps/hosted
           # The kernel's OpenGL library and the stills' font (the stills are drawn in software: no display).
           apt: libgl1-mesa-dri fonts-dejavu-core
 

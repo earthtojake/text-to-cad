@@ -1,0 +1,108 @@
+/* THE palette: the design system's colours, light and dark, and its radius (`docs/design-system.md`, "The palette").
+ * One source for every surface the project draws: the viewer and the CAD app (`tokens.css`, which imports it and
+ * names it for Tailwind), the documentation site (`apps/docs/src/app/globals.css`) and the hosted service's own pages
+ * (its front pages' stylesheet and its plain pages' inline style, both made from this file when it builds). Plain CSS
+ * variables, no Tailwind: a colour changes here, once. Light under `:root` and in a `.light` scope; dark in `.dark`. */
+
+:root, .light {
+  /* shadcn/ui v4, light, its chrome a cool grey: the sidebar and navbar #f5f7f9, borders and fills a step of the same
+   * blue-grey, over a cool-grey canvas. `.light` too: a light viewport in a dark app (`kit/shell/ViewFrame.jsx`) scopes it. */
+  --radius: 0.625rem;
+  --background: oklch(1 0 0);
+  --foreground: oklch(0.145 0 0);
+  --card: oklch(1 0 0);
+  --card-foreground: oklch(0.145 0 0);
+  --popover: oklch(1 0 0);
+  --popover-foreground: oklch(0.145 0 0);
+  --primary: oklch(0.205 0 0);
+  --primary-foreground: oklch(0.985 0 0);
+  --secondary: #eef1f5;
+  --secondary-foreground: oklch(0.205 0 0);
+  --muted: #eef1f5;
+  --muted-foreground: #6b7482;
+  --accent: #e4e8ee;
+  --accent-foreground: oklch(0.205 0 0);
+  --destructive: oklch(0.577 0.245 27.325);
+  --destructive-foreground: oklch(0.985 0 0);
+  --border: #dde2e8;
+  --input: #dde2e8;
+  --ring: var(--brand);
+  /* The canvas: the content area behind every view, 2D and 3D, a step under the chrome (--sidebar)
+   * so the panel and the navbar stand off it. Core's `lib/appTheme.js` writes it out for what
+   * cannot read a stylesheet; `src/styles/canvas.test.js` holds the two equal. */
+  --canvas: #dbe1e9;
+  --sidebar: #f5f7f9;
+  --sidebar-foreground: oklch(0.145 0 0);
+  --sidebar-primary: var(--primary);
+  --sidebar-primary-foreground: oklch(0.985 0 0);
+  --sidebar-accent: #e4e8ee;
+  --sidebar-accent-foreground: oklch(0.205 0 0);
+  --sidebar-border: #dde2e8;
+  --sidebar-ring: var(--brand);
+
+  /* Beyond shadcn's set: the brand (`--brand`, the 3D selection's outline blue #3b8cf0, 3.4:1 on white
+   * and 4.2:1 on the dark background, the graphics minimum; the logo keeps its own #249ddd); `--brand-text`,
+   * the brand where it is text, dark enough to read on the panel (a search's match: light #2a6fd0, 4.6:1
+   * on #f5f7f9); `--brand-icon`, the brand where it is a glyph, the tool in hand's icon, 3:1 at least on
+   * the pressed fill and on white (light #2f7de0: 3.3:1 on #e4e8ee, 4.1:1 on white), where text's 4.5:1
+   * would make it read dark; in the dark theme both #6aaeff (6.1:1 on #282b33); `--brand-subtle`, a selected tree row's fill, the brand
+   * 18% into the background in light, 22% in dark), the selection, the error's and the warning's ink. The brand is the focus
+   * ring, a text selection, a selected row, the tool in hand's icon, a search's match and the logo: nothing else
+   * (never a link in the chrome, which is muted, the foreground and underlined under the pointer),
+   * and never a button's fill (`docs/design-system.md`, "The palette"). */
+  --brand: #3b8cf0;
+  --brand-text: #2a6fd0;
+  --brand-icon: #2f7de0;
+  --brand-subtle: color-mix(in srgb, var(--brand) 18%, var(--background));
+  --selection: color-mix(in srgb, var(--brand) 30%, transparent);
+  --selection-foreground: var(--foreground);
+  --foreground-error: oklch(0.505 0.213 27.518);
+  --border-error: oklch(0.8 0.12 22);
+  /* A warning: `--warning` its icon, edge and tint (amber), `--warning-foreground` its words. */
+  --warning: oklch(0.769 0.188 70.08);
+  --warning-foreground: oklch(0.473 0.137 46.201);
+}
+
+.dark {
+  /* Cool blue-grey surfaces: the sidebar, navbar and background #282b33, a card or popover a step up, borders a
+   * wash of white, over a dark blue-grey canvas. */
+  --background: #282b33;
+  --foreground: oklch(0.985 0 0);
+  --card: #2e323b;
+  --card-foreground: oklch(0.985 0 0);
+  --popover: #2e323b;
+  --popover-foreground: oklch(0.985 0 0);
+  --primary: oklch(0.922 0 0);
+  --primary-foreground: oklch(0.205 0 0);
+  --secondary: #343843;
+  --secondary-foreground: oklch(0.985 0 0);
+  --muted: #343843;
+  --muted-foreground: #aeb5c1;
+  --accent: #3b404c;
+  --accent-foreground: oklch(0.985 0 0);
+  --destructive: oklch(0.704 0.191 22.216);
+  --destructive-foreground: oklch(0.985 0 0);
+  --border: rgba(255, 255, 255, 0.1);
+  --input: oklch(1 0 0 / 15%);
+  --ring: var(--brand);
+  --canvas: #2c323d;
+  --sidebar: #282b33;
+  --sidebar-foreground: oklch(0.985 0 0);
+  --sidebar-primary: var(--primary);
+  --sidebar-primary-foreground: oklch(0.985 0 0);
+  --sidebar-accent: #3b404c;
+  --sidebar-accent-foreground: oklch(0.985 0 0);
+  --sidebar-border: rgba(255, 255, 255, 0.1);
+  --sidebar-ring: var(--brand);
+
+  --brand: #3b8cf0;
+  --brand-text: #6aaeff;
+  --brand-icon: #6aaeff;
+  --brand-subtle: color-mix(in srgb, var(--brand) 22%, var(--background));
+  --selection: color-mix(in srgb, var(--brand) 30%, transparent);
+  --selection-foreground: var(--foreground);
+  --foreground-error: oklch(0.808 0.114 19.571);
+  --border-error: oklch(0.45 0.15 25);
+  --warning: oklch(0.828 0.189 84.429);
+  --warning-foreground: oklch(0.879 0.169 91.605);
+}
