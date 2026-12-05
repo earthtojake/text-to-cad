@@ -408,7 +408,8 @@ otherwise begins the same update at once, with the switch off too and whatever t
 schedule says (it spends no automatic try, and counts among the day's four), or joins the one underway, another
 process's too. Where PyPI cannot be reached it updates
 all the same, to the newest release uv finds. It waits for the end, up
-to 30 minutes, saying once on stderr `cad: updating cad Y to X`, then restarting the cad server where one ran. It never runs
+to 30 minutes, saying once on stderr `cad: updating cad Y to X`, then restarting the cad server where one ran; an
+attempt whose worker died (`lost`, or its own `helper_crash`) ends the wait with that cause and what to do. It never runs
 `cad plugin`. Where no server runs, the command judges and begins the update itself, and its worker starts no
 server: an update typed with none running leaves none running. In a shell whose
 sandbox cannot start a server, it says so and updates nothing.

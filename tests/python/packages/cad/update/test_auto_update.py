@@ -2946,8 +2946,15 @@ class UpdateCommandTest(Case):
     def typed(self, answer=None, *, raises: Exception | None = None, looks=(), argv=()):
         from cad._cli import update as typed
 
+        def alive(running, record, waiting, told):
+            """A look whose attempt underway is one whose worker beats: begun and beaten just now, by the clock the
+            wait judges it by (one whose beat a test names is left as the test wrote it)."""
+            if isinstance(record, dict) and record.get("outcome") == "underway" and "beat" not in record:
+                record = {**record, "at": time.time(), "beat": time.time()}
+            return running, record, waiting, told
+
         out, err = io.StringIO(), io.StringIO()
-        looks = iter(looks)
+        looks = iter(alive(*look) for look in looks)
         with mock.patch.object(client, "request", return_value=answer, side_effect=raises) as request, \
                 mock.patch.object(typed, "look", side_effect=lambda *_a: next(looks)), \
                 mock.patch.object(typed.time, "sleep"), redirect_stdout(out), redirect_stderr(err):
@@ -3127,11 +3134,35 @@ class UpdateCommandTest(Case):
 
         said: list[str] = []
         clock = iter(range(0, 10_000, 100))
-        code = typed.wait(lambda: (None, {"release": "0.2.0", "at": 5.0, "outcome": "underway"}, None, False), "0.1.0",
+        # An attempt that is alive all the while: its worker beats (the time the record's times are judged by is
+        # the test's own, a moment after its begin).
+        underway = {"release": "0.2.0", "at": 5.0, "beat": 5.0, "phase": "waiting", "outcome": "underway"}
+        code = typed.wait(lambda: (None, underway, None, False), "0.1.0",
                           5.0, said=lambda words: said.append(words) or 1, clock=lambda: float(next(clock)),
-                          sleep=lambda _s: None)
+                          sleep=lambda _s: None, now=lambda: 6.0)
         self.assertEqual((code, said), (1, ["the update of cad 0.1.0 is still underway after 30 minutes: run "
                                             "`cad --version` later to see where it ended"]))
+
+    def test_it_ends_on_an_attempt_whose_worker_died_and_says_so(self) -> None:
+        # A worker that was killed writes nothing more: its record stays underway for good. The wait ends once the
+        # attempt is no longer believed (no beat for ``LOST_SECONDS``), with the cause in words and what to do, never
+        # after half an hour with "still underway"; and at once where the worker itself said it crashed.
+        from cad._cli import update as typed
+
+        underway = {"release": "0.2.0", "at": 5.0, "beat": 65.0, "phase": "waiting", "outcome": "underway"}
+        for record, wall, looks in (
+                (underway, [70.0, 600.0, 65.0 + auto_update.LOST_SECONDS], 3),
+                ({**underway, "cause": "helper_crash", "detail": "ValueError: x"}, [70.0], 1)):
+            with self.subTest(cause=record.get("cause", "lost")):
+                said: list[str] = []
+                times, seen = iter(wall), []
+                code = typed.wait(lambda: seen.append(1) or ("0.1.0", record, None, True), "0.1.0", 5.0,
+                                  said=lambda words: said.append(words) or 1, clock=lambda: 0.0,
+                                  sleep=lambda _s: None, now=lambda: next(times))
+                word = record.get("cause", "lost")
+                self.assertEqual((code, len(seen)), (1, looks))
+                self.assertEqual(said, [f"could not update cad 0.1.0 to 0.2.0, as {auto_update.in_words(word)}: "
+                                        f"{auto_update.advice(word)}"])
 
     def test_an_install_again_whole_is_said_once_and_waited_for_but_on_windows_the_command_ends(self) -> None:
         """The worker installs cad again whole (``repairing``). ``cad update`` says so once and waits for how it ends,
@@ -3147,7 +3178,7 @@ class UpdateCommandTest(Case):
             out, err, looked, said = io.StringIO(), io.StringIO(), iter(looks), []
             with redirect_stdout(out), redirect_stderr(err):
                 code = typed.wait(lambda: next(looked), "0.1.0", 5.0, said=lambda words: said.append(words) or 1,
-                                  sleep=lambda _s: None, windows=windows)
+                                  sleep=lambda _s: None, windows=windows, now=lambda: 6.0)  # a moment after its begin
             return code, out.getvalue(), err.getvalue().splitlines(), said
 
         installed = {"release": "0.2.0", "at": 5.0, "outcome": "installed", "started": "started"}

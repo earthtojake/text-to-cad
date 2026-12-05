@@ -150,12 +150,16 @@ def look(client: Any, auto_update: Any) -> tuple[str | None, Any, Any, bool]:
 def wait(looked: Callable[[], tuple[str | None, Any, Any, bool]], was: str, since: float, *,
          said: Callable[[str], int], seconds: float = WAIT_SECONDS, every: float = LOOK_SECONDS,
          clock: Callable[[], float] | None = None, sleep: Callable[[float], None] | None = None,
-         server: bool = True, windows: bool = os.name == "nt") -> int:
+         server: bool = True, windows: bool = os.name == "nt", now: Callable[[], float] = time.time) -> int:
     """The update that began at ``since`` (by the server's clock: an attempt begun then or later serves it) waited for
     until its record says it ended, each step said once on stderr as it begins (``step``; ``server``: one was running,
     and is restarted), and the end said in one line. Where cad is being installed again whole, that is said once
     (``AGAIN``) and the wait goes on; on Windows (``windows``) the command ends at once instead (``REPAIRING``), since
-    it holds the environment. Its exit status."""
+    it holds the environment. An attempt whose worker died leaves its record underway for good: the wait ends on it
+    once it is no longer believed (``auto_update.cause``: ``lost``, by the time ``now``; or the worker's own
+    ``helper_crash``), said as any failure with a cause is (``ended``). Its exit status."""
+    from cad._update import auto as auto_update
+
     clock, sleep = clock or time.monotonic, sleep or time.sleep
     deadline = clock() + seconds
     told_of: set[str] = set()
@@ -172,6 +176,9 @@ def wait(looked: Callable[[], tuple[str | None, Any, Any, bool]], was: str, sinc
                     print(AGAIN, file=sys.stderr, flush=True)
             step(attempt, was, told_of, server=server)
         if attempt is not None and attempt.get("outcome") not in (None, "underway"):
+            return ended(attempt, was, running, said)
+        if attempt is not None and attempt.get("outcome") == "underway" \
+                and auto_update.cause(attempt, now()) in ("lost", "helper_crash"):
             return ended(attempt, was, running, said)
         if told and attempt is None and not waiting:
             return said(f"the update could not begin, so cad {was} stays as it is")
