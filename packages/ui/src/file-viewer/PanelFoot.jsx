@@ -2,6 +2,7 @@ import { Settings } from "lucide-react";
 import { useI18n } from "@cad/ui/i18n";
 import { TooltipHint } from "@cad/ui/primitives/tooltip";
 
+import { AccountMenu } from "./AccountMenu.jsx";
 import { SettingsDialog } from "./navigation/SettingsDialog.jsx";
 import { useOutwardLinks } from "./navigation/NavbarLinks.jsx";
 import { useAppMenu } from "./navbarSlots.js";
@@ -32,7 +33,8 @@ const FOOT_STYLE = Object.freeze({ padding: "8px calc(var(--panel-inset) - (var(
  * follows the link the host's way (`useOutwardLinks`: the host's `links.open` where it has one, Send
  * feedback counted). At its right corner, the cog, which opens Settings, the person's settings in a dialog of their own
  * (`navigation/SettingsDialog.jsx`: Appearance, Language, Privacy, Updates, About), the focus back on the cog as it
- * closes. In a panel
+ * closes; just before it, where the host has an account signed in (`account`), the account's tile and its menu
+ * (`AccountMenu.jsx`: who, what it used, its own page, Sign out). In a panel
  * too narrow for them all the links wrap, upward; the cog keeps its corner. Nothing where the file viewer hands no
  * menu (a host with no home; a panel drawn outside a file viewer).
  */
@@ -41,7 +43,7 @@ export function PanelFoot() {
   return menu ? <Foot menu={menu} /> : null;
 }
 
-function Foot({ menu }) {
+function Foot({ menu: { account = null, ...menu } }) {
   const { t } = useI18n();
   const out = useOutwardLinks(menu.links, menu.platform);
   const links = [out.github, out.discord, out.feedback].filter(Boolean);
@@ -52,6 +54,7 @@ function Foot({ menu }) {
         <a href={href} target="_blank" rel="noreferrer" aria-label={label} onClick={onClick} className={FOOT_TILE_CLASS} data-link={id}><Icon aria-hidden="true" /></a>
       </TooltipHint>)}
     </div>
+    {account ? <AccountMenu account={account} tile={FOOT_TILE_CLASS} /> : null}
     <SettingsDialog {...menu} trigger={<TooltipHint content={settings} side="top">
       <button type="button" aria-label={settings} className={FOOT_TILE_CLASS} data-app-settings=""><Settings aria-hidden="true" /></button>
     </TooltipHint>} />

@@ -11,7 +11,7 @@ import { nextPath, redirect } from "../pages/page";
 import { signinFailed } from "../pages/signin";
 import type { Context } from "../worker";
 import { challenge, secret } from "./secrets";
-import { beginTrip, END_TRIP, finish, resumeTrip, type Trip } from "./signin";
+import { beginTrip, END_TRIP, finish, resumeTrip, SIGNED_IN, type Trip } from "./signin";
 
 const AUTHORIZE = "https://accounts.google.com/o/oauth2/v2/auth";
 const TOKEN = "https://oauth2.googleapis.com/token";
@@ -23,7 +23,7 @@ function callback(origin: string): string {
 
 /** GET /signin/google: on to Google. */
 export async function googleStart({ env, url }: Context): Promise<Response> {
-  const next = nextPath(url.searchParams.get("next"));
+  const next = nextPath(url.searchParams.get("next"), SIGNED_IN);
   if (!env.GOOGLE_CLIENT_ID) return signinFailed("Signing in with Google is not set up here.", next, 404);
   const verifier = secret();
   const nonce = secret();
@@ -63,7 +63,7 @@ function claims(token: string): Claims | null {
 /** GET /signin/google/callback: Google's answer, traded for who signed in; the round trip it ends forgotten. */
 export async function googleCallback({ request, env, url }: Context): Promise<Response> {
   const trip = await resumeTrip(request, env, "google");
-  if (!trip) return signinFailed("This sign-in expired or was started in another browser.", "/account");
+  if (!trip) return signinFailed("This sign-in expired or was started in another browser.", SIGNED_IN);
   const answer = await signedInWithGoogle(env, url, trip);
   answer.headers.append("Set-Cookie", END_TRIP);
   return answer;

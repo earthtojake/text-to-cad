@@ -1,7 +1,7 @@
 /**
- * The viewer's pages: the built client's `index.html` (`ASSETS`), which opens what its address names. `/d/<id>` is a
- * document of the account the browser is signed in to, read with its session (a browser signed in to none is sent to
- * sign in first, and back); `/s/<id>` a share, for anyone; the earlier share service's `/<id>` (`legacy/share.ts`)
+ * The viewer's pages: the built client's `index.html` (`ASSETS`), which opens what its address names. `/home` is the
+ * home of the account the browser is signed in to, its documents, and `/d/<id>` one of them, each read with its
+ * session (a browser signed in to none is sent to sign in first, and back); `/s/<id>` a share, for anyone; the earlier share service's `/<id>` (`legacy/share.ts`)
  * the same page under that service's policy. The build's asset URLs are relative (`./assets/...`): a page two
  * segments deep is given `<base href="/">`, so they resolve from the root as they do from `/<id>`. Each page runs under
  * one content security policy: the viewer fetches from its own origin only, each inline script of the HTML allowed by
@@ -66,17 +66,21 @@ export function sharePageGone(): Response {
 <p class="muted"><a href="/acceptable-use">Acceptable use and reporting</a></p>`, { status: 410 });
 }
 
-/** The viewer's `index.html`, under the page's policy; with `base`, its `<base href="/">` first in its head; with
- * `report`, the link to report the share at that path last in its body. */
-export async function viewerPage(request: Request, env: Env, { base = false, report }: { base?: boolean; report?: string } = {}):
-  Promise<Response> {
+/** The mark of the home's page, which the client reads to know it is the home (an engine serves its page at any path
+ * of one segment, `/home` among them). */
+export const HOME_MARK = '<meta name="cad-page" content="home">';
+
+/** The viewer's `index.html`, under the page's policy; with `base`, its `<base href="/">` first in its head, and with
+ * `home` the home's mark after it; with `report`, the link to report the share at that path last in its body. */
+export async function viewerPage(request: Request, env: Env,
+  { base = false, home = false, report }: { base?: boolean; home?: boolean; report?: string } = {}): Promise<Response> {
   const index = await env.ASSETS.fetch(new Request(new URL("/index.html", request.url), { method: "GET" }));
   if (!index.ok) return refuse("not_found", "The viewer is not deployed with this service.");
   let html = await index.text();
   if (base) {
     const head = /<head\b[^>]*>/i.exec(html);
     if (!head) return refuse("not_found", "The viewer deployed with this service has no head to its page.");
-    html = `${html.slice(0, head.index + head[0].length)}<base href="/">${html.slice(head.index + head[0].length)}`;
+    html = `${html.slice(0, head.index + head[0].length)}<base href="/">${home ? HOME_MARK : ""}${html.slice(head.index + head[0].length)}`;
   }
   if (report !== undefined) {
     const end = html.search(/<\/body\s*>/i);
@@ -99,6 +103,14 @@ export async function documentPage(context: Context): Promise<Response> {
   const caller = await context.who();
   if (caller?.via !== "cookie") return redirect(`/signin?next=${encodeURIComponent(`/d/${id}`)}`);
   return viewerPage(context.request, context.env, { base: true });
+}
+
+/** `GET /home`: the viewer's home over the account the browser is signed in to (its documents, the last changed first,
+ * `GET /v1/documents`); a browser signed in to none goes to sign in, and comes back here. */
+export async function homePage(context: Context): Promise<Response> {
+  const caller = await context.who();
+  if (caller?.via !== "cookie") return redirect("/signin?next=%2Fhome");
+  return viewerPage(context.request, context.env, { base: true, home: true });
 }
 
 /** `GET /s/<id>`: the viewer on a share, for anyone, with the link to report it; `410` for a share that is down. */

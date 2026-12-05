@@ -304,10 +304,11 @@ describe("the session", () => {
     expect(text).toContain('href="/signin/github?next=%2Fdevice"');
     expect(text).toContain('href="/signin/google?next=%2Fdevice"');
     expect(page.headers.get("Content-Security-Policy")).toContain("frame-ancestors 'none'");
-    // `next` leads only to this service.
+    // `next` leads only to this service; anywhere else, and nowhere, is the home.
     for (const next of ["https://elsewhere.example/", "//elsewhere.example/", "/\\elsewhere.example"]) {
-      expect(await (await browser.fetch(`/signin?next=${encodeURIComponent(next)}`)).text()).toContain('value="/account"');
+      expect(await (await browser.fetch(`/signin?next=${encodeURIComponent(next)}`)).text()).toContain('value="/home"');
     }
+    expect(await (await browser.fetch("/signin")).text()).toContain('value="/home"');
     await browser.signInByEmail(address());
     const on = await browser.fetch("/signin?next=%2Fdevice");
     expect(on.status).toBe(302);

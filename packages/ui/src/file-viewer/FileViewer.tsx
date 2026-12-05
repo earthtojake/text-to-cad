@@ -339,9 +339,9 @@ export function FileViewer({ file, name, filePath = null, host, renderers, state
   const display = useMemo(() => (host.background || host.navigationGizmo || host.showGrid
     ? { background: host.background ?? null, navigation: host.navigationGizmo ?? null, grid: host.showGrid ?? null } : null),
   [host.background, host.navigationGizmo, host.showGrid]);
-  const menu = useMemo(() => host.links || appSettings?.length || colorScheme || language || display
-    ? { links: host.links, appSettings, colorScheme, language, display, platform: appearance.platform } : null,
-    [host.links, appSettings, colorScheme, language, display, appearance.platform]);
+  const menu = useMemo(() => host.links || appSettings?.length || colorScheme || language || display || host.account
+    ? { links: host.links, appSettings, colorScheme, language, display, platform: appearance.platform, account: host.account ?? null } : null,
+    [host.links, appSettings, colorScheme, language, display, appearance.platform, host.account]);
   const goHome = host.navigation.home;
   const homeHref = useMemo(() => (goHome ? host.navigation.hrefOf?.({ home: { view: "recents" } }) ?? null : null), [goHome, host.navigation.hrefOf]);
   const homeMenu = goHome ? menu : null;

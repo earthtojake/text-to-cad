@@ -14,8 +14,8 @@ import { keyboardPlatform, useSystemScheme } from './App';
 
 
 /**
- * The viewer's page over one document read from its files, a share's (`main.tsx`'s `/<id>`) or a hosted service's
- * (`/d/<id>`, `/s/<id>`): that document and nothing else, read from its files alone with no engine behind the page. It is the shared
+ * The viewer's page over one document read from its files, a share's (`main.tsx`'s `/<id>`, or a hosted service's
+ * `/s/<id>`; a hosted document of the account's own is `HostedApp`'s): that document and nothing else, read from its files alone with no engine behind the page. It is the shared
  * viewer with no library (no home, no Recents, no explorer, no link to another file) and only the host's
  * ports that need no engine: the browser's own clipboard (Quick Edit's Copy, a picture's copy), this build's links, the tab's appearance and
  * the person's language, kept in this browser (`host/browserLanguage.js`); Display's person-wide rows (the Background,
@@ -32,13 +32,33 @@ export default function BundleApp({ client, tabStore, language: chosenLanguage =
   language?: string | null; promptSubject: PromptSubject; sharedFiles?: { url: string } }) {
   // Its one document, and nowhere else to go: a history of one step.
   const history = useMemo(() => createMemoryHistory({ document: client.file, place: { view: 'recents' } }), [client]);
+  const live = useMemo(() => createLiveRegistry(), []);
+  const name = client.document.name;
+  useEffect(() => { document.title = name || 'text-to-cad'; }, [name]);
+  const { shell, host: pageHost } = usePageShell(tabStore, chosenLanguage);
+  // A document's exports are made in the page (its document's `exports`), and saved as any download.
+  const exported = Boolean(client.document.exports);
+  const downloads = useMemo(() => (exported ? createBrowserDownloads() : undefined), [exported]);
+  const host = useMemo<CadViewerProps['host']>(() => ({
+    ...pageHost, promptSubject, ...(exported ? {} : { sharedFiles }), ...(downloads ? { downloads } : {}),
+  }), [pageHost, promptSubject, exported, sharedFiles, downloads]);
+  return <div className="fixed inset-0 flex flex-col overflow-hidden">
+    <div className="isolate min-h-0 flex-1">
+      <CadViewer client={client} history={history} host={host} tabStore={tabStore} live={live} shell={shell} />
+    </div></div>;
+}
+
+/**
+ * What every page with no engine behind it has alike (a share's, a hosted service's): the browser's own clipboard and
+ * Quick Edit's, this build's links, the tab's appearance, the person's language, kept in this browser
+ * (`host/browserLanguage.js`), and Display's person-wide rows at their defaults, a change kept for the page alone. The
+ * shell the viewer is drawn in, and the host's ports of them.
+ */
+export function usePageShell(tabStore: TabStore, chosenLanguage: string | null = null) {
   const sayRef = useRef<(key: string, params?: Record<string, unknown>) => string>(english);
   const promptContext = useMemo(() => createWebPromptContext(pageClipboard, browserClipboardSupportsImages(),
     (key, params) => sayRef.current(key, params)), []);
-  const live = useMemo(() => createLiveRegistry(), []);
   const links = useViewerLinks();
-  const name = client.document.name;
-  useEffect(() => { document.title = name || 'text-to-cad'; }, [name]);
   const { colorScheme, scheme } = useAppearance(tabStore, useSystemScheme());
   const kept = useMemo(() => browserLanguage(), []);
   const [choice, setChoice] = useState(() => kept.read());
@@ -52,16 +72,8 @@ export default function BundleApp({ client, tabStore, language: chosenLanguage =
   const display = useMemo(() => ({ background: { value: background, onChange: setBackground }, navigation: { value: gizmo, onChange: setGizmo },
     grid: { value: grid, onChange: setGrid } }), [background, gizmo, grid]);
   const shell = useMemo(() => ({ colorScheme, language, display }), [colorScheme, language, display]);
-  // A document's exports are made in the page (its document's `exports`), and saved as any download.
-  const exported = Boolean(client.document.exports);
-  const downloads = useMemo(() => (exported ? createBrowserDownloads() : undefined), [exported]);
   const host = useMemo<CadViewerProps['host']>(() => ({
-    clipboard: pageClipboard, promptContext, links, promptSubject, ...(exported ? {} : { sharedFiles }),
-    ...(downloads ? { downloads } : {}),
-    environment: { colorScheme: scheme, locale, platform: keyboardPlatform() },
-  }), [promptContext, links, promptSubject, exported, sharedFiles, downloads, scheme, locale]);
-  return <div className="fixed inset-0 flex flex-col overflow-hidden">
-    <div className="isolate min-h-0 flex-1">
-      <CadViewer client={client} history={history} host={host} tabStore={tabStore} live={live} shell={shell} />
-    </div></div>;
+    clipboard: pageClipboard, promptContext, links, environment: { colorScheme: scheme, locale, platform: keyboardPlatform() },
+  }), [promptContext, links, scheme, locale]);
+  return { shell, host, locale };
 }

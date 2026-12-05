@@ -1749,3 +1749,57 @@ it("lists a starred file that is gone as unavailable, which can be unstarred; an
   render(<Library workspace={workspace} onOpen={async () => {}} />);
   expect((await screen.findByText('Not every file is listed: only the most recent are shown.')).hasAttribute('data-library-truncated')).toBe(true);
 });
+
+it("is flat by the host's configuration: one place of every document, no star or project, the host's own actions asked first, and its welcome", async () => {
+  const performed: string[] = [];
+  const action = (id: string, extra: Record<string, unknown> = {}) => ({ id, label: id, perform: vi.fn(async () => { performed.push(id); }), ...extra });
+  const remove = action('Delete…', { destructive: true, confirm: { title: 'Delete it?', description: 'It goes for good.', action: 'Delete' } });
+  const copy = action('Copy share link');
+  const options = { flat: true, actions: (row: HomeRow) => (row.id === 'id-shared.stl' ? [copy, remove] : [remove]),
+    note: (row: HomeRow) => (row.id === 'id-shared.stl' ? 'Shared' : null), welcome: <p data-host-welcome="">Connect an agent</p> };
+  // A menu a render, as a second menu opened in one jsdom render stays shut (`menu`).
+  const shown = async (name: string) => {
+    cleanup();
+    render(<ModelLibrary library={library([model('shared.stl'), model('plain.step')])} options={options} />);
+    await screen.findByRole('button', { name: 'Open shared.stl' });
+    return menu(name);
+  };
+  let open = await shown('shared.stl');
+  // One place, Models, and no Starred or Projects.
+  const sidebar = screen.getByRole('navigation', { name: 'Places' });
+  expect([...sidebar.querySelectorAll('[data-place]')].map(row => [row.getAttribute('data-place'), row.textContent])).toEqual([['recents', 'Models']]);
+  expect(within(sidebar).queryByRole('heading', { level: 2 })).toBeNull();
+  expect(screen.getByRole('main').querySelector('h1')?.textContent).toBe('Models');
+  // No star, by the card or in its menu; the host's actions after Open, a destructive one after a separator.
+  expect(screen.queryByRole('button', { name: 'Star' })).toBeNull();
+  expect(document.body.textContent).toContain('Shared');
+  expect(items(open)).toEqual(['Open', 'Copy share link', 'Delete…']);
+  expect(open.querySelectorAll('[role=separator]').length).toBe(1);
+  await act(async () => { fireEvent.click(within(open).getByRole('menuitem', { name: 'Copy share link' })); });
+  expect(performed).toEqual(['Copy share link']);
+  // One that asks first does nothing until its dialog is answered: Cancel does nothing, its action does it.
+  open = await shown('plain.step');
+  expect(items(open)).toEqual(['Open', 'Delete…']);
+  await act(async () => { fireEvent.click(within(open).getByRole('menuitem', { name: 'Delete…' })); });
+  let dialog = await screen.findByRole('alertdialog');
+  expect(within(dialog).getByText('It goes for good.')).toBeTruthy();
+  await act(async () => { fireEvent.click(within(dialog).getByRole('button', { name: 'Cancel' })); });
+  await waitFor(() => expect(screen.queryByRole('alertdialog')).toBeNull());
+  expect(performed).toEqual(['Copy share link']);
+  open = await shown('plain.step');
+  await act(async () => { fireEvent.click(within(open).getByRole('menuitem', { name: 'Delete…' })); });
+  dialog = await screen.findByRole('alertdialog');
+  await act(async () => { fireEvent.click(within(dialog).getByRole('button', { name: 'Delete' })); });
+  await waitFor(() => expect(performed).toEqual(['Copy share link', 'Delete…']));
+  cleanup();
+  // With nothing yet, the host's welcome in place of the home's.
+  render(<ModelLibrary library={library([])} options={options} />);
+  expect(await screen.findByText('Connect an agent')).toBeTruthy();
+  expect(screen.queryByText('Nothing here yet')).toBeNull();
+  cleanup();
+  // The engine's home, with no options, keeps its star and its places.
+  render(<ModelLibrary library={library([model('plain.step')])} />);
+  await screen.findByRole('button', { name: 'Open plain.step' });
+  expect(items(await menu('plain.step'))).toEqual(['Open', 'Star']);
+  expect([...screen.getByRole('navigation', { name: 'Places' }).querySelectorAll('[data-place]')].map(row => row.textContent)).toEqual(['Recents', 'Starred']);
+});
