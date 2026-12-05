@@ -14,6 +14,7 @@ The standard library alone.
 
 from __future__ import annotations
 
+import errno
 import json
 import os
 import re
@@ -43,7 +44,7 @@ HOMEBREW = ("/opt/homebrew/bin", "/usr/local/bin", "/home/linuxbrew/.linuxbrew/b
 # How a step failed, in a word chosen where it failed: a command did not answer in time and was stopped; a command
 # ended with a non-zero exit status (or could not start); GitHub could not be reached (by us, or by a command that
 # said so: ``NETWORK_SAID``); an error no row foresaw; or anything else (a copy that is not ours in the way, a file
-# that cannot be edited safely).
+# that cannot be edited safely, a folder the system will not let it write: ``unwritable``).
 TIMEOUT, COMMAND, NETWORK, EXCEPTION, OTHER = "timeout", "command", "network", "exception", "other"
 REASONS = (TIMEOUT, COMMAND, NETWORK, EXCEPTION, OTHER)
 # The exit status of a command stopped because it did not answer in time, as ``timeout(1)`` says one.
@@ -53,6 +54,12 @@ STOPPED = 124
 NETWORK_SAID = re.compile(r"could not resolve host|failed to connect|unable to access|connection refused"
                           r"|connection timed out|network is unreachable|\bssl|econnrefused|enotfound|etimedout"
                           r"|getaddrinfo", re.IGNORECASE)
+# The system's errors where it will not let a step write (``unwritable``). ``NOT_A_FOLDER``: something that is not a
+# folder where one must be (a file in the way of a folder, or of a folder above it). ``CANNOT_WRITE``: no permission
+# (on Windows, also a file another program holds), a folder where a file must be, a disk read-only or full.
+NOT_A_FOLDER = (errno.EEXIST, errno.ENOTDIR)
+CANNOT_WRITE = (errno.EACCES, errno.EPERM, errno.EISDIR, errno.EROFS, errno.ENOSPC,
+                getattr(errno, "EDQUOT", errno.ENOSPC))
 # The words of a line that says what went wrong (``Ran.last``): an app's command often ends with advice after it.
 ERROR_SAID = re.compile(r"\b(?:error|failed|fatal|unable|could not|denied|not found)", re.IGNORECASE)
 # How much of that line a reason keeps.
@@ -99,6 +106,21 @@ class Failed(Exception):
     def __init__(self, message: str, reason: str = OTHER) -> None:
         super().__init__(message)
         self.reason = reason
+
+
+def unwritable(here: Here, error: BaseException) -> Optional[Failed]:
+    """The failure ``error`` is where the system would not let a step write a file or folder (``NOT_A_FOLDER``,
+    ``CANNOT_WRITE``): the computer's state, which the person can change, never a mistake of cad's own (``OTHER``).
+    It names the nearest place that is there (a folder that could not be made, by the folder it was to be made in)
+    and gives the system's words for why. None for any other error."""
+    if not isinstance(error, OSError) or not error.filename or error.errno not in (*NOT_A_FOLDER, *CANNOT_WRITE):
+        return None
+    place = Path(os.fsdecode(error.filename))
+    while not (place.exists() or place.is_symlink()) and place.parent != place:
+        place = place.parent
+    if error.errno in NOT_A_FOLDER and not place.is_dir():
+        return Failed(f"{here.shown(place)} is not a folder: left alone (move it away, then run this again)")
+    return Failed(f"{here.shown(place)} cannot be written ({error.strerror or error})")
 
 
 class Here:

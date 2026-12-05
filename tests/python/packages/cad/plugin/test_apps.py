@@ -472,6 +472,48 @@ class AppTableTests(PluginRuns):
                              apps.Context(source.Source()))
         self.assertEqual(outcome.status, "installed")
 
+    def test_a_file_in_an_app_s_folder_s_place_is_said_by_where_it_is(self) -> None:
+        # A file where Kiro CLI's skills folder goes; one where Cline's own folder is, the skills folder's above it.
+        self.write(".kiro/skills", "notes\n")
+        self.write(".cline", "notes\n")
+        self.write("../skills/cad/SKILL.md", OURS.format(name="cad"))
+        said = []
+        report = apps.install_apps(computer.Here(self.environ()), source.Source(skills_dir=self.root / "skills"),
+                                   [app for app in apps.APPS if app.key in ("cline", "kiro")], say=said.append)
+        self.assertEqual(said, ["Cline: failed: ~/.cline is not a folder: left alone (move it away, then run this again)",
+                                "Kiro CLI: failed: ~/.kiro/skills is not a folder: left alone (move it away, then run "
+                                "this again)"])
+        # The computer's state, which the person can change: never counted as a mistake of cad's own.
+        self.assertEqual({key: outcome.reason for key, outcome in report.outcomes.items()},
+                         {"cline": "other", "kiro": "other"})
+        self.assertEqual((self.home / ".kiro/skills").read_text(encoding="utf-8"), "notes\n")
+
+    @unittest.skipIf(hasattr(os, "geteuid") and os.geteuid() == 0, "root writes into a read-only folder")
+    def test_a_folder_the_system_will_not_let_a_run_write_is_said_by_where_and_why(self) -> None:
+        (self.home / ".cline").mkdir()
+        config = self.write(self.desktop(), {"mcpServers": {"cad": {"command": "uvx", "args": [
+            "--from", "cad-mcp==0.11.10", "cad-mcp"]}}})
+        for folder in (self.home / ".cline", config.parent):
+            folder.chmod(0o555)
+            self.addCleanup(folder.chmod, 0o755)
+        self.write("../skills/cad/SKILL.md", OURS.format(name="cad"))
+        said = []
+        rows = [app for app in apps.APPS if app.key in ("claude-desktop", "cline")]
+        here = computer.Here(self.environ())
+        report = apps.install_apps(here, source.Source(skills_dir=self.root / "skills"), rows, say=said.append)
+        self.assertEqual(said, [f"Claude Desktop: failed: {here.shown(config.parent)} cannot be written (Permission "
+                                "denied)", "Cline: failed: ~/.cline cannot be written (Permission denied)"])
+        self.assertEqual({key: outcome.reason for key, outcome in report.outcomes.items()},
+                         {"claude-desktop": "other", "cline": "other"})
+        # A config that cannot be read is said so, not taken for one that is not plain JSON.
+        config.parent.chmod(0o755)
+        config.chmod(0o000)
+        self.addCleanup(config.chmod, 0o644)
+        said.clear()
+        apps.install_apps(here, source.Source(skills_dir=self.root / "skills"), rows[:1], say=said.append)
+        self.assertEqual(said, [f"Claude Desktop: skipped: {config.name} cannot be read (Permission denied): left "
+                                f"alone; {apps.DESKTOP_NO_CLAUDE}"])
+
     def test_a_failure_carries_a_word_for_why_chosen_where_it_failed(self) -> None:
         """``Outcome.reason``: a command that ended badly, one stopped because it did not answer, GitHub out of reach,
         an error no row foresaw, and anything else; never a part of its message. Nothing but a failure has one."""

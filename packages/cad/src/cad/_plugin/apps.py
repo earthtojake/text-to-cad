@@ -887,9 +887,9 @@ def claude_desktop(app: App, here: Here, context: Context) -> Outcome:
     try:
         text = path.read_bytes().decode("utf-8") if path.exists() else ""  # not read_text: it reads \r\n as \n
         data = json.loads(text) if text.strip() else {}
-    except (OSError, ValueError):
-        return Outcome("skipped", "; ".join(filter(None, [f"{path.name} is not plain JSON: left alone", hint])),
-                       has_ours=ours)
+    except (OSError, ValueError) as error:
+        said = (f"cannot be read ({error.strerror or error})" if isinstance(error, OSError) else "is not plain JSON")
+        return Outcome("skipped", "; ".join(filter(None, [f"{path.name} {said}: left alone", hint])), has_ours=ours)
     servers = data.get("mcpServers") if isinstance(data, dict) else None
     if not isinstance(servers, dict) or not runs_text_to_cad(servers.get("cad")):
         return Outcome("note", hint, has_ours=ours) if hint else QUIET
@@ -1203,6 +1203,15 @@ class Report:
         return bool(self.found) and all(outcome.status == "failed" for outcome in self.found)
 
 
+def failure(here: Here, error: Exception) -> Outcome:
+    """A step that raised, as its outcome: ``Failed`` in its own words; a file or folder the system will not let it
+    write, by where and why (``computer.unwritable``); any other error, as one no row foresaw (``EXCEPTION``)."""
+    failed = error if isinstance(error, Failed) else computer.unwritable(here, error)
+    if failed is None:
+        return Outcome("failed", f"{type(error).__name__}: {error}", reason=EXCEPTION)
+    return Outcome("failed", str(failed), reason=failed.reason)
+
+
 def install_apps(here: Here, source: Source, apps: Sequence[App] = APPS,
                  say: Callable[[str], None] = lambda line: print(line, flush=True),
                  live: Optional[Live] = None,
@@ -1235,10 +1244,8 @@ def install_apps(here: Here, source: Source, apps: Sequence[App] = APPS,
         began = time.monotonic()
         try:
             outcome = app.run(here, context)
-        except Failed as error:
-            outcome = Outcome("failed", str(error), reason=error.reason)
         except Exception as error:  # noqa: BLE001 - one app's surprise is that app's failure, never the run's
-            outcome = Outcome("failed", f"{type(error).__name__}: {error}", reason=EXCEPTION)
+            outcome = failure(here, error)
         outcomes[app.key] = outcome
         seconds[app.key] = time.monotonic() - began
         if each is not None:
@@ -1252,7 +1259,7 @@ def install_apps(here: Here, source: Source, apps: Sequence[App] = APPS,
     try:
         loose = remove_loose_skills(here, context, outcomes, apps)
     except Exception as error:  # noqa: BLE001
-        loose = Outcome("failed", f"{type(error).__name__}: {error}")
+        loose = failure(here, error)
     if live is not None:
         live.end()
     if loose is not QUIET:
