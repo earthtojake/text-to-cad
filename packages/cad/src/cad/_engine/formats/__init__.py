@@ -3,8 +3,8 @@ the renderer -- a structure (prototypes, instances, a tree) and a part buffer pe
 (``mesh.Mesh``, XBM2) -- so a mesh file or a robot is drawn by the documents' own path
 (``render/service.py``'s ``Held``): the look, the modes, the camera fit, the grid, clip,
 Explode, Preview, the annotation and the size are theirs. A DXF is a drawing, which libcad reads
-(``serve._read_drawing``) and ``render/drawing.py`` draws; a board and a schematic are drawn by their
-own (``render/board.py``, ``render/schematic.py``).
+(``serve._read_drawing``) and ``render/drawing.py`` draws; a board and a schematic are no still's: the
+page plots them itself, and ``cad snapshot`` refuses them.
 
 The structure's numbers are millimetres whatever the file's unit, and each reader says what one of
 the file's units is in them (``millimetresPerUnit``: a robot's and a GLB's metre 1000, a 3MF's
