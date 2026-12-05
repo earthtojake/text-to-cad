@@ -701,6 +701,21 @@ class AppTableTests(PluginRuns):
         self.assertIn("Codex: failed: `codex plugin marketplace` said: codex: something went wrong", done.stdout)
         self.assertIn("Gemini CLI: installed", done.stdout)
 
+    def test_a_computer_with_no_app_is_told_where_to_install_the_plugin_by_hand(self) -> None:
+        # Every row but Claude Desktop's, which has no line where it has nothing of ours, is an app not found.
+        rows = len(apps.APPS) - 1
+        done = self.run_install()
+        self.assertEqual((done.returncode, done.stderr), (0, ""))  # none found is no failure
+        self.assertEqual(done.stdout, "Setting up the plugin in each agent app found here:\n"
+                                      f"None of the {rows} agent apps the plugin supports was found here: install it "
+                                      "in yours by hand, as text-to-cad's install guide says under \"Install by "
+                                      "hand\", or run this again once one is installed.\n\n")
+        # With one found, the others are counted as before.
+        self.programs("codex")
+        done = self.run_install()
+        self.assertIn(f"\n{rows - 1} other supported apps were not found here.\n", done.stdout)
+        self.assertNotIn("None of the", done.stdout)
+
 
 if __name__ == "__main__":
     unittest.main()

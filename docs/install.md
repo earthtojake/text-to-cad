@@ -33,7 +33,8 @@ It does five things, and nothing else:
 4. Hands the agent apps to cad, by running `cad plugin install`. That installs or updates the
    plugin in each agent app it finds, with that app's own command (below), all but Kimi Code, which
    you install by hand; and removes what earlier releases of text-to-cad left in those apps. It
-   prints one line per app.
+   prints one line per app. Where it finds none, it says so, and that the plugin can be installed
+   by hand ([Install by hand](#install-by-hand)).
 5. Turns on the plugin's automatic updates, with cad's own `cad plugin update auto on`
    ([Updating](#updating)).
 

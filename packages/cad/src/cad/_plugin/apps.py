@@ -1169,6 +1169,10 @@ APPS: Tuple[App, ...] = (
 
 # --- every app, in turn ------------------------------------------------------------------------------
 
+# What the run says where it found no app at all, in place of the count of the others (``install_apps``).
+NONE_FOUND = ("None of the {count} agent apps the plugin supports was found here: install it in yours by hand, as "
+              "text-to-cad's install guide says under \"Install by hand\", or run this again once one is installed.")
+
 
 @dataclass
 class Report:
@@ -1264,6 +1268,8 @@ def install_apps(here: Here, source: Source, apps: Sequence[App] = APPS,
         live.end()
     if loose is not QUIET:
         tell(loose.line("Loose skills"), loose.status)
-    if missing:
+    if missing and any(outcome is not NOT_FOUND and outcome is not QUIET for outcome in outcomes.values()):
         tell(f"{len(missing)} other supported apps were not found here.")
+    elif missing:
+        tell(NONE_FOUND.format(count=len(missing)))
     return Report(lines, outcomes, seconds, stopped=here.expired)
