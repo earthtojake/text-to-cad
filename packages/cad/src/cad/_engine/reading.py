@@ -34,13 +34,16 @@ is in another:
   "parts", "given", "openMs"}}``. libcad keeps the parts of that version and the one before, and lets go of the rest.
 
 A refusal says its ``code``: ``stale``, ``no_libcad`` (libcad does not load here), ``key``, ``rule`` (a key rule this
-reader does not take), ``retiring`` or ``refused`` (libcad's line for a description or a part it will not take). A
+reader does not take), ``retiring``, ``busy`` (a read under way here that does not end within ``BUSY_SECONDS``: a
+version is taken, and a reader holding nothing reads its file, only between two reads, and a long read holds no
+hand-off) or ``refused`` (libcad's line for a description or a part it will not take). A
 connection that ends before its ``take`` leaves the version held as it was. **A read asked while a version is
 handed** finds the file in a state it does not hold (``await_coming``). Where that state is the one coming over a
 connection, lacking at most half its parts, or the one a live script's worker says it hands this reader (its state's
-``handing``, written before its run is answered, by file the version and the reader's key, dropped once handed:
-``giving.promised``), the read waits for it and is answered from it: while the file stays in that state, the
-connection or the worker lives (its lock held) and the hand-off does something at least every ``STALL_SECONDS``.
+``handing``, written before its run is answered, by file the version, the reader's key and when it said so, dropped
+once handed: ``giving.promised``), the read waits for it and is answered from it: while the file stays in that state,
+the connection or the worker lives (its lock held), a promise with nothing of it here yet is no older than
+``PROMISE_SECONDS``, and the hand-off does something at least every ``STALL_SECONDS``.
 Otherwise -- the hand-off refused, dropped or failed, its worker gone, the file another version, a reader holding
 nothing -- it reads the file (its state ``awaiting`` while it waits). A read never answers a version other than the
 file's. Its
@@ -62,12 +65,13 @@ It never takes the lock the ``cad`` commands hold.
 
 from __future__ import annotations
 
+import contextlib
 import os
 import sys
 import threading
 import time
 from pathlib import Path
-from typing import Any, Callable
+from typing import Any, Callable, Iterator
 
 from cad._engine import record
 from cad._engine.holding import READS, RELEASE_SECONDS, Holding
@@ -87,6 +91,16 @@ RETIRING = "retiring"
 # A read waiting for a version handed to it stops waiting, and reads the file, where the hand-off has done nothing this
 # long: no frame of it answered or under way here (a worker stuck, never one at work, whose state says it hands it).
 STALL_SECONDS = 60.0
+# A version a live worker says it hands this reader (its state's ``handing``) is waited for while it said so this
+# recently, or a frame of a hand-off is under way here: the worker begins each file's hand-off on a thread of that
+# file's own as it answers its run (``giving.Giver``), and its first frame comes within the door's greeting, so a
+# promise older than this with nothing of it here is a worker that does not hand it now (stopped, or held): the read
+# reads the file.
+PROMISE_SECONDS = 10.0
+# A version handed waits this long at most for the read under way here to end before it is taken (``take``), or, the
+# reader holding nothing, before the file is read for it (``lacking``): past it the hand-off is refused ``busy``, and
+# the read after reads the file. A read that runs long -- a check, minutes -- holds no hand-off.
+BUSY_SECONDS = 10.0
 # How often a read waiting for a version a worker says it hands looks at the record and the file again; any frame of
 # the hand-off wakes it at once.
 LOOK_SECONDS = 0.1
@@ -271,6 +285,17 @@ class Reading:
             self.changes += 1
             self.arrived.notify_all()
 
+    @contextlib.contextmanager
+    def _unless_busy(self) -> Iterator[None]:
+        """``serial`` held for a version handed, where the read under way ends within ``BUSY_SECONDS``; else the
+        hand-off refused ``busy``."""
+        if not self.serial.acquire(timeout=BUSY_SECONDS):
+            raise Refusal("the reader is busy with a read: the read after it reads the file", "busy")
+        try:
+            yield
+        finally:
+            self.serial.release()
+
     def _stamp(self) -> str | None:
         from cad._engine.ids import stamp
 
@@ -288,7 +313,7 @@ class Reading:
             raise Refusal(f"a version is handed by the {RULE} key rule here, not {request.get('rule')!r}", "rule")
         keys = list(dict.fromkeys(str(key) for key in request.get("keys") or []))
         if self.kept.version is None:
-            with self.serial:
+            with self._unless_busy():
                 self.kept.read()
                 self.set(version=self.kept.version, parts=len(self.kept.shapes), held=self.kept.held_from,
                          filesRead=self.kept.files_read, lastUsed=time.time())
@@ -360,7 +385,7 @@ class Reading:
         document = cad._libcad.open_parts(description)
         opened = round((time.perf_counter() - clock) * 1000)
         try:
-            with self.serial:
+            with self._unless_busy():
                 if self.retiring.is_set():
                     raise Refusal("the reader is retiring", RETIRING)
                 if self._stamp() != version:
@@ -408,9 +433,10 @@ class Reading:
     def await_coming(self) -> None:
         """A read waits for the version of its file being handed, or about to be (the module docstring): while the
         file is in that version's state and the reader holds another, and either it comes over a connection now,
-        lacking at most half its parts, or a live script's worker says it hands it here (``promised``); never past
-        ``STALL_SECONDS`` with nothing of the hand-off done. Else, or once it is taken, dropped or refused, it goes on
-        at once: the read reads what the file is."""
+        lacking at most half its parts, or a live script's worker says it hands it here (``promised``) and said so
+        within ``PROMISE_SECONDS`` or a frame of a hand-off is under way here; never past ``STALL_SECONDS`` with
+        nothing of the hand-off done. Else, or once it is taken, dropped or refused, it goes on at once: the read
+        reads what the file is."""
         began = time.monotonic()
         awaiting = False
         while True:
@@ -423,7 +449,9 @@ class Reading:
                 if 2 * coming.lacking > coming.total:
                     return
                 since = coming.last
-            elif self.promised(version):
+            elif (said := self.promised(version)) is not None:
+                if not handling and said > PROMISE_SECONDS:
+                    return  # said a while ago, and nothing of it here: the worker does not hand it now
                 since = began
             else:
                 return
@@ -436,14 +464,18 @@ class Reading:
                 if self.changes == seen:
                     self.arrived.wait(LOOK_SECONDS)
 
-    def promised(self, version: str) -> bool:
-        """Whether a live script's worker says it hands version ``version`` of the file to this reader: its state's
-        ``handing`` names it, for this reader's key (``giving.promised``), and its lock is held (``record.alive``)."""
+    def promised(self, version: str) -> float | None:
+        """How long ago a live script's worker said it hands version ``version`` of the file to this reader, in
+        seconds: its state's ``handing`` names it, for this reader's key, with when it said so (``giving.promised``:
+        ``since``, 0 where it says no time), and its lock is held (``record.alive``). None where none says so."""
         for seen in record.alive(kind=record.WORKERS):
             for said in (seen.state.get("handing") or {}).values():
                 if isinstance(said, dict) and said.get("version") == version and said.get("reader") == self.key:
-                    return True
-        return False
+                    since = said.get("since")
+                    if not isinstance(since, (int, float)) or isinstance(since, bool):
+                        return 0.0
+                    return max(0.0, time.time() - since)
+        return None
 
     def retire(self) -> None:
         """Asked to go: no request taken from now on, the door closed; it goes once the request it reads is done."""

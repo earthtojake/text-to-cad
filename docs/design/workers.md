@@ -97,11 +97,13 @@ its door as libcad opens it of a build's description and the parts it was given
 ([document-lifetime.md](document-lifetime.md), **A document without its file**; the requests,
 [running-a-model.md](running-a-model.md)). Asked what of a version it lacks (`lacking`), it first gives libcad the
 parts of the version it holds, so it lacks only what changed, and a reader holding nothing reads its file; a version
-it is handed is taken (`take`) only while the file is in that state. A read asked meanwhile, of the file in that
-state, waits for it -- where it comes over a connection lacking at most half its parts, or a live worker's state says
-it hands it this reader (`handing`, **The hand-off**) -- while the connection or the worker lives and the hand-off
-does something at least every minute (`reading.STALL_SECONDS`), and reads the file otherwise: the hand-off refused,
-dropped or failed, its worker gone, or the file another version. Its
+it is handed is taken (`take`) only while the file is in that state, between two reads: one that meets a read under
+way for ten seconds (`reading.BUSY_SECONDS`) is refused `busy`, so a long read -- a check -- holds no hand-off. A read
+asked meanwhile, of the file in that state, waits for it -- where it comes over a connection lacking at most half its
+parts, or a live worker's state says it hands it this reader (`handing`, **The hand-off**), said within ten seconds
+(`reading.PROMISE_SECONDS`) or with a frame of a hand-off under way -- while the connection or the worker lives and
+the hand-off does something at least every minute (`reading.STALL_SECONDS`), and reads the file otherwise: the
+hand-off refused, dropped or failed, a promise nothing came of, its worker gone, or the file another version. Its
 `state.json` says how it holds its version (`held`: `parts` or `file`), the versions it took (`taken`), the parts it
 was given (`given`) and its file's reads (`filesRead`); `awaiting` while a read waits for a version handed.
 
@@ -109,15 +111,16 @@ was given (`given`) and its file's reads (`filesRead`); `awaiting` while a read 
 that build wrote on to its file's reader (`cad._engine.giving`): it dials the reader, or, where none is alive,
 starts one where there is room -- under the cap with no reader asked to retire (`record.room`) -- which reads the
 file, the version the build left; with no room nothing is handed, and the next read starts the reader as a read does. It asks the reader what it lacks of the file's version, and sends the
-description libcad saved the file of and the parts the reader lacks, each in libcad's canonical form, from the bytes the build gave libcad them in. It runs on a thread of the worker's own,
-never its line: no run waits on it, a build asked meanwhile runs at once, and per file only the newest version waits.
+description libcad saved the file of and the parts the reader lacks, each in libcad's canonical form, from the bytes the build gave libcad them in. It runs on threads of the worker's own,
+one per file while that file has a version to hand, never its line: no run waits on it, a build asked meanwhile runs
+at once, no file's hand-off waits on another's reader, and per file only the newest version waits.
 A model taken whole from its `.xbf` writes nothing and hands nothing; a file another process wrote since the build
 moved it into place -- another file moved over it, of any size, or the file rewritten -- is not handed, the file
 being the document (`document.landed`: the file the build left, by its inode, size and time), and the worker's state
 lists no version of it; `CAD_READER=0` in the run's environment hands nothing. The state the worker writes before the run's answer
-says what it will hand (`handing`: by file, the version and the key of the reader it goes to), each dropped once it is
-handed, whatever came of it, and all of them once the worker retires: what a read of that reader waits for, with no
-guess at how long a hand-off takes. The worker's `state.json` says what came of each
+says what it will hand (`handing`: by file, the version, the key of the reader it goes to and when it said so), each
+dropped once it is handed, whatever came of it, and all of them once the worker retires: what a read of that reader
+waits for while the promise is recent or the hand-off under way, with no guess at how long a hand-off takes. The worker's `state.json` says what came of each
 (`handed`: by file, the version and `taken`, `holds`, `read` (a reader started, which read the file), `no room`,
 `lacks parts` or the reader's refusal).
 

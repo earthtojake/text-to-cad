@@ -13,6 +13,7 @@ from __future__ import annotations
 
 import os
 import shutil
+import tempfile
 import textwrap
 import threading
 import unittest
@@ -148,6 +149,48 @@ class SecondWriterTest(WorkerCase):
         self.assertEqual((xbf.stat().st_ino, xbf.stat().st_size), (found.st_ino, found.st_size))
         self.assertEqual(handed(reports), [])
         self.assertIsNone(listed(reports)["version"])
+
+
+class HandOffThreadsTest(unittest.TestCase):
+    """Each file's versions are handed on by a thread of that file's own (``giving.Giver``): one whose reader holds
+    its hand-off -- a reader in a long read, one that does not answer -- holds no other file's, and per file only the
+    newest version waits."""
+
+    def test_no_file_s_hand_off_waits_on_another_file_s_reader(self) -> None:
+        import queue
+
+        from cad._engine import giving
+
+        held = threading.Event()  # a.xbf's reader, holding its hand-off until set
+        self.addCleanup(held.set)
+        asked: list = []
+
+        def hand(row: giving.Row) -> str:
+            asked.append((Path(row.path).name, row.version))
+            if row.path.endswith("a.xbf"):
+                held.wait(60)
+            return "taken"
+
+        told: "queue.Queue[tuple[str, str, str]]" = queue.Queue()
+        giver = giving.Giver(lambda row, outcome: told.put((Path(row.path).name, row.version, outcome)),
+                             idle=lambda: False)
+        self.addCleanup(giver.stop)
+
+        def row(name: str, version: str) -> giving.Row:
+            return giving.Row(str(Path(tempfile.gettempdir()) / name), version, b"", [], None)
+
+        with mock.patch.object(giving, "hand", hand), mock.patch.object(giving, "write", lambda *_a, **_k: {}):
+            giver.give([row("a.xbf", "1"), row("b.xbf", "1")])
+            self.assertEqual(told.get(timeout=30), ("b.xbf", "1", "taken"), "b's, with a's held")
+            giver.give([row("b.xbf", "2")])
+            self.assertEqual(told.get(timeout=30), ("b.xbf", "2", "taken"))
+            giver.give([row("a.xbf", "2")])
+            giver.give([row("a.xbf", "3")])
+            held.set()
+            self.assertEqual([told.get(timeout=30), told.get(timeout=30)], [("a.xbf", "1", "taken"),
+                                                                            ("a.xbf", "3", "taken")],
+                             "a's newest version after the one held, the version between never handed")
+        self.assertNotIn(("a.xbf", "2"), asked)
 
 
 def readers_draw(xbf: Path) -> dict:

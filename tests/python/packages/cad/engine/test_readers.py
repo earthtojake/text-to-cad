@@ -5,7 +5,8 @@ least recently used first past the readers' cap; where none can be had, the aski
 version handed at its door (``lacking``, ``parts``, ``take``) is taken as the file's, its unchanged parts given from
 what it held, refused where it is not the file's or a part is not of its key, forgotten where its connection ends
 first, and waited for by a read asked meanwhile where it lacks no more than half its parts, or where a live
-script's worker says it hands it that reader, until it is handed, the worker no longer says so or is gone."""
+script's worker says it hands it that reader, until it is handed, the worker no longer says so or is gone, or said so
+too long ago with nothing of it come; and taken only between two reads, refused ``busy`` where a read runs on."""
 
 from __future__ import annotations
 
@@ -428,7 +429,7 @@ class ReadersTest(unittest.TestCase):
             self) -> None:
         import threading
 
-        from cad._engine import api, readers, record
+        from cad._engine import api, readers, reading, record
         from cad._engine.ids import stamp
 
         from tests.python.packages.cad.engine.test_worker_channel import awaited
@@ -441,9 +442,10 @@ class ReadersTest(unittest.TestCase):
         self.addCleanup(lambda: worker is not None and worker.let_go())
         worker.write(record.RECORD, {"pid": os.getpid()})
 
-        def says(version: str | None, reader: str = key) -> None:
+        def says(version: str | None, reader: str = key, since: float | None = None) -> None:
             worker.write(record.STATE, {"state": "idle", "handing": {} if version is None else {
-                str(self.document): {"version": version, "reader": reader}}})
+                str(self.document): {"version": version, "reader": reader,
+                                     "since": time.time() if since is None else since}}})
 
         def asked() -> tuple[threading.Thread, dict]:
             read: dict = {}
@@ -457,7 +459,7 @@ class ReadersTest(unittest.TestCase):
             with mock.patch.dict(os.environ, {"CAD_READER": "0"}):
                 return api.inspect(self.document, query="summary", progress=False)
 
-        # Said before any frame of the hand-off came: the read waits, however long the hand-off takes to begin.
+        # Said a moment ago, before any frame of the hand-off came: the read waits for the hand-off to begin.
         self.put(1)
         says(stamp(self.document.stat()))
         asking, read = asked()
@@ -490,8 +492,17 @@ class ReadersTest(unittest.TestCase):
         asking.join(60)
         self.assertEqual(read["summary"], here())
         self.assertEqual(self.reader_state()["filesRead"], 3, "the file read")
-        # The worker gone while it said so: the waiting read reads the file.
+        # Said longer ago than a hand-off takes to begin, nothing of it come (a worker stopped or held since it said
+        # so): the read waits for none of it, and reads the file.
         self.put(0)
+        says(stamp(self.document.stat()), since=time.time() - reading.PROMISE_SECONDS - 60)
+        asking, read = asked()
+        awaited(lambda: "summary" in read or self.reader_state()["state"] == "awaiting", 30.0, "the read")
+        asking.join(60)
+        self.assertEqual(read.get("summary"), here(), "answered, not waiting")
+        self.assertEqual(self.reader_state()["filesRead"], 4, "the file read")
+        # The worker gone while it said so: the waiting read reads the file.
+        self.put(1)
         says(stamp(self.document.stat()))
         asking, read = asked()
         awaited(lambda: self.reader_state()["state"] == "awaiting", 30.0, "the read waiting once more")
@@ -499,7 +510,55 @@ class ReadersTest(unittest.TestCase):
         worker = None
         asking.join(60)
         self.assertEqual(read["summary"], here())
-        self.assertEqual((self.reader_state()["filesRead"], self.reader_state()["taken"]), (4, 1), "the file read")
+        self.assertEqual((self.reader_state()["filesRead"], self.reader_state()["taken"]), (5, 1), "the file read")
+
+    def test_a_version_handed_while_a_read_runs_on_is_refused_busy_and_taken_between_two_reads(
+            self) -> None:
+        # A read that runs on -- a check, minutes -- holds the reader's one read at a time: a version handed meanwhile
+        # waits ``BUSY_SECONDS`` at most for it, and is refused ``busy`` then, so the hand-off of no file is held by it
+        # (the read after reads the file). The reader here is this process's own, its read held by the test.
+        from cad._engine import reading, record
+        from cad._engine.ids import stamp
+
+        held = record.claim("0123456789abcdef", record.READERS)
+        self.assertIsNotNone(held)
+        self.addCleanup(held.let_go)
+        self.put(0)
+        here = reading.Reading(held, held.entry.key, str(self.document))
+        answers: list = []
+        mine: dict = {}
+
+        def asked(op: str, request: dict, payload: bytes = b"") -> dict:
+            here.handed(op, {"op": op, **request}, payload, lambda message, _payload=b"": answers.append(message),
+                        mine)
+            return answers.pop()
+
+        with mock.patch.object(reading, "BUSY_SECONDS", 0.2):
+            # Holding nothing yet, it would read its file for the version: not while a read runs on.
+            with here.serial:
+                refused = asked("lacking", {"version": stamp(self.document.stat()), "rule": "canonical", "keys": []})
+            self.assertEqual(refused.get("code"), "busy", refused)
+            self.assertEqual(asked("lacking", {"version": stamp(self.document.stat()), "rule": "canonical", "keys": []}),
+                             {"done": {"holds": True}}, "read between two reads")
+            # Holding a version, it takes the next only between two reads.
+            self.put(1)
+            description, closure, parts = self.handing(1)
+            version = stamp(self.document.stat())
+
+            def take() -> dict:
+                lacking = asked("lacking", {"version": version, "rule": "canonical", "keys": list(parts)})
+                sent = [(part, parts[part]) for part in lacking["done"]["lacking"]]
+                return asked("take", {"version": version, "closure": closure, "description": len(description),
+                                      "parts": [[part, len(data)] for part, data in sent]},
+                             description + b"".join(data for _part, data in sent))
+
+            with here.serial:
+                refused = take()
+            self.assertEqual(refused.get("code"), "busy", refused)
+            self.assertNotEqual(here.kept.version, version, "the version held as it was")
+            taken = take()
+            self.assertTrue(taken["done"]["taken"], taken)
+            self.assertEqual(here.kept.version, version)
 
 
 class GivenUpTest(unittest.TestCase):
