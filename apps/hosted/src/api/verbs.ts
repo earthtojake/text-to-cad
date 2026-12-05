@@ -3,6 +3,7 @@
  * the command with `--json` on the machine, the document placed at its name, in the account's queue and within the
  * build's cap: so its answer is the command's own. */
 
+import { shareDown, shareGone } from "../abuse";
 import catalogue from "../mcp/tools.generated.json";
 import { json, readAtMost, refuse } from "../http";
 import { ID, newId } from "../ids";
@@ -76,6 +77,7 @@ export async function documentOf(context: Context, source: string): Promise<Plac
   const account = accountOf(context);
   const share = /^https?:\/\/[^/]+\/s\/([A-Za-z0-9_-]{22})$/.exec(source)?.[1];
   if (share) {
+    if (await shareDown(context.env, share)) return shareGone();
     const row = await context.env.DB.prepare(
       "SELECT s.account, s.file, s.revision, f.name FROM shares s JOIN files f ON f.id = s.file WHERE s.id = ?1",
     ).bind(share).first<{ account: string; file: string; revision: number; name: string }>();

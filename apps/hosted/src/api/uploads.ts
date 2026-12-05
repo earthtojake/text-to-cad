@@ -2,6 +2,7 @@
  * committed by the Worker (`/v1/uploads`). For a host that hands over a file but cannot pack it; the MCP server's
  * `cad_upload` commits bytes in hand the same way (`uploaded`), and answers this link for any others. */
 
+import { suspensionOf } from "../abuse";
 import { json, lengthOf, readAtMost, refuse } from "../http";
 import { hex, newSecret, sha256Hex } from "../ids";
 import { HostedStorage, limitsOf, type Manifest, type ManifestFile } from "../storage";
@@ -66,6 +67,8 @@ export async function putUpload(context: Context): Promise<Response> {
   if (!(await env.DB.prepare("SELECT 1 AS held FROM accounts WHERE id = ?1").bind(pending.account).first())) {
     return refuse("gone", "The account this upload link was made for has been deleted.");
   }
+  const suspended = await suspensionOf(env, pending.account);
+  if (suspended !== null) return refuse("suspended", suspended);
   return uploaded(storageOf(context), pending.account, pending.name, request.body ?? new Blob([]).stream(), length, most);
 }
 

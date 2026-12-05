@@ -19,7 +19,7 @@ site's page (`apps/docs/src/app/privacy-policy/page.tsx` and the components it i
 wrangler.jsonc              # the Worker, every binding, production and staging
 build.mjs                   # the assets a deploy builds: the viewer, privacy.html (privacy.mjs) and mcp/, the CAD app
 privacy.mjs                 # the docs site's privacy policy rendered to plain HTML; privacy.test.mjs, its tests
-migrations/0001_init.sql    # D1's tables
+migrations/                 # D1's tables: 0001_init.sql, and 0002_abuse.sql (reports, takedowns, actions, suspension)
 src/worker.ts               # the router and the route table
 src/http.ts                 # answers: JSON, refusals, the headers every answer carries
 src/api/names.ts            # a file's name
@@ -40,10 +40,16 @@ src/auth/github.ts, google.ts, email.ts   # each way to sign in
 src/auth/accounts.ts        # which account a sign-in is, made on a first sign-in
 src/auth/sessions.ts        # the session cookie
 src/auth/tokens.ts          # personal tokens
-src/pages/                  # the sign-in, consent, device, account and privacy pages: plain HTML, no script; and
-                            # viewer.ts, the viewer's pages of a document (/d/<id>) and a share (/s/<id>)
+src/pages/                  # the sign-in, consent, device, account, privacy, report and acceptable use pages: plain
+                            # HTML, no script; and viewer.ts, the viewer's pages of a document (/d/<id>) and a share
+                            # (/s/<id>), a share's with its Report link
 src/storage.ts              # the storage interface, and its implementation over R2 and D1
 src/legacy/share.ts         # the share service's links, read and deleted until they expire
+src/abuse.ts                # the abuse address, whether a share is down, whether an account is suspended
+src/pages/report.ts         # GET and POST /report: the form anyone reports a share with, and its confirmation
+src/pages/rules.ts          # GET /acceptable-use: the rules, reporting, contesting, copyright notices; OWNER_FACTS
+src/api/admin.ts            # the operator's routes, /v1/admin/... (404 without ADMIN_TOKEN): reports, takedowns,
+                            # suspensions; how they are used is ABUSE.md
 src/sweep.ts                # the daily sweep
 src/mcp/server.ts           # the MCP server on mcp.cad.fun: its host (the protected resource), the protocol, scopes
 src/mcp/tools.ts            # its tools, each a route called as the token's account
@@ -139,7 +145,9 @@ nothing more, and one with only one origin behind Access fails.
    app's), `GOOGLE_CLIENT_ID` and `GOOGLE_CLIENT_SECRET` (the web client's), and `EXPORT_KEY`, 32 random bytes made
    once for that Worker alone (`openssl rand -base64 32`). The client ids may be plain variables. A deploy sends
    none and keeps each (`keep_vars`), and stops before deploying a Worker that lacks one; a first deploy makes the
-   Worker, and they are set on it after. A new `EXPORT_KEY` ends the export links of the hour before.
+   Worker, and they are set on it after. A new `EXPORT_KEY` ends the export links of the hour before. Optionally, the
+   same way, `ADMIN_TOKEN`: the operator's key (`openssl rand -base64 32`, one for each Worker), which the operator's
+   routes take as a bearer token ([ABUSE.md](ABUSE.md)). The deploy never checks it: unset, those routes answer 404.
 6. `gh workflow run deploy-hosted.yml --ref main -f environment=staging`; then `production`. Or, from any commit,
    before it is on main: `git push --force origin HEAD:deploy/hosted-staging` (`deploy/hosted-production`).
 

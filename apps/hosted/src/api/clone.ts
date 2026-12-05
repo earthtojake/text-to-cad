@@ -2,6 +2,7 @@
  * folder of their own, the packs copied in the service, and each module's text answered so an agent can edit it.
  * `cad clone` on a computer reads the share's zip and never comes here. */
 
+import { shareDown, shareGone } from "../abuse";
 import { json, readAtMost, refuse } from "../http";
 import { ID } from "../ids";
 import { at, type Entry, type Manifest, type ManifestFile } from "../storage";
@@ -51,6 +52,7 @@ export async function clone(context: Context, share: string, folder?: string): P
   const { env } = context;
   const storage = storageOf(context);
   const account = accountOf(context);
+  if (await shareDown(env, share)) return { refusal: shareGone() };
   const row = await env.DB.prepare("SELECT account, file, revision, with_source FROM shares WHERE id = ?1").bind(share)
     .first<{ account: string; file: string; revision: number; with_source: number }>();
   const read = row && await storage.readManifest(row.account, row.file, row.revision);

@@ -43,13 +43,14 @@ export async function startSession(env: Env, account: string): Promise<string> {
   return token;
 }
 
-/** The account a session's token signs in, renewing the session; null for one that is unknown or has expired. */
+/** The account a session's token signs in, renewing the session; null for one that is unknown or has expired, or
+ * whose account is suspended (kept, it signs in again once the suspension is lifted). */
 export async function sessionAccount(env: Env, token: string): Promise<string | null> {
   if (!/^[A-Za-z0-9_-]{43}$/.test(token)) return null;
   const hash = await sha256(token);
   const now = Date.now();
-  const row = await env.DB.prepare("SELECT account, used FROM sessions WHERE hash = ? AND expires > ?")
-    .bind(hash, stamp(now)).first<{ account: string; used: string }>();
+  const row = await env.DB.prepare("SELECT s.account, s.used FROM sessions s JOIN accounts a ON a.id = s.account "
+    + "WHERE s.hash = ? AND s.expires > ? AND a.suspended IS NULL").bind(hash, stamp(now)).first<{ account: string; used: string }>();
   if (!row) return null;
   if (Date.parse(row.used) < now - RENEW_SECONDS * 1000) {
     await env.DB.prepare("UPDATE sessions SET used = ?1, expires = ?2 WHERE hash = ?3")

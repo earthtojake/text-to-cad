@@ -144,9 +144,25 @@ export async function legacyZip(request: Request, env: Env, id: string, now = Da
 }
 
 /** `GET /<id>`: the viewer, whatever the fragment, which opens the share in the browser, under the share service's
- * page policy. */
-export function legacyPage(request: Request, env: Env): Promise<Response> {
-  return viewerPage(request, env);
+ * page policy, with the link to report it. */
+export function legacyPage(request: Request, env: Env, id: string): Promise<Response> {
+  return viewerPage(request, env, { report: `/${id}` });
+}
+
+/** Whether the bucket holds a live share of `id`. */
+export async function legacyHeld(env: Env, id: string, now = Date.now()): Promise<boolean> {
+  if (!ID.test(id)) return false;
+  const manifest = await env.SHARES.head((await placeOf(id)).manifest);
+  return !!manifest && !expired(manifest, now);
+}
+
+/** Every object of the share `id`, deleted (an operator's takedown): whether there was one. */
+export async function legacyRemove(env: Env, id: string): Promise<boolean> {
+  if (!ID.test(id)) return false;
+  const place = await placeOf(id);
+  const held = !!(await env.SHARES.head(place.owner)) || !!(await env.SHARES.head(place.manifest));
+  if (held) await deleteShare(env, place);
+  return held;
 }
 
 // ---- where a share is, and its key -----------------------------------------------------------------

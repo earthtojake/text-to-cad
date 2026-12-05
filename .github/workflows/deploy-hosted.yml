@@ -15,7 +15,9 @@ name: Deploy Hosted
 # GOOGLE_CLIENT_SECRET (the Google web client's) and EXPORT_KEY (32 random bytes, `openssl rand -base64 32`) -- are
 # set on the Worker by hand and live there alone (the dashboard's Variables and Secrets, or `wrangler secret put`; the
 # client ids may be plain variables): the deploy sends none and keeps each (`keep_vars`), and stops before deploying
-# a Worker that lacks one. Nothing else is set by hand but what apps/hosted/README.md's "Set-up, once" lists: every resource is named in wrangler.jsonc, and the deploy makes each the account has not (the D1 database,
+# a Worker that lacks one. One more may be set the same way, and is never checked: ADMIN_TOKEN, the operator's key
+# (32 random bytes, `openssl rand -base64 32`), without which the operator's routes (/v1/admin/...) answer 404 and the
+# deploy goes on as ever. Nothing else is set by hand but what apps/hosted/README.md's "Set-up, once" lists: every resource is named in wrangler.jsonc, and the deploy makes each the account has not (the D1 database,
 # the KV namespace, the R2 buckets), sets the files bucket's lifecycle rule, and attaches the custom domains, whose
 # DNS records and certificates Cloudflare makes.
 

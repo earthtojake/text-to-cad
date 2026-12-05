@@ -9,7 +9,8 @@
 
 import type { Env } from "../env";
 import { nextPath, redirect } from "../pages/page";
-import { signinPage } from "../pages/signin";
+import { signinFailed, signinPage } from "../pages/signin";
+import { suspensionOf } from "../abuse";
 import type { Context } from "../worker";
 import { signIn, type Identity } from "./accounts";
 import { cookie, endSession, sessionCookie, signedIn, startSession } from "./sessions";
@@ -41,9 +42,13 @@ export async function signinAllowed(request: Request, env: Env): Promise<boolean
   return (await env.LIMIT_SIGNIN.limit({ key: clientAddress(request) })).success;
 }
 
-/** Ends a sign-in as `identity`: a session and its cookie, and on to `next`. */
+/** Ends a sign-in as `identity`: a session and its cookie, and on to `next`; for an account an operator suspended, no
+ * session, and the page that says why in one line. */
 export async function finish(env: Env, identity: Identity, next: string, headers: HeadersInit = {}): Promise<Response> {
-  const token = await startSession(env, await signIn(env, identity));
+  const account = await signIn(env, identity);
+  const suspended = await suspensionOf(env, account);
+  if (suspended !== null) return signinFailed(suspended, next, 403, headers);
+  const token = await startSession(env, account);
   const answer = new Headers(headers);
   answer.append("Set-Cookie", sessionCookie(token));
   return redirect(next, answer);

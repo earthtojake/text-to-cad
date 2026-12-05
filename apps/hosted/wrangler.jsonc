@@ -12,7 +12,8 @@
 // Set on each Worker by hand, never written here nor held by the deploy (dashboard, Variables and Secrets, or
 // `wrangler secret put`): GITHUB_CLIENT_SECRET, GOOGLE_CLIENT_SECRET and EXPORT_KEY, secrets; GITHUB_CLIENT_ID and
 // GOOGLE_CLIENT_ID, secrets or plain variables (an OAuth client's id is no secret), which every deploy keeps
-// (`keep_vars`, of both environments).
+// (`keep_vars`, of both environments). ADMIN_TOKEN, a secret, is the operator's key (src/api/admin.ts): optional,
+// and where it is unset the operator's routes answer 404.
 {
   "name": "cad-fun",
   "main": "src/worker.ts",
@@ -89,12 +90,14 @@
     { "name": "MAIL", "allowed_sender_addresses": ["login@cad.fun"] }
   ],
   // An account's reads of shares through the MCP server's cad_http, 600 a minute; its builds, 30 a minute; sign-ins,
-  // 10 a minute an address; other reads of shares and of the earlier service's links, 120 a minute an address.
+  // 10 a minute an address; other reads of shares and of the earlier service's links, and reports, 120 a minute an
+  // address; the operator's routes, 60 a minute an address.
   "ratelimits": [
     { "name": "LIMIT_ACCOUNT", "namespace_id": "47301", "simple": { "limit": 600, "period": 60 } },
     { "name": "LIMIT_BUILDS", "namespace_id": "47302", "simple": { "limit": 30, "period": 60 } },
     { "name": "LIMIT_SIGNIN", "namespace_id": "47303", "simple": { "limit": 10, "period": 60 } },
-    { "name": "LIMIT_PUBLIC", "namespace_id": "47304", "simple": { "limit": 120, "period": 60 } }
+    { "name": "LIMIT_PUBLIC", "namespace_id": "47304", "simple": { "limit": 120, "period": 60 } },
+    { "name": "LIMIT_ADMIN", "namespace_id": "47305", "simple": { "limit": 60, "period": 60 } }
   ],
   // Daily: the pack sweep, the account-deletion sweep, export rows past a day.
   "triggers": { "crons": ["17 4 * * *"] },
@@ -162,7 +165,8 @@
         { "name": "LIMIT_ACCOUNT", "namespace_id": "47311", "simple": { "limit": 600, "period": 60 } },
         { "name": "LIMIT_BUILDS", "namespace_id": "47312", "simple": { "limit": 30, "period": 60 } },
         { "name": "LIMIT_SIGNIN", "namespace_id": "47313", "simple": { "limit": 10, "period": 60 } },
-        { "name": "LIMIT_PUBLIC", "namespace_id": "47314", "simple": { "limit": 120, "period": 60 } }
+        { "name": "LIMIT_PUBLIC", "namespace_id": "47314", "simple": { "limit": 120, "period": 60 } },
+        { "name": "LIMIT_ADMIN", "namespace_id": "47315", "simple": { "limit": 60, "period": 60 } }
       ],
       "triggers": { "crons": ["17 4 * * *"] },
       // Its own two domains (routes, above).

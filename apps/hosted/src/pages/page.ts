@@ -1,5 +1,7 @@
 /** The service's own pages: plain server-rendered HTML, no script, every value escaped where it is written. */
 
+import { ABUSE_ADDRESS } from "../abuse";
+
 /** `text` safe inside HTML, an attribute's value among it. */
 export function escape(text: string): string {
   return text.replace(/[&<>"']/g, (char) => `&#${char.charCodeAt(0)};`);
@@ -33,7 +35,10 @@ const STYLE = `body{font:16px/1.5 system-ui,sans-serif;max-width:34rem;margin:3r
 h1{font-size:1.4rem}code,.code{font-family:ui-monospace,monospace}.code{font-size:1.6rem;letter-spacing:.15em}
 form{margin:1rem 0}input,select,button{font:inherit;padding:.35rem .6rem}button{cursor:pointer}
 .refusal{color:#b00020}table{border-collapse:collapse;width:100%}td,th{text-align:left;padding:.25rem .5rem .25rem 0}
-.muted{color:#6e6e73}`;
+.muted{color:#6e6e73}textarea{font:inherit;width:100%;box-sizing:border-box}footer{margin-top:2rem;font-size:.9rem}`;
+
+/** The foot of the sign-in, account and report pages: the rules of what may be shared, and where abuse is reported. */
+export const FOOTER = html`<footer class="muted"><a href="/acceptable-use">Acceptable use and reporting</a> · Report abuse: <a href="mailto:${ABUSE_ADDRESS}">${ABUSE_ADDRESS}</a></footer>`;
 
 export interface PageOptions {
   status?: number;

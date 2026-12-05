@@ -8,9 +8,11 @@
  *   changes something, only from the service's own pages, and only where the route takes a session (the router).
  *
  * A request whose `Authorization` names a credential this service does not take is no caller: it never falls back to
- * the cookie.
+ * the cookie. A bearer of an account an operator suspended is a caller marked `suspended`, which the router refuses
+ * with that line and hands no handler; a suspended account's session is none (sessions.ts).
  */
 
+import { suspensionOf } from "../abuse";
 import type { Env } from "../env";
 import { apiResource, authorization } from "./provider";
 import { SCOPES, type Scope } from "./scopes";
@@ -25,6 +27,8 @@ export interface Caller {
   account: string;
   scopes: ReadonlySet<Scope>;
   via: "bearer" | "cookie";
+  /** Where the account is suspended: the line it is told. */
+  suspended?: string;
 }
 
 /** The caller a request carries a credential of, or null for one that carries none this service takes. */
@@ -36,12 +40,20 @@ export const authenticate: Authenticate = async (request, env) => {
   if (header !== null) {
     const token = /^Bearer +([^\s]+) *$/i.exec(header)?.[1];
     if (!token) return null;
-    if (token.startsWith(PREFIX)) return personalCaller(env, token);
-    const found = await authorization(env).validateToken<{ account?: string }>(apiResource(env), token, env);
-    if (!found?.props?.account) return null;
-    return { account: found.props.account, scopes: new Set(SCOPES.filter((scope) => found.scope.includes(scope))),
-      via: "bearer" };
+    const caller = await bearerCaller(env, token);
+    if (!caller) return null;
+    const suspended = await suspensionOf(env, caller.account);
+    return suspended === null ? caller : { ...caller, suspended };
   }
   const session = await signedIn(request, env);
   return session ? { account: session.account, scopes: new Set(SCOPES), via: "cookie" } : null;
 };
+
+/** The caller a bearer token signs in: a personal token, or the authorization server's access token for the API. */
+async function bearerCaller(env: Env, token: string): Promise<Caller | null> {
+  if (token.startsWith(PREFIX)) return personalCaller(env, token);
+  const found = await authorization(env).validateToken<{ account?: string }>(apiResource(env), token, env);
+  if (!found?.props?.account) return null;
+  return { account: found.props.account, scopes: new Set(SCOPES.filter((scope) => found.scope.includes(scope))),
+    via: "bearer" };
+}

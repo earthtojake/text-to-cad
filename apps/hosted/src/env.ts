@@ -23,6 +23,8 @@ export interface Env {
   LIMIT_BUILDS: RateLimit;
   LIMIT_SIGNIN: RateLimit;
   LIMIT_PUBLIC: RateLimit;
+  /** The operator's routes (`/v1/admin/...`), by address. */
+  LIMIT_ADMIN: RateLimit;
   /** The service's own origin, `https://cad.fun`: the authorization server's issuer, the API's base. */
   ORIGIN: string;
   /** The MCP server's origin, `https://mcp.cad.fun`. */
@@ -35,6 +37,9 @@ export interface Env {
   GOOGLE_CLIENT_SECRET?: string;
   /** The key an export link is signed with (HMAC-SHA256); unset, no export is made. */
   EXPORT_KEY?: string;
+  /** The operator's key, which the operator's routes (`/v1/admin/...`, src/api/admin.ts) take as a bearer token;
+   * unset, every one of them answers 404. */
+  ADMIN_TOKEN?: string;
   FREE_BUILDER_SECONDS: string;
   FREE_STORED_BYTES: string;
   BUILD_SECONDS: string;

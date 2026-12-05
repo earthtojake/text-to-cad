@@ -11,6 +11,8 @@ export const REFUSALS = {
   unauthorized: 401,
   forbidden: 403,
   quota_exceeded: 403,
+  // An account an operator suspended: its credentials answer this, with the operator's one line, until it is lifted.
+  suspended: 403,
   not_found: 404,
   method_not_allowed: 405,
   conflict: 409,
