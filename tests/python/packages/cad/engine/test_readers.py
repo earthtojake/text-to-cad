@@ -537,7 +537,8 @@ class GivenUpTest(unittest.TestCase):
         self.assertIsNone(starting.poll(), "a starting reader is left to start")
 
     def test_a_read_this_process_may_not_make_its_door_pair_for_gives_up_on_no_reader(self) -> None:
-        from cad._engine import readers
+        # ``workers`` imported first: it binds ``dial_at`` as it is imported, which must not be the patched one.
+        from cad._engine import readers, workers  # noqa: F401
 
         with tempfile.TemporaryDirectory() as folder:
             document = Path(folder) / "a.xbf"
