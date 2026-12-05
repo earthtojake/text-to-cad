@@ -245,7 +245,8 @@ browser for a `cad_show`. The session is told at initialize that its transport o
 environment can (`_meta["dev.texttocad/transport"].browser`, `{"refusal": null | "<why not>"}`); the `cad_show` answer
 then carries the page in `_meta["dev.texttocad/open"]` (`{"url", "said", "failed"}`), which `cad mcp` opens through
 an owner-only redirect file with `webbrowser` (its own `BROWSER`) and strips, saying why not in place of `said` where
-no browser opens. Before it answers the host, it tells the session whether the page opened: the notification
+no browser opens. The file holds the page's link, so a process of its own removes it ten seconds after it is written,
+whenever `cad mcp` ends (`cad._viewer.browser_open`, as for `cad viewer`'s). Before it answers the host, it tells the session whether the page opened: the notification
 `notifications/dev.texttocad/opened`, `{"url", "opened"}` (`cad._mcp.server.Server.notify`), and the viewer
 then counts the page as open in the person's browser (`serve.Server.in_page`'s 30 seconds; its `page` op). The first
 word on a page that session asked to open settles the ask, so a failed open records nothing and the next `cad_show`

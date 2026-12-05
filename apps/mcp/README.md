@@ -73,8 +73,9 @@ A Codex call made in a turn that shows no app (`x-codex-turn-metadata.turn_trigg
 server's binary sends) never loads this page: its `cad_show` and `cad_open` open the model's page in this
 machine's viewer, `/<id>` (the file registered by its id, as a launch registers it)
 (`cad/_mcp/browser.py`), in the person's browser through an owner-only redirect file
-(`cad/_mcp/stdio/browser.py`), and answer with the page's URL for the agent to give the person: "opened in your
-browser at <url>". The host's stdio process (`cad mcp`) makes that open, in the agent's own environment (its
+(`cad/_mcp/stdio/browser.py`, written as `cad viewer` writes one: `cad/_viewer/browser_open.py`), which a process of
+its own removes ten seconds later however soon `cad mcp` ends, and answer with the page's URL for the agent to give
+the person: "opened in your browser at <url>". The host's stdio process (`cad mcp`) makes that open, in the agent's own environment (its
 `BROWSER`, its display), from the page its session's answer names (`_meta["dev.texttocad/open"]`, stripped
 before the host sees it), and tells its session, and through it the viewer, whether it opened before the host has the
 answer (`notifications/dev.texttocad/opened`); the viewer, which runs in the environment of whatever started it,
