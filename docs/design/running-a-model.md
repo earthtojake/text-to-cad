@@ -173,9 +173,12 @@ loopback port with a token of its own on Windows: `cad._engine.door`), `record.j
 started, `processStarted`, by which alone it is signalled or measured: **A recorded process**,
 [workers.md](workers.md) --, its script, Python, release), `state.json` (written as it goes: `state` -- `starting`, `idle`, `building`,
 `previewing`, `retiring` --, `lastUsed`, `rssMb`, `kernelLoaded`, a build's last `progress`, the last
-`outcome`, `queued`, its `documents`, the parameters each records and `overMemory`), the leases of those that
-watch it (`watch/<holder>.lease`) and `stderr.log`. **Reaching it** (`workers.reach`): the dead entries swept,
-its door dialled, and where none answers, a start: an admission (`record.admit`: at the count cap, the least
+`outcome`, `queued`, its `documents`, the parameters each records, `overMemory` and its `watchdog`'s process), the
+leases of those that watch it (`watch/<holder>.lease`), `ceiling.json` (why its watchdog ended it, written first:
+[workers.md](workers.md), **Caps**) and `stderr.log`. **Reaching it** (`workers.reach`): the dead entries swept,
+its door dialled, and where none answers and none lives there (one that lives and does not greet is waited for
+while it is at work, and given up where it is idle: [workers.md](workers.md), **No greeting**), a start: an
+admission (`record.admit`: at the count cap, the least
 recently used idle worker nobody watches is asked to retire), then the process, detached so that it outlives
 the script, its door awaited ten seconds at most. Its door opens before it loads the kernel, which loads on a
 thread of its own; the first build waits for it.
@@ -184,7 +187,7 @@ What it answers, one frame each way (`cad._engine.frames`):
 
 | Request | Answer |
 |---|---|
-| `{"op": "build", "key", "script", "functions", "cwd", "verify", "profile", "run", "program", "env"}` | `log` and `progress` frames, then `{"done": reports, "worker": {"pid", "fresh"}, "release"}`; another key's build is refused `other_env` |
+| `{"op": "build", "key", "script", "functions", "cwd", "verify", "profile", "run", "program", "env"}` | `log` and `progress` frames, then `{"done": reports, "worker": {"pid", "fresh"}, "release"}`; another key's build is refused `other_env`, and one asked of a worker that goes `retiring` ([workers.md](workers.md), **Going**) |
 | `{"op": "state"}` | `{"done": state.json}` |
 | `{"op": "parameters", "document"}` | `{"done": {script, name, rows, generation}}`, or null |
 | `{"op": "preview", "document", "values"}` | `{"done": ...}` and the `.xbf`'s bytes; refused `busy` while a build runs or waits (**Parameters**) |
@@ -217,8 +220,9 @@ a build or preview is answered (`record.trim`: the least recently used idle ones
 over), once a build is answered where it
 holds more than three quarters of its memory ceiling, alone or not, so the next build has a quarter of it to grow in
 (`worker.CEILING_SHARE`; the build's report says so, `retired`; idle past a preview, the same), and past the memory
-ceiling of one build (`CAD_WORKER_CEILING_MB`, read twice a second apart: its state says
-`overMemory` and it exits 70; the run says the worker passed its memory ceiling). A worker that exits under a build is said
+ceiling during one build (`CAD_WORKER_CEILING_MB`, read from outside by its watchdog twice a second apart, inside one
+call of the kernel too: the watchdog writes why in `ceiling.json`, then ends it; the run says the worker passed its
+memory ceiling, and, stopped while it wrote a file after its `.xbf`, which files it had written). A worker that exits under a build is said
 with the last lines it printed (`workers.WorkerLost`); a build is never asked twice. A model's own `sys.exit` is no
 worker's exit: its status is carried in the answer (`exit`) and the run exits with it, saying what `python SCRIPT`
 says (nothing for a number, the text for a text), as with no worker, and the worker stays, as after a model's
@@ -244,7 +248,8 @@ the first build. A worker sends nothing: what it counts for telemetry waits as f
 (`cad._engine.facts`), none where the run's environment turns telemetry off.
 
 `cad run` starts the script's worker by the environment's Python as the program starts, never waiting for it
-(`workers.prestart`), so the program's first model call finds the kernel loading or loaded. A document's
+(`workers.prestart`), so the program's first model call finds the kernel loading or loaded; none for a script that
+Python cannot compile, whose program stops at its `SyntaxError` before it asks a build. A document's
 `.shape` is read in the calling process from its `.xbf`; a function with file decorators alone, which writes
 none, is built there to hand its shape over. `cad.save(shape, ...)` writes its `.xbf` in the calling process.
 

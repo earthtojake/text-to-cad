@@ -361,6 +361,33 @@ class Leases(RecordCase):
         with self.assertRaises(ValueError):
             record.Lease(held.entry.folder, "../x")
 
+    def test_a_lease_dropped_as_the_folder_is_read_leaves_the_others_to_say(self) -> None:
+        held = self.worker("c" * 16)
+        leaving, staying = record.Lease(held.entry.folder, "page-1"), record.Lease(held.entry.folder, "page-2")
+        leaving.renew()
+        staying.renew()
+        listed = os.scandir
+
+        class Listing:
+            """The watch folder as listed a moment before its first holder drops its lease, that lease first."""
+
+            def __init__(self, path: Path) -> None:
+                with listed(path) as found:
+                    self.found = sorted(found, key=lambda each: each.name != "page-1.lease")
+                leaving.drop()
+
+            def __enter__(self):
+                return iter(self.found)
+
+            def __exit__(self, *_exc) -> None:
+                return None
+
+        with mock.patch.object(record.os, "scandir", Listing):
+            self.assertTrue(held.entry.watched(), "the other holder's lease watches it")
+        self.assertTrue(held.entry.watched())
+        staying.drop()
+        self.assertFalse(held.entry.watched())
+
     def test_the_living_are_read_with_their_state_and_lease(self) -> None:
         held = self.worker("e" * 16, rss=42)
         record.Lease(held.entry.folder, "viewer").renew()

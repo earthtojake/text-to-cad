@@ -58,8 +58,9 @@ process is ended; ``IDLE_SECONDS`` after its last request (``CAD_READER_IDLE_SEC
 lease watching it, it exits. It goes too as a worker goes (``worker.goes``): asked to (``retire``, ``cad stop``,
 cad's update), marked by an admission past the readers' cap, its record gone, or holding more than three quarters of
 its memory ceiling once a read or a version it took is done (``worker.near_ceiling``), so the next reader starts with
-room; and past the memory ceiling while it reads (``worker.watch_ceiling``), exiting ``OVER_MEMORY``. No other
-reader's memory is read.
+room; and past the memory ceiling while it reads or takes a version, ended by its watchdog (``watchdog``, which watches
+it from outside: a read in native code holds the interpreter), or, where none watches, exiting ``OVER_MEMORY``
+(``worker.watch_ceiling``). No other reader's memory is read.
 It never takes the lock the ``cad`` commands hold.
 """
 
@@ -73,7 +74,7 @@ import time
 from pathlib import Path
 from typing import Any, Callable, Iterator
 
-from cad._engine import record
+from cad._engine import record, watchdog
 from cad._engine.holding import READS, RELEASE_SECONDS, Holding
 from cad._engine.worker import Serving
 
@@ -133,6 +134,9 @@ class Reading:
     # Its state written and read, as a worker's is.
     set = Serving.set
     snapshot = Serving.snapshot
+    # Whether a read runs, and whether a version handed to it is given or opened: each change said to its watchdog.
+    busy = watchdog.Watched()
+    taking = watchdog.Watched()
 
     def __init__(self, held: Any, key: str, path: str) -> None:
         from cad._engine.previous import version
@@ -147,8 +151,10 @@ class Reading:
         self.serial = threading.Lock()  # one request that reads at a time
         self.retiring = threading.Event()
         self.idle = idle_seconds(IDLE_VARIABLE, IDLE_SECONDS)
-        # The memory ceiling its reads are held to (``worker.watch_ceiling``), of the environment it started in.
+        # The memory ceiling its reads are held to (``worker.watch_ceiling``), of the environment it started in, and its
+        # watchdog, which holds it to it from outside (``watchdog``), started as its door opens (``serve``).
         self.ceiling = memory_ceiling_mb()
+        self.watch = watchdog.Watch(self.folder, self.ceiling, "reader")
         # What it holds: its one document, and its kernel process, none until a kernel request needs it.
         self.holding = Holding(self.retiring.set)
         self.kept = self.holding.hold(str(self.path), Kept(self.path, parts=Parts(), meshes=MeshCache(), prune=True,
@@ -478,6 +484,11 @@ class Reading:
                     return max(0.0, time.time() - since)
         return None
 
+    def watching(self) -> None:
+        """What its watchdog watches, said to it (``watchdog.Watch.tell``): its memory while it reads or takes a
+        version."""
+        self.watch.tell(watched=bool(self.busy or self.taking))
+
     def retire(self) -> None:
         """Asked to go: no request taken from now on, the door closed; it goes once the request it reads is done."""
         if self.retiring.is_set():
@@ -520,12 +531,14 @@ class Reading:
             self.child.end()
 
     def leave(self) -> None:
-        """Gone: no request taken, the one it reads finished, and its entry let go (its folder removed). Its state
-        is written under ``self.lock``, held while the folder goes: a write in flight lands first and is removed
-        with it, and one after finds no folder (``set`` passes over that), so nothing is left either way."""
+        """Gone: no request taken, the one it reads finished, its watchdog ended, and its entry let go (its folder
+        removed). Its state is written under ``self.lock``, held while the folder goes: a write in flight lands first
+        and is removed with it, and one after finds no folder (``set`` passes over that), so nothing is left either
+        way."""
         self.retire()
         with self.serial:
             self.child.end()  # its kernel process first: on Windows it holds the reader's log open
+            self.watch.end()
             record.let_go_of_output()
             with self.lock:
                 self.held.let_go()
@@ -558,6 +571,7 @@ def serve(key: str, path: str) -> int:
     held = record.claim(key, record.READERS)
     if held is None:
         return 0  # another start took it: that one answers
+    record.keep_output(held.entry.folder)
     reading = Reading(held, key, path)
     try:
         os.chdir(_neutral_folder())
@@ -576,13 +590,15 @@ def serve(key: str, path: str) -> int:
         print(f"cad: the reader's door could not open: {error}", file=sys.stderr, flush=True)
         return 1
 
+    reading.set(watchdog=reading.watch.start(_neutral_folder()))  # held to its ceiling from outside from here
+
     def stop(used: float, ceiling: float) -> None:
         print(f"cad: the reader passed the memory ceiling ({used:.0f} MB of {ceiling:.0f} MB, "
               "CAD_WORKER_CEILING_MB): it stops", file=sys.stderr, flush=True)
-        reading.set(overMemory=True)
+        reading.set(overMemory=True, ceilingPassed={"member": "reader", "used": round(used), "ceiling": round(ceiling)})
         os._exit(OVER_MEMORY)
 
-    threading.Thread(target=watch_ceiling, args=(lambda: reading.busy or reading.taking, stop, reading.ceiling),
+    threading.Thread(target=watch_ceiling, args=(lambda: reading.watch.watched, stop, reading.ceiling, reading.watch),
                      name="cad-ceiling", daemon=True).start()
     while not reading.retiring.wait(TEND_SECONDS):
         if reading.tend():

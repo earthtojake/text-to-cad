@@ -41,17 +41,30 @@ the others hold, and two whose builds end together decide nothing about each oth
   cap the least recently used idle workers nobody watches -- itself, where it is that one -- are marked to retire,
   as many as it is over, each going at its next look around (two seconds), so the count is back at the cap once
   enough are idle.
-- **A ceiling on a busy worker.** A build in native code cannot stop itself, so a worker past `CAD_WORKER_CEILING_MB`
-  (default: half the machine's memory, at least 4 GiB; `0` for none) stops its own work: the build fails as one out
-  of memory, said once (the worker's own line goes to its log alone), at what size and past which setting, and,
-  where the ceiling is below what the worker holds before the model does anything (its kernel loaded, measured
-  as the load ends and before the build can go on: a fresh worker's first build begins while it loads, and one
-  passed then is the ceiling's), that the ceiling is what to raise (`workers.over_memory`, of its state's
-  `ceilingPassed`).
+- **A ceiling on a busy worker.** A build in native code cannot stop itself, and one call of the kernel holds the
+  interpreter for as long as it lasts, so no thread of the worker's own runs during it. So each worker has a
+  watchdog beside it (`cad._engine.watchdog`): a process of the standard library alone (about 15 MB resident, 6 MB
+  of it its own), started as the worker's door opens and ended as it goes, its leash the worker's pipe to it, of
+  the worker's process group, counted against no cap and listed nowhere (the worker's state names it,
+  `watchdog`). While the worker builds or previews, its watchdog reads its memory every second; past
+  `CAD_WORKER_CEILING_MB` at two reads in a row, it writes why in the worker's folder (`ceiling.json`), then ends
+  it. The default ceiling is half the memory the worker may use -- the machine's, or on Linux its control group's
+  limit where that is less (a container's, a CI runner's, a sandbox's), past which the system would end the worker
+  with no word (`worker._usable_mb`) --, at least 4 GiB but never more than three quarters of it (a manufacturing
+  check's default limit, `CAD_CHECK_RSS_MB`, is a quarter of the same, at least 2 GiB but never more than half); `0`
+  for none. Stopped, the build fails as one out of memory, said
+  once (the stop's own line goes to the worker's log alone), at what size and past which setting, and, where the
+  ceiling is below what the worker holds before the model does anything (its kernel loaded, measured as the load
+  ends and before the build can go on: a fresh worker's first build begins while it loads, and one passed then is
+  the ceiling's), that the ceiling is what to raise (`workers.over_memory`). A build is not stopped while it writes
+  its `.xbf` nor once its files are written, so no run told its build was stopped finds that build's document on
+  disk; one stopped while it writes another of its files says which, and the files it had written. Where no
+  watchdog can start, the worker watches itself from a thread of its own, which runs only between two of the
+  kernel's calls.
 - **One measure of its memory.** The ceiling is judged by one figure everywhere -- during a build, after it and
   between builds -- and it is the figure `rssMb` and `cad status` show: the memory the system charges the process,
-  swapped and compressed pages with it (`worker.footprint_mb`: resident and swapped on Linux, Activity Monitor's on
-  macOS, the private commit on Windows).
+  swapped and compressed pages with it (`watchdog.footprint_mb`: resident and swapped on Linux, Activity Monitor's
+  on macOS, the private commit on Windows).
 - **Near its ceiling, it goes after its build.** A worker that holds more than three quarters of its ceiling once
   its build is answered goes, alone or not, and its report says so (`retired`; idle, past a preview, it goes the
   same way): the next build, a fresh worker's, always has a quarter of the ceiling to grow in. A worker of a 166 MB
@@ -63,11 +76,56 @@ the others hold, and two whose builds end together decide nothing about each oth
   holds.
 - **Idle.** A worker nobody watches exits after `CAD_WORKER_IDLE_SECONDS` without a request (20 minutes). A
   document a page watches keeps its worker, and its file's reader where one is alive (never one started for it: a
-  lease in each's `watch/`), and no timer retires either (law 18).
+  lease in each's `watch/`), and no timer retires either (law 18). A lease's age is read by the wall clock, and its
+  holder renews it every 30 s by a clock of its own, so after the computer sleeps, the holder is paused or the clock
+  steps forward, every lease can read old for a moment: a member that finds them all old goes only where none is
+  renewed within `worker.LEASE_GRACE_SECONDS` (45 s) of that look, and one whose last lease is dropped goes at once.
+  A lease dropped as another reads the folder leaves the others to say.
 
 A retired worker's documents are their `.xbf` files from then on, and the script's next run starts a fresh one,
 which takes each model's document whole from its `.xbf` where its key is unchanged (**Build closure**, **The
 store**).
+
+**Going.** A worker that goes -- asked to (`retire`, `cad stop`, an admission at the cap), idle, or near its
+ceiling once its build is done -- says so in the record first (its entry's `retiring` mark and its state), then
+closes its door, and only then answers: no run is greeted by a worker that takes no build, and a start that finds
+the door closed waits for the entry and takes it as the worker goes (`record.claim`). It finishes its line (a
+request let in is in the line before the worker can leave), tells each connection still open that it goes -- the
+`retiring` refusal, its answer to whatever that connection asks -- and gives them a second to end
+(`worker.LINGER_SECONDS`) before it lets its entry go. A build that crosses its worker's going is so refused, never
+lost, and its run reaches the script's worker again, once (`api._in_worker`: the one going waited for while a build
+of its line is under way, then a fresh one); a connection that ends with nothing said of the request, its worker's
+entry let go or marked retiring, is read as the same refusal (`workers.retired`). Only a worker that dies at its
+work fails the build it was asked.
+
+**No greeting.** A worker greets on a thread of its own, but the kernel's calls hold the interpreter for as long as
+each lasts -- one boolean of a large model can be minutes --, and that thread runs only between two of them. So a
+worker that lives and does not greet within `GREETING_SECONDS` (5 s) is never taken for gone, and what its state says
+decides (`workers.reach`):
+
+- **At work** (a build or a preview under way, or its kernel loading): the run waits its turn. It says so once, on
+  stderr, with how to end it: at once where it builds (`workers.busy_with`'s line, **Stopping**), and where its kernel
+  loads once it has not answered for 5 s (which worker, that it is starting, the seconds it has not answered for, and
+  that `cad stop` ends it). One hello of its waits at the door, 30 s at a time before the record is looked
+  at again (5 s on Windows, where Ctrl-C does not cut a socket's wait short), and it is greeted as the worker comes
+  up between two calls, its build next in the line. One that is retiring, its door closed, with a build still under
+  way is waited for until it has gone, and a fresh one started then. Nothing is started beside a worker at work and
+  nothing is built in the run's own process meanwhile: two builds of one script never run at once, so an older build
+  never writes its files over a newer one's. The wait has no limit of its own, as a build has none; `cad stop` ends
+  the worker, and the run then starts a fresh one.
+- **Idle**, its door open, by its state both as its door took the run's hello and once it had not greeted it: it is
+  stuck -- stopped, or hung. (One that came off its work meanwhile is dialled again first.) The run that meets it
+  gives it up once (`readers.given_up`, as a read gives up a reader): ends it with its group, sweeps its entry, says
+  so in one line (`cad: NAME's worker (pid N) was idle and did not answer within 5 s: it was ended, and a fresh one
+  builds`) and is answered by a fresh one, so no later run waits on it. Where it cannot be ended, the run builds in
+  its own process and says which worker does not answer, and that `cad stop` ends it.
+
+A worker the run started itself that has not answered within `START_SECONDS` (10 s) is looked at once more, its door
+not dialled again: at work (its kernel loading), it is waited for as above; else the run builds in its own process,
+saying why (`the worker did not answer within 10 s`). A start that lost the entry to another start is answered by
+that one, and waits for it only while it lives (`workers.awaited`): one that died before it answered ends the wait
+at once. `cad run`'s start of the worker ahead of the program (`workers.prestart`) asks the entry's lock, never the
+door, so a worker that does not greet costs it no wait.
 
 **The viewer** (`cad._viewer.service`, started by `cad mcp`, `cad viewer` and the kept
 `cad server start`, never by `cad run`) is one process per computer that serves the pages on port 3245 (and `/mcp`, for earlier
@@ -147,8 +205,9 @@ the parts it `meshed` and the `structure`'s name).
   the least recently used idle reader to retire, and a run's hand-off starts none there.
 - **Memory.** Idle five seconds after a read or a version it took, a reader gives back what its stills and facts
   allocated, and the pages the version before held (about 40 MB left of a reader that drew; about 370 MB given back by
-  one that took a 166 MB document's next version). Past `CAD_WORKER_CEILING_MB` while it reads it exits, the command
-  reading the file itself; holding more than three quarters of it once a read or a version it took is done, it goes
+  one that took a 166 MB document's next version). Past `CAD_WORKER_CEILING_MB` while it reads or takes a version,
+  its watchdog ends it, as a worker's does, the command reading the file itself; holding more than three quarters of
+  it once a read or a version it took is done, it goes
   as a worker does after its build, so the next reader starts with room. No other reader's memory is read.
 - **Idle.** A reader exits after `CAD_READER_IDLE_SECONDS` without a request (20 minutes).
 - **No answer.** A reader greets on a thread of its own and its reads release the interpreter, so one that lives,
@@ -214,7 +273,7 @@ sharing   on; the first share asks the person's yes (--yes)
 A worker's line is its script, its process, its state (a build's last progress frame while it builds,
 **Progress**), its memory, how long since it was used -- or, while a build or preview runs, how long it has run
 (`for 1m`, from its state's `busySince`), never `idle` -- and whether a page watches it. The memory is read from
-outside each process as status runs (`worker.footprint_mb`), where the system says it, the state's own figure
+outside each process as status runs (`watchdog.footprint_mb`), where the system says it, the state's own figure
 (written when the member was last idle) otherwise; and only of the process the record names (**A recorded
 process**): one whose record says no start is not measured, and one whose process is gone while something it
 started still holds its entry is said `process gone` (`cad stop` ends what holds it). A member whose state says
@@ -245,8 +304,8 @@ meanwhile has taken, or a folder that could not be removed, is not the member th
 lock cannot be had (held by another process past `record.LOCK_SECONDS`, or a file that cannot be opened), `cad stop`
 finds each member and stops it without it, by the process its record names, then says which process holds the lock
 (or why it cannot be opened) and fails: no run reaches a worker until it is had. A run that meets its script's worker in a build it did not ask for (an interrupted run's,
-another run's) says so in one line, with how to end it, and waits its turn; one that meets it retiring with a build
-still under way (its door closed) builds in its own process at once, saying the same.
+another run's) says so in one line, with how to end it, and waits its turn, whether the worker greets it or not and
+whether it is retiring or not (**No greeting**).
 
 **A recorded process** is its id and its start, never its id alone. The system gives a dead process's id to a new
 one, so an id read from a record names, some time later, a process that is none of cad's. A member's `record.json`

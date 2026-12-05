@@ -13,9 +13,11 @@ writes is sent nowhere: a page serving it reads it from the disk, as it reads an
 the model prints goes to the worker's log.
 
 A worker's memory is its own, never weighed against the other workers': while it builds, the memory ceiling holds
-it (``memory_ceiling_mb``), and a build that passes it fails; so a worker that holds more than three quarters of its
-ceiling once its build is answered goes (``near_ceiling``, ``CEILING_SHARE``), its reports saying so (``retired``),
-and the next build, a fresh worker's, always has a quarter of the ceiling to grow in. Its documents are their
+it (``memory_ceiling_mb``), watched from outside by its watchdog (``watchdog``: a call of the kernel holds the
+interpreter, so no thread of its own could look during one), and a build that passes it fails, saying which of its
+files it had written; so a worker that holds more than three quarters of its ceiling once its build is answered goes
+(``near_ceiling``, ``CEILING_SHARE``), its reports saying so (``retired``), and the next build, a fresh worker's,
+always has a quarter of the ceiling to grow in. Its documents are their
 ``.xbf`` files from then on. Otherwise it stays warm until it is idle (``IDLE_SECONDS``) or the count of workers
 needs its place (``record.admit``). A worker of a 166 MB document holds about 3.5 GB between its edits, under the
 6 GB that is three quarters of a 16 GB machine's 8 GB ceiling: it stays warm.
@@ -77,7 +79,9 @@ import traceback
 from pathlib import Path
 from typing import Any, Callable
 
-from cad._engine import frames
+from cad._engine import frames, watchdog
+# The one measure of a member's memory, read from outside it: its watchdog's (``watchdog``).
+from cad._engine.watchdog import footprint_mb
 
 
 # How long the worker waits for a next request, once it has answered, before it collects.
@@ -110,6 +114,49 @@ def _physical_mb() -> float | None:
         return None
 
 
+def _usable_mb() -> float | None:
+    """The memory this process may use, in MiB: the machine's, or on Linux its control group's limit where that is
+    less (``_cgroup_mb``: a container's, a CI runner's, a sandbox's), past which the system ends a process with no
+    word. None where neither says."""
+    known = [held for held in (_physical_mb(), _cgroup_mb()) if held is not None]
+    return min(known) if known else None
+
+
+def _cgroup_mb(listed: str = "/proc/self/cgroup", mounted: str = "/sys/fs/cgroup") -> float | None:
+    """The least memory limit set on this process's control group or on any group above it, in MiB (Linux: v2's
+    ``memory.max``, v1's ``memory.limit_in_bytes``, where they are mounted), or None where none is set or the system
+    has none (no ``/proc``: macOS, Windows). A group named outside the mount's namespace is read from the mount's
+    root, which is the namespace's own group."""
+    try:
+        with open(listed, encoding="utf-8") as handle:
+            lines = handle.read().splitlines()
+    except OSError:
+        return None
+    limits: list[int] = []
+    for line in lines:
+        _number, _, rest = line.partition(":")
+        controllers, _, group = rest.partition(":")
+        if not controllers:
+            root, name = Path(mounted), "memory.max"
+        elif "memory" in controllers.split(","):
+            root, name = Path(mounted) / "memory", "memory.limit_in_bytes"
+        else:
+            continue
+        parts = [part for part in group.split("/") if part]
+        folder = root.joinpath(*parts) if ".." not in parts else root
+        while True:
+            try:
+                text = (folder / name).read_text(encoding="ascii").strip()
+                if text != "max":
+                    limits.append(int(text))
+            except (OSError, ValueError):
+                pass
+            if folder == root:
+                break
+            folder = folder.parent
+    return min(limits) / 2**20 if limits else None
+
+
 def _memory_status() -> Any:
     """Windows' ``GlobalMemoryStatusEx``: its ``MEMORYSTATUSEX`` (the machine's physical memory, and
     the system's commit limit and what is left of it, ``ullTotalPageFile`` and ``ullAvailPageFile``),
@@ -132,67 +179,11 @@ def _memory_status() -> Any:
 
 
 def check_memory_mb() -> float | None:
-    """The resident memory one manufacturing check may reach by default (``check_limits``): a quarter of the
-    machine's memory, at least 2 GiB. None where the machine will not say."""
-    physical = _physical_mb()
-    return None if physical is None else max(physical / 4, 2048.0)
-
-
-def footprint_mb(pid: int) -> float | None:
-    """The memory the system charges process ``pid`` now, in MiB, its compressed and swapped pages
-    with it -- what Activity Monitor shows on macOS, resident and swapped on Linux, the private
-    commit on Windows; None where the platform will not say. Read from outside the process: a busy
-    one says its own memory only when it answers (``Supervisor.overrun``)."""
-    try:
-        if sys.platform == "darwin":
-            import ctypes
-
-            class Usage(ctypes.Structure):  # rusage_info_v0
-                _fields_ = [("uuid", ctypes.c_uint8 * 16),
-                            *((name, ctypes.c_uint64) for name in (
-                                "user_time", "system_time", "pkg_idle_wkups", "interrupt_wkups", "pageins",
-                                "wired_size", "resident_size", "phys_footprint", "proc_start_abstime",
-                                "proc_exit_abstime"))]
-
-            usage = Usage()
-            system = ctypes.CDLL("/usr/lib/libSystem.B.dylib")
-            if system.proc_pid_rusage(pid, 0, ctypes.byref(usage)) != 0:  # RUSAGE_INFO_V0
-                return None
-            return usage.phys_footprint / 2**20
-        if sys.platform.startswith("linux"):
-            with open(f"/proc/{pid}/status", encoding="ascii") as handle:
-                held = [line.split() for line in handle if line.startswith(("VmRSS:", "VmSwap:"))]
-            return sum(int(row[1]) for row in held) / 2**10 if held else None  # kB
-        if os.name == "nt":
-            import ctypes
-            from ctypes import wintypes
-
-            class Counters(ctypes.Structure):  # PROCESS_MEMORY_COUNTERS
-                _fields_ = [("cb", wintypes.DWORD), ("PageFaultCount", wintypes.DWORD),
-                            *((name, ctypes.c_size_t) for name in (
-                                "PeakWorkingSetSize", "WorkingSetSize", "QuotaPeakPagedPoolUsage",
-                                "QuotaPagedPoolUsage", "QuotaPeakNonPagedPoolUsage", "QuotaNonPagedPoolUsage",
-                                "PagefileUsage", "PeakPagefileUsage"))]
-
-            kernel = ctypes.windll.kernel32
-            kernel.OpenProcess.argtypes = [wintypes.DWORD, wintypes.BOOL, wintypes.DWORD]
-            kernel.OpenProcess.restype = wintypes.HANDLE
-            kernel.CloseHandle.argtypes = [wintypes.HANDLE]
-            handle = kernel.OpenProcess(0x1000, False, pid)  # PROCESS_QUERY_LIMITED_INFORMATION
-            if not handle:
-                return None
-            try:
-                counters = Counters()
-                counters.cb = ctypes.sizeof(Counters)
-                info = ctypes.windll.psapi.GetProcessMemoryInfo
-                info.argtypes = [wintypes.HANDLE, ctypes.POINTER(Counters), wintypes.DWORD]
-                info.restype = wintypes.BOOL
-                return counters.PagefileUsage / 2**20 if info(handle, ctypes.byref(counters), counters.cb) else None
-            finally:
-                kernel.CloseHandle(handle)
-    except Exception:  # noqa: BLE001 - a platform that will not say has no ceiling
-        return None
-    return None
+    """The resident memory one manufacturing check may reach by default (``check_limits``): a quarter of the memory
+    this process may use (``_usable_mb``), at least 2 GiB but never more than half of it. None where the machine will
+    not say."""
+    usable = _usable_mb()
+    return None if usable is None else min(max(usable / 4, 2048.0), usable / 2)
 
 
 # After a build a worker holding more than this share of its memory ceiling goes (``near_ceiling``), and so does an
@@ -207,9 +198,11 @@ def near_ceiling(resident: float | None, ceiling: float | None) -> bool:
 
 
 def memory_ceiling_mb() -> float | None:
-    """The memory one busy worker may reach before it stops its work (``Serving.watch_ceiling``): a build runs in native code, which nothing of its own interrupts, and
-    left alone one that runs away takes the machine. ``CAD_WORKER_CEILING_MB`` (``0`` for
-    none), else half the machine's memory, at least 4 GiB. None: no ceiling."""
+    """The memory one busy worker may reach before its watchdog ends it (``watchdog``, ``Serving.watch_ceiling``): a
+    build runs in native code, which nothing of its own interrupts, and left alone one that runs away takes the
+    machine. ``CAD_WORKER_CEILING_MB`` (``0`` for none), else half the memory this process may use (``_usable_mb``:
+    a container's limit where it is less than the machine's, which the system would end the worker at with no word),
+    at least 4 GiB but never more than three quarters of it. None: no ceiling."""
     from cad._compat import env
 
     given = (env.get("CAD_WORKER_CEILING_MB") or "").strip()
@@ -220,8 +213,8 @@ def memory_ceiling_mb() -> float | None:
             value = -1.0
         if value >= 0:
             return value or None
-    physical = _physical_mb()
-    return None if physical is None else max(physical / 2, 4096.0)
+    usable = _usable_mb()
+    return None if usable is None else min(max(usable / 2, 4096.0), usable * 0.75)
 
 
 # --- a manufacturing check's limits ---------------------------------------------------------------
@@ -237,8 +230,8 @@ def check_limits(cap: Callable[[], float | None] = check_memory_mb) -> tuple[
     (``cad._internal.manufacturing``) stops it: the seconds it may measure (None: no limit),
     ``CAD_CHECK_SECONDS``, by default ``CHECK_SECONDS``; its process's resident memory in MiB, asked each
     time it is looked at (None: no limit), ``CAD_CHECK_RSS_MB``, by default ``cap()`` (``check_memory_mb``: a
-    quarter of the machine's memory); ``0`` for no limit; and what is said of a setting that is no number of zero
-    or more, for which the default holds."""
+    quarter of the memory this process may use); ``0`` for no limit; and what is said of a setting that is no
+    number of zero or more, for which the default holds."""
     from cad._compat import env
 
     notes: list[str] = []
@@ -592,16 +585,26 @@ IDLE_SECONDS = 20 * 60.0
 IDLE_VARIABLE = "CAD_WORKER_IDLE_SECONDS"
 # How often an idle worker looks at its memory and its idleness.
 TEND_SECONDS = 2.0
+# How long an idle member whose leases all read old waits, by its own clock from the look that finds them so, for one
+# to be renewed before it goes (``goes``): a lease's age is read by the wall clock and its holder renews it every third
+# of ``record.LEASE_SECONDS`` by a clock of its own, so after the computer sleeps, the holder is paused or the wall
+# clock steps forward, every lease reads old until its holder's next renewal.
+LEASE_GRACE_SECONDS = 45.0
 # How often a build's memory is read.
 CEILING_SECONDS = 1.0
 # What its ``stderr.log`` holds at most before it is rotated, once (``stderr.log.1``).
 LOG_BYTES = 1 << 20
 # Its exit past its memory ceiling, which no build answers.
 OVER_MEMORY = 70
-# The refusals a caller builds in its own process after (``api._in_worker``): a build whose key is another's (another
-# environment's), and any build or preview asked of a worker that is going.
+# The refusals no build follows in this worker (``api._in_worker``): a build whose key is another's (another
+# environment's), which its caller builds in its own process, and any build or preview asked of a worker that is
+# going, which its caller asks of the script's next worker.
 OTHER_ENV = "other_env"
 RETIRING = "retiring"
+# How long a worker that goes gives the connections still open at its door to end, each told it goes
+# (``Serving.farewell``): a run greeted as the door closed sends its build, reads that answer and hangs up within
+# milliseconds; a caller that holds a connection and asks nothing costs the exit this long.
+LINGER_SECONDS = 1.0
 
 
 def idle_seconds(variable: str = IDLE_VARIABLE, default: float = IDLE_SECONDS) -> float:
@@ -704,6 +707,9 @@ class Serving:
     """A script's worker, serving its runs at its door (``serve``): see ``docs/running-a-model.md``'s **A script's
     worker** for the requests and the record it keeps."""
 
+    # Whether a build or a preview runs: each change said to its watchdog (``watching``).
+    busy = watchdog.Watched()
+
     def __init__(self, held: Any, key: str, script: str) -> None:
         from cad._engine.giving import Giver
         from cad._engine.previewing import Book
@@ -716,6 +722,7 @@ class Serving:
         self.lock = threading.Lock()
         self.saying = threading.Lock()  # what its state says it hands on (``handing``), changed by one thread at a time
         self.jobs: "queue.Queue[_Job | None]" = queue.Queue()
+        self.connections: set[Callable[..., None]] = set()  # how each connection open now is answered (its ``send``)
         self.waiting: dict[str, _Job] = {}  # per document, the preview that waits
         self.builds_waiting = 0
         self.busy = False
@@ -734,6 +741,12 @@ class Serving:
         self.ceiling = memory_ceiling_mb()
         self.before: int | None = None  # what it held as its build or preview under way began, in MiB
         self.loaded: int | None = None  # what it held once its kernel was in, before any model ran (``load``), in MiB
+        # The files its build under way has written and writes now, and whether all are written (``wrote_to``).
+        self.written: list[str] = []
+        self.writing: str | None = None
+        self.files_done = False
+        # Its watchdog, which holds it to its ceiling from outside (``watchdog``), started as its door opens.
+        self.watch = watchdog.Watch(self.folder, self.ceiling, "worker")
         self.door: Any = None
         self.said_cache: str | None = None
         self.state: dict[str, Any] = {"state": "starting", "lastUsed": time.time(), "rssMb": None, "busySince": None,
@@ -814,6 +827,7 @@ class Serving:
             # Measured before a build waiting for the kernel can go on: what a worker holds before it builds anything.
             held = footprint_mb(os.getpid())
             self.loaded = None if held is None else round(held)
+            self.watching(ready=True)  # its watchdog told first: the build that waits may enter a kernel call at once
             self.kernel_ready.set()
             with self.lock:
                 starting = self.state["state"] == "starting"
@@ -845,8 +859,9 @@ class Serving:
         print(self.said_cache, file=sys.stderr, flush=True)
 
     def watch_ceiling(self) -> None:
-        """A build past the memory ceiling stops the worker (``watch_ceiling``): its state says so (``overMemory``,
-        an ``over_memory`` outcome), and it exits ``OVER_MEMORY``."""
+        """A build past the memory ceiling stops the worker: its watchdog ends it from outside (``watchdog``); where
+        none watches, this thread stops it (``watch_ceiling``): its state says so (``overMemory``, an ``over_memory``
+        outcome), and it exits ``OVER_MEMORY``."""
 
         def stop(used: float, ceiling: float) -> None:
             # To its log alone (not a model's line, which the run would show): the run says it once, of the state.
@@ -855,28 +870,51 @@ class Serving:
                              "CAD_WORKER_CEILING_MB): the worker stops\n").encode())
             except OSError:
                 pass
+            said = self.watch.said
             self.set(overMemory=True, ceilingPassed={"used": round(used), "ceiling": round(ceiling),
-                                                     "before": self.held_before(used)},
+                                                     "before": self.held_before(used), "writing": said.get("writing"),
+                                                     "written": said.get("written") or []},
                      outcome={"failed": "over_memory", "at": time.time(), "error": "over_memory"})
             os._exit(OVER_MEMORY)
 
-        watch_ceiling(lambda: self.busy, stop, self.ceiling)
+        watch_ceiling(lambda: self.watch.watched, stop, self.ceiling, self.watch)
 
     def held_before(self, used: float) -> int | None:
         """What this worker held before the model did anything, as a stop at ``used`` MiB says it
-        (``workers.over_memory``): passed while its kernel still loads, ``used`` itself; else the more of what it held
-        as its work began (``before``) and once its kernel was in (``loaded``). Never the first alone: a fresh worker's
-        first build begins while its kernel loads, and a stop that comes once the kernel is in, however soon, would
-        take what it held then for all a worker holds."""
-        if not self.kernel_ready.is_set():
-            return round(used)
-        known = [held for held in (self.before, self.loaded) if held is not None]
-        return max(known) if known else None
+        (``watchdog.held_before``, of its kernel's load and what it held as its work began)."""
+        return watchdog.held_before(used, self.kernel_ready.is_set(), self.before, self.loaded)
+
+    def watching(self, ready: bool | None = None) -> None:
+        """What its watchdog watches, said to it (``watchdog.Watch.tell``): a build's or a preview's memory while it
+        runs (``busy``), but neither while its build writes its ``.xbf`` -- libcad's save of the document it holds,
+        which a stop would leave half written or leave the run told of no document where it is on disk -- nor once its
+        files are all written; with what it held before the model did anything (``held_before``'s: its kernel ``ready``,
+        or about to be) and the files its build writes and has written, which a stop says."""
+        if not self.busy:
+            self.written, self.writing, self.files_done = [], None, False
+        paused = self.files_done or (self.writing or "").lower().endswith(".xbf")
+        self.watch.tell(watched=bool(self.busy) and not paused, before=self.before, loaded=self.loaded,
+                        ready=self.kernel_ready.is_set() if ready is None else ready, writing=self.writing,
+                        written=list(self.written))
+
+    def wrote_to(self, frame: dict[str, Any] | None) -> None:
+        """Where its build is, as its watchdog is told (``watching``): a file it was writing is written once its next
+        frame comes; a ``write`` frame names the file it writes now; None, its build is over and its files written."""
+        if self.writing is not None:
+            self.written.append(self.writing)
+            self.writing = None
+        if frame is None:
+            self.files_done = True
+        elif frame.get("stage") == "write" and frame.get("detail"):
+            self.writing = str(frame["detail"])
+        self.watching()
 
     # --- the door ------------------------------------------------------------------------------------------
 
     def connection(self, reader: Any, writer: Any) -> None:
-        """One connection: its requests read and answered in turn (``request``)."""
+        """One connection: its requests read and answered in turn (``request``). One greeted as the worker goes (its
+        hello read before the door closed) is told so at once, as every connection still open is when it leaves
+        (``farewell``): whatever it asks, that is its answer."""
         sending = threading.Lock()
 
         def send(message: dict[str, Any], payload: bytes = b"") -> None:
@@ -886,15 +924,23 @@ class Serving:
                 except (OSError, ValueError):
                     pass  # the caller went: its work goes on, and updates the state
 
-        while True:
-            try:
-                found = frames.read(reader)
-            except (OSError, EOFError, ValueError):
-                return
-            if found is None:
-                return
-            request, payload = found
-            self.request(request, payload, send)
+        with self.lock:
+            self.connections.add(send)
+        try:
+            if self.retiring.is_set():
+                send(goodbye())
+            while True:
+                try:
+                    found = frames.read(reader)
+                except (OSError, EOFError, ValueError):
+                    return
+                if found is None:
+                    return
+                request, payload = found
+                self.request(request, payload, send)
+        finally:
+            with self.lock:
+                self.connections.discard(send)
 
     def request(self, request: dict[str, Any], payload: bytes, send: Callable[..., None]) -> None:
         from cad._engine.parameters import ParameterRefused
@@ -906,7 +952,7 @@ class Serving:
             with quiet(), self.lock:
                 refusal = None
                 if self.retiring.is_set():
-                    refusal = {"failed": "the worker is retiring", "code": RETIRING}
+                    refusal = goodbye()
                 elif op == "build" and request.get("key") != self.key:
                     refusal = {"failed": "this worker builds for another environment", "code": OTHER_ENV}
                 elif op == "preview" and (self.builds_waiting or self.state["state"] == "building"):
@@ -929,10 +975,13 @@ class Serving:
                         replaced.send({"failed": "a newer preview took its place", "code": "superseded"})
                         replaced.done.set()
                     self.waiting[ident] = job
+                if refusal is None:
+                    # In the line before the lock is let go: a worker that leaves takes this lock to say so
+                    # (``leave``), and then finds in the line every request that was let in.
+                    self.jobs.put(job)
             if refusal is not None:
                 send(refusal)
                 return
-            self.jobs.put(job)
             self.set(queued=self.jobs.qsize())
             job.done.wait()
             return
@@ -986,13 +1035,27 @@ class Serving:
         once the line is done."""
         if self.retiring.is_set():
             return
-        self.retiring.set()
         self.giver.stop()
+        self.going(handing={})
+        self.jobs.put(None)
+
+    def going(self, **said: Any) -> None:
+        """It goes once its line is done -- asked to, near its ceiling after a build, interrupted in one, or leaving:
+        no build or preview is taken from here, and the record says so (the entry's ``retiring`` mark, which a build
+        still in the line does not write over, and its state, with ``said``) before the door closes. So a run that
+        finds no door reads why: its start waits for the entry (``record.claim``) rather than for an answer nobody
+        gives, and no run is greeted by a worker that takes no build."""
+        from cad._engine import record
+
+        self.retiring.set()
+        try:
+            (self.folder / record.RETIRING).touch()
+        except OSError:
+            pass
         with self.saying:
-            self.set(state="retiring", handing={})
+            self.set(state=RETIRING, **said)
         if self.door is not None:
             self.door.close()
-        self.jobs.put(None)
 
     # --- the line: one build or preview at a time, in the order asked ----------------------------------------
 
@@ -1044,6 +1107,7 @@ class Serving:
             script = Path(request["script"])
 
             def progressed(frame: dict[str, Any]) -> None:
+                self.wrote_to(frame)  # its watchdog told before the stage begins (an .xbf's save among them)
                 send({"progress": frame})
                 self.set(progress=frame)
 
@@ -1054,10 +1118,11 @@ class Serving:
                 reports = build(script, request.get("functions") or None, log=lambda text: send({"log": text}),
                                 cwd=Path(cwd) if cwd else None, verify=bool(request.get("verify")),
                                 profile=bool(request.get("profile")), run=request.get("run"), take=True)
+            self.wrote_to(None)  # its files written: no stop from here tells the run otherwise
             said.attach(reports)
             resident = resident_after_build(self.ceiling)
             if retirement(reports, resident, self.ceiling):
-                self.retiring.set()  # near its ceiling: it answers, then goes
+                self.going(busySince=None)  # near its ceiling: its door closed, it answers, then goes
             self.book.built(reports, request)
             self.built += 1
             answer = {"done": reports, "worker": {"pid": os.getpid(), "fresh": fresh}, "release": self.release}
@@ -1075,7 +1140,7 @@ class Serving:
         except BaseException as error:  # noqa: BLE001 - the worker answers every request
             answer = {"failed": "".join(traceback.format_exception(type(error), error, error.__traceback__))}
             if isinstance(error, KeyboardInterrupt):
-                self.retiring.set()
+                self.going(busySince=None)
         finally:
             self.busy = False
         self.only_the_worker()
@@ -1179,14 +1244,12 @@ class Serving:
         return goes(self)
 
     def leave(self) -> None:
-        """Gone: no request taken, what is in the line answered, nothing more handed on, and the entry let go (its
-        folder removed)."""
-        self.retiring.set()
+        """Gone: no request taken, what is in the line answered, each connection still open told (``farewell``),
+        nothing more handed on, its watchdog ended, and the entry let go (its folder removed)."""
+        with self.lock:  # every build or preview let in before this is in the line by now (``request``), none after
+            self.retiring.set()
         self.giver.stop()
-        with self.saying:
-            self.set(state=RETIRING, handing={})
-        if self.door is not None:
-            self.door.close()
+        self.going(handing={})
         while True:
             try:
                 job = self.jobs.get_nowait()
@@ -1194,22 +1257,58 @@ class Serving:
                 break
             if job is not None:
                 self.run(job)
+        self.farewell()
+        self.watch.end()
         from cad._engine import record
 
         record.let_go_of_output()  # or on Windows its folder would stay, counted as starting for a while
         with self.lock:  # no state write in flight while its folder goes (``Reading.leave``)
             self.held.let_go()
 
+    def farewell(self) -> None:
+        """Each connection still open as the worker leaves told it goes (``goodbye``), and given ``LINGER_SECONDS`` to
+        end. Its door is closed, so none comes after; but a run greeted a moment before has a build on its way, and
+        would read the end of its connection -- a worker lost under a build -- where the worker only went by its own
+        rule. Told first, it reads the refusal a caller reaches the script's next worker after, whenever its request
+        lands. The telling has a thread of its own: a caller that reads nothing holds the exit no longer than the
+        others."""
+        with self.lock:
+            told = list(self.connections)
+        if self.door is None or not (told or self.door.held()):
+            return
 
-def watch_ceiling(busy: Callable[[], bool], stop: Callable[[float, float], None], ceiling: float | None) -> None:
+        def tell() -> None:
+            for send in told:
+                send(goodbye())
+
+        deadline = time.monotonic() + LINGER_SECONDS
+        teller = threading.Thread(target=tell, name="cad-farewell", daemon=True)
+        teller.start()
+        teller.join(LINGER_SECONDS)
+        while self.door.held() and time.monotonic() < deadline:
+            time.sleep(0.005)
+
+
+def goodbye() -> dict[str, Any]:
+    """What a worker that goes answers a build or a preview, and tells each connection it leaves open: the refusal a
+    caller reaches the script's next worker after (``RETIRING``: ``api._in_worker``)."""
+    return {"failed": "the worker is retiring", "code": RETIRING}
+
+
+def watch_ceiling(busy: Callable[[], bool], stop: Callable[[float, float], None], ceiling: float | None,
+                  watch: watchdog.Watch | None = None) -> None:
     """A member of the record past its memory ``ceiling`` (``memory_ceiling_mb``, read as it starts) while ``busy``,
     read twice ``CEILING_SECONDS`` apart, stopped: ``stop(used, ceiling)``, which ends the process. Its work runs in
-    native code nothing interrupts, and one that runs away takes the machine. Returns at once where there is no
-    ceiling."""
+    native code nothing interrupts, and one that runs away takes the machine. From this thread only where its
+    watchdog (``watch``) does not watch it -- none could start, or it went (``watchdog.Watch.absent``): a thread of the
+    member runs between two of the kernel's calls alone, the watchdog during one too, and exactly one of them
+    watches. Returns at once where there is no ceiling."""
     from cad._engine.profiling import quiet
 
     if ceiling is None:
         return
+    if watch is not None:
+        watch.absent.wait()
     over = 0
     held = quiet()
     while True:
@@ -1226,9 +1325,12 @@ def goes(member: Any) -> bool:
     written to its state; whether it goes now -- asked to (``member.retiring``, or marked by an admission), its record
     gone, idle ``member.idle`` seconds with no lease watching it, or holding more than three quarters of its own
     memory ceiling (``member.ceiling``, ``near_ceiling``), so the next build or read, a fresh process's, has room to
-    grow, judged only while it neither reads nor takes a version. Its folder no longer its own (``record.Held.ours``)
-    is its record gone. No other member's memory is read. ``member`` has
-    ``held``, ``folder``, ``key``, ``lock``, ``state``, ``set``, ``snapshot``, ``retiring``, ``idle``, ``busy`` and
+    grow, judged only while it neither reads nor takes a version. Where it has leases but every one reads old -- the
+    computer slept, a holder was paused, the wall clock stepped forward -- it goes only once none is renewed within
+    ``LEASE_GRACE_SECONDS`` of its own monotonic clock, counted from the look that first finds them so
+    (``member.stale_since``); with no lease left, at once. Its folder no longer its own (``record.Held.ours``) is its
+    record gone. No other member's memory is read. ``member`` has ``held``,
+    ``folder``, ``key``, ``lock``, ``state``, ``set``, ``snapshot``, ``retiring``, ``idle``, ``busy`` and
     ``ceiling``, as ``Serving`` has."""
     from cad._engine import record
 
@@ -1245,7 +1347,15 @@ def goes(member: Any) -> bool:
         return True  # its folder made again by the next of its key, or its lock removed: nobody can see it
     now = time.time()
     if now - float(member.snapshot().get("lastUsed") or now) >= member.idle and not member.held.entry.watched(now):
-        return True
+        if not member.held.entry.leases():
+            return True  # nobody watches
+        stale = getattr(member, "stale_since", None)
+        if stale is None:
+            member.stale_since = time.monotonic()
+        elif time.monotonic() - stale >= LEASE_GRACE_SECONDS:
+            return True  # none renewed: its holders are gone
+    else:
+        member.stale_since = None
     return not (member.busy or getattr(member, "taking", False)) and near_ceiling(resident, member.ceiling)
 
 
@@ -1275,6 +1385,7 @@ def serve(key: str, script: str) -> int:
     held = record.claim(key)
     if held is None:
         return 0  # another start took it: that one answers
+    record.keep_output(held.entry.folder)
     serving = Serving(held, key, script)
     forked.in_child(serving.forked_child)  # a child a model forks is no worker
     try:
@@ -1299,6 +1410,7 @@ def serve(key: str, script: str) -> int:
         # sweep removes it (``record.sweep``: its last lines kept as a crash log).
         print(f"cad: the worker's door could not open: {error}", file=sys.stderr, flush=True)
         return 1
+    serving.set(watchdog=serving.watch.start(serving.neutral))  # held to its ceiling from outside before any build
     serving.cache()
     serving.loader = threading.Thread(target=serving.load, name="cad-kernel", daemon=True)
     serving.loader.start()

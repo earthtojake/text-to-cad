@@ -6,7 +6,8 @@ canonical path, the interpreter (``sys.executable`` resolved), its environment (
 change how that interpreter starts (``places.RESTARTS``) and the library's release. Another interpreter, another
 environment or another release meets another worker; an unused one exits by itself (``worker.IDLE_SECONDS``).
 
-``reach(script)`` sweeps the dead entries, dials the key's entry and, where nothing answers, starts one: an
+``reach(script)`` sweeps the dead entries, dials the key's entry and, where nothing answers and nothing lives
+there that it waits for or gives up (the next paragraph), starts one: an
 admission first (``record.admit``: room under the count cap, the least recently used idle worker nobody watches
 asked to retire), then the process, detached so that it outlives the script and the command that ran it
 (``spawn``: ``places.detached`` and, inside a Windows app package, ``places.outside_package``), and its door
@@ -17,8 +18,24 @@ its way out waits for it to go, then takes the entry (``record.claim``). ``reach
 or another user's, a start or a door that fails (a sandbox that refuses the bind among them). The caller then
 builds in its own process (``api._built``).
 
+**A worker that lives and does not greet** is never taken for gone. The kernel's calls hold the interpreter for as
+long as each lasts, and the thread that greets runs only between two of them, so a worker whose state says it is at
+work (``_working``: a build or a preview under way, or its kernel loading) is waited for: the run says so once
+(``reach``'s ``say``: which worker, since when, and that `cad stop` ends it; at once where it builds, and where its
+kernel loads once it has not answered for ``GREETING_SECONDS``), a hello of its waits at the door, ``TURN_SECONDS``
+at a time, and it is greeted when the worker comes up, its build next in the line; one that is retiring, its door
+closed, is waited for until it has gone, and a fresh one started then. No second worker is started beside it and
+nothing is built in the caller's process meanwhile: two builds of one script never run at once, so an older one
+never writes its files over a newer one's. The wait has no limit of its own, as a build has none: `cad stop` ends
+the worker. One that is idle by its state before and after a hello its door took, and does not greet it within
+``GREETING_SECONDS``, is stuck (stopped, or hung): given up once (``readers.given_up``: ended with its group, its
+entry swept), said in one line, and a fresh one started, so no later run waits on it. A worker this run started
+that does not answer within ``START_SECONDS`` is looked at once more, never dialled again: at work, waited for so;
+else the run builds in its own process.
+
 ``prestart(script, python)`` is ``cad run``'s: the same start, by the environment's own interpreter, not awaited,
-so the worker loads the kernel while the program starts; none where that worker answers already.
+so the worker loads the kernel while the program starts; none where that worker lives already (its entry's lock,
+never a dial: the program's own ``reach`` is the one that waits for a worker that does not greet).
 
 The requests and their answers are the worker's (``worker.serve``): a request is one frame, and its answer is
 frames, a ``log`` or a ``progress`` while it works, then one ``done`` or ``failed``. A connection that ends
@@ -40,7 +57,7 @@ from typing import Any, Callable
 from cad._engine import frames, record
 from cad._state import places
 from cad._engine.door import Connection, dial_at
-from cad._engine.worker import OTHER_ENV, RETIRING
+from cad._engine.worker import OTHER_ENV, RETIRING, goodbye
 
 __all__ = ["END_SECONDS", "MARK", "OPT_OUT", "OTHER_ENV", "RETIRING", "START_SECONDS", "STOP_GRACE_SECONDS",
            "Worker", "WorkerLost", "answers", "awaited", "end", "end_left", "identity", "key", "last_reason",
@@ -52,8 +69,16 @@ OPT_OUT = "CAD_WORKER"
 # How long a start waits for the worker it started to answer at its door: its door opens before it loads the
 # kernel, so this is an interpreter's start and the library's import.
 START_SECONDS = 10.0
-# How long a dial waits for a greeting, once the hello is taken: a live worker greets on a thread of its own.
+# How long a dial waits for a greeting, once the hello is taken: a live worker greets on a thread of its own, which
+# runs whenever no call of the kernel holds the interpreter.
 GREETING_SECONDS = 5.0
+# How often a start that waits for another start's worker asks whether that one still lives (``awaited``), and a run
+# that waits for a worker at work with no door to dial looks at the record again (``reach``).
+LOOK_SECONDS = 0.25
+# How long one hello waits at the door of a worker that is at work before the run looks at the record again
+# (``reach``); the wait as a whole has no limit. On Windows a wait for a greeting is a socket's, which Ctrl-C does not
+# cut short: there it is a greeting's own.
+TURN_SECONDS = GREETING_SECONDS if os.name == "nt" else 30.0
 # How long ``cad stop`` gives a member it asked to retire to finish what it is doing and go (``stop_all``): a build
 # answered within it is answered. Then one still there is ended (``end``), ``END_SECONDS`` given a terminated one
 # before it is killed.
@@ -120,9 +145,15 @@ class Worker:
         """``message`` asked (``payload`` after it), every frame before the answer given to ``on_log`` (a ``log``
         or a ``progress``), and the answer returned with the bytes after it. ``WorkerLost`` when the worker goes
         first: its connection ended, or, with the connection still open in another process, its own process gone
-        (``gone``). Nothing is asked twice."""
+        (``gone``) -- but one that went by its own rule before it said anything of the request (``retired``: it
+        retired as the request crossed) took none of it, and that is answered as it answers a request it will not
+        take, the ``retiring`` refusal. Nothing is asked twice."""
+        heard = False
         try:
             frames.write(self.connection.writer, message, payload)
+        except (OSError, ValueError):
+            pass  # it went as this was written: what it said before it went is read all the same
+        try:
             while True:
                 found = frames.read(self.connection.reader)
                 if found is None:
@@ -130,10 +161,14 @@ class Worker:
                 answer, data = found
                 if "done" in answer or "failed" in answer:
                     return answer, data
+                heard = True
                 on_log(answer)
         except (OSError, EOFError, ValueError):
             pass
         self.close()
+        if not heard and retired(self.entry, self.pid):
+            reader = self.entry.folder.parent.name == record.READERS  # a reader's refusal, in its words
+            return {**goodbye(), **({"failed": "the reader is retiring"} if reader else {})}, b""
         raise lost(self.entry)
 
     def close(self) -> None:
@@ -146,27 +181,66 @@ class Worker:
         self.close()
 
 
-def lost(item: record.Entry) -> WorkerLost:
-    """Why the worker of ``item`` went before it answered: its state's ``overMemory``, else its exit, with the last
-    lines of its ``stderr.log`` (or the crash log a sweep kept of it)."""
+def retired(item: record.Entry, pid: int | None) -> bool:
+    """Whether the member that was process ``pid`` of ``item``, its connection ended, went as one that retires goes,
+    not as one that dies: its entry let go (its folder gone, or another process's by now), or marked retiring
+    (``record._retiring``: asked to go, or going by its own rule, whatever ended it then). A member that dies at its
+    work leaves its folder, its record and no such mark; one stopped past its memory ceiling says so
+    (``ceiling_passed``, ``lost``), and is never this."""
+    made = item.record()
+    if made is None or made.get("pid") != pid:
+        return True
+    return ceiling_passed(item) is None and record._retiring(item)
+
+
+def ceiling_passed(item: record.Entry) -> dict[str, Any] | None:
+    """What was said of the member of ``item`` stopped past its memory ceiling: its watchdog's word, written before it
+    ended it (``record.CEILING``), else its own state's, where it stopped itself (``overMemory``, ``ceilingPassed``);
+    None where it was not."""
+    found = record.read_json(item.folder / record.CEILING)
+    if found is not None:
+        return found
     state = item.state() or {}
-    if state.get("overMemory"):
-        return WorkerLost(over_memory(state.get("ceilingPassed")), "over_memory")
+    if not state.get("overMemory"):
+        return None
+    said = state.get("ceilingPassed")
+    return said if isinstance(said, dict) else {}
+
+
+def lost(item: record.Entry) -> WorkerLost:
+    """Why the worker of ``item`` went before it answered: past its memory ceiling (``ceiling_passed``), else its
+    exit, with the last lines of its ``stderr.log`` (or the crash log a sweep kept of it)."""
+    over = ceiling_passed(item)
+    if over is not None:
+        return WorkerLost(over_memory(over), "over_memory")
     tail = _tail(item)
     return WorkerLost("the worker exited during the build" + (":\n" + "\n".join(tail) if tail else ""), "exited")
 
 
 def over_memory(passed: Any) -> str:
-    """The words of a build stopped at its worker's memory ceiling, of what its state says of it (``ceilingPassed``:
-    the memory it reached, the ceiling, and what the worker held before the model did anything: its kernel loaded,
-    ``Serving.held_before``): where the ceiling is below that, the ceiling is the thing to raise; else the model or the
-    ceiling."""
+    """The words of work stopped at its member's memory ceiling, of what was said of it (``passed``: the memory it
+    reached, the ceiling, what the worker held before the model did anything -- its kernel loaded,
+    ``watchdog.held_before`` --, the file its build was writing and those it had written): where the ceiling is below
+    what it held before, the ceiling is the thing to raise; else the model or the ceiling. A build stopped while it
+    wrote its files says which it had written, so its run says no less than the disk holds. A reader's are its
+    read's."""
     passed = passed if isinstance(passed, dict) else {}
     used, ceiling, before = (passed.get(name) for name in ("used", "ceiling", "before"))
-    said = "the worker passed its memory ceiling (CAD_WORKER_CEILING_MB) during the build and was stopped"
+    reader = passed.get("member") == "reader"
+    member, during = ("the reader", "during its read") if reader else ("the worker", "during the build")
+    writing = passed.get("writing")
+    if isinstance(writing, str) and writing:
+        during = f"while writing {writing}"
+    said = f"{member} passed its memory ceiling (CAD_WORKER_CEILING_MB) {during} and was stopped"
     if isinstance(used, (int, float)) and isinstance(ceiling, (int, float)):
-        said = (f"the worker passed its memory ceiling during the build ({used:.0f} MB of {ceiling:.0f} MB, "
+        said = (f"{member} passed its memory ceiling {during} ({used:.0f} MB of {ceiling:.0f} MB, "
                 "CAD_WORKER_CEILING_MB) and was stopped")
+    written = passed.get("written")
+    written = [str(name) for name in written if name] if isinstance(written, list) else []
+    if written:
+        said += " after writing " + (f"{', '.join(written[:-1])} and {written[-1]}" if written[1:] else written[0])
+    if reader:
+        return f"{said}: reading its file needs a higher ceiling"
     if isinstance(before, (int, float)) and isinstance(ceiling, (int, float)) and before >= ceiling * 0.9:
         return (f"{said}: the ceiling is below what a worker holds before it builds anything (about {before:.0f} MB): "
                 "raise CAD_WORKER_CEILING_MB")
@@ -192,9 +266,9 @@ def _none(reason: str) -> None:
     return None
 
 
-def _dial(item: record.Entry) -> Worker | None:
+def _dial(item: record.Entry, timeout: float | None = None) -> Worker | None:
     try:
-        connection = dial_at(item.folder, timeout=GREETING_SECONDS)
+        connection = dial_at(item.folder, timeout=GREETING_SECONDS if timeout is None else timeout)
     except OSError:
         return None
     return None if connection is None else Worker(item, connection)
@@ -238,9 +312,11 @@ def record_refusal() -> str | None:
     return places.folder_refusal(folder)
 
 
-def reach(script: str | os.PathLike, *, start: bool = True) -> Worker | None:
+def reach(script: str | os.PathLike, *, start: bool = True,
+          say: Callable[[str], None] | None = None) -> Worker | None:
     """``script``'s worker: the one alive, else one started (``start``) and awaited; None where none can be had,
-    why kept in ``last_reason`` (the module's docstring)."""
+    why kept in ``last_reason`` (the module's docstring). One that lives and does not greet is waited for while it
+    is at work, and given up where it is idle (the module's docstring): ``say`` takes the one line said of either."""
     global last_reason
     last_reason = None
     if os.environ.get(OPT_OUT, "").strip() == "0":
@@ -256,17 +332,84 @@ def reach(script: str | os.PathLike, *, start: bool = True) -> Worker | None:
         record.sweep()
     except OSError as error:
         return _none(f"the record folder is refused: {error.strerror or error}")
-    found = _dial(item)
-    if found is not None or not start:
-        return found
-    stuck = stuck_in_build(script, item)
-    if stuck is not None:  # its door closed as it retires, its build not done: no start waits for it to go
-        return _none(stuck)
+    if not start:
+        return _dial(item)
+    began = time.monotonic()  # the seconds a line says this run waited are counted from here
+    told = started = False
+    why: str | None = None  # why the worker this run started did not answer
+
+    def tell(working: str) -> None:
+        """The one line of a worker at work this run waits for: at once where it builds, and where its kernel loads
+        once it has not answered for ``GREETING_SECONDS``."""
+        nonlocal told
+        waited = time.monotonic() - began
+        if say is None or told or (working != "building" and waited < GREETING_SECONDS):
+            return
+        said = _waited_for(script, item, working, waited)
+        if said is not None:
+            told = True
+            say(said)
+
     try:
-        process = _start(script, item)
+        alive, working, leaving = _look(item)
     except OSError as error:
-        return _none(f"no worker could start: {error.strerror or error}")
-    return awaited(item, process)
+        return _none(f"the record folder is refused: {error.strerror or error}")
+    if working is not None:
+        tell(working)
+    dial = True
+    while True:
+        unanswered = False  # whether a hello of this run was taken at its door and nothing greeted it
+        timeout = TURN_SECONDS if working is not None and (told or working == "building") else GREETING_SECONDS
+        if dial:
+            dialled = time.monotonic()
+            found = _dial(item, timeout)
+            if found is not None:
+                last_reason = None
+                return found
+            unanswered = time.monotonic() - dialled >= 0.9 * timeout
+        dial = True
+        idle = alive and working is None and not leaving  # what it was as the hello waited
+        try:
+            alive, working, leaving = _look(item)
+        except OSError as error:
+            return _none(f"the record folder is refused: {error.strerror or error}")
+        if working is not None:  # at work: its turn waited for, nothing started beside it and nothing built here
+            tell(working)
+            if not unanswered:
+                time.sleep(LOOK_SECONDS)  # no door to dial (it goes, or is not open yet), or one that answers nobody
+            continue
+        if alive and not leaving and unanswered:
+            if not idle:
+                continue  # it came off its work as the hello waited: dialled again, idle
+            # Idle as its door took the hello and after it, and no greeting: stuck (stopped, or hung).
+            from cad._engine import readers
+
+            pid = (item.record() or {}).get("pid")
+            if readers.given_up(item, record.WORKERS):
+                if say is not None:
+                    say(f"{script.name}'s worker (pid {pid}) was idle and did not answer within {timeout:g} s: it was "
+                        "ended, and a fresh one builds")
+                continue
+            try:
+                stays = record.lives(item) and not record._retiring(item)
+            except OSError:
+                stays = False
+            if stays:
+                return _none(f"{script.name}'s worker (pid {pid}) is idle and does not answer, and could not be "
+                             "ended; `cad stop` ends it")
+            continue  # it went meanwhile
+        if started:  # the one this run started did not answer, and none is at work there
+            return _none(why or "no worker answered")
+        started = True
+        try:
+            process = _start(script, item)
+        except OSError as error:
+            return _none(f"no worker could start: {error.strerror or error}")
+        found = awaited(item, process)
+        if found is not None:
+            return found
+        why = last_reason
+        dial = False  # looked at once more, with no second wait at its door: one at work there is waited for
 
 
 def _span(seconds: float) -> str:
@@ -286,21 +429,53 @@ def busy_with(script: str | os.PathLike, item: record.Entry) -> str | None:
             " and finishes it before it takes another; `cad stop` ends it")
 
 
-def stuck_in_build(script: str | os.PathLike, item: record.Entry) -> str | None:
-    """Where the worker of ``item`` lives, retiring (its door closed), and still in a build, why no worker can be
-    had for ``script`` now (``busy_with``); else None."""
-    if not record.lives(item) or not record._retiring(item):
-        return None
-    said = busy_with(script, item)
-    return None if said is None else said.replace("finishes it before it takes another", "is retiring")
+def _working(item: record.Entry) -> str | None:
+    """What the member of ``item`` is at, where its state says it is at work: ``building`` (a build or a preview
+    under way, its ``busySince``) or ``starting`` (its kernel loading); else None. At work, each call of the kernel
+    holds the interpreter for as long as it lasts, and nothing greets at its door meanwhile."""
+    state = item.state() or {}
+    since = state.get("busySince")
+    if isinstance(since, (int, float)) and not isinstance(since, bool):
+        return "building"
+    return "starting" if state.get("state") == "starting" else None
+
+
+def _look(item: record.Entry) -> tuple[bool, str | None, bool]:
+    """What the record says of the member of ``item``: whether it lives (``record.lives``), what it is at where its
+    state says it is at work (``_working``), and whether it goes (``record._retiring``)."""
+    if not record.lives(item):
+        return False, None, False
+    return True, _working(item), record._retiring(item)
+
+
+def _waited_for(script: str | os.PathLike, item: record.Entry, working: str, waited: float) -> str | None:
+    """The one line a run of ``script`` says as it waits for its worker at work (``_working``), which has not greeted
+    it for ``waited`` seconds: in a build (``busy_with``; retiring, that a fresh one builds once it has gone), or
+    starting."""
+    if working == "building":
+        said = busy_with(script, item)
+        if said is not None and record._retiring(item):
+            said = said.replace("finishes it before it takes another",
+                                "is retiring: a fresh one builds once it has gone")
+        return said
+    pid = (item.record() or {}).get("pid")
+    return (f"{Path(script).name}'s worker (pid {pid}) is starting and has not answered for {_span(waited)}: it is "
+            "waited for; `cad stop` ends it")
 
 
 def awaited(item: record.Entry, process: Any, what: str = "worker") -> Worker | None:
-    """The member of ``item`` that ``process`` is, once it answers at its door, ``START_SECONDS`` at most; None,
-    why kept in ``last_reason``, where it exits first or does not answer (``what`` names it there)."""
+    """The member of ``item`` that ``process`` is, once it answers at its door, ``START_SECONDS`` at most (a dial
+    under way as they end is cut there); None, why kept in ``last_reason``, where it exits first or does not answer
+    (``what`` names it there). A start that exits 0 lost its entry to another start, which answers in its place: that
+    one is awaited only while it lives (``record.lives``, asked every ``LOOK_SECONDS``), never for the seconds
+    left once nobody starts there any more."""
     deadline = time.monotonic() + START_SECONDS
-    while time.monotonic() < deadline:
-        found = _dial(item)
+    looked = 0.0
+    while True:
+        left = deadline - time.monotonic()
+        if left <= 0:
+            break
+        found = _dial(item, min(GREETING_SECONDS, left))
         if found is not None:
             return found
         # Its exit, which the thread that collects it records (``spawn``); ``poll`` alone where none does.
@@ -308,6 +483,16 @@ def awaited(item: record.Entry, process: Any, what: str = "worker") -> Worker | 
         if code:  # it failed at its start; 0 is one that lost its entry to another start, which answers
             tail = _tail(item)
             return _none(f"the {what} exited ({code}) as it started" + (f": {tail[-1]}" if tail else ""))
+        if code == 0 and time.monotonic() - looked >= LOOK_SECONDS:
+            looked = time.monotonic()
+            try:
+                gone = not record.lives(item)
+            except OSError:
+                gone = True
+            if gone:  # the start that took the entry went before it answered: nobody starts there now
+                tail = _tail(item)
+                return _none(f"the {what} another start began went before it answered"
+                             + (f": {tail[-1]}" if tail else ""))
         time.sleep(0.02)
     return _none(f"the {what} did not answer within {START_SECONDS:g} s")
 
@@ -754,12 +939,11 @@ def prestart(script: str | os.PathLike, python: str, env: dict[str, str] | None 
     of it waited for. Nothing is said where it cannot start: the program's own first build then starts one. It
     stands in its Python's own folder, never in the caller's, as the worker stands in its entry's: a process left
     standing in a person's folder holds it on Windows, where the folder cannot then be removed or renamed. With the
-    folder of ``python``'s environment (``prefix``), none is started where that worker answers already."""
-    if prefix is not None:
-        found = _dial(record.entry(key(script, python, prefix)))
-        if found is not None:
-            found.close()
-            return
+    folder of ``python``'s environment (``prefix``), none is started where that worker lives already and is not on
+    its way out (``_held``): asked of its entry's lock, never of its door, so a worker that does not greet -- at
+    work in a call of the kernel, or stuck -- costs ``cad run`` no wait here."""
+    if prefix is not None and _held(record.entry(key(script, python, prefix))):
+        return
     try:
         from cad._engine.client import environment
 
@@ -770,20 +954,33 @@ def prestart(script: str | os.PathLike, python: str, env: dict[str, str] | None 
         pass
 
 
+def _held(item: record.Entry) -> bool:
+    """Whether a worker lives in ``item``, or starts there, and is not on its way out: nothing for ``prestart`` to
+    start. False where the record cannot say."""
+    try:
+        return item.folder.is_dir() and record.lives(item) and not record._retiring(item)
+    except OSError:
+        return False
+
+
 def main(argv: list[str]) -> int:
-    """``python -P -m cad._engine.workers --start SCRIPT``: ``prestart``'s process."""
+    """``python -P -m cad._engine.workers --start SCRIPT``: ``prestart``'s process. It starts none for a script this
+    Python cannot compile: its program stops at Python's ``SyntaxError`` before it asks any build, and a worker started
+    for it would hold a place under the cap until its idle time is up."""
     if len(argv) != 2 or argv[0] != "--start":
         print("usage: python -P -m cad._engine.workers --start SCRIPT", file=sys.stderr)
         return 2
     script = Path(argv[1])
     if os.environ.get(OPT_OUT, "").strip() == "0" or not script.is_file() or _record_folder() is not None:
         return 0
+    try:
+        compile(script.read_bytes(), str(script), "exec", dont_inherit=True)
+    except (SyntaxError, ValueError, OSError):
+        return 0
     item = record.entry(key(script))
     try:
         record.sweep()
-        found = _dial(item)
-        if found is not None:
-            found.close()
+        if _held(item):
             return 0
         _start(script, item)
     except OSError:
