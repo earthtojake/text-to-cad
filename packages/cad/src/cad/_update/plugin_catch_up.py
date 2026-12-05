@@ -264,8 +264,10 @@ def _numbers(text: Any) -> tuple[int, ...] | None:
 
 def read() -> dict[str, Any]:
     """The record, ``{}`` where there is none or it cannot be read."""
+    from cad._internal.atomic_replace import read_text_atomic
+
     try:
-        found = json.loads((_folder() / RECORD).read_text(encoding="utf-8"))
+        found = json.loads(read_text_atomic(_folder() / RECORD))
     except (OSError, ValueError):
         return {}
     return found if isinstance(found, dict) else {}

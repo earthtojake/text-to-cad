@@ -1114,11 +1114,12 @@ def keep(path, record):
 
 
 def _record(told):
-    """The record at ``told["record"]``, or None where there is none to read."""
+    """The record at ``told["record"]``, or None where there is none to read: read as every reader of it reads it
+    (``auto_update._read``), so a record another process is replacing at that moment (on Windows, a read refused) is
+    read again rather than taken for none, and one refused for a second still is none, as before."""
     try:
-        with open(told["record"], encoding="utf-8") as handle:
-            found = json.load(handle)
-    except (OSError, ValueError):
+        found = auto_update._read(Path(told["record"]))  # noqa: SLF001
+    except auto_update.Unreadable:
         return None
     return found if isinstance(found, dict) else None
 

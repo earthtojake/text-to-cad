@@ -80,8 +80,10 @@ def lines(now: float | None = None, path: Path | None = None) -> list[str]:
             from cad._state.places import state_dir
 
             path = state_dir() / FILE
+        from cad._internal.atomic_replace import read_text_atomic
+
         try:
-            kept = json.loads(path.read_text(encoding="utf-8")).get("said")
+            kept = json.loads(read_text_atomic(path)).get("said")
         except (OSError, ValueError, AttributeError):
             kept = None
         kept = kept if isinstance(kept, dict) else {}

@@ -27,6 +27,7 @@ from unittest import mock
 
 import cad
 from cad._engine import client
+from cad._internal import atomic_replace
 from cad._engine.previous import version
 from cad._update import newest as updates
 from cad._update import auto as auto_update, updater as helper, check as update_check
@@ -755,7 +756,7 @@ class UnreadableRecordTest(Case):
 
     def setUp(self) -> None:
         super().setUp()
-        patch = mock.patch.object(auto_update, "READ_PAUSES", (0.0, 0.0, 0.0))  # the waits are not what is tested
+        patch = mock.patch.object(atomic_replace, "READ_PAUSES", (0.0, 0.0, 0.0))  # the waits are not what is tested
         patch.start()
         self.addCleanup(patch.stop)
         self.kept = {"release": "0.2.0", "wanted": "0.2.0", "from": "0.1.0", "at": time.time(), "tries": 1,
@@ -962,7 +963,8 @@ class BeatTest(Case):
         told = {"record": str(record), "at": 5.0}
         beat = helper.Beat(told, every=0.01)
         until = time.monotonic() + 30
-        while json.loads(record.read_text(encoding="utf-8")).get("beat") == 5.0 and time.monotonic() < until:
+        # Read as the helper reads its record (``_record``), while the beat replaces it every hundredth of a second.
+        while (helper._record(told) or kept).get("beat") == 5.0 and time.monotonic() < until:
             time.sleep(0.01)
         beat.stop()
         self.assertFalse(beat.thread.is_alive(), "no beat after stop: the outcome is the record's last word")
@@ -987,6 +989,56 @@ class BeatTest(Case):
         with mock.patch.object(helper, "update", return_value={"outcome": "failed", "at": 5.0}):
             helper.main({**told, "log": None})
         self.assertEqual(json.loads(record.read_text(encoding="utf-8")), {"outcome": "failed", "at": 5.0})
+
+    def test_a_read_or_a_replace_of_the_record_refused_for_a_moment_is_waited_out_by_the_helper(self) -> None:
+        # On Windows a reader that opens the record as another process renames over it is refused (``PermissionError``),
+        # and so is that rename while a reader has the record open (``WinError 5``). Here every read and every rename
+        # of the record is refused once, then let through, as a reader and a writer meet: the helper reads the record
+        # as it is, never as none, and its beat and its outcome land.
+        record = self.tmp / "auto-update.json"
+        told = {"record": str(record), "at": 5.0}
+        kept = {"release": "0.2.0", "at": 5.0, "beat": 5.0, "outcome": "underway"}
+        real_open, real_replace = io.open, os.replace
+        refused = {"read": 0, "replace": 0}
+
+        def opened(file, mode="r", *args, **kwargs):
+            if "r" in mode and isinstance(file, (str, os.PathLike)) and os.fspath(file) == str(record):
+                refused["read"] += 1
+                if refused["read"] % 2:
+                    raise PermissionError(13, "Permission denied", os.fspath(file))
+            return real_open(file, mode, *args, **kwargs)
+
+        def replaced(source, target):
+            if os.fspath(target) == str(record):
+                refused["replace"] += 1
+                if refused["replace"] % 2:
+                    error = PermissionError(13, "Access is denied", os.fspath(target))
+                    error.winerror = atomic_replace.WINDOWS_ACCESS_DENIED
+                    raise error
+            return real_replace(source, target)
+
+        def read() -> dict:
+            with real_open(record, encoding="utf-8") as handle:
+                return json.load(handle)
+
+        beat = helper.Beat(told, every=3600)  # beats by hand alone
+        self.addCleanup(beat.stop)
+        with mock.patch("builtins.open", opened), mock.patch.object(io, "open", opened), \
+                mock.patch.object(atomic_replace.os, "replace", replaced), \
+                mock.patch.object(helper, "update", return_value={"outcome": "failed", "at": 5.0}):
+            record.write_text(json.dumps(kept), encoding="utf-8")
+            self.assertEqual(helper._record(told), kept, "refused, then read: never none")
+            beat.mark()
+            self.assertGreater(read()["beat"], 5.0, "the beat replaced the record, refused once")
+            other = {**kept, "at": 6.0}
+            record.write_text(json.dumps(other), encoding="utf-8")
+            helper.main({**told, "log": None})
+            self.assertEqual(read(), other, "another attempt's record, refused at each read, is left as it was")
+            record.write_text(json.dumps(kept), encoding="utf-8")
+            helper.main({**told, "log": None})
+            self.assertEqual(read(), {"outcome": "failed", "at": 5.0}, "this attempt's outcome kept, refused once")
+        self.assertGreater(refused["read"], 4)
+        self.assertGreater(refused["replace"], 2)
 
     def test_the_trigger_keeps_the_first_beat_and_a_lost_attempt_is_counted_once_by_the_next(self) -> None:
         counted: list[dict] = []

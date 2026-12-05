@@ -12,10 +12,11 @@ FILE = "started.json"
 
 def read() -> dict[str, Any]:
     """The record, ``{"release", "before"}``; ``{}`` where there is none."""
+    from cad._internal.atomic_replace import read_text_atomic
     from cad._state.places import state_dir
 
     try:
-        found = json.loads((state_dir() / FILE).read_text(encoding="utf-8"))
+        found = json.loads(read_text_atomic(state_dir() / FILE))
     except (OSError, ValueError):
         return {}
     return found if isinstance(found, dict) else {}
