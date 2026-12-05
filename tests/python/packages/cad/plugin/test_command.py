@@ -114,7 +114,7 @@ class InstallTests(PluginRuns):
         (self.state / "install-command.json").unlink()
         done = self.run_install(FAKE_FAIL="claude,codex")
         self.assertEqual(1, done.returncode, done.stdout)
-        self.assertIn("No app got the plugin: see each app's line above, then run this again.", done.stdout)
+        self.assertIn("No app got the plugin: see each app's line above.\n", done.stdout)
         self.assertNotIn("Start a new session", done.stdout)
         # It is owed a run, which the server makes (``plugin_catch_up``).
         self.assertEqual(self.kept(), {"switch": False, "record": {"owed": cad.__version__}})
@@ -135,6 +135,20 @@ class InstallTests(PluginRuns):
         self.assertEqual(done.stderr, "cad plugin install: another run is setting up the plugin in the agent apps now, "
                                       "so this one ran nothing\n")
         self.assertFalse((self.root / "report.json").exists(), "a run that ran nothing writes none")
+
+    def test_every_app_failed_says_run_it_again_only_where_that_can_do_better(self) -> None:
+        # Every app it found failed for want of the network (Cline's skills come from GitHub, which no clone and no
+        # download reaches): run again, it can do better.
+        (self.home / ".cline").mkdir()
+        done = self.run_install(FAKE_FAIL="git:clone")
+        self.assertEqual(1, done.returncode, done.stdout)
+        self.assertIn("No app got the plugin: see each app's line above, then run this again.\n", done.stdout)
+        # One failed for a cause of its own, which its line says: run again as it is, it does no better.
+        self.programs("codex")
+        done = self.run_install(FAKE_FAIL="codex,git:clone")
+        self.assertEqual(1, done.returncode, done.stdout)
+        self.assertIn("No app got the plugin: see each app's line above.\n", done.stdout)
+        self.assertNotIn("run this again", done.stdout)
 
     def test_a_cad_that_is_not_the_global_install_keeps_no_release(self) -> None:
         """For an installed cad with no ``cad plugin install`` (0.11.12, 0.11.13) the hosted install command runs the

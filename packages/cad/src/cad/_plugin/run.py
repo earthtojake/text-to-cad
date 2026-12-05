@@ -175,7 +175,11 @@ def _steps(here: Here, facts: Facts, prog: str, seconds: Optional[float], live: 
             return
         if report.all_failed:
             facts.outcome, facts.code = FAILED, 1
-            print("No app got the plugin: see each app's line above, then run this again.", flush=True)
+            # Run again, it does better only where the network or the time ran out; any other cause, an app's line
+            # says, and what to do about it.
+            again = all(outcome.reason in (computer.NETWORK, computer.TIMEOUT) for outcome in report.found)
+            print("No app got the plugin: see each app's line above" + (", then run this again." if again else "."),
+                  flush=True)
         if report.changed:
             print("Start a new session in each app to use it.", flush=True)
     finally:
