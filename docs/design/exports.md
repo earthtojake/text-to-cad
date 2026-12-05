@@ -212,9 +212,9 @@ than it had CUBICSPLINE ones, each a third the bytes.
 **A file decorator's path is optional.** `@xbf` declares the native document, the `.xbf`
 the model is saved as; `@step`, `@glb`, `@stl`, `@threemf` and `@dxf` declare translations, each its own file and
 nothing else, alone or beside `@xbf`, one kind once (`Model.files`). A function with file decorators alone writes no
-`.xbf`: it is no model document (`Models.unsaved`: its page its first file's), and after a restart its run
-builds it from nothing, which each of its runs says (`build._unsaved`: `plate saves no .xbf (no @xbf): once the CAD
-server restarts, its next run builds it again from scratch; add @xbf to save it`). A path given, positionally or `out=`
+`.xbf`: it is no model document (`Model.id`: its id its first file's), and once its worker is gone its run
+builds it from nothing, which each of its runs says (`build._unsaved`: `plate saves no .xbf (no @xbf): once its
+worker is gone, its next run builds it again from scratch; add @xbf to save it`). A path given, positionally or `out=`
 (`@xbf("XBF/arm.xbf")`, `@step(out="arm.step")`), is relative to the script. With none (`@step`,
 `@step()`, `@glb(tolerance=0.1)`) the file is the model's name -- `name=`, else its function's -- and
 the format's extension beside the script (`Model.plan`): bare `@xbf` on `arm` writes `arm.xbf`, `@step` alone
@@ -253,7 +253,7 @@ child's part placed in its caller's assembly is the bytes of its own build's.
 The xbf is saved first, then each derived file. Nothing of them is sent to a page: one serving
 a declared file follows that file's bytes (**Document lifetime**).
 
-**Functions** (`api`, behind the library's verbs, `cad.export`, `cad.snapshot` and `cad.inspect`; `serve`,
+**Functions** (`api`, behind the library's verbs, `cad.export`, `cad.snapshot` and `cad.inspect`;
 `status` and `stop` only the CLI calls): one per command; a build in its script's worker, `export`, `inspect` and
 `check` in the calling process, reading the file. No function builds source text;
 a shape made elsewhere is saved, never built (`cad.save(shape, "plate.xbf")`, **Shapes handed over**).
