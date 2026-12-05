@@ -56,12 +56,12 @@ Units are fixed: mm, N, MPa (pressure, modulus and stress), t/mm³ for density (
 
 ## Workflow
 
-1. **List the faces.** With no study, `solve` prints the setup and writes nothing: the parts, the
+1. **List the faces.** With no study, `cad fea FILE` prints the setup and writes nothing: the parts, the
    pairs that touch, then each face with its ref, area, centre, surface type and a hint such as
    `plane, normal -Z, largest`.
 
    ```bash
-   cad fea part.step
+   cad fea part.xbf
    ```
 
    Match the person's words ("the mounting face") to a ref by the hint and the centre; a hole is a
@@ -83,12 +83,13 @@ Units are fixed: mm, N, MPa (pressure, modulus and stress), t/mm³ for density (
    cut). A `force` is the total over its faces; a `pressure` is in MPa, positive into the surface;
    `gravity` and `acceleration` take `vector_g` and no faces, and need the material's density.
    `margin` is the safety factor the part should keep (default 2). `checks` adds a `displacement`
-   limit when the person gave one. Leave `mesh` out on the first run.
+   limit when the person gave one. Leave `mesh` out on the first run. A `.step` carries no
+   material's mechanics: solving one needs `material` ([materials](references/materials.md)).
 
 3. **Solve into a folder**, one per study:
 
    ```bash
-   cad fea part.step --study study.json --out /tmp/bracket-load --json
+   cad fea part.xbf --study study.json --out /tmp/bracket-load --json
    ```
 
    | File | What it is for |

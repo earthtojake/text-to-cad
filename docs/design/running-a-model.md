@@ -2,7 +2,7 @@
 
 A page of [the design documentation](README.md). A name in bold in parentheses, such as (**Kinematics**), is another page or a named paragraph of one: the index says which.
 
-A model runs where the CAD kernel is. The server (`cad`'s private packages `_viewer`, `_cli` and their kin: the viewer service, the `cad`
+A model runs where the CAD kernel is. The commands' side (`cad`'s private packages `_viewer`, `_cli` and their kin: the viewer service, the `cad`
 command, and the numpy they read meshes with) depends on the library (`cad`) without its kernel, and the CAD kernel (OCP,
 build123d and the rest) is the library's `build123d` extra. The library's layer over it (the model
 API, `kernel/`'s memo, naming and determinism settings) is the build123d integration, named for its
@@ -24,16 +24,17 @@ server line reads no uv.toml (`uvx --no-config`), and where uv says the cutoff l
 runs, it is asked again with the cutoff lifted for cad alone (`--exclude-newer-package cad=false`, `base.LIFT`),
 every other package still under it; one it holds back of what cad needs is said with uv's hint. An installation
 whose own environment carries the kernel (installed with the extra, `pip install
-'cad[build123d]==<release>'`) is its own base, and none is made. **Nothing is made ahead of need**:
-not at install time, not by `cad doctor`, not after an update, and not at the viewer service's start (below).
+'cad[build123d]==<release>'`) is its own base, and none is made. **Nothing is made ahead of need**
+but by `cad mcp`, which makes it as it begins, on a thread of its own ([mcp.md](mcp.md)): not at install time, not
+by `cad doctor`, not after an update, and not at the viewer service's start (below).
 
 **`cad run` is `uv run`, with cad pinned** (`cad._cli.run`). It takes `uv run`'s options and
 behaves as it does: a script's PEP 723 header (a `# /// script` block's `dependencies` and
 `requires-python`), `--with REQ` (repeated, or a comma-separated list), `--with-editable`,
 `--with-requirements`, `-m MODULE`, `-c CODE`, `python ARGS` as `uv run python ARGS` takes it, a
 command of the environment's, `--python`, the indexes and find-links, `--project`, `--no-project`,
-`--directory`, `--env-file`. An option it does not read itself is handed, as given, to the uv the
-server ships (`uv pip install`, where cad makes the environment), which judges it, so `cad
+`--directory`, `--env-file`. An option it does not read itself is handed, as given, to the person's
+uv (`uv pip install`, where cad makes the environment), which judges it, so `cad
 run` never drifts from uv; those only the making reads (`--upgrade`, `--refresh`, `--offline`, the
 verbosity) key nothing. What it adds is two things:
 
@@ -120,12 +121,12 @@ in one line (read as PEP 440 reads it, `>=3.11.0rc1` too): before anything is ma
 Python, once the environment is made for one `--python` named.
 
 **Its releases.** Environments are tied to their release, cad being pinned in each. Making one
-removes the environments of releases older than the one before the current -- the current
-release's and the one before's stay (`extras.kept`: the newest older one) -- and the one an
-edit to its local packages superseded, but one a process runs from (`releases.running`: named on a
-process's command line, as written or by a link to it), which a later making removes
-(`extras._collect`). The environments of other sets stay, one per set a program named; `cad cache prune` removes those made for
-other releases and `cad cache clean` all of them (`_cli/cache.py`); nothing else removes another release's. After an update,
+removes the environment of the same release and set that an edit to its local packages superseded, but one a
+process runs from (`releases.running`: named on a process's command line, as written or by a link to it), which a
+later making removes (`extras._collect`); no other release's. The environments of other sets stay, one per set a
+program named. Those made for other releases, the one before included, are removed by the viewer service once as it
+starts (`base.tidy`, never one a process runs from) and by `cad cache prune`, and `cad cache clean` removes all of
+them (`_cli/cache.py`); nothing else removes another release's. After an update,
 a new release's environments are made as its runs ask for them, from uv's cache.
 
 **An integration built for one Python** (`extras.on`). The registry says what only a tool decides of its
@@ -197,10 +198,11 @@ connection's own thread:
 |---|---|
 | `{"op": "lacking", "version", "rule": "canonical", "keys"}` | `{"done": {"lacking": [keys], "holds": false}}`, or `{"done": {"holds": true}}` where it holds that version |
 | `{"op": "parts", "version", "parts": [[key, size], ...]}` and the parts' bytes | `{"done": {"given": n}}` |
-| `{"op": "take", "version", "closure", "description": size, "parts": [[key, size], ...]}`, the description's JSON, then the parts | `{"done": {"taken": true, "parts", "given", "openMs", "takeMs"}}` |
+| `{"op": "take", "version", "closure", "description": size, "parts": [[key, size], ...]}`, the description's JSON, then the parts | `{"done": {"taken": true, "parts", "given", "openMs", "takeMs"}}`, or `{"done": {"taken": false, "holds": true, "given"}}` where it holds that version |
 
 A refusal says its `code`: `stale` (the file is in another state), `no_libcad`, `key` (a part's bytes make another
-key than the one named), `rule`, `retiring` or `refused` (libcad's line).
+key than the one named), `rule`, `retiring`, `refused` (libcad's line, or a file that is no `.xbf`) or `error` (anything else: its type and
+words).
 
 Builds and previews run one at a time, in the order asked; `state`, `parameters` and `retire` are
 answered at once, during a build too. A caller that goes is dropped: its build finishes and updates the state. A run interrupted while its worker builds
@@ -249,7 +251,7 @@ which the distribution makes as `places.KERNEL`): a model's worker but one in it
 process of a command that exports or checks a file with the kernel. **It is made on
 first need**, for any cad of its release: a release just installed, or a base that was removed. The viewer starts and
 serves with none made -- pages, the home, `status` -- and `cad doctor` reports
-one that is missing without making it. The first thing that needs it makes it: a `cad run` of a script whose
+one that is missing without making it. The first thing that needs it makes it, where `cad mcp` has not as it began: a `cad run` of a script whose
 environment it is, or a command or a view that opens, draws or meshes a STEP or an xbf (`places.kernel`,
 `base.kernel`), by one making per process (`base.Making`, its state in the viewer's `status`), and every kernel
 process asked for meanwhile waits on it; those processes start only once it exists. A

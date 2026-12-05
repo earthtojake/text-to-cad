@@ -336,6 +336,10 @@ delete it.
 
 ## Set-up, once
 
+How it was set up when it served `cad.fun`. Do not deploy it now: `cad.fun` is the hosted Worker's custom domain
+(`apps/hosted/wrangler.jsonc`, `cad-fun`), and step 5 would take it from that Worker
+([apps/hosted/DEPLOY-REVIEW.md](../hosted/DEPLOY-REVIEW.md), section 1).
+
 1. **A Cloudflare account on the Workers Paid plan.** The free plan's 10 ms of CPU a request is too
    little to seal a large pack or check a large manifest.
 2. **The bucket.** `npx wrangler@4.167.0 r2 bucket create cad-shares`.

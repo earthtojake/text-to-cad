@@ -1,5 +1,5 @@
-"""What a model imports: a STEP or an xbf made a build123d compound tree, the reader
-process a STEP is parsed in, and a mesh file read as data (``read_mesh``).
+"""What a model imports: a STEP or an xbf made a build123d compound tree, the process of
+its own a STEP is parsed in, and a mesh file read as data (``read_mesh``).
 
 An XCAF document -- a STEP read by OCCT's XCAF reader, or an xbf -- is described as data
 (``describe``): its products, each once however often it is placed (a name, a colour, a
@@ -12,7 +12,7 @@ move places that occurrence, never the product's other placements), every node n
 the file names that occurrence (its own name, else its product's), coloured, given its
 material. A mechanism is never imported: a part is a part.
 
-**A STEP is parsed in a reader process** (``Reader``), not in the worker: the XCAF reader's
+**A STEP is parsed in a process of its own** (``Reader``), not in the worker or a document's reader: the XCAF reader's
 working memory is many times the result's (2.3 GB for a 354 MB file) and an allocator gives
 little of it back, so a worker that parsed a STEP would keep it for its life. One reader
 serves a build: started on the build's first STEP read (``session``), reused for the rest,

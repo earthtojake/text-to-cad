@@ -57,7 +57,8 @@ cad inspect FILE [REF] [--query Q] [--json]  a model's .xbf, a .step or a .glb: 
                                              element's facts and what made it, or a part's or an
                                              assembly's volume, mass and world bounds (a part's placement
                                              too); of a GLB, its nodes, meshes and animations (an STL or a
-                                             3MF, and a ref into any mesh, is refused, saying what shows
+                                             3MF is refused as a type with no inspect, naming the types
+                                             that have it; a ref into a GLB, saying cad viewer shows
                                              it); Q summary (the default without REF), structure (the
                                              summary with nothing measured), closure, geometry (the
                                              default with REF) or build
@@ -84,10 +85,11 @@ cad dfm SRC [--process molding] [--pull AXIS|X,Y,Z] [--wall-limit DEG] [--zero-t
                 [--cavities N] [--candidates]
 cad dfm SRC [--process printing] [--technology fdm|sls|sla|mjf|pbf] [--build-volume XxYxZ]
                 [--angle-limit DEG] [--layer-height H] [--nozzle D] [--samples N] [--candidates]
+                [--printer FILE]
 cad dfm FILE [--process printing] [printing's options as above] [--units U]
 cad dfm FILE [--process sheet] [--thickness T] [--k-factor K] [--bend-radius R] [--kerf W]
                 [--sheet-size XxY] [--units U]
-      ... [--material M] [--json]
+      ... [--material M] [--strict] [--json]
                                              the manufacturing check: SRC a model's .xbf or a .step,
                                              FILE a mesh or a .dxf;
                                              --process, given none, the parts' declared one (a model,
@@ -97,7 +99,9 @@ cad dfm FILE [--process sheet] [--thickness T] [--k-factor K] [--bend-radius R] 
                                              integration's (findings at face refs, layers), a mesh the
                                              trimesh integration's (at x, y, z); the general
                                              rules' verdicts (no shop's limits) and
-                                             every measurement; a KiCad file is refused, naming its
+                                             every measurement; --printer a 3MF of a printer's settings
+                                             (OrcaSlicer, Bambu Studio); --strict, a warning fails it too;
+                                             a KiCad file is refused, naming its
                                              check (cad kicad drc, cad kicad erc)
 cad fea SRC [--occurrence PART] [--json]
                                              a stress study's setup, the kernel's: the parts, the pairs
@@ -111,24 +115,40 @@ cad kicad drc BOARD [--json]                 KiCad's DRC, by kicad-cli: errors a
                                              fail it, warnings are said
 cad kicad erc SCHEMATIC [--json]             KiCad's ERC, by kicad-cli, run on the project's root sheet
                                              whichever sheet is named
-cad mujoco check FILE [--strict] [--json]    a MuJoCo model's file (an MJCF: no document type, an
+cad mujoco check FILE [--strict] [--verbose] [--json]
+                                             a MuJoCo model's file (an MJCF: no document type, an
                                              integration's operation), compiled by MuJoCo: what it
                                              refuses or warns of, the model-health checks, what collides
                                              as what and the contact excludes; in cad[mujoco]'s
                                              environment (made first) where this one holds no mujoco
-cad viewer [FILE|FOLDER ...] [--json] [--no-open]
+cad viewer [FILE|FOLDER ...] [--port N] [--host HOST] [--json] [--no-open]
                                              the viewer's page, the viewer started where none runs: each
                                              file's, a folder opened as a project, or the home (The viewer
-                                             and the snapshot)
+                                             and the snapshot); --dist and --api-only, the web client's
+                                             development seams
 cad status [--json]                          what runs: the viewer and each script's worker, read from
                                              the record; starts nothing (The workers and the viewer);
                                              then who is signed in to the remote and the account's usage,
                                              asked of it for 2 s at most (The account)
-cad stop [--json]                            the viewer stopped and every worker and reader asked to retire,
-                                             each still there after the grace period ended
+cad stop [--workers] [--json]                the viewer stopped and every worker and reader asked to retire,
+                                             each still there after the grace period ended; --workers:
+                                             the workers and readers alone, the viewer left running
 cad server start [--port N] [--foreground]; cad server --rotate-token [--yes]
                                              the earlier spelling of cad viewer's start, kept; the page
                                              token replaced, asked first
+cad mcp                                      the CAD app, over MCP on stdio, for the agent app that
+                                             starts it (cad mcp)
+cad doctor [--check] [--json]                one read-only report of this cad, its folders, its kernel,
+                                             the viewer and its own update
+cad cache dir | prune [--json] | clean       the cache folder; what no file and no release needs removed;
+                                             all of it but the documents' folders
+cad update; cad update auto [status|on|off]  cad updated now to the newest release; whether it updates
+                                             itself
+cad plugin install; cad plugin update auto [status|on|off]
+                                             the plugin installed in every agent app found; whether the
+                                             viewer service installs it again once cad is newer
+cad telemetry [status|on|off]                the person's answer about usage stats and crash reports
+cad --version | -V                           this cad's release
 cad login [URL] [--wait] [--json]            sign in to the remote (cad.fun, or URL's origin, kept as the
                                              remote) by a code allowed in a browser; at a terminal or with
                                              --wait it waits, elsewhere it says the page and code and the
@@ -177,7 +197,7 @@ its tool's files are `cad <integration> <operation> <file>` (`cad kicad drc`, `c
 `cad._cli.integrations`). A model's document is a type of its own, `xbf`, saved as its `.xbf`: a verb reads
 the file, and `inspect` says the file's state, lists its parameters read-only and reads `made_by` from the file; the engine's verbs and the library's functions tell an id from the
 file themselves (`cad._internal.document_type.is_file`). An argument is that file where its suffix is `.xbf`, in
-any case, which no document id ends in. The commands are the server's (`cad._cli.verbs`, over each type's
+any case, which no document id ends in. The commands are the commands' side's (`cad._cli.verbs`, over each type's
 runner, `cad._cli.document_types`), each verb's its own module (`python -m cad._cli.export ...`);
 `python -m cad._cli.engine_verbs VERB ...` takes the engine's verbs, its own entry.
 
@@ -198,10 +218,11 @@ that names no file is refused with the command that builds it again, `cad run <t
 and `x.py::fn` are refused as any other file that is no document is.
 
 Every build runs in its script's worker, or in its own process where none can run (**A script's worker**).
-`snapshot`, `inspect` and `export` (at the default mesh) of an `.xbf` or a STEP ask the file's reader, one process per
-document file that the command starts where none runs (**The workers and the viewer**), else read it in the command's
-own process; `dfm`, `fea`, `share` and every other read are the command's own (libcad), running what needs the
-kernel in a process of the installation's base, and need nothing running. An `.xbf` an earlier release wrote in
+`snapshot`, `inspect` (`--interference` and `--ranges` too), `dfm` and `export` of an `.xbf` or a STEP ask the
+file's reader, one process per document file that the command starts where none runs (**The workers and the
+viewer**), else read it in the command's own process or one of the installation's base; `fea`, `push` and every
+other read are the command's own (libcad), running what needs the kernel in a process of the installation's base,
+and need nothing running. An `.xbf` an earlier release wrote in
 `xbf/9` is read by libcad as it is, and by the kernel as its upgrade to `xbf/10`, which the kernel's first read
 writes over the file, saying so in one line on stderr, and leaves in memory alone only where the file cannot be
 written (**Document compatibility**). `cad viewer`, `cad mcp`
@@ -217,14 +238,14 @@ and says no telemetry notice. Nor does a command whose answer is JSON say the no
 person reads, and nothing is sent by default until it is said.
 
 **Consent.** A command that destroys -- `cad server --rotate-token` -- says its plan first, what it removes, and then asks: at a terminal, `... (y/N)` on stderr, anything but `y` or `yes` changing
-nothing (`declined`, exit 1); where no one can be asked (no terminal, `--json`, CI), it changes nothing
+nothing (`declined`, exit 1); where no one can be asked (no terminal, or CI), it changes nothing
 without `-y`/`--yes`, failing `confirmation_required` (exit 2) with the exact command with `--yes`
 (`cad._cli.consent`). `--yes` answers that question and no other. `cad setup` asks nothing:
 installing is what was asked. The first share on a computer (`cad push --share`, `cad run --share`) asks for its
 own yes, once a computer, by the same `--yes` (**Sharing**).
 
-**The account** (`cad._account`, imported by `cad login`, `cad logout`, `cad status`, `cad push` and `cad clone`
-alone). The remote is
+**The account** (`cad._account`, imported by `cad login`, `cad logout`, `cad status`, `cad push`, `cad run --share` and
+`cad clone` alone). The remote is
 `CAD_REMOTE_URL` where it is an http(s) URL (`CAD_SHARE_URL`, its earlier name, read for one more minor release and
 said once on stderr when it is), else the `remote` setting `cad login URL` keeps (`cad/_state/remote.py`),
 else `https://cad.fun` (`services.remote_url()`). `cad login` signs in by the device flow (RFC 8628, client
@@ -275,7 +296,10 @@ anything ran: out of range, a pose the document lacks), `wrong_type`, `not_found
 there, an id that names no document), `confirmation_required` (with
 `"userActionRequired": true` and `"next"`, the command with `--yes`), `signin_required` (a command that needs the
 remote's account and has no sign-in: `"userActionRequired": true`, `"next": ["cad login"]`), exit 2; `declined` (a no to a question, or kept: sharing turned off), `not_running`,
-`other_release`, `engine_unavailable`, `failed`, `internal_error`, exit 1; `canceled`, exit 130. An output path no file can be written at -- a
+`other_release`, `engine_unavailable`, `failed`, `internal_error`, exit 1; `canceled`, exit 130. A manufacturing check (`cad dfm`, `cad inspect --interference`) also exits 3 where it
+judged nothing: its answer's `status` `not_checked` and its `reason` the check's own (`document_unreadable`,
+`engine_stopped`, `engine_failed`, the codes [laws.md](laws.md) lists), and each of its `--json` answers, a
+refusal's too, carries its `status`. An output path no file can be written at -- a
 file where a folder must be, a folder that takes no new folder, a new or changed file in a read-only folder
 (`atomic_replace.unwritable`, `FolderRefused`) -- is `invalid_argument`, said in one line naming it, before anything
 is written: an export's, a snapshot's, and a model's declared files, which fail its run in that line. Without `--json` a
@@ -347,7 +371,7 @@ and the viewer cache their bytecode under `pycache/<installation>` in the cache 
 library or a model. A uv installation compiles nothing on install, so without it every worker's
 start compiled build123d and the pure-Python libraries it loads: measured on a fresh
 environment of the wheel, a fresh worker's first build of a one-body model took 5.2-6.2 s with
-none cached and 2.4-2.9 s cached. A folder no process started in 30 days goes (`PYCACHE_UNUSED_DAYS`). With no cache folder that is this user's alone, nothing is written.
+none cached and 2.4-2.9 s cached. Nothing removes one by age: `cad cache clean` removes them all. With no cache folder that is this user's alone, nothing is written.
 The first load of the kernel in a fresh installation on macOS also waits on the system's first look at each
 native library, 43 s measured; `cad run` starts the script's worker as the program starts, so the worker pays it
 while the program does (`workers.prestart`). A build that waits on such a load -- the first of a worker whose kernel
@@ -370,7 +394,7 @@ place), so two cold builds of the same code are the same bytes on any day.
 If a body raises, the error is reported with the model's frames and the
 previous files stay. The report also keeps the error's whole traceback as facts (`raised`,
 `build._raised`: its type and every frame, the library's included), by which telemetry counts a build's crash
-(`analytics.told_signature`): an error Python raised in cad's code at a line that is no `raise`, past the memo's and
+(`cad._telemetry.recorder.told_signature`): an error Python raised in cad's code at a line that is no `raise`, past the memo's and
 the history's wrappers of build123d's calls. The model's own code, a library it called, the kernel refusing a call
 and the library refusing what it was given are the model's to correct. The program's own call prints those frames once on stderr, then `failed
 <script>::<model>`, and nothing else; the call still raises (`EngineError`), so a caller may catch

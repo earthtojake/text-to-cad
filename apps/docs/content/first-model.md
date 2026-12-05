@@ -62,7 +62,7 @@ cad run src/bracket.py
 `src/bracket.xbf` is the model's document, which the run saves beside the script: the same file on every run, and the one every `cad` command takes (`cad snapshot src/bracket.xbf bracket.png`). The `id:` is the name its page has in the viewer: a run starts no viewer and prints no page link, and `cad viewer src/bracket.xbf` (or `cad viewer` with the id) starts the viewer and opens the page. Your id will differ.
 
 > [!NOTE]
-> The first build downloads the CAD kernel, about 240 MB, and a first model waits for it. It is made once, in a cache folder, and every later build reuses it. [What it needs](/docs/install#what-it-needs) has the sizes, and [Removing](/docs/install#removing) says where the folders are.
+> The first build downloads the CAD kernel, about 270 MB, and a first model waits for it. It is made once, in a cache folder, and every later build reuses it. [What it needs](/docs/install#what-it-needs) has the sizes, and [Removing](/docs/install#removing) says where the folders are.
 
 ## See it on screen
 
@@ -86,10 +86,11 @@ A run writes one file, `src/bracket.xbf` beside the script: the model's own docu
 Export the bracket as a STEP file and an STL.
 ```
 
-The agent runs `cad export` on that file:
+The agent runs `cad export` on that file, once for each file it writes:
 
 ```bash
-cad export src/bracket.xbf STEP/bracket.step STL/bracket.stl
+cad export src/bracket.xbf STEP/bracket.step
+cad export src/bracket.xbf STL/bracket.stl
 ```
 
 The format comes from the file's suffix, and `GLB` and `3MF` work the same way. You can also use Export in the viewer's **⋯** menu, beside the file's name, which hands you a browser download. An STL for printing a part with fits takes a tolerance, which [exports](repo:skills/cad/references/exports.md) explains.

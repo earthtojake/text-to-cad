@@ -73,8 +73,8 @@
       "migrations_dir": "migrations"
     }
   ],
-  // The authorization server's grants and tokens, device records, email codes and upload tokens: the namespace titled
-  // cad-fun-oauth, whose id the deploy writes in.
+  // The authorization server's grants and tokens, device flows, sign-in round trips and upload tokens: the namespace
+  // titled cad-fun-oauth, whose id the deploy writes in.
   "kv_namespaces": [
     { "binding": "OAUTH_KV" }
   ],

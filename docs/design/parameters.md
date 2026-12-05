@@ -36,7 +36,7 @@ call, and where its default is spelled -- the call found by the code position it
 the name), its default argument found in the file's syntax tree (`ast`, columns in UTF-8 bytes), and kept as a
 byte span only when it is a plain numeric literal, with or without a leading minus, whose bytes read back as
 the value; the span comes with the digest of the file's bytes it was found in (`digest`). A default that is
-anything else (a name, an expression) is recorded with no span, and so is one the viewer service cannot tell is that
+anything else (a name, an expression) is recorded with no span, and so is one the recording cannot tell is that
 declaration's alone: a call whose name is not a string in the code (`param(n, 1)` in a loop, `param(f"x{i}", 1)`
 in a comprehension: one literal, many names), two declarations at one literal (both lose it), and every call in
 a file whose bytes are not UTF-8 or whose coding cookie names another coding (the parser's columns are bytes of
@@ -56,12 +56,12 @@ script declares none writes no attribute, so its bytes are what they were before
 record is part of the document's signature, and a model taken from its key (the worker's last build, its
 `.xbf`) is built again when the record the script declares now differs from the one it holds
 (`build._taken`), so a document never lists values its code no longer has. The record is part of its revision
-too (`models.revision`: the closure's key and the record, digested, for a document that records any): a model
+too (`previewing.revision`: the closure's key and the record, digested, for a document that records any): a model
 whose body reads no parameter of its script -- a sibling's `wall` -- has the same key after `wall` changes, but
 not the same document, so it is a new generation, its pages fetch it again, its `.xbf` is written again and
 its rows are served at it, however the record changed (an edit and a run). Its `.xbf`, and an exported one, carries
 the same record (`Loaded.parameters`; an export writes the document's own, `export/tree.py`'s `tree_of`); opening
-that file in a page shows no Parameters tab, since no live worker holds it. It is an attribute of its
+that file in a page shows no Params tab, since no live worker holds it. It is an attribute of its
 own under a GUID of its own, which a reader that does not know it passes over, and a document without it reads
 as one with none: the format did not move for it, and documents earlier releases wrote read as they did (law 14,
 tier 3). STEP, GLB and the other translations carry none.
@@ -98,14 +98,14 @@ function or route writes a parameter. A person who tries other values in the vie
 them to the agent in a prompt (the Quick Edit's Params chip, its values in the prompt's text), and the agent sets
 them in the code and runs the script; the next version of the document holds them.
 
-**Previewing.** The page's Parameters tab shows the model at its drafts as a person moves them:
+**Previewing.** The page's Params tab shows the model at its drafts as a person moves them:
 `POST /api/documents/<id>/preview` with `{"values": {...}, "page":
 token}` (`_viewer/http_app.py`, behind
 the guard header and the page token every changing route has; only a model's document has it, and it names a
 document, parameters, numbers and the page's token alone, never a path or text; `page` a token of the page's own making, letters,
 digits, `-` and `_`, which keeps one page's previews from another's), forwarded by the viewer to the live worker that holds the document (`_viewer.live.Previews.preview`; a document's
 `parameters.preview` on the page; no command and no library function: nothing but the page reads what it makes).
-Where no live worker holds it, the answer is `no_worker` and the page shows no Parameters tab. The worker writes
+Where no live worker holds it, the answer is `no_worker` and the page shows no Params tab. The worker writes
 nothing, and does in order:
 
 1. The values checked against the rows its last run recorded (`parameters.changes`, `previewing.Book.checked`);
@@ -124,8 +124,8 @@ nothing, and does in order:
    the digest and spans its last run recorded (`parameters.standing`: `script_changed`). A preview runs the
    script as it is on disk -- the worker loads its modules again from their files, and keys the memo by their
    source there -- so a script changed by hand since its run is refused, never built: its new code at the last
-   run's positions of the numbers would be neither run. The viewer service never looks at the file for any other
-   reason, and says nothing of it before a preview reads it.
+   run's positions of the numbers would be neither run. The worker never looks at the file for any other reason,
+   and says nothing of it before a preview reads it.
 5. The worker that recorded the rows (no other: one started afresh holds neither the rows nor the memo,
    `no_worker`) builds it in the last run's working folder and environment (`worker.py`, `build.preview`). It loads
    the script as a build does but inside `parameters.recording` given the values: each declaration of those names

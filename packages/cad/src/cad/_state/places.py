@@ -159,7 +159,7 @@ def _platform_state(names: tuple[str, str]) -> Path:
 
 def earlier_state_dir() -> Path:
     """Where the releases before 0.10 kept their state (``EARLIER_STATE``), or the folder ``CAD_STATE_DIR`` names:
-    where what they left behind is looked for (``cad doctor``)."""
+    where 0.8's installation records are looked for (``cad._compat.bridge.installations.earlier``)."""
     override = os.environ.get("CAD_STATE_DIR")
     return Path(override) if override else _platform_state(EARLIER_STATE)
 
@@ -280,7 +280,7 @@ def make_spare_cache_dir() -> Path | None:
 
 def earlier_cache_dir() -> Path:
     """Where the releases before 0.10 kept their cache (``EARLIER_CACHE``, by ``cache_dir``'s rule), or the folder
-    ``CAD_CACHE_DIR`` names: where what they left behind is looked for (``cad doctor``)."""
+    ``CAD_CACHE_DIR`` names: what they left there, which nothing reads, removes or reports (``cad doctor`` neither)."""
     return _cache_dir(EARLIER_CACHE, appdata=True)
 
 
@@ -1012,13 +1012,14 @@ def bytecode(env: dict[str, str]) -> dict[str, str]:
 
 def pycache() -> str | None:
     """This installation's folder under ``pycache/`` in the cache folder (``bytecode_tag``), made this user's
-    alone and marked in use (its time), which the daemon prunes; None where there is none to use."""
+    alone and marked in use (its time); nothing removes it by age (``cad cache clean`` removes it); None where there is
+    none to use."""
     root = cache_dir() / PYCACHE
     folder = root / bytecode_tag()
     try:
         root.mkdir(parents=True, exist_ok=True, mode=0o700)
         folder.mkdir(exist_ok=True, mode=0o700)
-        os.utime(folder)  # in use: the daemon's prune leaves it
+        os.utime(folder)  # its time: when a process last used it
     except OSError:
         return None
     if not WINDOWS and not (_users_own(str(root)) and _users_own(str(folder))):

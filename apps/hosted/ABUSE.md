@@ -52,8 +52,26 @@ What each does:
   in again shows the one-line reason and how to contest it. It cannot publish, upload or build. Nothing is deleted,
   and its owner can no longer delete anything. Lifting it restores all of it; shares taken down stay down. Deleting
   the account's data is a separate action: its owner's (`DELETE /v1/account`, which a suspension blocks), or the
-  operator's, deleting its row from D1 (`npx wrangler d1 execute cad-fun --remote --command "DELETE FROM accounts
-  WHERE id = '<account>'"`; every row of it goes with it, and the sweep erases its files within a day).
+  operator's, by hand (below).
+
+**Deleting an account by hand** does what the owner's deletion does, in its order. First the account's grants, so
+no app or computer it signed in acts for it again: they are in KV, not D1, every key under `grant:<account>:` and
+`token:<account>:`, and deleting the row alone leaves them working until each lapses, 30 days after its last use.
+Then its row in D1, which takes every row of it with it; the sweep erases its files within a day. From
+`apps/hosted`, with Wrangler at the deploy's pin (`WRANGLER` in `.github/workflows/deploy-hosted.yml`):
+
+```bash
+ACCOUNT='<account>'
+DB=cad-fun KV=cad-fun-oauth                # staging: DB=cad-fun-staging KV=cad-fun-staging-oauth
+wrangler() { npx --yes wrangler@4.167.0 "$@"; }
+KV_ID="$(wrangler kv namespace list | jq -r --arg title "$KV" '.[] | select(.title == $title) | .id')"
+for prefix in "token:$ACCOUNT:" "grant:$ACCOUNT:"; do
+  wrangler kv key list --namespace-id "$KV_ID" --remote --prefix "$prefix" > keys.json
+  wrangler kv bulk delete keys.json --namespace-id "$KV_ID" --remote --force
+done
+rm keys.json
+wrangler d1 execute "$DB" --remote --command "DELETE FROM accounts WHERE id = '$ACCOUNT'"
+```
 
 ## Triage
 
@@ -89,8 +107,9 @@ read that mail too.
 - Keep the share and its account in place: a takedown keeps the share's revision, and a suspension keeps the owner
   from deleting anything. Do not delete the account or the file while preservation is due.
 - Record in the action's note what was seen and decided, never the content itself.
-- A report and the actions on it go a year after it is resolved (the daily sweep). Copy out what must last longer
-  (a legal hold, a CyberTipline report number) before then, to the operator's own records.
+- A resolved report goes a year after it is resolved, and each action a year after it was made, whatever its report
+  (the daily sweep): an action on a report still open goes first. Copy out what must last longer (a legal hold, a
+  CyberTipline report number) before the earliest of these, to the operator's own records.
 
 ## Child sexual abuse material
 

@@ -2,9 +2,10 @@
 
 A page of [the design documentation](README.md). A name in bold in parentheses, such as (**Kinematics**), is another page or a named paragraph of one: the index says which.
 
-Kernel work runs in two places: a model script's own worker, which builds its models and keeps their memo warm
-between runs (**A script's worker**), and the command that asked, which exports a file or measures it in its own
-process. A document's file is read by its reader -- one process per `.xbf` or STEP, holding it between its versions,
+Kernel work runs in three places: a model script's own worker, which builds its models and keeps their memo warm
+between runs (**A script's worker**); a document reader's kernel process, which checks a file and exports it by the
+kernel's writers (**The reader's kernel process**, below); and, where no reader can be had, the command that asked,
+in its own process. A document's file is read by its reader -- one process per `.xbf` or STEP, holding it between its versions,
 with no kernel -- for a still, an inspection and an export at the default mesh (**The readers**, below). No process builds for another, and nothing
 runs a server for them: every process of cad finds the workers and the readers in one record on disk.
 
@@ -178,8 +179,8 @@ never to the network, for the person who asked (`DO_NOT_TRACK`, `CAD_TELEMETRY`,
 viewer, or the next command, hands the spool to a sender. A worker that dies keeps no line of the build it was
 running.
 
-`cad status` says what runs, read from the record and the viewer's door, starting nothing (`--json`: the same as
-data):
+`cad status` says what runs, read from the record and the viewer's door, starting nothing, then who is signed in to
+the remote and whether sharing is on (`--json`: the same as data, with `account` and `sharing`):
 
 ```
 viewer  http://127.0.0.1:3245/  pid 98307  cad 0.13.0  up 2h10m  held by 1 app server
@@ -189,6 +190,8 @@ workers   2 of 10
   motorbike.py   98410  idle   0.6 GB  idle 4m
 readers   1 of 10
   tom.xbf        98502  idle   0.0 GB  idle 12s
+account   not signed in to https://cad.fun (cad login)
+sharing   on; the first share asks the person's yes (--yes)
 ```
 
 A worker's line is its script, its process, its state (a build's last progress frame while it builds,
@@ -201,7 +204,7 @@ outside each process as status runs (`worker.footprint_mb`), where the system sa
 (`record.json`'s `script`), whichever spelling -- a link -- its first run used. Where the record folder cannot be used
 (a file where it would be, one not this user's alone), a line under the count says so: no worker can start, and each
 run builds in its own process (`--json`: `record`). With nothing running it says
-`viewer    not running` and `workers   0 of N`. A reader's line is its file, its process, its state, its memory and
+`` viewer    not running (`cad viewer` starts it) `` and `workers   0 of N`. A reader's line is its file, its process, its state, its memory and
 how long since it was used; with none running there is no `readers` line (`--json` lists `readers` and `readerCap`
 always).
 

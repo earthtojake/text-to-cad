@@ -69,10 +69,13 @@ def assembly():   # plate and standoff_m3 are models imported from their scripts
 
 Running a child's script alone leaves its assemblies as they were, so the assembly's own script is run to update them.
 
-Exports are written from the model's `.xbf`, so no code changes and nothing rebuilds:
+Exports are written from the model's `.xbf`, so no code changes and nothing rebuilds. Each `cad export` writes one file:
 
 ```bash
-cad export src/bracket.xbf STEP/bracket.step STL/bracket.stl GLB/bracket.glb 3MF/bracket.3mf
+cad export src/bracket.xbf STEP/bracket.step
+cad export src/bracket.xbf STL/bracket.stl
+cad export src/bracket.xbf GLB/bracket.glb
+cad export src/bracket.xbf 3MF/bracket.3mf
 ```
 
 | Format | What it carries |

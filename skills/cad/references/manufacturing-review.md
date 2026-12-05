@@ -45,7 +45,7 @@ error: cnc.internal_corner_radius, 4 place(s). Hint: radius the corner to at lea
   plate/plate/face 3: internal corner radius 0.5 mm is under the 1.5 mm minimum (8 mm tall, a corner of the cavity at plate/plate/face 14)
   ...
 info: material_declared at bodies: material aluminum, read from the part's declared material (Alu_G6061_T6): give --material to judge another
-FAILED 6c29e879-9e27-55ce-9cc9-1863a83e2a95: 4 error(s), 4 warning(s); cnc 3-axis milling: 1 part(s), 48001.7 mm3, 1 setup(s), 1 pockets; failed: cnc.internal_corner_radius x4
+FAILED plate.xbf: 4 error(s), 4 warning(s); cnc 3-axis milling: 1 part(s), 48001.7 mm3, 1 setup(s), 1 pockets; failed: cnc.internal_corner_radius x4
 ```
 
 A failing rule is said once, with its hint and its source, then a line for each feature at its ref;

@@ -154,10 +154,11 @@ compares each fresh result with the kept one (`.models[0]["verify"]`).
 `bracket.build()` returns the run's report as data, a dict per model in `.models`: `id`,
 `memo`, `bodies` (each `run`, `replayed` or `loaded`), `retention` (each body's
 `fallbacks`, the reasons it runs on every build, and the files it `reads`), `timings` and
-`children`; `build(profile=True)` adds function timings.
+`children`; `build(profile=True)` adds function timings. `-c` imports from the working
+directory, so run it in the script's folder:
 
 ```bash
-cad run -c "import bracket; print(bracket.bracket.build().models[0]['retention'])"
+cd src && cad run -c "import bracket; print(bracket.bracket.build().models[0]['retention'])"
 ```
 
 ## `@memo` marks stages

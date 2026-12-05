@@ -129,8 +129,8 @@ update safe instead.
 alone), does not update itself; `cad doctor` says so. A plain `uv tool install cad` keeps no range, so the
 update takes the newest of all, a new major version included. A computer that 0.11.12
 to 0.11.17 updated keeps the range their update wrote (`cad>=X,<1`), as one the bridge set up does (`cad<1`),
-and cad never rewrites uv's record: the upgrade there stays below the next major until `uv tool install
---force cad` clears it. The first 1.0 is carried to those computers by its own worker, which their cad runs
+and where that range alone keeps a newer release out, cad's update installs cad over uv's record in place
+(`uv tool install --upgrade cad`), which replaces the range with `cad` alone
 ([Before the first release of a higher major](releases.md#before-the-first-release-of-a-higher-major)). A
 release needs the installed cad's Python: where a newer release asks for a newer Python, uv upgrades to
 nothing, the attempt ends `current` and says what holds cad back, until the person installs cad again. The cache holds the kernel

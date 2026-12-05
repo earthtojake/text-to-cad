@@ -10,9 +10,10 @@ worker is a process of the script's own, holding its memo and live kernel object
 document is at `/<id>`; a built model's id is its `.xbf`'s.
 The viewer takes its HTTP application -- the viewer's and the CAD app's -- from its own
 composition root (`service.HTTP_FACTORY`, `cad._viewer.host`); the library's engine imports
-no application module. Beside the library's own dependencies (numpy) it imports the `build123d`
-extra's -- OCP, build123d, bd_materials, threejs_materials, Pillow (the renderer's rasteriser) and
-ezdxf (build123d's own DXF library, which the DXF export writes and checks a drawing with) -- in the base its workers run in, and an integration's extra only in that integration's environment; a test
+no application module. Beside the library's own dependencies (numpy, Pillow, keyring) it imports the `build123d`
+extra's -- OCP, build123d, bd_materials, threejs_materials, Pillow (the renderer's rasteriser),
+ezdxf (build123d's own DXF library, which the DXF export writes and checks a drawing with), matplotlib
+(`@eng_drawing`'s PDF), shapely and scipy (`cad fea`) -- in the base its workers run in, and an integration's extra only in that integration's environment; a test
 holds each extra's list (law 3). The application serves the built
 viewer's one page on that listener, every document at `/<id>`. Document routes run in
 process, with no network relay: they send a document's files, and the page reads every one -- a model's `.xbf`, a
@@ -81,8 +82,8 @@ is taken or refused. Else the viewer service's own port: 3245 (`service.DEFAULT_
 Vite, Jupyter and Next.js take theirs; when another program holds it, the next free port
 (`service.PORTS_TRIED` above it, then any), which the viewer service remembers in its record and takes at
 every later start, whatever release it runs, so its links stay what they were. The start that rolls says so once, on the
-stderr of the client whose request bound the port (a build's, when its page bound it; or `cad
-server start`'s) and in `cad status`, as a fact with nothing to act on (the viewer service works on the port it
+stderr of the client whose request bound the port (`cad viewer`'s or the CAD app's; a build and a plain `cad
+server start` bind none) and in `cad status`, as a fact with nothing to act on (the viewer service works on the port it
 took, and whatever holds 3245 -- another installation's server, a test's -- is left running):
 `the engine serves on port 3246 and keeps it for its links: 3245 is in use by <name> (pid N)`. A remembered port
 that is free is used, and one held is rolled from the same way. When 3245 is free again at a start,
@@ -95,7 +96,7 @@ runtime folder's, 0.8's), `another cad server (<name>, pid N)` (the words the co
 **Starting and updating.** One viewer service a device, in one runtime folder, whatever release runs it: the layout of 0.11.11
 and earlier, kept as it was, with one state folder and one cache folder (`cad._state.places`). Only `cad viewer`
 starts it and waits for it (`cad server start` is the earlier spelling, kept): a newer release's start replaces an
-older release's server, an older one joins a newer server that runs (`client.start`). `cad mcp` starts it too,
+older release's viewer service, an older one joins a newer one that runs (`client.start`). `cad mcp` starts it too,
 detached and never waited for. A `cad mcp` that is not the global `cad` installed on the computer (Codex's plugin
 line runs it from uvx's cache) starts the installed cad's by that cad's own `cad server start`, whatever the two
 releases are, so the viewer is always the one that updates itself (`cad._mcp.stdio.transport.viewer_command`). Where no global
@@ -114,7 +115,7 @@ one, whatever its contract, in one line naming this release and the cad pin to u
 
 The version feed (`cad._update.newest`): read at most once an hour by the hourly check
 (`cad._update.check`), which any `cad` process outside a sandbox that finds it due starts in a process
-of its own, detached, never waited on -- a command as it begins, the server as it starts and as it tends itself --,
+of its own, detached, never waited on -- a command as it begins, the viewer service as it starts and as it tends itself --,
 the hour taken once across processes (`newest.claim`); `cad update` asks PyPI instead (`newest.pypi`), at once;
 nothing says a newer release to a person or an agent unasked.
 
@@ -122,53 +123,54 @@ A global install of cad (`uv tool install cad`; `cad._update.auto.global_install
 the newest release, a new major version too, in place, with the person's own uv (`base.find_uv`): when asked (`cad
 update`, the viewer's button: `Service.update`, begun at once, whatever the switch says), and, unless the person
 turned it off (`cad update auto off`), when the hourly check finds a newer release (`cad._update.check.main`,
-`cad._update.auto.trigger`). A server's start is never the update. A detached worker (`cad/_update/updater.py`, started as `cad_server._internal.auto_update_helper`, the release it
+`cad._update.auto.trigger`). A viewer service's start is never the update. A detached update helper (`cad/_update/updater.py`, started as `cad_server._internal.auto_update_helper`, the release it
 updates to, run by uv from its cache and outside any Windows app package) waits, unless a person asked, until no page
-of the server is in view (its `status`'s `visible`: the browser pages' event streams open, `Watcher.pages`), then
+of the viewer is in view (its `status`'s `visible`: the browser pages' event streams open, `Watcher.pages`), then
 until no `cad` command runs (`_update/in_use.py`: the lock every command holds shared, taken exclusively for the
-switch, so a command that starts meanwhile waits for it), however long either takes; then it stops the server, as
+switch, so a command that starts meanwhile waits for it), however long either takes; then it stops the viewer service, as
 `cad stop` does, runs `uv tool upgrade cad` (on Windows after moving uv's `cad.exe` aside
 and stopping every process of the environment, since a process holds the files uv deletes one by one with no
-rollback), checks that the release runs and starts its server, and
+rollback), checks that the release runs and starts its viewer service, and
 repairs the environment where it does not, installing it again whole where only that brings cad back. A command it
-cuts short says cad updated itself while it ran (`client._cut_short`). Meanwhile a command that finds no server
-waits for the next (`client.SWITCHING`), and a server of the release being left starts none in its place
+cuts short says cad updated itself while it ran (`client._cut_short`). Meanwhile a command that finds no viewer service
+waits for the next (`client.SWITCHING`), and a viewer service of the release being left starts none in its place
 (`service.main`, `auto_update.leaving`); a
-start never replaces a newer server, it joins it (`client.start`). With `cad plugin
-update auto` on, the server, at its start and at each tending, whatever is in flight, runs `cad plugin install` (which updates the
+start never replaces a newer viewer service, it joins it (`client.start`). With `cad plugin
+update auto` on, the viewer service, at each tending from a minute after its start (`plugin_catch_up.START_SECONDS`), whatever is in flight, runs `cad plugin install` (which updates the
 plugin in each agent app with that app's own command, with 15 minutes at most) once where its cad is newer than the
 release that command last went well in every app for, however it got newer (`_update/plugin_catch_up.py`), then
-counts the last update attempt once (`auto_update.report`); the worker and `cad update` run none. Where no server
-runs, a typed `cad update` begins the update itself (`_cli/update.py`), and its worker starts no server after it.
+counts the last update attempt once (`auto_update.report`); the update helper and `cad update` run none. Where no viewer service
+runs, a typed `cad update` begins the update itself (`_cli/update.py`), and its update helper starts no viewer service
+after it.
 
 The updaters of 0.10.0 to 0.11.11 are frozen on computers, though, and update by running a newer release's hidden
 `cad setup --engine-update` from a flat release folder they made (`<state>/releases/X`). The bridge
 (`cad._compat.bridge.setup`, all of it to be deleted together once those releases are gone) answers: that run writes the
-installation record their switch starts the server by, naming that folder's environment, owes install mode, and
-changes nothing else; the switch points `installations/current` at X and starts X's server from that folder, and goes
-back where it does not answer. Five minutes after it started with `current` naming X, that server runs the hosted
+installation record their switch starts the viewer service by, naming that folder's environment, owes install mode, and
+changes nothing else; the switch points `installations/current` at X and starts X's viewer service from that folder, and goes
+back where it does not answer. Five minutes after it started with `current` naming X, that viewer service runs the hosted
 install command in install mode (cad as a uv tool, our plugin in every agent app), once, retried as it failed (hourly
 at a start, then daily, 30 attempts or 30 days at most; `cad._compat.bridge.install_script`); once a report says
 cad was installed and nothing is in flight, the records point at the global cad's environment and a helper that is
-not cad stops this server and starts the global cad's. Every server of a global install points `current` and its
-record at itself, so a client of 0.11.11 or earlier that finds no server starts it. On a computer whose agent apps got
+not cad stops this viewer service and starts the global cad's. Every viewer service of a global install points
+`current` and its record at itself, so a client of 0.11.11 or earlier that finds none running starts it. On a computer whose agent apps got
 text-to-cad from a store alone (no receipt or plugin folder of our earlier setup) nothing is owed: after the same five
-minutes the server installs cad globally itself (`tool_install`), as it does where install mode's run installed no
-cad, and hands over the same way. A global install's server on a computer our setup set up before, whose `cad plugin
+minutes the viewer service installs cad globally itself (`tool_install`), as it does where install mode's run installed no
+cad, and hands over the same way. A global install's viewer service on a computer our setup set up before, whose `cad plugin
 update auto` was never set (the new cad arrived by the uv line), turns that switch on and runs the install command
 once. 0.10.0's updater on
 Windows keeps its state in the local application data, so its switch could only go back: there the run stops 0.10.0's
 server by its own stop command first, moves its data once, points the records in both state folders at X, and starts
-X's server on the port and with the token it took in. Plain `cad setup`, which `cad update` typed on those releases
+X's viewer service on the port and with the token it took in. Plain `cad setup`, which `cad update` typed on those releases
 runs, is the install command in install mode. The release folders of 0.11.11 and earlier stay until the computer is
-on the global cad: that cad's server removes them as it starts, but the one `installations/current`
-names and any a process runs from, as `cad cache prune` does (`releases.tidy`). A server asked for `{"op": "http",
+on the global cad: that cad's viewer service removes them as it starts, but the one `installations/current`
+names and any a process runs from, as `cad cache prune` does (`releases.tidy`). A viewer service asked for `{"op": "http",
 "port": P}` while it serves pages on another port Q -- an updater handing the pages' port on, 0.11.10's switch helper
-among them, to a server that started while 0.11.10 still held P -- takes P too, a second listener of the same
+among them, to a viewer service that started while 0.11.10 still held P -- takes P too, a second listener of the same
 application and token, and P is its own from then on (what `status` says, what its record keeps for the next start,
 the port a later update hands on), Q kept as well; where P cannot be taken it answers with where it serves, never
 `failed`. Any other request naming another port (`cad viewer --port`) is refused as before. Every page keeps its link
-through it, and reloads once its server answers with another release or start (`release`, `instance`).
+through it, and reloads once its viewer service answers with another release or start (`release`, `instance`).
 
 A viewer service asks no other process anything, another viewer service no more than any program: 0.8's server on
 the port is rolled from as above, or refused where the port is named, as below.
@@ -176,13 +178,13 @@ the port is rolled from as above, or refused where the port is named, as below.
 A named port another process holds is refused in one line naming the holder (`service.PortHeld`).
 `cad server start --foreground` binds at its start, so the command fails at once with that line on stderr and exits
 1, no viewer service left. A viewer service a client starts binds on the first request that serves, but for one that replaces
-a server that served pages: a client that stops a server (`client.sweep`: `cad stop`, the bridge's move
-before it starts the next, a start that replaces an older server, and cad's own update's switch) first asks it where
-it serves pages, any release's server alike, and notes the port (`places.pages_path`); the next server to start takes
+one that served pages: a client that stops a viewer service (`client.sweep`: `cad stop`, the bridge's move
+before it starts the next, a start that replaces an older one, and cad's own update's switch) first asks it where
+it serves pages, any release's alike, and notes the port (`places.pages_path`); the next viewer service to start takes
 the note and serves pages there at once with the user's token (`service.resumed`, `Service.resume`), so a page open in a
 browser reconnects with nobody doing anything. A port or an address named comes first (`--port`, `CAD_VIEWER_PORT`; `cad viewer`
-hands the server it starts its `--port` and `--host`); where the port noted is taken,
-that server runs as one with no pages before, and its log says so. A port that
+hands the viewer service it starts its `--port` and `--host`); where the port noted is taken,
+that viewer service runs as one with no pages before, and its log says so. A port that
 request names (`cad viewer --port`) refuses that request alone, with the line: the viewer service runs
 on, unbound, for its other clients and the next request that serves. Its own port held
 (`CAD_VIEWER_PORT` in the environment it started in) fails that request with the line, and the
@@ -200,8 +202,8 @@ server stop`, a crash, a reboot and an update until the token is rotated, the se
 browser's last use of it, on any port, and a page that lost its viewer service keeps asking the same address
 and reloads itself when the viewer service answers again. Whoever holds a live link or session reaches the
 user's folders whenever the viewer service runs. `cad server --rotate-token` replaces the token, once the person says yes
-(**Consent**, `--yes`), in the state folder every release reads, and tells every running server to take it at once (`{"op": "token"}`, `Service.retoken`): every link and session made
-before stops working now, in every server. One that cannot be told (a server of 0.11.11 or earlier) is said, and
+(**Consent**, `--yes`), in the state folder every release reads, and tells every running viewer service to take it at once (`{"op": "token"}`, `Service.retoken`): every link and session made
+before stops working now, in every viewer service. One that cannot be told (a server of 0.11.11 or earlier) is said, and
 takes the new token as it starts again. `cad status` says the
 port and where it came from: the default, `--port`, `CAD_VIEWER_PORT`, or `rolled from 3245
 because <name> (pid N) holds it`.
@@ -221,7 +223,7 @@ The injected application also serves `/mcp`, the Streamable HTTP MCP transport (
 supported protocol revisions), kept for earlier releases' stdio relays, which post every message there: each
 session's messages go to a core of its own. Initialization returns an opaque `Mcp-Session-Id`. Every subsequent
 request identifies that session; DELETE releases it, and a missing/expired session must initialize again (an earlier
-relay does so for its host). JSON replies are used; GET returns 405 because this server has no unsolicited SSE
+relay does so for its host). JSON replies are used; GET returns 405 because the route has no unsolicited SSE
 events. Quiet sessions there expire after an hour; a relay names its hold in its initialize
 (`_meta["dev.texttocad/transport"].holder`), and when that hold's connection drops the viewer ends every session
 opened under that name, or once its running operations finish (`Sessions.release`).
@@ -231,10 +233,10 @@ is, and absent where no page is drawn: no agent reaches a router's route. `cad_s
 what a view watches since its cursor (the ones a page's event stream carries), and those documents stay watched while
 it syncs. Launch results carry the app capability (one for each `cad mcp`'s session, or the one an earlier relay names
 for its host, which every session it opens is given) in UI-only `_meta["dev.texttocad/httpToken"]`, never content,
-structured content or the resource. The page sends it in `x-cad-app`; the server checks it before dispatch and strips
+structured content or the resource. The page sends it in `x-cad-app`; the session's tool server checks it before dispatch and strips
 it, and refuses a call without it, before any route is answered. This is an MCP host/model boundary, not a sandbox
-against the local authenticated host, which already has the installation's file authority. Page protocol 10
-requires the capability, on `cad_http` and on the page's own `cad_sync`; older pages must reopen. Every view,
+against the local authenticated host, which already has the installation's file authority. Page protocol 10 and later (11 now, `cad._mcp.server.PROTOCOL`)
+require the capability, on `cad_http` and on the page's own `cad_sync`; older pages must reopen. Every view,
 the sidebar's among them, is its session's alone.
 
 A text host's browser open is `cad mcp`'s own act, in the agent app's environment: the viewer runs in the

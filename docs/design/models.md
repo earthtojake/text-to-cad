@@ -28,7 +28,7 @@ if __name__ == "__main__":
 ```
 
 A call returns the document's handle, never a bare shape: `arm()` builds it through the engine and
-returns a `Document` (`api.Document`) -- `.id`, `.url` (its page), `.name`, `.shape` (the built
+returns a `Document` (`api.Document`) -- `.id`, `.name` (`.url` is None, kept for code that reads it), `.shape` (the built
 result, transferred into the caller and the kernel loaded on first access, never before),
 `.export(*paths)` and `.snapshot(out, **picture_options)`, which are `export(handle, ...)` and
 `snapshot(handle, ...)`; an export the program's own code makes says each file it wrote, a line each,
@@ -50,14 +50,14 @@ def base():
     return bd.Compound(children=[bd.Box(20, 20, 3), peg().shape.moved(bd.Pos(5, 0, 6))])
 
 if __name__ == "__main__":
-    handle = base()               # built; the id and the page are printed
+    handle = base()               # built; its id is printed
     handle.export("base.step")    # export(handle, "base.step")
     handle.shape.volume           # the shape, transferred now
 ```
 
 A program that holds a shape -- a script with no model, a REPL, a notebook -- saves it with
-`cad.save(shape, "plate.xbf")` (**Shapes handed over**): a document made of it, its `.xbf` written and served by
-the engine, exportable, and returned as a handle whose `.shape` is the shape passed.
+`cad.save(shape, "plate.xbf")` (**Shapes handed over**): a document made of it, its `.xbf` written by the
+engine and read as any model's, exportable, and returned as a handle whose `.shape` is the shape passed.
 
 `import build123d as bd` binds at once: the library makes the import of `build123d` and `OCP` lazy
 (its `cad.pth`, run at interpreter start in the environment the library is
@@ -132,5 +132,5 @@ state, joint or coupling, or a value out of range, is refused by name as `--pose
 A folded arm's STEP is a model: `@step(out="arm_folded.step") def arm_folded(): return
 posed(arm(), "folded")`. `posed` takes the handle a model call returns, as every verb does: in a
 body it poses the child's shape; in a plain script, where `.shape` brings the parts out of the
-engine without their joints, it poses the document the viewer service holds (`posed_structure`) and
-answers the tree `.shape` would, at that pose. Given such a `.shape`, it says to pass the handle.
+engine without their joints, it poses the document read from the model's `.xbf` in the script's own
+process (`posed_structure`) and answers the tree `.shape` would, at that pose. Given such a `.shape`, it says to pass the handle.

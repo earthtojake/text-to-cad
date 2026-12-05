@@ -2,8 +2,9 @@
 
 A page of [the design documentation](README.md). A name in bold in parentheses, such as (**Kinematics**), is another page or a named paragraph of one: the index says which.
 
-Every job the viewer service runs says where it is in one **progress event** (`progress.py`), and nothing
-in a model says it: the viewer service reports what it runs, by name. A job is a build, an import (a STEP a
+Every job the engine runs says where it is in one **progress event** (`progress.py`), in whichever process
+runs it (a build in its script's worker; an export, a snapshot or a measurement in the file's reader or the
+command's own process), and nothing in a model says it: the engine reports what it runs, by name. A job is a build, an import (a STEP a
 page reads, which the page says itself), an export, a snapshot, or a measurement (`inspect`'s summary, a volume per part):
 
 ```json
@@ -14,18 +15,18 @@ page reads, which the page says itself), an export, a snapshot, or a measurement
 - `kind`: `build`, `import`, `export`, `snapshot` or `inspect-measure` (`progress.KINDS`).
 - `stage`: one of the kind's stages, a closed vocabulary (`progress.STAGES`, below; an unknown kind
   or stage is refused by name, naming the set).
-- `job`: what the job is of, as the viewer service names it -- a build's model as its report does
+- `job`: what the job is of, as the engine names it -- a build's model as its report does
   (`script::function`, the script alone while it loads); an import's, an export's or a snapshot's
   source file by its name, a held document by its id; a measurement's document by its name.
 - `outputs`: the absolute paths of the files the job writes -- a build's declared files, an export's
   destinations, a snapshot's picture; an import and a measurement write none.
-- `detail`: a name the viewer service gives of what is in flight within the stage -- a body's function, the
+- `detail`: a name the engine gives of what is in flight within the stage -- a body's function, the
   file being written, an import's file and its size -- never a sentence, never a model's own words.
 - `done` of `total`: the stage's units where it has any; `total` null where they cannot be counted (a
   build's bodies, whose `done` still counts: how many there will be is not known).
 - `elapsedMs`: since the job began.
 
-The stages, in the order a job passes them, with the words the viewer service gives them (`progress.words`,
+The stages, in the order a job passes them, with the words the engine gives them (`progress.words`,
 what a terminal and `cad status` print); a page says each in its own language by the key
 `progress.<kind>.<stage>`:
 
@@ -42,7 +43,7 @@ what a terminal and `cad status` print); a page says each in its own language by
 | `snapshot` | `scene` | Making the scene | -- ; a job's pictures of one document say it once |
 | | `draw` | Drawing the picture | pictures drawn, where a job draws several |
 | | `write` | Writing the picture | pictures written, where a job writes several; `detail` the file |
-| `inspect-measure` | `measure` | Measuring parts | parts measured of the document's, as the viewer service has each (`render.kept.Kept.measured`); `detail` the last one in |
+| `inspect-measure` | `measure` | Measuring parts | parts measured of the document's, as the engine has each (held at once, else as its reader measures it: `render.kept.Kept.measured`); `detail` the last one in |
 
 A stage opens with a frame of its own; the frames a stage says as its count moves (a body done, a part
 measured) come at least 100 ms apart (`progress.INTERVAL`), the latest held one sent when

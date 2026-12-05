@@ -1,7 +1,7 @@
 # The package's laws
 
 The laws of the distribution `cad` -- the library a model imports, the `cad` command and its viewer, and the CAD
-app's server -- and the words they use. The pages beside this one hold the mechanisms the laws constrain
+app's MCP server -- and the words they use. The pages beside this one hold the mechanisms the laws constrain
 ([the index](README.md)); where the two disagree, those pages are right about what the code does.
 
 ## Definitions
@@ -9,7 +9,7 @@ app's server -- and the words they use. The pages beside this one hold the mecha
 These words mean one thing each, in the code, the commands and every document.
 
 - **Document type**: what is in a file. Always called "document type". Each has one lowercase underscore
-  id, the same in Python, the CLI, the registry, the server, the viewer and the JavaScript: `xbf`, `step`,
+  id, the same in Python, the CLI, the registry, the viewer service, the viewer and the JavaScript: `xbf`, `step`,
   `glb`, `stl`, `threemf`, `dxf`, `urdf`, `srdf`, `kicad_pcb`, `kicad_sch`. 3MF's id is `threemf`
   because an id must be a valid Python name. The registry (`cad.registry`) maps file extensions to ids (`.step`
   and `.stp` are `step`). `xbf` is a model built from code, and its document is its `.xbf` (`.xbf` is `xbf`),
@@ -71,8 +71,8 @@ CalculiX's ccx, its results a folder of standard files); a mechanism's joint sto
 (`cad.inspect(source, ranges=True)`, each joint swept against its parts); and engineering drawings (`@eng_drawing`).
 
 **MAY DEPEND ON** — the Python ecosystem it declares (OCP/build123d lazily, never at
-`import cad`), and nothing of the server's. Never app code, never JavaScript.
-Its one required dependency is numpy, the meshes' arrays: what the server imports of it -- the
+`import cad`), and nothing of the commands' side (law 3). Never app code, never JavaScript.
+Its one required dependency is numpy, the meshes' arrays: what the commands' side imports of it -- the
 document model, the protocol a client speaks, the build's words -- imports no CAD kernel. The
 kernel (OCP, build123d, bd_materials, threejs-materials, matplotlib, shapely) is its `build123d`
 extra, which cad installs, on first need, into the environment its kernel processes run in
@@ -91,10 +91,10 @@ build123d integration: a
 third-party technology and the application layer over it are an integration, named for the
 technology, and its extra carries the same name.
 
-**DEPENDED ON BY** — the server and the `cad` command (`cad._viewer`, `cad._cli` and their kin), in the same distribution, and
+**DEPENDED ON BY** — the commands' side (`cad._viewer`, `cad._cli` and their kin: the viewer service and the `cad` command), in the same distribution, and
 through them every skill that runs `cad`; the empty aliases `cad-server`, `cad-mcp` and `cadgen`,
 which install it at the same release.
-The viewer is the server's: it serves `cad._viewer`’s client, HTTP application and
+The viewer is that side's: its service serves `cad._viewer`’s client, HTTP application and
 every STEP and `.xbf` a page opens on one authenticated listener, without a relay, and builds nothing.
 
 ## The rest of the package's documentation
@@ -104,14 +104,14 @@ disagree, the design pages are right about what the code does.
 
 | Document | What it is for | Go there when |
 |---|---|---|
-| The viewer service's page, `docs/design/viewer-service.md` | The server's shape, its commands, cad's own update and where it keeps things | changing a command, the server's folders or the update |
+| The viewer service's page, `docs/design/viewer-service.md` | The viewer service's shape, the commands, cad's own update and where it keeps things | changing a command, the viewer service's folders or the update |
 | The CAD app's README, `docs/design/mcp.md` | What `cad mcp` does, serving the CAD app to an agent app | changing how an agent app reaches CAD |
 | The design pages' index, `docs/design/README.md` (its first table the words), and the pages it indexes beside it | A page per mechanism: models, the workers and the viewer, the door, document lifetime, progress, the viewer and the snapshot, exports, kinematics, materials, imports, the mesh, the wire format, sharing, element names, references, the memo, the build closure and a model's parameters. Read the index, then the one page | changing anything a build, an export, a snapshot or a served document does |
 
 ## The design laws
 
 A law is a rule the package keeps and the reason for it, in a few sentences. How each is carried out is
-a mechanism's business, and the mechanisms are in the design pages and the server's; each law names
+a mechanism's business, and the mechanisms are in the design pages; each law names
 where. Where a law and the code disagree, one of them is wrong: fix it in the change that found it.
 
 The laws describe what was built, not a template for what comes next. When adding a feature, a document
@@ -136,20 +136,20 @@ renumbers the list and every citation in the same change.
    the user's own, the same whatever release runs: state (settings and the library (the project folders, and the
    files a person opened, starred, built, shared or imported); never geometry or source),
    cache (the views it derived of a document, keyed by its bytes, a file's count and picture, valid for the file
-   as it is, a shared file's last view bundle (none of a model, an `.xbf`, a STEP or a DXF, whose page reads the
-   file itself) and where the service keeps its files, bytecode and the environments it
+   as it is, where each file of a pushed file's last push lives on the remote (`stored.json`, a file of any
+   kind) and where the service keeps its files, bytecode and the environments it
    installs, every one regenerable; never a copy of a model's `.xbf`) and the record folder in the temporary
    folder (each worker's and each reader's door, lock and state, and the viewer's). The code stays the only source of truth: a document is what its last run made,
-   and nothing reruns (the server's **Folders**; `cad._state.places`).
+   and nothing reruns (the viewer service's **Folders**; `cad._state.places`).
 3. **Three sides, by where the code runs.** *The package.* The library (`cad`: what a model imports
-   and what runs in a worker) imports nothing of the server's or the CAD app's, so a model runs where
-   only it is installed. The server (`cad._viewer`, `cad._cli`, `cad._telemetry` and their kin: the viewer
+   and what runs in a worker) imports nothing of the commands' side or the CAD app's, so a model runs where
+   only it is installed. The commands' side (`cad._viewer`, `cad._cli`, `cad._telemetry` and their kin: the viewer
    service, the commands, telemetry)
    imports the library's kernel-free modules and never the kernel or an integration's code that needs its
    extra (law 27).
    The CAD app's process (`cad._mcp.stdio`) is the standard library, the library's kernel-free modules and the
-   server's, and loads no kernel. The server reaches into the library, never the other way: its
-   telemetry is an observer the engine calls with plain facts. Inside the server two things are known
+   commands' side's, and loads no kernel. The commands' side reaches into the library, never the other way: its
+   telemetry is an observer the engine calls with plain facts. Inside the commands' side two things are known
    in one place each: the app that hosts cad, in its MCP adapter (`cad/_mcp/`); and the agent
    apps, the plugin and its skills, in `cad/_plugin/` (the table of apps, how the plugin is
    installed and updated in each, which older copies are ours to remove), which only the `cad plugin`
@@ -221,7 +221,7 @@ renumbers the list and every citation in the same change.
       tools' arguments. A command or an option the skills used is replaced, not kept: its old spelling
       runs nothing and answers in one line with the new one (exit 2), from one table (`cad._cli`'s).
       Nothing another program calls -- an installer, an earlier release's updater, an agent app's launch --
-      is removed before its replacement ships: it is kept, unlisted (the server's **Commands**).
+      is removed before its replacement ships: it is kept, unlisted (the viewer service's **Commands**).
       *Pressure-test*: every spelling the last release's skills ran either runs or names its replacement,
       and none runs the old code.
     - **Tier 2, the library's public imports**: what a model script imports. Changed only when a
@@ -238,7 +238,7 @@ renumbers the list and every citation in the same change.
       source or a rebuild because cad was updated; a document of an older format is refused in one line,
       saying what writes it anew (the design page **Build closure**).
     - **Tier 4, protocols where two releases meet while both run**: the viewer service's door and the
-      worker channel, the HTTP API, the CAD app's server and page, the version feed, the installation
+      worker channel, the HTTP API, the CAD app's MCP server and page, the version feed, the installation
       records, the analytics schemas. Each is numbered or frozen in a golden, so a break is never silent: a change
       within a number is additive, a breaking change bumps the number, and the side that meets a number
       it does not speak says so in one line, naming which package to update.
@@ -259,7 +259,7 @@ renumbers the list and every citation in the same change.
     push`, which uploads a file to the account's remote, and `cad clone`, which downloads a link's files
     from it, each failing loudly, in one line, where the network does not reach it) and the first fetch of
     an integration's environment, which says so in a line. The
-    pages load nothing from the internet (the server's **cad's own update** and **Telemetry**).
+    pages load nothing from the internet (the viewer service's **cad's own update** and **Telemetry**).
     *Pressure-test*: with every integration's environment made, and every request refused, then
     hanging, start the viewer, open a view, call each tool, and run a build, a snapshot and each
     integration's operation: each works, and nothing waits on a request.
@@ -309,8 +309,8 @@ renumbers the list and every citation in the same change.
 22. **One table names every document type and integration.** *The package.* The registry
     (`cad.registry`) is the single source for every layer: each type's id, extensions, MIME type, view,
     content and operations, with the integration each needs; each integration's name, extra, process
-    kind and any operation of its own. It is the standard library alone, because the server imports
-    it, and the server's, the viewer's and the JavaScript's lists of formats are read or generated from
+    kind and any operation of its own. It is the standard library alone, because the commands' side imports
+    it, and that side's, the viewer's and the JavaScript's lists of formats are read or generated from
     it (`python -m cad.registry --js`), never kept by hand.
 23. **A document type is one object.** *The package.* `cad.<type>` holds the type's decorator where it
     has one, its reader and its edit where it has them, and what the verbs run of it; a type's operation
@@ -344,8 +344,8 @@ renumbers the list and every citation in the same change.
 27. **An integration runs where its extra is installed.** *The package.* In the command's own process
     when that environment holds the extra, else in the integration's own environment
     (`cad[<integration>]` at the installation's release, made once on first need), as a subprocess. No
-    module of the server imports an integration's code that needs its extra: a module of it that is the standard
-    library alone (kicad's `_program`, its tables of exports, `_files`, `_models3d`) the server imports where it lists, serves
+    module of the commands' side imports an integration's code that needs its extra: a module of it that is the standard
+    library alone (kicad's `_program`, its tables of exports, `_files`, `_models3d`) the commands' side imports where it lists, serves
     or shares the tool's files. A command line an extra installs runs the same
     way (`cad run kicad-cli …`), headless in private homes, never one on PATH. cad runs the program its
     extra pins, unless `CAD_CCX` or `CAD_KICAD_CLI` names another copy of it. An integration with no
@@ -386,7 +386,7 @@ renumbers the list and every citation in the same change.
 
 `cad inspect` and `cad.inspect()` read existing files -- a model's document is its `.xbf` (`cad inspect arm.xbf`,
 `cad.inspect(handle)`) -- by the file's reader, one process per document file that holds it between its versions
-(else in their own process, the same answers), with no server and no build's worker; the command takes a
+(else in their own process, the same answers), with no viewer service and no build's worker; the command takes a
 share's link too, for this computer's copy of it (the design page **Sharing**). They never execute source to obtain a
 missing model or write its declared outputs. A model with no `.xbf` requires an explicit build. With no reference,
 `cad inspect` prints what the document holds -- its state, parts, bounds, volume (and a part
@@ -460,8 +460,7 @@ src/cad/
                          #   producers it registers (_producers)
   _engine/               # the engine, the library's private code: models and the worker every build runs
                          #   in, each document file's reader, documents, exports, the mesh, references, the stills, the
-                         #   client every command reaches the viewer by, and where things are
-                         #   on this computer (places)
+                         #   client every command reaches the viewer by
   coacd/                 # the coacd integration, CoACD's convex decomposition: the process of its own
                          #   that cuts a part's mesh into convex hulls for cad.mujoco.decompose
                          #   (_decomposer), which the engine starts and keeps the hulls of (_engine/hulls.py)
@@ -485,12 +484,11 @@ src/cad/
                          #   runs (manufacturing), each process's options, rules and findings
                          #   (dfm/, its README the mechanism), the numpy geometry the checks measure
                          #   with (meshops_printing, a mesh's, shared by both integrations;
-                         #   molding_geometry; sheet_plane), the runner of one operation the server's
+                         #   molding_geometry; sheet_plane), the runner of one operation a
                          #   command hands an environment that holds its integration (operation),
                          #   the joint stops a type with a mechanism runs (ranges: its signature
                          #   and options, stdlib only; the sweep is _engine/ranges.py),
-                         #   the earlier spellings (aliases), the
-                         #   external programs our code runs, found and run headless (programs), the
+                         #   the external programs our code runs, found and run headless (programs), the
                          #   runner `cad run` starts a program by (program: the program's
                          #   folder last on its path), the lazy kernel (lazy_kernel: `import
                          #   build123d` binds, the kernel loads on first use;
@@ -501,20 +499,25 @@ src/cad/
                          #   the checks' door, the version, and the stress study a B-rep type
                          #   runs (fea: its signature and options in operation, stdlib only; the
                          #   study file, the mesh, the solve, the checks and the files it writes)
+  _compat/               # the earlier spellings (aliases), the environment variables' earlier names (env)
+                         #   and the bridge that carries computers on 0.10.0 to 0.11.11 forward (bridge)
+  _state/                # where things are on this computer (places), and the state the commands and the
+                         #   viewer read and write: the settings and the library
+  _libcad/               # libcad, loaded by ctypes: what is read from a kernel file or a drawing
 src/cadgen/              # the deprecated import alias: every name and every module of it is cad's
                          #   own (law 14's earlier name)
 cad.pth                  # at the wheel's root: the lazy kernel (setup.py puts it there)
 cad.start                # the same step for Python 3.15 and later, which ignore cad.pth's imports (PEP 829)
 ```
 
-The server and the transport say their own shapes and commands in their own READMEs,
+The commands' side and the transport say their own shapes and commands in their own READMEs,
 `docs/design/viewer-service.md` and `docs/design/mcp.md`.
 
 ## Native KiCad files
 
 A `.kicad_pcb` is source, edited in KiCad or as text: the library never builds, caches or writes back an XCAF model
 of a board, and reads no board or schematic in Python. The viewer's page reads each itself, with a reader of the file
-format of its own, from the project's files the server lists and sends it (`cad/_viewer/kicad_project.py`),
+format of its own, from the project's files the viewer service lists and sends it (`cad/_viewer/kicad_project.py`),
 the pours as the file saved them. A script reads a board or a schematic through KiPy inside its edit (below):
 `cad.kicad_pcb.read`, `inside` and `cad.kicad_sch.read`, removed in 0.12, say so in one line. cad draws no still of either and says nothing of one in one look: `cad snapshot
 BOARD OUT.png` answers in one line with KiCad's own plot, `cad run kicad-cli pcb export png ...` (a schematic's `sch
@@ -529,7 +532,7 @@ exported STEP enters the ordinary foreign-file path. A board's GLB holds its cop
 as well as the board and its parts, each KiCad's own mesh; its STEP the board and its parts alone.
 
 A `.kicad_sch` is source too, read the same way by the viewer's page: the whole hierarchy from its project's root
-sheet (whichever of its sheets it is given; the server lists every sheet the hierarchy names, `cad.kicad._files`),
+sheet (whichever of its sheets it is given; the viewer service lists every sheet the hierarchy names, `cad.kicad._files`),
 its nets the names `kicad-cli sch export netlist` gives, which are the board's. KiCad owns
 ERC (`cad.kicad.erc`, `cad kicad erc SCHEMATIC`: KiCad's findings alone, of the hierarchy from the project's root
 sheet, the `<project>.kicad_sch` beside its `.kicad_pro`, `cad.kicad._files`) and the exports

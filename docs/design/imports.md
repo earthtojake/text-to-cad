@@ -53,11 +53,11 @@ The conversion is the author's: the engine writes no derived file beside an inpu
 `xbf.read` of a converted STEP is `step.read` of the STEP: the same geometry, names, colours and
 materials.
 
-**A STEP is parsed in a reader process.** OCCT's XCAF reader works in many times the memory of
+**A STEP is parsed in a process of its own.** OCCT's XCAF reader works in many times the memory of
 what it makes (2.3 GB for a 354 MB file) and the allocator keeps most of it, so a worker that
-parsed a STEP would hold that for its life. A build starts one reader process on its first STEP
-read, reuses it for the build's other reads and closes it when the build ends; the reader
-answers with the document described as data (products, names, colours, materials, element
+parsed a STEP would hold that for its life. A build starts one parsing process (`reader.Reader`)
+on its first STEP read, reuses it for the build's other reads and closes it when the build ends;
+it answers with the document described as data (products, names, colours, materials, element
 names, components) and one `BinTools` dump of the parts' shapes and the components' locations,
 and the worker assembles the tree from them. A shape written and read once is what a saved
 document reads back, so the tree is a function of the file. An xbf is read in the worker by the
@@ -66,6 +66,6 @@ document's own retrieval driver.
 **A STEP is the file it is.** A STEP can name other files as its parts (an external document
 reference, `DOCUMENT_FILE`), which the XCAF reader's transfer would open -- beside it, above it or
 anywhere by an absolute path -- and add to the document as the STEP's own. Every STEP read
-(`step.read`'s reader process, an export's and a snapshot's, `document.refuse_external_files`; and a document's reader's,
+(`step.read`'s parsing process, an export's and a snapshot's, `document.refuse_external_files`; and a document's reader's,
 libcad's, **The readers**) checks the parsed file before it transfers it and refuses one that
 names another file.

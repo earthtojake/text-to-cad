@@ -7,8 +7,8 @@ library README's **Manufacturing checks** says what the check is for and how it 
 ## Two layers
 
 **Facts.** An integration measures the part and answers a report of plain data: millimetres, degrees,
-square millimetres, cubic millimetres and ratios. Exact geometry -- a STEP, an xbf, a document the viewer service
-holds (its id or a model's handle), a live build123d shape -- is measured on its B-rep by the build123d
+square millimetres, cubic millimetres and ratios. Exact geometry -- a STEP, an xbf, a model's document
+(its id or a model's handle), a live build123d shape -- is measured on its B-rep by the build123d
 integration (`cad/build123d/_dfm_<process>.py` over the shared core, `_dfm_brep.py`); a mesh -- an STL, a 3MF,
 a GLB -- by the trimesh integration (`cad/trimesh/_printing.py`), for 3D printing alone; a DXF, a sheet's cut
 file, with ezdxf, build123d's own DXF library (`cad/build123d/_dfm_dxf.py`). CNC machining, sheet metal and
@@ -137,7 +137,7 @@ then starts the integration's environment, which reads the document (`_dfm_brep.
 process (`manufacturing.declared`) and resolves the options for it, refusing there an option of another
 process (`--pull` on a machined part) with the declared route named. A refusal there comes back to the
 command with its reason (`cad._internal.operation`'s answer carries `reason`: `invalid_argument` for an
-argument refused by name, `not_found` for a document the viewer service does not hold), so it exits 2 as the same
+argument refused by name, `not_found` for an id whose file is not found), so it exits 2 as the same
 refusal does in the command's own process. Given `--process`, every option is resolved and refused before
 the read.
 
@@ -187,7 +187,7 @@ the report's `not_measured`, `{family: why}` -- a mesh's `holes`, `pins` and `de
 as a fact (`families_not_measured`, info, listing the rules that judge nothing): the check stays what the
 rest makes it. An error found wins over what was not checked -- `failed`, exit 1, its
 line saying `; not checked: <code> xN` too: the part fails whatever else was not judged. The command also
-exits 3 for a check that did not run to its end -- the viewer service stopped it (its document changed under it, it
+exits 3 for a check that did not run to its end -- it was stopped (its document changed under it, it
 went past its time or its memory), lost its process or stopped itself, the integration's environment gave no
 answer, the check crashed -- never 1, which
 says the part fails: under `--json` the failure's document, `{"ok": false, "error": ..., "status":
@@ -388,7 +388,7 @@ count a summary says.
   call is refused (`ArgumentRefused`, exit 2), naming each route and its parts, as one that declares none is.
 - The source unreadable is `document_unreadable` or `mesh_unreadable`, a missing file `invalid_target` (the
   command refuses one first, `not_found`, exit 2), a document with no part that has a face
-  `document_empty`: each `not_checked`. A document id the viewer service does not hold is its `NotHeld` (the
+  `document_empty`: each `not_checked`. A document id whose file is not found is its `NotHeld` (the
   command's `not_found`, exit 2). A part with no face beside others (an empty
   label an exporter left) is skipped and said, `empty_parts` (info).
 - **Not a solid.** Exact geometry is a part of material: a part holding no closed solid of any volume -- an
@@ -430,7 +430,7 @@ holds `cad.trimesh.printing(mesh)`, `orientations` (the report as data).
 
 ## CNC machining
 
-Exact geometry only (STEP, xbf, a document the viewer service holds, a live build123d shape); a mesh is refused.
+Exact geometry only (STEP, xbf, a model's document by its id, a live build123d shape); a mesh is refused.
 Options: `--axes 3|4|5` (default 3), `--turning`, `--tools 3,6,10` (end mill diameters, mm), `--stock 100x60x25`
 (mm; default the part's box), plus `--material`.
 
@@ -792,7 +792,8 @@ What is cad's own and why (each rule's note says it again): the tool floor for s
 micro reach and the saw's; `cnc.setups`' five (the guide says a part rotated three or four times: four rotations
 are five clampings); `cnc.drill_size`'s 0.005 mm (the guide recommends a standard drill and states no
 tolerance); `cnc.tall_feature`'s four; the draft a wall may have (25 degrees) and an engraving's depth (1 mm);
-`cnc.part_size_limit` (twice the cited network's sizes: a specialist's machine); turning's slenderness (ten
+`cnc.part_size_limit` (a specialist's machine: 4000 mm long, twice the cited network's longest milled part and
+four times its lathes' 990; 1000 mm across a lathe, over twice its 431); turning's slenderness (ten
 diameters a section), groove depth (a quarter of the bore a warning, half of it the geometric limit, an error)
 and width (five). The part's size alone fails no part: long-bed mills and vertical lathes exist, so both size
 rules are warnings, and only a `--stock` given that the part does not fit is an error.
@@ -865,13 +866,16 @@ turned profile itself (only a hole's drill point is read).
 
 ### Budgets
 
-A part is meshed once and sampled about 400 x sqrt(faces) points by area, at most 6000, each face 1 to 16 (rays grow
-with the face count's square root, not the triangulation). Rays along one direction look up a grid of the faces' box
-shadows square to it. A point no machine direction reaches is probed on two points a face, at most 32 directions
-each (the part's own normals and axes first, then every 15 degrees about each world axis, then 200 over the
-sphere); a point that fails all 32 reads as having no line of sight -- a stated cap, so a rare direction can be
-missed (a face of revolution's own axis is tried first: a deep bore's wall sees out along it alone). A face's
-unreached share is read on at most 16 points, its disc cutter's reach on 4. A part of more than 4000 faces is
+A part is meshed once and sampled about 400 x sqrt(faces) points by area, at most 6000, each face 1 to 16 (a
+free-form face up to 128; rays grow with the face count's square root, not the triangulation). Rays along one
+direction look up a grid of the faces' box shadows square to it. A point no machine direction reaches is probed on
+two points a face (`PROBED_PER_FACE`): the part's own directions first (its planes' normals, its cylinders' and
+cones' axes, by area, the first 64), then each direction of the spread set that faces it (`_SPREAD`: every 15
+degrees about each world axis and the 218 through a cube's surface); a face's other points try the directions
+that reached its probed ones, then the 16 that reached the most. A point that fails them all reads as having no
+line of sight -- a stated cap, so a rare direction can be missed (a face of revolution's own axis is tried first:
+a deep bore's wall sees out along it alone). A face's unreached share is read on at most 16 points (128 on a
+free-form face), its disc cutter's reach on 4. A part of more than 4000 faces is
 not measured (`FACE_BUDGET`); rays' boxes are tested together a batch of at most a million ray-face pairs
 (`BATCH_PAIRS`), so memory a batch does not grow with the part's faces. Time is not bounded otherwise: a ray
 costs with the edges of the face it crosses (a plate of 576 holes takes most of a minute).
