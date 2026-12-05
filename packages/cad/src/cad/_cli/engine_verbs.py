@@ -919,11 +919,15 @@ def _status(args: argparse.Namespace, _prog: str) -> int:
 
     account, why = summary()
     shared = settings()
+    from cad._engine.workers import record_refusal
+
+    refused = record_refusal()  # no worker or reader can start: said beside the count
     if args.json:
         print(json.dumps({"viewer": viewer, "workers": workers, "cap": record.worker_cap(), "readers": readers,
-                          "readerCap": record.reader_cap(), "account": account, "sharing": shared}, indent=2))
+                          "readerCap": record.reader_cap(), "record": refused, "account": account,
+                          "sharing": shared}, indent=2))
     else:
-        print(status_text(viewer, workers, record.worker_cap(), readers, record.reader_cap()))
+        print(status_text(viewer, workers, record.worker_cap(), readers, record.reader_cap(), refused))
         print(account_text(account, why))
         print(sharing_text(shared))
     return 0
@@ -1070,11 +1074,13 @@ def workers_text(workers: list[dict[str, Any]], cap: Any) -> str:
 
 
 def status_text(viewer: dict[str, Any] | None, workers: list[dict[str, Any]], cap: Any,
-                readers: list[dict[str, Any]] | None = None, reader_cap: Any = None) -> str:
+                readers: list[dict[str, Any]] | None = None, reader_cap: Any = None, refused: str | None = None) -> str:
     """``cad status``'s lines: the viewer -- where it serves, its process and release, how long it has run, the apps
     that hold it -- or that none runs; then the workers against their cap and a line per worker: its script, its
     state (a build's last progress frame where it builds), its memory, how long since it was used and whether a page
-    watches it; then, where any runs, the documents' readers against their cap, a line each: its file, the same."""
+    watches it; then, where any runs, the documents' readers against their cap, a line each: its file, the same.
+    ``refused``: why the record folder cannot be used (``workers.record_refusal``), said under the workers' count, as
+    every run then builds in its own process."""
     from cad._update.launch import COMMAND
 
     lines = []
@@ -1101,6 +1107,8 @@ def status_text(viewer: dict[str, Any] | None, workers: list[dict[str, Any]], ca
     else:
         lines.append("viewer    not running (`cad viewer` starts it)")
     lines.append(workers_text(workers, cap))
+    if refused:
+        lines.append(f"  no worker can start, so each run builds in its own process ({refused})")
     names = [Path(str(worker.get("script"))).name for worker in workers]
     width = max((len(name) for name in names), default=0)
     for worker, name in zip(workers, names):

@@ -138,10 +138,25 @@ def lost(item: record.Entry) -> WorkerLost:
     lines of its ``stderr.log`` (or the crash log a sweep kept of it)."""
     state = item.state() or {}
     if state.get("overMemory"):
-        return WorkerLost("the worker passed its memory ceiling (CAD_WORKER_CEILING_MB) during the build "
-                          "and was stopped: the model needs less memory, or a higher ceiling", "over_memory")
+        return WorkerLost(over_memory(state.get("ceilingPassed")), "over_memory")
     tail = _tail(item)
     return WorkerLost("the worker exited during the build" + (":\n" + "\n".join(tail) if tail else ""), "exited")
+
+
+def over_memory(passed: Any) -> str:
+    """The words of a build stopped at its worker's memory ceiling, of what its state says of it (``ceilingPassed``:
+    the memory it reached, the ceiling, and what the worker held as the build began): where the ceiling is below what
+    the worker held before the model did anything, the ceiling is the thing to raise; else the model or the ceiling."""
+    passed = passed if isinstance(passed, dict) else {}
+    used, ceiling, before = (passed.get(name) for name in ("used", "ceiling", "before"))
+    said = "the worker passed its memory ceiling (CAD_WORKER_CEILING_MB) during the build and was stopped"
+    if isinstance(used, (int, float)) and isinstance(ceiling, (int, float)):
+        said = (f"the worker passed its memory ceiling during the build ({used:.0f} MB of {ceiling:.0f} MB, "
+                "CAD_WORKER_CEILING_MB) and was stopped")
+    if isinstance(before, (int, float)) and isinstance(ceiling, (int, float)) and before >= ceiling * 0.9:
+        return (f"{said}: the ceiling is below what a worker holds before it builds anything (about {before:.0f} MB): "
+                "raise CAD_WORKER_CEILING_MB")
+    return f"{said}: the model needs less memory, or a higher ceiling"
 
 
 def _tail(item: record.Entry) -> list[str]:
@@ -186,10 +201,26 @@ def answers(item: record.Entry, timeout: float = 1.0) -> bool:
 
 def _record_folder() -> str | None:
     """Why the record cannot hold a worker here, or None: its folder made and this user's alone."""
+    refusal = record_refusal()
+    if refusal is not None:
+        return refusal
     try:
         folder = places.make_engine_dir()
     except OSError as error:
         return f"the record folder {places.engine_dir()} is refused: {error.strerror or error}"
+    return places.folder_refusal(folder)
+
+
+def record_refusal() -> str | None:
+    """Why the record folder there now cannot be used, making nothing (``cad status``'s): a file or another thing
+    where the folder would be, or a folder that is not this user's alone; None where it can be, or is not made yet."""
+    folder = places.engine_dir()
+    try:
+        if not folder.is_dir():
+            return None if not os.path.lexists(folder) else (
+                f"the record folder {folder} cannot be used: it is not a folder; CAD_RUNTIME_DIR moves it")
+    except OSError as error:
+        return f"the record folder {folder} is refused: {error.strerror or error}"
     return places.folder_refusal(folder)
 
 

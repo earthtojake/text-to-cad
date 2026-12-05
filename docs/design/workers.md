@@ -32,7 +32,9 @@ the others hold, and two whose builds end together decide nothing about each oth
   enough are idle.
 - **A ceiling on a busy worker.** A build in native code cannot stop itself, so a worker past `CAD_WORKER_CEILING_MB`
   (default: half the machine's memory, at least 4 GiB; `0` for none) stops its own work: the build fails as one out
-  of memory, saying at what size and past which setting.
+  of memory, said once (the worker's own line goes to its log alone), at what size and past which setting, and,
+  where the ceiling is below what the worker held as the build began, that the ceiling is what to raise
+  (`workers.over_memory`, of its state's `ceilingPassed`).
 - **Near its ceiling, it goes after its build.** A worker that holds more than three quarters of its ceiling once
   its build is answered goes, alone or not, and its report says so (`retired`; idle, past a preview, it goes the
   same way): the next build, a fresh worker's, always has a quarter of the ceiling to grow in. A worker of a 166 MB
@@ -188,7 +190,10 @@ A worker's line is its script, its process, its state (a build's last progress f
 outside each process as status runs (`worker.resident_of`), where the system says it, the state's own figure
 (written when the member was last idle) otherwise. A member whose state says
 `idle` is dialled first, all at once: one that does not greet within a second is said `not answering`, never
-`idle` (`cad stop` ends it). With nothing running it says
+`idle` (`cad stop` ends it). A worker is named by its script's one spelling, the real path its key is made of
+(`record.json`'s `script`), whichever spelling -- a link -- its first run used. Where the record folder cannot be used
+(a file where it would be, one not this user's alone), a line under the count says so: no worker can start, and each
+run builds in its own process (`--json`: `record`). With nothing running it says
 `viewer    not running` and `workers   0 of N`. A reader's line is its file, its process, its state, its memory and
 how long since it was used; with none running there is no `readers` line (`--json` lists `readers` and `readerCap`
 always).

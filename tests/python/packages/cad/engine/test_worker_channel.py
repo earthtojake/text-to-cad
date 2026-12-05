@@ -237,6 +237,17 @@ class BuildTest(WorkerCase):
         self.assertEqual(asked, {"failed": "unknown request 'read'"})
         self.assertFalse({"reads", "released"} & set(item.state() or {}), item.state())
 
+    @unittest.skipIf(os.name == "nt", "a link needs a privilege on Windows")
+    def test_a_worker_reached_by_a_link_records_its_script_by_the_one_spelling_its_key_is_made_of(self) -> None:
+        from cad._engine import record
+
+        script = self.script("linked")
+        link = self.scripts / "link.py"
+        link.symlink_to(script)
+        self.reached(link)
+        [item] = record.entries()
+        self.assertEqual((item.record() or {}).get("script"), str(script))
+
     def test_a_build_of_another_environment_is_refused(self) -> None:
         script = self.script("other")
         worker = self.reached(script)
@@ -537,15 +548,23 @@ class LeaveTest(WorkerCase):
         self.assertEqual(record.entries(), [])
         workers.last_reason = None
 
-    def test_a_build_past_the_memory_ceiling_stops_the_worker_and_says_so(self) -> None:
+    def test_a_build_past_the_memory_ceiling_stops_the_worker_and_says_so_once(self) -> None:
         from cad._engine import record, workers
 
         script = self.script("gated", GATED)
         worker = self.reached(script, CAD_WORKER_CEILING_MB="1")
+        heard: list[dict] = []
         with self.assertRaises(workers.WorkerLost) as lost:
-            worker.request(self.order(worker, script))
+            worker.request(self.order(worker, script), heard.append)
         self.assertEqual(lost.exception.reason, "over_memory")
-        self.assertIn("memory ceiling", str(lost.exception))
+        self.assertRegex(str(lost.exception), r"^the worker passed its memory ceiling during the build \(\d+ MB of 1 MB, "
+                                              r"CAD_WORKER_CEILING_MB\) and was stopped: the ceiling is below what a "
+                                              r"worker holds before it builds anything \(about \d+ MB\): raise "
+                                              r"CAD_WORKER_CEILING_MB$")
+        self.assertFalse([frame for frame in heard if "memory ceiling" in str(frame.get("log"))], "said once")
+        self.assertEqual(workers.over_memory({"used": 9000, "ceiling": 8000, "before": 400}),
+                         "the worker passed its memory ceiling during the build (9000 MB of 8000 MB, "
+                         "CAD_WORKER_CEILING_MB) and was stopped: the model needs less memory, or a higher ceiling")
         awaited(lambda: not alive(worker.pid), what="the worker past its ceiling gone")
         record.sweep()
 
@@ -696,6 +715,23 @@ class AloneTest(WorkerCase):
         self.assertIsNone(built.fresh)
         self.assertIn("with no worker (the record folder", said.getvalue())
         self.assertNotIn("server", said.getvalue())
+
+    def test_a_record_folder_that_is_a_file_is_said_to_be_no_folder_by_a_run_and_by_status(self) -> None:
+        from cad._cli.engine_verbs import status_text
+        from cad._engine import api, workers
+
+        blocked = self.root / "a-file"
+        blocked.write_text("", encoding="utf-8")
+        script = self.script("refused")
+        said = io.StringIO()
+        with mock.patch.dict(os.environ, {"CAD_RUNTIME_DIR": str(blocked)}), redirect_stderr(said):
+            built = api.build_script(script, progress=False)
+            refused = workers.record_refusal()
+        self.assertTrue(built.ok, built.models)
+        self.assertIn(f"with no worker (the record folder {blocked} cannot be used: it is not a folder; "
+                      "CAD_RUNTIME_DIR moves it)", said.getvalue())
+        self.assertEqual(status_text(None, [], 4, refused=refused).splitlines()[1:3],
+                         ["workers   0 of 4", f"  no worker can start, so each run builds in its own process ({refused})"])
 
 
 if __name__ == "__main__":

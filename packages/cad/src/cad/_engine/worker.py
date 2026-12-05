@@ -782,6 +782,7 @@ class Serving:
         # The memory ceiling its builds are held to (``watch_ceiling``), of the environment it started in: a run's
         # changes none.
         self.ceiling = memory_ceiling_mb()
+        self.before: int | None = None  # what it held as its build or preview under way began, in MiB
         self.door: Any = None
         self.said_cache: str | None = None
         self.state: dict[str, Any] = {"state": "starting", "lastUsed": time.time(), "rssMb": None, "busySince": None,
@@ -871,9 +872,15 @@ class Serving:
         an ``over_memory`` outcome), and it exits ``OVER_MEMORY``."""
 
         def stop(used: float, ceiling: float) -> None:
-            print(f"cad: the build passed the memory ceiling ({used:.0f} MB of {ceiling:.0f} MB, "
-                  "CAD_WORKER_CEILING_MB): the worker stops", file=sys.stderr, flush=True)
-            self.set(overMemory=True, outcome={"failed": "over_memory", "at": time.time(), "error": "over_memory"})
+            # To its log alone (not a model's line, which the run would show): the run says it once, of the state.
+            try:
+                os.write(2, (f"cad: the build passed the memory ceiling ({used:.0f} MB of {ceiling:.0f} MB, "
+                             "CAD_WORKER_CEILING_MB): the worker stops\n").encode())
+            except OSError:
+                pass
+            self.set(overMemory=True, ceilingPassed={"used": round(used), "ceiling": round(ceiling),
+                                                     "before": self.before},
+                     outcome={"failed": "over_memory", "at": time.time(), "error": "over_memory"})
             os._exit(OVER_MEMORY)
 
         watch_ceiling(lambda: self.busy, stop, self.ceiling)
@@ -1034,6 +1041,8 @@ class Serving:
         request, send = job.request, job.send
         began = time.perf_counter()
         fresh = self.built == 0
+        held = footprint_mb(os.getpid())  # as the ceiling reads it
+        self.before = None if held is None else round(held)
         self.busy = True
         self.set(state="building", progress=None, lastUsed=time.time(), busySince=time.time())
         reports: list[dict[str, Any]] = []
@@ -1132,6 +1141,8 @@ class Serving:
 
         request, send = job.request, job.send
         ident = str(request.get("document"))
+        held = footprint_mb(os.getpid())  # as the ceiling reads it
+        self.before = None if held is None else round(held)
         self.busy = True
         self.set(state="previewing", lastUsed=time.time(), busySince=time.time())
         try:
@@ -1277,7 +1288,10 @@ def serve(key: str, script: str) -> int:
     except OSError:
         pass
     serving.take_output()
-    held.write("record.json", {"format": "cad worker/1", "pid": os.getpid(), "script": script,
+    from cad._engine.ids import canonical
+
+    # Its script by the one spelling its key is made of (``workers.key``), whichever spelling its first run used.
+    held.write("record.json", {"format": "cad worker/1", "pid": os.getpid(), "script": canonical(script),
                                "python": sys.executable, "prefix": sys.prefix, "release": serving.release,
                                "channel": "loopback" if door.LOOPBACK else "fifo", "started": time.time(),
                                "key": key})
