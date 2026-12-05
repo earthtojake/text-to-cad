@@ -567,6 +567,29 @@ class AppTableTests(PluginRuns):
         self.assertIn("said: Failed to update marketplace(s): ", str(caught.exception))
         self.assertEqual(caught.exception.reason, "network")
 
+    def test_a_failed_command_is_named_by_its_program_and_what_it_does(self) -> None:
+        """``computer.named``: never an option, its value or a path, which are not the command."""
+        self.programs("pi")
+        self.write(".cursor/plugins/local/text-to-cad/.git/config",
+                   '[remote "origin"]\n\turl = https://github.com/earthtojake/text-to-cad.git\n')
+        cursor = [app for app in apps.APPS if app.key == "cursor"]
+        for failing, said in (("git:fetch", "Cursor: failed: `git fetch` said: git: something went wrong"),
+                              ("git:clone", "Cursor: failed: `git clone` said: git: something went wrong")):
+            with self.subTest(failing=failing):
+                if failing == "git:clone":  # no clone there yet: one is made
+                    computer.discard(self.home / ".cursor/plugins/local/text-to-cad")
+                lines = []
+                apps.install_apps(computer.Here(self.environ(FAKE_FAIL=failing)), source.Source(), cursor,
+                                  say=lines.append)
+                self.assertEqual(lines[:1], [said])
+        here = computer.Here(self.environ(FAKE_FAIL="pi"))
+        with self.assertRaises(computer.Failed) as caught:  # a checkout's folder, as a development install gives it
+            here.must([self.bin / "pi", "install", self.root / "checkout"])
+        self.assertEqual(str(caught.exception), "`pi install` said: pi: something went wrong")
+        # An npm command on Windows is a .cmd file, its case as PATHEXT spells it.
+        self.assertEqual(computer.named([self.bin / "codex.CMD", "plugin", "marketplace", "add", "earthtojake/x"]),
+                         "codex plugin marketplace")
+
     def test_a_command_the_network_failed_is_counted_as_network(self) -> None:
         """``Ran.reason``: ``network`` where what a command printed says the network failed it (git's, curl's and
         Node's words, in any case), ``timeout`` where cad stopped it, else ``command``; always one of ``REASONS``."""
@@ -675,7 +698,7 @@ class AppTableTests(PluginRuns):
         self.programs("codex", "gemini")
         done = self.run_install(FAKE_FAIL="codex")
         self.assertEqual(0, done.returncode, done.stderr)
-        self.assertIn("Codex: failed: `plugin marketplace` said: codex: something went wrong", done.stdout)
+        self.assertIn("Codex: failed: `codex plugin marketplace` said: codex: something went wrong", done.stdout)
         self.assertIn("Gemini CLI: installed", done.stdout)
 
 

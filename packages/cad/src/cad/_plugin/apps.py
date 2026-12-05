@@ -588,7 +588,7 @@ def gemini(app: App, here: Here, context: Context) -> Outcome:
         kept = enablement.read_bytes() if enablement.is_file() else None
         removed = run(["extensions", "uninstall", PLUGIN])
         if not removed.ok:
-            raise Failed(f"`extensions uninstall` said: {removed.last()}", removed.reason)
+            raise Failed(f"`gemini extensions uninstall` said: {removed.last()}", removed.reason)
         ran = put_in()
         if not ran.ok and not ours_now():
             if folder.exists() or folder.is_symlink():

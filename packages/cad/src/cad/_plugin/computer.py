@@ -100,6 +100,23 @@ class Ran:
         return line[:LAST_CHARACTERS] if line else f"exit status {self.code}"
 
 
+def named(argv: Sequence[Any]) -> str:
+    """A command by its name, as a failure says it: its program (without Windows' ``.exe``, ``.cmd`` or ``.bat``) and
+    the first two words after it that name what it does, never an option, a value or a path: ``git fetch`` for
+    ``git -C <folder> fetch --quiet ...``, ``git clone`` for ``git clone --quiet ...``, ``claude plugin marketplace``
+    for ``claude plugin marketplace add <repo>``."""
+    program = Path(str(argv[0]))
+    words = [program.stem if program.suffix.lower() in (".exe", ".cmd", ".bat") else program.name]
+    for word in (str(part) for part in argv[1:]):
+        if re.fullmatch(r"[a-z][a-z0-9-]*", word):
+            words.append(word)
+            if len(words) == 3:
+                break
+        elif len(words) > 1:
+            break
+    return " ".join(words)
+
+
 class Failed(Exception):
     """One app's step failed: the message says why, in a few words, and ``reason`` in one (``REASONS``)."""
 
@@ -202,9 +219,11 @@ class Here:
         return Ran(process.returncode, (out or b"").decode("utf-8", "replace"))
 
     def must(self, argv: Sequence[Any], **options: Any) -> Ran:
+        """``run``, and ``Failed`` where the command failed: the command by its name (``named``), and its most
+        telling line (``Ran.last``)."""
         ran = self.run(argv, **options)
         if not ran.ok:
-            raise Failed(f"`{' '.join(str(word) for word in argv[1:3])}` said: {ran.last()}", ran.reason)
+            raise Failed(f"`{named(argv)}` said: {ran.last()}", ran.reason)
         return ran
 
     # Where cad keeps its state (cad's own `state_dir`, and Windows 0.10.0's): a plugin folder an earlier installer
