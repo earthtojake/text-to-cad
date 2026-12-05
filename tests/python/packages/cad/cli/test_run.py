@@ -310,6 +310,22 @@ class ProjectFolderLastTest(unittest.TestCase):
                     self.assertIn("bounds 10 × 20 × 3 mm", done.stdout, done.stderr)
                 self.assertIn(f"took {stem}.py::part warm", done.stdout, done.stderr)
 
+    def test_a_script_that_does_not_compile_is_said_as_python_says_it_and_nothing_is_made_for_it(self) -> None:
+        # Its scan reads none of its imports: an environment made of that would be one of cad alone, never used.
+        folder = self.folder / "unclosed"
+        folder.mkdir()
+        script = folder / "unclosed.py"
+        script.write_text("import build123d as bd\nfrom cad import xbf\n\n\n@xbf\ndef part():\n"
+                          "    return bd.Box(1, 2, (3)\n", encoding="utf-8")
+        python = viewer_service.run([sys.executable, str(script)], cwd=folder, env=self.env)
+        done = viewer_service.run([sys.executable, "-P", "-m", "cad._cli", "run", "unclosed.py"], cwd=folder,
+                                  env=self.env)
+        self.assertEqual((done.returncode, done.stdout, done.stderr), (1, "", python.stderr))
+        self.assertIn("SyntaxError", python.stderr)
+        status = viewer_service.run([sys.executable, "-m", "cad._cli.engine_verbs", "status", "--json"], env=self.env)
+        self.assertEqual(status.returncode, 0, status.stderr)
+        self.assertNotIn(script.name, [Path(row["script"]).name for row in json.loads(status.stdout)["workers"]])
+
 
 class RunIsHeadlessTest(unittest.TestCase):
     def setUp(self) -> None:

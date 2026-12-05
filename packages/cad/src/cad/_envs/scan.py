@@ -142,6 +142,7 @@ class _Reader:
         self.seen: set[Path] = set()
         self.queue: list[Path] = []
         self.found: set[str] = set()
+        self.unparsed: set[Path] = set()  # the files passed over, which do not parse
 
     def module(self, dotted: str) -> None:
         """An absolute import: its integration, and each local file of it and of its parents."""
@@ -182,12 +183,14 @@ class _Reader:
 
     def read(self, source: str, path: Path) -> None:
         """One file's imports, its uses of cad's names and its decorators (see the module); a file that does
-        not parse is passed over: Python says what is wrong with it when it runs."""
+        not parse is passed over (``unparsed``): Python says what is wrong with it when it runs, and ``cad run``
+        of a script that does not parse says it before it makes anything."""
         from cad._internal.integrations import needs, needs_call
 
         try:
             tree = ast.parse(source, filename=str(path))
         except (SyntaxError, ValueError):
+            self.unparsed.add(path)
             return
         bound: dict[str, str] = {}  # a name bound here to one of cad's own, and that name's dotted path
         for node in ast.walk(tree):
@@ -228,11 +231,12 @@ class _Reader:
 
 
 def scan(*, script: str | os.PathLike | None = None, module: str | None = None, code: str | None = None,
-         cwd: str | os.PathLike | None = None, roots: list[str | os.PathLike] | tuple = ()) -> set[str]:
+         cwd: str | os.PathLike | None = None, roots: list[str | os.PathLike] | tuple = (),
+         unparsed: set[Path] | None = None) -> set[str]:
     """The integrations (the library's table's keys) the program uses, by a static scan of its source and
     the local modules it imports (see the module): a ``script``'s file, a ``module`` found under the working
     folder ``cwd``, or ``code`` run there. ``roots``: more folders absolute imports resolve in (a project's,
-    its ``src``)."""
+    its ``src``). ``unparsed`` is given each file the scan passed over, resolved, as it does not parse."""
     here = Path(cwd or os.getcwd()).resolve()
     if script is not None:
         path = Path(script).resolve()
@@ -249,4 +253,6 @@ def scan(*, script: str | os.PathLike | None = None, module: str | None = None, 
     elif code is not None:
         reader.read(code, here / "<string>")
     reader.drain()
+    if unparsed is not None:
+        unparsed.update(reader.unparsed)
     return reader.found

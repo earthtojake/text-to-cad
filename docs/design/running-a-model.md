@@ -60,7 +60,9 @@ verbosity) key nothing. What it adds is two things:
   `cad` gets the device's pin.
 - **The environment.** `cad run` makes it itself, each line said as it comes, offline first from uv's
   cache, with the base's link mode, find-links and index settings (`extras.Making`); a sandbox that refuses it
-  the write refuses the run, in uv's words. Then `cad run`, which may run in an agent's sandbox, runs the
+  the write refuses the run, in uv's words. A script its scan cannot read, as it does not parse, is said first, as
+  Python says it, and exits 1 with nothing made -- no environment of none of its imports, no worker -- where
+  `cad`'s own Python is on the environment's line (`cad._cli.run._unparsed`; on another, the program's run says it). Then `cad run`, which may run in an agent's sandbox, runs the
   program with that environment's Python, in the caller's folder and environment, its folder (Python's: off
   Windows, a link's is that of the file it names) last on its module search path (`cad._internal.program`),
   and what stops it said as Python says it, its own frames alone. A command is the environment's own file, never
