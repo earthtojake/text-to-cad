@@ -107,6 +107,32 @@ class Liveness(RecordCase):
             taken[0].write(record.STATE, {"state": "retiring"})
             self.assertIsNone(record.claim("d" * 16))
 
+    @unittest.skipIf(os.name == "nt", "Windows removes no open file: a live member's folder is not removed under it")
+    def test_a_member_whose_folder_was_made_again_by_the_next_of_its_key_touches_none_of_it_and_goes(self) -> None:
+        # Its folder removed while it lives (a sweep of the temporary folder) and made again by the next worker of its
+        # script: that folder is the next one's, which the first neither writes nor removes, and its idle look has it go.
+        from types import SimpleNamespace
+
+        from cad._engine.worker import goes
+
+        first = self.worker("e" * 16)
+        folder = first.entry.folder
+        shutil.rmtree(folder)
+        second = self.worker("e" * 16, state="busy", rss=12.0)
+        first.write(record.STATE, {"state": "retiring"})
+        self.assertEqual(record.read_json(folder / record.STATE)["state"], "busy", "the next one's state, as it wrote it")
+        state = {"state": "idle", "lastUsed": time.time(), "rssMb": None}
+        member = SimpleNamespace(folder=folder, held=first, key="e" * 16, lock=threading.Lock(),
+                                 retiring=threading.Event(), idle=3600.0, busy=False, taking=False, ceiling=None,
+                                 state=state, set=state.update, snapshot=lambda: dict(state))
+        self.assertTrue(goes(member), "nobody can see it: it goes")
+        first.let_go()
+        self.assertEqual([each.key for each in record.entries()], ["e" * 16], "the next one's folder stays")
+        self.assertTrue(second.ours())
+        self.assertEqual(record.read_json(folder / record.STATE)["rssMb"], 12.0)
+        second.let_go()
+        self.assertEqual(record.entries(), [])
+
     def test_an_entry_whose_lock_is_free_is_dead_and_swept_its_crash_log_kept_a_day(self) -> None:
         held = self.worker("b" * 16)
         (held.entry.folder / record.STDERR).write_text("Traceback: the kernel died\n", encoding="utf-8")

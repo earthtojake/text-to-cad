@@ -374,22 +374,32 @@ class Held:
         self.handle = handle
         forked.alone(handle.fileno())
 
+    def ours(self) -> bool:
+        """Whether its folder is still its own: the lock file there the one it holds (``places.names``). A folder
+        removed under it -- a sweep of the temporary folder -- and made again by the next of its key is that one's,
+        and one whose lock file was removed is no one's."""
+        return places.names(self.handle, self.entry.folder / LOCK)
+
     def write(self, name: str, value: Any) -> None:
-        """One of its files written (``RECORD``, ``STATE``): only the holder writes them."""
-        write_json(self.entry.folder / name, value)
+        """One of its files written (``RECORD``, ``STATE``): only the holder writes them, and only while its folder is
+        its own (``ours``)."""
+        if self.ours():
+            write_json(self.entry.folder / name, value)
 
     def let_go(self) -> None:
         """Its folder removed and its lock let go: a clean exit, which leaves nothing. On POSIX the folder goes
         while the lock is held (a lock file gone names no lock, ``places.names``); Windows removes no open
-        file, so there the lock goes first. Where ``registry.lock`` cannot be had (``Locked``), its lock alone is let
-        go: its folder is a dead entry's, which the next sweep removes."""
+        file, so there the lock goes first. A folder no longer its own (``ours``) is left as it is. Where
+        ``registry.lock`` cannot be had (``Locked``), its lock alone is let go: its folder is a dead entry's, which the
+        next sweep removes."""
         try:
             with _registry():
-                if not places.WINDOWS:
+                ours = self.ours()
+                if ours and not places.WINDOWS:
                     shutil.rmtree(self.entry.folder, ignore_errors=True)
                 forked.shared(self.handle.fileno())
                 self.handle.close()
-                if places.WINDOWS:
+                if ours and places.WINDOWS:
                     shutil.rmtree(self.entry.folder, ignore_errors=True)
                 return
         except Locked:

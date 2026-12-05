@@ -1226,7 +1226,8 @@ def goes(member: Any) -> bool:
     written to its state; whether it goes now -- asked to (``member.retiring``, or marked by an admission), its record
     gone, idle ``member.idle`` seconds with no lease watching it, or holding more than three quarters of its own
     memory ceiling (``member.ceiling``, ``near_ceiling``), so the next build or read, a fresh process's, has room to
-    grow, judged only while it neither reads nor takes a version. No other member's memory is read. ``member`` has
+    grow, judged only while it neither reads nor takes a version. Its folder no longer its own (``record.Held.ours``)
+    is its record gone. No other member's memory is read. ``member`` has
     ``held``, ``folder``, ``key``, ``lock``, ``state``, ``set``, ``snapshot``, ``retiring``, ``idle``, ``busy`` and
     ``ceiling``, as ``Serving`` has."""
     from cad._engine import record
@@ -1240,6 +1241,8 @@ def goes(member: Any) -> bool:
         return True  # asked to, or marked by an admission that could not ask
     if not (member.folder / record.RECORD).exists():
         return True  # its record removed (its folder with it): nobody can reach it
+    if not member.held.ours():
+        return True  # its folder made again by the next of its key, or its lock removed: nobody can see it
     now = time.time()
     if now - float(member.snapshot().get("lastUsed") or now) >= member.idle and not member.held.entry.watched(now):
         return True
