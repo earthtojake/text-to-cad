@@ -1636,7 +1636,7 @@ class CeilingTest(WorkerCase):
         gone(retired, watched, "retired")
         stopped = self.reached(self.script("stopped"))
         watched = self.watchdog_of(stopped)
-        self.assertIsNotNone(workers.end(stopped.pid), "ended as `cad stop` ends one that does not go")
+        self.assertIsNotNone(workers.end(stopped.pid, stopped.mark), "ended as `cad stop` ends one that does not go")
         gone(stopped, watched, "stopped")
         killed = self.reached(self.script("killed"))
         watched = self.watchdog_of(killed)
@@ -1683,7 +1683,7 @@ class CeilingTest(WorkerCase):
 # A member of the record as far as its watchdog knows it: its watchdog started, told its build writes ``part.glb``
 # after ``part.xbf``, then past its ceiling inside native calls that keep the interpreter (``RUN_AWAY``'s, a sleep
 # where the gate was).
-MEMBER = """\
+WATCHED = """\
     import ctypes
     import os
     import sys
@@ -1718,7 +1718,7 @@ class WatchdogTest(unittest.TestCase):
 
         folder = Path(os.path.realpath(tempfile.mkdtemp(prefix="cad-watched-")))
         self.addCleanup(shutil.rmtree, folder, True)
-        member = subprocess.Popen([sys.executable, "-c", textwrap.dedent(MEMBER), str(folder), "150", "300"],
+        member = subprocess.Popen([sys.executable, "-c", textwrap.dedent(WATCHED), str(folder), "150", "300"],
                                   stdout=subprocess.PIPE, text=True, env={**os.environ, "PYTHONPATH": SOURCE_PATH})
         self.addCleanup(lambda: member.poll() is None and member.kill())
         self.addCleanup(member.stdout.close)

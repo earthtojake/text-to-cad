@@ -423,7 +423,9 @@ class Held:
         while the lock is held (a lock file gone names no lock, ``places.names``); Windows removes no open
         file, so there the lock goes first. A folder no longer its own (``ours``) is left as it is. Where
         ``registry.lock`` cannot be had (``Locked``), its lock alone is let go: its folder is a dead entry's, which the
-        next sweep removes."""
+        next sweep removes. Nothing where its lock is let go already: its folder, if left, is a dead entry's too."""
+        if self.handle.closed:
+            return
         try:
             with _registry():
                 ours = self.ours()
