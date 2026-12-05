@@ -429,11 +429,14 @@ class Hit:
 class _Names:
     """What a tree's parts name their elements: ``names(node, kind)`` a ``{ordinal: name}``
     (None where the names are not known), ``count(node, kind)`` how many there are (None where
-    that is not known), asked once per part and kind."""
+    that is not known), asked once per part and kind; ``table(node)`` the part's fold table, what each
+    folded atom of its names stands for (``provenance``; empty where not known)."""
 
     def __init__(self, names: Callable[[Node, str], dict[int, str] | None],
-                 count: Callable[[Node, str], int | None]) -> None:
+                 count: Callable[[Node, str], int | None],
+                 table: Callable[[Node], dict[str, str]] | None = None) -> None:
         self._names, self._count = names, count
+        self.table = table or (lambda _node: {})
         self._held: dict[tuple[int, str], dict[int, str] | None] = {}
         self._reverse: dict[tuple[int, str], dict[str, list[int]]] = {}
 
@@ -549,19 +552,78 @@ def _resolve(root: Node, selector: Selector, names: _Names, document: str, one_p
     raise RefError(_missing(root, owner, parts, names, kind, name, document))
 
 
+def _atom(derivation: str) -> str:
+    """A derivation's atom: what it starts from, before its first step."""
+    return derivation.split(";", 1)[0]
+
+
+def _spelled(derivation: str, table: dict[str, str]) -> str:
+    """``derivation`` with every folded atom it holds spelled out from ``table`` (``provenance._spelled``)."""
+    from cad._engine.provenance import _spelled as spelled
+
+    return spelled(derivation, table)
+
+
+# A step's operation as ``kernel.trace`` writes it (``Trace._step``): what a folded name's last step may have been.
+_STEPS = ("M", "L", "U", *(f"{how}{kind}" for how in ("G", "MG") for kind in "vef"), *(f"U{n}" for n in range(2, 10)))
+
+
+def _unfolded(derivation: str, held: list[str], table: dict[str, str]) -> str | None:
+    """A folded derivation (``FEATURE~DIGEST``, ``kernel.trace``'s ``Trace.folded``) spelled out: from ``table`` where
+    the part still folds it so, else found as one of the part's derivations now (``held``, or one of its earlier
+    steps) with a last step of FEATURE added, which the digest names -- a feature the part's making no longer has
+    (a chamfer removed). None where neither says it."""
+    import hashlib
+
+    if derivation in table:
+        return table[derivation]
+    feature, _sep, digest = derivation.partition("~")
+    bases: set[str] = set()
+    for now in held:
+        for text in {now, table.get(now, now)}:
+            steps = text.split(";")
+            bases.update(";".join(steps[:end]) for end in range(1, len(steps) + 1))
+    for base in sorted(bases):
+        for step in _STEPS:
+            text = f"{base};{step}:{feature}"
+            if hashlib.sha256(text.encode()).hexdigest()[:12] == digest:
+                return text
+    return None
+
+
 def _missing(root: Node, owner: Node, parts: list[Node], names: _Names, kind: str, name: str, document: str) -> str:
-    """Why a name names nothing: what its atom is named now, where the parts hold names of it,
-    or that nothing is made of it any more."""
+    """Why a name names nothing: what its atom is named now, where the parts hold names of it (each name's
+    folded atoms spelled out by its part's table, so a name folded now is found by the atom it starts from),
+    or that nothing is made of it any more, with the nearest names; a folded name whose derivation neither the
+    part's table nor its names now spell says so, with the nearest names."""
+    import difflib
+
     where = owner_text(root, owner)
     text = f"{document} has no {kind} {name}" + (f" in {where}" if where else "")
-    atom = name.split(":", 1)[1].split(";", 1)[0]
+    derivation = name.split(":", 1)[1]
+    held = {part: names.names(part, kind) or {} for part in parts}
+    tables = {part: names.table(part) for part in parts}
+    current = sorted({other for found in held.values() for other in found.values()})
+    scored = sorted((-difflib.SequenceMatcher(None, name, other).ratio(), other) for other in current)
+    near = [other for score, other in scored if -score >= 0.5][:5] or current[:8]
+    nearest = f"; nearest: {_shown(near)}" if near else ""
+    atom = _atom(derivation)
     if "~" in atom:
-        return text  # a folded name: its digest says nothing of what it became
-    now = sorted({other for part in parts for other in (names.names(part, kind) or {}).values()
-                  if other.split(":", 1)[1].split(";", 1)[0] == atom})
+        found = None
+        for part in parts:
+            spelled = _unfolded(atom, [other.split(":", 1)[1] for other in held[part].values()], tables[part])
+            if spelled is not None:
+                found = _atom(_spelled(spelled, tables[part]))
+                break
+        if found is None:
+            return (f"{text}: {atom} folds a derivation this document no longer spells (its feature "
+                    f"{atom.split('~', 1)[0]} makes no {kind} of it now){nearest}")
+        atom = found
+    now = sorted({other for part in parts for other in held[part].values()
+                  if _atom(_spelled(other.split(":", 1)[1], tables[part])) == atom})
     if now:
         return f"{text}: {atom} is now {_shown(now)}"
-    return f"{text}: no {kind} is made of {atom} now"
+    return f"{text}: no {kind} is made of {atom} now{nearest}"
 
 
 def _element_ref(root: Node, part: Node, kind: str, ordinal: int, name: str | None, one_part: bool) -> str:
@@ -606,9 +668,11 @@ def glob_structure(structure: dict[str, Any], pattern: str) -> list[Node]:
     return matching(structure_tree(structure), pattern)
 
 
-def resolve_structure(structure: dict[str, Any], ref: str, document: Path | None = None) -> list[Hit]:
+def resolve_structure(structure: dict[str, Any], ref: str, document: Path | None = None,
+                      table: Callable[[str], dict[str, str]] | None = None) -> list[Hit]:
     """What ``ref`` names in a served document's structure: each hit's node a structure node (a
-    part's holds its ``prototype`` and ``instance``)."""
+    part's holds its ``prototype`` and ``instance``). ``table``: a part's fold table by its key
+    (``provenance.table``), which says what a name that names nothing is named now."""
     file, selectors = parse(ref)
     check_file(file, document)
     root = structure_tree(structure)
@@ -622,7 +686,8 @@ def resolve_structure(structure: dict[str, Any], ref: str, document: Path | None
 
     shown = (os.path.basename(str(document)) if document is not None and not is_id(str(document))
              else str(structure.get("name") or "the document"))
-    return resolve(root, selectors, _Names(named, lambda _node, _kind: None), shown)
+    folds = (lambda node: table(prototypes[node.payload["prototype"]]["key"])) if table is not None else None
+    return resolve(root, selectors, _Names(named, lambda _node, _kind: None, folds), shown)
 
 
 def placed_facts(facts: dict[str, Any], matrix: list[float]) -> dict[str, Any]:

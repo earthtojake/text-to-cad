@@ -1529,7 +1529,10 @@ def _inspected(source: Any, ref: str | None, query: str | None, progress: Callab
             raise EngineError(f"{source} holds no build closure")
         return structure["closure"]
     found: list[Facts] = []
-    hits = refs.resolve_structure(structure, ref, path)
+    from cad._engine import provenance
+
+    hits = refs.resolve_structure(structure, ref, path, lambda key: provenance.table(file, key)
+                                  if isinstance(file, Path) and file.suffix.lower() == ".xbf" else {})
     # Every part a part's or an assembly's ref weighs, measured in one read (its facts by key).
     weighs = sorted({structure["prototypes"][node.payload["prototype"]]["key"]
                      for hit in hits if hit.kind is None for node in hit.node.parts()})

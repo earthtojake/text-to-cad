@@ -217,6 +217,44 @@ class NearestTest(unittest.TestCase):
         self.assertEqual(refs._nearest(root, "kit/plat").split(", ")[0], "plate", "matched by its path, named as its owner")
 
 
+class MissingNameTest(unittest.TestCase):
+    """A name that names nothing now says what its atom is named now -- spelled out by the part's fold table
+    (``provenance.table``) where a name is folded, and found by its digest where the feature it was folded at is
+    gone -- or, where nothing is made of it, the nearest names."""
+
+    BOX = "plate.plate_make_box1.3;M:plate.body"
+    CHAMFERED = BOX + ";M:plate.body_ejeccf"
+    FOLDED = "plate.body_ejeccf~" + __import__("hashlib").sha256(CHAMFERED.encode()).hexdigest()[:12]
+
+    def refused(self, names: list[str], ref: str, table: dict[str, str] | None = None) -> str:
+        from cad._engine import refs
+
+        structure = {"name": "plate", "prototypes": [{"key": "k", "faceNames": {str(at + 1): name for at, name in
+                                                                                 enumerate(names)}}],
+                     "instances": [{}], "tree": {"name": "plate", "prototype": 0, "instance": 0}}
+        with self.assertRaises(refs.RefError) as caught:
+            refs.resolve_structure(structure, ref, None, lambda key: dict(table or {}) if key == "k" else {})
+        return str(caught.exception)
+
+    def test_a_name_that_names_nothing_says_what_its_atom_is_named_now_or_the_nearest_names(self) -> None:
+        plain = [f"f:{self.BOX}", "f:plate.plate_make_box1.4;M:plate.body"]
+        # The chamfer that last made the face removed: its folded name is found by its digest, and its atom named.
+        self.assertEqual(self.refused(plain, f"plate/f:{self.FOLDED}"),
+                         f"plate has no face f:{self.FOLDED} in plate: plate.plate_make_box1.3 is now f:{self.BOX}")
+        # The chamfer added: the face its atom names now is folded, and the part's table spells it.
+        chamfered = [f"f:{self.FOLDED}", "f:plate.plate_make_box1.4;M:plate.body"]
+        self.assertEqual(self.refused(chamfered, f"plate/f:{self.BOX}", {self.FOLDED: self.CHAMFERED}),
+                         f"plate has no face f:{self.BOX} in plate: plate.plate_make_box1.3 is now f:{self.FOLDED}")
+        # A name of nothing the part is made of, and a folded one nothing spells: the nearest names.
+        self.assertEqual(self.refused(plain, "plate/f:plate.nothing.3"),
+                         f"plate has no face f:plate.nothing.3 in plate: no face is made of plate.nothing.3 now; "
+                         f"nearest: f:{self.BOX}, f:plate.plate_make_box1.4;M:plate.body")
+        self.assertRegex(self.refused(plain, "plate/f:plate.body_x~0123456789ab"),
+                         r"^plate has no face f:plate.body_x~0123456789ab in plate: plate.body_x~0123456789ab folds a "
+                         r"derivation this document no longer spells \(its feature plate.body_x makes no face of it now\)"
+                         r"; nearest: f:plate\.plate_make_box1")
+
+
 class SharedNameAndGlobTest(unittest.TestCase):
     """An assembly named after a part inside it, and the globs a picture hides and isolates by."""
 

@@ -7,7 +7,9 @@ A ref names a part, an assembly or one element of a document in the engine's own
 of an earlier build is kept: an element a later build moved or resized resolves to where it is
 now; one it deleted fails, naming it; one whose making changed (a feature started or stopped
 touching it, so it is named otherwise) fails too, listing what its atom is named now (`plate.body.6
-is now f:plate.body.6`), never picking one.
+is now f:plate.body.6`), never picking one: a folded name is spelled out by its part's fold table, or, where the
+feature it was folded at is gone, found by its digest as a name now with that step added (`refs._unfolded`). One
+that nothing is made of now fails with the nearest names.
 
 ```
 REF      = [FILE "#"] SELECTOR ("," SELECTOR)*     a bare ELEMENT after an owner is that owner's

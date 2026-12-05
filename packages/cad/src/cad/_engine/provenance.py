@@ -34,7 +34,7 @@ from collections import OrderedDict
 from pathlib import Path
 from typing import Any
 
-__all__ = ["SCHEMA", "features_of", "folded_atoms", "made_by", "record", "records"]
+__all__ = ["SCHEMA", "features_of", "folded_atoms", "made_by", "record", "records", "table"]
 
 SCHEMA = "cadgen.engine provenance/1"
 # The start of every record's text, then the part's key: what a scan of a file's bytes finds.
@@ -140,6 +140,21 @@ def _spelled(text: str, table: dict[str, str], depth: int = 0) -> str:
         if atom in table and depth < 64:
             text = text.replace(atom, _spelled(table[atom], table, depth + 1))
     return text
+
+
+def table(path: Path | str, key: str) -> dict[str, str]:
+    """Part ``key``'s fold table in the ``.xbf`` at ``path``: what each folded atom of its names stands for, from
+    every record of it the file holds; empty for a file or part with none."""
+    try:
+        held = _read(Path(path))
+    except OSError:
+        return {}
+    found: dict[str, str] = {}
+    for data in held.get(key, ()):
+        unpacked = _unpacked(data)
+        if unpacked is not None and isinstance(unpacked.get("table"), dict):
+            found.update(unpacked["table"])
+    return found
 
 
 def made_by(path: Path | str, key: str, name: str | None, closure: dict[str, Any] | None = None) -> dict[str, Any] | None:
