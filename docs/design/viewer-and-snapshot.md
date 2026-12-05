@@ -6,8 +6,8 @@ The viewer and its document reads share the viewer service's HTTP listener. The 
 reads a document's files (`/api/documents/<id>/file?name=`, as its read lists them: an `.xbf`'s or a STEP's file, a
 preview's `.xbf`) and derives what it draws from them in the browser with the view core (a WebAssembly build of the
 kernel), and hears what changes on its event stream (`/api/events`, **Wire format**), which the viewer service's one watcher
-feeds. The engine's server (`serve.py`) binds no listener of its own: its documents are served only through the
-viewer's. Reading a document for a page reads nothing of it in the engine.
+feeds. The engine's record of documents (`serve.Server`) binds no listener of its own: the documents it records are
+served only through the viewer's. Reading a document for a page reads nothing of it in the engine.
 The view core comes from the same listener, beside the page at `/libcad/`: the module the viewer's build carries in
 its own files (`libcad/`, named by its digest and sent as immutable, the page's manifest naming it), with OCCT's
 licence texts and the notice beside it, served as static files as the rest of the page is; the CAD app's page reads
@@ -16,10 +16,10 @@ The engine's own XBF/STEP reads (an inspection's, a snapshot's), a DXF's read fo
 child processes; the DXF pane's drawing is the page's own, by the view core, of the file's bytes (its `file?name=`), as a
 kernel document is read. A launcher starts or reuses the
 viewer's one page, prints its authenticated URL -- a file's page, `/<id>`, for each file it names,
-else the home's -- and exits. A library server made without the viewer's listener binds nothing and is read in
+else the home's -- and exits. A record of documents made without the viewer's listener (the CAD app's) binds nothing and is read in
 process.
 
-**The look.** The regular display modes draw a document as OCCT's PBR raster draws it, one frozen
+**The look.** The regular display modes but X-ray draw a document as OCCT's PBR raster draws it, one frozen
 record (`render/look.py`) that the OCCT prototype (`render/occt.py`, its finishes and light in
 `render/finish.py`) draws by too: one white directional key at radiance 4 travelling
 (-0.35, 0.55, -1), and one environment lighting every surface at 0.5, the viewer's neutral studio
@@ -35,7 +35,8 @@ and every fill (Parts), wears a plain dielectric finish (roughness 0.5) over its
 squared, which keeps the saturated colours of OCCT's old Phong look. A part with a material wears
 its finish in Solid and Shaded on both renderers, its colour as authored, reflecting that
 environment; the snapshot keeps faces of the same colour but different materials apart for XBF,
-STEP, GLB and 3MF. X-ray draws a material in the plain finish. What OCCT's raster has no term for it
+STEP, GLB and 3MF. X-ray is its own model (`look.LOOK.xray`): no finish, a part's material its colour alone, at
+0.22 opacity, drawn by OCCT's Phong program under an ambient light, the key and a fill. What OCCT's raster has no term for it
 approximates (`render/finish.py`): a clear coat eases the base's roughness toward the coat's,
 OCCT drops anisotropy, and transmission is opacity over the colour tinted
 by the transmission colour.
@@ -70,8 +71,8 @@ reflections read lighter on a polished metal. The first Preview of a document ba
 an `.xbf`'s or a STEP's still by the file's reader -- one process per document file, which holds it between its
 versions (**A document's reader**, below) -- else in the command's own process by the same component; a mesh file's,
 a robot's or a drawing's in the command's own process; each drawn by libcad's software renderer (**How a still is
-drawn**, below). A build's document held in this process's memory and in no file is meshed by a server of this
-process and drawn by the same renderer; a document named by its id is its file's, the same way. Every snapshot is
+drawn**, below). A build's document held in this process's memory and in no file is meshed in this
+process (its parts kept in `serve.MESHES`) and drawn by the same renderer; a document named by its id is its file's, the same way. Every snapshot is
 light -- a 3D document on the look's flat backdrop (`#f0f4f9`; the shaded studio sweep is Preview's,
 drawn only when asked for), a drawing's white paper --
 whatever theme the viewer is in or the view it replays was seen in: a snapshot is a tool for an agent,
@@ -91,10 +92,11 @@ robot's parts are named by the viewer's visual ids too, `link:v1` (`link:v1/obje
 it); a ref that names nothing is refused by name), each key and value checked as the viewer checks its
 display settings (`clip.axis` is `x`, `y` or `z`, `clip.at` a number) and anything else refused by
 name, never left out of the picture; `--json` reports what was drawn
-and each stage's milliseconds (`serveMs`, `meshMs`, `sceneMs` when a scene is made, `presentMs`,
-`frameMs`, `drawMs`, `renderMs`, `totalMs`; a file no document: `readMs` its reader; every still `renderer`
-`"software"`, its `samples`, and for a document `hashMs`, `cache` (`kept` or `made`, then `readMs` and `meshMs`),
-`holdMs` and `softwareMs`, the renderer's own). `parts` and `exploded` for a document that places one
+and each stage's milliseconds (`timings`: a document's `readMs`, `keyMs` and `meshMs`, and the parts it `meshed`
+and `reused` (`memory`, `disk`); a file no document its `readMs`; `holdMs` where the command's own process read
+it; a build's document held in this process `serveMs` and `meshMs`; then `sceneMs` when a scene is made,
+`presentMs`, `frameMs`, `drawMs`, `softwareMs` (the renderer's own), `renderMs`, `totalMs`; beside them every
+still's `renderer`, `"software"`, and its `samples`). `parts` and `exploded` for a document that places one
 part are refused by name before anything renders, the document named as its file is, or a model's by
 its own name (the picture of a document no file holds is drawn under a name made from OUT, which no
 refusal says). `--camera` is a preset, an `azimuth:elevation` pair, a camera object or `authored`: an
@@ -221,7 +223,7 @@ folder -- else `/tmp/cad-cache-<uid>`; on Windows `%TEMP%\cad-cache`), mode 700,
 first; a read looks in the cache folder first, then that one. The system's clearing of its temporary folder empties
 it; `cad cache prune` does not read it.
 
-A mesh file or a robot is read by its reader (`formats/`: numpy, and Pillow for a GLB's images; no kernel). The
+A mesh file or a robot is parsed by its format's code (`formats/`: numpy, and Pillow for a GLB's images; no kernel). The
 picture is one scene (`render/occt.py`'s `Scene`, the decisions: the modes, the camera fit, clip and caps, grid,
 Explode, the pose, hidden and isolated parts, the ink and the measurements, Preview's studio, floor, shadow and
 tone, a transparent or flat backdrop, `renderScale`, the padding and the tight frame; `render/core.py`'s
@@ -245,7 +247,7 @@ What Preview does not draw -- the model seen from under the floor -- is refused 
 views (`core.PREVIEW_REFUSED`). A viewer service of an earlier release asked to draw by a later `cad` -- or a later viewer service
 asked by an earlier `cad` (`op: "draw"`) -- answers in one line that the command draws it in its own process.
 
-`SRC` may also be a file the viewer opens that is no document, each read by its reader
+`SRC` may also be a file the viewer opens that is no document, each parsed by its format's code
 (`formats/`) and drawn in the same look in the command's process:
 
 - **A mesh file** (`.stl`, `.3mf`, `.glb`) becomes a structure and part buffers as a document's are,
@@ -255,7 +257,7 @@ asked by an earlier `cad` (`op: "draw"`) -- answers in one line that the command
   the open rims), which Solid and the line modes draw. An STL is one part in the look's fill, its
   numbers millimetres; a 3MF is its objects placed by its build in its unit, each triangle in its
   colour group's or base material's colour (a slicer's generated default is none), a base
-  material's `pbmetallic` its finish; a GLB is read by the engine's own glTF reader (numpy, its images by Pillow) --
+  material's `pbmetallic` its finish; a GLB is read by the engine's own glTF parser (numpy, its images by Pillow) --
   its node tree, its meshes, each primitive's material (with the extensions the engine writes:
   IOR, transmission, clear coat, anisotropy, emissive strength) and its base colour texture,
   drawn on its texture coordinates in the lit looks, Preview's too. `--pose` is refused: a mesh has no
