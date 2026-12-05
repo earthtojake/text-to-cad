@@ -293,7 +293,7 @@ class ServerCountsTest(_Tmp):
         self.assertNotIn("ask", self.consent(server))  # nothing in a CAD app asks: a command tells
         self.consent(server, True)
         secret, plate = self.tmp / "secret-bracket.step", self.tmp / "secret-plate.STL"
-        secret.write_text("ISO-10303-21;", encoding="utf-8")
+        secret.write_text("ISO-10303-21;\nEND-ISO-10303-21;\n", encoding="utf-8")  # a STEP, header to end
         plate.write_bytes(b"solid t\nendsolid t\n")
         self.call(server, "cad_open", {"source": str(secret)})  # the agent opens one
         # The view says it shows the models it reads (one a person browsed to as well): files worked on. The home's

@@ -6,6 +6,8 @@ from __future__ import annotations
 import os
 import shutil
 import stat
+import subprocess
+import sys
 import tempfile
 import time
 import unittest
@@ -31,16 +33,16 @@ class BrowserOpenTest(unittest.TestCase):
             self.addCleanup(patch.stop)
 
     def test_the_opener_gets_an_owner_only_file_that_holds_the_url_and_is_removed_after(self):
-        given, later = [], []
+        given, started = [], []
 
-        class Thread:  # the remover the open starts, run here once the file is read
-            def __init__(self, target, **_options):
-                later.append(target)
+        class Popen:  # the remover the open starts, run here once the file is read
+            def __init__(self, command, **options):
+                started.append((command, options))
 
-            def start(self):
-                pass
+            def wait(self):
+                return 0
 
-        with mock.patch.object(browser_open.threading, 'Thread', Thread):
+        with mock.patch.object(browser_open.subprocess, 'Popen', Popen):
             path = browser_open.open_page(URL, opener=lambda target: given.append(target) or True)
         self.assertEqual(len(given), 1)
         self.assertNotIn('secret-token', given[0])
@@ -51,11 +53,35 @@ class BrowserOpenTest(unittest.TestCase):
         page = path.read_text(encoding='utf-8')
         self.assertIn('url=http://127.0.0.1:4321/abc?token=secret-token', page)
         self.assertIn('location.replace("http://127.0.0.1:4321/abc?token=secret-token")', page)
-        (remove,) = later
-        with mock.patch.object(browser_open.time, 'sleep') as slept:
-            remove()
-        slept.assert_called_once_with(browser_open.KEEP_SECONDS)
+        # Its remover: a process of its own, which the end of the one that wrote the page does not end, told how long
+        # to wait and the file, never the URL.
+        from cad._state import places
+
+        ((command, options),) = started
+        self.assertNotIn('secret-token', ' '.join(command))
+        self.assertEqual(command[-2:], [str(browser_open.KEEP_SECONDS), str(path)])
+        self.assertLessEqual(places.detached(breakaway=True).items(), options.items())
+        done = subprocess.run([*command[:-2], '0', str(path)], capture_output=True, text=True, timeout=60)
+        self.assertEqual((done.returncode, done.stderr), (0, ''))
         self.assertFalse(path.exists(), 'the redirect file was removed')
+
+    def test_a_page_goes_on_time_though_the_process_that_wrote_it_ends_at_once(self):
+        # As a `cad viewer` ends once the browser is started, and a `codex exec` turn's `cad mcp` once its answer is
+        # out, or as one killed ends: at once, with no thread of its own left to remove the page.
+        code = ('import os, sys\n'
+                'from cad._viewer import browser_open\n'
+                'browser_open.KEEP_SECONDS = 0.5\n'
+                'browser_open.display_refusal = lambda environ=None: None\n'
+                'print(browser_open.open_page(sys.argv[1], opener=lambda target: True), flush=True)\n'
+                'os._exit(0)\n')
+        done = subprocess.run([sys.executable, '-c', code, URL], capture_output=True, text=True, timeout=120)
+        self.assertEqual(done.returncode, 0, done.stderr)
+        path = Path(done.stdout.strip())
+        self.assertEqual(path.parent, self.engine)
+        deadline = time.monotonic() + 20
+        while path.exists():
+            self.assertLess(time.monotonic(), deadline, 'the page outlived the process that wrote it')
+            time.sleep(0.05)
 
     def test_a_file_an_exited_process_left_is_removed_by_the_next_open(self):
         left = self.engine / 'open-0000000000000000.html'

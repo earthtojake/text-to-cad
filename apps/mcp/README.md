@@ -73,8 +73,9 @@ A Codex call made in a turn that shows no app (`x-codex-turn-metadata.turn_trigg
 server's binary sends) never loads this page: its `cad_show` and `cad_open` open the model's page in this
 machine's viewer, `/<id>` (the file registered by its id, as a launch registers it)
 (`cad/_mcp/browser.py`), in the person's browser through an owner-only redirect file
-(`cad/_mcp/stdio/browser.py`), and answer with the page's URL for the agent to give the person: "opened in your
-browser at <url>". The host's stdio process (`cad mcp`) makes that open, in the agent's own environment (its
+(`cad/_mcp/stdio/browser.py`, written as `cad viewer` writes one: `cad/_viewer/browser_open.py`), which a process of
+its own removes ten seconds later however soon `cad mcp` ends, and answer with the page's URL for the agent to give
+the person: "opened in your browser at <url>". The host's stdio process (`cad mcp`) makes that open, in the agent's own environment (its
 `BROWSER`, its display), from the page its session's answer names (`_meta["dev.texttocad/open"]`, stripped
 before the host sees it), and tells its session, and through it the viewer, whether it opened before the host has the
 answer (`notifications/dev.texttocad/opened`); the viewer, which runs in the environment of whatever started it,
@@ -92,7 +93,13 @@ name gets Codex's catalog, and its `cad_open` says the tab opens with that answe
 tabs; until a view calls back, its answers that show a model also give the model's web page, "Until a CAD
 tab opens in this thread, give the user this link too, to open the model in their browser: <url>". The
 Codex app known by its launcher gets the tab alone. A `cad_show` right after a `cad_open` never waits for
-that tab: it says the tab is still opening, and the tab shows the model as it first syncs. A host that
+that tab: it says the tab is still opening, and the tab shows the model as it first syncs, if it does within a
+minute of the show (one that has not by then is taken never to come, and no later tab takes the show). A
+`cad_show` naming a view that is not open in its thread is refused, in words that name the thread's open views (or
+the tab still opening, or none) and what to call; the model goes to no other view. A view says nothing back of a
+model it could not draw, so a `cad_open` or `cad_show` of a file a read refuses from its first and last bytes alone (a
+`.xbf` cad did not write whole, a STEP file with no ISO-10303-21 header or end) is refused as a missing file is, in
+the words `cad_inspect` says it in, and opens or sends nothing. A host that
 renders apps never has a browser opened by a tool.
 `CAD_MCP_PRESENTATION=tabs|text` in `cad mcp`'s environment is the development switch: it forces that
 presentation on any client, to test the page's tabs outside Codex, or no tools.
@@ -533,10 +540,17 @@ Quick Edit's: the composer and the sidebar's chat button float at the bottom, cl
 
 ## Transport
 
-`cad mcp` answers the host's JSON-RPC on stdio with the protocol core (`cad/_mcp/core.py`). Every document's
-changes come with the view's sync (what it watches), so no request of the page waits in a host call slot; there is no
-host-specific timing rule. Host-specific capability corrections live in `cad/_mcp/stdio/transport.py`. Codex's manifest
-launches `cad mcp`.
+`cad mcp` answers the host's JSON-RPC on stdio with the protocol core (`cad/_mcp/core.py`). A message it cannot
+read, or whose id no request can have (an object, a list, a boolean), is answered with an error of no id, and the
+messages after it as ever. It speaks MCP 2025-11-25, 2025-06-18, 2025-03-26 and 2024-11-05, and answers an initialize
+that asks any other revision with the newest; an initialize whose `_meta` is no object is refused as invalid params, in
+words. A session of 2025-03-26, the one revision whose servers receive JSON-RPC batches, takes them: each message of a
+batch is answered as one alone would be, and their answers go back as one array once its last request is answered
+(nothing, where none is left to answer). In a session of any other revision a batch is one invalid request.
+
+Every document's changes come with the view's sync (what it watches), so no request of the page waits in a host call
+slot; there is no host-specific timing rule. Host-specific capability corrections live in
+`cad/_mcp/stdio/transport.py`. Codex's manifest launches `cad mcp`.
 
 The viewer keeps an authenticated Streamable HTTP route at `/mcp` for earlier releases' stdio relays, answered by
 the same core, a core per session. Its door (`cad._engine.door`: a named pipe on POSIX, a localhost port and token file

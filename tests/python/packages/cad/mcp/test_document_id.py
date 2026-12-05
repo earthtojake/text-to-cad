@@ -21,6 +21,8 @@ from tests.python.support.mcp_session import session
 
 CODEX = {"name": "codex-mcp-client", "version": "0.159.0"}
 CODEX_APP = {"host": "codex app-server", "renders": True}
+# A whole .xbf, as a release of the engine wrote it: a show refuses one a read would (``Server._drawable``).
+XBF = Path(__file__).resolve().parents[1] / "engine" / "fixtures" / "xbf9_plate.xbf"
 
 
 class ShowByIdTest(unittest.TestCase):
@@ -38,7 +40,7 @@ class ShowByIdTest(unittest.TestCase):
         os.makedirs(engine, mode=0o700, exist_ok=True)
         self.xbf = self.tmp / "models" / "arm.xbf"
         self.xbf.parent.mkdir()
-        self.xbf.write_bytes(b"\0")
+        self.xbf.write_bytes(XBF.read_bytes())
         self.ident = file_id(self.xbf)
         record.ids_append(self.ident, str(self.xbf))  # what the model's build says of it
         page = self.tmp / "app"

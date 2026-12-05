@@ -21,8 +21,8 @@ from typing import Any, Callable
 from cad._viewer.http_app import Caller
 from cad._viewer.scanner import to_posix_path
 
-from .protocol import INTERNAL_ERROR, INVALID_PARAMS, INVALID_REQUEST, RequestContext, RpcError
-from .server import Server
+from .protocol import INTERNAL_ERROR, INVALID_ID, INVALID_PARAMS, INVALID_REQUEST, RequestContext, RpcError, valid_id
+from .server import BATCHED, Server
 from .ui import AppPage
 
 LOG = logging.getLogger("cad._mcp")
@@ -57,6 +57,8 @@ class Core:
             return []  # a response: cad asks the client nothing
         request = "id" in message
         ident = message.get("id")
+        if not valid_id(ident):
+            return [_error(None, INVALID_REQUEST, INVALID_ID)]  # an object, a list, a boolean: no request's id
         method = message.get("method")
         params = message.get("params")
         params = {} if params is None else params
@@ -84,6 +86,8 @@ class Core:
         if method == "ping":
             return {}
         if method == "initialize":
+            if not isinstance(params.get("_meta", {}), dict):
+                raise RpcError(INVALID_PARAMS, "initialize's _meta must be an object")
             with self._lock:
                 if self.server is not None:
                     raise RpcError(INVALID_REQUEST, "initialize requires a new session")
@@ -95,6 +99,18 @@ class Core:
         if server is None:
             raise RpcError(INVALID_REQUEST, "initialize first")
         return server.handle(method, params, context)
+
+    def batches(self) -> bool:
+        """Whether this connection takes JSON-RPC batches now: once its initialize settled a revision whose
+        servers must receive them (``server.BATCHED``)."""
+        server = self.server
+        return server is not None and server.protocol in BATCHED
+
+    def close(self) -> None:
+        """The connection ends: its session's calls still in flight are stopped (``Server.close``)."""
+        server = self.server
+        if server is not None:
+            server.close()
 
 
 def transport(params: dict[str, Any]) -> dict[str, Any]:

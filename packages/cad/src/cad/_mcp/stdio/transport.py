@@ -63,8 +63,10 @@ def initialize_params(params: Any, launcher: Any = None, holder: str | None = No
     where it is set. ``holder`` and ``app`` are what an earlier release's relay added for the viewer's ``/mcp``: the
     name of its hold, and the capability its views carry."""
     params = copy.deepcopy(params)
+    if not isinstance(params.setdefault("_meta", {}), dict):
+        return params  # no object to say it in: the core refuses that initialize, in its words (``Core._answer``)
     told = str(os.environ.get("CAD_MCP_PRESENTATION") or "").strip()
-    params.setdefault("_meta", {})["dev.texttocad/transport"] = {
+    params["_meta"]["dev.texttocad/transport"] = {
         "appDir": os.environ.get("CAD_MCP_APP_DIR", ""), "cwd": os.getcwd(), "launcher": launcher,
         "browser": transport_browser(),
         **({"presentation": told} if told in PRESENTATIONS else {}),
@@ -422,7 +424,7 @@ def serve() -> int:
     starting.start()
     app = App(starting)
     core = Core(app.opened)
-    connection = Connection(requests, output, Transport(core, launched).handle, workers=64)
+    connection = Connection(requests, output, Transport(core, launched).handle, workers=64, batches=core.batches)
     # A host that ends this process with a signal rather than by closing its input (or both, at once): it leaves as at
     # the input's end, its app closed (its views' leases on live workers let go, its unsent usage kept) before it exits,
     # whatever signals follow.
@@ -434,7 +436,10 @@ def serve() -> int:
         connection.serve()
     finally:
         leave.leaving = True
-        app.close()
+        try:
+            core.close()  # a verb tool's command still running stopped: nobody is left to read its answer
+        finally:
+            app.close()
     if leave.number is not None:
         raise SystemExit(128 + leave.number)  # the input ended, and a signal came while it left
     return 0

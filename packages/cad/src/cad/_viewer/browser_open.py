@@ -4,14 +4,19 @@ The page's URL carries a link, a credential that lasts until the token is rotate
 and a browser (or the launcher that starts it) is given its URL as an argument, which other local users
 may read in the process list. So the browser is given a file instead: a page of one redirect to the URL,
 written owner-only (0600) in the engine's own folder, which is this user's alone (``places.folder_refusal``).
-It is removed after ``KEEP_SECONDS`` by a thread of the process that wrote it, and any one older than that
-by the next open, should that process have exited first."""
+It is removed ``KEEP_SECONDS`` after it is written, the browser having read it, by a process of its own
+(``_remove_later``), whatever becomes of the process that wrote it: a ``cad viewer`` exits as soon as the
+browser is started, a ``cad mcp`` its host starts for one turn as soon as its answer is out, and either may be
+killed.
+One left all the same (its remover could not start, or was ended with it) is removed by the next open, once
+older than that."""
 from __future__ import annotations
 
 import html
 import json
 import os
 import secrets
+import subprocess
 import sys
 import threading
 import time
@@ -21,6 +26,14 @@ from typing import Callable
 
 KEEP_SECONDS = 10.0
 PREFIX = 'open-'
+# The remover of a page (``_remove_later``): a Python of no site and no environment's settings, given how long to wait
+# and the file, never the URL.
+_REMOVER = ("import os, sys, time\n"
+            "time.sleep(float(sys.argv[1]))\n"
+            "try:\n"
+            "    os.unlink(sys.argv[2])\n"
+            "except OSError:\n"
+            "    pass\n")
 
 
 class CannotOpen(Exception):
@@ -46,6 +59,23 @@ def _sweep(folder: Path) -> None:
 
 
 def _remove_later(path: Path) -> None:
+    """``path`` removed ``KEEP_SECONDS`` from now by a process of its own (``_REMOVER``), which this one's end does not
+    end: a session of its own on macOS and Linux; on Windows a process group of its own, out of this one's job where
+    the job allows it (an agent app that closes the job of what it ran ends every process in it). This process waits
+    on it while it lasts. Where none can be started, a thread of this one removes it, if this one lasts as long."""
+    from cad._state import places
+
+    command = [sys.executable, '-I', '-S', '-c', _REMOVER, str(KEEP_SECONDS), str(path)]
+    for flags in (places.detached(breakaway=True), places.detached()):
+        try:
+            # Standing at the root, so no folder is held while it waits (Windows keeps a process's folder).
+            remover = subprocess.Popen(command, stdin=subprocess.DEVNULL, stdout=subprocess.DEVNULL,
+                                       stderr=subprocess.DEVNULL, cwd=os.path.abspath(os.sep), **flags)
+        except (OSError, ValueError):
+            continue  # a job that allows no breakaway refuses the first; no interpreter to start refuses both
+        threading.Thread(target=remover.wait, name='cad-browser-open', daemon=True).start()
+        return
+
     def remove() -> None:
         time.sleep(KEEP_SECONDS)
         try:

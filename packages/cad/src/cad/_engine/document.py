@@ -933,6 +933,12 @@ def refuse_unwhole(path: Path | str) -> None:
 def unread_step(path: Path | str) -> str:
     """Why OCCT's STEP reader refused the file at ``path``, from its first and last bytes: no ISO-10303-21 header
     (no STEP at all), no END-ISO-10303-21 after its data (cut short), else damaged within."""
+    return step_unreadable(path) or "the STEP reader refused it: it is damaged within"
+
+
+def step_unreadable(path: Path | str) -> str | None:
+    """Why no STEP reader reads the file at ``path``, from its first and last bytes alone, no kernel reading it: no
+    ISO-10303-21 header (no STEP at all), or no END-ISO-10303-21 after its data (cut short); None where both are."""
     with open(path, "rb") as handle:
         head = handle.read(64)
         size = os.fstat(handle.fileno()).st_size
@@ -942,7 +948,7 @@ def unread_step(path: Path | str) -> str:
         return "it has no ISO-10303-21 header, so it is no STEP"
     if b"END-ISO-10303-21;" not in tail:
         return "it is cut short: no END-ISO-10303-21 ends it"
-    return "the STEP reader refused it: it is damaged within"
+    return None
 
 
 # --- reading ----------------------------------------------------------------------------

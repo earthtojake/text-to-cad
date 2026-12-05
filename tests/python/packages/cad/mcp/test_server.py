@@ -44,6 +44,10 @@ RENDERS_APPS = {"extensions": {"io.modelcontextprotocol/ui": {"mimeTypes": ["tex
 OTHER_HOST = {"name": "some-desktop-app", "version": "0.1.0"}
 CURSOR = {"name": "cursor-vscode", "version": "1.0.0"}
 STL = b"solid t\nfacet normal 0 0 1\nouter loop\nvertex 0 0 0\nvertex 1 0 0\nvertex 0 1 0\nendloop\nendfacet\nendsolid t\n"
+# A whole .xbf, as a release of the engine wrote it, and a STEP file's frame, header to end: what a model is shown from
+# where a read of the file's first and last bytes refuses nothing (``Server._drawable``).
+XBF = (Path(__file__).resolve().parents[1] / "engine" / "fixtures" / "xbf9_plate.xbf").read_bytes()
+STEP = b"ISO-10303-21;\nHEADER;\nENDSEC;\nDATA;\nENDSEC;\nEND-ISO-10303-21;\n"
 # The longest message a reply may make: its body's base64 and an envelope. 5.6 MB, under the
 # 10 MiB the MCP TypeScript SDK's stdio reader stops at.
 MESSAGE_BOUND = MAX_REPLY_BYTES * 4 // 3 + 4096
@@ -334,6 +338,73 @@ class TabServerTest(_Session):
         (event,) = self.call("cad_sync", {"view": "v1", "surface": "tab"})["structuredContent"]["requests"]
         self.assertEqual((event["type"], event["launch"]["model"]), ("show", self.bracket))
 
+    def test_a_show_naming_a_view_that_is_not_open_says_which_are_and_goes_to_none(self) -> None:
+        now = [1000.0]
+        self.server.views._clock = lambda: now[0]
+        self.call("cad_open", {"source": self.bracket})
+        # The tab cad_open opened calls back; then a second tab, which the person closes a while later.
+        for view, surface in (("v1", "agent"), ("v2", "tab")):
+            self.call("cad_sync", {"view": view, "surface": surface})
+            now[0] += 1
+        cases = (
+            # A view that never was, while the tab cad_open opened is open (inside the time a tab takes to open).
+            ("v1-typo", "View v1-typo is not open in this thread; its open CAD views are v2, v1. Call cad_show with "
+                        "one of them, or without a view to show the model in the one the person used last."),
+            # The closed one, once it has stopped syncing: the open one is named.
+            ("v2", "View v2 is not open in this thread; its open CAD view is v1. Call cad_show with view v1, or "
+                   "without a view, to show the model there."),
+        )
+        for index, (named, said) in enumerate(cases):
+            if index:
+                now[0] += 80
+                self.call("cad_sync", {"view": "v1", "surface": "agent"})
+            with self.subTest(view=named):
+                refused = self.call("cad_show", {"source": self.loose, "view": named})
+                self.assertTrue(refused["isError"])
+                self.assertEqual([part["text"] for part in refused["content"]], [said])
+                # The model went to no view: each open view's next sync carries nothing.
+                for view in self.server.views.live("t"):
+                    self.assertEqual(self.call("cad_sync", {"view": view.id, "surface": view.surface})
+                                     ["structuredContent"]["requests"], [])
+        # Without a view, the show goes to the open one.
+        self.assertEqual(self.call("cad_show", {"source": self.loose})["structuredContent"], {"delivered": 1, "view": "v1"})
+
+    def test_a_show_naming_a_view_while_none_is_open_says_whether_a_tab_is_opening(self) -> None:
+        refused = self.call("cad_show", {"source": self.loose, "view": "v1"})
+        self.assertEqual([part["text"] for part in refused["content"]],
+                         ["View v1 is not open in this thread, and no CAD tab is. Call cad_open to open one."])
+        self.call("cad_open", {"source": self.bracket})
+        refused = self.call("cad_show", {"source": self.loose, "view": "v1"})
+        self.assertEqual([part["text"] for part in refused["content"]],
+                         ["View v1 is not open in this thread. The CAD tab cad_open opened is still opening: call "
+                          "cad_show without a view, and the tab shows the model once it opens."])
+        # Nothing was sent ahead for it: the tab opens on its own model.
+        self.assertEqual(self.call("cad_sync", {"view": "tab-1", "surface": "agent"})["structuredContent"]["requests"], [])
+
+    def test_a_show_sent_ahead_goes_to_the_tab_that_opens_within_a_minute_of_it_and_to_no_later_tab(self) -> None:
+        now = [1000.0]
+        self.server.views._clock = lambda: now[0]
+        with mock.patch("cad._mcp.server.time", mock.Mock(monotonic=lambda: now[0])):
+            def show_ahead() -> None:
+                self.assertEqual(self.call("cad_show", {"source": self.loose})["structuredContent"], {"delivered": 0, "opening": True})
+
+            self.call("cad_open", {"source": self.bracket})
+            now[0] += 50
+            show_ahead()
+            # A tab that opens within a minute of the show takes it, however long since its cad_open.
+            now[0] += 15
+            (event,) = self.call("cad_sync", {"view": "tab-1", "surface": "agent"})["structuredContent"]["requests"]
+            self.assertEqual((event["type"], event["launch"]["model"]), ("show", self.loose))
+            # That tab closed; the next one never comes, and the agent opens another a minute and more after its show:
+            # it shows its own model.
+            now[0] += 80
+            self.call("cad_open", {"source": self.bracket})
+            now[0] += 5
+            show_ahead()
+            now[0] += 61
+            self.call("cad_open", {"source": self.bracket})
+            self.assertEqual(self.call("cad_sync", {"view": "tab-2", "surface": "agent"})["structuredContent"]["requests"], [])
+
     def test_a_tabs_launches_and_shows_carry_their_page_for_open_in_browser_and_the_file_handlers_none(self) -> None:
         asked = []
 
@@ -384,9 +455,13 @@ class TabServerTest(_Session):
 
     def test_the_hosts_file_view_shows_the_file_it_opened_and_nothing_the_agent_shows(self) -> None:
         self.call("cad_sync", {"view": "f1", "surface": "file", "model": self.bracket})
-        # The agent shows nothing in it: unnamed, a show finds no viewer; named, it is refused, unless
-        # the view shows that file already.
-        self.assertEqual(self.call("cad_show", {"source": self.loose})["structuredContent"], {"delivered": 0})
+        # The agent shows nothing in it: unnamed, a show finds no tab, and says the file's view is what is open; named,
+        # it is refused, unless the view shows that file already.
+        unnamed = self.call("cad_show", {"source": self.loose})
+        self.assertEqual(unnamed["structuredContent"], {"delivered": 0})
+        self.assertEqual([part["text"] for part in unnamed["content"]],
+                         ["No CAD tab is open in this thread, only the app's own view of a file, which shows that file "
+                          "alone. Call cad_open to open a CAD tab."])
         refused = self.call("cad_show", {"source": self.loose, "view": "f1"})
         self.assertTrue(refused["isError"])
         self.assertIn("shows that file alone", refused["content"][0]["text"])
@@ -609,7 +684,7 @@ class TabServerTest(_Session):
         from cad._engine import readers
 
         step = self.workspace / "parts" / "arm.step"
-        step.write_bytes(b"\0")
+        step.write_bytes(STEP)
         with mock.patch.object(places, "kernel", side_effect=AssertionError("a view waited on the kernel environment")), \
                 mock.patch.object(readers, "reach", side_effect=AssertionError("a view started a document's reader")):
             self.launch("cad_open", {"source": str(step)})
@@ -665,10 +740,35 @@ class TabServerTest(_Session):
         self.assertIn("(XBF, STEP, STL, GLB, 3MF, DXF, URDF, SRDF, KiCad PCB, KiCad schematic)", self.initialized["instructions"])
         for name in ("arm.xbf", "arm.step", "ARM.STP"):
             model = self.workspace / "parts" / name
-            model.write_bytes(b"\0")
+            model.write_bytes(XBF if name.endswith(".xbf") else STEP)
             with self.subTest(model=name):
                 shown = self.launch("cad_open", {"source": str(model)})
                 self.assertEqual((shown["page"], shown["model"]), ("viewer", str(model)))
+
+    def test_a_model_a_read_refuses_is_refused_in_the_reading_tools_words_and_shown_nowhere(self) -> None:
+        # A view says nothing back of a model it could not draw: a file a read refuses from its first and last bytes
+        # (a .xbf cut short or of another kind, a STEP with no header or no end) is refused before any view is
+        # launched on it or sent it, as a missing file is, in the words cad_inspect, cad_snapshot and cad_export say.
+        parts = self.workspace / "parts"
+        cases = {"cut.xbf": (XBF[: len(XBF) // 2], "{} is no .xbf cad wrote: it is cut short"),
+                 "other.xbf": (STEP, "{} is no .xbf cad wrote: it is another file"),
+                 "garbage.step": (b"this is not a STEP file\n", "cannot read {}: it has no ISO-10303-21 header, so it is no STEP"),
+                 "cut.STP": (STEP[: STEP.index(b"END-ISO")], "cannot read {}: it is cut short: no END-ISO-10303-21 ends it")}
+        self.call("cad_sync", {"view": "v1", "surface": "agent"})  # a tab open in this thread
+        for name, (data, said) in cases.items():
+            (parts / name).write_bytes(data)
+            for tool in ("cad_open", "cad_show"):
+                with self.subTest(model=name, tool=tool):
+                    refused = self.call(tool, {"source": str(parts / name)})
+                    self.assertTrue(refused.get("isError"), refused)
+                    self.assertEqual([part["text"] for part in refused["content"]], [said.format(parts / name)])
+                    self.assertNotIn("_meta", refused)  # no launch: no tab opens on it
+        self.assertEqual(self.call("cad_sync", {"view": "v1", "surface": "agent"})["structuredContent"]["requests"], [])
+        self.assertIsNone(self.server._opened)
+        # A whole one is shown, as ever.
+        (parts / "whole.xbf").write_bytes(XBF)
+        self.assertEqual(self.call("cad_show", {"source": str(parts / "whole.xbf")})["structuredContent"],
+                         {"delivered": 1, "view": "v1"})
 
 
 class HeadlessCodexTest(_Session):
@@ -716,6 +816,17 @@ class HeadlessCodexTest(_Session):
         self.assertEqual(refused["content"][0]["text"], "cad_show: missing source; unknown id. cad_show takes source, "
                                                         "optionally view; source is a CAD file's absolute path (a "
                                                         "model's .xbf, which running its script writes).")
+
+    def test_a_model_a_read_refuses_opens_no_page(self) -> None:
+        cut = self.workspace / "parts" / "cut.xbf"
+        cut.write_bytes(XBF[: len(XBF) // 2])
+        self.server._viewer_url = lambda model=None: self.fail("a page was asked for a model a read refuses")
+        for tool in ("cad_show", "cad_open"):
+            with self.subTest(tool=tool):
+                refused = self.call(tool, {"source": str(cut)})
+                self.assertTrue(refused.get("isError"), refused)
+                self.assertEqual(refused["content"][0]["text"], f"{cut} is no .xbf cad wrote: it is cut short")
+        self.assertEqual(self.opened, [])
 
     def test_a_model_a_browser_page_shows_already_is_not_opened_again(self) -> None:
         self.server._in_browser = lambda model: model == self.bracket
@@ -1130,12 +1241,15 @@ class VerbFoldersTest(unittest.TestCase):
         greet(server, client, presentation=presentation)
         names, seen = ("CAD_RUNTIME_DIR", "CAD_STATE_DIR", "CAD_CACHE_DIR"), {}
 
-        def run(argv, **options):
-            seen.update(cwd=Path(options["cwd"]), folders=[os.environ.get(name) for name in names])
-            return subprocess.CompletedProcess(argv, 0, b'{"ok": true}', b"")
+        def spawned(folder):
+            # The command as it is started: where it stands and the folders it is handed; a stand-in answers for it,
+            # reading the line of its words as the command does.
+            seen.update(cwd=Path(folder), folders=[os.environ.get(name) for name in names])
+            return subprocess.Popen([sys.executable, "-c", "import sys; sys.stdin.readline(); print('{\"ok\": true}')"],
+                                    stdin=subprocess.PIPE, stdout=subprocess.PIPE, stderr=subprocess.PIPE)
 
         with mock.patch.dict(os.environ, dict(zip(names, ("rt", "st", "ca")))), \
-                mock.patch("cad._mcp.server.subprocess.run", side_effect=run):
+                mock.patch("cad._mcp.server._spawned", side_effect=spawned):
             answer = server.handle("tools/call", {"name": "cad_inspect", "arguments": {"source": str(tmp / "m.xbf")}},
                                    RequestContext(1, {"threadId": "t"}))
         self.assertEqual(seen, {"cwd": agent, "folders": [str(tmp / name) for name in ("rt", "st", "ca")]}, answer)

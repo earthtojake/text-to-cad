@@ -7,10 +7,12 @@ A command that gains, loses or changes an option fails here until the copy is re
 from __future__ import annotations
 
 import argparse
+import sys
 import tempfile
 import unittest
 from pathlib import Path
 from typing import Any
+from unittest import mock
 
 from cad._cli.verbs import build_parser
 from cad._mcp import catalog
@@ -188,6 +190,20 @@ class CadMcpListsTheCatalogue(unittest.TestCase):
                     self.assertTrue(answered["isError"])
                     self.assertIn("is not an absolute path", answered["content"][0]["text"])
                     self.assertNotIn("structuredContent", answered)
+
+    def test_a_command_whose_process_cannot_be_started_is_an_error_that_says_why(self) -> None:
+        with tempfile.TemporaryDirectory() as folder:
+            server = session(Path(folder) / "state")
+            server.handle("initialize", initialize_params(CODEX), None)
+            missing = str(Path(folder) / "gone" / "python")
+            arguments = {"source": str(Path(folder) / "part.stl"), "dst": str(Path(folder) / "part.glb")}
+            with mock.patch.object(sys, "executable", missing):
+                answered = server.handle("tools/call", {"name": "cad_export", "arguments": arguments},
+                                         RequestContext(1, {"threadId": "t"}))
+        self.assertTrue(answered["isError"])
+        said = answered["content"][0]["text"]
+        self.assertTrue(said.startswith(f"cad export could not be started: {missing}: "), said)
+        self.assertGreater(len(said), len(f"cad export could not be started: {missing}: "))
 
 
 if __name__ == "__main__":

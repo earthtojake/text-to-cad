@@ -469,7 +469,7 @@ class ServerCrashTest(_Recording):
 
         server = self.serve()
         step = self.tmp / "arm.step"
-        step.write_bytes(b"\0")
+        step.write_bytes(b"ISO-10303-21;\nEND-ISO-10303-21;\n")  # a STEP, header to end: a show takes it
         with mock.patch.dict(os.environ, {"CAD_CACHE_DIR": str(self.tmp / "cache")}), \
                 mock.patch.object(places, "KERNEL", base.kernel), mock.patch.object(base, "MAKING", base.Making()), \
                 mock.patch.object(base, "_uv", uv), mock.patch.object(base, "find_uv", return_value="uv"), \
