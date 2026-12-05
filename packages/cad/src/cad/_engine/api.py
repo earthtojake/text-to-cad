@@ -506,19 +506,42 @@ def _here(script: Path, functions: list[str] | None, cwd: Path, verify: bool, pr
 
 def _in_worker(script: Path, functions: list[str] | None, cwd: Path, verify: bool, profile: bool,
                shown: Callable[[str], None], waiting: Callable[[str], None], frames: Any) -> dict[str, Any] | None:
-    """The build asked of the script's worker, its frames relayed as they come: its answer, or None where no worker
-    can take it (none can be had, or the one reached refuses it: it retires, or it is another environment's), why
-    kept in ``workers.last_reason``. A worker gone under the build is an ``EngineError`` that says why
-    (``workers.WorkerLost``), never built again here."""
+    """The build asked of the script's worker (``_asked``): its answer, or None where no worker can take it, why kept
+    in ``workers.last_reason``. A worker that refuses it because it goes took nothing of it, so the script's worker
+    is reached again -- the one going waited for where it is still at work, then a fresh one started
+    (``workers.reach``) -- and asked, once more at most: this build never runs in this process beside an older one of
+    the same script still under way in a worker that goes, which would write its files over this one's."""
+    from cad._engine import workers
+
+    for _again in range(2):
+        answer = _asked(script, functions, cwd, verify, profile, shown, waiting, frames)
+        if answer is None or answer.get("code") != workers.RETIRING:
+            return answer
+    workers.last_reason = str(answer["failed"])
+    return None  # each worker reached was going
+
+
+def _asked(script: Path, functions: list[str] | None, cwd: Path, verify: bool, profile: bool,
+           shown: Callable[[str], None], waiting: Callable[[str], None], frames: Any) -> dict[str, Any] | None:
+    """The build asked of the script's worker, its frames relayed as they come: its answer -- the refusal of a
+    worker that goes among them (``workers.RETIRING``) --, or None where no worker can take it (none can be had, or
+    the one reached is another environment's), why kept in ``workers.last_reason``. A worker gone under the build is
+    an ``EngineError`` that says why (``workers.WorkerLost``), never built again here."""
     from cad._engine import workers
     from cad._engine.client import environment
 
-    worker = workers.reach(script)
+    told: list[str] = []
+
+    def say(text: str) -> None:  # of a worker met that does not greet: why this run waits, or what became of it
+        told.append(text)
+        waiting(f"cad: {text}")
+
+    worker = workers.reach(script, say=say)
     if worker is None:
         return None
     from cad._engine import record
 
-    busy = workers.busy_with(script, record.entry(worker.key))  # a worker's key names its entry
+    busy = None if told else workers.busy_with(script, record.entry(worker.key))  # a worker's key names its entry
     if busy is not None:  # an earlier build under way, an interrupted run's maybe: this one waits behind it
         waiting(f"cad: {busy}")
 
@@ -558,7 +581,9 @@ def _in_worker(script: Path, functions: list[str] | None, cwd: Path, verify: boo
     if "exit" in answer:  # the model's ``sys.exit``: this process exits so, as under ``python SCRIPT``
         raise SystemExit(answer["exit"])
     if "failed" in answer:
-        if answer.get("code") in (workers.OTHER_ENV, workers.RETIRING):
+        if answer.get("code") == workers.RETIRING:
+            return answer
+        if answer.get("code") == workers.OTHER_ENV:
             workers.last_reason = str(answer["failed"])
             return None
         raise _failed(answer)

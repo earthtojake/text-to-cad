@@ -173,7 +173,9 @@ script, Python, release), `state.json` (written as it goes: `state` -- `starting
 `previewing`, `retiring` --, `lastUsed`, `rssMb`, `kernelLoaded`, a build's last `progress`, the last
 `outcome`, `queued`, its `documents`, the parameters each records and `overMemory`), the leases of those that
 watch it (`watch/<holder>.lease`) and `stderr.log`. **Reaching it** (`workers.reach`): the dead entries swept,
-its door dialled, and where none answers, a start: an admission (`record.admit`: at the count cap, the least
+its door dialled, and where none answers and none lives there (one that lives and does not greet is waited for
+while it is at work, and given up where it is idle: [workers.md](workers.md), **No greeting**), a start: an
+admission (`record.admit`: at the count cap, the least
 recently used idle worker nobody watches is asked to retire), then the process, detached so that it outlives
 the script, its door awaited ten seconds at most. Its door opens before it loads the kernel, which loads on a
 thread of its own; the first build waits for it.

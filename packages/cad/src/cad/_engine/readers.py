@@ -135,12 +135,13 @@ def reach(path: str | os.PathLike, *, start: bool = True) -> Any:
     return _started(path, item, python, env)
 
 
-def given_up(item: record.Entry) -> bool:
+def given_up(item: record.Entry, kind: str = record.READERS) -> bool:
     """The reader of ``item`` given up on where it lives, its record written, its door open and not retiring, yet did
     not answer at its door within the greeting's time (``workers.GREETING_SECONDS``; a reader greets on a thread of its own, its
     reads releasing the interpreter, so one that does not is stuck: stopped, or hung): ended with its group
     (``workers.end``) and its entry swept, so this read starts a fresh one rather than wait on it at every read.
-    Whether it was."""
+    Whether it was. With ``kind`` (``record.WORKERS``), a worker whose state says it is idle, given up so by a run
+    (``workers.reach``)."""
     from cad._engine import workers
 
     from cad._engine import door
@@ -159,7 +160,7 @@ def given_up(item: record.Entry) -> bool:
     while record.lives(item) and time.monotonic() < deadline:
         time.sleep(0.02)
     try:
-        record.sweep(kind=record.READERS)
+        record.sweep(kind=kind)
     except OSError:
         pass
     return True

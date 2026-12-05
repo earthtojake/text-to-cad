@@ -1,6 +1,6 @@
 """A script's worker over its door (``cad._engine.worker --serve``, ``cad._engine.workers``), against a real worker
 process: a build and its relayed prints, no read answered (a ``read`` is an unknown request), ``cad run``'s prestart where the worker answers already, one line of builds in the order asked, a preview and a ``parameters``
-question answered while a build runs, ``retire``, a build that crosses its worker's going, the exit of an idle worker nobody watches, a worker's memory as its
+question answered while a build runs, a run that waits its turn for a worker that does not greet while it is at work and gives up one that is idle, ``retire``, a build that crosses its worker's going, the exit of an idle worker nobody watches, a worker's memory as its
 own (idle workers stay whatever they hold together; near its memory ceiling after its build one goes), the memory
 ceiling, the pages freed handed back after the writer only while idle, a crash, the line a build with no worker says, and a build
 of another environment refused. Every test's record is a folder of its own,
@@ -93,6 +93,39 @@ EXITS = """\
         print("leaving", flush=True)
         sys.exit({code})
         return bd.Box(1, 1, 1)
+"""
+
+# A model whose body makes one native call that keeps the interpreter for as long as it lasts, as one call of the
+# kernel does: it reads a byte from the test's gate (a loopback port, named in the file beside it) through a library
+# called with the interpreter held, so nothing else of its worker's Python runs -- its door's thread among it -- until
+# the test sends the byte. With no gate file it makes no such call.
+HELD = """\
+    import ctypes
+    import os
+    import socket
+    from pathlib import Path
+
+    import build123d as bd
+    from cad import xbf
+
+    GATE = Path(__file__).with_name("gate")
+    WIDTH = {width}
+
+
+    @xbf
+    def held():
+        if GATE.exists():
+            with socket.create_connection(("127.0.0.1", int(GATE.read_text())), timeout=60) as gate:
+                gate.settimeout(None)
+                if os.name == "nt":
+                    read = ctypes.PyDLL("ws2_32").recv
+                    read.argtypes = [ctypes.c_size_t, ctypes.c_char_p, ctypes.c_int, ctypes.c_int]
+                else:
+                    read = ctypes.PyDLL(None).recv
+                    read.argtypes = [ctypes.c_int, ctypes.c_char_p, ctypes.c_size_t, ctypes.c_int]
+                print("in the call", flush=True)
+                read(gate.fileno(), ctypes.create_string_buffer(1), 1, 0)
+        return bd.Box(WIDTH, 2, 3)
 """
 
 CRASH = """\
@@ -330,7 +363,7 @@ class BuildTest(WorkerCase):
         pid = early.pid
         self.assertTrue(workers.retire(early.entry))
         # A build that lands as it goes -- its door closed, its line done, its exit a moment away -- is refused as a
-        # worker that goes refuses one: the caller builds in its own process (``api._in_worker``).
+        # worker that goes refuses one: the caller asks the script's next worker (``api._in_worker``).
         answer, _ = early.request(self.order(early, script))
         self.assertEqual(answer, {"failed": "the worker is retiring", "code": "retiring"})
         # And one that lands once it is gone reads what the worker told its connection as it left.
@@ -451,7 +484,8 @@ class StopTest(WorkerCase):
         busy = workers.busy_with(script, worker.entry)
         self.assertRegex(busy or "", rf"^endless\.py's worker \(pid {worker.pid}\) is still in a build it began \d+ s "
                                      r"ago and finishes it before it takes another; `cad stop` ends it$")
-        # Asked to retire, its door closed: a run builds without it at once, and says why.
+        # Asked to retire, its door closed, its build not over: a run waits for it to go, saying so once, and builds
+        # nothing beside it -- an older build still under way would write its files over the run's.
         self.assertTrue(workers.retire(worker.entry))
 
         def closed() -> bool:
@@ -461,13 +495,301 @@ class StopTest(WorkerCase):
             return found is None
 
         awaited(closed, what="its door closed")
-        began = time.monotonic()
-        self.assertIsNone(workers.reach(script))
-        self.assertLess(time.monotonic() - began, workers.START_SECONDS, "no start waited for")
-        self.assertRegex(workers.last_reason or "", r"still in a build .* and is retiring; `cad stop` ends it$")
+        said: list[str] = []
+        reached: list = []
+        with mock.patch.object(workers, "spawn", side_effect=AssertionError("no worker starts beside one at work")):
+            run = threading.Thread(target=lambda: reached.append(workers.reach(script, say=said.append)))
+            run.start()
+            self.addCleanup(run.join, 60)
+            awaited(lambda: said, what="the run saying what it waits for")
+            self.assertRegex(said[0], rf"^endless\.py's worker \(pid {worker.pid}\) is still in a build it began \d+ s "
+                                      r"ago and is retiring: a fresh one builds once it has gone; `cad stop` ends it$")
+            self.assertTrue(run.is_alive(), "it waits its turn")
+            self.assertEqual(reached, [])
+            self.assertEqual((worker.entry.state() or {}).get("state"), "retiring")
         [row] = workers.stop_all(grace=0.0)
         self.assertEqual(row["ended"], ENDED, row)
-        self.assertEqual(record.entries(), [])
+        run.join(60)
+        self.assertEqual(len(said), 1, said)
+        [fresh] = reached
+        self.assertIsNotNone(fresh, workers.last_reason)
+        self.addCleanup(fresh.close)
+        self.assertNotEqual(fresh.pid, worker.pid, "a fresh one, once the one that went had gone")
+        self.assertEqual([item.key for item in record.entries()], [worker.key])
+
+
+class TurnTest(WorkerCase):
+    """A run that meets its script's worker alive and not greeting (``workers.reach``): at work, it waits its turn and
+    starts nothing beside it; idle, the worker is given up once and a fresh one builds."""
+
+    def gate(self, script: Path):
+        """A gate the model ``HELD`` waits at inside one native call: the listening socket, its port named beside the
+        script."""
+        import socket
+
+        listening = socket.socket(socket.AF_INET, socket.SOCK_STREAM)
+        self.addCleanup(listening.close)
+        listening.bind(("127.0.0.1", 0))
+        listening.listen()
+        listening.settimeout(120)
+        (script.parent / "gate").write_text(str(listening.getsockname()[1]), encoding="utf-8")
+        return listening
+
+    def test_a_run_that_meets_its_worker_inside_one_call_of_the_kernel_waits_its_turn_and_nothing_builds_beside_it(
+            self) -> None:
+        from cad._engine import api, record, workers
+
+        script = self.script("held", HELD.format(width=10))
+        listening = self.gate(script)
+        first = self.reached(script)
+        answers: list = []
+        one = threading.Thread(target=lambda: answers.append(first.request(self.order(first, script))[0]))
+        one.start()
+        self.addCleanup(one.join, 60)
+        held, _address = listening.accept()  # the model is at its gate: in the call, or a moment from it
+        self.addCleanup(held.close)
+        # The model is edited while its build is under way, and run again: the worker lives, says it builds, and
+        # greets nobody. The run says so once, waits, and starts no worker and no build of its own.
+        (script.parent / "gate").unlink()
+        script.write_text(textwrap.dedent(HELD.format(width=11)), encoding="utf-8")
+        said, built = io.StringIO(), []
+
+        def lines() -> list[str]:
+            return [line for line in said.getvalue().splitlines() if line.startswith("cad: ")]
+
+        with mock.patch.object(workers, "GREETING_SECONDS", 0.5), redirect_stderr(said), \
+                mock.patch.object(workers, "spawn", side_effect=AssertionError("no worker starts beside one at work")):
+            two = threading.Thread(target=lambda: built.append(api.build_script(script, progress=False)))
+            two.start()
+            self.addCleanup(two.join, 60)
+            awaited(lines, what="the run saying what it waits for")
+            self.assertTrue(one.is_alive() and two.is_alive(), "it waits its turn")
+            self.assertEqual(len(record.entries()), 1)
+            held.sendall(b"1")  # the call returns
+            two.join(120)
+        one.join(60)
+        self.assertEqual(len(lines()), 1, said.getvalue())
+        self.assertRegex(lines()[0], rf"^cad: held\.py's worker \(pid {first.pid}\) is still in a build it began \d+ s "
+                                     r"ago and finishes it before it takes another; `cad stop` ends it$")
+        self.assertNotIn("built in this process", said.getvalue())
+        self.assertTrue(all(report["ok"] for report in answers[0]["done"]), answers)
+        [report] = built[0].models
+        self.assertTrue(report["ok"], report)
+        self.assertIs(built[0].fresh, False, "the same worker's, next in its line")
+        # The run's build is the last to write the document: the older one was over before it began.
+        self.assertEqual(report["delta"]["bounds"]["now"], [11.0, 2.0, 3.0])
+        self.assertEqual(answers[0]["done"][0]["delta"]["bounds"]["now"], [10.0, 2.0, 3.0])
+        self.assertTrue(report["files"][report["source"]["xbf"]]["written"])
+
+    @unittest.skipIf(os.name == "nt", "no signal stops a process on Windows")
+    def test_a_stopped_worker_at_work_is_waited_for_and_an_idle_one_is_given_up_once_and_said(self) -> None:
+        from cad._engine import api, record, workers
+
+        script = self.script("gated", GATED)
+        worker = self.reached(script)
+        at_gate, answers = threading.Event(), []
+        one = threading.Thread(target=lambda: answers.append(worker.request(
+            self.order(worker, script), lambda frame: frame.get("log") == "at the gate" and at_gate.set())[0]))
+        one.start()
+        self.addCleanup(one.join, 60)
+        awaited(at_gate.is_set, what="the build at its gate")
+        os.kill(worker.pid, signal.SIGSTOP)
+        self.addCleanup(lambda: workers.running(worker.pid) and os.kill(worker.pid, signal.SIGKILL))
+        said: list[str] = []
+        reached: list = []
+        with mock.patch.object(workers, "GREETING_SECONDS", 0.5), \
+                mock.patch.object(workers, "spawn", side_effect=AssertionError("no worker starts beside one at work")):
+            run = threading.Thread(target=lambda: reached.append(workers.reach(script, say=said.append)))
+            run.start()
+            self.addCleanup(run.join, 60)
+            awaited(lambda: said, what="the run saying what it waits for")
+            self.assertIn("is still in a build it began", said[0])
+            self.assertTrue(run.is_alive(), "at work: waited for, however long it does not greet")
+            os.kill(worker.pid, signal.SIGCONT)
+            run.join(60)
+        [again] = reached
+        self.assertEqual((again.pid, len(said)), (worker.pid, 1), "the same worker, once it greets")
+        again.close()
+        (script.parent / "gate").touch()
+        one.join(60)
+        self.assertTrue(all(report["ok"] for report in answers[0]["done"]), answers)
+        # Idle, and done with the record: what it does behind its answer (the count given back, its document handed
+        # on) takes the record's lock for a moment, and a process stopped while it holds that is another matter.
+        awaited(lambda: (worker.entry.state() or {}).get("state") == "idle" and (worker.entry.state() or {}).get("handed"),
+                what="the worker idle, its document handed on")
+        # Idle and stopped: the run that meets it waits for its greeting once, ends it and says so, and a fresh
+        # worker builds; the run after meets that one, with nothing to say.
+        os.kill(worker.pid, signal.SIGSTOP)
+        told = io.StringIO()
+        with mock.patch.object(workers, "GREETING_SECONDS", 0.5), redirect_stderr(told):
+            built = api.build_script(script, progress=False)
+        self.assertTrue(built.ok, built.models)
+        self.assertIs(built.fresh, True)
+        self.assertEqual([line for line in told.getvalue().splitlines() if line.startswith("cad: ")],
+                         [f"cad: gated.py's worker (pid {worker.pid}) was idle and did not answer within 0.5 s: it was "
+                          "ended, and a fresh one builds"])
+        self.assertFalse(workers.running(worker.pid), "the worker that did not answer ended")
+        [item] = record.entries()
+        self.assertNotEqual((item.record() or {}).get("pid"), worker.pid)
+        told = io.StringIO()
+        with redirect_stderr(told):
+            again = api.build_script(script, progress=False)
+        self.assertIs(again.fresh, False, "the fresh worker's")
+        self.assertEqual(told.getvalue(), "")
+
+    def test_a_start_s_wait_for_a_door_that_does_not_greet_ends_at_the_seconds_it_says(self) -> None:
+        import socket
+
+        from cad._engine import door, record, workers
+
+        # An entry this process holds, whose door takes a connection and greets nobody.
+        held = record.claim("d" * 16)
+        self.addCleanup(held.let_go)
+        held.write(record.RECORD, {"format": "cad worker/1", "pid": os.getpid()})
+        held.write(record.STATE, {"state": "idle"})
+        listening = socket.socket(socket.AF_INET, socket.SOCK_STREAM)
+        self.addCleanup(listening.close)
+        listening.bind(("127.0.0.1", 0))
+        listening.listen()
+        (held.entry.folder / door.PORT).write_text(f"{listening.getsockname()[1]} {'0' * 32}\n", encoding="utf-8")
+        process = mock.Mock()
+        process.poll.return_value = None
+        with mock.patch.object(door, "LOOPBACK", True), mock.patch.object(workers, "START_SECONDS", 1.0):
+            began = time.monotonic()
+            self.assertIsNone(workers.awaited(held.entry, process))
+            waited = time.monotonic() - began
+        self.assertEqual(workers.last_reason, "the worker did not answer within 1 s")
+        self.assertGreaterEqual(waited, 1.0)
+        self.assertLess(waited, workers.GREETING_SECONDS, "not one greeting's wait past the seconds said")
+        workers.last_reason = None
+
+    def test_a_start_that_lost_its_entry_to_one_that_then_died_is_not_waited_for_any_longer(self) -> None:
+        from cad._engine import record, workers
+
+        # Another start took the entry, wrote what it is and died before it answered: its lock is free.
+        held = record.claim("e" * 16)
+        held.write(record.RECORD, {"format": "cad worker/1", "pid": os.getpid()})
+        held.handle.close()
+        self.addCleanup(shutil.rmtree, held.entry.folder, True)
+        lost = mock.Mock()
+        lost.poll.return_value = 0  # this run's own start: it found the entry taken, and exited 0
+        with mock.patch.object(workers, "START_SECONDS", 600.0):
+            self.assertIsNone(workers.awaited(held.entry, lost))  # at once: none of the 600 s
+        self.assertEqual(workers.last_reason, "the worker another start began went before it answered")
+        # One that still starts there (its lock held) is waited for, the seconds said.
+        again = record.claim("f" * 16)
+        self.addCleanup(again.let_go)
+        with mock.patch.object(workers, "START_SECONDS", 0.6):
+            self.assertIsNone(workers.awaited(again.entry, lost))
+        self.assertEqual(workers.last_reason, "the worker did not answer within 0.6 s")
+        workers.last_reason = None
+
+    def started_as(self, state: dict, held: list, pid: int, port: int | None = None):
+        """A start that stands for the worker a run starts (``workers._start``): it takes the entry in this process,
+        writes what it is (``pid``) and ``state`` and, with ``port``, a door that takes a hello and greets nobody; the
+        process it gives back has not exited."""
+        from cad._engine import door, record
+
+        def start(script: Path, item):
+            claimed = record.claim(item.key)
+            held.append(claimed)
+            self.addCleanup(claimed.let_go)
+            claimed.write(record.RECORD, {"format": "cad worker/1", "pid": pid, "script": str(script)})
+            claimed.write(record.STATE, state)
+            if port is not None:
+                (item.folder / door.PORT).write_text(f"{port} {'0' * 32}\n", encoding="utf-8")
+            process = mock.Mock()
+            process.poll.return_value = None
+            return process
+
+        return start
+
+    def test_a_worker_a_run_started_that_still_loads_its_kernel_past_its_seconds_is_waited_for_the_seconds_said(
+            self) -> None:
+        from cad._engine import door, record, workers
+
+        script = self.script("slow")
+        held: list = []
+        said: list[str] = []
+        reached: list = []
+        with mock.patch.object(workers, "_start", side_effect=self.started_as(
+                {"state": "starting", "busySince": None}, held, os.getpid())) as start, \
+                mock.patch.object(workers, "START_SECONDS", 1.0), mock.patch.object(workers, "GREETING_SECONDS", 0.5):
+            began = time.monotonic()
+            run = threading.Thread(target=lambda: reached.append(workers.reach(script, say=said.append)))
+            run.start()
+            self.addCleanup(run.join, 60)
+            # It did not answer within the start's seconds and still starts: waited for, said once, nothing built.
+            awaited(lambda: said, what="the run saying what it waits for")
+            self.assertGreaterEqual(time.monotonic() - began, 1.0)
+            self.assertTrue(run.is_alive(), "it waits for the worker it started")
+            self.assertEqual(said, [f"slow.py's worker (pid {os.getpid()}) is starting and has not answered for 1 s: "
+                                    "it is waited for; `cad stop` ends it"])
+            # Its door opens and its kernel is in: the run is greeted by it, the one start it made.
+            [claimed] = held
+            opened = door.open_at(claimed.entry.folder, lambda reader, _writer: reader.read())
+            self.addCleanup(opened.close)
+            claimed.write(record.STATE, {"state": "idle", "busySince": None})
+            run.join(60)
+        [worker] = reached
+        self.assertIsNotNone(worker, workers.last_reason)
+        worker.close()
+        self.assertEqual(worker.pid, os.getpid())
+        start.assert_called_once()
+        self.assertEqual(len(said), 1, said)
+        self.assertIsNone(workers.last_reason)
+
+    def test_a_worker_a_run_started_that_does_not_answer_and_is_not_at_work_is_given_up_at_the_seconds_said(
+            self) -> None:
+        import socket
+
+        from cad._engine import door, readers, workers
+
+        # It takes the entry and says it is idle, and its door takes a hello and greets nobody: once the start's
+        # seconds are over, the run builds in its own process, with no second wait at that door and nothing ended.
+        listening = socket.socket(socket.AF_INET, socket.SOCK_STREAM)
+        self.addCleanup(listening.close)
+        listening.bind(("127.0.0.1", 0))
+        listening.listen()
+        script = self.script("mute")
+        held: list = []
+        with mock.patch.object(workers, "_start", side_effect=self.started_as(
+                {"state": "idle", "busySince": None}, held, os.getpid(), listening.getsockname()[1])), \
+                mock.patch.object(readers, "given_up", side_effect=AssertionError("nothing ended")), \
+                mock.patch.object(door, "LOOPBACK", True), mock.patch.object(workers, "START_SECONDS", 1.0), \
+                mock.patch.object(workers, "GREETING_SECONDS", 3.0):
+            began = time.monotonic()
+            self.assertIsNone(workers.reach(script, say=lambda text: self.fail(text)))
+            waited = time.monotonic() - began
+        self.assertEqual(workers.last_reason, "the worker did not answer within 1 s")
+        self.assertGreaterEqual(waited, 1.0)
+        self.assertLess(waited, 1.0 + 0.9 * 3.0, "no greeting's wait past the seconds said")
+        workers.last_reason = None
+
+    def test_a_worker_that_comes_off_its_work_as_a_hello_waits_is_dialled_again_before_it_is_given_up(self) -> None:
+        from cad._engine import readers, workers
+
+        script = self.script("turned")
+        dials: list[float] = []
+
+        def dial(_item, timeout=None):  # its door takes the hello, and nothing greets
+            dials.append(timeout)
+            time.sleep(timeout)
+
+        # At work as the first hello waits; idle once it has not greeted it, and as the next waits; then gone.
+        looks = iter([(True, "building", False), (True, None, False), (True, None, False), (False, None, False)])
+        said: list[str] = []
+        with mock.patch.object(workers, "_dial", side_effect=dial), \
+                mock.patch.object(workers, "_look", side_effect=lambda _item: next(looks)), \
+                mock.patch.object(readers, "given_up", return_value=True) as given_up, \
+                mock.patch.object(workers, "_start", side_effect=OSError("refused")), \
+                mock.patch.object(workers, "GREETING_SECONDS", 0.05), mock.patch.object(workers, "TURN_SECONDS", 0.1):
+            self.assertIsNone(workers.reach(script, say=said.append))
+        self.assertEqual(dials, [0.1, 0.05, 0.05], "a hello at its turn, then one while it is idle, and one after")
+        given_up.assert_called_once()
+        self.assertEqual(said, ["turned.py's worker (pid None) was idle and did not answer within 0.05 s: it was "
+                                "ended, and a fresh one builds"])
+        self.assertEqual(workers.last_reason, "no worker could start: refused")
         workers.last_reason = None
 
 
@@ -485,6 +807,26 @@ class PrestartTest(WorkerCase):
         with mock.patch("cad._engine.workers.subprocess.Popen") as started:
             workers.prestart(cold, sys.executable, prefix=sys.prefix)
         started.assert_called_once()
+
+    def test_cad_run_s_prestart_asks_the_entry_s_lock_never_the_door_of_a_worker_that_may_not_greet(self) -> None:
+        from cad._engine import record, workers
+
+        # A worker that lives (this process holds its entry) and would greet nobody: no dial, so no wait, and none
+        # started; one on its way out is no reason to start none.
+        script = self.script("held")
+        held = record.claim(workers.key(script, sys.executable, sys.prefix))
+        self.addCleanup(held.let_go)
+        held.write(record.RECORD, {"format": "cad worker/1", "pid": os.getpid(), "script": str(script)})
+        held.write(record.STATE, {"state": "building", "busySince": time.time()})
+        with mock.patch("cad._engine.workers.subprocess.Popen") as started, \
+                mock.patch.object(workers, "_dial", side_effect=AssertionError("no dial")):
+            workers.prestart(script, sys.executable, prefix=sys.prefix)
+            started.assert_not_called()
+            self.assertEqual(workers.main(["--start", str(script)]), 0)
+            started.assert_not_called()
+            held.write(record.STATE, {"state": "retiring"})
+            workers.prestart(script, sys.executable, prefix=sys.prefix)
+            started.assert_called_once()
 
 
 class LeaveTest(WorkerCase):

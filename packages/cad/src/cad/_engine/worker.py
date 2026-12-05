@@ -598,8 +598,9 @@ CEILING_SECONDS = 1.0
 LOG_BYTES = 1 << 20
 # Its exit past its memory ceiling, which no build answers.
 OVER_MEMORY = 70
-# The refusals a caller builds in its own process after (``api._in_worker``): a build whose key is another's (another
-# environment's), and any build or preview asked of a worker that is going.
+# The refusals no build follows in this worker (``api._in_worker``): a build whose key is another's (another
+# environment's), which its caller builds in its own process, and any build or preview asked of a worker that is
+# going, which its caller asks of the script's next worker.
 OTHER_ENV = "other_env"
 RETIRING = "retiring"
 # How long a worker that goes gives the connections still open at its door to end, each told it goes
@@ -1210,7 +1211,7 @@ class Serving:
         """Each connection still open as the worker leaves told it goes (``goodbye``), and given ``LINGER_SECONDS`` to
         end. Its door is closed, so none comes after; but a run greeted a moment before has a build on its way, and
         would read the end of its connection -- a worker lost under a build -- where the worker only went by its own
-        rule. Told first, it reads the refusal a caller builds in its own process after, whenever its request
+        rule. Told first, it reads the refusal a caller reaches the script's next worker after, whenever its request
         lands. The telling has a thread of its own: a caller that reads nothing holds the exit no longer than the
         others."""
         with self.lock:
@@ -1232,7 +1233,7 @@ class Serving:
 
 def goodbye() -> dict[str, Any]:
     """What a worker that goes answers a build or a preview, and tells each connection it leaves open: the refusal a
-    caller builds in its own process after (``RETIRING``)."""
+    caller reaches the script's next worker after (``RETIRING``: ``api._in_worker``)."""
     return {"failed": "the worker is retiring", "code": RETIRING}
 
 

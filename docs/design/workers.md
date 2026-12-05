@@ -65,9 +65,39 @@ the door closed waits for the entry and takes it as the worker goes (`record.cla
 request let in is in the line before the worker can leave), tells each connection still open that it goes -- the
 `retiring` refusal, its answer to whatever that connection asks -- and gives them a second to end
 (`worker.LINGER_SECONDS`) before it lets its entry go. A build that crosses its worker's going is so refused, never
-lost, and its run builds in its own process; a connection that ends with nothing said of the request, its worker's
+lost, and its run reaches the script's worker again, once (`api._in_worker`: the one going waited for while a build
+of its line is under way, then a fresh one); a connection that ends with nothing said of the request, its worker's
 entry let go or marked retiring, is read as the same refusal (`workers.retired`). Only a worker that dies at its
 work fails the build it was asked.
+
+**No greeting.** A worker greets on a thread of its own, but the kernel's calls hold the interpreter for as long as
+each lasts -- one boolean of a large model can be minutes --, and that thread runs only between two of them. So a
+worker that lives and does not greet within `GREETING_SECONDS` (5 s) is never taken for gone, and what its state says
+decides (`workers.reach`):
+
+- **At work** (a build or a preview under way, or its kernel loading): the run waits its turn. It says so once, on
+  stderr, with how to end it: at once where it builds (`workers.busy_with`'s line, **Stopping**), and where its kernel
+  loads once it has not answered for 5 s (which worker, that it is starting, the seconds it has not answered for, and
+  that `cad stop` ends it). One hello of its waits at the door, 30 s at a time before the record is looked
+  at again (5 s on Windows, where Ctrl-C does not cut a socket's wait short), and it is greeted as the worker comes
+  up between two calls, its build next in the line. One that is retiring, its door closed, with a build still under
+  way is waited for until it has gone, and a fresh one started then. Nothing is started beside a worker at work and
+  nothing is built in the run's own process meanwhile: two builds of one script never run at once, so an older build
+  never writes its files over a newer one's. The wait has no limit of its own, as a build has none; `cad stop` ends
+  the worker, and the run then starts a fresh one.
+- **Idle**, its door open, by its state both as its door took the run's hello and once it had not greeted it: it is
+  stuck -- stopped, or hung. (One that came off its work meanwhile is dialled again first.) The run that meets it
+  gives it up once (`readers.given_up`, as a read gives up a reader): ends it with its group, sweeps its entry, says
+  so in one line (`cad: NAME's worker (pid N) was idle and did not answer within 5 s: it was ended, and a fresh one
+  builds`) and is answered by a fresh one, so no later run waits on it. Where it cannot be ended, the run builds in
+  its own process and says which worker does not answer, and that `cad stop` ends it.
+
+A worker the run started itself that has not answered within `START_SECONDS` (10 s) is looked at once more, its door
+not dialled again: at work (its kernel loading), it is waited for as above; else the run builds in its own process,
+saying why (`the worker did not answer within 10 s`). A start that lost the entry to another start is answered by
+that one, and waits for it only while it lives (`workers.awaited`): one that died before it answered ends the wait
+at once. `cad run`'s start of the worker ahead of the program (`workers.prestart`) asks the entry's lock, never the
+door, so a worker that does not greet costs it no wait.
 
 **The viewer** (`cad._viewer.service`, started by `cad mcp`, `cad viewer` and the kept
 `cad server start`, never by `cad run`) is one process per computer that serves the pages on port 3245 (and `/mcp`, for earlier
@@ -224,5 +254,5 @@ later, a stopped one (`SIGSTOP`) continued so that it takes the termination too;
 terminated at once (`killed`), and its kernel process goes with it as its pipe closes; its entry is swept. `cad stop` says how many stopped,
 and a line for each it ended by force: which, its process, why (still building, or no answer) and how
 (`terminated`, `killed`). A run that meets its script's worker in a build it did not ask for (an interrupted run's,
-another run's) says so in one line, with how to end it, and waits its turn; one that meets it retiring with a build
-still under way (its door closed) builds in its own process at once, saying the same.
+another run's) says so in one line, with how to end it, and waits its turn, whether the worker greets it or not and
+whether it is retiring or not (**No greeting**).
