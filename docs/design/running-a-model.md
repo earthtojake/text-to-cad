@@ -247,7 +247,9 @@ ceiling of one build (`CAD_WORKER_CEILING_MB`, read twice a second apart: its st
 with the last lines it printed (`workers.WorkerLost`); a build is never asked twice. A model's own `sys.exit` is no
 worker's exit: its status is carried in the answer (`exit`) and the run exits with it, saying what `python SCRIPT`
 says (nothing for a number, the text for a text), as with no worker, and the worker stays, as after a model's
-exception.
+exception. Whatever else a model's code raises -- a `KeyboardInterrupt` it raises itself, a bare `BaseException` --
+is its error as an exception is, said by its frames alone, the worker staying; only an interrupt the process is sent
+while the model runs stops the build, as it stops `python SCRIPT` (`build._own`).
 
 **With no worker** -- `CAD_WORKER=0`, no script file (a notebook, `-c`), a record folder the system refuses, a
 start or a door that fails (a sandbox that refuses the bind) -- the run builds in its own process and says why

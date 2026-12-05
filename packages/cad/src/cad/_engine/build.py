@@ -12,7 +12,8 @@ missing -- those files and nothing else. Every model that ran writes its files: 
 then each child model its run ran, from the child's own document (its result as its body
 returned it, its closure its own script's), once a build, its report under the target's
 (``child_models``). A model whose body raises reports the error with the model's own
-frames and leaves its files as they were.
+frames and leaves its files as they were: whatever it raises but its exit and an interrupt of the
+process (``_own``).
 
 What this process remembers between builds is in memory only: per part ``TShape``,
 its element names and its geometry key, libcad's (``document.part_key``); per model, the bytes
@@ -38,6 +39,7 @@ import importlib.machinery
 import importlib.util
 import json
 import os
+import signal
 import sys
 import threading
 import time
@@ -548,6 +550,46 @@ def _raised(error: BaseException) -> dict[str, Any]:
             "frames": frames[-RAISED_FRAMES:]}
 
 
+# The interrupts (SIGINT) the process was sent while a build or preview ran on its main thread (``_hearing``).
+_INTERRUPTED: list[int] = []
+
+
+@contextlib.contextmanager
+def _hearing() -> Iterator[None]:
+    """A build or preview on the main thread with each interrupt (SIGINT) the process is sent noted
+    (``_INTERRUPTED``) and handed on to the handler it had -- Python's raises the ``KeyboardInterrupt`` -- so
+    ``_own`` tells an interrupt from a model's own ``raise KeyboardInterrupt``. Off the main thread no signal
+    lands, and a handler that is no function (the signal ignored) raises nothing: there is nothing to hear."""
+    before = signal.getsignal(signal.SIGINT) if threading.current_thread() is threading.main_thread() else None
+    if not callable(before):
+        yield
+        return
+
+    def heard(number: int, frame: Any) -> None:
+        _INTERRUPTED.append(number)
+        before(number, frame)
+
+    _INTERRUPTED.clear()
+    signal.signal(signal.SIGINT, heard)
+    try:
+        yield
+    finally:
+        _INTERRUPTED.clear()
+        if signal.getsignal(signal.SIGINT) is heard:  # a handler the model's code set is left as it set it
+            signal.signal(signal.SIGINT, before)
+
+
+def _own(error: BaseException) -> bool:
+    """Whether what the model's code raised -- its script's load, its body -- is its own error, which its report
+    says with its frames (``_failed``) as ``python SCRIPT`` would: anything but its exit (``SystemExit``, carried to
+    the run as its status) and an interrupt the process was sent as it ran (``_hearing``), which stops the build as
+    it stops ``python SCRIPT``. A ``KeyboardInterrupt`` the code raised itself, or a ``BaseException``, is its own."""
+    if isinstance(error, SystemExit):
+        return False
+    return not (isinstance(error, KeyboardInterrupt) and _INTERRUPTED
+                and threading.current_thread() is threading.main_thread())
+
+
 def _failed(error: BaseException) -> dict[str, Any]:
     """A failed report's error: the model's frames (``_model_traceback``), the error as facts (``_raised``) and
     the kernel call it was refused at (``_refused``)."""
@@ -609,7 +651,7 @@ def build(script: Path, functions: list[str] | None = None, *, log: Callable[[st
     from its ``.xbf`` when the file is the one the engine wrote and holds the key the model has now (``_previous``).
     ``argv`` and ``umask``: the calling run's, where the build runs in another process (``_as_the_run``).
     """
-    with _as_the_run(argv, umask):
+    with _as_the_run(argv, umask), _hearing():
         if not profile:
             return _build(script, functions, log=log, cwd=cwd, verify=verify, run_token=run, take=take)
         from cad._engine.profiling import Profile
@@ -703,7 +745,9 @@ def _build(script: Path, functions: list[str] | None = None, *, log: Callable[[s
                     context.declared = declared_now
             except BuildError:
                 raise
-            except Exception as error:  # noqa: BLE001 - the model's own error, reported
+            except BaseException as error:  # noqa: BLE001 - the model's own error, reported
+                if not _own(error):
+                    raise
                 return [{"ok": False, "model": f"{shown}", **_failed(error)}]
             finally:
                 _HEARD[0] = None
@@ -787,7 +831,9 @@ def _build(script: Path, functions: list[str] | None = None, *, log: Callable[[s
             _say("body", model)
             try:
                 result = context.root(model)
-            except Exception as error:  # noqa: BLE001 - the model's own error, reported
+            except BaseException as error:  # noqa: BLE001 - the model's own error, reported
+                if not _own(error):
+                    raise
                 reports.append({"ok": False, "model": f"{shown}::{model.name}", "id": model.id, **_failed(error)})
                 # A child that ran before the error writes its files all the same.
                 results.append((model, None, 0.0, ran(model, before)))
@@ -874,7 +920,7 @@ def preview(script: Path, name: str, values: dict[str, Any], *, cwd: Path | None
             digest: str | None = None, argv: list[str] | None = None,
             umask: int | None = None) -> tuple[dict[str, Any], bytes]:
     """``_preview`` as the run that last built the model would have run it (``_as_the_run``)."""
-    with _as_the_run(argv, umask):
+    with _as_the_run(argv, umask), _hearing():
         return _preview(script, name, values, cwd=cwd, digest=digest)
 
 
@@ -915,7 +961,9 @@ def _preview(script: Path, name: str, values: dict[str, Any], *, cwd: Path | Non
                     module = load_script(script)
         except BuildError:
             raise
-        except Exception as error:  # noqa: BLE001 - the model's own error at those values, answered
+        except BaseException as error:  # noqa: BLE001 - the model's own error at those values, answered
+            if not _own(error):
+                raise
             return {"ok": False, "model": shown, **_failed(error)}, b""
         parameters.previewed(declared, values, canonical(script), digest)
         context.declared = declared
@@ -928,7 +976,9 @@ def _preview(script: Path, name: str, values: dict[str, Any], *, cwd: Path | Non
             raise BuildError(f"{shown} defines no model {name}")
         try:
             result = context.root(model)
-        except Exception as error:  # noqa: BLE001 - the model's own error at those values, answered
+        except BaseException as error:  # noqa: BLE001 - the model's own error at those values, answered
+            if not _own(error):
+                raise
             return {"ok": False, "model": f"{shown}::{model.name}", **_failed(error)}, b""
         body = time.perf_counter()
         report: dict[str, Any] = {"timings": {"load": round(loaded - started, 4), "body": round(body - loaded, 4)}}

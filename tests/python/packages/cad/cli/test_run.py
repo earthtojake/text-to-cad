@@ -326,6 +326,31 @@ class ProjectFolderLastTest(unittest.TestCase):
         self.assertEqual(status.returncode, 0, status.stderr)
         self.assertNotIn(script.name, [Path(row["script"]).name for row in json.loads(status.stdout)["workers"]])
 
+    def test_a_body_that_raises_what_is_no_exception_is_said_by_its_frames_and_its_worker_stays(self) -> None:
+        # A KeyboardInterrupt the body raises itself is its error, as any other: nothing interrupted its worker.
+        folder = self.folder / "interrupts"
+        folder.mkdir()
+        script = folder / "interrupts.py"
+        script.write_text("import build123d as bd\nfrom cad import xbf\n\n\n@xbf\ndef part():\n"
+                          "    raise KeyboardInterrupt()\n\n\nif __name__ == '__main__':\n    part()\n", encoding="utf-8")
+        pids = []
+        for _ in range(2):
+            done = viewer_service.run([sys.executable, "-m", "cad._cli", "run", script.name], cwd=folder, env=self.env)
+            self.assertEqual(done.returncode, 1, done.stdout + done.stderr)
+            lines = done.stderr.splitlines()
+            self.assertEqual(lines[0], "Traceback (the model's frames):", done.stderr)
+            self.assertTrue(lines[1].startswith('  File "') and lines[1].endswith('interrupts.py", line 7, in part'),
+                            done.stderr)
+            self.assertIn("KeyboardInterrupt", lines, done.stderr)
+            self.assertNotIn("_engine", done.stderr)
+            status = viewer_service.run([sys.executable, "-m", "cad._cli.engine_verbs", "status", "--json"],
+                                        env=self.env)
+            self.assertEqual(status.returncode, 0, status.stderr)
+            rows = [row for row in json.loads(status.stdout)["workers"] if Path(row["script"]).name == script.name]
+            self.assertEqual([row["state"] for row in rows], ["idle"], "its worker stays")
+            pids.append(rows[0]["pid"])
+        self.assertEqual(pids[0], pids[1], "the same worker builds it again")
+
 
 class RunIsHeadlessTest(unittest.TestCase):
     def setUp(self) -> None:
