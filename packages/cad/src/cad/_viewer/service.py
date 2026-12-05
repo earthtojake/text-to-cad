@@ -113,10 +113,11 @@ OLD_OPS = frozenset({"build", "export", "result", "shape", "read", "document", "
 
 
 def EARLIER(op: Any) -> dict[str, Any]:
-    """The answer to an op of ``OLD_OPS``: one line naming this release and what to do."""
+    """The answer to an op of ``OLD_OPS``: one line naming this release and what to do: pin the script's cad to the
+    requirement ``cad requirement`` prints, which ``cad run`` takes too (it refuses any other pin of cad)."""
     return {"failed": f"this cad ({version()}) builds in the script's own process, and reads a document in the "
                       f"command that asks; the cad that asked ({op!r}) is an earlier release: update its cad pin to "
-                      f">={version()}, then run it again", "earlier": True}
+                      "the requirement `cad requirement` prints, then run it again", "earlier": True}
 
 
 TEND_SECONDS = 30.0

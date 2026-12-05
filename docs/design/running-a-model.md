@@ -237,7 +237,8 @@ none, is built there to hand its shape over. `cad.save(shape, ...)` writes its `
 A script's builds are its own worker's, of its own release: a worker is keyed by the script, its Python, that
 Python's environment and the library's release (`workers.key`), so another release meets another worker and no
 build meets another release (**A script's worker**). An earlier release's library that asks the viewer service to
-build is refused in one line naming the release to update its cad pin to (`service.EARLIER`). What is left of
+build is refused in one line naming this release and `cad requirement`, which prints the pin to update to
+(`service.EARLIER`). What is left of
 **the worker contract** (`cad._engine.contract`) is the measuring side a kept check is served by
 (`contract.measuring`, `contract.measures_for`, **The kept results**); its order-time refusal and notice
 (`contract.refusal`, `contract.notice`, `contract.interpreter`) have no caller in cad. A script in the base names no
