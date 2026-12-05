@@ -47,7 +47,7 @@ export async function mail(email: string): Promise<string | null> {
 /** The code of the newest mail sent to `email`. */
 export async function mailedCode(email: string): Promise<string> {
   const text = await mail(email);
-  const code = text?.match(/ is (\d{6})\./)?.[1];
+  const code = text?.match(/ is (\d{8})\./)?.[1];
   expect(code, `a code mailed to ${email}`).toBeTruthy();
   return code!;
 }

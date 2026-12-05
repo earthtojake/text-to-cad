@@ -164,7 +164,8 @@ nothing more, and one with only one origin behind Access fails.
    app's), `GOOGLE_CLIENT_ID` and `GOOGLE_CLIENT_SECRET` (the web client's), and `EXPORT_KEY`, 32 random bytes made
    once for that Worker alone (`openssl rand -base64 32`). The client ids may be plain variables. A deploy sends
    none and keeps each (`keep_vars`), and stops before deploying a Worker that lacks one; a first deploy makes the
-   Worker, and they are set on it after. A new `EXPORT_KEY` ends the export links of the hour before. Optionally, the
+   Worker, and they are set on it after. A new `EXPORT_KEY` ends the export links of the hour before, and the email
+   codes pending (a key derived from it keeps them). Optionally, the
    same way, `ADMIN_TOKEN`: the operator's key (`openssl rand -base64 32`, one for each Worker), which the operator's
    routes take as a bearer token ([ABUSE.md](ABUSE.md)). The deploy never checks it: unset, those routes answer 404.
 6. `gh workflow run deploy-hosted.yml --ref main -f environment=staging`; then `production`. Or, from any commit,

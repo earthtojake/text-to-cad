@@ -438,8 +438,8 @@ only as its SHA-256.
 **Signing in.** `GET /signin[?next=<path>]` offers GitHub (`/signin/github`, its OAuth app's web flow, scope
 `read:user user:email`, the primary verified address), Google (`/signin/google`, OpenID Connect's code flow with
 PKCE and a nonce; the ID token's issuer, audience, expiry, nonce and `email_verified` are checked) and an email code
-(`POST /signin/email {email}` mails a 6-digit code from `login@cad.fun` through `MAIL`, good for 10 minutes and 5
-tries; `POST /signin/email/verify {email, code}`; below). A provider's offer is shown only where its client id is
+(`POST /signin/email {email}` mails an 8-digit code from `login@cad.fun` through `MAIL`, good for 10 minutes and 5
+tries; `POST /signin/email/verify {code}`; below). A provider's offer is shown only where its client id is
 set, and under the forms a line says that continuing agrees to the Terms (`/terms`) and acknowledges the Privacy Policy
 (`/privacy`), with no box to tick. A
 round trip through GitHub or Google is bound to the browser that started it: its random `state` is in the cookie
@@ -451,24 +451,31 @@ public service, and any address a provider or a code vouches for may make an acc
 
 **An email code** (`src/auth/email.ts`, D1 `email_codes` and `counters`, `migrations/0003_signin.sql`). Both posts
 are taken only with the service's own `Origin` (the sign-in page's referrer policy lets a browser send it with the
-form); any other, or none, is the sign-in page again with "start again here" (`403`). An address has one code at a
-time, kept as the SHA-256 of `<address>:<code>`, its tries and its expiry; a new code replaces it. Asking for one
-also sets the cookie `cad_email` (a random secret, HttpOnly, Secure, SameSite=Lax, `Path=/signin/email`, the code's 10
-minutes), whose SHA-256 the code keeps: a code is taken only in the browser that asked for it (the code page says so),
-so a page elsewhere cannot sign a browser in to an account of its own choosing. Verifying first takes a try, in one
-statement that takes it only while one of the 5 is left and the code has not expired, and only then checks the
-cookie (another browser is told to enter the code where it asked, or ask again) and the code ("That code is not the
-one mailed."; the fifth wrong one ends it: "Too many wrong codes"). A right code is used in one statement that only
-one request can win, so a code makes one session, and the cookie is cleared once the code is used or dead. Requests at
-once cannot share a try: each is counted before it is compared.
+form); any other, or none, is the sign-in page again with "start again here" (`403`). A code is 8 digits, drawn
+without bias, and belongs to the browser that asked for it: asking sets the cookie `cad_email` (`<code id>.<secret>`,
+HttpOnly, Secure, SameSite=Lax, `Path=/signin/email`, the code's 10 minutes), and the code's row keeps its id, its
+address, the HMAC-SHA256 of `<id>:<code>` under a key derived from `EXPORT_KEY` (HKDF, for this use alone; never the
+code), the SHA-256 of the cookie's secret, and its tries. Verifying reads which code from the cookie alone, never the
+form's address, so a page elsewhere cannot sign a browser in to an account of its own choosing, and a code entered in
+another browser is refused with a line saying so (the code page says it works only in this browser). A new code ends
+only the same browser's code before it: a stranger asking for an address ends nothing of its owner's, and several
+browsers may each hold a live code for one address. Every try counts, the right one too: it is taken in one statement,
+only while one of the 5 is left and the code has not expired, before the code is compared in constant time. A wrong
+one says how many tries are left ("Wrong code. 3 tries left."), and the fifth ends the code ("Too many wrong codes").
+A right code is used in one statement that only one request can win, so a code makes one session; the cookie is
+cleared once the code is used or dead. A new `EXPORT_KEY` ends the codes pending; with none set, email sign-in
+answers that it is not set up (`503`).
 
 **Limits.** Every limit counts a client: the address Cloudflare names (`CF-Connecting-IP`), an IPv6 one by its /64
 (the network one subscriber is handed), an IPv4-mapped one as IPv4 (`clientAddress`, `src/http.ts`). `LIMIT_SIGNIN`
-holds the email code's two steps and the device flow's start and answer to 10 a minute a client (`429`). An address is
-mailed 5 codes an hour and a client 20, and an address's codes take 25 tries an hour from all clients together (5
-codes of 5 tries, what one person can use): each is one D1 statement that counts and answers the new count (`counters`),
-so requests at once cannot each see the same one; one past it is refused (`429`), with nothing mailed or compared.
-Someone who knows an address can spend its hour's allowance, so that it signs in another way, or waits, within the hour.
+holds the email code's two steps and the device flow's start and answer to 10 a minute a client (`429`). The email
+code's counts are each one D1 statement that counts and answers the new count (`counters`, keyed by digests), so
+requests at once cannot each see the same one. Mail: 5 an hour to an address from one client, 20 an hour from a client,
+20 a day to an address; one past a cap is refused (`429`) with nothing mailed or kept. Wrong codes: 10 in an hour for
+an address from one client, after which that pair is refused until the hour is out, told so and that GitHub or Google
+sign-in still works where offered; and 100 in a day for an address, past which each new code for it takes one try.
+Someone who knows an address can spend its day's mail, so that its person signs in another way or waits; they cannot
+end a code its person already holds.
 
 **Sessions.** Signing in sets `cad_session` (HttpOnly, Secure, SameSite=Lax), 30 days from its last use, renewed at
 most hourly (D1 `sessions`). It answers for a read from anywhere, and for a change only where `Origin` is the

@@ -1,21 +1,25 @@
--- Signing in by an email code (docs/design/hosted.md, "Signing in, sessions and tokens"): the code an address was
--- mailed, and the hourly counters that cap the mail and the tries. Each is changed by one statement, so requests at
--- once cannot each see the same count.
+-- Signing in by an email code (docs/design/hosted.md, "Signing in, sessions and tokens"): the codes mailed, and the
+-- counters that cap the mail and the wrong codes. Each is changed by one statement, so requests at once cannot each
+-- see the same count.
 
--- The code mailed to an address, until it is used, it has been tried 5 times or it expires; a new code for the address
--- replaces it. `key` is the address's SHA-256, `hash` that of `<address>:<code>`, `browser` that of the secret in the
--- cookie of the browser that asked for it (`cad_email`).
+-- A code mailed, until it is used, it has taken its tries or it expires. It belongs to the browser that asked for it:
+-- `browser` is the SHA-256 of the secret in that browser's cookie (`cad_email`, which also names `id`), and only that
+-- browser's next code replaces it. `hash` is the HMAC-SHA256 of `<id>:<code>` under a key derived from `EXPORT_KEY`;
+-- `most` is the tries it may take (5, or 1 past an address's wrong codes of a day).
 CREATE TABLE email_codes (
-  key TEXT PRIMARY KEY,
+  id TEXT PRIMARY KEY,
+  email TEXT NOT NULL,
   hash TEXT NOT NULL,
   browser TEXT NOT NULL,
   tries INTEGER NOT NULL DEFAULT 0,
+  most INTEGER NOT NULL,
   expires TEXT NOT NULL
 );
 CREATE INDEX email_codes_expires ON email_codes (expires);
 
--- A count of an hour: codes mailed to an address (`mail:address:<sha256>`) and from a client (`mail:client:<sha256>`),
--- and codes tried for an address (`try:address:<sha256>`). It starts again at 1 once `until` has passed.
+-- A count of a window (an hour or a day): codes mailed (`mail:pair:`, `mail:client:`, `mail:day:`) and wrong codes
+-- entered (`wrong:pair:`, `wrong:day:`), each key a SHA-256 of the address, the client or both. It starts again at 1
+-- once `until` has passed.
 CREATE TABLE counters (
   key TEXT PRIMARY KEY,
   count INTEGER NOT NULL,
