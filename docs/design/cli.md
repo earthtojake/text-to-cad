@@ -125,8 +125,10 @@ cad status [--json]                          what runs: the viewer and each scri
                                              then who is signed in to the remote and the account's usage,
                                              asked of it for 2 s at most (The account)
 cad stop [--json]                            the viewer stopped and every worker and reader asked to retire,
-                                             each still there after the grace period ended; exit 1 where
-                                             one could not be ended (Stopping)
+                                             each still there after the grace period ended, the process its
+                                             record names by its id and its start, never by its id alone;
+                                             exit 1 where one could not be ended (Stopping, A recorded
+                                             process)
 cad server start [--port N] [--foreground]; cad server --rotate-token [--yes]
                                              the earlier spelling of cad viewer's start, kept; the page
                                              token replaced, asked first

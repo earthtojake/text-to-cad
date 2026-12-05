@@ -42,9 +42,10 @@ from cad._state import places
 from cad._engine.door import Connection, dial_at
 from cad._engine.worker import OTHER_ENV, RETIRING
 
-__all__ = ["END_SECONDS", "OPT_OUT", "OTHER_ENV", "RETIRING", "START_SECONDS", "STOP_GRACE_SECONDS", "Worker",
-           "WorkerLost", "answers", "awaited", "end", "key", "last_reason", "prestart", "reach", "retire", "retire_all", "running",
-           "spawn", "stop_all"]
+__all__ = ["END_SECONDS", "MARK", "OPT_OUT", "OTHER_ENV", "RETIRING", "START_SECONDS", "STOP_GRACE_SECONDS",
+           "Worker", "WorkerLost", "answers", "awaited", "end", "end_left", "identity", "key", "last_reason",
+           "left_of", "own", "prestart", "reach", "retire", "retire_all", "running", "runs", "spawn", "started",
+           "stop_all"]
 
 # ``CAD_WORKER=0`` builds every model in its caller's own process, with no worker.
 OPT_OUT = "CAD_WORKER"
@@ -101,14 +102,18 @@ class Worker:
         self.connection = connection
         self.release = connection.release
         found = item.record() or {}
-        self.pid = found.get("pid") if isinstance(found.get("pid"), int) else None
+        self.pid, self.mark = identity(found)
         connection.watch(self.gone)
 
     def gone(self) -> bool:
-        """Whether the process its record names no longer runs: what a request waiting for a frame looks at now and
-        then (``door.Patient``), since the pipe it waits on ends only when every process holding its other end has let
-        it go, and the worker is not always the only one (a child it forked). Never where its record names none."""
-        return self.pid is not None and not running(self.pid)
+        """Whether the process its record names no longer runs (``runs``; where the record says no start, whether
+        any process of that id does): what a request waiting for a frame looks at now and then (``door.Patient``),
+        since the pipe it waits on ends only when every process holding its other end has let it go, and the worker
+        is not always the only one (a child it forked). Never where its record names none."""
+        if self.pid is None:
+            return False
+        found = runs(self.pid, self.mark)
+        return not running(self.pid) if found is None else not found
 
     def request(self, message: dict[str, Any], on_log: Callable[[dict[str, Any]], None] = lambda _frame: None,
                 payload: bytes = b"") -> tuple[dict[str, Any], bytes]:
@@ -276,7 +281,7 @@ def busy_with(script: str | os.PathLike, item: record.Entry) -> str | None:
     since = state.get("busySince")
     if not isinstance(since, (int, float)) or isinstance(since, bool):
         return None
-    pid = (item.record() or {}).get("pid")
+    pid = identity(item.record())[0]
     return (f"{Path(script).name}'s worker (pid {pid}) is still in a build it began {_span(time.time() - since)} ago"
             " and finishes it before it takes another; `cad stop` ends it")
 
@@ -343,43 +348,57 @@ def retire_all(kind: str = record.WORKERS) -> list[str]:
 def stop_all(kind: str = record.WORKERS, grace: float | None = None) -> list[dict[str, Any]]:
     """Every live member of ``kind`` stopped (``cad stop``'s): each asked to retire (``retire``), given ``grace``
     seconds (``STOP_GRACE_SECONDS``) to finish what it is doing and go, and each still there then ended with its
-    process group (``end``), its entry swept. A row per member: its ``key``, ``pid``, ``name`` (its script or file),
-    the ``state`` it was in, whether it ``answered`` the request to retire, ``ended`` -- None where it went by
-    itself, else how it was ended (``terminated``, ``killed``) -- and whether it is ``left`` alive all the same."""
+    process group (``end``: the process its record names, by its id and its start, never by its id alone), its entry
+    swept. A row per member: its ``key``, ``pid``, ``name`` (its script or file), the ``state`` it was in, whether
+    it ``answered`` the request to retire, ``ended`` -- None where it went by itself, else how it was ended
+    (``terminated``, ``killed``) --, whether it is ``left`` alive all the same and, where it is, ``why``:
+    ``unknown`` (its record says no start to know its process by, an earlier release's, or the system says none:
+    nothing was signalled), ``gone`` (the process its record names is gone and another holds its entry) or
+    ``stays`` (signalled, and still there). What dead members left running is ended first (``record.sweep``)."""
     from concurrent.futures import ThreadPoolExecutor
 
     grace = STOP_GRACE_SECONDS if grace is None else grace
+    if record._members(kind).is_dir():  # a record to read: none, nothing made
+        try:
+            record.sweep(kind=kind, seconds=END_SECONDS)  # the dead entries, and what their members left running
+        except OSError:
+            pass
     found = record.alive(kind=kind)
     with ThreadPoolExecutor(max_workers=max(1, min(16, len(found)))) as pool:  # one that does not answer waits alone
         answered = list(pool.map(lambda seen: retire(seen.entry), found))
     rows = []
     for seen, said in zip(found, answered):
         made = seen.entry.record() or {}
-        pid = made.get("pid")
-        rows.append({"key": seen.entry.key, "pid": pid if isinstance(pid, int) and not isinstance(pid, bool) else None,
-                     "name": made.get("script") or made.get("path"), "state": seen.state.get("state"),
-                     "answered": said, "ended": None, "entry": seen.entry})
+        pid, mark = identity(made)
+        rows.append({"key": seen.entry.key, "pid": pid, "name": made.get("script") or made.get("path"),
+                     "state": seen.state.get("state"), "answered": said, "ended": None, "entry": seen.entry,
+                     "mark": mark})
     deadline = time.monotonic() + grace
     while any(record.lives(row["entry"]) for row in rows) and time.monotonic() < deadline:
         time.sleep(0.05)
     for row in rows:
         if row["pid"] is not None and record.lives(row["entry"]):
-            row["ended"] = end(row["pid"])
+            row["ended"] = end(row["pid"], row["mark"])
     deadline = time.monotonic() + END_SECONDS  # its lock let go a moment after it ends
     while any(row["ended"] and record.lives(row["entry"]) for row in rows) and time.monotonic() < deadline:
         time.sleep(0.02)
     if rows:
         try:
-            record.sweep(kind=kind)
+            record.sweep(kind=kind, seconds=END_SECONDS)
         except OSError:
             pass
     for row in rows:
         row["left"] = record.lives(row.pop("entry"))  # its process not known, or not ours to end
+        pid, mark = row["pid"], row.pop("mark")
+        if row["left"]:
+            found = None if pid is None else runs(pid, mark)
+            row["why"] = "unknown" if found is None else "stays" if found else "gone"
     return rows
 
 
 def running(pid: int) -> bool:
-    """Whether process ``pid`` runs: neither gone nor a zombie waiting to be collected (Linux's ``/proc``)."""
+    """Whether a process ``pid`` runs: neither gone nor a zombie waiting to be collected (Linux's ``/proc``, macOS's
+    ``proc_pidinfo``). Which process it is, ``runs`` says."""
     if os.name == "nt":
         import _winapi
 
@@ -401,20 +420,128 @@ def running(pid: int) -> bool:
         with open(f"/proc/{pid}/stat", encoding="ascii", errors="replace") as handle:
             return handle.read().rpartition(")")[2].split()[:1] != ["Z"]
     except OSError:
-        return True  # no /proc (macOS): a signal answered
+        pass  # no /proc (macOS)
+    found = _bsd(pid) if sys.platform == "darwin" else None
+    return True if found is None else found[0] != 5  # SZOMB; a system that says nothing: a signal answered
 
 
-def end(pid: int, seconds: float | None = None) -> str | None:
-    """Member ``pid`` ended, with every process of its group (it leads one: ``spawn`` starts it in a session of its
-    own; its kernel process among them): terminated (and continued, so a stopped one takes it), and killed where it
-    is still there ``seconds`` (``END_SECONDS``) later. ``terminated`` or ``killed``; None where it was gone
-    already. On Windows, ended at once (``TerminateProcess``, which returns before the process is gone) and waited
-    for, up to ``seconds``, until it is: ``killed``."""
+def _bsd(pid: int) -> tuple[int, int, int] | None:
+    """macOS's own word on process ``pid`` (``proc_pidinfo``'s ``proc_bsdinfo``, a zombie's too): its status, its
+    process group and when it started, in microseconds; None where the system gives none."""
+    import ctypes
+
+    class Info(ctypes.Structure):  # proc_bsdinfo
+        _fields_ = [*((name, ctypes.c_uint32) for name in (
+            "flags", "status", "xstatus", "pid", "ppid", "uid", "gid", "ruid", "rgid", "svuid", "svgid", "rfu_1")),
+                    ("comm", ctypes.c_char * 16), ("name", ctypes.c_char * 32),
+                    *((name, ctypes.c_uint32) for name in ("nfiles", "pgid", "pjobc", "tdev", "tpgid")),
+                    ("nice", ctypes.c_int32), ("start_tvsec", ctypes.c_uint64), ("start_tvusec", ctypes.c_uint64)]
+
+    try:
+        system = ctypes.CDLL("/usr/lib/libSystem.B.dylib")
+        ask = system.proc_pidinfo
+        ask.argtypes = [ctypes.c_int, ctypes.c_int, ctypes.c_uint64, ctypes.c_void_p, ctypes.c_int]
+        ask.restype = ctypes.c_int
+        info = Info()
+        if ask(pid, 3, 0, ctypes.byref(info), ctypes.sizeof(info)) != ctypes.sizeof(info):  # PROC_PIDTBSDINFO
+            return None
+        return info.status, info.pgid, info.start_tvsec * 1_000_000 + info.start_tvusec
+    except (OSError, AttributeError, ValueError):
+        return None
+
+
+def started(pid: int) -> int | None:
+    """When process ``pid`` started, as the system marks it: one number for the whole life of a process, and another
+    for any later process the system gives the same id. An id alone is no process's identity -- the system hands a
+    dead process's id to a new one --, so what is recorded of a process is its id and this (``identity``), and only
+    a process that still has both is signalled, measured or waited for (``runs``). Linux: its start in clock ticks
+    since the system started (``/proc/<pid>/stat``, field 22); macOS: its start time in microseconds
+    (``proc_pidinfo``); Windows: its creation time in 100 ns (``GetProcessTimes``). None for no such process, and on
+    a system that says none."""
+    try:
+        if sys.platform.startswith("linux"):
+            with open(f"/proc/{pid}/stat", "rb") as handle:
+                return int(handle.read().rpartition(b")")[2].split()[19])
+        if sys.platform == "darwin":
+            found = _bsd(pid)
+            return None if found is None else found[2]
+        if os.name == "nt":
+            import ctypes
+            from ctypes import wintypes
+
+            kernel = ctypes.WinDLL("kernel32", use_last_error=True)  # its own: the types set are no one else's
+            kernel.OpenProcess.argtypes = [wintypes.DWORD, wintypes.BOOL, wintypes.DWORD]
+            kernel.OpenProcess.restype = wintypes.HANDLE
+            kernel.CloseHandle.argtypes = [wintypes.HANDLE]
+            times = kernel.GetProcessTimes
+            times.argtypes = [wintypes.HANDLE, *([ctypes.POINTER(wintypes.FILETIME)] * 4)]
+            times.restype = wintypes.BOOL
+            handle = kernel.OpenProcess(0x1000, False, pid)  # PROCESS_QUERY_LIMITED_INFORMATION
+            if not handle:
+                return None
+            try:
+                created, ended, kernel_time, user_time = (wintypes.FILETIME() for _ in range(4))
+                if not times(handle, ctypes.byref(created), ctypes.byref(ended), ctypes.byref(kernel_time),
+                             ctypes.byref(user_time)):
+                    return None
+                return (created.dwHighDateTime << 32) | created.dwLowDateTime
+            finally:
+                kernel.CloseHandle(handle)
+    except Exception:  # noqa: BLE001 - a system that will not say: the process is known by nothing
+        return None
+    return None
+
+
+# What a member's ``record.json`` says of its process beside its ``pid``: ``started``'s mark of it.
+MARK = "processStarted"
+
+
+def own() -> dict[str, Any]:
+    """This process as a member's ``record.json`` names it: its ``pid`` and when it started (``MARK``, ``started``;
+    None on a system that says none)."""
+    return {"pid": os.getpid(), MARK: started(os.getpid())}
+
+
+def identity(made: dict[str, Any] | None) -> tuple[int | None, int | None]:
+    """The process a member's ``record.json`` (``made``) names: its id and when it started (``MARK``), each None
+    where the record says none. A record written by an earlier release, or by a build before this one, says no
+    start: its process is known by nothing, and is never signalled or measured (``runs`` says None of it)."""
+    made = made or {}
+    pid, mark = made.get("pid"), made.get(MARK)
+    return (pid if isinstance(pid, int) and not isinstance(pid, bool) else None,
+            mark if isinstance(mark, int) and not isinstance(mark, bool) else None)
+
+
+def runs(pid: int, mark: int | None) -> bool | None:
+    """Whether the process ``pid`` that started at ``mark`` (``identity``) still runs: False where no process has
+    that id, or the one that has it started at another time (the id was given to another process); None where that
+    cannot be told -- no ``mark`` recorded, or a system that does not say when a process started."""
+    if mark is None:
+        return None
+    if not running(pid):
+        return False
+    found = started(pid)
+    return None if found is None else found == mark
+
+
+def end(pid: int, mark: int | None, seconds: float | None = None) -> str | None:
+    """The member whose record names process ``pid``, started at ``mark`` (``identity``), ended, with every process
+    of its group (it leads one: ``spawn`` starts it in a session of its own; its kernel process among them):
+    terminated (and continued, so a stopped one takes it), and killed where it is still there ``seconds``
+    (``END_SECONDS``) later. ``terminated`` or ``killed``; None where nothing was signalled: it was gone already
+    with none of its group left, or nothing says the process ``pid`` now is the member (``runs``: no ``mark``, or
+    another start) -- an id alone is never signalled, since the system gives a dead process's id to another. Where
+    the member is gone and processes of its group are left (``left_of``), those are ended. On Windows, ended at once
+    (``TerminateProcess``, which returns before the process is gone) and waited for, up to ``seconds``, until it is:
+    ``killed``."""
     import signal
 
     seconds = END_SECONDS if seconds is None else seconds
-    if not running(pid):
+    found = runs(pid, mark)
+    if found is None:
         return None
+    if not found:
+        return end_left(pid, mark, seconds)
     if os.name == "nt":
         try:
             os.kill(pid, signal.SIGTERM)  # TerminateProcess
@@ -435,17 +562,100 @@ def end(pid: int, seconds: float | None = None) -> str | None:
         except OSError:
             pass
 
+    def there() -> bool:
+        return runs(pid, mark) is True
+
     send(signal.SIGTERM)
     send(signal.SIGCONT)  # a stopped one takes it
     deadline = time.monotonic() + seconds
-    while running(pid) and time.monotonic() < deadline:
+    while there() and time.monotonic() < deadline:
         time.sleep(0.02)
-    how = "killed" if running(pid) else "terminated"
-    send(signal.SIGKILL)  # the leader where it stays, and any of its group left behind it
+    how = "killed" if there() else "terminated"
+    if there() or (group and left_of(pid, mark)):
+        send(signal.SIGKILL)  # the leader where it stays, and any of its group left behind it
     deadline = time.monotonic() + seconds
-    while running(pid) and time.monotonic() < deadline:
+    while there() and time.monotonic() < deadline:
         time.sleep(0.02)
     return how
+
+
+def left_of(pid: int, mark: int | None) -> list[int]:
+    """The processes left running of the process group a member led -- the member, process ``pid`` started at
+    ``mark``, gone --: those of group ``pid`` that started no earlier than it did. A group's id is its leader's
+    process id, which the system gives to no other process while one of the group lives; so the group is the
+    member's unless the id is another process's now (then none is: ``pid`` runs, with another start), and one that
+    started before the member did is none of its. None without a ``mark``, and on Windows, where no member leads a
+    group that is ended."""
+    if mark is None or os.name == "nt" or running(pid):
+        return []
+    found = []
+    for member in _group(pid):
+        began = started(member)
+        if began is not None and began >= mark and running(member):
+            found.append(member)
+    return found
+
+
+def _group(group: int) -> list[int]:
+    """The ids of the processes in process group ``group``: Linux's ``/proc``, else ``ps``."""
+    found: list[int] = []
+    if sys.platform.startswith("linux"):
+        try:
+            listed = [int(name) for name in os.listdir("/proc") if name.isdigit()]
+        except OSError:
+            return []
+        for member in listed:
+            try:
+                with open(f"/proc/{member}/stat", "rb") as handle:
+                    if int(handle.read().rpartition(b")")[2].split()[2]) == group:
+                        found.append(member)
+            except (OSError, ValueError, IndexError):
+                continue
+        return found
+    try:
+        said = subprocess.run(["ps", "-A", "-o", "pid=,pgid="], capture_output=True, text=True, timeout=10,
+                              check=False).stdout
+    except (OSError, subprocess.SubprocessError):
+        return []
+    for line in said.splitlines():
+        fields = line.split()
+        if len(fields) == 2 and fields[0].isdigit() and fields[1] == str(group):
+            found.append(int(fields[0]))
+    return found
+
+
+def end_left(pid: int, mark: int | None, seconds: float | None = None) -> str | None:
+    """What a dead member left running of its process group (``left_of``) ended: each terminated (and continued),
+    and, with ``seconds`` to wait (``END_SECONDS``; 0: none, terminated alone), killed where it is still there then.
+    ``terminated`` or ``killed``; None where nothing was left."""
+    import signal
+
+    seconds = END_SECONDS if seconds is None else seconds
+    left = left_of(pid, mark)
+    if not left:
+        return None
+
+    def send(number: int) -> None:
+        for member in left_of(pid, mark):  # looked at again: only what is still the group's
+            try:
+                os.kill(member, number)
+            except OSError:
+                pass
+
+    send(signal.SIGTERM)
+    send(signal.SIGCONT)
+    if seconds <= 0:
+        return "terminated"
+    deadline = time.monotonic() + seconds
+    while left_of(pid, mark) and time.monotonic() < deadline:
+        time.sleep(0.02)
+    if not left_of(pid, mark):
+        return "terminated"
+    send(signal.SIGKILL)
+    deadline = time.monotonic() + seconds
+    while left_of(pid, mark) and time.monotonic() < deadline:
+        time.sleep(0.02)
+    return "killed"
 
 
 def child_environment() -> dict[str, str]:

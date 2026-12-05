@@ -520,6 +520,7 @@ def serve(key: str, path: str) -> int:
     os.environ["CAD_ENGINE_READER"] = "1"
     from cad._engine import door
     from cad._engine.worker import _neutral_folder, watch_ceiling
+    from cad._engine.workers import own
 
     held = record.claim(key, record.READERS)
     if held is None:
@@ -529,7 +530,7 @@ def serve(key: str, path: str) -> int:
         os.chdir(_neutral_folder())
     except OSError:
         pass
-    held.write(record.RECORD, {"format": "cad reader/1", "pid": os.getpid(), "path": path, "python": sys.executable,
+    held.write(record.RECORD, {"format": "cad reader/1", **own(), "path": path, "python": sys.executable,
                                "prefix": sys.prefix, "release": reading.release,
                                "channel": "loopback" if door.LOOPBACK else "fifo", "started": time.time(),
                                "key": key})

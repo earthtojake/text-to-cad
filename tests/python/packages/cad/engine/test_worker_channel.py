@@ -534,11 +534,12 @@ class StopTest(WorkerCase):
 class ChildrenTest(WorkerCase):
     """A model that starts processes of its own: none of them holds what says the worker lives (its entry's lock, its
     door, the run's connection: ``cad._engine.forked``), so a worker that dies with one left behind is lost to its
-    run at once and dead in the record; and a pool of processes works under a worker."""
+    run at once and dead in the record, and what it left of its process group is ended as its entry is swept; and a
+    pool of processes works under a worker."""
 
     building = StopTest.building
 
-    def killed_with_a_child_left(self, how: str) -> None:
+    def killed_with_a_child_left(self, how: str, *, stopped: bool = True) -> None:
         from cad._engine import record, workers
 
         script = self.script("child", CHILD.replace("{child}", how))
@@ -551,11 +552,18 @@ class ChildrenTest(WorkerCase):
         thread.join(60)
         self.assertFalse(thread.is_alive(), "the run still waits on a worker that is gone")
         self.assertIsInstance(answers[0], workers.WorkerLost, answers)
-        self.assertTrue(worker.gone())
+        awaited(worker.gone, what="its process gone")  # its pipes end a moment before the system says it is
         awaited(lambda: not record.lives(worker.entry), what="its entry dead")
         self.assertEqual([alive(child) for child in children], [True] * len(children),
                          "its children live on: they held nothing of the worker's")
-        self.assertEqual(workers.stop_all(grace=0.0), [], "nothing in the record to stop")
+        if stopped:
+            self.assertEqual(workers.stop_all(grace=0.0), [], "nothing in the record to stop")
+        else:
+            self.assertEqual(record.sweep(), [worker.entry.key], "any command's sweep")
+        if hasattr(os, "killpg"):  # they are of the group it led, which nothing leads now; Windows knows no group
+            awaited(lambda: not any(workers.running(child) for child in children),
+                    what="what the dead worker left of its group ended")
+            self.assertEqual(record.entries(), [])
 
     @unittest.skipUnless(hasattr(os, "fork"), "a process is copied by fork on POSIX alone")
     def test_a_worker_killed_with_a_forked_child_left_is_lost_to_its_run_at_once_and_dead_in_the_record(self) -> None:
@@ -569,6 +577,9 @@ class ChildrenTest(WorkerCase):
     def test_a_worker_killed_with_a_process_it_started_left_is_lost_to_its_run_at_once_and_dead_in_the_record(
             self) -> None:
         self.killed_with_a_child_left("started")
+
+    def test_what_a_killed_worker_left_running_is_ended_by_the_sweep_that_removes_its_entry(self) -> None:
+        self.killed_with_a_child_left("started", stopped=False)
 
     @unittest.skipUnless(hasattr(os, "fork"), "a process is copied by fork on POSIX alone")
     def test_a_forked_child_that_comes_back_to_the_worker_s_code_ends_there_and_the_worker_serves_on(self) -> None:
@@ -616,6 +627,159 @@ class ChildrenTest(WorkerCase):
                                  (False, line, "failed", ["k" * 16]))
             else:
                 self.assertEqual(said.getvalue().splitlines(), [line])
+
+# A process that starts another in its own process group, says its id and waits: a member and what it started.
+LEADER = """\
+import subprocess, sys, time
+print(subprocess.Popen([sys.executable, "-c", "import time; time.sleep(600)"], stdout=subprocess.DEVNULL).pid,
+      flush=True)
+time.sleep(600)
+"""
+
+
+class IdentityTest(WorkerCase):
+    """A recorded process is its id and when it started (``workers.started``): an id alone, which the system gives
+    to another process once its own is gone, is never signalled, measured or waited for."""
+
+    def bystander(self, program: str = "import time; time.sleep(600)", **how) -> subprocess.Popen:
+        """A process that is none of cad's, in a session of its own where the system has them: what an id recorded
+        long ago may name now."""
+        if os.name != "nt":
+            how["start_new_session"] = True
+        process = subprocess.Popen([sys.executable, "-c", program], stdin=subprocess.DEVNULL, **how)
+
+        def ended() -> None:
+            if process.poll() is None:
+                process.kill()
+            process.wait(60)
+            for stream in (process.stdout, process.stderr):
+                if stream is not None:
+                    stream.close()
+
+        self.addCleanup(ended)
+        return process
+
+    def recorded(self, key: str, made: dict, kind: str | None = None):
+        """A live entry this process holds, its record ``made``, which answers at no door."""
+        from cad._engine import record
+
+        held = record.claim(key, kind or record.WORKERS)
+        self.addCleanup(held.let_go)
+        held.write(record.RECORD, {"format": "cad worker/1", "script": str(self.scripts / "arm.py"), **made})
+        held.write(record.STATE, {"state": "idle", "lastUsed": time.time()})
+        return held
+
+    def test_a_process_is_its_id_and_its_start_and_another_start_is_another_process(self) -> None:
+        from cad._engine import workers
+
+        mine = workers.started(os.getpid())
+        self.assertIsInstance(mine, int, "the system says when a process started")
+        self.assertEqual(workers.started(os.getpid()), mine, "one mark for its whole life")
+        self.assertEqual(workers.own(), {"pid": os.getpid(), workers.MARK: mine})
+        self.assertEqual(workers.identity(workers.own()), (os.getpid(), mine))
+        self.assertEqual(workers.identity({"pid": 7}), (7, None), "an earlier build's record says no start")
+        self.assertEqual(workers.identity({"pid": True, workers.MARK: "9"}), (None, None))
+        other = self.bystander()
+        mark = workers.started(other.pid)
+        self.assertIsInstance(mark, int)
+        self.assertIs(workers.runs(other.pid, mark), True)
+        self.assertIs(workers.runs(other.pid, mark + 1), False, "that id is another process's now")
+        self.assertIsNone(workers.runs(other.pid, None), "nothing says which process the id was")
+        other.kill()
+        awaited(lambda: workers.runs(other.pid, mark) is False, what="the killed process gone")  # not collected yet
+        other.wait(60)
+        self.assertIs(workers.runs(other.pid, mark), False)
+
+    def test_a_worker_s_record_says_when_its_process_started(self) -> None:
+        from cad._engine import workers
+
+        worker = self.reached(self.script("box"))
+        made = worker.entry.record()
+        self.assertEqual((made["pid"], made[workers.MARK]), (worker.pid, workers.started(worker.pid)))
+        self.assertEqual(worker.mark, made[workers.MARK])
+        self.assertFalse(worker.gone())
+
+    def test_no_process_is_ended_by_an_id_whose_start_is_not_the_recorded_one(self) -> None:
+        from cad._engine import workers
+
+        other = self.bystander()
+        mark = workers.started(other.pid)
+        self.assertIsNone(workers.end(other.pid, mark + 1, seconds=1.0), "another process has that id now")
+        self.assertIsNone(workers.end(other.pid, None, seconds=1.0), "no start recorded: no process known")
+        self.assertIsNone(other.poll(), "nothing was signalled")
+        self.assertEqual(workers.end(other.pid, mark), ENDED, "the recorded process itself")
+        other.wait(60)
+
+    def test_cad_stop_signals_no_process_by_an_id_alone_and_says_what_it_left_and_why(self) -> None:
+        from cad._cli.engine_verbs import stop_line
+        from cad._engine import record, workers
+
+        other = self.bystander()
+        mark = workers.started(other.pid)
+        # A record an earlier build wrote: its process's id, and no start.
+        self.recorded("a" * 16, {"pid": other.pid})
+        # One whose id the system has given to another process since.
+        self.recorded("b" * 16, {"pid": other.pid, workers.MARK: mark + 1})
+        rows = {row["key"]: row for row in workers.stop_all(grace=0.0)}
+        self.assertIsNone(other.poll(), "the process that has the id now is none of cad's: not signalled")
+        self.assertEqual({key: (row["answered"], row["ended"], row["left"], row["why"]) for key, row in rows.items()},
+                         {"a" * 16: (False, None, True, "unknown"), "b" * 16: (False, None, True, "gone")})
+        self.assertEqual(len(record.entries()), 2, "both still held")
+        said = stop_line("worker", rows["a" * 16])
+        self.assertEqual(said, f"could not end the worker of arm.py (pid {other.pid}), which did not answer: its "
+                               f"record does not say when its process started, so nothing says process {other.pid} "
+                               "is still it, and cad signals no process by its number alone; look at process "
+                               f"{other.pid} and end it yourself if it is cad's")
+        self.assertRegex(stop_line("worker", rows["b" * 16]), rf"\(pid {other.pid}\), which did not answer: process "
+                                                               rf"{other.pid} is gone, and a process it started")
+
+    def test_a_reader_that_does_not_answer_is_not_ended_by_an_id_another_process_has(self) -> None:
+        from cad._engine import door, readers, record, workers
+
+        other = self.bystander()
+        mark = workers.started(other.pid)
+        for key, made in (("c" * 16, {"pid": other.pid}), ("d" * 16, {"pid": other.pid, workers.MARK: mark + 1})):
+            held = self.recorded(key, made, record.READERS)
+            (held.entry.folder / (door.PORT if door.LOOPBACK else door.DOOR)).write_text("", encoding="utf-8")
+            self.assertFalse(readers.given_up(held.entry), made)
+        self.assertIsNone(other.poll(), "nothing was signalled")
+
+    def test_cad_status_measures_no_process_but_the_one_the_record_names(self) -> None:
+        from cad._cli.engine_verbs import PROCESS_GONE, _measured
+        from cad._engine import worker, workers
+
+        other = self.bystander()
+        mark = workers.started(other.pid)
+        named = {"pid": other.pid, workers.MARK: mark, "state": "idle", "rssMb": 1}
+        reused = {"pid": other.pid, workers.MARK: mark + 1, "state": "idle", "rssMb": 2}
+        unknown = {"pid": other.pid, "state": "idle", "rssMb": 3}
+        with mock.patch.object(worker, "footprint_mb", return_value=900.0) as read:
+            _measured([named, reused], [unknown])
+        self.assertEqual([each.args for each in read.call_args_list], [(other.pid,)])
+        self.assertEqual((named["rssMb"], named["state"]), (900, "idle"))
+        self.assertEqual((reused["rssMb"], reused["state"]), (2, PROCESS_GONE), "another process's memory is not its")
+        self.assertEqual((unknown["rssMb"], unknown["state"]), (3, "idle"), "what its state said, and no more")
+
+    @unittest.skipUnless(hasattr(os, "killpg"), "a member leads a process group on POSIX alone")
+    def test_what_a_dead_member_left_of_its_group_is_ended_and_nothing_that_started_before_it(self) -> None:
+        from cad._engine import workers
+
+        leader = self.bystander(LEADER, stdout=subprocess.PIPE)
+        child = int(leader.stdout.readline())
+        self.addCleanup(lambda: workers.running(child) and os.kill(child, signal.SIGKILL))
+        mark, born = workers.started(leader.pid), workers.started(child)
+        self.assertEqual(workers.left_of(leader.pid, mark), [], "its leader runs: ending it ends its group")
+        self.assertIsNone(workers.end_left(leader.pid, mark, 1.0))
+        leader.kill()
+        leader.wait(60)
+        self.assertEqual(workers.left_of(leader.pid, mark), [child])
+        self.assertEqual(workers.left_of(leader.pid, born + 1), [], "it started before that: none of a later one's")
+        self.assertEqual(workers.left_of(leader.pid, None), [], "no start recorded: no group known")
+        self.assertIsNone(workers.end_left(leader.pid, born + 1, 1.0))
+        self.assertIsNone(workers.end_left(leader.pid, None, 1.0))
+        self.assertTrue(workers.running(child), "nothing was signalled")
+        self.assertEqual(workers.end_left(leader.pid, mark), "terminated")
+        self.assertFalse(workers.running(child))
 
 
 class PrestartTest(WorkerCase):
@@ -895,7 +1059,9 @@ class AfterBuildTest(unittest.TestCase):
             member = Member(Path(folder))
             self.assertTrue(goes(member), "between builds")
             self.assertEqual(member.state["rssMb"], 900, "its state")
-            rows = [{"pid": os.getpid(), "rssMb": 10}]
+            from cad._engine.workers import own
+
+            rows = [{**own(), "rssMb": 10}]
             _measured(rows)
             self.assertEqual(rows[0]["rssMb"], 900, "cad status")
 

@@ -957,18 +957,30 @@ def _not_answering(workers: list[dict[str, Any]], readers: list[dict[str, Any]])
             row["state"] = NOT_ANSWERING
 
 
+# What ``cad status`` calls a member whose entry is held though the process its record names is gone.
+PROCESS_GONE = "process gone"
+
+
 def _measured(*listed: list[dict[str, Any]]) -> None:
     """Each member's memory read from outside it now (``worker.footprint_mb``, the measure its ceiling is judged by),
     where the system says it: its state's is what it wrote when it was last idle, none during a first build, stale
-    while it builds or retires."""
+    while it builds or retires. Only of the process its record names, by its id and its start (the row's ``pid`` and
+    ``processStarted``, ``workers.runs``): an id the system has given to another process since is not that member's,
+    and nothing is measured where the record says no start. A member whose process is gone -- something it started
+    holds its entry still -- is said ``process gone`` (``cad stop`` ends what holds it)."""
     from cad._engine import worker
+    from cad._engine.workers import identity, runs
 
     for rows in listed:
         for row in rows:
-            pid = row.get("pid")
-            found = worker.footprint_mb(pid) if isinstance(pid, int) and not isinstance(pid, bool) else None
-            if found is not None:
-                row["rssMb"] = round(found)
+            pid, mark = identity(row)
+            there = None if pid is None else runs(pid, mark)
+            if there:
+                found = worker.footprint_mb(pid)
+                if found is not None:
+                    row["rssMb"] = round(found)
+            elif there is False:
+                row["state"] = PROCESS_GONE
 
 
 def _told_swept(swept: dict[str, list[str]]) -> None:
@@ -999,7 +1011,8 @@ def _stop(args: argparse.Namespace, prog: str) -> int:
             for row in found if row["left"]]
     if args.json:
         rows = [{"kind": kind, **{name: row[name] for name in ("key", "pid", "name", "state", "answered", "ended",
-                                                                "left")}}
+                                                                "left")},
+                 **({"why": row["why"]} if row.get("why") else {})}
                 for kind, found in (("worker", stopped), ("reader", read)) for row in found]
         print(json.dumps({"ok": not left, **({"error": "; ".join(left), "reason": "failed"} if left else {}),
                           "stopped": swept["stopped"], "workers": [row["key"] for row in stopped],
@@ -1021,7 +1034,8 @@ def _stop(args: argparse.Namespace, prog: str) -> int:
 
 
 def stop_line(noun: str, row: dict[str, Any]) -> str:
-    """``cad stop``'s line for a member it ended by force, or could not end (``workers.stop_all``'s row)."""
+    """``cad stop``'s line for a member it ended by force, or could not end (``workers.stop_all``'s row): for one
+    left, why (the row's ``why``) and what ends it."""
     from cad._engine.workers import STOP_GRACE_SECONDS
 
     name = Path(str(row.get("name") or row.get("key"))).name
@@ -1032,7 +1046,16 @@ def stop_line(noun: str, row: dict[str, Any]) -> str:
     else:
         why = f"had not gone {STOP_GRACE_SECONDS:g} s after it was asked to stop"
     if row.get("left"):
-        return f"could not end the {noun} of {name} (pid {row.get('pid') or 'unknown'}), which {why}"
+        pid = row.get("pid")
+        said = f"could not end the {noun} of {name} (pid {pid or 'unknown'}), which {why}"
+        if row.get("why") == "unknown" and pid:
+            return (f"{said}: its record does not say when its process started, so nothing says process {pid} is "
+                    f"still it, and cad signals no process by its number alone; look at process {pid} and end it "
+                    "yourself if it is cad's")
+        if row.get("why") == "gone":
+            return (f"{said}: process {pid} is gone, and a process it started, outside its process group, still "
+                    "holds its entry; end that process yourself")
+        return said
     return f"ended the {noun} of {name} (pid {row['pid']}) by force, which {why}: {row['ended']}"
 
 

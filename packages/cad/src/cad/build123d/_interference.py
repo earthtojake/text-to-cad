@@ -620,7 +620,9 @@ def _jobs() -> int:
 
 
 # The guard's whole program: the standard library alone, its input read on its one thread. Each line is a
-# process to end when the input ends without ``done``: the caller is gone, and what it started is no one's.
+# process to end when the input ends without ``done``: the caller is gone, and what it started is no one's. A
+# line ``-<id>`` is one the caller ended and collected itself: its id is no longer that process's, and the system
+# gives it to another, so it is forgotten (while the caller holds an uncollected process, its id is that one's).
 _GUARD = """
 import os, signal, sys
 held = []
@@ -630,6 +632,8 @@ for line in sys.stdin:
         sys.exit(0)
     if line.isdigit():
         held.append(int(line))
+    elif line[:1] == "-" and line[1:].isdigit() and int(line[1:]) in held:
+        held.remove(int(line[1:]))
 for pid in held:
     try:
         os.kill(pid, signal.SIGTERM if os.name == "nt" else signal.SIGKILL)
@@ -640,7 +644,8 @@ for pid in held:
 
 class _Guard:
     """What ends the crew's processes when the process that started them is gone: a small process of its
-    own, told each one's id as it starts (``watch``), which ends them all when its input closes under it and
+    own, told each one's id as it starts (``watch``) and as the crew has ended and collected it (``forget``: the
+    id is another process's from then on), which ends those it holds when its input closes under it and
     ends itself, ending none, when told it is done (``close``). A process in a Boolean cannot do this for
     itself: a kernel call holds its interpreter until it returns, so no thread of it runs, and one left
     running holds a core for minutes after the check that asked it was stopped. Where no guard starts, the
@@ -670,6 +675,9 @@ class _Guard:
 
     def watch(self, pid: int) -> None:
         self._say(str(int(pid)))
+
+    def forget(self, pid: int) -> None:
+        self._say(f"-{int(pid)}")
 
     def close(self) -> None:
         self._say("done")
@@ -743,8 +751,7 @@ class _Crew:
             self.guard.watch(process.pid)
         return process, lines
 
-    @staticmethod
-    def _end(process: Any) -> None:
+    def _end(self, process: Any) -> None:
         try:
             process.kill()
         except OSError:
@@ -757,7 +764,9 @@ class _Crew:
         try:
             process.wait(timeout=10)
         except Exception:  # noqa: BLE001 - a process that will not be waited for is left to the system
-            pass
+            return
+        if self.guard is not None:
+            self.guard.forget(process.pid)  # collected: its id is no process of the crew's any more
 
     def _work(self, waiting: queue.SimpleQueue, answers: dict[int, dict[str, Any]]) -> None:
         held: tuple[Any, queue.SimpleQueue] | None = None

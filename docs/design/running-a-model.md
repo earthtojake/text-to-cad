@@ -168,8 +168,9 @@ its worker as in its run, and the worker takes each run's environment as its own
 
 Its record is a folder of the record folder (`places.engine_dir`, in the temporary folder):
 `workers/<key>/` holds its lock (alive while held: `cad._engine.record`), its door (a FIFO pair on POSIX, a
-loopback port with a token of its own on Windows: `cad._engine.door`), `record.json` (written once: its pid,
-script, Python, release), `state.json` (written as it goes: `state` -- `starting`, `idle`, `building`,
+loopback port with a token of its own on Windows: `cad._engine.door`), `record.json` (written once: its process -- its `pid` and when that process
+started, `processStarted`, by which alone it is signalled or measured: **A recorded process**,
+[workers.md](workers.md) --, its script, Python, release), `state.json` (written as it goes: `state` -- `starting`, `idle`, `building`,
 `previewing`, `retiring` --, `lastUsed`, `rssMb`, `kernelLoaded`, a build's last `progress`, the last
 `outcome`, `queued`, its `documents`, the parameters each records and `overMemory`), the leases of those that
 watch it (`watch/<holder>.lease`) and `stderr.log`. **Reaching it** (`workers.reach`): the dead entries swept,

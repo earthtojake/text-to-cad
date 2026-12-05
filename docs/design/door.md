@@ -91,7 +91,8 @@ ends with its process, which alone holds it.
   entry's `lock`, held for its process's whole life, is its liveness, never a signal, and its process's alone: no
   child it forks holds a copy (`cad._engine.forked`, which keeps the door's descriptors and each connection's from
   a forked child the same way); its `record.json`, written
-  once, says what it is, and its `state.json` what it does now, each written whole (a temporary file synced and
+  once, says what it is -- and which process: its id and when it started, never signalled or measured by its id
+  alone (**A recorded process**, [workers.md](workers.md)) --, and its `state.json` what it does now, each written whole (a temporary file synced and
   renamed over it) and read without a lock, a missing or broken one being unknown. A folder made for a worker
   about to start counts as starting for 30 seconds (`record.STARTING_SECONDS`) until its process takes the lock
   (`record.claim`); one whose lock is free after that is a dead process's, which `record.sweep` removes, keeping

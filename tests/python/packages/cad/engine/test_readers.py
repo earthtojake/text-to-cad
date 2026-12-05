@@ -230,6 +230,7 @@ class ReadersTest(unittest.TestCase):
         self.put(0)
         readers.draw(self.document, self.stills()[:1])
         [stuck] = readers.listed()
+        self.assertEqual(stuck[workers.MARK], workers.started(stuck["pid"]), "its record says when its process started")
         os.kill(stuck["pid"], signal.SIGSTOP)
         self.addCleanup(lambda: workers.running(stuck["pid"]) and os.kill(stuck["pid"], signal.SIGKILL))
         rows = readers.listed()

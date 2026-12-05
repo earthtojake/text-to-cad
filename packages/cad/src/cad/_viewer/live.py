@@ -104,14 +104,18 @@ class LiveModels:
         return model
 
     def models(self) -> list[dict[str, Any]]:
-        """Every live worker, as ``cad status`` lists it: its script and Python, state, memory, how long since it was
+        """Every live worker, as ``cad status`` lists it: its process (its id and when it started,
+        ``workers.identity``), its script and Python, state, memory, how long since it was
         used, how long its build or preview under way has run (``busy``, None with none), whether a page watches it,
         and the documents it holds."""
+        from cad._engine import workers
+
         now = time.time()
         found = []
         for seen in record.alive(now):
             made = seen.entry.record() or {}
-            found.append({"key": seen.entry.key, "pid": made.get("pid"), "script": made.get("script"),
+            pid, mark = workers.identity(made)
+            found.append({"key": seen.entry.key, "pid": pid, workers.MARK: mark, "script": made.get("script"),
                           "python": made.get("python"), "release": made.get("release"), "state": seen.state.get("state"),
                           "rssMb": seen.state.get("rssMb"), "builds": seen.state.get("builds"),
                           "watched": seen.watched,

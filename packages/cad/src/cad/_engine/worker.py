@@ -1280,9 +1280,11 @@ def serve(key: str, script: str) -> int:
         pass
     serving.take_output()
     from cad._engine.ids import canonical
+    from cad._engine.workers import own
 
-    # Its script by the one spelling its key is made of (``workers.key``), whichever spelling its first run used.
-    held.write("record.json", {"format": "cad worker/1", "pid": os.getpid(), "script": canonical(script),
+    # Its script by the one spelling its key is made of (``workers.key``), whichever spelling its first run used;
+    # its process by its id and when it started (``workers.own``): an id alone is no process's for long.
+    held.write("record.json", {"format": "cad worker/1", **own(), "script": canonical(script),
                                "python": sys.executable, "prefix": sys.prefix, "release": serving.release,
                                "channel": "loopback" if door.LOOPBACK else "fifo", "started": time.time(),
                                "key": key})

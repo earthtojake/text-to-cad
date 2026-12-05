@@ -11,7 +11,8 @@ runs a server for them: every process of cad finds the workers and the readers i
 **The record** (`cad._engine.record`, whose docstring is the mechanism) is a folder in the temporary folder, this
 user's alone (`places.engine_dir`; `CAD_RUNTIME_DIR` moves it). Each live worker has a folder of its own under
 `workers/`: a lock it holds for its whole life (alive while held, never judged by a signal), its door, what it is
-(`record.json`, written once), what it does now (`state.json`, written by it alone: its state, its memory, when it
+(`record.json`, written once: its script, its Python and release, and its process -- its id, `pid`, and when the
+system says that process started, `processStarted`), what it does now (`state.json`, written by it alone: its state, its memory, when it
 was last used, the progress of a build under way, how its last build ended and the documents its runs built, by
 id, each with its `.xbf`, name and generation, what failed of one its last run failed, and the versions it hands on
 to their files' readers), and the leases of whoever watches it (`watch/<holder>.lease`,
@@ -139,7 +140,8 @@ the parts it `meshed` and the `structure`'s name).
 - **Idle.** A reader exits after `CAD_READER_IDLE_SECONDS` without a request (20 minutes).
 - **No answer.** A reader greets on a thread of its own and its reads release the interpreter, so one that lives,
   not retiring, its door open, yet does not greet there within `GREETING_SECONDS` (5 s) is stuck -- stopped or hung:
-  the read that meets it gives it up once (`readers.given_up`), ending it with its group and sweeping its entry, and is
+  the read that meets it gives it up once (`readers.given_up`), ending it with its group (the process its record
+  names, by its id and its start: **A recorded process**) and sweeping its entry, and is
   answered by a fresh one, so no later read waits on it. One whose door is not open yet is starting, and a process
   refused the door itself (a sandbox's) learns nothing of the reader: neither is given up.
 
@@ -198,7 +200,9 @@ A worker's line is its script, its process, its state (a build's last progress f
 **Progress**), its memory, how long since it was used -- or, while a build or preview runs, how long it has run
 (`for 1m`, from its state's `busySince`), never `idle` -- and whether a page watches it. The memory is read from
 outside each process as status runs (`worker.footprint_mb`), where the system says it, the state's own figure
-(written when the member was last idle) otherwise. A member whose state says
+(written when the member was last idle) otherwise; and only of the process the record names (**A recorded
+process**): one whose record says no start is not measured, and one whose process is gone while something it
+started still holds its entry is said `process gone` (`cad stop` ends what holds it). A member whose state says
 `idle` is dialled first, all at once: one that does not greet within a second is said `not answering`, never
 `idle` (`cad stop` ends it). A worker is named by its script's one spelling, the real path its key is made of
 (`record.json`'s `script`), whichever spelling -- a link -- its first run used. Where the record folder cannot be used
@@ -215,8 +219,29 @@ process group (its kernel process among it): terminated, then killed where it is
 later, a stopped one (`SIGSTOP`) continued so that it takes the termination too; on Windows the member alone is
 terminated at once (`killed`), and its kernel process goes with it as its pipe closes; its entry is swept. `cad stop` says how many stopped,
 and a line for each it ended by force: which, its process, why (still building, or no answer) and how
-(`terminated`, `killed`). A member it could not end is said too (`could not end the worker of ...`), and the
-command fails then (exit 1; `--json`: `ok` false, the lines as its `error`, the members under `left`): something
-of cad's still runs. A run that meets its script's worker in a build it did not ask for (an interrupted run's,
+(`terminated`, `killed`). A member it could not end is said too (`could not end the worker of ...`), with why
+and what ends it, and the command fails then (exit 1; `--json`: `ok` false, the lines as its `error`, the members
+under `left`, each with its `why`): something of cad's still runs. A run that meets its script's worker in a build it did not ask for (an interrupted run's,
 another run's) says so in one line, with how to end it, and waits its turn; one that meets it retiring with a build
 still under way (its door closed) builds in its own process at once, saying the same.
+
+**A recorded process** is its id and its start, never its id alone. The system gives a dead process's id to a new
+one, so an id read from a record names, some time later, a process that is none of cad's. A member's `record.json`
+says its `pid` and `processStarted`: when the system says that process started (`workers.started` -- Linux: its
+start in clock ticks since the system's, `/proc/<pid>/stat`; macOS: its start time, `proc_pidinfo`; Windows: its
+creation time, `GetProcessTimes`), one number for a process's whole life and another for any later process of the
+same id. Whoever reads a record signals, measures or waits for that id only while its start is still the recorded
+one (`workers.runs`): `cad stop` and a reader given up (`workers.end`), `cad status`'s measurements, a run's wait
+for its worker (`Worker.gone`). Where the id is another process's now, nothing is signalled. A record with no start
+-- an earlier build's of this release -- names a process nothing can know again: it is asked to retire at its door
+like any other, and where it does not answer `cad stop` signals nothing, says so (`could not end the worker of
+arm.py (pid N), which did not answer: its record does not say when its process started ...; look at process N and
+end it yourself if it is cad's`) and fails.
+
+A member that ends by itself ends what it started; one that was killed could not, and what it left of the process
+group it led -- its kernel process, a model's own processes -- holds nothing of its entry, which is dead and swept
+by the next command. That sweep ends them (`record.sweep`, `workers.end_left`): each process still of the group
+of the id the record names -- an id the system gives to nothing else while one of the group lives --, that id not
+running, and started no earlier than the member did, is terminated; `cad stop` waits `END_SECONDS` and kills
+what is still there. Windows has no such group: there a member's kernel process goes as its pipe closes, and a
+process a model started is the model's own.

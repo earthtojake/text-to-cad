@@ -145,14 +145,13 @@ def given_up(item: record.Entry) -> bool:
 
     from cad._engine import door
 
-    made = item.record() or {}
-    pid = made.get("pid")
-    if not isinstance(pid, int) or isinstance(pid, bool) or record._retiring(item) or not record.lives(item):
+    pid, mark = workers.identity(item.record())
+    if pid is None or record._retiring(item) or not record.lives(item):
         return False
     if not (item.folder / (door.PORT if door.LOOPBACK else door.DOOR)).exists():
         return False  # its door not open yet: still starting, and a start that fails ends by itself
-    if workers.end(pid) is None:
-        return False
+    if workers.end(pid, mark) is None:
+        return False  # nothing signalled: gone already, or nothing says which process it is (``workers.runs``)
     import time
 
     deadline = time.monotonic() + workers.END_SECONDS  # its lock let go a moment after it ends
@@ -312,16 +311,19 @@ def kernel(path: Path, job: dict[str, Any], python: str, limits: dict[str, Any],
 
 
 def listed() -> list[dict[str, Any]]:
-    """Every live reader, as ``cad status`` lists it (``workers`` alike): its key, process, file, Python and release,
+    """Every live reader, as ``cad status`` lists it (``workers`` alike): its key, process (its id and when it started), file, Python and release,
     state, memory and its kernel process's (``kernelMb``, None with none), how long since it was used, whether a page
     watches it, its file's version and parts."""
     import time
+
+    from cad._engine import workers
 
     now = time.time()
     found = []
     for seen in record.alive(now, record.READERS):
         made = seen.entry.record() or {}
-        found.append({"key": seen.entry.key, "pid": made.get("pid"), "path": made.get("path"),
+        pid, mark = workers.identity(made)
+        found.append({"key": seen.entry.key, "pid": pid, workers.MARK: mark, "path": made.get("path"),
                       "python": made.get("python"), "release": made.get("release"), "state": seen.state.get("state"),
                       "rssMb": seen.state.get("rssMb"), "kernelMb": seen.state.get("kernelMb"), "watched": seen.watched,
                       "idle": round(max(0.0, now - float(seen.state.get("lastUsed") or now)), 1),

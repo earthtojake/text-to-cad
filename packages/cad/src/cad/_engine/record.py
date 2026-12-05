@@ -245,14 +245,21 @@ def _remove(item: Entry) -> None:
     shutil.rmtree(item.folder, ignore_errors=True)
 
 
-def sweep(now: float | None = None, kind: str = WORKERS) -> list[str]:
+def sweep(now: float | None = None, kind: str = WORKERS, seconds: float = 0.0) -> list[str]:
     """Every dead entry of ``kind`` removed (``_alive``), and crash logs older than ``CRASH_LOG_SECONDS``: the keys
-    removed."""
+    removed. What a dead member left running of the process group it led -- its kernel process, a model's own
+    processes: a member that ends by itself ends them, one that was killed could not -- is ended once the registry
+    is let go (``workers.end_left``: only the group of the process its record names, by its id and its start):
+    terminated, and with ``seconds`` to wait (``cad stop``'s) killed where still there then."""
     now = time.time() if now is None else now
     removed: list[str] = []
+    dead: list[dict[str, Any]] = []
     with _registry():
         for item in entries(kind):
             if not _alive(item, now):
+                made = item.record()
+                if made:
+                    dead.append(made)
                 _remove(item)
                 removed.append(item.key)
         try:
@@ -264,6 +271,14 @@ def sweep(now: float | None = None, kind: str = WORKERS) -> list[str]:
             with contextlib.suppress(OSError):
                 if now - each.stat(follow_symlinks=False).st_mtime > CRASH_LOG_SECONDS:
                     os.unlink(each.path)
+    if dead:
+        from cad._engine import workers  # the caller's side of a member: its process, known and ended
+
+        for made in dead:
+            pid, mark = workers.identity(made)
+            if pid is not None:
+                with contextlib.suppress(OSError):
+                    workers.end_left(pid, mark, seconds)
     return removed
 
 
