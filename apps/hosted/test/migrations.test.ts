@@ -6,8 +6,9 @@ describe("the migrations", () => {
     const { results } = await env.DB.prepare(
       "SELECT name FROM sqlite_master WHERE type = 'table' AND name NOT LIKE 'sqlite_%' AND name NOT LIKE 'd1_%' AND name NOT LIKE '_cf_%' ORDER BY name",
     ).all<{ name: string }>();
-    expect(results.map((row) => row.name)).toEqual(["accounts", "actions", "builds", "exports", "files",
-      "identities", "packs", "reports", "revision_packs", "revisions", "sessions", "shares", "takedowns", "tokens", "usage"]);
+    expect(results.map((row) => row.name)).toEqual(["accounts", "actions", "builds", "counters",
+      "email_codes", "exports", "files", "identities", "packs", "reports", "revision_packs", "revisions", "sessions",
+      "shares", "takedowns", "tokens", "usage"]);
   });
 
   it("delete every row of an account with it, and keep two names of one key one file", async () => {

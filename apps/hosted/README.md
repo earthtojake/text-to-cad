@@ -27,7 +27,8 @@ site.mjs                    # the front pages rendered from the docs site's comp
 site.test.mjs               # what they say, link and carry; the palette the service's pages wear is the project's
 brand/                      # the logo's files (lockup, hero art, mark, icons), drawn by generate.mjs; --check holds
                             # them to it (scripts/test/test-hosted.sh)
-migrations/                 # D1's tables: 0001_init.sql, and 0002_abuse.sql (reports, takedowns, actions, suspension)
+migrations/                 # D1's tables: 0001_init.sql, 0002_abuse.sql (reports, takedowns, actions, suspension),
+                            # and 0003_signin.sql (email codes, sign-in counters)
 src/worker.ts               # the router and the route table: /, /install, /terms and /privacy, then the others
 src/http.ts                 # answers: JSON, refusals, the headers every answer carries
 src/api/names.ts            # a file's name

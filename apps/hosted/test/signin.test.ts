@@ -1,7 +1,7 @@
 import { env } from "cloudflare:workers";
 import { afterEach, describe, expect, it, vi } from "vitest";
 
-import { sha256 } from "../src/auth/secrets";
+import { sha256, stamp } from "../src/auth/secrets";
 import { address, api, Browser, mail, mailedCode, ORIGIN } from "./browser";
 
 
@@ -61,9 +61,13 @@ describe("signing in with an email code", () => {
     const text = await mail(email);
     expect(text).toMatch(new RegExp(`as ${email.replace(/[.+]/g, "\\$&")} is \\d{6}\\.`));
     const code = await mailedCode(email);
-    // Nothing of the code is kept but its digest.
-    const kept = await env.OAUTH_KV.get(`email-code:${await sha256(email)}`);
-    expect(kept).not.toContain(code);
+    // Nothing of the code is kept but its digest, nor of the browser's secret, in a cookie only under /signin/email.
+    const kept = await env.DB.prepare("SELECT * FROM email_codes WHERE key = ?1").bind(await sha256(email)).first();
+    expect(kept).toMatchObject({ hash: await sha256(`${email}:${code}`), tries: 0 });
+    expect(JSON.stringify(kept)).not.toContain(code);
+    const bound = sent.headers.getSetCookie().find((line) => line.startsWith("cad_email="))!;
+    expect(bound).toMatch(/^cad_email=[A-Za-z0-9_-]{43}; Path=\/signin\/email; HttpOnly; Secure; SameSite=Lax; Max-Age=600$/);
+    expect(kept!.browser).toBe(await sha256(browser.cookies.get("cad_email")!));
 
     const wrong = await browser.post("/signin/email/verify", { email, code: code === "000000" ? "111111" : "000000" });
     expect(wrong.status).toBe(400);
@@ -77,6 +81,10 @@ describe("signing in with an email code", () => {
     expect(cookie).toMatch(/Secure/);
     expect(cookie).toMatch(/SameSite=Lax/);
     expect(cookie).toMatch(/Max-Age=2592000/);
+    // The code is used: its row and its cookie go.
+    expect(browser.cookies.has("cad_email")).toBe(false);
+    expect(await env.DB.prepare("SELECT count(*) AS n FROM email_codes WHERE key = ?1").bind(await sha256(email)).first("n"))
+      .toBe(0);
 
     const account = await (await browser.fetch("/v1/account")).json<Record<string, unknown>>();
     expect(account).toMatchObject({ email, name: "", identities: ["email"], plan: "free",
@@ -108,12 +116,103 @@ describe("signing in with an email code", () => {
 
     await browser.post("/signin/email", { email });
     const late = await mailedCode(email);
-    const key = `email-code:${await sha256(email)}`;
-    const kept = await env.OAUTH_KV.get<{ expires: number }>(key, "json");
-    await env.OAUTH_KV.put(key, JSON.stringify({ ...kept, expires: Date.now() - 1 }));
+    await env.DB.prepare("UPDATE email_codes SET expires = ?1 WHERE key = ?2").bind(stamp(Date.now() - 1000), await sha256(email)).run();
     const expired = await browser.post("/signin/email/verify", { email, code: late });
     expect(expired.status).toBe(400);
     expect(await expired.text()).toContain("expired");
+  });
+
+  it("counts a try before it compares one: wrong guesses at once, each from another client, end the code", async () => {
+    const email = address();
+    const browser = await atSignin();
+    expect((await browser.post("/signin/email", { email })).status).toBe(200);
+    const code = await mailedCode(email);
+    const wrong = (n: number) => String((Number(code) + 1 + n) % 1_000_000).padStart(6, "0");
+    const guess = (from: number, count: number) => Promise.all(Array.from({ length: count }, async (_, n) =>
+      (await atSignin()).post("/signin/email/verify", { email, code: wrong(from + n) })));
+    // 24 at once, within the address's 25 tries an hour: 5 take a try (and, from other browsers, are refused), and
+    // the code is dead.
+    const guesses = await guess(0, 24);
+    expect(guesses.map((answer) => answer.status).every((status) => status === 400)).toBe(true);
+    const texts = await Promise.all(guesses.map((answer) => answer.text()));
+    expect(texts.filter((text) => text.includes("Enter the code in the browser you asked for it in"))).toHaveLength(5);
+    expect(texts.filter((text) => text.includes("Too many wrong codes"))).toHaveLength(19);
+    const right = await browser.post("/signin/email/verify", { email, code });
+    expect(right.status).toBe(400);
+    expect(await right.text()).toContain("Too many wrong codes");
+    expect(browser.cookies.has("cad_session")).toBe(false);
+    // 36 more at once, then the right code again: past the address's tries, nothing is compared.
+    const more = await guess(24, 36);
+    expect(more.map((answer) => answer.status).every((status) => status === 400 || status === 429)).toBe(true);
+    const again = await browser.post("/signin/email/verify", { email, code });
+    expect(again.status).toBe(429);
+    expect(browser.cookies.has("cad_session")).toBe(false);
+  });
+
+  it("mails an address at most 5 codes an hour, however many clients ask at once", async () => {
+    const email = address();
+    const answers = await Promise.all(Array.from({ length: 30 }, async () =>
+      (await atSignin()).post("/signin/email", { email })));
+    expect(answers.filter((answer) => answer.status === 200)).toHaveLength(5);
+    expect(answers.filter((answer) => answer.status === 429)).toHaveLength(25);
+  });
+
+  it("makes one session of a right code entered twice at once", async () => {
+    const email = address();
+    const browser = await atSignin();
+    await browser.post("/signin/email", { email });
+    const code = await mailedCode(email);
+    const answers = await Promise.all([1, 2].map(() => browser.post("/signin/email/verify", { email, code })));
+    expect(answers.map((answer) => answer.status).sort()).toEqual([302, 400]);
+    const account = await env.DB.prepare("SELECT account FROM identities WHERE identity = ?1").bind(`email:${email}`)
+      .first<string>("account");
+    expect(await env.DB.prepare("SELECT count(*) AS n FROM sessions WHERE account = ?1").bind(account).first("n")).toBe(1);
+  });
+
+  it("takes a code only in the browser that asked for it, saying so", async () => {
+    const email = address();
+    const laptop = await atSignin();
+    const asked = await laptop.post("/signin/email", { email });
+    expect(await asked.text()).toContain("only in this browser");
+    const code = await mailedCode(email);
+    const phone = await atSignin();
+    const elsewhere = await phone.post("/signin/email/verify", { email, code });
+    expect(elsewhere.status).toBe(400);
+    expect(await elsewhere.text()).toContain("Enter the code in the browser you asked for it in, or ask for a new one here.");
+    expect(phone.cookies.has("cad_session")).toBe(false);
+    // The browser that asked still signs in with it.
+    expect((await laptop.post("/signin/email/verify", { email, code })).status).toBe(302);
+  });
+
+  it("takes both forms only from the service's own page", async () => {
+    const email = address();
+    for (const origin of ["https://elsewhere.example", "https://mcp.cad.fun", null]) {
+      const refused = await (await atSignin()).post("/signin/email", { email }, { origin });
+      expect(refused.status, String(origin)).toBe(403);
+      expect(refused.headers.get("Content-Type")).toMatch(/^text\/html/);
+      expect(await refused.text()).toContain("start again here");
+    }
+    expect(await env.DB.prepare("SELECT count(*) AS n FROM email_codes WHERE key = ?1").bind(await sha256(email)).first("n"))
+      .toBe(0);
+    // A code asked for here, posted to verify from another site in the same browser, signs nothing in.
+    const browser = await atSignin();
+    await browser.post("/signin/email", { email });
+    const code = await mailedCode(email);
+    const forged = await browser.post("/signin/email/verify", { email, code }, { origin: "https://elsewhere.example" });
+    expect(forged.status).toBe(403);
+    expect(await forged.text()).toContain("start again here");
+    expect(browser.cookies.has("cad_session")).toBe(false);
+    expect((await browser.post("/signin/email/verify", { email, code })).status).toBe(302);
+  });
+
+  it("takes 25 tries an hour of an address's codes, from whatever clients", async () => {
+    const email = address();
+    for (let tried = 0; tried < 25; tried += 1) {
+      expect((await (await atSignin()).post("/signin/email/verify", { email, code: "123456" })).status).toBe(400);
+    }
+    const past = await (await atSignin()).post("/signin/email/verify", { email, code: "123456" });
+    expect(past.status).toBe(429);
+    expect(await past.text()).toContain("Too many tries for this address");
   });
 
   it("mails an address 5 codes an hour", async () => {

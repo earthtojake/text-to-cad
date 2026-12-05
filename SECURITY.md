@@ -290,7 +290,8 @@ plugin install` installs, is `latest`, the newest of all.
 - The hosted service (`cad.fun` and `mcp.cad.fun`, [apps/hosted](apps/hosted/README.md)):
   a way to read an account's files or builds without its sign-in, a share without its
   link, or an earlier share-service link without that link; to act for an account
-  without its sign-in or a token it made; to make it keep or log a token, a code or a
+  without its sign-in or a token it made, or to sign a person's browser in to an
+  account not theirs; to make it keep or log a token, a code or a
   secret; to reach beyond an account's own machine from it; or to make its pages fetch
   from another origin. Its operator's routes (`/v1/admin/...`, which take down shares and
   suspend accounts) are in scope too: a way to reach them without the operator's key, to

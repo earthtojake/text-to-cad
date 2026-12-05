@@ -257,7 +257,7 @@ Daily (the cron trigger, `src/sweep.ts`, the Worker's `scheduled` handler):
 - Every object under `a/<account>/` of an account D1 no longer holds (an account is deleted at once in D1).
 - The rows of exports made over a day ago.
 - Sessions past their expiry, at once: an expired session answers nothing, and no row points at one. A session
-  signed out of is deleted then.
+  signed out of is deleted then. Email codes and the hourly counters of signing in, past theirs, at once too.
 - Personal tokens 30 days past their expiry: until then `/account` still lists one, with the day it ended, so a
   person sees why a CI job stopped signing in. A revoked token is deleted as it is revoked.
 - The authorization server's grants that expired (30 days after a refresh token's last use) or whose client is gone
@@ -270,7 +270,7 @@ Daily (the cron trigger, `src/sweep.ts`, the Worker's `scheduled` handler):
 Each step is bounded (a statement deletes 1,000 rows at most, the purge checks its keys) and holds when it is run twice
 or cut off: what it deletes is what no longer answers, decided in the statement that deletes it. KV expires the rest
 of what it keeps by itself, at its own time, and nothing of it is swept: device flows (5 minutes past their 10, so a
-late ask is told it expired) and the user codes that point at them, email codes, sign-in round trips, upload links,
+late ask is told it expired) and the user codes that point at them, sign-in round trips, upload links,
 used refresh tokens' marks, and the provider's grants and access tokens (KV's expiry is each one's own; the purge
 takes those whose expiry KV holds later than the grant's, or never, and the grants of a client gone).
 
@@ -438,17 +438,36 @@ only as its SHA-256.
 `read:user user:email`, the primary verified address), Google (`/signin/google`, OpenID Connect's code flow with
 PKCE and a nonce; the ID token's issuer, audience, expiry, nonce and `email_verified` are checked) and an email code
 (`POST /signin/email {email}` mails a 6-digit code from `login@cad.fun` through `MAIL`, good for 10 minutes and 5
-tries; `POST /signin/email/verify {email, code}`). A provider's offer is shown only where its client id is set, and
-under the forms a line says that continuing agrees to the Terms (`/terms`) and acknowledges the Privacy Policy
+tries; `POST /signin/email/verify {email, code}`; below). A provider's offer is shown only where its client id is
+set, and under the forms a line says that continuing agrees to the Terms (`/terms`) and acknowledges the Privacy Policy
 (`/privacy`), with no box to tick. A
 round trip through GitHub or Google is bound to the browser that started it: its random `state` is in the cookie
 `cad_signin` (`Path=/signin`, 10 minutes) and KV keeps what its second half needs under `signin:<sha256(state)>`,
 read once. An identity (`github:<id>`, `google:<sub>`, `email:<address>`) seen before signs in to its account; a new
 one whose verified address is an account's joins it; otherwise it makes an account. Signing up is open: cad.fun is a
 public service, and any address a provider or a code vouches for may make an account.
-`LIMIT_SIGNIN` holds the email code's two steps and the device flow's start and answer to 10 a minute an address
-(`CF-Connecting-IP`; `429`); an address is mailed 5 codes an hour, a client's address 20. `next` is a path of the
-service, never another origin; with none, a browser signed in goes to its home, `/home`.
+`next` is a path of the service, never another origin; with none, a browser signed in goes to its home, `/home`.
+
+**An email code** (`src/auth/email.ts`, D1 `email_codes` and `counters`, `migrations/0003_signin.sql`). Both posts
+are taken only with the service's own `Origin` (the sign-in page's referrer policy lets a browser send it with the
+form); any other, or none, is the sign-in page again with "start again here" (`403`). An address has one code at a
+time, kept as the SHA-256 of `<address>:<code>`, its tries and its expiry; a new code replaces it. Asking for one
+also sets the cookie `cad_email` (a random secret, HttpOnly, Secure, SameSite=Lax, `Path=/signin/email`, the code's 10
+minutes), whose SHA-256 the code keeps: a code is taken only in the browser that asked for it (the code page says so),
+so a page elsewhere cannot sign a browser in to an account of its own choosing. Verifying first takes a try, in one
+statement that takes it only while one of the 5 is left and the code has not expired, and only then checks the
+cookie (another browser is told to enter the code where it asked, or ask again) and the code ("That code is not the
+one mailed."; the fifth wrong one ends it: "Too many wrong codes"). A right code is used in one statement that only
+one request can win, so a code makes one session, and the cookie is cleared once the code is used or dead. Requests at
+once cannot share a try: each is counted before it is compared.
+
+**Limits.** Every limit counts a client: the address Cloudflare names (`CF-Connecting-IP`), an IPv6 one by its /64
+(the network one subscriber is handed), an IPv4-mapped one as IPv4 (`clientAddress`, `src/http.ts`). `LIMIT_SIGNIN`
+holds the email code's two steps and the device flow's start and answer to 10 a minute a client (`429`). An address is
+mailed 5 codes an hour and a client 20, and an address's codes take 25 tries an hour from all clients together (5
+codes of 5 tries, what one person can use): each is one D1 statement that counts and answers the new count (`counters`),
+so requests at once cannot each see the same one; one past it is refused (`429`), with nothing mailed or compared.
+Someone who knows an address can spend its hour's allowance, so that it signs in another way, or waits, within the hour.
 
 **Sessions.** Signing in sets `cad_session` (HttpOnly, Secure, SameSite=Lax), 30 days from its last use, renewed at
 most hourly (D1 `sessions`). It answers for a read from anywhere, and for a change only where `Origin` is the
@@ -622,10 +641,10 @@ environment (`cad-fun-staging`), each its own, by name and never by id; staging'
 | `ACCOUNT` | The `Account` Durable Object (SQLite), one an account |
 | `BUILDER` | The `Builder` Durable Object and its container (`standard-1`), one an account; `dev.enable_containers` off, so tests and a plain `wrangler dev` need no Docker |
 | `DB` | D1 `cad-fun`: `migrations/0001_init.sql` makes `accounts`, `identities`, `sessions`, `tokens`, `files`, `revisions`, `packs`, `revision_packs`, `shares`, `builds`, `usage`, `exports`; an account's rows go with it; `0002_abuse.sql` adds `reports`, `takedowns`, `actions` and the accounts' suspension, whose rows outlast what they name |
-| `OAUTH_KV` | KV `cad-fun-oauth`: the provider's clients, grants and tokens; device flows, email codes, sign-in round trips, used refresh tokens' marks; upload tokens |
+| `OAUTH_KV` | KV `cad-fun-oauth`: the provider's clients, grants and tokens; device flows, sign-in round trips, used refresh tokens' marks; upload tokens |
 | `FILES`, `SHARES` | R2 `cad-fun` (packs, manifests, exports; its lifecycle rule, `files-lifecycle.json`, deletes `x/` a day after it is written) and `cad-shares` (the share service's, read and deleted from only: where the account holds none, the deploy makes it empty, and every earlier link answers `404`) |
 | `MAIL` | `send_email`, from `login@cad.fun`: sign-in codes |
-| `LIMIT_ACCOUNT`, `LIMIT_BUILDS`, `LIMIT_SIGNIN`, `LIMIT_PUBLIC`, `LIMIT_ADMIN` | 600 reads of shares a minute an account through `cad_http`, 30 builds a minute an account, 10 sign-ins a minute an address, 120 public reads and reports a minute an address, 60 of the operator's requests a minute an address |
+| `LIMIT_ACCOUNT`, `LIMIT_BUILDS`, `LIMIT_SIGNIN`, `LIMIT_PUBLIC`, `LIMIT_ADMIN` | 600 reads of shares a minute an account through `cad_http`, 30 builds a minute an account, 10 sign-ins a minute a client, 120 public reads and reports a minute a client, 60 of the operator's requests a minute a client (a client: an IPv4 address, or an IPv6 /64) |
 | `ASSETS` | The viewer's built client and the CAD app's page (`mcp/shell.html`, `mcp/app.js`) |
 
 Variables: `ORIGIN` and `MCP_ORIGIN` (`https://cad.fun`, `https://mcp.cad.fun`; staging's own), and the free
