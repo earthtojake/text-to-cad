@@ -38,8 +38,8 @@ hand the engine as ``cad._state.places.KERNEL``).
   the viewer sets for each request it serves).
 - **A failed making is remembered** by the engine, in memory alone (``Making.remembered``): its kernel
   processes are told the failure at once rather than making the base again on every request, until a
-  failure that can clear by itself has waited (``PASSING``, ``RETRY_SECONDS``), a ``cad run`` asks for the
-  base (``RETRY``), a base made elsewhere is found, or the engine restarts.
+  failure that can clear by itself has waited (``PASSING``, ``RETRY_SECONDS``), a base made elsewhere is
+  found (``RETRY``: ``cad run`` makes it itself), or the engine restarts.
 """
 
 from __future__ import annotations
@@ -432,13 +432,12 @@ class Remembered:
 
 class Making:
     """The installation's base made in this process's background, on first need, for whoever needs it
-    (``follow``: a kernel process's start, ``kernel``; a client's ``cad run`` over the engine's door). One
-    making at a time, under the base's own lock as every maker's; its lines go to the engine's log and are
-    kept for whoever follows it and for ``status``. A failed making is remembered, in this process alone
-    (``remembered``): a kernel process's start is told it at once rather than making it again, until a failure
-    that can clear by itself has waited ``RETRY_SECONDS``, a making asked over the door (``follow``: ``cad run``,
-    ``RETRY``) makes it again, or a base made by another process is found; an engine that restarts remembers
-    nothing. ``clock`` is a test's seam."""
+    (``follow``: a kernel process's start, ``kernel``). One making at a time, under the base's own lock as
+    every maker's; its lines go to the engine's log and are kept for whoever follows it and for ``status``. A
+    failed making is remembered, in this process alone (``remembered``): a kernel process's start is told it at
+    once rather than making it again, until a failure that can clear by itself has waited ``RETRY_SECONDS``, or a
+    base made by another process is found (``cad run`` makes it itself: ``RETRY``); an engine that restarts
+    remembers nothing. ``clock`` is a test's seam."""
 
     def __init__(self, clock: Callable[[], float] = time.monotonic) -> None:
         self.changed = threading.Condition()
@@ -517,8 +516,8 @@ class Making:
             return True
 
     def follow(self, told: Callable[[str], None]) -> str | None:
-        """The base made, by the making under way here or one started now -- a failure remembered or not: the
-        door's ``base`` asks this, so ``cad run`` makes it again -- each of its lines said to ``told``, from its
+        """The base made, by the making under way here or one started now -- a failure remembered or not: its
+        asker reads ``remembered`` first where it is to be told one -- each of its lines said to ``told``, from its
         first, as it comes. None once the base is made, else why not, in one line."""
         if not self.start():
             return None  # made already, or this installation's own environment

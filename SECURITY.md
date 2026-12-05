@@ -36,10 +36,9 @@ have it build, export or read is refused in one line. It starts only when asked 
 app an agent app starts, `cad mcp`), and runs with the rights of the process that started it. A shell inside a sandbox that can open its
 door has it act with those rights: open a page of any file by its path, hand over the page token (below),
 write cad's settings and what `cad push` and `cad clone` keep in cad's state folder, update cad now (as
-`cad update` does), stop it -- and make an environment with uv, the network included: one of the
-library's integrations, or the one `cad run` makes for a program, from the packages and uv's options the
-request names. No command of this release asks it to make one, but the door still answers both. So the
-boundary is your user account, not the sandbox.
+`cad update` does), stop it. It makes no environment for anyone: a request an earlier release sends to
+have it make one (an integration's, or the one `cad run` makes for a program) is answered as any request
+it does not know. So the boundary is your user account, not the sandbox.
 
 **The viewer and the MCP endpoint.** The viewer service serves the viewer and
 the CAD app's MCP endpoint over HTTP on `127.0.0.1` (port 3245 unless you name

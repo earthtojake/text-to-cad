@@ -157,24 +157,11 @@ class NamingTest(unittest.TestCase):
         self.assertNotEqual(extras.fingerprint(str(wheel)), was, "a wheel built again at its name")
         self.assertEqual(extras.fingerprint(str(folder / "gone")), "missing")
 
-    def test_the_engine_hands_uv_no_option_of_its_own_as_a_requirement(self) -> None:
-        from cad._viewer.service import Service
-
-        with self.assertRaisesRegex(extras.Refused, "^--index-url=https://x is no requirement"):
-            extras.making(["pandas", "--index-url=https://x"])
-        engine = Service()
-        self.addCleanup(engine.shutdown)
-        sent: list = []
-        engine.base({"op": "base", "key": "k", "with": ["--index-url=https://x"]}, sent.append)
-        self.assertEqual(sent, [{"failed": "--index-url=https://x is no requirement: name a package, a pin, extras, "
-                                           "or a local path or wheel", "base": True}])
-
-    def test_the_engine_makes_an_integration_s_environment_for_a_process_of_its_own_that_lacks_it(self) -> None:
-        """``{"op": "integration"}`` (a worker's decomposition, ``cad._engine.hulls``): the engine's making of the
-        environment ``cad[coacd]`` names followed, its lines log frames, then its Python; an integration the
-        registry does not name, or a making that failed, refused in one line."""
+    def test_a_process_that_lacks_an_integration_follows_its_one_making_of_that_environment(self) -> None:
+        """``integration_env.made`` (a worker's decomposition, ``cad._engine.hulls``): this process's making of the
+        environment ``cad[coacd]`` names followed, its lines told, then its Python; an integration the registry
+        does not name, or a making that failed, refused in one line."""
         from cad._envs import integration_env
-        from cad._viewer.service import Service
 
         made: list = []
 
@@ -187,20 +174,15 @@ class NamingTest(unittest.TestCase):
         with mock.patch.object(integration_env, "carries", return_value=False), \
                 mock.patch.object(extras, "making", lambda spec: (sent.append(spec.integrations), Making())[1]), \
                 mock.patch.object(extras, "ensure", return_value=base.Environment("/env/bin/python", "/env", False)):
-            Service.integration({"op": "integration", "integration": "coacd"}, sent.append)
-            self.assertEqual(sent, [("coacd",), {"log": "making the coacd integration's environment, once"},
-                                    {"ok": True, "python": "/env/bin/python"}])
-            sent.clear()
+            self.assertEqual(integration_env.made("coacd", sent.append), "/env/bin/python")
+            self.assertEqual(sent, [("coacd",), "making the coacd integration's environment, once"])
             made.append("uv cannot reach the network")
-            Service.integration({"op": "integration", "integration": "coacd"}, sent.append)
-            self.assertEqual(sent[-1], {"failed": "uv cannot reach the network"})
-            sent.clear()
-            Service.integration({"op": "integration", "integration": "nonsense"}, sent.append)
-            self.assertRegex(sent[0]["failed"], r"^no integration 'nonsense': one of .*coacd")
+            with self.assertRaisesRegex(integration_env.Failed, "^uv cannot reach the network$"):
+                integration_env.made("coacd", sent.append)
+            with self.assertRaisesRegex(integration_env.Failed, r"^no integration 'nonsense': one of .*coacd"):
+                integration_env.made("nonsense", sent.append)
         with mock.patch.object(integration_env, "carries", return_value=True):
-            sent.clear()
-            Service.integration({"op": "integration", "integration": "coacd"}, sent.append)
-            self.assertEqual(sent, [{"ok": True, "python": sys.executable}], "one that carries it is its own")
+            self.assertEqual(integration_env.made("coacd", sent.append), sys.executable, "one that carries it is its own")
 
     def test_an_environment_says_in_plain_words_what_it_holds(self) -> None:
         """An integration's environment holds the integration, not "the model's packages", and says about how
@@ -529,9 +511,6 @@ class ChoosingTest(unittest.TestCase):
         installation = base.Installation.here()
         self.assertEqual(extras.key(installation, spec), extras.key(installation, dataclasses.replace(spec, transient=())),
                          "what only the making reads keys nothing")
-        self.assertEqual(extras.Spec.from_dict(spec.as_dict()), spec, "as the door carries it")
-        with self.assertRaisesRegex(extras.Refused, "is no requirement"):
-            extras.Spec.from_dict({**spec.as_dict(), "requirements": ["--index-url=https://x"]})
 
     def test_uv_s_settings_in_the_caller_s_environment_reach_the_making_and_key_it(self) -> None:
         self.write("m.py", "import build123d\n")

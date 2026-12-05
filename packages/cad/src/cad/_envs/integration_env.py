@@ -112,7 +112,7 @@ def environment(integration: Integrations, told: Callable[[str], None]) -> str:
 
 def made(integration: Integrations, told: Callable[[str], None]) -> str:
     """The Python of the environment that holds ``integration``, for a process that lacks it (a command's,
-    ``cad._engine.hulls``'s for ``cad.mujoco.decompose``, the viewer's ``{"op": "integration"}``): this process's own
+    ``cad._engine.hulls``'s for ``cad.mujoco.decompose``): this process's own
     where it carries it, else the one this process's one making of it made -- the one under way followed, or one
     started (``extras.making``) -- each of its lines said to ``told``. ``Failed`` in one line: an integration the registry does not name, or uv's words."""
     import sys

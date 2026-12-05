@@ -642,6 +642,28 @@ class BusyTest(unittest.TestCase):
         self.assertEqual(engine.status()["busy"], 0)
 
 
+class UnknownRequestTest(unittest.TestCase):
+    def test_a_request_to_make_an_environment_is_refused_as_any_unknown_request_is(self) -> None:
+        """The viewer makes no environment for anyone: ``base`` and ``integration``, an earlier release's, are
+        answered as any request it does not know, and nothing is made."""
+        from cad._envs import extras, integration_env
+        from cad._viewer import service
+
+        engine = service.Service()
+        self.addCleanup(engine.shutdown)
+        refused = mock.Mock(side_effect=AssertionError("nothing is made"))
+        with mock.patch.object(extras, "making", refused), mock.patch.object(integration_env, "made", refused), \
+                mock.patch.object(service, "_making", refused):
+            for request in ({"op": "base", "key": "k", "with": ["pandas"]},
+                            {"op": "base", "key": "k", "spec": {"requirements": ["pandas"]}},
+                            {"op": "integration", "integration": "coacd"},
+                            {"op": "nonsense"}):
+                answered: list = []
+                engine.handle(request, answered.append)
+                self.assertEqual(answered, [{"failed": f"unknown request {request['op']!r}"}], request)
+        refused.assert_not_called()
+
+
 class ServiceEnvironmentTest(unittest.TestCase):
     """The daemon serves every later client, so the start that starts it does not hand it a
     per-process telemetry switch: those are the person's saved choice's to decide."""

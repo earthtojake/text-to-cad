@@ -36,6 +36,10 @@ Where the viewer carried them, `cad status` says what it did in one line while i
 - **Builds need no server.** A script's library starts its own worker, or joins the one alive, and builds in its own
   process where none can run. `cad server start` starts the viewer alone and says so; the viewer builds, reads and
   meshes no document.
+- **The viewer makes no environment.** `cad run` and every command make the kernel's and an integration's
+  environment themselves. A 0.11 library run by a Python of its own that lacks `cad[coacd]`, decomposing a mesh
+  (`cad.mujoco.decompose`), no longer has the viewer make coacd's environment: it says `cad[coacd]` is not in that
+  environment and to run the script with `cad run` or install `cad[coacd]` there.
 - **A run starts no viewer and prints no page link**: it builds, writes each model's `.xbf` and prints its `id:`.
   `cad viewer FILE` (or `cad viewer <id>`) starts the viewer where none runs and opens that model's page. A model's
   handle has no page either: its `url` is `None`.

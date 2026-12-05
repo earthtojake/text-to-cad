@@ -112,7 +112,9 @@ cad_server/              # forwarders alone: the three modules earlier releases 
   ([its README](mcp.md)).
 - **`cad run`**: a program exactly as `uv run` runs it, with cad pinned at this release and the
   integrations its imports use (`_envs/extras.py`, `_envs/scan.py`), in an environment the command makes itself,
-  offline first from uv's cache. It starts no viewer: a run is headless, and `cad viewer` starts it.
+  offline first from uv's cache. It starts no viewer: a run is headless, and `cad viewer` starts it. The viewer
+  makes no environment for a program or an integration: an earlier release's `{"op": "base"}` and
+  `{"op": "integration"}` are unknown requests to it ([the door](door.md)).
 - **`cad viewer [FILE|FOLDER ...]`** starts the viewer where none runs and opens its page: each file's, a folder as a
   project.
 - **`cad doctor`**: one read-only report: this cad's release, its Python, where it runs from (the environment,
