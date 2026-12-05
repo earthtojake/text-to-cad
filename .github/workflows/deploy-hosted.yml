@@ -87,7 +87,7 @@ jobs:
         uses: ./.github/actions/setup-deps
         with:
           playwright: "false"
-          npm: packages/core packages/ui apps/web apps/hosted
+          npm: packages/core packages/ui apps/web apps/mcp apps/hosted
           # The kernel's OpenGL library and the stills' font, for the machine's runner's tests.
           apt: libgl1-mesa-dri fonts-dejavu-core
 
