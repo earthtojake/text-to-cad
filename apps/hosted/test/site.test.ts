@@ -181,7 +181,7 @@ describe("the service's own pages", () => {
     expect(html).not.toMatch(/<header|class="site-footer"|class="site-home"/);
     expect(html).toMatch(/<body>\s*<main class="site-main card-page"><a class="card-home" href="\/" aria-label="cad.fun home"><img class="cadfun-logo" /);
     // Sized by its height alone, whatever the drawing's width.
-    expect(html).toContain(".card-home .cadfun-logo{width:auto;height:1.75rem}");
+    expect(html).toContain(".card-home .cadfun-logo{width:auto;height:3rem}");
     // Under the card: where abuse is reported, and the service's three pages, the acceptable use once.
     expect(html).toContain('<footer class="muted">Report abuse: <a href="mailto:contact@cad.fun">contact@cad.fun</a></footer>');
     expect(html).toContain('<nav class="card-foot" aria-label="About cad.fun"><a href="/terms">Terms</a>');

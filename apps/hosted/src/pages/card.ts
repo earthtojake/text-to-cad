@@ -52,7 +52,7 @@ body:has(.card-page){background:var(--sidebar)}
 padding:clamp(2rem,9vh,5.5rem) 1rem 1.5rem;font-size:.9375rem;line-height:1.6}
 .card-page :focus-visible{outline:2px solid var(--ring);outline-offset:2px}
 .card-home{display:block;margin-bottom:1.75rem;border-radius:calc(var(--radius) - 2px)}
-.card-home .cadfun-logo{width:auto;height:1.75rem}
+.card-home .cadfun-logo{width:auto;height:3rem}
 .card{width:100%;max-width:26rem;padding:2rem;border:1px solid var(--border);border-radius:calc(var(--radius) + 4px);
 background:var(--card);color:var(--card-foreground);
 box-shadow:0 1px 2px rgb(0 0 0 / .04),0 12px 32px -16px rgb(0 0 0 / .16)}
