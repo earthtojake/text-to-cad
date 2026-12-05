@@ -354,7 +354,10 @@ def stop_all(kind: str = record.WORKERS, grace: float | None = None) -> list[dic
     (``terminated``, ``killed``) --, whether it is ``left`` alive all the same and, where it is, ``why``:
     ``unknown`` (its record says no start to know its process by, an earlier release's, or the system says none:
     nothing was signalled), ``gone`` (the process its record names is gone and another holds its entry) or
-    ``stays`` (signalled, and still there). What dead members left running is ended first (``record.sweep``)."""
+    ``stays`` (signalled, and still there). A member is there, and left, by its own process (``runs``) and, where
+    that is gone or not known, by its entry while the entry's record still names it: an entry a successor has taken
+    since (a run started as this stopped), or one whose folder is emptied and cannot be removed, is not that
+    member. What dead members left running is ended first (``record.sweep``)."""
     from concurrent.futures import ThreadPoolExecutor
 
     grace = STOP_GRACE_SECONDS if grace is None else grace
@@ -373,14 +376,24 @@ def stop_all(kind: str = record.WORKERS, grace: float | None = None) -> list[dic
         rows.append({"key": seen.entry.key, "pid": pid, "name": made.get("script") or made.get("path"),
                      "state": seen.state.get("state"), "answered": said, "ended": None, "entry": seen.entry,
                      "mark": mark})
+    def there(row: dict[str, Any]) -> str | None:
+        """Why the member of ``row`` is still there (the docstring's ``why``), or None where it is gone."""
+        pid, mark, item = row["pid"], row["mark"], row["entry"]
+        found = None if pid is None else runs(pid, mark)
+        if found:
+            return "stays"
+        if identity(item.record()) != (pid, mark) or not record.lives(item):
+            return None  # its entry gone, or another member's now
+        return "unknown" if found is None else "gone"
+
     deadline = time.monotonic() + grace
-    while any(record.lives(row["entry"]) for row in rows) and time.monotonic() < deadline:
+    while any(there(row) for row in rows) and time.monotonic() < deadline:
         time.sleep(0.05)
     for row in rows:
-        if row["pid"] is not None and record.lives(row["entry"]):
+        if row["pid"] is not None and there(row):
             row["ended"] = end(row["pid"], row["mark"])
     deadline = time.monotonic() + END_SECONDS  # its lock let go a moment after it ends
-    while any(row["ended"] and record.lives(row["entry"]) for row in rows) and time.monotonic() < deadline:
+    while any(row["ended"] and there(row) for row in rows) and time.monotonic() < deadline:
         time.sleep(0.02)
     if rows:
         try:
@@ -388,11 +401,11 @@ def stop_all(kind: str = record.WORKERS, grace: float | None = None) -> list[dic
         except OSError:
             pass
     for row in rows:
-        row["left"] = record.lives(row.pop("entry"))  # its process not known, or not ours to end
-        pid, mark = row["pid"], row.pop("mark")
-        if row["left"]:
-            found = None if pid is None else runs(pid, mark)
-            row["why"] = "unknown" if found is None else "stays" if found else "gone"
+        why = there(row)
+        del row["entry"], row["mark"]
+        row["left"] = why is not None  # its process not known, or not ours to end
+        if why:
+            row["why"] = why
     return rows
 
 

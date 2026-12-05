@@ -221,7 +221,9 @@ terminated at once (`killed`), and its kernel process goes with it as its pipe c
 and a line for each it ended by force: which, its process, why (still building, or no answer) and how
 (`terminated`, `killed`). A member it could not end is said too (`could not end the worker of ...`), with why
 and what ends it, and the command fails then (exit 1; `--json`: `ok` false, the lines as its `error`, the members
-under `left`, each with its `why`): something of cad's still runs. A run that meets its script's worker in a build it did not ask for (an interrupted run's,
+under `left`, each with its `why`): something of cad's still runs. Whether a member is still there is asked of its
+own process, and of its entry only while the entry's record still names that process: an entry a run started
+meanwhile has taken, or a folder that could not be removed, is not the member that was stopped. A run that meets its script's worker in a build it did not ask for (an interrupted run's,
 another run's) says so in one line, with how to end it, and waits its turn; one that meets it retiring with a build
 still under way (its door closed) builds in its own process at once, saying the same.
 

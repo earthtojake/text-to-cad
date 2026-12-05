@@ -749,6 +749,33 @@ class IdentityTest(WorkerCase):
         self.assertRegex(stop_line("worker", rows["b" * 16]), rf"\(pid {other.pid}\), which did not answer: process "
                                                                rf"{other.pid} is gone, and a process it started")
 
+    def test_a_member_that_is_gone_is_not_said_left_though_its_key_s_entry_is_held_again(self) -> None:
+        from cad._engine import record, workers
+
+        # Two members that do not answer. As each is ended its entry stays held: one is taken by a successor (a run
+        # started as the stop went on, its record another process's), the other's folder is emptied and cannot be
+        # removed (it reads as an entry about to start). Neither is the member that was stopped.
+        first, second = self.bystander(), self.bystander()
+        taken = self.recorded("a" * 16, {"pid": first.pid, workers.MARK: workers.started(first.pid)})
+        emptied = self.recorded("b" * 16, {"pid": second.pid, workers.MARK: workers.started(second.pid)})
+        real = workers.end
+
+        def end(pid: int, mark: int | None, seconds: float | None = None) -> str | None:
+            how = real(pid, mark, seconds)
+            if pid == first.pid:
+                taken.write(record.RECORD, {"format": "cad worker/1", **workers.own()})
+            else:
+                (emptied.entry.folder / record.RECORD).unlink()
+            return how
+
+        began = time.monotonic()
+        with mock.patch.object(workers, "end", end):
+            rows = {row["key"]: row for row in workers.stop_all(grace=0.0)}
+        self.assertLess(time.monotonic() - began, 3 * workers.END_SECONDS, "no wait for an entry that is not theirs")
+        first.wait(60), second.wait(60)
+        self.assertEqual({key: (row["pid"], row["ended"], row["left"], row.get("why")) for key, row in rows.items()},
+                         {"a" * 16: (first.pid, ENDED, False, None), "b" * 16: (second.pid, ENDED, False, None)})
+
     def test_a_reader_that_does_not_answer_is_not_ended_by_an_id_another_process_has(self) -> None:
         from cad._engine import door, readers, record, workers
 
