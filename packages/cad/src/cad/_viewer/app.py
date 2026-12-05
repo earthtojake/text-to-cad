@@ -335,9 +335,9 @@ class EngineApp:
             # from this engine's own pages (or be typed or opened by the person): the browser says
             # so in Sec-Fetch-Site, which a page cannot set. One without the header is a client's
             # that is not a browser, and is admitted as before. An old link followed from such a page
-            # is asked again from this origin (``_refused``).
-            if 'expired' in offered:
-                return self._refused(request, response, True)
+            # is asked again from this origin (``_refused``); any other page load is told why in its page.
+            if 'expired' in offered or _navigation(request):
+                return self._refused(request, response, 'expired' in offered)
             return response.send_json(403, {'error': 'cross-origin request refused'})
         # Admitted while the token stands: an event stream it opens ends once the token is replaced (``retoken``).
         response.stands = lambda: self.token == token
