@@ -302,7 +302,9 @@ def parts_of(shape: Any, name: str | None = None) -> Document:
             entry["children"] = [visit(child) for child in children]
         else:
             entry["prototype"] = len(leaves)
-            leaves.append((node, getattr(node, "global_location", None)))
+            # An empty shape has no location to read (build123d raises for one): it holds nothing to place.
+            empty = getattr(node, "is_empty", False)
+            leaves.append((node, None if empty else getattr(node, "global_location", None)))
         return entry
 
     tree = visit(shape)

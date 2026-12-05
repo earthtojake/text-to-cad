@@ -63,7 +63,7 @@ build123d = [
   # POSITION. A minor release is free to reorder those signatures or rename those choke points, and
   # the failure mode is silent: a patch that no longer matches simply stops applying. Raise the
   # ceiling deliberately, after re-running the suite against the new minor.
-  "build123d>=0.13.0,<0.14",
+  "build123d>=0.14.0,<0.15",
   # The library imports OCP directly for STEP/XCAF, topology and BREP work. Match build123d's
   # non-VTK provider: the library does not import VTK or cadquery, and this keeps the optional
   # visualization stack out of every CAD install. OCP 8 collection, vector and downcast names are
