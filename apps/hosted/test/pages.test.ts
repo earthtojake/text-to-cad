@@ -2,7 +2,7 @@ import { createExecutionContext } from "cloudflare:test";
 import { env } from "cloudflare:workers";
 import { describe, expect, it } from "vitest";
 
-import { pageHeaders } from "../src/pages/viewer";
+import { pageHeaders, reportLink } from "../src/pages/viewer";
 import worker from "../src/worker";
 import { call, refusal } from "./hosted";
 
@@ -28,11 +28,12 @@ describe("the viewer's pages", () => {
     await refusal(await call("/d/short", { headers: { "Cad-Test-Session": "adapages000000000000000" } }), 404, "not_found");
   });
 
-  it("opens a share for anyone, and its zip is still its zip", async () => {
+  it("opens a share for anyone, with the link to report it, and its zip is still its zip", async () => {
     const page = await call(`/s/${ID}`, { bindings: withViewer() });
     expect(page.status).toBe(200);
     const html = await page.text();
-    expect(html).toBe(INDEX.replace("<head>", "<head><base href=\"/\">"));
+    expect(html).toBe(INDEX.replace("<head>", "<head><base href=\"/\">").replace("</body>", `${reportLink(`/s/${ID}`)}</body>`));
+    expect(reportLink(`/s/${ID}`)).toContain(`<a href="/report?share=%2Fs%2F${ID}" rel="nofollow"`);
     expect(page.headers.get("Content-Type")).toBe("text/html; charset=utf-8");
     expect(page.headers.get("Cache-Control")).toBe("no-cache");
     expect(page.headers.get("ETag")).toBeNull();

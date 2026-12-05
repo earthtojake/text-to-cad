@@ -10,7 +10,7 @@ import { fields } from "../auth/signin";
 import { sessionCookie, signedIn } from "../auth/sessions";
 import { DAYS, listTokens, makeToken, revokeToken } from "../auth/tokens";
 import type { Context } from "../worker";
-import { html, page, redirect, type Html } from "./page";
+import { FOOTER, html, page, redirect, type Html } from "./page";
 
 function size(bytes: number): string {
   if (bytes < 1 << 10) return `${bytes} B`;
@@ -96,7 +96,8 @@ erased by the next daily sweep, within a day. It cannot be undone.</p>
   <input type="hidden" name="action" value="delete-account">
   <label>Type its email, ${found.email}, to confirm <input name="confirm" required autocomplete="off"></label>
   <button>Delete the account</button>
-</form>`, { status: view.status });
+</form>
+${FOOTER}`, { status: view.status });
 }
 
 /** GET /account[?files=<a list's next>]. */

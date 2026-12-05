@@ -81,6 +81,7 @@ Variables and Secrets, or `wrangler secret put`) and live there alone. The deplo
 | `GOOGLE_CLIENT_ID` | plain variable or secret | The owner: the one Google web client's id (`….apps.googleusercontent.com`), the same value on both Workers |
 | `GOOGLE_CLIENT_SECRET` | secret | The owner: that client's secret, the same value on both |
 | `EXPORT_KEY` | secret | The owner: `openssl rand -base64 32` (44 characters), a **different** one per Worker. Rotating it voids the export links issued in the hour before |
+| `ADMIN_TOKEN` (optional, not one of the five) | secret | The owner: `openssl rand -base64 32`, a different one per Worker. The operator's key for `/v1/admin/...` ([ABUSE.md](ABUSE.md)); unset, those routes answer 404. The deploy never checks it |
 
 - **Kept across deploys:** `wrangler deploy` keeps every secret, and `keep_vars: true` keeps the plain variables `wrangler.jsonc` does not name (the client ids).
 - **Checked before each deploy:** the Worker's bindings (`GET /workers/scripts/<worker>/settings`, names and types only) must include all five, else the deploy stops before anything changes, naming each it lacks. A Worker not there yet is a first deploy: it is deployed, the five are set after, and the sign-in check fails until they are.

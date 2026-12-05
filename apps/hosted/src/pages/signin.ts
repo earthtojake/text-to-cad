@@ -1,6 +1,6 @@
 /** The sign-in pages: the ways to sign in, and the email code's. */
 
-import { html, page, type Html } from "./page";
+import { FOOTER, html, page, type Html } from "./page";
 
 export interface SigninChoices {
   next: string;
@@ -26,7 +26,8 @@ ${choices.google ? html`<p><a href="/signin/google?next=${next}">Sign in with Go
   <input type="hidden" name="next" value="${choices.next}">
   <label>Or with a code mailed to <input type="email" name="email" required autocomplete="email" value="${choices.email ?? ""}"></label>
   <button>Mail me a code</button>
-</form>`, { status: choices.status });
+</form>
+${FOOTER}`, { status: choices.status });
 }
 
 /** The page that takes the code mailed to `email`. */
@@ -44,8 +45,8 @@ ${refusal(refused)}
 }
 
 /** A sign-in that ended without one: why, and the way back. */
-export function signinFailed(why: string, next: string, status = 400): Response {
+export function signinFailed(why: string, next: string, status = 400, headers: HeadersInit = {}): Response {
   return page("Not signed in", html`<h1>Not signed in</h1>
 <p class="refusal" role="alert">${why}</p>
-<p><a href="/signin?next=${encodeURIComponent(next)}">Try again</a></p>`, { status });
+<p><a href="/signin?next=${encodeURIComponent(next)}">Try again</a></p>`, { status, headers });
 }

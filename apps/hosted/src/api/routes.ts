@@ -1,5 +1,6 @@
 /** The routes of an account's files, packs, uploads, documents and shares, and of the earlier share service's links. */
 
+import { shareDown, shareGone } from "../abuse";
 import { refuse } from "../http";
 import { ID, legacyPage, legacyZip } from "../legacy/share";
 import type { Route } from "../worker";
@@ -12,7 +13,7 @@ import { missingPacks, putPack } from "./packs";
 import { deleteShare, listShares, makeShare, readShare, readSharePack, shareUploadGone, shareZip, shareZipPage } from "./shares";
 import { newUpload, putUpload } from "./uploads";
 import { dfmRoute, exportRoute, inspectRoute, snapshotRoute } from "./verbs";
-import { documentPage, sharePage } from "../pages/viewer";
+import { documentPage, sharePage, sharePageGone } from "../pages/viewer";
 
 /** `/v1/files`, `/v1/packs`, `/v1/uploads`, `/v1/documents` and `/v1/shares`, a share's zip, `/v1/clone`, and the
  * viewer's pages of a document and a share. */
@@ -79,10 +80,11 @@ export const MACHINE_ROUTES: Route[] = [
 /** The earlier share service's pages: `/<id>` (the viewer) and `/<id>.zip`. Last of the routes: any path of one
  * segment comes here. */
 export const LEGACY_ROUTES: Route[] = [
-  { path: "/:page", methods: { GET: { access: "public", handler: ({ request, env, params }) => {
-    if (ID.test(params.page)) return legacyPage(request, env);
-    const zip = /^([A-Za-z0-9_-]{22})\.zip$/.exec(params.page);
-    if (zip) return legacyZip(request, env, zip[1]);
-    return refuse("not_found", `Nothing is at /${params.page}.`);
+  { path: "/:page", methods: { GET: { access: "public", handler: async ({ request, env, params }) => {
+    const id = /^([A-Za-z0-9_-]{22})(\.zip)?$/.exec(params.page);
+    if (!id) return refuse("not_found", `Nothing is at /${params.page}.`);
+    // One an operator took down is gone, page and zip.
+    if (await shareDown(env, id[1])) return id[2] ? shareGone() : sharePageGone();
+    return id[2] ? legacyZip(request, env, id[1]) : legacyPage(request, env, id[1]);
   } } } },
 ];

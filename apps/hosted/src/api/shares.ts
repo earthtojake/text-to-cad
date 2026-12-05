@@ -1,8 +1,11 @@
 /** Shares: a document's one public, read-only link, pinned to a revision (`/v1/shares`, `/s/<id>.zip`). A later commit
  * changes nothing anyone sees until the owner shares again, which moves the link to the current revision; reading a
  * share never changes it. Under `/v1/shares/<id>`, an id D1 holds is a share; any other goes to the earlier share
- * service's links, which `src/legacy/share.ts` reads and deletes. */
+ * service's links, which `src/legacy/share.ts` reads and deletes. A share that is down (taken down by an operator, or
+ * its owner suspended: `src/abuse.ts`) answers `410 gone` to every public read, of either kind of id; a document taken
+ * down is never shared again, neither its file nor the same bytes under another. */
 
+import { ABUSE_ADDRESS, shareDown, shareGone } from "../abuse";
 import type { Env } from "../env";
 import { json, limited, refuse } from "../http";
 import { ID, newId } from "../ids";
@@ -55,6 +58,10 @@ export async function makeShare(context: Context): Promise<Response> {
     : "problem" in named(source) ? null : await storage.file(account, source);
   if (!row) return refuse("not_found", `You have no document ${JSON.stringify(source)}.`);
   if (row.kind === "py") return refuse("bad_request", "A module is not shared: share a document it builds.");
+  if (await takenDown(storage, row.account, row.id, row.revision)) {
+    return refuse("forbidden", "This document was taken down after a report and is not shared again. To contest it, "
+      + `write to ${ABUSE_ADDRESS}.`);
+  }
   const now = storage.time();
   const made = newId();
   const kept = await context.env.DB.prepare(
@@ -65,6 +72,15 @@ export async function makeShare(context: Context): Promise<Response> {
   return json(kept!.id === made ? 201 : 200, {
     id: kept!.id, ...linksOf(context.url.origin, kept!.id), document: row.id, revision: kept!.revision,
   });
+}
+
+/** Whether a document's revision is one an operator took down: its file's share was, or a share of the same bytes
+ * (its document's own file), whoever shared them. */
+async function takenDown(storage: HostedStorage, account: string, file: string, revision: number): Promise<boolean> {
+  if (await storage.env.DB.prepare("SELECT 1 AS hit FROM takedowns WHERE file = ?1").bind(file).first()) return true;
+  const read = await storage.readManifest(account, file, revision);
+  const sha256 = read?.manifest.files[read.manifest.document.file]?.sha256;
+  return !!sha256 && !!(await storage.env.DB.prepare("SELECT 1 AS hit FROM takedowns WHERE sha256 = ?1").bind(sha256).first());
 }
 
 /** `GET /v1/shares`: the account's shares, the newest first. */
@@ -114,6 +130,7 @@ function noShare(): Response {
 
 /** `GET /v1/shares/<id>` (public): the pinned revision's manifest. */
 export async function readShare(context: Context): Promise<Response> {
+  if (await shareDown(context.env, context.params.id)) return shareGone();
   const share = await shareOf(context, context.params.id);
   if (!share) return legacyManifest(context.request, context.env, context.params.id, () => readLimited(context));
   const slow = await readLimited(context);
@@ -126,6 +143,7 @@ export async function readShare(context: Context): Promise<Response> {
 /** `GET /v1/shares/<id>/packs/<pack id>` (public): a pack the pinned manifest names. */
 export async function readSharePack(context: Context): Promise<Response> {
   const { id, pack } = context.params;
+  if (await shareDown(context.env, id)) return shareGone();
   const share = await shareOf(context, id);
   if (!share) return legacyPack(context.request, context.env, id, pack, () => readLimited(context));
   if (!HEX_SHA256.test(pack)) return refuse("bad_request", "A pack id is the lowercase hex SHA-256 of the pack's bytes.");
@@ -141,6 +159,7 @@ export async function readSharePack(context: Context): Promise<Response> {
 
 /** `GET /v1/shares/<id>/zip` and `GET /s/<id>.zip` (public): the pinned revision's files and source as a zip. */
 export async function shareZip(context: Context): Promise<Response> {
+  if (await shareDown(context.env, context.params.id)) return shareGone();
   const share = await shareOf(context, context.params.id);
   if (!share) return noShare();
   return zipOfShare(context, share);
@@ -158,6 +177,7 @@ async function zipOfShare(context: Context, share: ShareRow): Promise<Response> 
 /** `GET /s/<id>.zip`: the share's zip. (`/s/<id>`, the share's page, is the viewer's.) */
 export async function shareZipPage(context: Context): Promise<Response> {
   const zip = ZIP.exec(context.params.file);
+  if (zip && await shareDown(context.env, zip[1])) return shareGone();
   const share = zip && await shareOf(context, zip[1]);
   if (!share) return noShare();
   return zipOfShare(context, share);

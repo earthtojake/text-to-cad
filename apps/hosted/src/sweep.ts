@@ -9,6 +9,8 @@
  * - Sessions past their expiry, at once: nothing answers to one, and nothing points at one.
  * - Personal tokens 30 days past their expiry: until then the account page still lists one, so a person sees why a
  *   CI job stopped signing in. A revoked token is deleted as it is revoked, a session ended as it is signed out of.
+ * - Reports resolved over a year ago, and operators' actions made over a year ago (`KEPT_REPORT_MS`). An open report
+ *   is kept until it is resolved; a takedown, which holds no personal data, is kept for good, so a share stays down.
  * - The authorization server's grants that expired or whose client is gone, and its tokens whose grant is gone (the
  *   provider's own purge, `grantSweep.checks` keys of each a sweep, the next sweep going on where this one stopped).
  *
@@ -16,6 +18,7 @@
  * refresh tokens' marks, and most grants and access tokens): nothing of it is swept.
  */
 
+import { KEPT_REPORT_MS } from "./abuse";
 import { helpers } from "./auth/provider";
 import { stamp } from "./auth/secrets";
 import type { Env } from "./env";
@@ -38,6 +41,8 @@ export interface Swept {
   exports: number;
   sessions: number;
   tokens: number;
+  reports: number;
+  actions: number;
   grants: number;
 }
 
@@ -79,7 +84,8 @@ async function purgeGrants(env: Env): Promise<number> {
 /** One sweep at `now` (milliseconds): what it deleted, by kind. */
 export async function sweep(env: Env, now: number = Date.now()): Promise<Swept> {
   const before = new Date(now - KEPT_MS).toISOString();
-  const swept: Swept = { revisions: 0, packs: 0, accounts: 0, exports: 0, sessions: 0, tokens: 0, grants: 0 };
+  const swept: Swept = { revisions: 0, packs: 0, accounts: 0, exports: 0, sessions: 0, tokens: 0, reports: 0, actions: 0,
+    grants: 0 };
 
   // Revisions no longer kept, and their manifests. The packs they named go below, in the same sweep.
   for (;;) {
@@ -137,6 +143,11 @@ export async function sweep(env: Env, now: number = Date.now()): Promise<Swept> 
   swept.sessions = await deleteRows(env, "sessions", "SELECT rowid FROM sessions WHERE expires <= ?1", stamp(now));
   swept.tokens = await deleteRows(env, "tokens", "SELECT rowid FROM tokens WHERE expires <= ?1",
     stamp(now - EXPIRED_TOKEN_MS));
+
+  // Reports a year after they were resolved, and operators' actions a year after they were made: times are ISO text.
+  const year = new Date(now - KEPT_REPORT_MS).toISOString();
+  swept.reports = await deleteRows(env, "reports", "SELECT rowid FROM reports WHERE state = 'resolved' AND resolved < ?1", year);
+  swept.actions = await deleteRows(env, "actions", "SELECT rowid FROM actions WHERE created < ?1", year);
 
   swept.grants = await purgeGrants(env);
   return swept;

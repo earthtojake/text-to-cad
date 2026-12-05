@@ -6,13 +6,16 @@
  * segments deep is given `<base href="/">`, so they resolve from the root as they do from `/<id>`. Each page runs under
  * one content security policy: the viewer fetches from its own origin only, each inline script of the HTML allowed by
  * its hash, never by 'unsafe-inline'. Whose the document is, and whether the share is there, the page's own reads
- * say (`/v1/documents/<id>/manifest`, `/v1/shares/<id>`): the page answers the same for every id of its form.
+ * say (`/v1/documents/<id>/manifest`, `/v1/shares/<id>`): the page answers the same for every id of its form, but for
+ * a share that is down (`src/abuse.ts`), whose page is `410`, and the link to report it, which every page of a share
+ * carries (`/report?share=<its path>`), the earlier service's among them.
  */
 
+import { shareDown } from "../abuse";
 import type { Env } from "../env";
 import { refuse } from "../http";
 import type { Context } from "../worker";
-import { redirect } from "./page";
+import { escape, html, page, redirect } from "./page";
 
 /** A document's or share's id: 22 base64url characters. */
 const ID = /^[A-Za-z0-9_-]{22}$/;
@@ -49,8 +52,24 @@ export async function pageHeaders(html: string, { base = false } = {}): Promise<
   };
 }
 
-/** The viewer's `index.html`, under the page's policy; with `base`, its `<base href="/">` first in its head. */
-export async function viewerPage(request: Request, env: Env, { base = false } = {}): Promise<Response> {
+/** The link to report what a page shows, `reported` its path (`/s/<id>`, `/<id>`): over the viewer, in a corner, styled
+ * inline (the page's policy takes inline styles). */
+export function reportLink(reported: string): string {
+  return `<a href="/report?share=${escape(encodeURIComponent(reported))}" rel="nofollow" style="position:fixed;`
+    + "left:8px;bottom:8px;z-index:2147483647;font:12px/1.4 system-ui,sans-serif;color:#6e6e73;"
+    + "background:rgba(255,255,255,.85);padding:2px 6px;border-radius:4px;text-decoration:none\">Report</a>";
+}
+
+/** The page of a share that is down: `410`, saying no more than that. */
+export function sharePageGone(): Response {
+  return page("Not available", html`<h1>This share is no longer available</h1>
+<p class="muted"><a href="/acceptable-use">Acceptable use and reporting</a></p>`, { status: 410 });
+}
+
+/** The viewer's `index.html`, under the page's policy; with `base`, its `<base href="/">` first in its head; with
+ * `report`, the link to report the share at that path last in its body. */
+export async function viewerPage(request: Request, env: Env, { base = false, report }: { base?: boolean; report?: string } = {}):
+  Promise<Response> {
   const index = await env.ASSETS.fetch(new Request(new URL("/index.html", request.url), { method: "GET" }));
   if (!index.ok) return refuse("not_found", "The viewer is not deployed with this service.");
   let html = await index.text();
@@ -58,6 +77,10 @@ export async function viewerPage(request: Request, env: Env, { base = false } = 
     const head = /<head\b[^>]*>/i.exec(html);
     if (!head) return refuse("not_found", "The viewer deployed with this service has no head to its page.");
     html = `${html.slice(0, head.index + head[0].length)}<base href="/">${html.slice(head.index + head[0].length)}`;
+  }
+  if (report !== undefined) {
+    const end = html.search(/<\/body\s*>/i);
+    html = end === -1 ? html + reportLink(report) : `${html.slice(0, end)}${reportLink(report)}${html.slice(end)}`;
   }
   const headers = new Headers(index.headers);
   headers.delete("Content-Length");
@@ -78,7 +101,9 @@ export async function documentPage(context: Context): Promise<Response> {
   return viewerPage(context.request, context.env, { base: true });
 }
 
-/** `GET /s/<id>`: the viewer on a share, for anyone. */
-export function sharePage(context: Context): Promise<Response> {
-  return viewerPage(context.request, context.env, { base: true });
+/** `GET /s/<id>`: the viewer on a share, for anyone, with the link to report it; `410` for a share that is down. */
+export async function sharePage(context: Context): Promise<Response> {
+  const id = context.params.file;
+  if (await shareDown(context.env, id)) return sharePageGone();
+  return viewerPage(context.request, context.env, { base: true, report: `/s/${id}` });
 }

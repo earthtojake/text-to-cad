@@ -27,7 +27,8 @@ takes: `404 not_found` for a path no route has, `405 method_not_allowed` with `A
 not (`HEAD` wherever `GET` is), `400 bad_request` for a segment that does not decode. A route that needs a caller
 asks `authenticate` (`src/auth/authenticate.ts`: `(request, env) → {account, scopes, via} | null`), and answers
 `401 unauthorized` (with `WWW-Authenticate: Bearer`) for none and `403 forbidden` for a credential without the
-route's scope, or a bearer on a `session` route, before its handler runs; a public route that takes a caller where
+route's scope, or a bearer on a `session` route, and `403 suspended` (with the account's one line) for a bearer of an
+account an operator suspended, before its handler runs; a public route that takes a caller where
 one comes (a share's delete) asks the router's `who` itself, which asks once a request and takes a caller as the
 router does. The session cookie is a caller only where a route takes it: on a `session` route, which takes nothing
 else, and on a read (`GET`, `HEAD`) of a method marked `cookie` (a page's reads: `GET /v1/account` and the
@@ -35,13 +36,14 @@ documents'). Everywhere else a caller is a bearer token's, and the cookie alone 
 `https://www.texttocad.dev`; `GET /privacy` is the project's privacy policy, which the sign-in providers' consent
 screens link to: the docs site's own page (`apps/docs/src/app/privacy-policy/page.tsx`), rendered to plain HTML by
 the deploy's build (`build.mjs`, `privacy.mjs`) into the assets as `privacy.html`, served as one of the service's
-pages and at no other path; the routes of signing in are below (`src/auth/routes.ts`), the storage routes and the
+pages and at no other path; `GET /acceptable-use` and `GET`/`POST /report` are the rules and the report form (**Reports
+and takedowns**, below), and `/v1/admin/...` the operator's; the routes of signing in are below (`src/auth/routes.ts`), the storage routes and the
 machine's are `src/api/routes.ts`'s, and the earlier share service's pages come last, since any path of one segment is theirs. A
 request to `MCP_ORIGIN`'s host never reaches the router: it is the MCP server's (below).
 
 **Answers.** A refusal is `{"error": <word>, "hint": <a sentence>}` with its word's one status (`src/http.ts`,
 `REFUSALS`: `bad_request` and `bad_pack` 400 (and the earlier share service's `bad_id`, `bad_pack_id` and
-`bad_secret`), `unauthorized` 401, `forbidden` and `quota_exceeded` 403, `not_found` 404,
+`bad_secret`), `unauthorized` 401, `forbidden`, `quota_exceeded` and `suspended` 403, `not_found` 404,
 `method_not_allowed` 405, `conflict` and `missing_packs` 409, `gone` 410, `length_required` 411, `too_large` 413,
 `rate_limited` and `busy` 429), as the share service's are. Every answer carries `X-Robots-Tag: noindex, nofollow`,
 and `Cache-Control: no-store` unless it says otherwise. Only the authorization server's own endpoints (its
@@ -129,7 +131,10 @@ share's revision is kept as long as it pins it.
 | `GET /v1/shares/<id>/packs/<pack>` | public | A pack the pinned manifest names (its source's only with the source), immutable; any other `404` |
 | `GET /s/<id>.zip`, `GET /v1/shares/<id>/zip` | public | The pinned revision's files (and source) as a zip |
 
-Public reads count in `LIMIT_PUBLIC`, by the client's address (`CF-Connecting-IP`), `429` past it. A share's reads
+A share that is down -- taken down by an operator, or its owner's account suspended -- answers `410 gone`, "This share
+is no longer available.", to every public read (and to a clone, a read on a machine, and its page), of this service's
+ids and the earlier service's alike, whatever took it down (**Reports and takedowns**). Public reads count in
+`LIMIT_PUBLIC`, by the client's address (`CF-Connecting-IP`), `429` past it. A share's reads
 through the MCP server's `cad_http` (below) count in `LIMIT_ACCOUNT` instead, by the reading account, and not in
 `LIMIT_PUBLIC`: the share routes choose by the caller such a read carries (`readLimited`, `src/api/shares.ts`).
 
@@ -157,7 +162,11 @@ earlier link's zip are the share service's, byte for byte, for the same manifest
 the account the browser is signed in to, and `GET /s/<id>`, a share, for anyone (`/s/<id>.zip` stays the share's zip).
 A browser with no session at `/d/<id>` (a bearer token is no browser) is sent to `/signin?next=/d/<id>`, which comes
 back. The page is the same for every id of the form: whose the document is, and whether the share is there, the page's
-own reads say (the documents' routes answer `404` to anyone but the owner, and the shares' to a share deleted). Each
+own reads say (the documents' routes answer `404` to anyone but the owner, and the shares' to a share deleted). A
+share's page is not, in two ways: a share that is down answers a plain page of the service's own, `410`, saying it is
+no longer available; and every other carries the link that reports it, `/report?share=/s/<id>`, written last in the
+body as a small fixed link styled inline (the policy takes inline styles), so the viewer's client knows nothing of
+it. The earlier service's page (`/<id>`) carries it too, and is `410` where its id was taken down. Each
 page gets `<base href="/">` first in its head, as the build's asset URLs are relative and the page is two segments
 deep, and runs under the earlier share service's page policy (`default-src 'self'`, `script-src 'self'
 'wasm-unsafe-eval'` and each inline script by its hash, `connect-src 'self' data: blob:`, `frame-ancestors 'none'`,
@@ -202,6 +211,8 @@ Daily (the cron trigger, `src/sweep.ts`, the Worker's `scheduled` handler):
   (a registered client lapses after 90 days), each revoked with its tokens, and its tokens whose grant is gone: the
   provider's own purge, 500 grant and 500 token keys a sweep at most (each one a read of KV, a Worker's calls being
   bounded), where it stopped kept in KV (`sweep:grants`) for the next sweep to go on from.
+- Reports resolved over a year ago, and operators' actions made over a year ago. An open report stays until it is
+  resolved; a takedown, which holds no personal data, stays for good, so a share stays down.
 
 Each step is bounded (a statement deletes 1,000 rows at most, the purge checks its keys) and holds when it is run twice
 or cut off: what it deletes is what no longer answers, decided in the statement that deletes it. KV expires the rest
@@ -209,6 +220,62 @@ of what it keeps by itself, at its own time, and nothing of it is swept: device 
 late ask is told it expired) and the user codes that point at them, email codes, sign-in round trips, upload links,
 used refresh tokens' marks, and the provider's grants and access tokens (KV's expiry is each one's own; the purge
 takes those whose expiry KV holds later than the grant's, or never, and the grants of a client gone).
+
+## Reports and takedowns
+
+Anyone can report a share, and an operator acts on reports; the rules are the page `GET /acceptable-use`
+(`src/pages/rules.ts`, linked from the sign-in, account and report pages), which also says how to report, how to
+contest a removal, what a copyright notice must hold, and that apparent CSAM is reported to NCMEC. The address for
+all of it is `contact@cad.fun` (`ABUSE_ADDRESS`, `src/abuse.ts`). Facts only the owner can state (the operator's legal
+name, a postal address, a registered copyright agent) are `OWNER_FACTS` in `rules.ts`, each left off the page while
+it is null. The operator's procedure is [apps/hosted/ABUSE.md](../../apps/hosted/ABUSE.md).
+`migrations/0002_abuse.sql` adds the tables.
+
+**The report form** (`src/pages/report.ts`): `GET /report?share=<link or path>` is the form, the share's link filled
+in; `POST /report` takes `share` (a share's link, either kind, or its id), `reason` (one of `illegal`, `copyright`,
+`malware`, `harassment`, `other`), `details` (1 to 4,000 characters) and an optional `contact` (an email address).
+No sign-in. It is taken only with the service's own `Origin` (`403` otherwise), counts in `LIMIT_PUBLIC` by address,
+is refused (`429`, naming the abuse address) past 10 reports of one share in a day or 1,000 of all, and names a share
+this service holds or took down, or a live earlier link (`400` otherwise, saying what to change, the form filled
+again). It keeps a `reports` row (the share's id, the reason, the words, the contact or null, the time, `state` open)
+and nothing of where it came from, and answers a page with the report's id as its reference. The form says what is
+kept.
+
+**Down.** A share is down where `takedowns` holds its id, or its owner's account is suspended (`shareDown`); every
+public read of it, its page, a clone and a machine's read answer `410` (**Shares**). A takedown row holds the
+share's id, its owner then, its file and its document's own file's SHA-256; it has no foreign key, so it outlasts
+the share, the file and the account. `POST /v1/shares` refuses (`403 forbidden`, naming the abuse address) a
+document whose file was taken down, at any revision, or whose current revision's document is the same bytes as one
+taken down, whoever's: a takedown is not undone by sharing again, nor by pushing the file again under another name.
+Its share's row and pinned revision are kept, so a restore brings it back.
+
+**Suspended.** `accounts.suspended` (when) and `suspended_reason` (the one line it is told). The account's sessions
+sign in nothing (`sessionAccount`), a sign-in ends on a `403` page with "This account is suspended: <reason>. To
+contest it, write to contact@cad.fun." and no session, its bearer tokens are refused `403 suspended` with that line
+(the router; no handler sees such a caller, and a public route's `who` gets none), the MCP server takes none of its
+tokens (`401`), an upload link it made is refused, and every share of it is down. Nothing is deleted or revoked:
+lifting the suspension restores all of it.
+
+**The operator's routes** (`src/api/admin.ts`), each under `/v1/admin/` and answering only `Authorization: Bearer
+<ADMIN_TOKEN>`, the Worker's secret, compared as SHA-256 digests in constant time, from an address within
+`LIMIT_ADMIN` (60 a minute). One route takes every method there, so that anything else -- no key set, none given,
+another, an address past its limit, a method or path no operation has -- is the router's own `404`, alike:
+
+| Route | Answer |
+|---|---|
+| `GET reports?state=open\|resolved\|all` | `{"reports": [...]}`, the oldest first, 500 at most |
+| `GET reports/<id>` | `{"report", "share", "actions"}`: the share as below |
+| `POST reports/<id>/resolve` | `{"resolution"}`: the report resolved, with what was done |
+| `GET shares/<id>` | Its kind (`share`, `earlier`, `gone`), owner, document, takedown, reports and actions |
+| `GET shares/<id>/zip` | The pinned files (and source, where shared with it), taken down or not |
+| `POST shares/<id>/takedown` | `{"report"?, "note"?}`: down for good; an earlier link is deleted from its bucket |
+| `POST shares/<id>/restore` | `{"report"?, "note"?}`: the takedown lifted |
+| `GET accounts/<id>` | The account, its suspension, its shares and actions |
+| `POST accounts/<id>/suspend` | `{"reason", "report"?, "note"?}`: the reason one line of 200 characters at most |
+| `POST accounts/<id>/unsuspend` | `{"report"?, "note"?}` |
+
+Every change is a row of `actions`: what (`takedown`, `restore`, `suspend`, `unsuspend`, `resolve`), when, the share
+or account, the report, the note.
 
 ## The machine
 
@@ -490,18 +557,20 @@ environment (`cad-fun-staging`), each its own, by name and never by id; staging'
 |---|---|
 | `ACCOUNT` | The `Account` Durable Object (SQLite), one an account |
 | `BUILDER` | The `Builder` Durable Object and its container (`standard-1`), one an account; `dev.enable_containers` off, so tests and a plain `wrangler dev` need no Docker |
-| `DB` | D1 `cad-fun`: `migrations/0001_init.sql` makes `accounts`, `identities`, `sessions`, `tokens`, `files`, `revisions`, `packs`, `revision_packs`, `shares`, `builds`, `usage`, `exports`; an account's rows go with it |
+| `DB` | D1 `cad-fun`: `migrations/0001_init.sql` makes `accounts`, `identities`, `sessions`, `tokens`, `files`, `revisions`, `packs`, `revision_packs`, `shares`, `builds`, `usage`, `exports`; an account's rows go with it; `0002_abuse.sql` adds `reports`, `takedowns`, `actions` and the accounts' suspension, whose rows outlast what they name |
 | `OAUTH_KV` | KV `cad-fun-oauth`: the provider's clients, grants and tokens; device flows, email codes, sign-in round trips, used refresh tokens' marks; upload tokens |
 | `FILES`, `SHARES` | R2 `cad-fun` (packs, manifests, exports; its lifecycle rule, `files-lifecycle.json`, deletes `x/` a day after it is written) and `cad-shares` (the share service's, read and deleted from only: where the account holds none, the deploy makes it empty, and every earlier link answers `404`) |
 | `MAIL` | `send_email`, from `login@cad.fun`: sign-in codes |
-| `LIMIT_ACCOUNT`, `LIMIT_BUILDS`, `LIMIT_SIGNIN`, `LIMIT_PUBLIC` | 600 reads of shares a minute an account through `cad_http`, 30 builds a minute an account, 10 sign-ins a minute an address, 120 public reads a minute an address |
+| `LIMIT_ACCOUNT`, `LIMIT_BUILDS`, `LIMIT_SIGNIN`, `LIMIT_PUBLIC`, `LIMIT_ADMIN` | 600 reads of shares a minute an account through `cad_http`, 30 builds a minute an account, 10 sign-ins a minute an address, 120 public reads and reports a minute an address, 60 of the operator's requests a minute an address |
 | `ASSETS` | The viewer's built client, the privacy policy (`privacy.html`), and the CAD app's page (`mcp/shell.html`, `mcp/app.js`) |
 
 Variables: `ORIGIN` and `MCP_ORIGIN` (`https://cad.fun`, `https://mcp.cad.fun`; staging's own), and the free
 tier's `FREE_BUILDER_SECONDS` (18000), `FREE_STORED_BYTES` (1 GiB), `BUILD_SECONDS` (300), `IDLE_SECONDS` (90),
 `MAX_BUILD_BYTES` (256 MiB), `MAX_PACK_BYTES` (8 MiB). A daily cron runs the sweep. The secrets
 (`GITHUB_CLIENT_ID/SECRET`, `GOOGLE_CLIENT_ID/SECRET`, `EXPORT_KEY`) are never in the file: they are set on the Worker
-by hand and kept by every deploy (the client ids may be plain variables, kept by `keep_vars`).
+by hand and kept by every deploy (the client ids may be plain variables, kept by `keep_vars`). One more is set the
+same way where an operator acts on reports, and the deploy never asks for it: `ADMIN_TOKEN`, without which the
+operator's routes answer `404`.
 
 **Deploying.** `Deploy Hosted` (`.github/workflows/deploy-hosted.yml`), on dispatch, to `staging` or `production`,
 each a GitHub environment (`hosted-staging`, `hosted-production`) holding that Worker's secrets: it runs the tests,
@@ -542,6 +611,12 @@ plans, holds one until it is released, stopped or destroyed, and keeps what it w
 queue's order and size, the cap (its margin shortened through `timing`), cancelling, the meter (its clock through
 `timing` and the alarm run by hand) and the month's limit, and a lost submit's retry; the reads' tests, each verb's
 words, placement and answers, and the export link's signature and expiry under the tests' own `EXPORT_KEY`.
+
+The abuse tests (`test/abuse.test.ts`) post the report form as a browser would and check the rows it keeps, its
+refusals and caps; take a share down and read it every way (its page, manifest, packs, zips, a clone, a machine's
+read, `cad_http`), then share it again as its owner; suspend an account signed in by an email code and with a
+personal token, and lift it; and call the operator's routes with and without the key the tests set on their own
+bindings.
 
 The MCP server's tests post JSON-RPC to `https://mcp.cad.fun/mcp` through the Worker's own `fetch`, with a personal
 token of the account's (`test/mcp.ts`), and once with an access token an app was given by the authorization server

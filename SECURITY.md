@@ -288,7 +288,11 @@ plugin install` installs, is `latest`, the newest of all.
   link, or an earlier share-service link without that link; to act for an account
   without its sign-in or a token it made; to make it keep or log a token, a code or a
   secret; to reach beyond an account's own machine from it; or to make its pages fetch
-  from another origin.
+  from another origin. Its operator's routes (`/v1/admin/...`, which take down shares and
+  suspend accounts) are in scope too: a way to reach them without the operator's key, to
+  tell whether they are on, or to read a share taken down or act for an account suspended.
+  Content shared on it that breaks its rules is no vulnerability: report it at
+  `cad.fun/report` or to contact@cad.fun ([ABUSE.md](apps/hosted/ABUSE.md)).
 - A share that `cad clone` writes outside the folder it names, or whose files make a
   command later run in that folder, which the person did not choose to run, run code: a
   version control's folder (`.git` and the like, which `git status` reads) or a

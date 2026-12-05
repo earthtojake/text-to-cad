@@ -18,6 +18,7 @@
 
 import { insufficientScope, OAuthResourceServer, type OAuthResourceAuth } from "@cloudflare/workers-oauth-provider";
 
+import { suspensionOf } from "../abuse";
 import { SCOPES, type Scope } from "../auth/authenticate";
 import { authorization, mcpResource, type Props } from "../auth/provider";
 import { personalCaller, PREFIX } from "../auth/tokens";
@@ -84,10 +85,13 @@ function host(env: Env): OAuthResourceServer<Env, Props> {
     found = new OAuthResourceServer<Env, Props>({
       resourceMetadata: { resource, authorization_servers: [env.ORIGIN], resource_name: "CAD" },
       requiredScopes: [...SCOPES],
+      // A suspended account's token is none here: the app signs in again, and the sign-in says why.
       validateToken: (bindings) => async (audience, token) => {
-        if (!token.startsWith(PREFIX)) return authorization(bindings).validateToken<Props>(audience, token, bindings);
-        const caller = await personalCaller(bindings, token);
-        return caller && { props: { account: caller.account }, audience, scope: [...caller.scopes] };
+        const found = token.startsWith(PREFIX)
+          ? await personalCaller(bindings, token).then((caller) => caller
+            && { props: { account: caller.account }, audience, scope: [...caller.scopes] })
+          : await authorization(bindings).validateToken<Props>(audience, token, bindings);
+        return found && (await suspensionOf(bindings, found.props.account)) === null ? found : null;
       },
       handler: {
         fetch: (request, bindings, ctx) => serve(request, { env: bindings, ctx, caller: {

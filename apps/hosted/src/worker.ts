@@ -8,6 +8,7 @@
  * (src/mcp/server.ts).
  */
 
+import { ADMIN_ROUTES } from "./api/admin";
 import { LEGACY_ROUTES, MACHINE_ROUTES, STORAGE_ROUTES } from "./api/routes";
 import { authenticate, type Authenticate, type Caller, type Scope } from "./auth/authenticate";
 import { AUTH_ROUTES } from "./auth/routes";
@@ -15,6 +16,8 @@ import type { Env } from "./env";
 import { finished, refuse } from "./http";
 import { mcpFetch } from "./mcp/server";
 import { privacyPage } from "./pages/privacy";
+import { reportPageRoute, reportRoute } from "./pages/report";
+import { rulesPage } from "./pages/rules";
 import { sweep } from "./sweep";
 
 export { Account } from "./objects/account";
@@ -61,9 +64,17 @@ export const ROUTES: Route[] = [
   { path: "/", methods: { GET: { access: "public", handler: () => Response.redirect("https://www.texttocad.dev", 302) } } },
   // The privacy policy, which the sign-in providers' consent screens link to.
   { path: "/privacy", methods: { GET: { access: "public", handler: privacyPage } } },
+  // What may not be shared, and how it is reported; the form that reports a share, for anyone (src/abuse.ts).
+  { path: "/acceptable-use", methods: { GET: { access: "public", handler: rulesPage } } },
+  { path: "/report", methods: {
+    GET: { access: "public", handler: reportPageRoute },
+    POST: { access: "public", handler: reportRoute },
+  } },
   ...AUTH_ROUTES,
   ...STORAGE_ROUTES,
   ...MACHINE_ROUTES,
+  // The operator's: 404 to anyone else (src/api/admin.ts).
+  ...ADMIN_ROUTES,
   // Last: any path of one segment is the earlier share service's.
   ...LEGACY_ROUTES,
 ];
@@ -132,13 +143,19 @@ export function router(routes: Route[], who: Authenticate = authenticate) {
         params[name] = texts.join("/");
       }
       // Who calls, asked once: the session cookie is a caller only on a route that takes a session, and for a read
-      // of one that takes the cookie too.
+      // of one that takes the cookie too. A suspended account's bearer is refused here, and is no handler's caller.
       let calling: Promise<Caller | null> | undefined;
-      const asked = () => (calling ??= who(request, env).then((found) => (
-        found?.via === "cookie" && method.access !== "session" && !(method.cookie && READS.has(request.method))
-          ? null : found)));
+      const whoever = () => (calling ??= who(request, env).then((each) => (
+        each?.via === "cookie" && method.access !== "session" && !(method.cookie && READS.has(request.method))
+          ? null : each)));
+      const asked = async () => {
+        const each = await whoever();
+        return each?.suspended === undefined ? each : null;
+      };
       let caller: Caller | null = null;
       if (method.access !== "public") {
+        const suspended = (await whoever())?.suspended;
+        if (suspended !== undefined) return finished(refuse("suspended", suspended));
         caller = await asked();
         if (!caller) {
           return finished(refuse("unauthorized", "Sign in to cad.fun first: cad login, or a token in CAD_TOKEN.",
