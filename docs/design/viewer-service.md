@@ -26,7 +26,8 @@ cad/
                          #   parser that does the work; the engine's verbs as commands (engine_verbs);
                          #   the one parser every command reads its options by (parser) and the one
                          #   failure contract every command fails by (errors)
-  _viewer/               # the viewer service (service), its HTTP application (app), launcher (main),
+  _viewer/               # the viewer service (service), its composition root (host), its HTTP application
+                         #   (app), launcher (main),
                          #   routes (http_app: /api, unnumbered, and the one hand-over an earlier
                          #   release's page reads), the kinds of documents and what each exports (kinds),
                          #   a document's files for every type (document_files), the one watcher behind
@@ -37,11 +38,16 @@ cad/
                          #   schematic's project files, which its page plots (kicad_project), a robot's
                          #   files, which its page resolves (robot_files), the models live workers hold,
                          #   read from their record (live), the releases whose What's new the person has
-                         #   seen (whats_new), and where the bundled runtime is (assets)
+                         #   seen (whats_new), where the bundled runtime is (assets), what pages derived
+                         #   of documents, kept on disk (derived), Open in (open_in, open_in_blender), the
+                         #   home's Import chooser (picker), Reveal (reveal), a snapshot copied to the
+                         #   clipboard (clipboard), a page opened in a browser (browser_open), and the
+                         #   HTTP plumbing (handler, response, url_norm, encoding, content_types,
+                         #   threads, natural_sort)
   _mcp/                  # the CAD app's MCP: its JSON-RPC vocabulary (protocol), the core
                          #   that answers a connection's messages with no transport (core),
                          #   the viewer's /mcp route for earlier releases' relays (http),
-                         #   tools and launches (server), which apps are
+                         #   tools and launches (server), the verb tools' catalogue (catalog), which apps are
                          #   offered tools and how (host: the Codex app alone), open views and the
                          #   agent's requests for them (views), the viewer service's one router
                          #   reached in process as each session's caller (tunnel), the page (ui), the
@@ -56,7 +62,9 @@ cad/
                          #   the hourly read of the version feed and PyPI asked for `cad update`
                          #   (check, newest), the project's notices the feed carries (notices), the
                          #   plugin kept as new as cad (plugin_catch_up), cad installed globally by a cad
-                         #   run from uv's cache (tool_install), and a checkout's development build (editable)
+                         #   run from uv's cache (tool_install), how cad is installed and run (launch), the
+                         #   lock every command holds while it runs (in_use), the releases the viewer
+                         #   service started as (started), and a checkout's development build (editable)
   _telemetry/            # usage counts and crash reports, on by default once a command has said so, never
                          #   after a no: the observers the processes attach (observers, attach), the
                          #   recorder and the sender (recorder, send)
@@ -65,20 +73,29 @@ cad/
                          #   names, less its project's ignore rules: ignored), the packs of the files the
                          #   remote lacks and the cad-file/1 manifest, the remote's API (urllib, in the
                          #   command's own process), and what is kept of each push and clone (sharing)
-  _envs/                 # the environments models run in (base, extras, integration_env, scan)
+  _envs/                 # the environments models run in (base, extras, integration_env, scan), and what
+                         #   blocks the kernel's load on Windows (kernel_load_hint)
   _state/                # the state folder's own: the library of documents (library), the folder and its
                          #   token (folder), where things are (places), the person's settings
-                         #   (settings.json: settings, language, theme, background, navigation, grid) and
-                         #   file locks (file_lock)
+                         #   (settings.json: settings, language, theme, background, navigation, grid), the
+                         #   remote signed in to (remote), the services cad talks to (services) and file
+                         #   locks (file_lock)
+  _account/              # the account on this computer: its tokens (tokens), the device sign-in (device)
+                         #   and the remote's /v1 client every command that needs the account speaks (client)
   _compat/               # the one place earlier names live: the alias finders (aliases), the earlier
                          #   variables' spellings (env), and, kept apart for the bridge from 0.10.0 to
                          #   0.11.11 and deleted with it, what reads that layout (bridge/: installations,
                          #   releases, proxy, arrival, setup, install_script)
+  _internal/             # the private modules the library and the commands share: the manufacturing and
+                         #   stress checks (dfm/, fea/, manufacturing), interference and ranges, a file
+                         #   replaced whole (atomic_replace), a program run as python runs it (program)...
+  _libcad/               # libcad's native library, loaded with ctypes
   _static/               # BUILT: the viewer client and the CAD app page -- produced when
                          #   the wheel is packaged, never committed, never edited; no view core,
                          #   which is libcad's
-cad_server/              # forwarders alone: the three modules earlier releases run by name
-                         #   (_internal: auto_update_helper, engine_daemon, proxy)
+cad_server/              # forwarders alone: the modules earlier releases run by name
+                         #   (_internal: auto_update_helper, engine_daemon, proxy; cli, which answers
+                         #   `python -m cad_server.cli...` with the command's spelling now)
 ```
 
 ## Commands
@@ -109,7 +126,7 @@ cad_server/              # forwarders alone: the three modules earlier releases 
   process itself, at its own release, over a router of its own. As it begins it starts the viewer, detached and
   never waited for, and makes the base, on a thread of its own. Run from uv's cache on a computer with no global
   cad, it installs one first (`_update/tool_install.py`) and starts that cad's viewer
-  ([its README](mcp.md)).
+  ([cad mcp](mcp.md)).
 - **`cad run`**: a program exactly as `uv run` runs it, with cad pinned at this release and the
   integrations its imports use (`_envs/extras.py`, `_envs/scan.py`), in an environment the command makes itself,
   offline first from uv's cache. It starts no viewer: a run is headless, and `cad viewer` starts it. The viewer
@@ -129,56 +146,57 @@ cad_server/              # forwarders alone: the three modules earlier releases 
 - **`cad cache dir|prune|clean`**, as `uv cache` treats uv's: `dir` prints the cache folder; `prune`
   removes what no file and no release needs -- environments made for other releases, the release folders
   0.11.11 and earlier left, a file's folder once its file is gone (its note names the file), one whose note
-  names none (an earlier build's) once nothing in it was written for 30 days, and, past 1 GiB, the meshes cad
-  keeps by geometry (a shared file's part meshes, a part's hulls) used longest ago -- and, where no update is
+  names none (an earlier build's) once nothing in it was written for 30 days, and, past 1 GiB each, the parts'
+  convex hulls and the parts' meshes the stills and the viewer's pages keep (`parts/`; another reader's too, whatever
+  their size) used longest ago -- and, where no update is
   underway, cad's own releases in uv's cache (`uv cache clean cad`; nothing of another package) and on Windows
   each `cad.exe` an update moved aside, in uv's bin folder or the environment's `Scripts`, and could not remove
   then, each said, with what it freed (`--json`: one
-  document, by kind -- `environments`, `releases`, `gone`, `unused`, `meshes`, `aside` -- the paths removed and
+  document, by kind -- `environments`, `releases`, `gone`, `unused`, `hulls`, `parts`, `aside` -- the paths removed and
   the bytes freed, the bytes freed in all, what came of uv's cache, `uv`, and each path kept, of which kind, and
-  why); `clean` removes all of the cache, refused while the viewer runs. `prune` runs beside a viewer: it keeps
-  what is in use (an environment a process runs from, a file's folder while it is being shared) and says so. The
-  cap is about what the CAD kernel's environment takes, so meshes never cost more than the kernel; each is made
+  why); `clean` removes all of the cache but the documents' folders (`documents/<id>/`), refused while the viewer runs. `prune` runs beside a viewer: it keeps
+  what is in use (an environment a process runs from, a file's folder while it is being shared) and says so. Each
+  cap is about what the CAD kernel's environment takes, so neither costs more than the kernel; each is made
   again when it is next needed. Only these, cad's update and the viewer (once, as it starts) delete a past
   release's files; the viewer removes what `prune` removes of cad's own by `prune`'s rules, quietly (`base.tidy`,
   `releases.tidy`), and never touches uv's cache.
 - **`cad update`**: cad, and only cad, updated now to the newest release on PyPI, a new major version too, by the
-  server that runs, or by the command itself where none runs (below), even with automatic updates off. It never
-  starts a server, and is refused unless
+  viewer service that runs, or by the command itself where none runs (below), even with automatic updates off. It never
+  starts the viewer service, and is refused unless
   this cad is a global install. It waits until the update ends and says how in one line: where it failed, why
   in plain words, what to do (`auto_update.advice`) and where the log is.
   **`cad update auto [status|on|off]`**: whether cad updates itself (below), on by
-  default. `on` is refused unless this cad is a global install, and `status` says when it is not. Where a
-  server runs, it keeps the switch (`{"op": "auto_update"}`), as it does every other command's writing, so a
+  default. `on` is refused unless this cad is a global install, and `status` says when it is not. Where the
+  viewer service runs, it keeps the switch (`{"op": "auto_update"}`), as it does every other command's writing, so a
   shell whose sandbox may not write cad's state folder needs no permission; with none running, the command
   writes it.
 - **`cad plugin install`**: for every agent app found on this computer, the plugin installed or updated with
   that app's own command, from the GitHub repository's `latest` branch, then our older copies there removed;
-  one line per app (`plugin/`: `apps.py` is the one table of apps). It is the one command that installs the
+  one line per app (`_plugin/`: `_plugin/apps.py` is the one table of apps). It is the one command that installs the
   plugin, and it installs and nothing else: it never changes `cad plugin update auto` (the hosted install command
   turns that on, below). It keeps this cad as the release the plugin is up to date for only where every app it
   found went well (no app failed; none found counts) and this cad is the computer's global install (a cad run from anywhere else, as the newest release from
   uv's cache, keeps none: below). In a person's
   terminal it builds the CAD logo first and keeps a live line under the apps' lines; anywhere else the plain
   lines. No options. Exit status 0 where it ended well, 1 where every app it found failed, 2 for a command line
-  it does not take, 75 where another run was going and a server began this one, 124 where a server's run was
+  it does not take, 75 where another run was going and the viewer service began this one, 124 where the viewer service's run was
   stopped at its deadline. Where `CAD_PLUGIN_REPORT` names a file, each app's status is written there as it ends
-  (`{"schema": "cad plugin install/1", "apps": {...}}`). It is what the server runs after cad got newer (below);
-  where this release's server began it (`CAD_PLUGIN_SERVER_RUN`, which no released cad sets), it has 15 minutes:
+  (`{"schema": "cad plugin install/1", "apps": {...}}`). It is what the viewer service runs after cad got newer (below);
+  where this release's viewer service began it (`CAD_PLUGIN_SERVER_RUN`, which no released cad sets), it has 15 minutes:
   each command it runs is stopped with all it started when they are up, no further app is begun, and it exits
   non-zero; one that has not ended a minute past them, because a step of it never came back, is ended whatever it
-  is doing (exit status 124). Any other run has no deadline and leaves the server's record of its run alone: the
+  is doing (exit status 124). Any other run has no deadline and leaves the viewer service's record of its run alone: the
   name 0.11.12 and 0.11.13 give their server's run, `CAD_INSTALL_ATTEMPT`, is not read. **`cad plugin update`**:
   the same command under the name 0.11.12 and 0.11.13 gave it, run exactly as `install` is, and listed by no
   help. One run at a time: a run holds a lock in the data folder for the whole run, and a second run waits for
-  the first, unless a server began it. It runs no install command, no `cad update` and no `cad plugin`. A run a person reads says the telemetry notice first, as every command does (one a person
-  typed, or one the hosted install command handed over in a terminal; never one a server began, whose output is
+  the first, unless the viewer service began it. It runs no install command, no `cad update` and no `cad plugin`. A run a person reads says the telemetry notice first, as every command does (one a person
+  typed, or one the hosted install command handed over in a terminal; never one the viewer service began, whose output is
   a log's, nor one reached from an install command cad itself started), and each run is counted as it ends
-  (Telemetry, below). **`cad plugin update auto [status|on|off]`**: whether the server runs `cad plugin install`
+  (Telemetry, below). **`cad plugin update auto [status|on|off]`**: whether the viewer service runs `cad plugin install`
   once where cad is newer than the release the plugin is up to date for (below), off by default, kept by the
-  server as `cad update auto` is; it installs nothing. The hosted install command turns it on as its last step,
+  viewer service as `cad update auto` is; it installs nothing. The hosted install command turns it on as its last step,
   with `CAD_INSTALL_FAILED=1` where the plugin's step ended non-zero or named an app as failed (then it keeps no
-  release), as 0.11.12 and 0.11.13 read it too. `cad plugin` is the one command that reaches `plugin/`, and that package the
+  release), as 0.11.12 and 0.11.13 read it too. `cad plugin` is the one command that reaches `_plugin/`, and that package the
   one place in cad that names an agent app, a plugin or a skill.
 - **`cad telemetry [status|on|off]`**: the person's answer about usage stats and crash reports.
 - **`cad push FILE... [--name NAME] [--share] [--no-source] [--yes]`**: each file (a CAD file the viewer opens,
@@ -194,7 +212,7 @@ cad_server/              # forwarders alone: the three modules earlier releases 
   **`cad run --share SCRIPT.py`**: the same, of each `.xbf` the run's models made, once it exits 0. Sharing is on
   unless the viewer's share setting turned it off, which refuses every share; `cad status` says which. The
   agreement, the setting, a push in its file's entry of the library and the cache's folders are written by the
-  server that runs, as every change of the library is, else by the command (the viewer service's **Sharing**).
+  viewer service that runs, as every change of the library is, else by the command (the viewer service's **Sharing**).
   **`cad clone LINK [FOLDER]`**: a share's, an own document's or an earlier share's files downloaded by the command
   itself into a folder, every entry kept inside it, a model's source beside its `.xbf` (only what its build record
   names, byte for byte, else the whole clone refused; its author's code, which it says), and the file the link is of
@@ -239,19 +257,19 @@ by itself the newest release there is, a new major version too: it names no rele
 person's installer takes for `cad` is what is installed, never a release yanked on PyPI (which is how one is held
 back). Only a global install updates itself, one uv made (`uv tool install cad`): it is updated
 where it is, by the person's own uv (`base.find_uv`: uv's default install place, then PATH, then the uv that started
-the server and where other installers put it, else a one-line error saying how to get uv), with the person's settings
+the viewer service and where other installers put it, else a one-line error saying how to get uv), with the person's settings
 and uv's receipt left as it is, a range a person wrote there included; one that only caps the major, as 0.11.18 and
 earlier wrote it (`cad<1`, `cad>=X,<1`), is replaced where it is all that keeps the newest release out (cad installed
 over uv's record in place, `uv tool install --upgrade cad`: `auto_update.capped`). A cad pipx or pip
 installed is updated the way it was installed, and `cad update` says so. One a person pinned (`uv tool install
 cad==X`) is left alone (cause `pinned`). Two switches in the person's settings:
 `auto_update.on`, whether cad updates itself, on unless turned off (`cad update auto`); and `plugin.auto_update`,
-whether the server runs `cad plugin install` once where cad is newer than the release the plugin is up to date for,
+whether the viewer service runs `cad plugin install` once where cad is newer than the release the plugin is up to date for,
 off unless turned on (`cad plugin update auto`).
 
 **When** (`due`). The hourly check (`_update/check.py`): any `cad` process outside a sandbox that finds the
 last check an hour old or more (`newest.due`) starts it in a process of its own, detached, and never waits on it --
-a command as it begins (`cli._main`, but help, `doctor`, `mcp`, `update` and `setup`), the viewer service as it starts
+a command as it begins (`_cli._main`, but help, `doctor`, `mcp`, `update` and `setup`), the viewer service as it starts
 and as it tends itself, which, staying up, repeats it hourly. The hour is taken in one step across processes, under
 the state folder's lock (`newest.claim`), so one process starts it however many find it due. Inside a sandbox (no
 loopback port to listen on: `client._sandboxed`) nothing is started and nothing is said. The check reads PyPI
@@ -261,40 +279,40 @@ kept together in `releases.json`; then, where the switch is on and an update is 
 the switch off it does nothing more, and the button and `cad update` read what it found. A person's ask (`cad update`,
 and the viewer's button, which is `cad update`'s) updates at once. A viewer's start is never an update. Holding a
 release back is yanking it on PyPI. Not due where the environment holds that release already under this older
-server (`stale`: `cad server start` replaces the server), nor for a release whose last try ended `start_failed`
+viewer service (`stale`: `cad server start` replaces it), nor for a release whose last try ended `start_failed`
 (`given_up`; `cad update` still tries it), nor while an attempt is underway. One due that cannot begin (`blocked`:
 `pinned`, `no_installer`) is counted once for its release. `CAD_UPDATE_CHECK=0` turns the check off for a process.
 A global install behind a release for three days, the switch on, says so at most once a day on stderr
-after a command's output (`auto_update.notice`; not after `cad update`, `cad doctor`, `cad run`, `cad plugin`, the
-server's commands, help or `--json`), with what to do (`advice`, the line `cad doctor` and a failed `cad update` give).
+after a command's output (`auto_update.notice`; not after `cad update`, `cad doctor`, `cad run`, `cad plugin`, `cad telemetry`,
+`cad requirement`, `cad mcp`, `cad setup`, `cad server`, help or `--json`), with what to do (`advice`, the line `cad doctor` and a failed `cad update` give).
 
 **The schedule and the record.** A release that does not install is tried again by a later check: an hour after its
 first automatic try, then 2, 4, 8 and 16 hours, then a day after each (`next_try`), counted for that release, so a newer
 release starts afresh; no automatic update begins where four attempts, of any release, began in the last day; a
 person's own (`asked`) counts among them and spends no try. The attempt is kept in `auto-update.json`, begun in one step
-under the state folder's lock, so two processes begin one; its worker beats in it every minute, and one silent for 20
+under the state folder's lock, so two processes begin one; its update helper beats in it every minute, and one silent for 20
 minutes is `lost`. It waits in the phase `waiting` (no bound: no deadline forces it), and once it switches, six hours
 from then at most (`switched`, `LONGEST_SECONDS`). A person's ask while an automatic attempt waits joins it, marking it
 `asked`; the button offers the update meanwhile (`idle`), and says `working` once it is asked or switching. It ends `installed`, `current` or `failed`, with `detail`, `restored`, `started` and, where it did
 not install what it was for, `cause`, one word of a closed list (`updater.CAUSES`), said in plain words by
-`auto_update.SAID`, and `worker`, the release whose worker ran. The release that began the attempt reads the record its
-worker writes, so the record only gains fields. Each file is replaced whole, and every process, the worker too,
+`auto_update.SAID`, and `worker`, the release whose update helper ran. The release that began the attempt reads the record its
+update helper writes, so the record only gains fields. Each file is replaced whole, and every process, the update helper too,
 reads it and the update's other state files through `atomic_replace.read_text_atomic`: on Windows a read that meets
 another process renaming over the file is refused for that moment, so it is read again for about a second, never taken
 for no record (one refused still is `Unreadable`, on which nothing is begun); a rename refused by a reader's open
 handle waits it out the same way (`replace_atomic`).
 
-**The worker** (`cad/_update/updater.py`, whose entry is `cad_server._internal.auto_update_helper`) runs from the release the update goes to, never from the environment it
+**The update helper** (`cad/_update/updater.py`, whose entry is `cad_server._internal.auto_update_helper`) runs from the release the update goes to, never from the environment it
 replaces: uv builds that release in its cache first (`build`: where it cannot, the attempt fails with uv's cause and
-nothing is touched), then the worker starts from it, detached, with no window, outside any Windows app package (by
+nothing is touched), then the update helper starts from it, detached, with no window, outside any Windows app package (by
 Task Scheduler, `places.outside_package`) and out of the job of the app that ran cad where that job allows it (an app
 closing its job would end the update midway; the viewer starts so too): `uv tool run --isolated --managed-python --from "cad==<X>"
 python -P -m cad_server._internal.auto_update_helper <told>` (`from_cache`, `helper_command`). That entry is a
-contract every later release keeps: an older release starts a newer one's worker by it, and hands it `told`, of which
-a worker may use any key and must need none an installed release does not send (a later release may send fewer; the
+contract every later release keeps: an older release starts a newer one's update helper by it, and hands it `told`, of which
+an update helper may use any key and must need none an installed release does not send (a later release may send fewer; the
 record's keys, which the older release reads, are never removed). uv deletes the old
 files one by one, in the order of the package's `RECORD`, and stops at the first it cannot delete, with nothing put
-back; on Windows a file a running process holds cannot be deleted, so the worker makes the upgrade safe and repairs it
+back; on Windows a file a running process holds cannot be deleted, so the update helper makes the upgrade safe and repairs it
 where it fails anyway. uv prepares the release before it changes anything, so a download that fails leaves cad as it
 was. In order:
 
@@ -310,15 +328,15 @@ was. In order:
    `mcp`, `update`, `server` and `setup` hold none (a switch would wait on them for ever, or they wait on it). Where
    the lock's file cannot be opened at all it goes on without it, and the log says so. Build workers are neither
    waited for nor stopped. Where the record is no longer this attempt's by then, it switches nothing.
-   **Switch** (the record's `phase` is `switching`: a server of the release being left starts none, `leaving`). The
+   **Switch** (the record's `phase` is `switching`: a viewer service of the release being left starts none, `leaving`). The
    viewer that answers is stopped at once, as `cad stop` stops it. On Windows, uv's bin `cad.exe` is
    moved aside, and the environment's own `Scripts\cad.exe` too: a command it spares may run it (the MCP transport
-   starts the server by it), and Windows lets a running program be renamed, never deleted, which uv must do; then
+   starts the viewer service by it), and Windows lets a running program be renamed, never deleted, which uv must do; then
    every other process of the environment stopped but those it spares, until none is left (by the Win32 API, else
    PowerShell's `Get-CimInstance Win32_Process`).
    Then `uv tool upgrade cad`: the newest release uv
    takes; the moment it returns a bin `cad` is back.
-2. **Check**: `cad server start` where a server ran or one is wanted, which must leave a server of the release, else
+2. **Check**: `cad server start` where a viewer service ran or one is wanted, which must leave one of the release, else
    `cad --version` naming it.
 3. **Back**, where uv or the check failed: where uv failed and left the environment whole, the release it holds, as
    it is; where the release installed and did not run, the release before, by the same safe `uv tool upgrade
@@ -327,13 +345,13 @@ was. In order:
    `cad_running`; the detail is uv's first error, never its rollback's after it.
 4. **Repair**, in one step, where no cad runs after that (or uv left a `*.dist-info` without its `RECORD`, which every
    later uv run fails on): uv makes the environment anew, as the install command does (`uv tool install
-   --force cad`; never one release, which would pin it). The worker runs from uv's
-   cache, so nothing of it is in the way. That removes the environment, so the worker does it once nothing of it runs:
+   --force cad`; never one release, which would pin it). The update helper runs from uv's
+   cache, so nothing of it is in the way. That removes the environment, so the update helper does it once nothing of it runs:
    the attempt `repairing` first, on which the processes the switch spared leave (`cad update` says so and ends),
    waited for, then every process of it stopped. Cause `broken` where that leaves no cad that runs either.
 
 No step is tried twice in a run. Each command, its status, time and the end of its output go to `auto-update.log` in the
-state folder (the attempt before's, `auto-update.1.log`), which nothing sends. A worker that raises leaves the attempt
+state folder (the attempt before's, `auto-update.1.log`), which nothing sends. An update helper that raises leaves the attempt
 underway, `helper_crash`. Forward only: nothing moves to an older release but step 3, at the update itself.
 
 **Notices** (`notices.py`). The version feed can carry the project's notices, one line of text and a link on
@@ -354,19 +372,19 @@ well.
 Where cad can update itself (a uv global install), whatever the switch says, the viewer and the CAD app show it while
 PyPI, as last read, names a newer release: one state, Update (a click updates in place and restarts), working
 while an attempt of this release is underway, or, where the last did not install what it was for and cad is still
-behind, its `cause` and the worker's log, said in the alert card until another attempt begins or the person puts it away (`dismissed`, `auto_update.dismiss`). A click is
+behind, its `cause` and the update's log, said in the alert card until another attempt begins or the person puts it away (`dismissed`, `auto_update.dismiss`). A click is
 `cad update` (`Service.update`): PyPI asked, the attempt underway joined, else one begun at once. The route is
 refused where cad cannot update itself, saying why, and sits behind the credentials and guard header of every
 route that changes something. It shows nothing of an attempt from another release (the one that installed this
-cad), nor a failure to a server older than its environment (`stale`): a click only restarts the server on it.
+cad), nor a failure to a viewer service older than its environment (`stale`): a click only restarts the viewer service on it.
 
 **The plugin catches up** (`_update/plugin_catch_up.py`). Where `plugin.auto_update` is on and this cad is
-newer than the release the plugin is up to date for, the server runs this cad's own `cad plugin install` once,
+newer than the release the plugin is up to date for, the viewer service runs this cad's own `cad plugin install` once,
 detached, its output in `install-command.log` in the data folder, the run named by `CAD_PLUGIN_SERVER_RUN`. It
 has 15 minutes: each command it runs is given what is left of them and stopped with all it started, no app is
 begun past them, and it exits non-zero (in a Windows session where `taskkill` is refused, only the command's own
 process is ended). A hard stop (`plugin_catch_up.HardStop`, a thread of its own) ends a run not ended a minute
-past its 15: counted as stopped, its record closed, exit 124, its lock freed. The server asks at
+past its 15: counted as stopped, its record closed, exit 124, its lock freed. The viewer service asks at
 each tending, whatever is in flight, from a minute after its start (`START_SECONDS`: the install command that
 just updated cad goes on to the plugin in that minute), never while a run holds the lock, so the rule holds
 however cad got newer: its own update, `cad update` or `uv tool upgrade cad`. The release is
@@ -374,42 +392,43 @@ kept in `install-command.json` in the data folder: written when `cad plugin inst
 found gone well, and when the switch is turned on (`cad plugin update auto on`, the hosted install command's last
 step; with `CAD_INSTALL_FAILED=1`, where the plugin's step went badly, none; turned on by hand, "from this
 release on"). Only the computer's global install writes it: a cad run from anywhere else (the newest release
-from uv's cache) keeps none, since its release may be one the installed cad has not reached. A run of the global install that went badly marks its release as owed a run (`owed`), which the server
+from uv's cache) keeps none, since its release may be one the installed cad has not reached. A run of the global install that went badly marks its release as owed a run (`owed`), which the viewer service
 makes for that release or a later one. With no record, no mark and the switch on, the record is written for this
 release and nothing runs. A run underway, of any release, begun less than an hour ago, is waited for, and the
-server asks the record again under the state folder's lock as it begins one. A run that failed, where any app
+viewer service asks the record again under the state folder's lock as it begins one. A run that failed, where any app
 failed, or that never said how it ended, is tried again an hour later at the earliest: at most three runs for
 one release, counted for that release. Never where the update check is off for the process (`CAD_UPDATE_CHECK=0`,
-CI, a development build), where `CAD_ENGINE_UPDATE_INSTALLER` is set and empty (a test's way to say the server
+CI, a development build), where `CAD_ENGINE_UPDATE_INSTALLER` is set and empty (a test's way to say the viewer service
 runs nothing by itself), for a cad that is no global install, or while the bridge owes its own run of the hosted
-install command. The worker and `cad update` run none; `cad doctor` shows the record. One run at a time:
+install command. The update helper and `cad update` run none; `cad doctor` shows the record. One run at a time:
 `cad plugin install` holds `install-command.lock` in the data folder from start to end (tried for two seconds
-first); a second run waits, but one a server began exits 75 and is tried again an hour later. cad's own update
+first); a second run waits, but one the viewer service began exits 75 and is tried again an hour later. cad's own update
 does not wait for a run: a run keeps the release it started with.
 
-**Each attempt is counted once** (`auto_update.report`), where telemetry is on: the server that runs after it,
+**Each attempt is counted once** (`auto_update.report`), where telemetry is on: the viewer service that runs after it,
 at its start or any tending, sends one `update` event from the record (the release before, how it ended,
 which step failed, where it did not install a newer cad its `cause` -- `already` where the environment held the
 release already, `none` where the record names none --, the tries, the installer, whether it was typed, and how
-the server's run of `cad plugin install` for a newer cad went) and marks the record `reported`. An attempt whose
-worker has been silent for 20 minutes (an hour, for a record of a release before the beat) is counted `lost`. An
+the viewer service's run of `cad plugin install` for a newer cad went) and marks the record `reported`. An attempt whose
+update helper has been silent for 20 minutes (an hour, for a record of a release before the beat) is counted `lost`. An
 automatic update due that cannot begin is counted `blocked`, with its cause, once for each release the feed calls
 for (`auto-update-blocked.json` in the data folder). Never uv's words, a path or a setting's value. A failed
-update is counted by the next server of the old cad, a successful one by the new cad's (a server of any other
-release, a second one of the old cad the update did not stop among them, leaves it); a new attempt counts the
+update is counted by the next viewer service of the old cad, a successful one by the new cad's (a viewer service of
+any other release, a second one of the old cad the update did not stop among them, leaves it); a new attempt counts the
 one before it first, whatever begins it, as it stands where its `cad plugin install` run is still underway.
 
-`cad update` asks the server that runs (`{"op": "update"}`, which an agent's sandboxed shell may send with no
+`cad update` asks the viewer service that runs (`{"op": "update"}`, which an agent's sandboxed shell may send with no
 permission): it asks PyPI for the newest release that is not yanked (`newest.pypi`, 5 s at
 most; `CAD_PYPI_URL` names a stand-in), says `cad X is the newest release` where none is newer, and
 otherwise begins the same update at once, with the switch off too and whatever the
 schedule says (it spends no automatic try, and counts among the day's four), or joins the one underway, another
 process's too. Where PyPI cannot be reached it updates
 all the same, to the newest release uv finds. It waits for the end, up
-to 30 minutes, saying once on stderr `cad: updating cad Y to X`, then restarting the cad server where one ran. It never runs
-`cad plugin`. Where no server runs, the command judges and begins the update itself, and its worker starts no
-server: an update typed with none running leaves none running. In a shell whose
-sandbox cannot start a server, it says so and updates nothing.
+to 30 minutes, saying once on stderr `cad: updating cad Y to X` (with `, then restarting the cad server` where one runs), then
+restarting the viewer service where one ran. It never runs
+`cad plugin`. Where no viewer service runs, the command judges and begins the update itself, and its update helper
+starts no viewer service: an update typed with none running leaves none running. In a shell whose
+sandbox cannot start the viewer service, it says so and updates nothing.
 
 ## Folders
 
@@ -430,8 +449,8 @@ desktop app) starts. A release reads what the release before wrote and migrates 
 (`cad._state.library`); nothing in the cache is converted.
 
 Coming from 0.7 or 0.8 (named cadgen): their caches (`~/.cache/cadgen`, `%LOCALAPPDATA%\cadgen`) and the
-state files only they wrote are not read or removed by anything here; `cad doctor` says where they are,
-with their size, and the person deletes them once no such release is left.
+state files only they wrote are not removed by anything here, nor named by `cad doctor`: the person deletes them
+once no such release is left.
 
 ## Telemetry
 
@@ -451,7 +470,7 @@ as a command's counts are (`recorder.hand_over`), and a failure to count fails n
 
 **A run of `cad plugin install` is counted as it ends** (`_cli/plugin.py`'s `_count`,
 `recorder.install`), where telemetry is on, as every count is. One `install` event: who began the run (a
-person, the hosted install command handing over, cad's server), how it ended (`ok`: well; `failed`: every app it
+person, the hosted install command handing over, cad's viewer service), how it ended (`ok`: well; `failed`: every app it
 found failed; `stopped`: its deadline stopped it before it was done; `busy`: another run was going and this one
 ran nothing), what its terminal showed of the logo and in which colours, its whole seconds, how many agent apps it
 found and how many of those failed: counts, never which apps. And one `install_failure` event for each app
@@ -469,8 +488,8 @@ command's is.
 
 ## HTTP
 
-The viewer service's HTTP API is `/api` (`_viewer/http_app.py`; the routes are listed in the viewer service README's **Wire
-format**): the pages are at the root, and every route they call is under it. It has no version number: the page,
+The viewer service's HTTP API is `/api` (`_viewer/http_app.py`; the routes are listed in **Wire
+format**, [wire-format.md](wire-format.md)): the pages are at the root, and every route they call is under it. It has no version number: the page,
 the CAD app and the viewer service ship together, and the API changes with them. One route stays at an earlier release's
 address, `GET /api/v1/server` (the hand-over, **Wire format**): what a page of an earlier release, open while cad updated, reads
 to reload into this release's page (`release`, `instance`, `identityToken`, and nothing else).
