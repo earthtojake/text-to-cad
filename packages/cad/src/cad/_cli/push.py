@@ -153,7 +153,8 @@ def _target(target: str) -> tuple[str, str]:
         raise Failure(f"no such file: {target}", "not_found")
     found = type_of(path)
     if found is None or not os.path.isfile(path):
-        raise Failure(f"no CAD file at {path}", "wrong_type")
+        raise Failure(f"{target} is no CAD file: cad push takes a model (.xbf), or a STEP, STL, 3MF, GLB or DXF file",
+                      "wrong_type")
     real = canonical(path)
     reached = type_of(real)
     if reached is None or reached.id != found.id:

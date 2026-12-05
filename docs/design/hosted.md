@@ -317,7 +317,8 @@ service's own; the router takes it only where a route does (above). `POST /signo
 authorization-server role, issuer `ORIGIN` (`https://cad.fun`), for two protected resources: the API,
 `<ORIGIN>/v1`, and the MCP server, `<MCP_ORIGIN>/mcp` (RFC 8707: every grant and access token is bound to one, and a
 token of one is refused by the other). A client that names no resource is given the MCP server. It serves
-`/.well-known/oauth-authorization-server`, `/oauth/token` (the code and refresh grants; it also revokes, as
+`/.well-known/oauth-authorization-server` (the provider's metadata, with the device grant among `grant_types_supported`
+and `device_authorization_endpoint`, `/oauth/device`, added), `/oauth/token` (the code and refresh grants; it also revokes, as
 `/oauth/revoke`, RFC 7009, which always answers `200`), `/oauth/register` (RFC 7591; a client may instead name
 itself by its metadata document's URL, which needs `global_fetch_strictly_public`) and `/oauth/authorize`, whose
 consent page is the service's own, behind the session: the app's name and where it sends the person, and the
@@ -364,7 +365,8 @@ token, file, revision, pack and share of it, at once. Its objects in R2 are the 
 
 `https://mcp.cad.fun/mcp` (`src/mcp/`), for agent apps: Streamable HTTP, stateless. Each POST is one JSON-RPC message,
 answered as JSON in its own response (a notification `202`, nothing kept); there is no session and no stream of the
-server's own (`GET` and `DELETE` are `405`). The service speaks the protocol itself, with no SDK: revision 2026-07-28
+server's own (`GET` and `DELETE` are `405`, to a caller with a token: as the protocol's authorization asks, any
+request without a valid one, of any method, is first the `401` challenge). The service speaks the protocol itself, with no SDK: revision 2026-07-28
 (`server/discover`; the revision in each request's `_meta` or `MCP-Protocol-Version`, and the server's `serverInfo` in
 each result's `_meta`) and before it 2025-11-25, 2025-06-18, 2025-03-26 and 2024-11-05 (`initialize`, which answers a
 revision it does not serve with 2025-11-25). `serverInfo` is `{"name": "cad", "title": "CAD", "version": <release>}`,

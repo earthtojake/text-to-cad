@@ -40,6 +40,12 @@ describe("the MCP server's host", () => {
       expect(await answer.json()).toMatchObject({ error: "unauthorized" });
       expect(answer.headers.get("X-Robots-Tag")).toBe("noindex, nofollow");
     }
+    // Every method is challenged before it is weighed: a GET or a DELETE with no token is 401, not 405.
+    for (const method of ["GET", "DELETE"]) {
+      const answer = await page(MCP, { method });
+      expect(answer.status).toBe(401);
+      expect(answer.headers.get("WWW-Authenticate")).toContain(`resource_metadata="${METADATA}"`);
+    }
     // Nothing else is on its host, and the service's host has no MCP server.
     expect((await page("https://mcp.cad.fun/v1/account")).status).toBe(404);
     expect((await page(`${ORIGIN}/mcp`, { method: "POST" })).status).toBe(405);

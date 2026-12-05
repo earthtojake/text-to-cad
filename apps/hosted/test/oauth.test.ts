@@ -15,7 +15,10 @@ describe("the authorization server", () => {
     expect(await answer.json()).toMatchObject({ issuer: ORIGIN, authorization_endpoint: `${ORIGIN}/oauth/authorize`,
       token_endpoint: `${ORIGIN}/oauth/token`, registration_endpoint: `${ORIGIN}/oauth/register`,
       revocation_endpoint: `${ORIGIN}/oauth/token`, protected_resources: [`${ORIGIN}/v1`, MCP],
-      scopes_supported: ["cad:read", "cad:build"], code_challenge_methods_supported: ["S256"] });
+      scopes_supported: ["cad:read", "cad:build"], code_challenge_methods_supported: ["S256"],
+      grant_types_supported: expect.arrayContaining(["authorization_code", "refresh_token",
+        "urn:ietf:params:oauth:grant-type:device_code"]),
+      device_authorization_endpoint: `${ORIGIN}/oauth/device` });
   });
 
   it("asks the person signed in whether an app may act for them, and gives it a grant for the scopes kept", async () => {

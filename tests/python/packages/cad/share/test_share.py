@@ -476,9 +476,12 @@ class PushTest(unittest.TestCase):
     # --- what is refused -----------------------------------------------------------------------------------------
 
     def test_what_stays_on_this_computer_and_what_is_no_file_are_refused(self) -> None:
-        _write(self.base, {"plate.py": PLATE, "arm.urdf": URDF, "board.kicad_pcb": "(kicad_pcb (version 20241229))\n"})
+        _write(self.base, {"plate.py": PLATE, "arm.urdf": URDF, "board.kicad_pcb": "(kicad_pcb (version 20241229))\n",
+                           "notes.json": "{}\n"})
         for target, said, reason in (
                 ("parts", "is a folder: push one of its files", "wrong_type"),
+                ("notes.json", "notes.json is no CAD file: cad push takes a model (.xbf), or a STEP, STL, 3MF, GLB or "
+                               "DXF file", "wrong_type"),
                 ("nothere.stl", "no such file: nothere.stl", "not_found"),
                 ("plate.py", "plate.py is a model's script, not a CAD file: `cad run --share plate.py` runs it and "
                              "pushes each .xbf it writes, or push the model's .xbf", "wrong_type"),

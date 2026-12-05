@@ -121,17 +121,27 @@ async function provider(env: Env, ctx: ExecutionContext, request: Request, body?
   return authorization(env).fetch(sent, env, ctx);
 }
 
-/** GET /.well-known/oauth-authorization-server (RFC 8414), and OPTIONS of the provider's endpoints. */
-export function providerRoute({ request, env, ctx }: Context): Promise<Response> {
-  return provider(env, ctx, request);
+const DEVICE_GRANT = "urn:ietf:params:oauth:grant-type:device_code";
+
+/** GET /.well-known/oauth-authorization-server (RFC 8414), and OPTIONS of the provider's endpoints. The metadata is
+ * the provider's, with the device grant the token endpoint also takes, and its endpoint (RFC 8628, 4). */
+export async function providerRoute({ request, env, ctx, url }: Context): Promise<Response> {
+  const answer = await provider(env, ctx, request);
+  if (request.method !== "GET" || url.pathname !== "/.well-known/oauth-authorization-server" || !answer.ok) {
+    return answer;
+  }
+  const metadata = await answer.json<{ grant_types_supported?: string[] }>();
+  const headers = new Headers(answer.headers);
+  headers.delete("Content-Length");
+  return new Response(JSON.stringify({ ...metadata,
+    grant_types_supported: [...(metadata.grant_types_supported ?? []), DEVICE_GRANT],
+    device_authorization_endpoint: `${env.ORIGIN}/oauth/device` }), { status: answer.status, headers });
 }
 
 /** POST /oauth/revoke: RFC 7009's revocation, which the provider answers at its token endpoint. */
 export function revokeRoute({ request, env, ctx }: Context): Promise<Response> {
   return provider(env, ctx, request, undefined, "/oauth/token");
 }
-
-const DEVICE_GRANT = "urn:ietf:params:oauth:grant-type:device_code";
 
 /** POST /oauth/token: the device grant here; every other grant the provider's, a refresh watched for reuse. */
 export async function tokenRoute(context: Context): Promise<Response> {
