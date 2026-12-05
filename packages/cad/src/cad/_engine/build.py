@@ -424,6 +424,9 @@ _HEARD: list[Any] = [None]
 _OPENED: list[list[str]] = [[]]
 _HEARD_BY: list[int] = [0]
 _HEARING = ("open", "os.listdir", "os.scandir")
+# The bits of an ``os.open`` flag that say how it opens its file: ``O_ACCMODE`` where the system names it (POSIX),
+# the three modes' own where it does not (Windows, whose ``os`` has none).
+_ACCESS = getattr(os, "O_ACCMODE", os.O_RDONLY | os.O_WRONLY | os.O_RDWR)
 _HOOKED: list[bool] = []
 
 
@@ -453,7 +456,7 @@ def _reading(args: tuple) -> bool:
     mode = args[1] if len(args) > 1 else None
     if mode is None:
         flags = args[2] if len(args) > 2 and isinstance(args[2], int) else 0
-        return flags & os.O_ACCMODE != os.O_WRONLY
+        return flags & _ACCESS != os.O_WRONLY
     return isinstance(mode, str) and ("r" in mode or "+" in mode)
 
 

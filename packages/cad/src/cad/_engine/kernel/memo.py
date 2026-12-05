@@ -524,6 +524,11 @@ def _audit_reads() -> None:
         _AUDITING = True
 
 
+# The bits of an ``os.open`` flag that say how it opens its file: ``O_ACCMODE`` where the system names it (POSIX),
+# the three modes' own where it does not (Windows, whose ``os`` has none).
+_ACCESS = getattr(os, "O_ACCMODE", os.O_RDONLY | os.O_WRONLY | os.O_RDWR)
+
+
 def _audited(event: str, args: tuple) -> None:
     """What a body takes in while it runs, heard: a file it opens for reading, and code it
     executes.
@@ -561,7 +566,7 @@ def _audited(event: str, args: tuple) -> None:
             return
         if mode is None:
             flags = args[2] if len(args) > 2 and isinstance(args[2], int) else 0
-            if flags & os.O_ACCMODE == os.O_WRONLY:
+            if flags & _ACCESS == os.O_WRONLY:
                 return
         elif "r" not in mode and "+" not in mode:
             return

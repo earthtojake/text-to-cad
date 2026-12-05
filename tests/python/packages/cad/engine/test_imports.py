@@ -8,6 +8,7 @@ from __future__ import annotations
 
 import json
 import math
+import os
 import shutil
 import tempfile
 import textwrap
@@ -233,6 +234,21 @@ def sized():
     scan = bd.import_stl(HERE / "cube.stl")
     return bd.Box(*scan.bounding_box().size)
 """
+
+
+class OpenFlagsTest(unittest.TestCase):
+    def test_an_open_by_flags_is_told_a_read_or_a_write_where_the_system_names_no_access_mask(self) -> None:
+        # Windows' ``os`` has no ``O_ACCMODE``: what hears a script's load tells an ``os.open`` that reads from one that
+        # writes all the same, and never fails the open it hears.
+        saved = os.__dict__.pop("O_ACCMODE", None)
+        try:
+            self.assertTrue(engine_build._reading(("part.json", None, os.O_RDONLY)))
+            self.assertTrue(engine_build._reading(("part.json", None, os.O_RDWR | os.O_CREAT)))
+            self.assertFalse(engine_build._reading(("part.json", None, os.O_WRONLY | os.O_CREAT | os.O_TRUNC)))
+            self.assertTrue(engine_build._reading(("part.json", "rb", 0)))
+        finally:
+            if saved is not None:
+                os.O_ACCMODE = saved
 
 
 class ReadsTest(unittest.TestCase):
