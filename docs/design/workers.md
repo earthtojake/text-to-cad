@@ -208,7 +208,8 @@ always).
 finishes what it is doing and goes, so a build answered within the grace period (`STOP_GRACE_SECONDS`, 5 s) is
 answered. A member still there then -- a build that does not end, a member that does not answer -- is ended with its
 process group (its kernel process among it): terminated, then killed where it is still there `END_SECONDS` (2 s)
-later, a stopped one (`SIGSTOP`) taking nothing but the kill; its entry is swept. `cad stop` says how many stopped,
+later, a stopped one (`SIGSTOP`) continued so that it takes the termination too; on Windows the member alone is
+terminated at once (`killed`), and its kernel process goes with it as its pipe closes; its entry is swept. `cad stop` says how many stopped,
 and a line for each it ended by force: which, its process, why (still building, or no answer) and how
 (`terminated`, `killed`). A run that meets its script's worker in a build it did not ask for (an interrupted run's,
 another run's) says so in one line, with how to end it, and waits its turn; one that meets it retiring with a build
