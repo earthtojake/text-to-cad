@@ -584,7 +584,8 @@ def main(argv: list[str] | None = None) -> int:
         from cad._engine import workers
 
         workers.prestart(plan.target, env.python, dict(os.environ), env.prefix)
-    sys.stdout.flush()
+    if sys.stdout is not None:  # None: started with its standard output closed, as some schedulers start a command
+        sys.stdout.flush()
     if plan.share:
         return _shared(plan, command, command_line)
     return _start(command)

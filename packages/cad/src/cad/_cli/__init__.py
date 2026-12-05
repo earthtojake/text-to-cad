@@ -527,8 +527,9 @@ def _in_use(command: str, whole: bool):
     if waited and held is not None and whole and os.name != "nt":
         held.release()
         try:
-            sys.stdout.flush()
-            sys.stderr.flush()
+            for stream in (sys.stdout, sys.stderr):
+                if stream is not None:  # None: started with it closed
+                    stream.flush()
             os.execv(sys.executable, [sys.executable, *sys.orig_argv[1:]])
         except OSError:
             return in_use.hold()

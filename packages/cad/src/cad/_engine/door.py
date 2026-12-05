@@ -62,6 +62,7 @@ import time
 from pathlib import Path
 from typing import Any, BinaryIO, Callable
 
+from cad._engine import forked
 from cad._engine.atomic_replace import RETRY_DELAYS_SECONDS, replace_atomic
 
 __all__ = ["CLIENTS", "DOOR_PROTOCOL", "LOOPBACK", "Connection", "Door", "Loopback", "answer", "answering", "dial",
@@ -213,6 +214,13 @@ class Connection:
         self.release = release
         self.token = token
 
+    def watch(self, gone: Callable[[], bool]) -> None:
+        """While a read of ``reader`` waits, ``gone`` is asked now and then (``Patient``): once it says the other
+        side is, the read ends as the end of the stream. Nothing where the stream ends by itself whenever its other
+        side goes (a loopback connection, ``PatientSocket``: no other process holds its end)."""
+        if isinstance(self.reader, Patient) and not isinstance(self.reader, PatientSocket):
+            self.reader.gone = gone
+
     def close(self) -> None:
         for each in self.closing:
             try:
@@ -227,6 +235,139 @@ class Connection:
         self.close()
 
 
+class Patient:
+    """The reading end of a connection's pipe (descriptor ``fd``), read as a stream is (``readline``, ``read``, a
+    line at a time), never waiting on the pipe alone: a pipe ends only when every process that holds its writing end
+    has let it go, and the process this side speaks to is not always the only one that holds it (a child it forked
+    before ``forked`` kept its descriptors, another program's fork). So while nothing comes, every ``LOOK_SECONDS``
+    it asks ``gone`` (``Connection.watch``; none: it waits as a stream does), and once that says the other side is
+    gone and nothing more is in the pipe, the stream has ended: what the other side wrote before it went is read
+    first."""
+
+    LOOK_SECONDS = 0.5
+    # Whether every wait lasts ``LOOK_SECONDS`` at most, ``gone`` asked or not (``PatientSocket``).
+    BOUNDED = False
+
+    def __init__(self, fd: int) -> None:
+        self.fd = forked.alone(fd)
+        self.gone: Callable[[], bool] | None = None
+        self.pending = bytearray()
+        self.ended = False
+        self.closed = False
+        self.selector = selectors.DefaultSelector()
+        self.selector.register(fd, selectors.EVENT_READ)
+
+    def _more(self) -> bool:
+        """More of the pipe read into ``pending``; False at its end (the other side's, or ``gone``'s)."""
+        if self.ended:
+            return False
+        while not self.selector.select(self.LOOK_SECONDS if self.BOUNDED or self.gone is not None else None):
+            if self.gone is not None and self.gone() and not self.selector.select(0):
+                self.ended = True
+                return False
+        chunk = self._chunk()
+        if not chunk:
+            self.ended = True
+            return False
+        self.pending += chunk
+        return True
+
+    def _chunk(self) -> bytes:
+        """What the other side wrote, as much as is there (some is: the selector said so); none at its end."""
+        return os.read(self.fd, 1 << 16)
+
+    def readline(self, limit: int = -1) -> bytes:
+        while True:
+            at = self.pending.find(b"\n")
+            if at >= 0 or (0 <= limit <= len(self.pending)) or not self._more():
+                break
+        size = len(self.pending) if at < 0 else at + 1
+        if limit >= 0:
+            size = min(size, limit)
+        line = bytes(self.pending[:size])
+        del self.pending[:size]
+        return line
+
+    def read(self, size: int = -1) -> bytes:
+        while (size < 0 or len(self.pending) < size) and self._more():
+            pass
+        size = len(self.pending) if size < 0 else min(size, len(self.pending))
+        data = bytes(self.pending[:size])
+        del self.pending[:size]
+        return data
+
+    def __iter__(self) -> "Patient":
+        return self
+
+    def __next__(self) -> bytes:
+        line = self.readline()
+        if not line:
+            raise StopIteration
+        return line
+
+    def fileno(self) -> int:
+        return self.fd
+
+    def close(self) -> None:
+        if not self.closed:
+            self.closed = True
+            self.selector.close()
+            forked.shared(self.fd)
+            os.close(self.fd)
+
+    def __del__(self) -> None:
+        try:
+            self.close()
+        except OSError:
+            pass
+
+
+class PatientSocket(Patient):
+    """The reading end of a loopback connection (``connection``: Windows', ``dial_port``), read as ``Patient`` reads a
+    pipe, every wait ``LOOK_SECONDS`` at most (``BOUNDED``): Windows hands a console's Ctrl-C to a process between its
+    calls alone, never inside a blocking ``recv``, so a read that waited on the socket itself would keep a person's
+    interrupt from a command until the other side next wrote -- a build inside one long kernel call writes nothing for
+    minutes. Between two waits the interrupt is raised. The socket is its connection's to close."""
+
+    BOUNDED = True
+
+    def __init__(self, connection: socket.socket) -> None:
+        self.connection = connection
+        super().__init__(connection.fileno())
+
+    def _chunk(self) -> bytes:
+        return self.connection.recv(1 << 16)
+
+    def close(self) -> None:
+        if not self.closed:
+            self.closed = True
+            self.selector.close()
+            forked.shared(self.fd)
+
+
+class _Writer:
+    """The writing end of a connection's pipe, a binary stream as ``open(fd, "wb")`` is, and this process's alone
+    while it is open (``forked``)."""
+
+    def __init__(self, fd: int) -> None:
+        self.fd = forked.alone(fd)
+        self.stream = open(fd, "wb")  # noqa: SIM115 - the connection's, closed with it
+
+    def write(self, data: bytes) -> int:
+        return self.stream.write(data)
+
+    def flush(self) -> None:
+        self.stream.flush()
+
+    def fileno(self) -> int:
+        return self.fd
+
+    def close(self) -> None:
+        if not self.stream.closed:
+            forked.shared(self.fd)
+            self.stream.close()
+
+
 def dial(door: Path, timeout: float = GREETING_SECONDS, protocol: int = DOOR_PROTOCOL) -> Connection | None:
     """A connection to the daemon reading ``door``, or None when none reads it, it never greets, or
     it greets in a protocol this side does not speak. ``protocol``: the one the hello says.
@@ -238,9 +379,13 @@ def dial(door: Path, timeout: float = GREETING_SECONDS, protocol: int = DOOR_PRO
     opened: list[int] = []
 
     def take(path: Path, flags: int) -> int:
-        fd = _open(path, flags)
+        fd = forked.alone(_open(path, flags))  # a child forked meanwhile keeps none of the pair open
         opened.append(fd)
         return fd
+
+    def let_go(fd: int) -> None:
+        forked.shared(fd)
+        os.close(fd)
 
     try:
         if not _private(folder):
@@ -263,16 +408,16 @@ def dial(door: Path, timeout: float = GREETING_SECONDS, protocol: int = DOOR_PRO
         os.set_blocking(writer, True)
         for fd in (hold, early):
             opened.remove(fd)
-            os.close(fd)
+            let_go(fd)
         opened.clear()
-        return Connection(open(reader, "rb"), open(writer, "wb"), protocol=spoken, release=released(line))
+        return Connection(Patient(reader), _Writer(writer), protocol=spoken, release=released(line))
     except PermissionError:
         raise
     except OSError:
         return None
     finally:
         for fd in opened:
-            os.close(fd)
+            let_go(fd)
         for path in (up, down):
             try:
                 path.unlink()
@@ -346,9 +491,11 @@ def answer(folder: Path, ident: str, serve: Callable[[BinaryIO, BinaryIO], None]
     try:
         try:
             # The client holds down open to read before it says hello: a writer's open never waits.
-            writer = _open(down, os.O_WRONLY | os.O_NONBLOCK)
+            # Each this process's alone (``forked``): a child the daemon forks while it serves the connection holds
+            # neither end, so the client reads the end of the stream the moment the daemon goes.
+            writer = forked.alone(_open(down, os.O_WRONLY | os.O_NONBLOCK))
             opened.append(writer)
-            reader = _open(up, os.O_RDONLY | os.O_NONBLOCK)
+            reader = forked.alone(_open(up, os.O_RDONLY | os.O_NONBLOCK))
             opened.append(reader)
             if not (_ours(writer) and _ours(reader)):
                 return
@@ -358,10 +505,19 @@ def answer(folder: Path, ident: str, serve: Callable[[BinaryIO, BinaryIO], None]
         except OSError:
             return  # ENXIO, ENOENT: the client is gone; ELOOP: a link where a pair should be
         opened.clear()
-        with open(reader, "rb") as reading, open(writer, "wb") as writing:
+        reading, writing = open(reader, "rb"), open(writer, "wb")  # noqa: SIM115 - closed below, each forgotten first
+        try:
             serve(reading, writing)
+        finally:
+            for fd, stream in ((reader, reading), (writer, writing)):
+                forked.shared(fd)
+                try:
+                    stream.close()
+                except OSError:
+                    pass  # the client went with a frame unsent
     finally:
         for fd in opened:
+            forked.shared(fd)
             os.close(fd)
         for path in (up, down):
             try:
@@ -407,8 +563,9 @@ class Door:
         self.closed = threading.Event()
         path.unlink(missing_ok=True)  # a dead daemon's, whose lock this one holds now
         os.mkfifo(path, 0o600)
-        self.read_fd = _open(path, os.O_RDONLY | os.O_NONBLOCK)
-        self.write_fd = _open(path, os.O_WRONLY | os.O_NONBLOCK)  # its own writer: never end of file
+        # Both this process's alone (``forked``): a child the daemon forks reads no hello and keeps no door open.
+        self.read_fd = forked.alone(_open(path, os.O_RDONLY | os.O_NONBLOCK))
+        self.write_fd = forked.alone(_open(path, os.O_WRONLY | os.O_NONBLOCK))  # its own writer: never end of file
         os.set_blocking(self.read_fd, True)
         self.identity = os.fstat(self.read_fd).st_ino
         _private(self.clients)
@@ -467,6 +624,7 @@ class Door:
             pass
         self.thread.join(5)
         for fd in (self.read_fd, self.write_fd):
+            forked.shared(fd)
             try:
                 os.close(fd)
             except OSError:
@@ -492,21 +650,24 @@ def dial_port(path: Path, timeout: float = GREETING_SECONDS) -> Connection | Non
     port file cannot be read (``PermissionError`` among them)."""
     port, token = port_text(path).split()
     connection = socket.create_connection(("127.0.0.1", int(port)), timeout=CONNECT_SECONDS)
-    stream = connection.makefile("rwb")
+    reader, writer = PatientSocket(connection), connection.makefile("wb")
+    ends = time.monotonic() + timeout
+    reader.gone = lambda: time.monotonic() >= ends  # the greeting waited for ``timeout`` at most
     try:
         connection.settimeout(timeout)
-        stream.write(hello(token))
-        stream.flush()
-        line = stream.readline(HELLO_LIMIT)
+        writer.write(hello(token))
+        writer.flush()
+        line = reader.readline(HELLO_LIMIT)
         connection.settimeout(None)
     except OSError:
         line = b""
+    reader.gone = None
     spoken = greeted(line)
     if spoken is None or spoken > DOOR_PROTOCOL:
-        stream.close()
-        connection.close()
+        for each in (reader, writer, connection):
+            each.close()
         return None
-    return Connection(stream, stream, stream, connection, protocol=spoken, release=released(line), token=token)
+    return Connection(reader, writer, reader, writer, connection, protocol=spoken, release=released(line), token=token)
 
 
 class Loopback:
@@ -574,7 +735,7 @@ class Loopback:
         try:
             if self.path.read_text(encoding="utf-8") == self.text:
                 self.path.unlink()
-        except OSError:
+        except (OSError, ValueError):  # gone, or no text of this door's: not its own
             pass
         try:
             self.listener.shutdown(socket.SHUT_RDWR)  # wakes the accept on Linux; Windows' close does

@@ -21,10 +21,13 @@ import unittest
 from pathlib import Path
 from unittest import mock
 
+from cad._compat import env
 from cad._engine import handoff
 from cad._state import places
 
 EVERYTHING = ["settings.json", "documents", "recents", "install-receipt.json"]
+# The runtime folder's earlier spelling, still read: named by its one table (``cad._compat.env``), never spelled here.
+EARLIER_RUNTIME = env.EARLIER["CAD_RUNTIME_DIR"]
 
 
 def write(path: Path, text: str = "") -> Path:
@@ -214,6 +217,74 @@ class WindowsTest(Folders):
                          {"telemetry": {"choice": "off"}})
         self.assertFalse((state / "installations").exists() or (cache / "base").exists())
         self.assertEqual(places.adopt_earlier(), [], "once")
+
+
+class RelativeFoldersTest(unittest.TestCase):
+    """A folder of cad's named by a relative path (``places.absolute``) is the one it names in the working folder of
+    the process that first reads it, in that process after a ``chdir`` and in every process it starts, wherever that
+    one stands: a worker in its entry's folder, the viewer in the engine folder, ``cad run``'s start of a worker in its
+    Python's."""
+
+    def setUp(self) -> None:
+        scratch = tempfile.TemporaryDirectory(prefix="places-")
+        self.addCleanup(scratch.cleanup)
+        self.root = Path(os.path.realpath(scratch.name))
+        self.here, self.elsewhere, self.home = self.root / "here", self.root / "elsewhere", self.root / "home"
+        for folder in (self.here, self.elsewhere, self.home):
+            folder.mkdir()
+        before = os.getcwd()
+        os.chdir(self.here)
+        self.addCleanup(os.chdir, before)
+        named = mock.patch.dict(os.environ, {"CAD_RUNTIME_DIR": "rt", "CAD_STATE_DIR": "st", "CAD_CACHE_DIR": "ca",
+                                             "CAD_MCP_APP_DIR": "", "HOME": str(self.home),
+                                             "USERPROFILE": str(self.home)})
+        named.start()
+        self.addCleanup(named.stop)
+        os.environ.pop(EARLIER_RUNTIME, None)  # restored with the rest
+
+    def named(self) -> list[str]:
+        return [str(self.here / "rt"), str(self.here / "st"), str(self.here / "ca")]
+
+    def test_a_folder_named_relative_is_made_absolute_once_where_it_is_first_read(self) -> None:
+        self.assertEqual(places.engine_dir(), self.here / "rt")
+        self.assertEqual([os.environ[name] for name in ("CAD_RUNTIME_DIR", "CAD_STATE_DIR", "CAD_CACHE_DIR")],
+                         self.named(), "written back, each")
+        os.chdir(self.elsewhere)
+        self.assertEqual([str(places.engine_dir()), str(places.state_dir()), str(places.cache_dir())], self.named())
+        # By the earlier spelling, under that spelling; a ``~`` the home folder; an absolute one as it is.
+        kept = str(self.root / "ca")
+        with mock.patch.dict(os.environ, {EARLIER_RUNTIME: "old", "CAD_STATE_DIR": "~/st", "CAD_CACHE_DIR": kept}):
+            del os.environ["CAD_RUNTIME_DIR"]
+            places.absolute()
+            self.assertEqual((os.environ[EARLIER_RUNTIME], "CAD_RUNTIME_DIR" in os.environ),
+                             (str(self.elsewhere / "old"), False))
+            self.assertEqual((os.environ["CAD_STATE_DIR"], os.environ["CAD_CACHE_DIR"]), (str(self.home / "st"), kept))
+
+    def test_a_relative_xdg_folder_is_ignored_and_the_default_stands(self) -> None:
+        # The XDG Base Directory Specification: a relative path in its variables is invalid.
+        with mock.patch.dict(os.environ, {"CAD_STATE_DIR": "", "CAD_CACHE_DIR": "", "XDG_STATE_HOME": "state",
+                                          "XDG_CACHE_HOME": "cache"}), mock.patch("sys.platform", "linux"):
+            self.assertEqual(places.state_dir(), self.home / ".local" / "state" / "cad")
+            self.assertEqual(places.cache_dir(), self.home / ".cache" / "cad")
+
+    def test_every_process_cad_starts_names_the_folders_this_one_names_wherever_it_stands(self) -> None:
+        from cad._engine import workers
+
+        # A member, the viewer, the kernel child: started in the environment ``child_environment`` makes.
+        code = ("from cad._state import places\n"
+                "print(places.engine_dir()); print(places.state_dir()); print(places.cache_dir())\n")
+        done = subprocess.run([sys.executable, "-P", "-c", code], cwd=self.elsewhere, env=workers.child_environment(),
+                              capture_output=True, text=True, timeout=120)
+        self.assertEqual(done.returncode, 0, done.stderr)
+        self.assertEqual(done.stdout.splitlines(), self.named())
+        # ``cad run``'s start of the script's worker, which stands in its Python's folder: the environment it is
+        # given, with a relative entry on its ``PYTHONPATH`` too, as the program's own first build names them.
+        given = {**os.environ, "CAD_RUNTIME_DIR": "rt", "CAD_STATE_DIR": "st", "CAD_CACHE_DIR": "ca", "PYTHONPATH": "src"}
+        with mock.patch("cad._engine.workers.subprocess.Popen") as started:
+            workers.prestart(self.here / "model.py", sys.executable, given)
+        handed = started.call_args.kwargs["env"]
+        self.assertEqual([handed[name] for name in ("CAD_RUNTIME_DIR", "CAD_STATE_DIR", "CAD_CACHE_DIR")], self.named())
+        self.assertEqual(handed["PYTHONPATH"], str(self.here / "src"))
 
 
 class OutsidePackageTest(unittest.TestCase):

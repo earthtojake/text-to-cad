@@ -156,6 +156,32 @@ class RunIsHeadlessTest(unittest.TestCase):
         self.assertIsNone(self.viewer(), "a run starts no viewer")
 
 
+    @unittest.skipUnless(hasattr(os, "fork"), "a standard output closed as the process starts is a POSIX descriptor")
+    def test_a_run_started_with_its_standard_output_closed_builds_and_says_nothing_of_it(self) -> None:
+        # As some schedulers and service wrappers start a command: Python's standard output is None, in the command
+        # and in the program it runs, whose model calls say their reports on it.
+        (self.folder / "closed.py").write_text(textwrap.dedent("""
+            import build123d as bd
+            import cad
+            from cad import xbf
+
+
+            @xbf
+            def part():
+                print("said where nothing reads it")
+                return bd.Box(1, 2, 3)
+
+
+            if __name__ == "__main__":
+                part()
+                cad.save(bd.Box(2, 2, 2), "saved.xbf")
+            """), encoding="utf-8")
+        done = viewer_service.run([sys.executable, "-m", "cad._cli", "run", "closed.py"], cwd=self.folder,
+                                  env=self.env, timeout=300, preexec_fn=lambda: os.close(1))
+        self.assertEqual(done.returncode, 0, done.stderr)
+        self.assertNotIn("Traceback", done.stderr)
+        self.assertTrue((self.folder / "part.xbf").is_file() and (self.folder / "saved.xbf").is_file(), done.stderr)
+
     def test_cad_viewer_starts_the_viewer_where_none_runs_and_gives_the_model_s_page(self) -> None:
         (self.folder / "part.step").write_text("ISO-10303-21;", encoding="utf-8")
         self.assertIsNone(self.viewer())

@@ -34,13 +34,14 @@ import subprocess
 import sys
 import tempfile
 import time
+from collections.abc import MutableMapping
 from dataclasses import dataclass
 from pathlib import Path
 from typing import Any, Callable
 
-__all__ = ["BYTECODE", "EXTRAS", "HOME", "KERNEL", "SEPARATE", "NAME", "RESTARTS", "WINDOWS", "Endpoint", "address",
-           "alive", "appdata_cache_dir", "appdata_engine_dir", "appdata_state_dir", "bytecode", "bytecode_tag",
-           "cache_dir", "current", "detached", "door_path", "earlier_cache_dir", "earlier_state_dir", "endpoints",
+__all__ = ["BYTECODE", "EXTRAS", "FOLDERS", "HOME", "KERNEL", "SEPARATE", "NAME", "RESTARTS", "WINDOWS", "Endpoint",
+           "absolute", "address", "alive", "appdata_cache_dir", "appdata_engine_dir", "appdata_state_dir", "bytecode",
+           "bytecode_tag", "cache_dir", "current", "detached", "door_path", "earlier_cache_dir", "earlier_state_dir", "endpoints",
            "engine_dir", "engine_root", "extras", "failure_path", "folder_refusal", "home", "installation",
            "kernel", "lock", "lock_path", "make_engine_dir", "make_spare_cache_dir", "outside_package", "packaged", "port_path",
            "readers_dir", "registered", "spare_cache_dir", "state_dir", "tidy_handoff", "used", "windowless", "workers_dir"]
@@ -103,12 +104,44 @@ APPDATA_STATE, APPDATA_CACHE = "cad-state", "cad"
 APPDATA_ADOPTED = (*ADOPTED, "engines/token", "engines/engine.json", "install-channels.json")
 
 
+# The variables that name cad's folders -- the engine folder (``engine_dir``), the state folder, the cache folder and a
+# development copy of the CAD app's page (``cad._viewer.assets``) --, each read by its current or earlier spelling
+# (``cad._compat.env``). A relative one would name a folder against the working folder of each process that reads it,
+# and cad's processes stand in folders of their own: a worker in its entry's, the viewer in the engine folder, the
+# process ``cad run`` starts a worker by in its Python's. So a process makes each absolute as it first reads any of
+# them, against its own working folder, and writes it back, and every process it starts is handed it so
+# (``absolute``; ``cad._engine.client.environment``).
+FOLDERS = ("CAD_RUNTIME_DIR", "CAD_STATE_DIR", "CAD_CACHE_DIR", "CAD_MCP_APP_DIR")
+
+
+def absolute(environ: MutableMapping[str, str] | None = None) -> None:
+    """Each of ``FOLDERS`` that ``environ`` (this process's environment by default) sets to a relative path made
+    absolute against this process's working folder, a ``~`` the home folder, under the spelling that set it: the folder
+    this process names from then on, after a ``chdir`` too, and the one a process handed ``environ`` names, wherever it
+    stands. One unset, empty or absolute already is left as it is."""
+    from cad._compat import env
+
+    environ = os.environ if environ is None else environ
+    for name in FOLDERS:
+        spelled = env.named(name, environ)
+        value = environ.get(spelled, "").strip()
+        if value and not os.path.isabs(value):
+            environ[spelled] = os.path.abspath(os.path.expanduser(value))
+
+
+def _xdg(name: str) -> str | None:
+    """The folder the XDG base directory variable ``name`` names, where it names one by an absolute path: a relative
+    one is invalid and ignored, as the XDG Base Directory Specification says, so the default stands."""
+    value = os.environ.get(name, "").strip()
+    return value if os.path.isabs(value) else None
+
+
 def _local_state() -> Path:
     """The platform's place for state: ``~/Library/Application Support`` on macOS, else ``$XDG_STATE_HOME``
     or ``~/.local/state`` -- on Windows too, ``%USERPROFILE%\\.local\\state``, beside ``.local\\bin``."""
     if sys.platform == "darwin":
         return Path.home() / "Library" / "Application Support"
-    return Path(os.environ.get("XDG_STATE_HOME") or Path.home() / ".local" / "state")
+    return Path(_xdg("XDG_STATE_HOME") or Path.home() / ".local" / "state")
 
 
 def _appdata() -> Path:
@@ -116,10 +149,12 @@ def _appdata() -> Path:
 
 
 def state_dir() -> Path:
-    """Where this user's CAD state lives (``CAD_STATE_DIR`` overrides it): ``cad`` in the platform's
+    """Where this user's CAD state lives (``CAD_STATE_DIR`` overrides it, a relative one made absolute once:
+    ``absolute``): ``cad`` in the platform's
     place for state (``_local_state``). Every release of cad reads and writes the same one: settings, the
     library, the page token and port, the telemetry spool, the version feed's cache, the
     installations' records."""
+    absolute()
     override = os.environ.get("CAD_STATE_DIR")
     if override:
         return Path(override)
@@ -154,12 +189,13 @@ def _platform_state(names: tuple[str, str]) -> Path:
         return Path.home() / "Library" / "Application Support" / posix
     if sys.platform == "win32":
         return _appdata() / windows
-    return Path(os.environ.get("XDG_STATE_HOME") or Path.home() / ".local" / "state") / posix
+    return Path(_xdg("XDG_STATE_HOME") or Path.home() / ".local" / "state") / posix
 
 
 def earlier_state_dir() -> Path:
     """Where the releases before 0.10 kept their state (``EARLIER_STATE``), or the folder ``CAD_STATE_DIR`` names:
     where 0.8's installation records are looked for (``cad._compat.bridge.installations.earlier``)."""
+    absolute()
     override = os.environ.get("CAD_STATE_DIR")
     return Path(override) if override else _platform_state(EARLIER_STATE)
 
@@ -236,7 +272,7 @@ def cache_dir() -> Path:
     bytecode --: the platform's cache location, which the system and the person treat as disposable -- wiping it
     loses no state, the library and the shares' records stay in ``state_dir``. ``CAD_CACHE_DIR`` when set (a
     relative one made absolute once, and written back, so
-    a worker after a ``chdir`` names the same folder), else ``$XDG_CACHE_HOME/cad`` when set, else
+    a worker after a ``chdir`` names the same folder: ``absolute``), else ``$XDG_CACHE_HOME/cad`` when set, else
     ``~/.cache/cad`` -- on Windows too, out of the local application data an app package virtualizes
     (``APPDATA_STATE``). An earlier release's cache (named for cadgen, or 0.10.0's on Windows) is not read: it
     is a cache."""
@@ -285,19 +321,16 @@ def earlier_cache_dir() -> Path:
 
 
 def _cache_dir(name: str, appdata: bool) -> Path:
+    absolute()
     override = os.environ.get("CAD_CACHE_DIR", "").strip()
     if override:
-        root = Path(override).expanduser()
-        if not root.is_absolute():
-            root = (Path.cwd() / root).resolve()
-            os.environ["CAD_CACHE_DIR"] = str(root)
-        return root
+        return Path(override)
     if os.name == "nt" and appdata:
         local = os.environ.get("LOCALAPPDATA", "").strip()
         if local:
             return Path(local) / name
     else:
-        xdg = os.environ.get("XDG_CACHE_HOME", "").strip()
+        xdg = _xdg("XDG_CACHE_HOME")
         if xdg:
             return Path(xdg) / name
     return Path.home() / ".cache" / name
@@ -308,13 +341,16 @@ def _cache_dir(name: str, appdata: bool) -> Path:
 
 def engine_dir() -> Path:
     """Where the viewer service's door and lock live: ``CAD_RUNTIME_DIR``, else ``default_engine_dir`` -- the folder every
-    release of cad finds, 0.11.11 and earlier among them. Resolved once, here, for the client and the viewer service
+    release of cad finds, 0.11.11 and earlier among them. Resolved here, for the client and the viewer service
     alike (``os.path.realpath``): a ``..``, a symlink or a trailing slash in either spelling names the same
-    door, lock and port file. It stays in the temporary (runtime) folder, never under the state folder: a
+    door, lock and port file; a relative one is made absolute once, against the working folder of the process
+    that first reads it, and every process it starts is handed it so (``absolute``), wherever that one stands. It
+    stays in the temporary (runtime) folder, never under the state folder: a
     sandboxed client must make its pipes there (``door.CLIENTS``), and a sandbox lets it write the temporary
     folder alone."""
     from cad._compat import env
 
+    absolute()
     override = env.get("CAD_RUNTIME_DIR")
     return Path(os.path.realpath(override if override else default_engine_dir()))
 
@@ -492,6 +528,20 @@ def lock(path: Path | None = None) -> Any:
         if names(handle, path):
             return handle
         handle.close()  # taken as its last holder removed it: the name is another file's, or none
+
+
+def unlock(handle: Any) -> None:
+    """A lock taken only to look (``lock``'s answer) let go, and its file closed: where the system has ``fork``,
+    unlocked before it is closed, so a child this process forked in between, which holds a copy of the open file,
+    holds no lock by it. On Windows a lock is its process's own, and goes as its file is closed."""
+    if not WINDOWS:
+        import fcntl
+
+        try:
+            fcntl.flock(handle.fileno(), fcntl.LOCK_UN)
+        except OSError:
+            pass
+    handle.close()
 
 
 def _opened(path: Path) -> Any:

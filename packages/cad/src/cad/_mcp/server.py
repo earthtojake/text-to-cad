@@ -1014,9 +1014,10 @@ class Server:
             words = command_line(name, given)
         except Refused as refused:
             raise ToolFailed(str(refused), "bad_request") from None
-        from cad._state.places import windowless
+        from cad._state.places import absolute, windowless
 
         folder = self.caller.start if isinstance(self.caller.start, str) and os.path.isdir(self.caller.start) else None
+        absolute()  # a folder of cad's named by a relative path, as this process names it, not against ``folder``
         done = subprocess.run([sys.executable, "-P", "-m", "cad._cli", *words], cwd=folder, stdin=subprocess.DEVNULL,
                               capture_output=True, check=False, **windowless())
         said = done.stdout.decode("utf-8", "replace").strip()

@@ -3,8 +3,9 @@
 ``Folder`` owns every byte written under a folder of the user's (the state folder, ``places.state_dir``, and
 the cache folder, ``places.cache_dir``): each write lands whole (beside its target, then
 ``atomic_replace.replace_atomic``), but a file made only where none is (``Folder.create``: the page token),
-which is linked into place. ``lock`` is the one table of locks a read and a write of one file are held under
-in this process (the library's, a file's note's: ``library``).
+which is linked into place; each read waits out a rename over its file (``atomic_replace.open_read``). ``lock`` is
+the one table of locks a read and a write of one file are held under in this process (the library's, a file's
+note's: ``library``).
 
 ``State`` is the engine's own in the state folder: ``<state>/engines/token``, the user's page token, which the
 version's engine serves with, each version holding its own, which a new version imports from the one before so
@@ -25,7 +26,7 @@ import threading
 from pathlib import Path
 from typing import Any, Callable
 
-from cad._engine.atomic_replace import replace_atomic
+from cad._engine.atomic_replace import open_read, replace_atomic
 # A file's version, the one token of its state (``ids.stamp``), which every reader of a file's state says.
 from cad._engine.ids import stamp
 
@@ -136,8 +137,11 @@ class Folder:
         return target
 
     def read(self, inside: str) -> bytes | None:
+        """The bytes of the file ``inside``; None where none is there or it does not read. One another process is
+        renaming over at that moment is read once the rename is done (``open_read``), never taken for none."""
         try:
-            return self.path(inside).read_bytes()
+            with open_read(self.path(inside)) as handle:
+                return handle.read()
         except OSError:
             return None
 
@@ -174,7 +178,8 @@ class State:
         none, so never replaced, which would end every link shared before."""
         path = self.state.path(TOKEN)
         try:
-            data = path.read_bytes()
+            with open_read(path) as handle:  # a rotation renaming a new token over it waited out
+                data = handle.read()
         except FileNotFoundError:
             return None
         except OSError as error:

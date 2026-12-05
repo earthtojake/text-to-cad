@@ -165,9 +165,12 @@ class Dispatch(unittest.TestCase):
 
         from cad._cli.engine_verbs import _measured, status_text
 
-        building = {"script": "/w/arm.py", "pid": os.getpid(), "state": "building", "rssMb": None, "idle": 75,
+        from cad._engine.workers import own
+
+        # Each row names its process as its record does: its id and when it started.
+        building = {"script": "/w/arm.py", **own(), "state": "building", "rssMb": None, "idle": 75,
                     "busy": 75, "progress": None, "watched": False}
-        reading = {"path": "/w/arm.xbf", "pid": os.getpid(), "state": "reading", "rssMb": None, "idle": 3}
+        reading = {"path": "/w/arm.xbf", **own(), "state": "reading", "rssMb": None, "idle": 3}
         _measured([building], [reading])
         self.assertIsInstance(building["rssMb"], int, "read from outside, where the state says none")
         lines = status_text(None, [building], 4, [reading], 4).splitlines()

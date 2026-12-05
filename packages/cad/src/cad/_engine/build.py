@@ -1051,17 +1051,17 @@ def _taken_outputs(model: Any, report: dict[str, Any], log: Callable[[str], None
     _outputs(plan, report, log, lambda path: document.write_bytes(path, data, written.tree), source)
 
 
-def handed(xbf: str | os.PathLike) -> tuple[bytes, list[str], str | None, int] | None:
+def handed(xbf: str | os.PathLike) -> tuple[bytes, list[str], str | None] | None:
     """What this process last saved the ``.xbf`` at ``xbf`` of, as a build's worker hands it to the file's reader
-    (``giving``): the description libcad saved it of (its JSON), the geometry keys of the parts it names, the build
-    closure it records and the size of the bytes saved. None where no build of this process saved that file (a model
-    taken whole from it holds no description)."""
+    (``giving``): the description libcad saved it of (its JSON), the geometry keys of the parts it names and the build
+    closure it records. None where no build of this process saved that file (a model taken whole from it holds no
+    description)."""
     where = Path(xbf).resolve()
     for written in _WRITTEN.values():
         if written.declared is not None and written.description is not None and written.made is not None \
                 and Path(written.declared).resolve() == where:
             text, keys = written.description
-            return text, keys, written.record, len(written.made)
+            return text, keys, written.record
     return None
 
 

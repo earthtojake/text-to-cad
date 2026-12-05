@@ -108,6 +108,97 @@ CRASH = """\
         os._exit(3)
 """
 
+# A model that starts processes of its own, which linger, then waits at its gate: ``{child}`` is how it starts them
+# and answers their process ids.
+CHILD = """\
+    import multiprocessing
+    import os
+    import subprocess
+    import sys
+    import time
+    from concurrent.futures import ProcessPoolExecutor
+    from pathlib import Path
+
+    import build123d as bd
+    from cad import xbf
+
+    HERE = Path(__file__).parent
+
+
+    def forked():
+        child = os.fork()
+        if child == 0:
+            time.sleep(600)
+            os._exit(0)
+        return [child]
+
+
+    def pooled():
+        # Two of them: each holds the other's end of the pool's pipes, so neither ends when the worker does.
+        global POOL
+        POOL = ProcessPoolExecutor(max_workers=2, mp_context=multiprocessing.get_context("fork"))
+        list(POOL.map(abs, range(8)))
+        return [each.pid for each in multiprocessing.active_children()]
+
+
+    def started():
+        return [subprocess.Popen([sys.executable, "-c", "import time; time.sleep(600)"], stdin=subprocess.DEVNULL,
+                                 stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL, close_fds=False).pid]
+
+
+    @xbf
+    def child():
+        (HERE / "child").write_text(" ".join(map(str, {child}())), encoding="utf-8")
+        print("started", flush=True)
+        given = time.monotonic() + 120
+        while not (HERE / "gate").exists() and time.monotonic() < given:
+            time.sleep(0.02)
+        return bd.Box(1, 2, 3)
+"""
+
+# A model whose forked child leaves through the worker's own code, with no ``os._exit``, and which waits for it to
+# end.
+RETURNS = """\
+    import os
+    import time
+
+    import build123d as bd
+    from cad import xbf
+
+
+    @xbf
+    def returns():
+        child = os.fork()
+        if child == 0:
+            raise SystemExit(0)
+        given = time.monotonic() + 60
+        while os.waitpid(child, os.WNOHANG) == (0, 0):
+            if time.monotonic() > given:
+                raise RuntimeError("the forked child lived on")
+            time.sleep(0.02)
+        return bd.Box(1, 2, 3)
+"""
+
+# A model that computes in a process pool started by spawn: each of its processes imports the script again.
+SPAWNS = """\
+    import multiprocessing
+
+    import build123d as bd
+    from cad import xbf
+
+
+    def double(number):
+        return number * 2
+
+
+    @xbf
+    def spawns():
+        with multiprocessing.get_context("spawn").Pool(1) as pool:
+            sizes = pool.map(double, [1, 2, 3])
+        print("sizes", sizes, flush=True)
+        return bd.Box(*sizes)
+"""
+
 
 # How ``workers.end`` says it ended a worker that was still there: asked to end and gone within the grace period,
 # but on Windows, where a process is only ever ended at once (``TerminateProcess``).
@@ -447,6 +538,300 @@ class StopTest(WorkerCase):
         workers.last_reason = None
 
 
+class ChildrenTest(WorkerCase):
+    """A model that starts processes of its own: none of them holds what says the worker lives (its entry's lock, its
+    door, the run's connection: ``cad._engine.forked``), so a worker that dies with one left behind is lost to its
+    run at once and dead in the record, and what it left of its process group is ended as its entry is swept; and a
+    pool of processes works under a worker."""
+
+    building = StopTest.building
+
+    def killed_with_a_child_left(self, how: str, *, stopped: bool = True) -> None:
+        from cad._engine import record, workers
+
+        script = self.script("child", CHILD.replace("{child}", how))
+        worker, thread, answers = self.building(script, said="started")
+        children = [int(each) for each in (script.parent / "child").read_text(encoding="utf-8").split()]
+        kill = getattr(signal, "SIGKILL", signal.SIGTERM)  # Windows: TerminateProcess
+        self.addCleanup(lambda: [os.kill(child, kill) for child in children if alive(child)])
+        self.assertFalse(worker.gone())
+        os.kill(worker.pid, kill)
+        thread.join(60)
+        self.assertFalse(thread.is_alive(), "the run still waits on a worker that is gone")
+        self.assertIsInstance(answers[0], workers.WorkerLost, answers)
+        awaited(worker.gone, what="its process gone")  # its pipes end a moment before the system says it is
+        awaited(lambda: not record.lives(worker.entry), what="its entry dead")
+        self.assertEqual([alive(child) for child in children], [True] * len(children),
+                         "its children live on: they held nothing of the worker's")
+        if stopped:
+            self.assertEqual(workers.stop_all(grace=0.0), [], "nothing in the record to stop")
+        else:
+            self.assertEqual(record.sweep(), [worker.entry.key], "any command's sweep")
+        if hasattr(os, "killpg"):  # they are of the group it led, which nothing leads now; Windows knows no group
+            awaited(lambda: not any(workers.running(child) for child in children),
+                    what="what the dead worker left of its group ended")
+            self.assertEqual(record.entries(), [])
+
+    @unittest.skipUnless(hasattr(os, "fork"), "a process is copied by fork on POSIX alone")
+    def test_a_worker_killed_with_a_forked_child_left_is_lost_to_its_run_at_once_and_dead_in_the_record(self) -> None:
+        self.killed_with_a_child_left("forked")
+
+    @unittest.skipUnless(hasattr(os, "fork"), "a process is copied by fork on POSIX alone")
+    def test_a_worker_killed_with_a_pool_started_by_fork_left_is_lost_to_its_run_at_once_and_dead_in_the_record(
+            self) -> None:
+        self.killed_with_a_child_left("pooled")
+
+    def test_a_worker_killed_with_a_process_it_started_left_is_lost_to_its_run_at_once_and_dead_in_the_record(
+            self) -> None:
+        self.killed_with_a_child_left("started")
+
+    def test_what_a_killed_worker_left_running_is_ended_by_the_sweep_that_removes_its_entry(self) -> None:
+        self.killed_with_a_child_left("started", stopped=False)
+
+    @unittest.skipUnless(hasattr(os, "fork"), "a process is copied by fork on POSIX alone")
+    def test_a_forked_child_that_comes_back_to_the_worker_s_code_ends_there_and_the_worker_serves_on(self) -> None:
+        from cad._engine import record
+
+        script = self.script("returns", RETURNS)
+        worker = self.reached(script)
+        answer, _ = worker.request(self.order(worker, script))
+        self.assertTrue(all(report["ok"] for report in answer.get("done") or [{"ok": False}]), answer)
+        [item] = record.entries()
+        awaited(lambda: (item.state() or {}).get("state") == "idle", what="the worker idle")
+        self.assertEqual((item.state() or {}).get("builds"), 1, "the child wrote nothing of the worker's state")
+        again, _ = worker.request(self.order(worker, script))
+        self.assertIs(again["worker"]["fresh"], False, again)
+
+    def test_a_model_s_pool_of_processes_started_by_spawn_works_under_a_worker(self) -> None:
+        from cad._engine import api
+
+        script = self.script("spawns", SPAWNS)
+        said: list[str] = []
+        built = api.build_script(script, log=said.append, progress=False)
+        self.assertTrue(built.ok, built.models)
+        self.assertIs(built.fresh, True, "built by the script's worker")
+        self.assertIn("sizes [2, 4, 6]", said)
+
+    def test_cad_stop_fails_and_says_which_member_it_could_not_end(self) -> None:
+        import argparse
+        import contextlib
+        import json
+
+        from cad._cli import engine_verbs
+
+        row = {"key": "k" * 16, "pid": 4242, "name": "/models/arm.py", "state": "idle", "answered": False,
+               "ended": None, "left": True}
+        line = "could not end the worker of arm.py (pid 4242), which did not answer"
+        for as_json in (False, True):
+            said = io.StringIO()
+            with mock.patch("cad._engine.workers.stop_all", return_value=[dict(row)]), \
+                    mock.patch("cad._engine.readers.stop_all", return_value=[]), contextlib.redirect_stdout(said):
+                status = engine_verbs._stop(argparse.Namespace(workers=True, json=as_json), "cad stop")
+            self.assertEqual(status, 1, said.getvalue())
+            if as_json:
+                answer = json.loads(said.getvalue())
+                self.assertEqual((answer["ok"], answer["error"], answer["reason"], [each["key"] for each in answer["left"]]),
+                                 (False, line, "failed", ["k" * 16]))
+            else:
+                self.assertEqual(said.getvalue().splitlines(), [line])
+
+# A process that starts another in its own process group, says its id and waits: a member and what it started.
+LEADER = """\
+import subprocess, sys, time
+print(subprocess.Popen([sys.executable, "-c", "import time; time.sleep(600)"], stdout=subprocess.DEVNULL).pid,
+      flush=True)
+time.sleep(600)
+"""
+
+
+class IdentityTest(WorkerCase):
+    """A recorded process is its id and when it started (``workers.started``): an id alone, which the system gives
+    to another process once its own is gone, is never signalled, measured or waited for."""
+
+    def bystander(self, program: str = "import time; time.sleep(600)", **how) -> subprocess.Popen:
+        """A process that is none of cad's, in a session of its own where the system has them: what an id recorded
+        long ago may name now."""
+        if os.name != "nt":
+            how["start_new_session"] = True
+        process = subprocess.Popen([sys.executable, "-c", program], stdin=subprocess.DEVNULL, **how)
+
+        def ended() -> None:
+            if process.poll() is None:
+                process.kill()
+            process.wait(60)
+            for stream in (process.stdout, process.stderr):
+                if stream is not None:
+                    stream.close()
+
+        self.addCleanup(ended)
+        return process
+
+    def recorded(self, key: str, made: dict, kind: str | None = None):
+        """A live entry this process holds, its record ``made``, which answers at no door."""
+        from cad._engine import record
+
+        held = record.claim(key, kind or record.WORKERS)
+        self.addCleanup(held.let_go)
+        held.write(record.RECORD, {"format": "cad worker/1", "script": str(self.scripts / "arm.py"), **made})
+        held.write(record.STATE, {"state": "idle", "lastUsed": time.time()})
+        return held
+
+    def test_a_process_is_its_id_and_its_start_and_another_start_is_another_process(self) -> None:
+        from cad._engine import workers
+
+        mine = workers.started(os.getpid())
+        self.assertIsInstance(mine, int, "the system says when a process started")
+        self.assertEqual(workers.started(os.getpid()), mine, "one mark for its whole life")
+        self.assertEqual(workers.own(), {"pid": os.getpid(), workers.MARK: mine})
+        self.assertEqual(workers.identity(workers.own()), (os.getpid(), mine))
+        self.assertEqual(workers.identity({"pid": 7}), (7, None), "an earlier build's record says no start")
+        self.assertEqual(workers.identity({"pid": True, workers.MARK: "9"}), (None, None))
+        other = self.bystander()
+        mark = workers.started(other.pid)
+        self.assertIsInstance(mark, int)
+        self.assertIs(workers.runs(other.pid, mark), True)
+        self.assertIs(workers.runs(other.pid, mark + 1), False, "that id is another process's now")
+        self.assertIsNone(workers.runs(other.pid, None), "nothing says which process the id was")
+        other.kill()
+        awaited(lambda: workers.runs(other.pid, mark) is False, what="the killed process gone")  # not collected yet
+        other.wait(60)
+        self.assertIs(workers.runs(other.pid, mark), False)
+
+    def test_a_worker_s_record_says_when_its_process_started(self) -> None:
+        from cad._engine import workers
+
+        worker = self.reached(self.script("box"))
+        made = worker.entry.record()
+        self.assertEqual((made["pid"], made[workers.MARK]), (worker.pid, workers.started(worker.pid)))
+        self.assertEqual(worker.mark, made[workers.MARK])
+        self.assertFalse(worker.gone())
+
+    def test_no_process_is_ended_by_an_id_whose_start_is_not_the_recorded_one(self) -> None:
+        from cad._engine import workers
+
+        other = self.bystander()
+        mark = workers.started(other.pid)
+        self.assertIsNone(workers.end(other.pid, mark + 1, seconds=1.0), "another process has that id now")
+        self.assertIsNone(workers.end(other.pid, None, seconds=1.0), "no start recorded: no process known")
+        self.assertIsNone(other.poll(), "nothing was signalled")
+        self.assertEqual(workers.end(other.pid, mark), ENDED, "the recorded process itself")
+        other.wait(60)
+
+    def test_an_id_that_is_no_process_s_own_is_never_signalled_whatever_a_record_says(self) -> None:
+        from cad._engine import workers
+
+        mine = workers.started(os.getpid())
+        # To a signal 0 is the caller's whole process group, a negative id a group or every process, and 1 the
+        # system's first process: a record that says one names no member.
+        for pid in (0, 1, -1, -os.getpid()):
+            self.assertEqual(workers.identity({"pid": pid, workers.MARK: mine}), (None, mine), pid)
+            self.assertIsNone(workers.end(pid, mine, seconds=0.2), pid)
+            self.assertEqual(workers.left_of(pid, mine), [], pid)
+        self.assertIsNone(workers.runs(0, mine))
+        self.assertIsNone(workers.end(os.getpid(), mine, seconds=0.2), "the caller itself is no member to end")
+        self.recorded("e" * 16, {"pid": 0, workers.MARK: mine})
+        [row] = workers.stop_all(grace=0.0)  # were 0 signalled, this process would be ended with its group
+        self.assertEqual((row["pid"], row["ended"], row["left"], row["why"]), (None, None, True, "unknown"), row)
+
+    def test_cad_stop_signals_no_process_by_an_id_alone_and_says_what_it_left_and_why(self) -> None:
+        from cad._cli.engine_verbs import stop_line
+        from cad._engine import record, workers
+
+        other = self.bystander()
+        mark = workers.started(other.pid)
+        # A record an earlier build wrote: its process's id, and no start.
+        self.recorded("a" * 16, {"pid": other.pid})
+        # One whose id the system has given to another process since.
+        self.recorded("b" * 16, {"pid": other.pid, workers.MARK: mark + 1})
+        rows = {row["key"]: row for row in workers.stop_all(grace=0.0)}
+        self.assertIsNone(other.poll(), "the process that has the id now is none of cad's: not signalled")
+        self.assertEqual({key: (row["answered"], row["ended"], row["left"], row["why"]) for key, row in rows.items()},
+                         {"a" * 16: (False, None, True, "unknown"), "b" * 16: (False, None, True, "gone")})
+        self.assertEqual(len(record.entries()), 2, "both still held")
+        said = stop_line("worker", rows["a" * 16])
+        self.assertEqual(said, f"could not end the worker of arm.py (pid {other.pid}), which did not answer: its "
+                               f"record does not say when its process started, so nothing says process {other.pid} "
+                               "is still it, and cad signals no process by its number alone; look at process "
+                               f"{other.pid} and end it yourself if it is cad's")
+        self.assertRegex(stop_line("worker", rows["b" * 16]), rf"\(pid {other.pid}\), which did not answer: process "
+                                                               rf"{other.pid} is gone, and a process it started")
+
+    def test_a_member_that_is_gone_is_not_said_left_though_its_key_s_entry_is_held_again(self) -> None:
+        from cad._engine import record, workers
+
+        # Two members that do not answer. As each is ended its entry stays held: one is taken by a successor (a run
+        # started as the stop went on, its record another process's), the other's folder is emptied and cannot be
+        # removed (it reads as an entry about to start). Neither is the member that was stopped.
+        first, second = self.bystander(), self.bystander()
+        taken = self.recorded("a" * 16, {"pid": first.pid, workers.MARK: workers.started(first.pid)})
+        emptied = self.recorded("b" * 16, {"pid": second.pid, workers.MARK: workers.started(second.pid)})
+        real = workers.end
+
+        def end(pid: int, mark: int | None, seconds: float | None = None) -> str | None:
+            how = real(pid, mark, seconds)
+            if pid == first.pid:
+                taken.write(record.RECORD, {"format": "cad worker/1", **workers.own()})
+            else:
+                (emptied.entry.folder / record.RECORD).unlink()
+            return how
+
+        began = time.monotonic()
+        with mock.patch.object(workers, "end", end):
+            rows = {row["key"]: row for row in workers.stop_all(grace=0.0)}
+        self.assertLess(time.monotonic() - began, 3 * workers.END_SECONDS, "no wait for an entry that is not theirs")
+        first.wait(60), second.wait(60)
+        self.assertEqual({key: (row["pid"], row["ended"], row["left"], row.get("why")) for key, row in rows.items()},
+                         {"a" * 16: (first.pid, ENDED, False, None), "b" * 16: (second.pid, ENDED, False, None)})
+
+    def test_a_reader_that_does_not_answer_is_not_ended_by_an_id_another_process_has(self) -> None:
+        from cad._engine import door, readers, record, workers
+
+        other = self.bystander()
+        mark = workers.started(other.pid)
+        for key, made in (("c" * 16, {"pid": other.pid}), ("d" * 16, {"pid": other.pid, workers.MARK: mark + 1})):
+            held = self.recorded(key, made, record.READERS)
+            (held.entry.folder / (door.PORT if door.LOOPBACK else door.DOOR)).write_text("", encoding="utf-8")
+            self.assertFalse(readers.given_up(held.entry), made)
+        self.assertIsNone(other.poll(), "nothing was signalled")
+
+    def test_cad_status_measures_no_process_but_the_one_the_record_names(self) -> None:
+        from cad._cli.engine_verbs import PROCESS_GONE, _measured
+        from cad._engine import worker, workers
+
+        other = self.bystander()
+        mark = workers.started(other.pid)
+        named = {"pid": other.pid, workers.MARK: mark, "state": "idle", "rssMb": 1}
+        reused = {"pid": other.pid, workers.MARK: mark + 1, "state": "idle", "rssMb": 2}
+        unknown = {"pid": other.pid, "state": "idle", "rssMb": 3}
+        with mock.patch.object(worker, "footprint_mb", return_value=900.0) as read:
+            _measured([named, reused], [unknown])
+        self.assertEqual([each.args for each in read.call_args_list], [(other.pid,)])
+        self.assertEqual((named["rssMb"], named["state"]), (900, "idle"))
+        self.assertEqual((reused["rssMb"], reused["state"]), (2, PROCESS_GONE), "another process's memory is not its")
+        self.assertEqual((unknown["rssMb"], unknown["state"]), (3, "idle"), "what its state said, and no more")
+
+    @unittest.skipUnless(hasattr(os, "killpg"), "a member leads a process group on POSIX alone")
+    def test_what_a_dead_member_left_of_its_group_is_ended_and_nothing_that_started_before_it(self) -> None:
+        from cad._engine import workers
+
+        leader = self.bystander(LEADER, stdout=subprocess.PIPE)
+        child = int(leader.stdout.readline())
+        self.addCleanup(lambda: workers.running(child) and os.kill(child, signal.SIGKILL))
+        mark, born = workers.started(leader.pid), workers.started(child)
+        self.assertEqual(workers.left_of(leader.pid, mark), [], "its leader runs: ending it ends its group")
+        self.assertIsNone(workers.end_left(leader.pid, mark, 1.0))
+        leader.kill()
+        leader.wait(60)
+        self.assertEqual(workers.left_of(leader.pid, mark), [child])
+        self.assertEqual(workers.left_of(leader.pid, born + 1), [], "it started before that: none of a later one's")
+        self.assertEqual(workers.left_of(leader.pid, None), [], "no start recorded: no group known")
+        self.assertIsNone(workers.end_left(leader.pid, born + 1, 1.0))
+        self.assertIsNone(workers.end_left(leader.pid, None, 1.0))
+        self.assertTrue(workers.running(child), "nothing was signalled")
+        self.assertEqual(workers.end_left(leader.pid, mark), "terminated")
+        self.assertFalse(workers.running(child))
+
+
 class PrestartTest(WorkerCase):
     def test_cad_run_s_prestart_starts_none_where_the_script_s_worker_in_that_python_answers(self) -> None:
         from cad._engine import workers
@@ -724,7 +1109,9 @@ class AfterBuildTest(unittest.TestCase):
             member = Member(Path(folder))
             self.assertTrue(goes(member), "between builds")
             self.assertEqual(member.state["rssMb"], 900, "its state")
-            rows = [{"pid": os.getpid(), "rssMb": 10}]
+            from cad._engine.workers import own
+
+            rows = [{**own(), "rssMb": 10}]
             _measured(rows)
             self.assertEqual(rows[0]["rssMb"], 900, "cad status")
 
@@ -830,6 +1217,142 @@ class AloneTest(WorkerCase):
                       "CAD_RUNTIME_DIR moves it)", said.getvalue())
         self.assertEqual(status_text(None, [], 4, refused=refused).splitlines()[1:3],
                          ["workers   0 of 4", f"  no worker can start, so each run builds in its own process ({refused})"])
+
+
+# A member of the record that answers at no door: it holds its entry, its record naming its process, and sleeps.
+MEMBER = """\
+import sys, time
+from cad._engine import record, workers
+held = record.claim(sys.argv[1])
+held.write(record.RECORD, {"format": "cad worker/1", "script": sys.argv[2], **workers.own()})
+held.write(record.STATE, {"state": "idle", "lastUsed": time.time()})
+print("held", flush=True)
+time.sleep(600)
+"""
+# A process that takes the record's lock as every cad process does for a moment, and is stopped there (a Ctrl-Z, a
+# debugger): here it holds it until its input ends.
+HOLDER = """\
+import sys
+from cad._engine import record
+with record._registry():
+    print("holding", flush=True)
+    sys.stdin.read()
+"""
+
+
+class LockedRecordTest(WorkerCase):
+    """``cad status`` and ``cad stop`` where the record's lock cannot be had -- another process holds it, or its file
+    cannot be opened --: each waits for it once, a bounded time, reads the record without it and says why, and
+    ``cad stop`` stops what runs all the same, and fails."""
+
+    def started(self, program: str, *args: str, first: str) -> subprocess.Popen:
+        """A process running ``program``, in a session of its own where the system has them, once it says ``first``."""
+        how = {"start_new_session": True} if os.name != "nt" else {}
+        child = subprocess.Popen([sys.executable, "-c", program, *args], stdin=subprocess.PIPE, stdout=subprocess.PIPE,
+                                 env=os.environ.copy(), text=True, **how)
+
+        def ended() -> None:
+            if child.poll() is None:
+                child.kill()
+            child.wait(60)
+            child.stdin.close()
+            child.stdout.close()
+
+        self.addCleanup(ended)
+        self.assertEqual(child.stdout.readline(), first)
+        return child
+
+    def said(self, verb, **args) -> tuple[int, str]:
+        """``cad status`` or ``cad stop`` (``verb``) in this process: its exit code and what it printed."""
+        import argparse
+        import contextlib
+
+        printed = io.StringIO()
+        with mock.patch("cad._engine.client.request", return_value=None), \
+                mock.patch("cad._account.client.summary", return_value=({"signedIn": False}, None)), \
+                contextlib.redirect_stdout(printed):
+            code = verb(argparse.Namespace(**args), "cad")
+        return code, printed.getvalue()
+
+    def test_status_and_stop_do_without_the_record_s_lock_where_it_cannot_be_had_and_say_why(self) -> None:
+        import json
+
+        from cad._cli import engine_verbs
+        from cad._engine import record, workers
+        from cad._state import places
+
+        ended = r"ended the worker of arm\.py \(pid {}\) by force, which did not answer: (terminated|killed)"
+        member = self.started(MEMBER, "e" * 16, str(self.scripts / "arm.py"), first="held\n")
+        holder = self.started(HOLDER, first="holding\n")
+        with mock.patch.object(record, "LOCK_SECONDS", 0.5), mock.patch.object(workers, "STOP_GRACE_SECONDS", 0.2):
+            code, printed = self.said(engine_verbs._status, json=True)
+            answer = json.loads(printed)
+            self.assertEqual(code, 0)
+            self.assertEqual([(row["key"], row["pid"]) for row in answer["workers"]], [("e" * 16, member.pid)],
+                             "read without it: never none")
+            self.assertIn(f"is held by process {holder.pid}, which has not let it go in 0.5 s", answer["record"])
+            code, printed = self.said(engine_verbs._stop, workers=True, json=False)
+            lines = printed.splitlines()
+            self.assertEqual(code, 1, printed)
+            self.assertRegex(lines[0], ended.format(member.pid))
+            self.assertIn(f"is held by process {holder.pid}", lines[-1])
+            self.assertNotIn("nothing was running", lines)
+            member.wait(60)
+            holder.stdin.close()
+            holder.wait(60)
+            # The lock's file a folder: no process can take it.
+            member = self.started(MEMBER, "f" * 16, str(self.scripts / "arm.py"), first="held\n")
+            lock = places.engine_dir() / record.REGISTRY_LOCK
+            lock.unlink()
+            lock.mkdir()
+            self.addCleanup(lambda: lock.is_dir() and lock.rmdir())
+            code, printed = self.said(engine_verbs._status, json=True)
+            answer = json.loads(printed)
+            self.assertEqual([row["key"] for row in answer["workers"]], ["f" * 16])
+            self.assertIn(f"{record.REGISTRY_LOCK} cannot be opened (", answer["record"])
+            code, printed = self.said(engine_verbs._stop, workers=True, json=True)
+            answer = json.loads(printed)
+            self.assertEqual((code, answer["ok"], [row["key"] for row in answer["ended"]]), (1, False, ["f" * 16]))
+            self.assertIn("cannot be opened (", answer["error"])
+            member.wait(60)
+            lock.rmdir()
+        self.assertEqual(sorted(record.sweep()), ["e" * 16, "f" * 16], "swept once the lock is had")
+
+    def test_a_record_file_of_any_bytes_is_a_member_named_by_its_key_and_cad_stop_stops_the_rest(self) -> None:
+        import json
+
+        from cad._cli import engine_verbs
+        from cad._engine import record, workers
+
+        broken = self.started(MEMBER, "a" * 16, str(self.scripts / "arm.py"), first="held\n")
+        odd = self.started(MEMBER, "b" * 16, str(self.scripts / "leg.py"), first="held\n")
+        whole = self.started(MEMBER, "c" * 16, str(self.scripts / "hip.py"), first="held\n")
+        (record.entry("a" * 16).folder / record.RECORD).write_bytes(bytes(range(256)) * 4)
+        (record.entry("a" * 16).folder / record.STATE).write_bytes(bytes(range(256)) * 4)
+        (record.entry("b" * 16).folder / record.STATE).write_text(json.dumps(
+            {"state": "building", "lastUsed": "yesterday", "busySince": -1e308, "rssMb": "big", "documents": 7,
+             "handing": [1], "progress": "p", "outcome": 3}), encoding="utf-8")
+        code, printed = self.said(engine_verbs._status, json=False)
+        self.assertEqual(code, 0, printed)
+        lines = printed.splitlines()
+        self.assertIn("workers   3 of", printed)
+        self.assertTrue(any(line.startswith(f"  {'a' * 16} (its record cannot be read)") for line in lines), printed)
+        [leg] = [line for line in lines if line.startswith("  leg.py")]
+        self.assertRegex(leg, rf"leg\.py\s+{odd.pid}\s+building\s+(-|\d+\.\d GB)\s+idle 0s$", "nothing of its own")
+        with mock.patch.object(workers, "STOP_GRACE_SECONDS", 0.2):
+            code, printed = self.said(engine_verbs._stop, workers=True, json=False)
+        self.assertEqual(code, 1, printed)
+        self.assertIn(f"could not end the worker of {'a' * 16} (pid unknown), which did not answer: its record cannot "
+                      f"be read, so nothing says which process it is, and cad signals none; end the process whose "
+                      f"command names {'a' * 16} yourself", printed)
+        for member, name in ((odd, "leg.py"), (whole, "hip.py")):
+            self.assertRegex(printed, rf"ended the worker of {name} \(pid {member.pid}\) by force")
+            member.wait(60)
+        self.assertIsNone(broken.poll(), "nothing says which process it is: nothing signalled")
+        broken.kill()
+        broken.wait(60)
+        awaited(lambda: record.sweep() == ["a" * 16] or not record.entries(), what="the broken entry swept once dead")
+        self.assertEqual(record.entries(), [])
 
 
 if __name__ == "__main__":

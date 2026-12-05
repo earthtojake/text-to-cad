@@ -131,8 +131,12 @@ cad status [--json]                          what runs: the viewer and each scri
                                              then who is signed in to the remote and the account's usage,
                                              asked of it for 2 s at most (The account)
 cad stop [--workers] [--json]                the viewer stopped and every worker and reader asked to retire,
-                                             each still there after the grace period ended; --workers:
-                                             the workers and readers alone, the viewer left running
+                                             each still there after the grace period ended, the process its
+                                             record names by its id and its start, never by its id alone;
+                                             --workers: the workers and readers alone, the viewer left
+                                             running; exit 1 where one could not be ended, or where the
+                                             record's lock cannot be had, which it says (Stopping, A
+                                             recorded process)
 cad server start [--port N] [--foreground]; cad server --rotate-token [--yes]
                                              the earlier spelling of cad viewer's start, kept; the page
                                              token replaced, asked first
@@ -405,7 +409,7 @@ it, and left uncaught it ends the program with status 1 without its traceback ag
 raises its `ConnectionError` or `EngineError` the
 same way: left uncaught, its one line on stderr (`cad: <why>`, as a `cad` verb says it) and
 status 1, no traceback; caught, nothing said. Builds run in the scripts' warm workers, at most one per core alive
-(**The workers and the viewer**). `CAD_RUNTIME_DIR` moves its door and lock; the client and the viewer resolve it alike (`places.engine_dir`: a `..`, a symlink or a trailing slash names the same folder). On POSIX the folder must be the user's own and closed to writing by anyone else (`places.folder_refusal`): whoever owns or can write the folder could take the door's place, so a client refuses to connect or start there and a worker or the viewer refuses to lock there, saying why.
+(**The workers and the viewer**). `CAD_RUNTIME_DIR` moves its door and lock; the client and the viewer resolve it alike (`places.engine_dir`: a `..`, a symlink or a trailing slash names the same folder). A relative one, as a relative `CAD_STATE_DIR` or `CAD_CACHE_DIR`, names the folder under the working folder of the process that first reads it, which hands it on absolute to every process it starts -- a worker standing in its entry's folder, the viewer in the engine folder --, so all of them name the one folder (`places.absolute`). On POSIX the folder must be the user's own and closed to writing by anyone else (`places.folder_refusal`): whoever owns or can write the folder could take the door's place, so a client refuses to connect or start there and a worker or the viewer refuses to lock there, saying why.
 A model's store is its `.xbf`, which has no size to set.
 `CAD_VIEWER_DEFAULT_PORT` stands in for 3245 as the default port (`service.default_port`): the
 tests' seam, so a suite holds or frees a default of its own and never touches the machine's 3245.

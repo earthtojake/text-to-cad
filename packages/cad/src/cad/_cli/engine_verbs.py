@@ -890,7 +890,9 @@ def _status(args: argparse.Namespace, _prog: str) -> int:
     was used, whether a page watches it), and each document's reader (``readers.listed``: its file, the same). Read
     from the record and the viewer's door; nothing is started, and nothing running is a line, never a failure. Then
     the remote's account (``cad._account.client.summary``), its usage asked within 2 seconds at most, and whether
-    sharing is on here and agreed to (``cad._share.sharing.settings``: the share setting, the first share's yes)."""
+    sharing is on here and agreed to (``cad._share.sharing.settings``: the share setting, the first share's yes).
+    Where the record's lock cannot be had (``record.refusal``: another process holds it, or its file cannot be
+    opened), the record is read without it and the line under the workers' count says why, as for a refused folder."""
     from cad._engine import record
     from cad._engine.client import request, sweep
     from cad._viewer.live import LiveModels
@@ -898,6 +900,7 @@ def _status(args: argparse.Namespace, _prog: str) -> int:
     from cad._state import places
 
     _told_swept(sweep(stop=False))
+    locked = record.refusal()  # waited for once: what follows reads without it where it cannot be had
     for kind, folder in ((record.WORKERS, places.workers_dir()), (record.READERS, places.readers_dir())):
         if folder.is_dir():  # a record to read: its dead entries removed first; none, nothing made
             try:
@@ -923,7 +926,7 @@ def _status(args: argparse.Namespace, _prog: str) -> int:
     shared = settings()
     from cad._engine.workers import record_refusal
 
-    refused = record_refusal()  # no worker or reader can start: said beside the count
+    refused = record_refusal() or locked  # no worker or reader can start: said beside the count
     if args.json:
         print(json.dumps({"viewer": viewer, "workers": workers, "cap": record.worker_cap(), "readers": readers,
                           "readerCap": record.reader_cap(), "record": refused, "account": account,
@@ -959,18 +962,30 @@ def _not_answering(workers: list[dict[str, Any]], readers: list[dict[str, Any]])
             row["state"] = NOT_ANSWERING
 
 
+# What ``cad status`` calls a member whose entry is held though the process its record names is gone.
+PROCESS_GONE = "process gone"
+
+
 def _measured(*listed: list[dict[str, Any]]) -> None:
     """Each member's memory read from outside it now (``worker.footprint_mb``, the measure its ceiling is judged by),
     where the system says it: its state's is what it wrote when it was last idle, none during a first build, stale
-    while it builds or retires."""
+    while it builds or retires. Only of the process its record names, by its id and its start (the row's ``pid`` and
+    ``processStarted``, ``workers.runs``): an id the system has given to another process since is not that member's,
+    and nothing is measured where the record says no start. A member whose process is gone -- something it started
+    holds its entry still -- is said ``process gone`` (``cad stop`` ends what holds it)."""
     from cad._engine import worker
+    from cad._engine.workers import identity, runs
 
     for rows in listed:
         for row in rows:
-            pid = row.get("pid")
-            found = worker.footprint_mb(pid) if isinstance(pid, int) and not isinstance(pid, bool) else None
-            if found is not None:
-                row["rssMb"] = round(found)
+            pid, mark = identity(row)
+            there = None if pid is None else runs(pid, mark)
+            if there:
+                found = worker.footprint_mb(pid)
+                if found is not None:
+                    row["rssMb"] = round(found)
+            elif there is False:
+                row["state"] = PROCESS_GONE
 
 
 def _told_swept(swept: dict[str, list[str]]) -> None:
@@ -983,10 +998,14 @@ def _stop(args: argparse.Namespace, prog: str) -> int:
     """``cad stop``: every script's worker and every document's reader asked to retire (each finishes what it is
     doing, then exits), each one still there after the grace period (``workers.STOP_GRACE_SECONDS``) or that does not
     answer ended, with its children (``workers.stop_all``), and the viewer stopped, whatever release runs it;
-    ``--workers``, the workers and the readers alone. What was ended by force is said, a line each."""
-    from cad._engine import readers, workers
+    ``--workers``, the workers and the readers alone. What was ended by force is said, a line each, and so is each
+    one it could not end, which is the command's failure (exit 1): something of cad's still runs. Where the record's
+    lock cannot be had (``record.refusal``: another process holds it, or its file cannot be opened), each member is
+    found and stopped without it, and why is said: a failure too, since no run reaches a worker until it is had."""
+    from cad._engine import readers, record, workers
     from cad._engine.client import sweep
 
+    locked = record.refusal()  # waited for once: what follows does without it where it cannot be had
     stopped = workers.stop_all()
     read = readers.stop_all()
     swept: dict[str, list[str]] = {"stopped": [], "removed": []}
@@ -996,14 +1015,20 @@ def _stop(args: argparse.Namespace, prog: str) -> int:
         except ConnectionError as error:
             raise Failed(str(error)) from None
         _told_swept(swept)
+    left = [stop_line(noun, row) for noun, found in (("worker", stopped), ("document reader", read))
+            for row in found if row["left"]]
+    if locked:
+        left.append(locked)
     if args.json:
         rows = [{"kind": kind, **{name: row[name] for name in ("key", "pid", "name", "state", "answered", "ended",
-                                                                "left")}}
+                                                                "left")},
+                 **({"why": row["why"]} if row.get("why") else {})}
                 for kind, found in (("worker", stopped), ("reader", read)) for row in found]
-        print(json.dumps({"ok": True, "stopped": swept["stopped"], "workers": [row["key"] for row in stopped],
+        print(json.dumps({"ok": not left, **({"error": "; ".join(left), "reason": "failed"} if left else {}),
+                          "stopped": swept["stopped"], "workers": [row["key"] for row in stopped],
                           "readers": [row["key"] for row in read], "ended": [row for row in rows if row["ended"]],
                           "left": [row for row in rows if row["left"]]}, indent=2))
-        return 0
+        return 1 if left else 0
     for address in swept["stopped"]:
         print(f"stopped the viewer at {address}")
     for noun, found in (("worker", stopped), ("document reader", read)):
@@ -1015,11 +1040,14 @@ def _stop(args: argparse.Namespace, prog: str) -> int:
                 print(stop_line(noun, row))
     if not swept["stopped"] and not stopped and not read:
         print("nothing was running")
-    return 0
+    if locked:
+        print(left[-1])
+    return 1 if left else 0
 
 
 def stop_line(noun: str, row: dict[str, Any]) -> str:
-    """``cad stop``'s line for a member it ended by force, or could not end (``workers.stop_all``'s row)."""
+    """``cad stop``'s line for a member it ended by force, or could not end (``workers.stop_all``'s row): for one
+    left, why (the row's ``why``) and what ends it."""
     from cad._engine.workers import STOP_GRACE_SECONDS
 
     name = Path(str(row.get("name") or row.get("key"))).name
@@ -1030,7 +1058,19 @@ def stop_line(noun: str, row: dict[str, Any]) -> str:
     else:
         why = f"had not gone {STOP_GRACE_SECONDS:g} s after it was asked to stop"
     if row.get("left"):
-        return f"could not end the {noun} of {name} (pid {row.get('pid') or 'unknown'}), which {why}"
+        pid = row.get("pid")
+        said = f"could not end the {noun} of {name} (pid {pid or 'unknown'}), which {why}"
+        if row.get("why") == "unknown" and not pid:
+            return (f"{said}: its record cannot be read, so nothing says which process it is, and cad signals none; "
+                    f"end the process whose command names {row.get('key')} yourself")
+        if row.get("why") == "unknown" and pid:
+            return (f"{said}: its record does not say when its process started, so nothing says process {pid} is "
+                    f"still it, and cad signals no process by its number alone; look at process {pid} and end it "
+                    "yourself if it is cad's")
+        if row.get("why") == "gone":
+            return (f"{said}: process {pid} is gone, and a process it started, outside its process group, still "
+                    "holds its entry; end that process yourself")
+        return said
     return f"ended the {noun} of {name} (pid {row['pid']}) by force, which {why}: {row['ended']}"
 
 
@@ -1052,7 +1092,18 @@ def _span(seconds: Any) -> str:
 
 
 def _gb(megabytes: Any) -> str:
-    return "-" if megabytes is None else f"{float(megabytes) / 1024:.1f} GB"
+    """Megabytes as gigabytes, ``-`` for none: a member's state says what it will (``record.read_json``)."""
+    if not isinstance(megabytes, (int, float)) or isinstance(megabytes, bool):
+        return "-"
+    return f"{float(megabytes) / 1024:.1f} GB"
+
+
+def _named(path: Any, key: Any) -> str:
+    """A member as ``cad status`` names it: its script's or its file's name, as its record says; else its key, said
+    to be all that is known of it (``record.read_json``: a record that cannot be read is no record)."""
+    if isinstance(path, str) and path:
+        return Path(path).name
+    return f"{key} (its record cannot be read)"
 
 
 def _port(serving: dict[str, Any]) -> str:
@@ -1112,27 +1163,27 @@ def status_text(viewer: dict[str, Any] | None, workers: list[dict[str, Any]], ca
     lines.append(workers_text(workers, cap))
     if refused:
         lines.append(f"  no worker can start, so each run builds in its own process ({refused})")
-    names = [Path(str(worker.get("script"))).name for worker in workers]
+    names = [_named(worker.get("script"), worker.get("key")) for worker in workers]
     width = max((len(name) for name in names), default=0)
     for worker, name in zip(workers, names):
         doing = str(worker.get("state") or "")
         frame = worker.get("progress")
-        if doing == "building" and frame:
+        if doing == "building" and isinstance(frame, dict) and frame:
             from cad._engine.progress import describe
 
             doing = f"building {describe(frame)}"
         # A build or preview under way: how long it has run, never "idle".
         since = f"for {_span(worker['busy'])}" if worker.get("busy") is not None else f"idle {_span(worker.get('idle'))}"
-        lines.append(f"  {name:<{width}}  {str(worker.get('pid')):>6}  {doing}  {_gb(worker.get('rssMb')):>7}  "
+        lines.append(f"  {name:<{width}}  {str(worker.get('pid') or '-'):>6}  {doing}  {_gb(worker.get('rssMb')):>7}  "
                      f"{since}" + ("  watched" if worker.get("watched") else ""))
     if readers:
         lines.append(f"readers   {len(readers)} of {reader_cap}")
-        names = [Path(str(reader.get("path"))).name for reader in readers]
+        names = [_named(reader.get("path"), reader.get("key")) for reader in readers]
         width = max((len(name) for name in names), default=0)
         for reader, name in zip(readers, names):
             # A read under way began when it was last used: how long it has run, never "idle".
             since = "for" if reader.get("state") in ("reading", "awaiting") else "idle"
-            lines.append(f"  {name:<{width}}  {str(reader.get('pid')):>6}  {reader.get('state') or ''}  "
+            lines.append(f"  {name:<{width}}  {str(reader.get('pid') or '-'):>6}  {reader.get('state') or ''}  "
                          f"{_gb(reader.get('rssMb')):>7}  {since} {_span(reader.get('idle'))}"
                          + ("  watched" if reader.get("watched") else ""))
     return "\n".join(lines)

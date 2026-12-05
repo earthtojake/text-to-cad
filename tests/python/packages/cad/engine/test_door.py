@@ -9,6 +9,7 @@ import secrets
 import selectors
 import shutil
 import tempfile
+import textwrap
 import threading
 import time
 import unittest
@@ -311,6 +312,146 @@ class DoorTest(unittest.TestCase):
                          sorted([f"{young}.down", f"{young}.up", f"{held}.down", f"{held}.up", "notes.txt"]))
 
 
+    def test_a_read_that_waits_ends_once_the_other_side_is_said_gone_though_its_pipe_is_held_open(self) -> None:
+        from cad._engine import door
+
+        reading, writing = os.pipe()
+        self.addCleanup(os.close, writing)  # another process's copy of the writing end, never let go
+        patient = door.Patient(reading)
+        self.addCleanup(patient.close)
+        gone = threading.Event()
+        patient.gone = gone.is_set
+        os.write(writing, b"one\ntw")
+        self.assertEqual(patient.readline(), b"one\n")
+        later = threading.Timer(0.2, gone.set)
+        later.start()
+        self.addCleanup(later.join)
+        # What the other side wrote before it went is read first; then the stream has ended, for every read.
+        self.assertEqual(patient.readline(), b"tw")
+        self.assertEqual((patient.readline(), patient.read(4), patient.read()), (b"", b"", b""))
+
+    def test_a_read_is_a_stream_s_lines_and_bytes_whatever_pieces_the_pipe_gives_them_in(self) -> None:
+        from cad._engine import door, frames
+
+        reading, writing = os.pipe()
+        patient = door.Patient(reading)
+        self.addCleanup(patient.close)
+
+        def write() -> None:
+            for piece in (b'{"lo', b'g":1}\n{"done":2,"bytes":5}\nab', b"cde", b"last"):
+                os.write(writing, piece)
+                time.sleep(0.01)
+            os.close(writing)
+
+        writer = threading.Thread(target=write)
+        writer.start()
+        self.addCleanup(writer.join)
+        self.assertEqual(frames.read(patient), ({"log": 1}, b""))
+        self.assertEqual(frames.read(patient), ({"done": 2, "bytes": 5}, b"abcde"))
+        self.assertEqual(patient.readline(2), b"la")
+        self.assertEqual(list(patient), [b"st"])
+        self.assertIsNone(frames.read(patient))
+
+
+# A process that holds an entry as a worker does -- its lock, its door, a connection it serves -- and, once the
+# connection asks, forks a child that lingers: the child's process id is its answer.
+HOLDER = """\
+    import os
+    import sys
+    import threading
+    import time
+    import warnings
+    from pathlib import Path
+
+    from cad._engine import door, frames, record
+
+    warnings.simplefilter("ignore")  # a fork of a process with threads: what a model's own fork is
+    held = record.claim(sys.argv[1])
+    held.write(record.RECORD, {"pid": os.getpid()})
+
+
+    def serve(reader, writer):
+        while (got := frames.read(reader)) is not None:
+            child = os.fork()
+            if child == 0:
+                time.sleep(600)
+                os._exit(0)
+            frames.write(writer, {"done": child})
+
+
+    opened = door.open_at(held.entry.folder, serve)
+    print("open", flush=True)
+    threading.Event().wait()
+"""
+
+
+@unittest.skipUnless(hasattr(os, "fork"), "a process is copied by fork on POSIX alone")
+class ForkedTest(unittest.TestCase):
+    """What a member holds for itself -- its entry's lock, its door, a connection's pipes -- is not a forked child's
+    (``cad._engine.forked``): the member gone, its entry is dead and its callers read the end of the stream, while
+    the child lives on."""
+
+    def setUp(self) -> None:
+        import subprocess
+        import sys
+
+        from tests.python.support.paths import SOURCE_PATH
+
+        self.root = Path(os.path.realpath(tempfile.mkdtemp(prefix="forked-", dir="/tmp")))
+        self.addCleanup(shutil.rmtree, self.root, True)
+        patched = mock.patch.dict(os.environ, {"CAD_RUNTIME_DIR": str(self.root / "record"),
+                                               "CAD_STATE_DIR": str(self.root / "state"),
+                                               "CAD_CACHE_DIR": str(self.root / "cache")})
+        patched.start()
+        self.addCleanup(patched.stop)
+        script = self.root / "holder.py"
+        script.write_text(textwrap.dedent(HOLDER), encoding="utf-8")
+        self.holder = subprocess.Popen([sys.executable, str(script), "f" * 16], stdout=subprocess.PIPE, text=True,
+                                       env={**os.environ, "PYTHONPATH": SOURCE_PATH})
+        self.addCleanup(self.holder.stdout.close)
+        self.addCleanup(self.holder.wait)
+        self.addCleanup(self.holder.kill)
+        self.assertEqual(self.holder.stdout.readline(), "open\n")
+
+    def test_a_child_a_member_forks_holds_neither_its_lock_its_door_nor_a_connection_s_pipes(self) -> None:
+        import signal
+
+        from cad._engine import door, frames, record
+
+        item = record.entry("f" * 16)
+        self.assertTrue(record.lives(item))
+        connection = door.dial_at(item.folder)
+        self.addCleanup(connection.close)
+        frames.write(connection.writer, {"op": "fork"})
+        child = frames.read(connection.reader)[0]["done"]
+        self.addCleanup(os.kill, child, signal.SIGKILL)
+        self.holder.kill()
+        self.holder.wait()
+        # The pipe itself ends, since the child holds no copy of its writing end: no look at the process ends the read
+        # (the watch here only bounds the test).
+        deadline, late = time.monotonic() + 60, []
+        connection.watch(lambda: time.monotonic() > deadline and (late.append(True) or True))
+        self.assertEqual(connection.reader.readline(), b"")
+        self.assertEqual(late, [], "the pipe ended by itself")
+        self.assertFalse(record.lives(item), "its lock was the member's alone")
+        self.assertFalse(door.answering(item.folder / "door"), "no one reads its door")
+        os.kill(child, 0)  # the child lives on, holding none of them
+
+    def test_a_number_closed_without_a_word_and_given_to_another_file_is_left_to_a_forked_child(self) -> None:
+        from cad._engine import forked
+
+        reading, writing = os.pipe()
+        forked.alone(reading)
+        os.close(reading)
+        other = os.open(self.root / "holder.py", os.O_RDONLY)  # the lowest free number: the one just closed
+        self.addCleanup(os.close, other)
+        self.addCleanup(os.close, writing)
+        self.assertEqual(other, reading)
+        with mock.patch.object(forked.os, "dup2") as replaced:
+            forked._let_go()
+        replaced.assert_not_called()
+
+
 class EntryDoor:
     """An entry's door (``door.open_at``, ``door.dial_at``): the one pair a worker is answered
     and dialled by, whatever the system. Run once per transport: the FIFOs (POSIX) and the loopback port with its
@@ -414,6 +555,40 @@ class EntryDoorLoopbackTest(EntryDoor, unittest.TestCase):
             with self.assertRaises(PermissionError):
                 door.open_at(self.folder, self.echo)
         self.assertEqual(list(self.folder.iterdir()), [], "no port file names a port nobody listens on")
+
+    def test_a_read_that_waits_on_the_connection_comes_back_to_python_every_look(self) -> None:
+        # Windows hands a console's Ctrl-C to a process between its calls alone, never inside a blocking ``recv``: a
+        # read that waited inside one until the worker next wrote would keep the interrupt from a command for as long
+        # as a build says nothing. Each wait is a look of ``LOOK_SECONDS`` at most, between which Python raises it.
+        from cad._engine import door, frames
+
+        def slow(reader, writer) -> None:
+            asked = frames.read(reader)
+            if asked is not None:
+                time.sleep(0.6)
+                frames.write(writer, {"done": asked[0]})
+
+        opening = door.open_at(self.folder, slow, release="0.12.0")
+        self.addCleanup(opening.close)
+        with mock.patch.object(door.Patient, "LOOK_SECONDS", 0.05), door.dial_at(self.folder) as connection:
+            looks = mock.Mock(wraps=connection.reader.selector.select)
+            connection.reader.selector.select = looks
+            frames.write(connection.writer, {"op": "slow"})
+            self.assertEqual(frames.read(connection.reader), ({"done": {"op": "slow"}}, b""))
+        waited = [call.args[0] for call in looks.call_args_list]
+        self.assertGreaterEqual(len(waited), 2, waited)
+        self.assertEqual(set(waited), {0.05}, "no wait without its bound")
+
+    def test_a_port_that_takes_the_connection_and_never_greets_is_none_once_the_greeting_s_time_is_out(self) -> None:
+        import socket
+
+        from cad._engine import door
+
+        with socket.socket(socket.AF_INET, socket.SOCK_STREAM) as listener:
+            listener.bind(("127.0.0.1", 0))
+            listener.listen()
+            (self.folder / "port").write_text(f"{listener.getsockname()[1]} {'0' * 32}\n", encoding="utf-8")
+            self.assertIsNone(door.dial_at(self.folder, timeout=0.2))
 
 
 if __name__ == "__main__":

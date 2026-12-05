@@ -571,7 +571,8 @@ and run `.cad-env\Scripts\cad.exe`.
 - The three folders are what keep it apart: the runtime folder (`CAD_RUNTIME_DIR`) holds the doors, locks and
   records of its viewer and workers; the state folder (`CAD_STATE_DIR`) its settings, library and page token; the
   cache folder (`CAD_CACHE_DIR`) its environments and what it derived of documents. Without them a second cad
-  reaches the computer's viewer and folders.
+  reaches the computer's viewer and folders. Name them by absolute paths, as `$PWD` does here: a relative one names
+  a folder under the folder each `cad` command runs in.
 - `CAD_UPDATE_CHECK=0` keeps it at the release you installed: it never looks for a newer one or updates itself.
   In CI (where `CI` is set) it never looks either, and sends no usage stats or crash reports.
 - An export lasts only in its shell: set the variables in each step of a CI job, or in the same command as each

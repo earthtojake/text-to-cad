@@ -361,7 +361,8 @@ def hand_over(shape: Any, name: Any, *, animations: Any = None, frame: Any = Non
     if frame is not None and frame.f_globals.get("__name__") == "__main__":
         print(f"{name}: handed over ({len(data) / 1e6:.1f} MB)")
         print(f"  id: {ident}")
-        sys.stdout.flush()  # read now, as a model call's report is (``cli._reported``)
+        if sys.stdout is not None:  # None: a program started with it closed
+            sys.stdout.flush()  # read now, as a model call's report is (``cli._reported``)
     return Document(name, Path(scope), report, Path.cwd(), shape=shape)
 
 

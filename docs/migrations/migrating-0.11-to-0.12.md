@@ -79,7 +79,8 @@ Where the viewer carried them, `cad status` says what it did in one line while i
   gone, its `library` saying what it carried) or `null`, `account` the cad.fun remote and who is signed in to it,
   and `sharing` whether sharing is on and agreed to; 0.11's answer of the server, with its documents, is gone. **`cad stop`**
   (`cad server stop` runs it) asks every worker and reader to stop and stops the viewer; `--workers` leaves the
-  viewer running.
+  viewer running. It ends by force only a process it knows by its id and its start, which each worker and reader
+  records as it starts; one it could not end is a line saying why and what to do, and exit 1.
 
 ## A project that pins cad
 

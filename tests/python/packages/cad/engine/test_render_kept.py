@@ -248,6 +248,20 @@ class KeptTest(unittest.TestCase):
         self.assertIsNone(store.get("mesh", f"{other.kept_by[key]}@{TESSELLATION}"),
                           "nor by the name it is kept by here: a page names a mesh by its structure's key alone")
 
+    def test_a_file_renamed_over_as_it_is_read_is_read_once_the_rename_is_done(self) -> None:
+        # Windows refuses an open of a file for the moment a build renames the new version over it: the read answers
+        # that version once the rename is done, never the refusal.
+        from cad._engine import atomic_replace
+        from cad._engine.ids import stamp
+        from tests.python.support.refusals import refused
+
+        self.put(0)
+        kept = self.kept()
+        with mock.patch.object(atomic_replace, "WINDOWS", True), refused(self.document, 2) as tried:
+            self.assertEqual(kept.update()["changed"], True)
+        self.assertEqual(tried, [3])
+        self.assertEqual(kept.version, stamp(os.stat(self.document)))
+
     def test_a_file_libcad_refuses_leaves_what_is_held(self) -> None:
         from cad._engine.snapshot import SnapshotRefused
 

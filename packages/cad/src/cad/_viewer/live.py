@@ -94,7 +94,8 @@ class LiveModels:
         if found is None:
             return None
         seen, row = found
-        outcome = seen.state.get("outcome") or {}
+        outcome = seen.state.get("outcome")
+        outcome = outcome if isinstance(outcome, dict) else {}
         script = (seen.entry.record() or {}).get("script")
         model = {"id": ident, "state": "failed" if row.get("failed") else "live", "builtAt": outcome.get("at"),
                  "source": {"script": script, "name": row.get("name"), "xbf": row.get("xbf")},
@@ -104,21 +105,26 @@ class LiveModels:
         return model
 
     def models(self) -> list[dict[str, Any]]:
-        """Every live worker, as ``cad status`` lists it: its script and Python, state, memory, how long since it was
+        """Every live worker, as ``cad status`` lists it: its process (its id and when it started,
+        ``workers.identity``), its script and Python, state, memory, how long since it was
         used, how long its build or preview under way has run (``busy``, None with none), whether a page watches it,
         and the documents it holds."""
+        from cad._engine import workers
+
         now = time.time()
         found = []
         for seen in record.alive(now):
             made = seen.entry.record() or {}
-            found.append({"key": seen.entry.key, "pid": made.get("pid"), "script": made.get("script"),
+            pid, mark = workers.identity(made)
+            used, held = record._number(seen.state.get("lastUsed")), seen.state.get("documents")
+            found.append({"key": seen.entry.key, "pid": pid, workers.MARK: mark, "script": made.get("script"),
                           "python": made.get("python"), "release": made.get("release"), "state": seen.state.get("state"),
                           "rssMb": seen.state.get("rssMb"), "builds": seen.state.get("builds"),
                           "watched": seen.watched,
-                          "idle": round(max(0.0, now - float(seen.state.get("lastUsed") or now)), 1),
+                          "idle": round(max(0.0, now - used), 1) if used > 0 else 0.0,
                           "busy": _since(seen.state.get("busySince"), now),
                           "progress": seen.state.get("progress"),
-                          "documents": sorted(seen.state.get("documents") or {})})
+                          "documents": sorted(held) if isinstance(held, dict) else []})
         return found
 
     # --- what is asked of a worker ------------------------------------------------------------------------------
@@ -383,7 +389,7 @@ class Previews:
 
 
 def _since(stamp: Any, now: float) -> float | None:
-    """Seconds from ``stamp`` (a state's time) to ``now``; None for no time."""
-    if not isinstance(stamp, (int, float)) or isinstance(stamp, bool):
+    """Seconds from ``stamp`` (a state's time) to ``now``; None for no time (nothing after the epoch)."""
+    if not isinstance(stamp, (int, float)) or isinstance(stamp, bool) or not stamp > 0:
         return None
     return round(max(0.0, now - float(stamp)), 1)

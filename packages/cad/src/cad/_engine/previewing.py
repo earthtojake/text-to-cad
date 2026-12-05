@@ -77,7 +77,8 @@ def durable(recorded: Any) -> bool:
 
 
 def _version(xbf: str) -> str | None:
-    """The state of the ``.xbf`` a build wrote, as its build left it (``ids.stamp``), or None where it is not there."""
+    """The state of the ``.xbf`` at ``xbf`` as it is (``ids.stamp``), or None where it is not there: a file this
+    worker did not build."""
     from cad._engine.ids import stamp
 
     try:
@@ -99,6 +100,7 @@ class Book:
         """A build's reports taken in: each model document's row made or kept, or marked with what failed
         (``failure``), its ``delta`` said in its report where its facts are known, and its parameters' rows taken out
         of the report (kept here alone)."""
+        from cad._engine import document
         from cad._engine.delta import delta
 
         last = {key: request[key] for key in ("cwd", "env") if key in request}
@@ -118,7 +120,8 @@ class Book:
                         report["delta"] = delta(facts, None)
                     continue
                 recorded = revision(report, rows)
-                version = _version(source["xbf"])
+                # The file's state as this build left it: None where another process has written it since.
+                version = document.landed(source["xbf"])
                 with self.lock:
                     old = self.rows.get(ident) or {}
                     if facts is None and old.get("revision") == recorded:
@@ -160,7 +163,8 @@ class Book:
 
     def documents(self) -> dict[str, dict[str, Any]]:
         """Each document as ``state.json`` says it: ``{xbf, version, name, generation, failed}``, its ``version`` the
-        state of the ``.xbf`` as its build left it (``ids.stamp``): another process's rewrite of the file is another;
+        state of the ``.xbf`` as its build left it (``ids.stamp``; None where another process wrote the file before
+        the build's request ended): another process's rewrite of the file is another;
         ``failed`` where its last run failed, what failed (``failure``), and the ``.xbf`` is its previous good
         build's; else None."""
         with self.lock:

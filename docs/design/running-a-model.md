@@ -169,8 +169,9 @@ its worker as in its run, and the worker takes each run's environment as its own
 
 Its record is a folder of the record folder (`places.engine_dir`, in the temporary folder):
 `workers/<key>/` holds its lock (alive while held: `cad._engine.record`), its door (a FIFO pair on POSIX, a
-loopback port with a token of its own on Windows: `cad._engine.door`), `record.json` (written once: its pid,
-script, Python, release), `state.json` (written as it goes: `state` -- `starting`, `idle`, `building`,
+loopback port with a token of its own on Windows: `cad._engine.door`), `record.json` (written once: its process -- its `pid` and when that process
+started, `processStarted`, by which alone it is signalled or measured: **A recorded process**,
+[workers.md](workers.md) --, its script, Python, release), `state.json` (written as it goes: `state` -- `starting`, `idle`, `building`,
 `previewing`, `retiring` --, `lastUsed`, `rssMb`, `kernelLoaded`, a build's last `progress`, the last
 `outcome`, `queued`, its `documents`, the parameters each records and `overMemory`), the leases of those that
 watch it (`watch/<holder>.lease`) and `stderr.log`. **Reaching it** (`workers.reach`): the dead entries swept,
@@ -222,6 +223,17 @@ with the last lines it printed (`workers.WorkerLost`); a build is never asked tw
 worker's exit: its status is carried in the answer (`exit`) and the run exits with it, saying what `python SCRIPT`
 says (nothing for a number, the text for a text), as with no worker, and the worker stays, as after a model's
 exception.
+
+**A model's own processes.** A model may start processes: a `subprocess`, a `multiprocessing` pool or a
+`concurrent.futures.ProcessPoolExecutor` by any start method, an `os.fork()`. Under a worker the script is the
+module its file names, not `__main__` (which is the worker's, `cad._engine.worker`, and imports as it is), so a
+process started by spawn or by the fork server imports the script by that name from its folder and finds the
+function it was handed; one started by fork is a copy of the worker that holds nothing of it (`cad._engine.forked`:
+no lock, no door, no connection), writes none of its state, and prints to the worker's log alone
+(`Serving.forked_child`). A forked child that comes back to the worker's own code -- the model's body returned or
+raised in it, with no `os._exit` -- ends there, as it would at the end of the script (`Serving.only_the_worker`).
+What a model started is its own to end: a worker that goes leaves it running, as `python SCRIPT` does, but one
+`cad stop` ends by force goes with every process of its group.
 
 **With no worker** -- `CAD_WORKER=0`, no script file (a notebook, `-c`), a record folder the system refuses, a
 start or a door that fails (a sandbox that refuses the bind) -- the run builds in its own process and says why

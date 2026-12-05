@@ -186,6 +186,14 @@ class MeasureTest(unittest.TestCase):
         guard.process.stdin.close()
         self.assertNotEqual(orphan.wait(timeout=60), 0, "ended by its guard, not by its own end")
         self.assertEqual(guard.process.wait(timeout=60), 0)
+        # One the crew ended and collected itself is forgotten: its id is another process's from then on, which the
+        # guard does not end when the caller goes.
+        other, guard = started(), _interference._Guard()
+        guard.watch(other.pid)
+        guard.forget(other.pid)
+        guard.process.stdin.close()
+        self.assertEqual(guard.process.wait(timeout=60), 0)
+        self.assertIsNone(other.poll(), "an id the crew no longer holds is no process of its")
         # The crew done: the guard ends, and ends nothing.
         kept, guard = started(), _interference._Guard()
         guard.watch(kept.pid)

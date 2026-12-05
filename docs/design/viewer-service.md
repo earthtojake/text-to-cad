@@ -460,7 +460,10 @@ held to
 a size, the least recently used first, a read counting as a use (`cad cache prune`). A model's document is its `.xbf`, which the viewer service keeps no copy of. On Windows neither
 is in the local application data, which Windows virtualizes for every process an app package (the Claude
 desktop app) starts. A release reads what the release before wrote and migrates it on first touch, once
-(`cad._state.library`); nothing in the cache is converted.
+(`cad._state.library`); nothing in the cache is converted. A relative `CAD_STATE_DIR` or `CAD_CACHE_DIR` names the
+folder under the working folder of the process that first reads it, which hands it on absolute to every process it
+starts (`places.absolute`); a relative `XDG_STATE_HOME` or `XDG_CACHE_HOME` is ignored, as the XDG Base Directory
+Specification says.
 
 Coming from 0.7 or 0.8 (named cadgen): their caches (`~/.cache/cadgen`, `%LOCALAPPDATA%\cadgen`) and the
 state files only they wrote are not removed by anything here, nor named by `cad doctor`: the person deletes them

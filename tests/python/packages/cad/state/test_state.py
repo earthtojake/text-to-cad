@@ -10,6 +10,7 @@ import shutil
 import tempfile
 import unittest
 from pathlib import Path
+from unittest import mock
 
 from tests.python.support.paths import add_sources
 
@@ -31,6 +32,28 @@ class StateTest(unittest.TestCase):
             (engines / "abc123.json").write_text(json.dumps({"schema": state.ENGINE_SCHEMA, "port": port}),
                                                  encoding="utf-8")
             self.assertEqual(state.State(self.state).engine("abc123"), read, port)
+
+    def test_a_file_renamed_over_as_it_is_read_is_read_once_the_rename_is_done(self) -> None:
+        # Windows refuses an open of a file for the moment another process renames over it: a read of the state
+        # folder waits that out, never taking the file for none (an engine's record, the library) nor the page token
+        # for one that cannot be read, whose words say to remove it.
+        from cad._engine import atomic_replace
+        from cad._state import folder as state
+        from tests.python.support.refusals import refused
+
+        engines = self.state / state.ENGINES
+        engines.mkdir(parents=True, exist_ok=True)
+        record = engines / "abc123.json"
+        record.write_text(json.dumps({"schema": state.ENGINE_SCHEMA, "port": 3246}), encoding="utf-8")
+        token = "t" * 43
+        self.assertTrue(state.State(self.state).make_token(token))
+        with mock.patch.object(atomic_replace, "WINDOWS", True):
+            with refused(record, 2) as tried:
+                self.assertEqual(state.State(self.state).engine("abc123"), {"port": 3246})
+            self.assertEqual(tried, [3])
+            with refused(self.state / state.TOKEN, 1) as tried:
+                self.assertEqual(state.State(self.state).token(), token)
+            self.assertEqual(tried, [2])
 
 
 class StoreTest(unittest.TestCase):

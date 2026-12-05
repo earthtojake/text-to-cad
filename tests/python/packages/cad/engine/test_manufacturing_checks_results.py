@@ -161,6 +161,20 @@ class SameResultTest(unittest.TestCase):
 class KeptResultTest(unittest.TestCase):
     """The same check of the same bytes is the result kept on disk: no process measures it."""
 
+    def test_a_file_renamed_over_as_its_bytes_are_read_keys_the_check_by_them_once_the_rename_is_done(self) -> None:
+        # Windows refuses an open of a file for the moment a build renames the new one over it: the check's key reads
+        # the file once the rename is done, never answering that the document does not read.
+        from cad._engine import atomic_replace, checks
+        from tests.python.support.refusals import refused
+
+        with tempfile.TemporaryDirectory() as folder:
+            source = Path(folder) / "part.xbf"
+            source.write_bytes(b"the part's bytes")
+            whole = checks.digest(source)
+            with mock.patch.object(atomic_replace, "WINDOWS", True), refused(source, 2) as tried:
+                self.assertEqual(checks.digest(source), whole)
+            self.assertEqual(tried, [3])
+
     def test_rewritten_printer_settings_change_the_check_key(self) -> None:
         from cad._internal import manufacturing
         from cad._engine import api, checks

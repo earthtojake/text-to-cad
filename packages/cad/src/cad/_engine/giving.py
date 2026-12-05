@@ -4,17 +4,21 @@ with no file read (``reading``'s door: ``lacking``, ``parts``, ``take``).
 
 **What is handed** (``rows``): of a build answered ``done``, each document the run was asked for (the reports' roots,
 never their child models) whose ``.xbf`` that build wrote (its report's file ``written``), saved by this process of a
-description (``build.handed``: a model taken whole from its file holds none), whose file is still the size the build
-wrote, and where the run's environment does not say ``CAD_READER=0``: its path, the state the build left the file in
+description (``build.handed``: a model taken whole from its file holds none), whose file is still the one the build
+moved into place (``document.landed``: a file another process wrote since -- another run of the script, a copy, a
+checkout, of any size -- is the document, its reader's to read, and nothing of this build is handed for it), and
+where the run's environment does not say ``CAD_READER=0``: its path, the state the build left the file in
 (``ids.stamp``), the description, the keys of the parts it names, its build closure, the bytes of the parts this
 build gave libcad first (``document.fresh``) and the key of the file's reader (``readers.key``). The worker's state
-says so before the run is answered (``promised``: its ``handing``, by file, the version and the reader), and drops
-each once it is handed, whatever came of it: a read of that file's reader meanwhile waits for it rather than read
-the file (``reading``).
+says so before the run is answered (``promised``: its ``handing``, by file, the version, the reader and when), and
+drops each once it is handed, whatever came of it: a read of that file's reader meanwhile waits for it rather than
+read the file (``reading``), while the promise is recent or the hand-off under way.
 
-**How** (``Giver``): on a thread of the worker's own (``cad-give``), never the line's, so a build asked meanwhile
-runs at once and its run is answered first; per file only the newest version waits, and one the next build rewrote
-before its turn is the reader's to refuse (``stale``). The thread dials the file's reader, or, where none is alive,
+**How** (``Giver``): on threads of the worker's own (``cad-give``), one per file while that file has a version to
+hand, never the line's, so a build asked meanwhile runs at once and its run is answered first, and no file's
+hand-off waits on another's -- a reader in a long read refuses a version past ``reading.BUSY_SECONDS`` (``busy``),
+and one that does not answer holds its own file's thread alone; per file only the newest version waits, and one the
+next build rewrote before its turn is the reader's to refuse (``stale``). The thread dials the file's reader, or, where none is alive,
 starts one where there is room (``readers.begin``: under the readers' cap, asking none to retire; with no room
 nothing is handed, and the file is read by the reader the next read starts), asks what
 it ``lacking`` of the version (a reader just started holds nothing, and reads the file, which is it), and sends
@@ -42,6 +46,7 @@ import json
 import os
 import sys
 import threading
+import time
 from collections import OrderedDict
 from dataclasses import dataclass, field
 from pathlib import Path
@@ -70,8 +75,7 @@ class Row:
 def rows(reports: list[dict[str, Any]], fresh: dict[str, bytes]) -> list[Row]:
     """What of a build's ``reports`` is handed on (the module docstring); ``fresh`` the parts it gave libcad first, by
     key (``document.fresh``)."""
-    from cad._engine import build, readers
-    from cad._engine.ids import stamp
+    from cad._engine import build, document, readers
 
     if os.environ.get("CAD_READER", "").strip() == "0":
         return []
@@ -83,23 +87,22 @@ def rows(reports: list[dict[str, Any]], fresh: dict[str, bytes]) -> list[Row]:
         made = build.handed(xbf)
         if made is None:
             continue
-        description, keys, closure, size = made
-        try:
-            state = os.stat(xbf)
-        except OSError:
-            continue
-        if state.st_size != size:
-            continue  # rewritten since by another process: the file is the document, its reader's to read
+        description, keys, closure = made
+        version = document.landed(xbf)
+        if version is None:
+            continue  # written since by another process: the file is the document, its reader's to read
         path = str(Path(xbf).resolve())
-        found.append(Row(path, stamp(state), description, keys, closure,
+        found.append(Row(path, version, description, keys, closure,
                          {key: fresh[key] for key in keys if key in fresh}, readers.key(path)))
     return found
 
 
-def promised(found: list[Row]) -> dict[str, dict[str, str]]:
+def promised(found: list[Row]) -> dict[str, dict[str, Any]]:
     """What a worker's state says it will hand of ``found`` (its ``handing``), written before its run is answered: by
-    file, the version and the key of the reader it goes to. A read of that file's reader waits for it (``reading``)."""
-    return {row.path: {"version": row.version, "reader": row.reader} for row in found}
+    file, the version, the key of the reader it goes to and when it said so (``since``). A read of that file's reader
+    waits for it while that is recent or the hand-off under way (``reading``)."""
+    now = time.time()
+    return {row.path: {"version": row.version, "reader": row.reader, "since": now} for row in found}
 
 
 def hand(row: Row) -> str:
@@ -206,16 +209,18 @@ def write(row: Row, go_on: Callable[[], bool] = lambda: True, before: str | None
 
 
 class _Newest:
-    """A thread of the worker's own that sees to rows in turn, only the newest of each file waiting (``give``);
-    ``stop`` drops what waits and ends it."""
+    """Threads of the worker's own that see to rows, only the newest of each file waiting (``give``): one thread, the
+    files in turn, or (``apart``) one per file while that file has a row waiting, so no file's row waits on another's;
+    ``stop`` drops what waits and ends them."""
 
     name = "cad-give"
+    apart = False
 
     def __init__(self) -> None:
         self.waiting: "OrderedDict[str, Row]" = OrderedDict()
         self.changed = threading.Condition()
         self.stopped = False
-        self.thread: threading.Thread | None = None
+        self.threads: dict[str | None, threading.Thread] = {}  # by file where ``apart``, else the one thread's (None)
 
     def give(self, found: list[Row]) -> None:
         if not found:
@@ -228,9 +233,11 @@ class _Newest:
                 if older is not None:
                     self.carried(older, row)
                 self.waiting[row.path] = row
-            if self.thread is None:
-                self.thread = threading.Thread(target=self._run, name=self.name, daemon=True)
-                self.thread.start()
+                which = row.path if self.apart else None
+                if which not in self.threads:
+                    self.threads[which] = threading.Thread(target=self._run, args=(which,), name=self.name,
+                                                           daemon=True)
+                    self.threads[which].start()
             self.changed.notify_all()
 
     @staticmethod
@@ -251,15 +258,21 @@ class _Newest:
     def started(self) -> None:
         """Its thread, as it starts."""
 
-    def _run(self) -> None:
+    def _run(self, which: str | None) -> None:
+        """The rows of file ``which`` (each file's in turn where it is None), until none waits (until ``stop``)."""
         self.started()
         while True:
             with self.changed:
-                while not self.waiting and not self.stopped:
-                    self.changed.wait()
-                if self.stopped:
+                if which is None:
+                    while not self.waiting and not self.stopped:
+                        self.changed.wait()
+                    row = None if self.stopped else self.waiting.popitem(last=False)[1]
+                else:
+                    row = None if self.stopped else self.waiting.pop(which, None)
+                    if row is None:
+                        del self.threads[which]  # the file's next row starts another
+                if row is None:
                     return
-                _path, row = self.waiting.popitem(last=False)
             self.see_to(row)
 
     def see_to(self, row: Row) -> None:
@@ -267,9 +280,12 @@ class _Newest:
 
 
 class Giver(_Newest):
-    """The thread that hands a worker's documents on (the module docstring): ``give`` queues a build's rows, the
-    newest per file; ``stop`` drops what waits and ends it, its ``writer`` too. ``told(row, outcome)`` hears what came
-    of each, and ``wrote(row, did)`` what was written of it for a page (``Writer``, paused while ``idle`` says no)."""
+    """The threads that hand a worker's documents on, one per file (the module docstring): ``give`` queues a build's
+    rows, the newest per file; ``stop`` drops what waits and ends them, its ``writer`` too. ``told(row, outcome)``
+    hears what came of each, and ``wrote(row, did)`` what was written of it for a page (``Writer``, paused while
+    ``idle`` says no)."""
+
+    apart = True
 
     def __init__(self, told: Callable[[Row, str], None] = lambda _row, _outcome: None,
                  wrote: Callable[[Row, dict[str, Any]], None] = lambda _row, _did: None,

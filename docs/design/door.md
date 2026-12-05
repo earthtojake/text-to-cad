@@ -81,16 +81,31 @@ connections' pairs in `clients/`. On Windows it is a loopback port and a token o
 `<port> <token>` into its `port` file once it listens (`door.Loopback`), the hello carrying the token as above
 and refused before anything else is read without it, and the file removed as the door closes. A bind the system
 refuses is raised to the caller, which does the work in its own process instead; a sandbox that refuses the
-port refuses no FIFO, so on POSIX the door works there.
+port refuses no FIFO, so on POSIX the door works there. A caller waiting for a frame never waits on the pipe alone
+(`door.Patient`, `Connection.watch`): a pipe ends only when every process holding its other end has let it go, so
+every half second with nothing read it asks whether the process the entry's record names still runs
+(`workers.Worker.gone`), and one gone is the worker lost, once what it wrote before is read. A loopback connection
+ends with its process, which alone holds it; its reads wait half a second at a time all the same (`door.PatientSocket`):
+Windows hands a console's Ctrl-C to a process between its calls alone, never inside a blocking read of a socket, so a
+command waiting on a build that writes nothing for minutes is interrupted at once.
 
 - **The record.** Beside the doors are the files that say which workers live (`record`): an
-  entry's `lock`, held for its process's whole life, is its liveness, never a signal; its `record.json`, written
-  once, says what it is, and its `state.json` what it does now, each written whole (a temporary file synced and
-  renamed over it) and read without a lock, a missing or broken one being unknown. A folder made for a worker
+  entry's `lock`, held for its process's whole life, is its liveness, never a signal, and its process's alone: no
+  child it forks holds a copy (`cad._engine.forked`, which keeps the door's descriptors and each connection's from
+  a forked child the same way); its `record.json`, written
+  once, says what it is -- and which process: its id and when it started, never signalled or measured by its id
+  alone (**A recorded process**, [workers.md](workers.md)) --, and its `state.json` what it does now, each written whole (a temporary file synced and
+  renamed over it) and read without a lock, a missing or broken one being unknown, whatever its bytes. A folder made for a worker
   about to start counts as starting for 30 seconds (`record.STARTING_SECONDS`) until its process takes the lock
   (`record.claim`); one whose lock is free after that is a dead process's, which `record.sweep` removes, keeping
   what it printed (`stderr.log`) as `<key>.crash.log` for a day. A process that ends cleanly removes its own
-  (`Held.let_go`). Admissions, sweeps, claims and let-gos each hold `registry.lock` for that moment alone.
+  (`Held.let_go`). Admissions, sweeps, claims and let-gos each hold `registry.lock` for that moment alone, its
+  holder named in it (its id and start, after its first byte) while it does. A process waits for it 10 seconds at most
+  (`record.LOCK_SECONDS`), once while another holds it longer -- stopped or paused as it held it, a Ctrl-Z, a
+  debugger -- and is then told which process holds it (`record.Locked`); where its file cannot be opened, it is told
+  so at once. A change fails then: a run builds in its own process, saying why. A look (`record.alive`, `record.lives`) is made
+  without it, which no claim meets while it cannot be had, so `cad status` lists what runs and `cad stop` stops it,
+  each saying why (`record.refusal`); a member that leaves lets go of its own lock alone, its folder swept later.
 - **Who goes.** At the cap on workers (`CAD_WORKERS`, else the cores), an admission (`record.admit`)
   marks the least recently used idle worker nobody watches to retire (its `retiring` file), and with none it
   exceeds the cap rather than retire a watched or busy one. A holder watches an entry by a lease,
