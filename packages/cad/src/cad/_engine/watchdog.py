@@ -252,7 +252,16 @@ def _write(path: str, value: dict[str, Any]) -> None:
             json.dump(value, file, separators=(",", ":"))
             file.flush()
             os.fsync(file.fileno())
-        os.replace(staged, path)
+        # A scanner reading the file just written refuses its rename for a moment, as cad's rename helper waits out
+        # (this file imports the standard library alone); the run reads the file only once the member is ended.
+        for wait in (0.05, 0.1, 0.2, 0.4, None):
+            try:
+                os.replace(staged, path)
+                break
+            except PermissionError:
+                if wait is None:
+                    raise
+                time.sleep(wait)
     finally:
         try:
             os.unlink(staged)
