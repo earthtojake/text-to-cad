@@ -29,6 +29,17 @@ it('shows the name alone, with no glyph and no menu of its own: moving to anothe
   expect(document.querySelector('[data-navbar-project]')).toBeNull();
 });
 
+it('names an .xbf by its name without the extension, from its name or its path; any other file keeps its whole name', () => {
+  const { rerender } = render(<ViewerNavbar file="/home/me/models/bracket.xbf" />);
+  expect(name().textContent).toBe('bracket');
+  rerender(<ViewerNavbar file={MODEL} name="Bracket.XBF" />);
+  expect(name().textContent).toBe('Bracket');
+  rerender(<ViewerNavbar file="/home/me/models/bracket.step" />);
+  expect(name().textContent).toBe('bracket.step');
+  rerender(<ViewerNavbar file="/home/me/models/.xbf" />);
+  expect(name().textContent).toBe('.xbf');
+});
+
 it("puts the project's name and a slash before the document's, muted, a button where it has no address: a press goes to the home at it, counted", () => {
   const reports: { control: string; count: number }[][] = [];
   const onOpen = vi.fn();

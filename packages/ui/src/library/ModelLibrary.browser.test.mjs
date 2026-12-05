@@ -108,14 +108,14 @@ test("a wide home has its places in a 216px sidebar on the panel's surface, full
     assert.deepEqual([cards.every(([, width]) => width >= 200), new Set(cards.slice(0, 5).map(([x]) => x)).size], [true, 5], "every card at least 200px, five across");
     assert.equal(cards[0][0], 216 + 16);
     // A card's line is its activity alone, as Figma's: no project before it.
-    assert.match(await page.getByRole("link", { name: "Open housing.xbf", exact: true }).locator("[data-library-status]").textContent(), /^(Viewed|Edited) \d+h ago$/);
+    assert.match(await page.getByRole("link", { name: "Open housing", exact: true }).locator("[data-library-status]").textContent(), /^(Viewed|Edited) \d+h ago$/);
   } finally { await context.close(); }
 });
 
 test("a card and a place are real links: a plain click stays in this view, and ⌘ or Ctrl and a click opens a new tab at the address", async () => {
   const { context, page } = await home();
   try {
-    const card = page.getByRole("link", { name: "Open housing.xbf", exact: true });
+    const card = page.getByRole("link", { name: "Open housing", exact: true });
     assert.equal(await card.getAttribute("href"), "/id-housing.xbf");
     const [tab] = await Promise.all([context.waitForEvent("page"), card.click({ modifiers: ["ControlOrMeta"] })]);
     assert.equal(tab.url(), `${origin}/id-housing.xbf`);
@@ -557,7 +557,7 @@ for (const [label, options] of [["a touch phone", { ...devices["iPhone 13"], dev
     const { context, page } = await home("place=gearbox&path=housing/v3&from=housing.xbf&layout=list", { width: 390, height: 844 }, options);
     const press = (locator) => options.hasTouch ? locator.tap() : locator.click();
     try {
-      const back = page.getByRole("button", { name: "Back to housing.xbf" });
+      const back = page.getByRole("button", { name: "Back to housing" });
       await back.locator("xpath=self::*[@data-compact]").waitFor();
       await page.waitForFunction(() => document.getAnimations().every((animation) => animation.playState !== "running"));
       const head = await box(page.locator("[data-library-head]"));
@@ -596,8 +596,8 @@ for (const [label, options] of [["a touch phone", { ...devices["iPhone 13"], dev
 test("a wide home keeps the way back as its name and key and a path that fits whole, with no \"…\"", async () => {
   const { context, page } = await home("place=gearbox&path=housing/v3&from=housing.xbf&layout=list", { width: 1280, height: 800 });
   try {
-    const back = page.getByRole("button", { name: "Back to housing.xbf" });
-    assert.deepEqual([await back.locator("kbd").textContent(), await back.locator("span.truncate").textContent(), await back.locator("svg").count(), await back.getAttribute("data-compact")], ["Esc", "Back to housing.xbf", 0, null]);
+    const back = page.getByRole("button", { name: "Back to housing" });
+    assert.deepEqual([await back.locator("kbd").textContent(), await back.locator("span.truncate").textContent(), await back.locator("svg").count(), await back.getAttribute("data-compact")], ["Esc", "Back to housing", 0, null]);
     assert.equal((await page.locator("[data-library-crumbs]").innerText()).replace(/\s+/g, " ").trim(), "gearbox / housing / v3");
     assert.equal(await page.getByRole("button", { name: "Parent folders" }).count(), 0);
   } finally { await context.close(); }
@@ -847,7 +847,7 @@ test("a project's top page leads with Recent, one row of the cards' grid, then A
     const shown = await cards();
     assert.deepEqual([shown.length, new Set(shown.map(([, y]) => y)).size, shown.map(([x, , width]) => [x, width])], [5, 1, listed]);
     // Newest first; each card's line its activity alone, as a card's always is.
-    assert.deepEqual(await page.locator("[data-library-recent] [data-library-label]").allTextContents(), ["plate_0.dxf", "plate_1.dxf", "plate_2.dxf", "housing.xbf", "plate_3.dxf"]);
+    assert.deepEqual(await page.locator("[data-library-recent] [data-library-label]").allTextContents(), ["plate_0.dxf", "plate_1.dxf", "plate_2.dxf", "housing", "plate_3.dxf"]);
     assert.equal(await page.locator("[data-library-recent] [data-library-status]").first().textContent(), "Viewed 30m ago");
     // A narrower window takes cards out of the row, a wider one puts them back, with no reload.
     await page.setViewportSize({ width: 1100, height: 900 });
@@ -955,7 +955,7 @@ test("a file that is no document is a 46px tile of the folders' family after the
     const rows = page.locator("[data-library-all] .cad-library-row");
     await rows.first().waitFor();
     const named = await rows.evaluateAll((nodes) => nodes.map((node) => [node.querySelector("[data-library-label]").textContent, node.querySelector('[data-column="type"]').textContent]));
-    assert.deepEqual(named.slice(3), [["gearbox.xbf", "Assembly"], ["spur_gear.xbf", "Part"], ["bearing-6204-datasheet.pdf", "PDF"], ["build.py", "PY"], ["NOTES.md", "MD"],
+    assert.deepEqual(named.slice(3), [["gearbox", "Assembly"], ["spur_gear", "Part"], ["bearing-6204-datasheet.pdf", "PDF"], ["build.py", "PY"], ["NOTES.md", "MD"],
       ["gearbox.f3d", "F3D"], ["tolerances.dat", "DAT"], ["Makefile", "—"]]);
   } finally { await context.close(); }
   // Nothing here opens it: said in the place's line, under the heading row.
@@ -986,7 +986,7 @@ test("a search's result that cad does not open is a 46px tile after the cards, a
     await page.getByRole("searchbox", { name: "Search models" }).fill("gearbox");
     const tiles = page.getByRole("list", { name: "Other files" });
     await tiles.getByRole("button", { name: "Open gearbox.f3d", exact: true }).waitFor();
-    await page.getByRole("link", { name: "Open gearbox.xbf", exact: true }).waitFor();
+    await page.getByRole("link", { name: "Open gearbox", exact: true }).waitFor();
     // Measured as drawn: the card above, the file a 46px tile of the folders' size 16px under the cards, in their column.
     const cards = await box(page.getByRole("list", { name: "Files", exact: true }));
     const [card, tile] = [await box(page.locator(".cad-library-card").first()), await box(tiles.locator("> li").first())];
@@ -997,10 +997,10 @@ test("a search's result that cad does not open is a 46px tile after the cards, a
     await page.getByRole("button", { name: "List" }).click();
     const rows = page.locator(".cad-library-row");
     // Await the condition, not the first row that is there: the search's results stay on screen across the switch, never the whole folder.
-    await page.waitForFunction(() => JSON.stringify([...document.querySelectorAll(".cad-library-row [data-library-label]")].map((node) => node.textContent)) === '["gearbox.xbf","gearbox.f3d"]');
+    await page.waitForFunction(() => JSON.stringify([...document.querySelectorAll(".cad-library-row [data-library-label]")].map((node) => node.textContent)) === '["gearbox","gearbox.f3d"]');
     const drawn = await rows.evaluateAll((nodes) => nodes.map((node) => [node.querySelector("[data-library-label]")?.textContent,
       [...node.querySelectorAll("[data-column]")].map((cell) => cell.textContent.trim())]));
-    assert.deepEqual(drawn.map(([name]) => name), ["gearbox.xbf", "gearbox.f3d"]);
+    assert.deepEqual(drawn.map(([name]) => name), ["gearbox", "gearbox.f3d"]);
     assert.equal(drawn.every(([, cells]) => cells.length === 3 && cells.every(Boolean)), true, JSON.stringify(drawn));
     assert.equal(await page.getByText("Standalone").count(), 0);
   } finally { await context.close(); }

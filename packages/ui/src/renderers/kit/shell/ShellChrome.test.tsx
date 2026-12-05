@@ -883,6 +883,13 @@ it("Preview's Display is pressed while its card is open and a second press close
   expect([button().getAttribute('aria-pressed'), previewSettings()]).toEqual(['false', null]);
 });
 
+it("Preview's bar names a model as the navbar does, without its .xbf", async () => {
+  const user = userEvent.setup({ skipHover: true });
+  frame({ name: 'arm.xbf' });
+  await enterPreview(user);
+  expect(previewBar()!.querySelector('[data-preview-name]')!.textContent).toBe('arm');
+});
+
 it("under a FileViewer the navbar steps aside for Preview's bar, and is back as Preview closes", async () => {
   const user = userEvent.setup({ skipHover: true });
   const host = testHost({ links: viewerLinks({ version: '0.7.5' }), environment: { colorScheme: 'light', platform: 'darwin' },

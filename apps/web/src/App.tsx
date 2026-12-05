@@ -1,5 +1,5 @@
 import { useCallback, useEffect, useMemo, useRef, useState, useSyncExternalStore } from 'react';
-import { CadViewer, normalizePath, type CadViewerProps, type ViewerShown } from '@cad/ui/cad-viewer';
+import { CadViewer, fileLabel, normalizePath, type CadViewerProps, type ViewerShown } from '@cad/ui/cad-viewer';
 import { createLiveRegistry, type HistoryPort, type NavigationTarget } from '@cad/ui/host';
 import { useViewerShell } from '@cad/ui/shell';
 import type { TabStore } from '@cad/ui/tab-store';
@@ -76,13 +76,13 @@ export default function App({ client, workspace, history, tabStore, settings = n
     if (fallback) void client.documents.open(normalizePath(fallback), { keep: true })
       .then(document => history.go({ document: document.id, place: history.current().place }, 'replace'), () => {});
   }, []);
-  // The page is named after the document on screen alone ("bracket.step", "juno"); the home after its place ("Recents ·
-  // text-to-cad", "gearbox · text-to-cad"), so a tab of each tells them apart; a document not read yet, or the home
-  // before it has said, is "text-to-cad".
+  // The page is named after the document on screen alone, by its label (`fileLabel`: "bracket.step", "juno",
+  // "bracket" for bracket.xbf); the home after its place ("Recents · text-to-cad", "gearbox · text-to-cad"), so a tab
+  // of each tells them apart; a document not read yet, or the home before it has said, is "text-to-cad".
   const step = useSyncExternalStore(history.subscribe, history.current, history.current);
   const [shown, setShown] = useState<ViewerShown | null>(null);
   useEffect(() => {
-    const named = shown && 'document' in shown ? (shown.document.id === step.document ? shown.document.name : '')
+    const named = shown && 'document' in shown ? (shown.document.id === step.document ? fileLabel(shown.document.name) : '')
       : shown && !step.document ? `${shown.name} · text-to-cad` : '';
     document.title = named || 'text-to-cad';
   }, [shown, step]);

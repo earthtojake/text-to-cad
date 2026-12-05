@@ -89,7 +89,7 @@ it("opens as a dialog with the keyboard in its input, reads the library as it op
   expect(source.projects).toHaveBeenCalledTimes(1);
   // Nothing typed: the folder of the project the document on screen is in, as its host lists it.
   expect(source.folder).toHaveBeenCalledWith('p1', { path: '' });
-  expect(groups()).toEqual([['In drive', [['actuator.xbf', 'On screen'], ['gear.step', 'STEP'], ['shaft.stl', 'STL']]]]);
+  expect(groups()).toEqual([['In drive', [['actuator', 'On screen'], ['gear.step', 'STEP'], ['shaft.stl', 'STL']]]]);
   const own = options()[0];
   expect([own.getAttribute('aria-current'), own.getAttribute('aria-disabled'), own.hasAttribute('href')]).toEqual(['page', 'true', false]);
   // The keys start on the first row that opens; a press on its own row opens nothing and keeps it open.
@@ -106,7 +106,7 @@ it("says an .xbf is an XBF where its parts are not known, and a file its format,
   const user = userEvent.setup();
   render(<Page source={library()} current={{ id: GEAR.id, path: GEAR.path, project: { id: 'p1', name: 'drive', folder: '' } }} />);
   await openSearch(user);
-  expect(groups()).toEqual([['In drive', [['actuator.xbf', 'XBF'], ['gear.step', 'On screen'], ['shaft.stl', 'STL']]]]);
+  expect(groups()).toEqual([['In drive', [['actuator', 'XBF'], ['gear.step', 'On screen'], ['shaft.stl', 'STL']]]]);
 });
 
 it("says a model is a Part when its document holds one part and an Assembly when it holds more, an xbf too; a file of another format keeps its format", async () => {
@@ -114,7 +114,21 @@ it("says a model is a Part when its document holds one part and an Assembly when
   const documents = [doc('/w/drive/hinge.xbf', { parts: 2 }), doc('/w/drive/pin.xbf', { parts: 1 }), doc('/w/drive/unread.xbf'), doc('/w/drive/pair.step', { parts: 2 }), GEAR];
   render(<Page source={library({ folder: folderOf(documents) })} current={{ id: GEAR.id, path: GEAR.path, project: { id: 'p1', name: 'drive', folder: '' } }} />);
   await openSearch(user);
-  expect(groups()).toEqual([['In drive', [['hinge.xbf', 'Assembly'], ['pin.xbf', 'Part'], ['unread.xbf', 'XBF'], ['pair.step', 'STEP'], ['gear.step', 'On screen']]]]);
+  expect(groups()).toEqual([['In drive', [['hinge', 'Assembly'], ['pin', 'Part'], ['unread', 'XBF'], ['pair.step', 'STEP'], ['gear.step', 'On screen']]]]);
+});
+
+it("names a model's row without its .xbf, unless another row would read alike; the words find its whole name, and a pick hands on that name", async () => {
+  const user = userEvent.setup();
+  const pin = doc('/w/drive/pin.xbf', { id: 'pin', project: 'p1' });
+  const documents = [doc('/w/drive/hinge.xbf', { project: 'p1' }), doc('/w/drive/hinge', { project: 'p1' }), pin, GEAR];
+  const source = library({ folder: folderOf(documents) });
+  render(<Page source={source} current={{ id: GEAR.id, path: GEAR.path, project: { id: 'p1', name: 'drive', folder: '' } }} />);
+  await openSearch(user);
+  expect(rowNames()).toEqual(['hinge.xbf', 'hinge', 'pin', 'gear.step']);
+  await user.type(input(), 'pin.xbf');
+  await waitFor(() => expect(rowNames()).toEqual(['pin']));
+  await user.keyboard('{Enter}');
+  expect(source.open).toHaveBeenCalledWith('pin', 'pin.xbf');
 });
 
 it("asks the host for the project on screen's files that hold the words, then finds the library's others; a row says its project, or a dash, and the words found are lit", async () => {

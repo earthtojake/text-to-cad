@@ -23,6 +23,9 @@ export function baseName(path: string): string {
   return normal.slice(normal.lastIndexOf('/') + 1) || normal;
 }
 
+/** A file's name as the viewer labels it to a person (`lib/fileLabel.ts`). */
+export { fileLabel, fileLabels } from '../lib/fileLabel.js';
+
 /** `name` inside the folder `folder`. */
 export function joinPath(folder: string, name: string): string {
   const base = normalizePath(folder);

@@ -25,7 +25,9 @@ await build({
     // The tab store the host really uses; nothing else of the shared UI renders here.
     plugin.onResolve({ filter: /^@cad\/ui\/tab-store$/ }, () => ({ path: fileURLToPath(new URL('../../../packages/ui/src/tab-store/index.ts', import.meta.url)) }));
     plugin.onLoad({ filter: /.*/, namespace: 'host-test' }, args => {
-      if (args.path.endsWith('/cad-viewer')) return { contents: `let current; export function CadViewer(props){current=props; return null;} export const snapshot=()=>current; export const normalizePath=path=>String(path||'').trim().replace(/\\\\/g,'/').replace(/(.)\\/+$/,'$1');`, loader: 'js' };
+      // Its file labels are its own (`@cad/ui/catalog`'s): the page's title reads them.
+      if (args.path.endsWith('/cad-viewer')) return { contents: `let current; export function CadViewer(props){current=props; return null;} export const snapshot=()=>current; export const normalizePath=path=>String(path||'').trim().replace(/\\\\/g,'/').replace(/(.)\\/+$/,'$1'); export {fileLabel} from '@cad/ui/catalog';`,
+        loader: 'js', resolveDir: fileURLToPath(new URL('.', import.meta.url)) };
       return { contents: `const links={version:'0.7.4',release:'r',github:'g',discord:'d',issues:'i'}; export const useViewerLinks=()=>links;`, loader: 'js' };
     });
   } }],
@@ -150,6 +152,9 @@ test('the web host hands the viewer its documents, its workspace and the browser
     // The page is named after the document on screen once the view has read it; the home after its place.
     await act(() => viewer().onShown({ document: { id: ONE, name: 'one.step' } }));
     assert.equal(window.document.title, 'one.step');
+    // A model by its name alone, as the navbar names it: no .xbf.
+    await act(() => viewer().onShown({ document: { id: ONE, name: 'one.xbf' } }));
+    assert.equal(window.document.title, 'one');
     await act(() => history.go({ document: '', place: { view: 'project', project: 'p1' } }));
     assert.equal(window.document.title, 'text-to-cad', 'a place not said yet: the page\'s own name');
     await act(() => viewer().onShown({ home: { view: 'project', project: 'p1' }, name: 'gearbox' }));
@@ -367,6 +372,8 @@ test("a share's page hands the viewer what its prompts name the model by, nothin
   const tabStore = createTabStore(sessionTabRecord(window.sessionStorage));
   try {
     await act(() => root.render(createElement(BundleApp, { client, tabStore, promptSubject: subject })));
+    // The tab is named after the model as the navbar names it, with no .xbf.
+    assert.equal(window.document.title, 'bracket');
     assert.deepEqual(snapshot().host.promptSubject, { resource: { kind: 'url', url: `https://cad.example/${id}` } });
     // What the page offers of the files is its prompt's line: no host action in the navbar, and no file menu.
     assert.deepEqual(['fullSize', 'navbarActions'].filter(name => name in snapshot()), []);

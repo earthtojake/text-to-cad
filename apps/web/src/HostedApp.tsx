@@ -1,6 +1,6 @@
 import { useEffect, useMemo, useState } from 'react';
 import { Box, KeyRound } from 'lucide-react';
-import { CadViewer, type CadViewerProps } from '@cad/ui/cad-viewer';
+import { CadViewer, fileLabel, type CadViewerProps } from '@cad/ui/cad-viewer';
 import { createLiveRegistry, type AccountPort, type HistoryPort, type NavigationTarget, type PromptSubject, type ViewStep } from '@cad/ui/host';
 import type { LibraryAction, LibraryOptions, LibraryRow } from '@cad/ui/library';
 import type { TabStore } from '@cad/ui/tab-store';
@@ -93,10 +93,10 @@ function useLibrary(workspace: HostedWorkspace, onSignedOut: () => void): Librar
         return [
           ...(share ? [
             { id: 'copy-link', label: t('hosted.home.copyLink'), perform: () => pageClipboard.writeText(share.link) },
-            { id: 'unshare', label: t('hosted.home.unshare'), confirm: { title: t('hosted.home.unshareTitle', { name: row.name }),
+            { id: 'unshare', label: t('hosted.home.unshare'), confirm: { title: t('hosted.home.unshareTitle', { name: fileLabel(row.name) }),
               description: t('hosted.home.unshareBody'), action: t('hosted.home.unshareAction') }, perform: () => after(changes.deleteShare(share.id)) },
           ] : []),
-          { id: 'delete', label: t('hosted.home.delete'), destructive: true, confirm: { title: t('hosted.home.deleteTitle', { name: row.name }),
+          { id: 'delete', label: t('hosted.home.delete'), destructive: true, confirm: { title: t('hosted.home.deleteTitle', { name: fileLabel(row.name) }),
             description: t('hosted.home.deleteBody'), action: t('hosted.home.deleteAction') }, perform: () => after(changes.deleteDocument(row.id)) },
         ];
       },
@@ -131,7 +131,7 @@ export default function HostedApp({ client, tabStore, language = null, promptSub
     return () => controller.abort();
   }, [toSignin]);
   const name = client?.document.name ?? '';
-  useEffect(() => { document.title = client ? name || 'text-to-cad' : translateIn(locale, 'home.place.models'); }, [client, name, locale]);
+  useEffect(() => { document.title = client ? fileLabel(name) || 'text-to-cad' : translateIn(locale, 'home.place.models'); }, [client, name, locale]);
   const exported = Boolean(client?.document.exports);
   const downloads = useMemo(() => (exported ? createBrowserDownloads() : undefined), [exported]);
   const navigation = useMemo(() => ({ openBeside: { kind: 'tab' as const, places: false,

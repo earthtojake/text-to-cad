@@ -34,6 +34,7 @@ import { activityLabel, ageLabel, lastActivity } from "../lib/age.js";
 import { NAVBAR_CONTROL_CLASS, NAVBAR_ROW_CLASS } from "../lib/navbarRow.js";
 import { hasOpenPopup, ownsEscape } from "../lib/popups.js";
 import { cn } from "../lib/utils.js";
+import { fileLabel, fileLabels } from "../lib/fileLabel.js";
 import { PlaceLink, plainClick } from "./LibraryPlaces.jsx";
 import { LibraryFrame } from "./LibrarySidebar.jsx";
 import { PICTURE_CLASS, ROW_PICTURE_CLASS } from "./thumbnails.js";
@@ -156,9 +157,9 @@ const RECENT_ROWS = 5;
 
 // A card's or a row's picture (`thumbnails.ts`'s one picture), read once it is on screen: the one its row names, else its
 // kind's glyph. A card's is its full width and carries its format's badge (`badge`: the system's chip, 8px in from the
-// picture's corner); a row's (`row`) is the search's row picture.
-function Picture({ item, load, opening = false, badge = null, row = false }: {
-  item: HomeRow; load(item: HomeRow): Promise<string | null>; opening?: boolean; badge?: string | null; row?: boolean }) {
+// picture's corner); a row's (`row`) is the search's row picture. Its spinner says the row's `label`.
+function Picture({ item, label, load, opening = false, badge = null, row = false }: {
+  item: HomeRow; label: string; load(item: HomeRow): Promise<string | null>; opening?: boolean; badge?: string | null; row?: boolean }) {
   const { t } = useI18n();
   const element = useRef<HTMLSpanElement>(null);
   const [image, setImage] = useState<string | null>(null);
@@ -184,7 +185,7 @@ function Picture({ item, load, opening = false, badge = null, row = false }: {
       : <DocumentGlyph path={item.path} className="size-glyph" strokeWidth={TREE_GLYPH_STROKE} />}
     {badge ? <Badge variant="secondary" className="absolute top-2 left-2 h-chip border-border font-medium" aria-hidden="true" data-library-format="">{badge}</Badge> : null}
     {opening ? <span className="absolute inset-0 grid place-items-center bg-background/50 text-foreground" data-library-opening="">
-      <Spinner className="size-glyph" aria-label={t("home.openingAria", { name: item.name })} /></span> : null}
+      <Spinner className="size-glyph" aria-label={t("home.openingAria", { name: label })} /></span> : null}
   </span>;
 }
 
@@ -541,7 +542,7 @@ export function ModelLibrary({ workspace, onOpen, layout = "grid", onLayoutChang
     setOpening(item.path);
     void Promise.resolve(fileActions?.apps?.(file)).then(files => {
       const opener = fileOpener(files);
-      if (!opener) throw new Error(t("home.noAppOpens", { name: item.name }));
+      if (!opener) throw new Error(t("home.noAppOpens", { name: labelOf(item) }));
       usage.used("file_open_app");
       return fileActions?.openApp?.(file, opener.target, opener.app);
     }).catch(fail).finally(() => setOpening(null));
@@ -640,6 +641,9 @@ export function ModelLibrary({ workspace, onOpen, layout = "grid", onLayoutChang
   const fitAcross = useColumns(recentGrid);
   const recent = place.view === "project" && !folderPath && !searching && shownProject && read ? patched(read.recent) : [];
   const recentShown = recent.slice(0, layout === "list" ? RECENT_ROWS : fitAcross);
+  // Each file's label (`fileLabels`): a model's name without its `.xbf`, unless that would read as another's beside it.
+  const labelled = fileLabels([...recentShown, ...matching].map(item => item.name));
+  const labelOf = (item: HomeRow) => labelled(item.name);
   const [recentLabel, allLabel] = [useId(), useId()];
   const now = Date.now();
   // The document just left, among the place's: its card is ringed and brought into view.
@@ -717,7 +721,7 @@ export function ModelLibrary({ workspace, onOpen, layout = "grid", onLayoutChang
         <Button variant={variant} size="icon-xs" className={cn(ACTION_CLASS, "text-muted-foreground aria-pressed:text-foreground")} aria-label={starLabel} aria-pressed={item.starred}
           data-library-star="" onClick={() => star(item)}><Star aria-hidden="true" fill={item.starred ? "currentColor" : "none"} /></Button>
       </TooltipHint> : null}
-      <FileMenu item={item} fileActions={fileActions} variant={variant} className={cn(ACTION_CLASS, MENU_BUTTON_CLASS)} label={t("home.actionsAria", { name: item.name })}
+      <FileMenu item={item} fileActions={fileActions} variant={variant} className={cn(ACTION_CLASS, MENU_BUTTON_CLASS)} label={t("home.actionsAria", { name: labelOf(item) })}
         items={document ? fileItems : fileItems.filter(entry => entry.action !== "copy-link")} onPerform={perform} onFail={fail}
         lead={document ? <>
           <DropdownMenuItem disabled={item.gone} onSelect={() => open(item)}>{t("home.menuOpen")}</DropdownMenuItem>
@@ -765,8 +769,8 @@ export function ModelLibrary({ workspace, onOpen, layout = "grid", onLayoutChang
   // A row's name: its picture (the search's row picture, its spinner over it while it is being opened), then its name in
   // the foreground at regular weight: a list's emphasis is colour.
   const name = (item: HomeRow) => <span className={cn(NAME_COLUMN_CLASS, "group-data-missing/entry:opacity-50")} data-library-name="">
-    <Picture item={item} load={load} opening={opening === item.path} row />
-    <span className="truncate text-foreground" data-library-label="">{item.name}</span>
+    <Picture item={item} label={labelOf(item)} load={load} opening={opening === item.path} row />
+    <span className="truncate text-foreground" data-library-label="">{labelOf(item)}</span>
     {options?.note?.(item) ? <span className="flex-none text-muted-foreground" data-library-note="">{options.note(item)}</span> : null}
   </span>;
   // A row's columns, muted, what a card says: its type (the card's badge), when a page last opened it and when it last
@@ -784,7 +788,7 @@ export function ModelLibrary({ workspace, onOpen, layout = "grid", onLayoutChang
     const document = isDocument(item);
     const from = document && left(item);
     const className = row ? ROW_OPEN_CLASS : CARD_OPEN_CLASS;
-    const label = t("home.openAria", { name: item.name });
+    const label = t("home.openAria", { name: labelOf(item) });
     return <li key={item.path} className={row ? ROW_CLASS : CARD_CLASS} data-missing={item.gone || undefined}
       data-opening={opening === item.path || undefined} data-from={from || undefined} ref={from ? ringed : undefined}>
       {document ? <PressTarget className={className} href={item.gone ? null : hrefOf?.(targetOf(item)) ?? null} disabled={item.gone}
@@ -819,12 +823,12 @@ export function ModelLibrary({ workspace, onOpen, layout = "grid", onLayoutChang
   const fileTile = (item: HomeRow) => {
     const busy = opening === item.path;
     const body = <>
-      {busy ? <Spinner className="size-glyph flex-none" aria-label={t("home.openingAria", { name: item.name })} />
+      {busy ? <Spinner className="size-glyph flex-none" aria-label={t("home.openingAria", { name: labelOf(item) })} />
         : <span className="flex flex-none text-muted-foreground"><DocumentGlyph path={item.path} className="size-glyph" strokeWidth={TREE_GLYPH_STROKE} /></span>}
-      <span className="truncate font-medium text-foreground" data-library-label="">{item.name}</span>
+      <span className="truncate font-medium text-foreground" data-library-label="">{labelOf(item)}</span>
     </>;
     return <li key={item.path} className={FILE_TILE_CLASS} data-opening={busy || undefined}>
-      {pressable(item) ? <PressTarget className={FILE_OPEN_CLASS} aria-label={t("home.openAria", { name: item.name })} aria-busy={busy || undefined}
+      {pressable(item) ? <PressTarget className={FILE_OPEN_CLASS} aria-label={t("home.openAria", { name: labelOf(item) })} aria-busy={busy || undefined}
         onPress={() => openFile(item)} data-library-file="">{body}</PressTarget>
         : <div className={cn(FILE_OPEN_CLASS, "cursor-auto")} data-library-file="">{body}</div>}
       {actions(item, "tile")}
@@ -847,9 +851,9 @@ export function ModelLibrary({ workspace, onOpen, layout = "grid", onLayoutChang
   // A document's card: its picture, badged, over its caption, the name, a card's title, over its one line. No glyph:
   // the picture and its badge say what it is.
   const card = (item: HomeRow) => entry(item, false, <>
-    <Picture item={item} load={load} opening={opening === item.path} badge={format(item) || null} />
+    <Picture item={item} label={labelOf(item)} load={load} opening={opening === item.path} badge={format(item) || null} />
     <span className={CAPTION_CLASS}>
-      <span className="truncate font-medium text-foreground" data-library-label="">{item.name}</span>
+      <span className="truncate font-medium text-foreground" data-library-label="">{labelOf(item)}</span>
       <span className="truncate text-muted-foreground" data-library-status="">{status(item)}</span>
     </span>
   </>);
@@ -984,7 +988,7 @@ export function ModelLibrary({ workspace, onOpen, layout = "grid", onLayoutChang
   // does the same after it (left out where nothing hovers: a finger has no Escape). Where the row lacks room for its
   // name (a phone's) it is the back arrow alone, the one the navbar's Back draws, a control wide: a name cut mid-word
   // reads as broken, and its accessible name ("Back to <name>") and its press stay. Sort gives up its name alike.
-  const backName = from ? t("home.backTo", { name: from.name }) : "";
+  const backName = from ? t("home.backTo", { name: fileLabel(from.name) }) : "";
   const backLabel = <><span className="truncate">{backName}</span><Kbd className="[@media(hover:none)]:hidden" aria-hidden="true">{ESCAPE_KEY}</Kbd></>;
   const backControl = back && from ? fit.compact
     ? <Button variant="outline" size="control" className="ml-auto w-control flex-none px-0" aria-label={backName} aria-keyshortcuts="Escape" onClick={back} data-library-back="" data-compact="">
