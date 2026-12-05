@@ -24,9 +24,10 @@ and keys, the points an STL places) is `arithmetic.py`'s plain products and sums
 numpy's BLAS or LAPACK, which sum and fuse as the CPU's kernel does. The file holds what the code
 built. Every file is written beside its
 target and moved over it, and only when its bytes change (`atomic_replace.put`): a target that
-holds them already is left as it is (`cad export` says `unchanged`). In a folder that takes no
-new file (read-only), the bytes are made aside and compared, so an unchanged file passes, and a
-changed or new one fails in one line naming the folder and its mode.
+holds them already is left as it is (`cad export` says `unchanged`). A file replaced keeps its
+mode, a read-only one too (`atomic_replace._keep_mode`); a new one has the mode the system gives.
+In a folder that takes no new file (read-only), the bytes are made aside and compared, so an
+unchanged file passes, and a changed or new one fails in one line naming the folder and its mode.
 
 - **Sources are documents**: an `.xbf` or a `.step` (read into a document first), or a
   document's id (its file, the model's `.xbf`, read as it is, and nothing is built); from Python, a

@@ -105,6 +105,25 @@ class StagingTest(unittest.TestCase):
         self.addCleanup(folder.cleanup)
         self.folder = Path(folder.name)
 
+    @unittest.skipIf(os.name == "nt", "Windows keeps a read-only flag, no mode")
+    def test_a_file_put_over_another_keeps_that_one_s_mode_a_read_only_one_too(self) -> None:
+        import stat
+
+        for mode in (0o444, 0o640, 0o600):
+            with self.subTest(mode=f"{mode:o}"):
+                target = self.folder / f"part-{mode:o}.xbf"
+                target.write_bytes(b"before")
+                os.chmod(target, mode)
+                written, _size = atomic_replace.put(target, lambda staged: staged.write_bytes(b"after"))
+                self.assertTrue(written)
+                self.assertEqual(target.read_bytes(), b"after")
+                self.assertEqual(stat.S_IMODE(target.stat().st_mode), mode)
+        new = self.folder / "new.xbf"
+        atomic_replace.put(new, lambda staged: staged.write_bytes(b"made"))
+        umask = os.umask(0)
+        os.umask(umask)
+        self.assertEqual(stat.S_IMODE(new.stat().st_mode), 0o666 & ~umask, "a new file: the mode the system gives")
+
     def test_a_stage_is_in_a_private_folder_of_its_own_that_goes_with_the_block(self) -> None:
         target = self.folder / "part.glb"
         with atomic_replace.staging(target) as stage:

@@ -106,7 +106,10 @@ SHA-256), said in one line on stderr (`cad: converted old.xbf from xbf/9 to xbf/
 opens a plain `xbf/10` and converts nothing; a model whose `xbf.read` converted it builds once more on its next run
 (`plate.xbf changed`), as for any input whose bytes changed. A file that cannot be written -- read-only, another user's, in a folder
 or on a volume that takes no new file, or changed while it was read -- is left as it is, and each read upgrades it
-again in memory, to the same document; so is a document read from bytes, which no file holds. Saving the upgrade
+again in memory, to the same document; so is a document read from bytes, which no file holds. One rule holds for
+every file cad rewrites: it keeps its mode. A rewrite nobody asked for, this upgrade, leaves a read-only file alone;
+a build, asked to write its model's `.xbf`, replaces a read-only one and keeps it read-only, as every write through
+`atomic_replace.put` keeps the mode of the file it replaces (an export's too, [exports.md](exports.md)). Saving the upgrade
 elsewhere is exporting it (`cad export old.xbf new.xbf`; over its own file is refused). No earlier release reads the
 file rewritten, and none needs to. A document cad wrote in any other format, an earlier
 one or a later one, is refused in one line, by a document's reader (libcad) and the kernel alike

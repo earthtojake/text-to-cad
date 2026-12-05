@@ -122,7 +122,8 @@ def put(target: Path | str, write: Callable[[Path], None], *, compare: bool = Tr
     ``compare``, a target that holds the new bytes already is left as it is, written to nothing.
     A folder that refuses the staging folder (read-only) is written to only when the bytes differ:
     they are made aside and compared, and a changed or missing target fails in one line naming the
-    folder and its mode. Returns whether the target was written, and its size."""
+    folder and its mode. A target replaced keeps its mode (``_keep_mode``). Returns whether the target was written,
+    and its size."""
     target = Path(target)
     name = staged or target.name
     try:
@@ -141,6 +142,7 @@ def put(target: Path | str, write: Callable[[Path], None], *, compare: bool = Tr
                 return False, size
             if stage is None:
                 raise FolderRefused(refused_folder(target))
+            _keep_mode(target, temporary)
             replace_atomic(temporary, target)
             return True, size
     finally:
@@ -174,6 +176,16 @@ def unwritable(target: Path | str) -> str | None:
             mode = "its mode unreadable"
         return f"cannot write {target}: the folder {folder} is not writable by this user ({mode})"
     return None
+
+
+def _keep_mode(target: Path, temporary: Path) -> None:
+    """The file that replaces ``target`` given its mode, where there is one: a file cad rewrites keeps its mode, a
+    read-only one too (the xbf's upgrade keeps it the same way, ``document._rewritten``)."""
+    try:
+        mode = stat.S_IMODE(os.stat(target).st_mode)
+    except OSError:
+        return  # a new file: the mode the system gives one
+    os.chmod(temporary, mode)
 
 
 def refused_folder(target: Path) -> str:
