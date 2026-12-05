@@ -545,4 +545,4 @@ never touches uv's cache by itself.
   3077 under CodeIntegrity › Operational. Smart App Control has no per-app exception; turning it
   off is under Settings › Privacy & security › Windows Security › App & browser control › Smart App
   Control settings, and once off it can be turned back on only by reinstalling Windows. Under WSL it
-  does not apply.
+  does not apply — see [install-wsl.md](install-wsl.md) for a step-by-step WSL install.
