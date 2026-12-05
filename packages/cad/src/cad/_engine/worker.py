@@ -585,6 +585,11 @@ IDLE_SECONDS = 20 * 60.0
 IDLE_VARIABLE = "CAD_WORKER_IDLE_SECONDS"
 # How often an idle worker looks at its memory and its idleness.
 TEND_SECONDS = 2.0
+# How long an idle member whose leases all read old waits, by its own clock from the look that finds them so, for one
+# to be renewed before it goes (``goes``): a lease's age is read by the wall clock and its holder renews it every third
+# of ``record.LEASE_SECONDS`` by a clock of its own, so after the computer sleeps, the holder is paused or the wall
+# clock steps forward, every lease reads old until its holder's next renewal.
+LEASE_GRACE_SECONDS = 45.0
 # How often a build's memory is read.
 CEILING_SECONDS = 1.0
 # What its ``stderr.log`` holds at most before it is rotated, once (``stderr.log.1``).
@@ -1295,8 +1300,11 @@ def goes(member: Any) -> bool:
     written to its state; whether it goes now -- asked to (``member.retiring``, or marked by an admission), its record
     gone, idle ``member.idle`` seconds with no lease watching it, or holding more than three quarters of its own
     memory ceiling (``member.ceiling``, ``near_ceiling``), so the next build or read, a fresh process's, has room to
-    grow, judged only while it neither reads nor takes a version. No other member's memory is read. ``member`` has
-    ``held``, ``folder``, ``key``, ``lock``, ``state``, ``set``, ``snapshot``, ``retiring``, ``idle``, ``busy`` and
+    grow, judged only while it neither reads nor takes a version. Where it has leases but every one reads old -- the
+    computer slept, a holder was paused, the wall clock stepped forward -- it goes only once none is renewed within
+    ``LEASE_GRACE_SECONDS`` of its own monotonic clock, counted from the look that first finds them so
+    (``member.stale_since``); with no lease left, at once. No other member's memory is read. ``member`` has ``held``,
+    ``folder``, ``key``, ``lock``, ``state``, ``set``, ``snapshot``, ``retiring``, ``idle``, ``busy`` and
     ``ceiling``, as ``Serving`` has."""
     from cad._engine import record
 
@@ -1311,7 +1319,15 @@ def goes(member: Any) -> bool:
         return True  # its record removed (its folder with it): nobody can reach it
     now = time.time()
     if now - float(member.snapshot().get("lastUsed") or now) >= member.idle and not member.held.entry.watched(now):
-        return True
+        if not member.held.entry.leases():
+            return True  # nobody watches
+        stale = getattr(member, "stale_since", None)
+        if stale is None:
+            member.stale_since = time.monotonic()
+        elif time.monotonic() - stale >= LEASE_GRACE_SECONDS:
+            return True  # none renewed: its holders are gone
+    else:
+        member.stale_since = None
     return not (member.busy or getattr(member, "taking", False)) and near_ceiling(resident, member.ceiling)
 
 

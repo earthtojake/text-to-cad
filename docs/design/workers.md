@@ -65,7 +65,11 @@ the others hold, and two whose builds end together decide nothing about each oth
   holds.
 - **Idle.** A worker nobody watches exits after `CAD_WORKER_IDLE_SECONDS` without a request (20 minutes). A
   document a page watches keeps its worker, and its file's reader where one is alive (never one started for it: a
-  lease in each's `watch/`), and no timer retires either (law 18).
+  lease in each's `watch/`), and no timer retires either (law 18). A lease's age is read by the wall clock, and its
+  holder renews it every 30 s by a clock of its own, so after the computer sleeps, the holder is paused or the clock
+  steps forward, every lease can read old for a moment: a member that finds them all old goes only where none is
+  renewed within `worker.LEASE_GRACE_SECONDS` (45 s) of that look, and one whose last lease is dropped goes at once.
+  A lease dropped as another reads the folder leaves the others to say.
 
 A retired worker's documents are their `.xbf` files from then on, and the script's next run starts a fresh one,
 which takes each model's document whole from its `.xbf` where its key is unchanged (**Build closure**, **The

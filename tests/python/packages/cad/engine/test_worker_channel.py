@@ -910,6 +910,52 @@ class LeaveTest(WorkerCase):
         lease.drop()
         awaited(lambda: not record.entries() and not alive(worker.pid), what="the idle worker gone")
 
+    def test_an_idle_member_whose_leases_all_read_old_waits_for_one_to_be_renewed_before_it_goes(self) -> None:
+        # After the computer sleeps, a holder is paused or the wall clock steps forward, every lease reads old at the
+        # member's first look, before its holder's next renewal: it goes only where none is renewed within
+        # ``LEASE_GRACE_SECONDS`` of its own clock from that look, and at once where no lease is left.
+        from cad._engine import record, worker as serving
+
+        class Member:
+            """An idle member as ``goes`` reads one, last used an hour ago, in a folder of its own."""
+
+            def __init__(self, folder: Path) -> None:
+                self.folder, self.key, self.ceiling, self.busy, self.idle = folder, folder.name, None, False, 60.0
+                self.held = mock.Mock()
+                self.held.entry = record.Entry(folder.name, folder)
+                self.lock, self.retiring = threading.Lock(), threading.Event()
+                self.state = {"state": "idle", "lastUsed": time.time() - 3600, "rssMb": None}
+
+            def set(self, **fields) -> None:
+                self.state.update(fields)
+
+            def snapshot(self) -> dict:
+                return dict(self.state)
+
+        folder = self.root / ("e" * 16)
+        folder.mkdir()
+        (folder / record.RECORD).write_text("{}", encoding="utf-8")
+        self.assertTrue(serving.goes(Member(folder)), "no lease: nobody watches")
+        lease = record.Lease(folder, "page-1")
+        lease.renew()
+        member = Member(folder)
+        self.assertFalse(serving.goes(member), "watched")
+        old = time.time() - record.LEASE_SECONDS - 1
+        os.utime(lease.path, (old, old))
+        self.assertFalse(serving.goes(member), "its lease reads old: its holder may not have renewed it yet")
+        member.stale_since -= serving.LEASE_GRACE_SECONDS - 5
+        self.assertFalse(serving.goes(member), "within the grace")
+        lease.renew()
+        self.assertFalse(serving.goes(member), "renewed: watched")
+        os.utime(lease.path, (old, old))
+        self.assertFalse(serving.goes(member), "old again: the grace counts from this look")
+        member.stale_since -= serving.LEASE_GRACE_SECONDS
+        self.assertTrue(serving.goes(member), "none renewed within the grace: nobody watches")
+        member = Member(folder)
+        self.assertFalse(serving.goes(member))
+        lease.drop()
+        self.assertTrue(serving.goes(member), "its last lease dropped: at once")
+
     def test_idle_workers_stay_warm_whatever_the_workers_hold_together(self) -> None:
         from cad._engine import record, worker as serving
 

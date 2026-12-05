@@ -102,14 +102,24 @@ class Entry:
         return read_json(self.folder / STATE)
 
     def watched(self, now: float | None = None) -> bool:
-        """Whether a lease younger than ``LEASE_SECONDS`` watches it."""
+        """Whether a lease younger than ``LEASE_SECONDS`` watches it. Each lease is judged alone: one its holder drops
+        as the folder is read is passed over, never taken for all of them."""
         now = time.time() if now is None else now
+        for each in self.leases():
+            try:
+                if now - each.stat().st_mtime < LEASE_SECONDS:
+                    return True
+            except OSError:
+                continue
+        return False
+
+    def leases(self) -> list[os.DirEntry[str]]:
+        """Every holder's lease there, young or old: none where the folder is not."""
         try:
             with os.scandir(self.folder / WATCH) as found:
-                return any(each.name.endswith(".lease") and now - each.stat().st_mtime < LEASE_SECONDS
-                           for each in found)
+                return [each for each in found if each.name.endswith(".lease")]
         except OSError:
-            return False
+            return []
 
 
 def _members(kind: str) -> Path:
