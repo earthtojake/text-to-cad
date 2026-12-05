@@ -308,6 +308,12 @@ def table(value: Any) -> Dict[str, Any]:
 
 # --- removing, never half ---------------------------------------------------------------------------
 
+# The hidden folders a run makes beside what it changes, on the same disk, and deletes as it goes: a copy being made
+# (``copy_tree``, Cursor's clone), the one it replaces (``swap``), one being deleted (``discard``). A run ended where it
+# stood (a server's run past its hard stop, a kill, the computer turned off) runs no ``finally`` and leaves them: the
+# next run deletes them as it comes to that folder (``tidy``).
+STAGED, HELD, TRASH = ".text-to-cad-new-", ".text-to-cad-old-", ".text-to-cad-trash-"
+
 
 def _rmtree(path: Path) -> None:
     """A folder deleted, read-only files too (Windows will not delete a read-only file, and git marks its packs
@@ -331,14 +337,14 @@ def discard(path: Path) -> None:
     """A link unlinked (never what it points at), a file deleted, a folder moved out of its place in one rename
     and then deleted: never half a folder left where an app reads it. The folder is moved into a hidden folder
     beside it, one level down, where no app looks for a plugin or a skill; if deleting it there fails, what is
-    left is out of the way."""
+    left is out of the way, and a later run deletes it (``tidy``)."""
     path = Path(path)
     if path.is_symlink() or path.is_file():
         path.unlink()
         return
     if not path.exists():
         return
-    trash = Path(tempfile.mkdtemp(prefix=".text-to-cad-trash-", dir=str(path.parent)))
+    trash = Path(tempfile.mkdtemp(prefix=TRASH, dir=str(path.parent)))
     rename(str(path), str(trash / path.name))
     try:
         _rmtree(trash)
@@ -352,7 +358,7 @@ def copy_tree(source: Path, target: Path) -> bool:
     once the new one is whole, and comes back if the swap fails. Whether there was an old one."""
     target = Path(target)
     target.parent.mkdir(parents=True, exist_ok=True)
-    staging = Path(tempfile.mkdtemp(prefix=".text-to-cad-new-", dir=str(target.parent)))
+    staging = Path(tempfile.mkdtemp(prefix=STAGED, dir=str(target.parent)))
     try:
         staged = staging / target.name
         shutil.copytree(str(source), str(staged), symlinks=False,
@@ -369,7 +375,7 @@ def swap(staged: Path, target: Path) -> bool:
     if not (target.exists() or target.is_symlink()):
         rename(str(staged), str(target))
         return False
-    held = Path(tempfile.mkdtemp(prefix=".text-to-cad-old-", dir=str(target.parent)))
+    held = Path(tempfile.mkdtemp(prefix=HELD, dir=str(target.parent)))
     try:
         rename(str(target), str(held / target.name))
         try:
@@ -384,6 +390,26 @@ def swap(staged: Path, target: Path) -> bool:
         except OSError:
             pass
     return True
+
+
+def tidy(folder: Path) -> None:
+    """What a run ended where it stood left in ``folder`` (the folders ``STAGED``, ``HELD`` and ``TRASH`` name, each of
+    ours: half a copy, the copy it replaced, one on its way out), deleted where it can be, quietly; one that cannot be
+    (a file another program holds, on Windows) stays for a later run. One run at a time changes the apps' folders
+    (``plugin_catch_up.run_lock``), so none of them is another run's work under way. A row calls it on each folder it
+    changes, before it changes it, and the loose cleanup on each folder it reads."""
+    try:
+        found = [path for path in Path(folder).iterdir() if path.name.startswith((STAGED, HELD, TRASH))]
+    except OSError:
+        return  # no such folder, or one this run may not read: nothing of ours to find there
+    for path in found:
+        try:
+            if path.is_dir() and not path.is_symlink():
+                _rmtree(path)
+            else:
+                path.unlink()
+        except OSError:
+            pass
 
 
 def same_path(one: Any, other: Any) -> bool:

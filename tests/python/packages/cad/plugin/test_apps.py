@@ -368,6 +368,38 @@ class AppTableTests(PluginRuns):
         self.assertIn("Loose skills: removed: 3 old copies of our skills", done.stdout)
         self.assertIn("removed old copies: text-to-cad@text-to-cad, cad@earthtojake", done.stdout)
 
+    def test_what_a_run_ended_where_it_stood_left_beside_an_app_s_folders_goes_with_the_next_run(self) -> None:
+        # A run ended where it stood (a server's run past its hard stop, a kill, the computer turned off) runs no
+        # `finally`: the hidden folders it makes beside what it changes stay, holding half a copy, the copy it was
+        # replacing, or one on its way out. The next run that comes to that folder deletes them, and nothing else,
+        # whatever it does there: Kiro's skills copied, Cursor's clone updated in place, Gemini's extension
+        # installed, a loose skills folder read. Named as every release since 0.11.12 names them.
+        self.programs("gemini")
+        (self.home / ".kiro").mkdir()
+        self.write(".cursor/plugins/local/text-to-cad/.git/config", f'[remote "origin"]\n\turl = {source.URL}.git\n')
+        left = [(".kiro/skills", ".text-to-cad-new-x1y2z3", "cad/SKILL.md"),
+                (".kiro/skills", ".text-to-cad-old-a4b5c6", "pcb/SKILL.md"),
+                (".cursor/plugins/local", ".text-to-cad-new-d7e8f9", "text-to-cad/.git/config"),
+                (".gemini/extensions", ".text-to-cad-trash-g0h1i2", "text-to-cad/gemini-extension.json"),
+                (".agents/skills", ".text-to-cad-trash-j3k4l5", "dxf/SKILL.md")]
+        for folder, name, inside in left:
+            self.write(f"{folder}/{name}/{inside}", OURS.format(name="cad"))
+        # The person's own beside them: a skill, and hidden folders whose names only begin as ours do, or are not ours.
+        theirs = [".kiro/skills/notes/SKILL.md", ".kiro/skills/.text-to-cad-notes/notes.md", ".agents/skills/.cache/x"]
+        for relative in theirs:
+            self.write(relative, "mine\n")
+        done = self.run_install()
+        self.assertEqual(0, done.returncode, done.stdout + done.stderr)
+        for folder, name, _inside in left:
+            self.assertFalse(os.path.lexists(self.home / folder / name), f"{folder}/{name}")
+        for relative in theirs:
+            self.assertEqual((self.home / relative).read_text(encoding="utf-8"), "mine\n", relative)
+        self.assertEqual(sorted(path.name for path in (self.home / ".kiro/skills").iterdir()),
+                         [".text-to-cad-notes", "cad", "notes", "pcb"])
+        self.assertEqual([path.name for path in (self.home / ".cursor/plugins/local").iterdir()], ["text-to-cad"])
+        for line in ("Kiro CLI: installed: 2 skills in ~/.kiro/skills\n", "Cursor: updated\n", "Gemini CLI: installed\n"):
+            self.assertIn(line, done.stdout)
+
     def desktop(self) -> str:
         """Claude Desktop's config, where the table looks for it on this platform, relative to the home."""
         return str(apps.desktop_config(computer.Here(self.environ())).relative_to(self.home))

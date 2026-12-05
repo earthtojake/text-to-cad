@@ -456,6 +456,7 @@ def cursor(app: App, here: Here, context: Context) -> Outcome:
     if not base.is_dir() and not here.which("cursor-agent"):
         return NOT_FOUND
     local = base / "plugins" / "local"
+    computer.tidy(local)
     source = context.source
     target = local / (f"{PLUGIN}-dev" if source.local else PLUGIN)
     removed, notes = [], []
@@ -514,7 +515,7 @@ def cursor(app: App, here: Here, context: Context) -> Outcome:
         status = "updated"
     else:  # absent, or an earlier plain copy: the clone made beside it, then swapped in
         local.mkdir(parents=True, exist_ok=True)
-        staging = Path(tempfile.mkdtemp(prefix=".text-to-cad-new-", dir=str(local)))
+        staging = Path(tempfile.mkdtemp(prefix=computer.STAGED, dir=str(local)))
         try:
             here.must([git, "clone", "--quiet", "--depth", "1", "--branch", BRANCH, URL, staging / PLUGIN])
             if swap(staging / PLUGIN, target):
@@ -540,6 +541,7 @@ def gemini(app: App, here: Here, context: Context) -> Outcome:
     if not cli:
         return NOT_FOUND
     extensions = Path(here.environ.get("GEMINI_CLI_HOME") or here.home) / ".gemini" / "extensions"
+    computer.tidy(extensions)
     folder = extensions / PLUGIN
     source = context.source
 
@@ -923,6 +925,7 @@ def put_skills(target: Path, here: Here, context: Context) -> Outcome:
     swapped in, the old one deleted); a folder of that name that is not provably ours (``our_skill``) is kept. The skills are fetched before anything is touched."""
     source = context.source.skills(here)
     target.mkdir(parents=True, exist_ok=True)
+    computer.tidy(target)
     copied, kept, existed = [], [], False
     for skill in sorted(path for path in source.iterdir() if (path / "SKILL.md").is_file()):
         there = target / skill.name
@@ -1006,6 +1009,7 @@ def remove_loose_skills(here: Here, context: Context, outcomes: Dict[str, Outcom
     for folder, owner in loose_skill_folders(here):
         if not folder.is_dir():
             continue
+        computer.tidy(folder)
         copies_into = os.path.normcase(os.path.realpath(folder)) in copied
         if copies_into:
             allowed = RETIRED_SKILLS

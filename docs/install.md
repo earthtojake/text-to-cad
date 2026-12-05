@@ -66,7 +66,9 @@ runs `cad plugin install` again later where the plugin's automatic updates are o
 
 It removes only what is ours: a skill counts as ours only where its `SKILL.md` says it comes from
 text-to-cad's repository, so a skill of yours with the same name is left as it is. A copy from a
-plugin store (Codex's or Claude's) is never touched.
+plugin store (Codex's or Claude's) is never touched. A run cut short (killed, or the computer turned
+off) can leave a hidden folder of its own beside an app's skills or plugin, named
+`.text-to-cad-new-…`, `.text-to-cad-old-…` or `.text-to-cad-trash-…`; the next run deletes it.
 
 Your agent shows each model it makes in a viewer. In the Codex app that is a **CAD** tab beside the
 thread; every other app opens it in its own browser, or gives you a link to open in yours.
