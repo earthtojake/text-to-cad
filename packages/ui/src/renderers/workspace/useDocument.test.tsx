@@ -441,3 +441,29 @@ it('hands each read callbacks that reach no value read: one kept past its read k
   expect(queryObjects(Read)).toBe(1);
   hook.unmount();
 });
+
+it("puts nothing on its view's signal that stays there for each version it waits for, or each read it retries", async () => {
+  // A page stays open while a model is changed again and again: what the hook waits on each time goes with the wait.
+  // Counted on the signal its document is opened with, the view's own, which lasts as long as the view, from when
+  // the first version is on screen.
+  const { state, documents, say } = backend();
+  const failed = Object.assign(new Error('the read broke'), { code: 'read-broke' });
+  // Each version is read once; v3 and v5 break the first time, and are read again after a pause.
+  const read = reader(undefined, undefined, failed, undefined, undefined, failed, undefined);
+  const hook = renderHook(() => useDocument<Value>({ documents, file: '/m/a.xbf', read, release: () => {} }));
+  await vi.waitFor(() => expect(hook.result.current.version).toBe('v1'));
+  const signal = (documents.open.mock.calls[0] as unknown as [string, { signal: AbortSignal }])[1].signal;
+  const added = vi.spyOn(signal, 'addEventListener');
+  const removed = vi.spyOn(signal, 'removeEventListener');
+  const on = (spy: typeof added) => spy.mock.calls.filter(([type]) => type === 'abort').length;
+  for (const version of ['v2', 'v3', 'v4', 'v5', 'v6']) {
+    state.version = version;
+    act(() => say({ type: 'version', version }));
+    await vi.waitFor(() => expect(hook.result.current.version).toBe(version), { timeout: 5000 });
+  }
+  await act(async () => {});
+  // Each read's own listener came and went; nothing else stays.
+  expect([read.mock.calls.length, on(added) >= 7]).toEqual([8, true]);
+  expect(on(added) - on(removed)).toBe(0);
+  hook.unmount();
+});
