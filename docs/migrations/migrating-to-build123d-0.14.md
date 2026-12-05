@@ -1,0 +1,62 @@
+# Migrating model code to build123d 0.14
+
+`cad[build123d]` moves from build123d 0.13 to build123d 0.14, on the same OpenCascade 8
+(`cadquery-ocp-novtk` 8.0.x). Most models build unchanged. This guide lists what a model written for
+0.13 may need: a few calls now raise or return something else, a few give different geometry
+without an error, and some names are deprecated. build123d's own
+[release notes](https://github.com/gumyr/build123d/releases/tag/v0.14.0) have the full list.
+
+A document built on 0.13 still opens, views and exports as it is. Its next build runs every body
+again, since the build closure keys the build123d version.
+
+## Geometry that changes without an error
+
+Check these first: the build succeeds, so only the model's own checks or a snapshot show them.
+
+| Was | Now | To keep the 0.13 result |
+| --- | --- | --- |
+| `Plane.rotated((rx, ry, rz))` turned about the world axes | It turns about the plane's own x, y and z directions | Nothing, for a plane aligned with the world axes. For any other plane, negate the angles that change it |
+| `extrude(..., taper=)` swept a B-spline side | A straight extrusion, then a draft: sharp concave corners stay sharp, sides are planes and cones | Nothing to change in the call; a taper that collapses the profile now raises `RuntimeError` |
+| `extrude(until=..., taper=)` dropped the taper | It applies it | Remove the `taper` if the model relied on it being ignored |
+| `faces().filter_by(Axis.Z)` kept planar faces normal to Z | It also keeps faces turned about an axis parallel to Z: cylinders, cones, spheres, tori | Add `.filter_by(GeomType.PLANE)` where the model wanted planes only |
+| `Edge.param_at`, `param_at_point` on a reversed edge or wire measured from the other end | They measure from the same end as `position_at` | Use `1 - u` where the model corrected for it |
+| `Color(0x000000)` was white | It is black | Nothing, unless the model relied on the old value |
+| A constrained arc ran in either direction | It runs from the first tangency to the second | Swap the tangencies if the arc comes out the other way |
+| `import_step` wrapped a part exported with a location in a `Compound` | It returns the shape itself | Read the shape directly instead of its one child |
+| `Line - Rectangle` was a `Sketch` holding edges | It is a `Curve`; a `-` returns the kind it was cut from | Use the result as a curve |
+
+## Calls that raise or return something else
+
+| Was | Now |
+| --- | --- |
+| An operation that leaves nothing returned `None` or a bare `Compound` | It returns an empty shape of its class (`Part()`, `Sketch()`, `Curve()`). Test `if not result:` or `result.is_empty`, never `is None` |
+| `BuildPart().part`, `BuildSketch().sketch`, `BuildLine().line` could be `None` | Never `None`; empty until something is added |
+| `intersect()` that met nothing returned `None` | An empty `ShapeList` |
+| `Face.wire()` on a face with holes returned its outer wire | It raises: use `face.outer_wire()` |
+| `Solid(shell)` of an open shell returned an invalid solid | It raises `ValueError` |
+| `Face.wrap(..., extension_factor=)`, `Face.wrap_faces(..., extension_factor=)` | `extension_factor` is gone; `tolerance` is the largest 3D error of an interpolated curve |
+| Exporting an empty shape | Raises `ValueError` |
+| `make_text(..., single_line_width=)` | Always a `Compound`; the `"singleline"` font is now Relief SingleLine Clean, and the old one is no longer shipped |
+
+## Deprecated names
+
+They still work. A build that calls one warns, naming the model's line; the new spelling silences it.
+
+| Deprecated | Use |
+| --- | --- |
+| `joint.connect_to(other, ...)` | `joint.attach(other, ...)`: the same call, the same arguments, and the same rule (this joint's part stays, the other's moves) |
+| `shape.project_to_viewport(origin, up, look_at)` | `shape.drawing_view(origin, up, look_at)`, which returns `visible, hidden` the same way |
+| `SortBy.LENGTH`, `SortBy.AREA`, `SortBy.VOLUME`, `SortBy.DISTANCE` | `sort_by(Edge.length)`, `sort_by(Face.area)`, `sort_by(Solid.volume)`, `sort_by_distance(point)`; the same for `group_by` |
+| `project(...)`, `Mixin1D.project(...)` | `project_to_plane(...)` or `project_to_shape(...)` |
+| `project_workplane(...)` | The `Plane` constructor |
+| `Solid.make_loft`, `Shell.make_loft` | `Solid.loft`, `Shell.loft` |
+| `Draft`, `SlotArc`, `IntersectingLine` | `Drafting`, `SlotCurve`, `PolarLine(start, other, direction=...)` |
+| `make_brake_formed` | `BuildSheet` |
+| `shape.is_null` | `shape.is_empty` |
+| `ExportDXF` colours as `ColorIndex` | Any `ColorLike` |
+
+## Joints
+
+A part's `joints` is a `JointDict` now: assigning a joint into it binds the joint to that part, and a
+joint follows its part through `mirror`, `scale` and booleans. cad's mechanism reads joints as
+before: by `attach` (or `connect_to`) where the model joined them, by label everywhere else.

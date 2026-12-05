@@ -14,6 +14,6 @@ A release that breaks something comes with a migration guide. Each guide says wh
 | 0.7 | 0.8 | [Migrating from 0.7 to 0.8](/docs/migrations/0.7-to-0.8) |
 | 0.4 | 0.5 | [Migrating from 0.4 to 0.5](/docs/migrations/0.4-to-0.5) |
 
-One guide follows a dependency instead of a release: [moving to OpenCASCADE 8](/docs/migrations/opencascade-8), for model code that uses build123d methods 0.12 removed or calls the kernel directly.
+Two guides follow a dependency instead of a release: [moving to build123d 0.14](/docs/migrations/build123d-0.14), for model code that meets what 0.14 changed or deprecated, and [moving to OpenCASCADE 8](/docs/migrations/opencascade-8), for model code that uses build123d methods 0.12 removed or calls the kernel directly.
 
 The guides are files in the repository, under [`docs/migrations`](repo:docs/migrations), and are shown here as they are written there.
