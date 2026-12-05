@@ -8,6 +8,9 @@ bend radius and K-factor."""
 from __future__ import annotations
 
 import math
+import os
+import subprocess
+import sys
 import textwrap
 import unittest
 from pathlib import Path
@@ -19,6 +22,7 @@ import cad
 from cad.build123d import sheet_metal
 from cad.engine import api
 from cad.engine.export.dxf import validate_dxf_file
+from tests.python.support.paths import SOURCE_PATH
 from tests.python.support.tmp_root import temporary_directory
 
 T, R, K = 2.0, 2.0, 0.42
@@ -113,6 +117,66 @@ class SheetMetalRecipeTest(unittest.TestCase):
                          [(60.0, R, K), (90.0, R, K)])
         self.assertEqual([bend["bend_allowance_mm"] for bend in bends],
                          [round(allowance(60), 4), round(allowance(90), 4)])
+
+
+# A tray whose corner is relieved to continue the gap its two flanges leave (build123d gathers the corner's
+# walls in a set, ordered by where each face's object sits in memory) and whose third flange stops short of
+# the edge, its bend's ends relieved.
+TRAY = """
+import build123d as bd
+from cad import dxf, step, xbf
+
+
+def folded():
+    with bd.BuildSheet(thickness=2, bend_radius=2, k_factor=0.42) as sheet:
+        with bd.BuildSketch():
+            bd.Rectangle(60, 40)
+        bd.flange(sheet.rims().filter_by(bd.Axis.Y).sort_by(bd.Axis.X)[-1], length=20)
+        bd.flange(sheet.rims().filter_by(bd.Axis.X).sort_by(bd.Axis.Y)[-1], length=20)
+        base = sheet.flats().sort_by(bd.Axis.Z)[0]
+        bd.corner_relief(base.vertices().sort_by(lambda v: v.X + v.Y)[-1], bd.ReliefType.CONSTANT_WIDTH, depth=4)
+        bd.flange(sheet.rims().filter_by(bd.Axis.Y).sort_by(bd.Axis.X)[0], length=15, gaps=8)
+        bd.bend_relief(sheet.bends().sort_by(bd.Axis.X)[0], bd.ReliefType.OBROUND)
+    return sheet.sheet, sheet.sheet_parameters
+
+
+@xbf
+@step
+def tray():
+    shell, parameters = folded()
+    return bd.thicken(shell, sheet_parameters=parameters)
+
+
+@dxf
+def tray_flat():
+    shell, parameters = folded()
+    flat, face_map = bd.unfold(shell, parameters, align=bd.Align.MIN)
+    lines = [face_map[face].bend_line for face in flat.faces() if face_map[face].is_bend]
+    cut = flat.clean()
+    cut.label = "CUT"
+    return bd.Compound(children=[cut, bd.Compound(lines, label="BEND")])
+"""
+
+
+class ReliefRunOrderTest(unittest.TestCase):
+    def test_relieved_corners_and_bend_ends_are_the_same_bytes_in_every_process(self) -> None:
+        folder = temporary_directory(prefix="sheet-reliefs-")
+        self.addCleanup(folder.cleanup)
+        root = Path(folder.name)
+        made = []
+        for seed in ("1", "2"):
+            # A cold build in a process of its own: another hash seed, and the faces elsewhere in memory.
+            here = root / seed
+            here.mkdir()
+            (here / "tray.py").write_text(textwrap.dedent(TRAY), encoding="utf-8")
+            env = {**os.environ, "PYTHONPATH": SOURCE_PATH, "PYTHONHASHSEED": seed, "CAD_ENGINE_DIR": str(here / "engine")}
+            done = subprocess.run([sys.executable, "-B", "-c", "import tray; tray.tray.build(daemon=False); "
+                                   "tray.tray_flat.build(daemon=False)"],
+                                  cwd=here, env=env, capture_output=True, text=True, timeout=300)
+            self.assertEqual(done.returncode, 0, done.stdout + done.stderr)
+            made.append([(here / name).read_bytes() for name in ("tray.xbf", "tray.step", "tray_flat.dxf")])
+        self.assertTrue(all(made[0]))
+        self.assertEqual(made[0], made[1])
 
 
 if __name__ == "__main__":
