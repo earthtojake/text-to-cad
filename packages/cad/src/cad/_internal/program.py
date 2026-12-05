@@ -1,6 +1,6 @@
 """``python -P -m cad._internal.program ARGS``: ``python ARGS`` -- a script, ``-m MODULE`` or ``-c CODE`` --
-with the program's own folder (the script's; for a module or code, the working folder) LAST on the module
-search path, where Python puts it first.
+with the program's own folder (the script's, as Python has it: off Windows, a link's is that of the file it names;
+for a module or code, the working folder) LAST on the module search path, where Python puts it first.
 
 So a project's module that bears the library's name -- a ``cad.py`` beside a model -- never stands in for
 the library, and the program's own modules still import by their names. ``-P`` keeps the working folder
@@ -13,7 +13,8 @@ naming the guide from 0.7 to 0.8 (``EARLIER``). One that stops at an import of a
 integrations its environment lacks -- in its own process, or in a model's body its worker ran -- is said as
 Python says it, then in one line naming the extra that brings it (``cad._internal.integrations.missing``):
 ``cad run`` works a script's integrations out from its imports, and an import it cannot see (one made by
-name at run time) is the script's header's to name. Nothing runs again.
+name at run time) is the script's header's to name. Nothing runs again. Whatever stops a program is said as
+``python SCRIPT`` says it (``said``): its own frames, with none of this module's or runpy's before them.
 """
 
 from __future__ import annotations
@@ -21,7 +22,6 @@ from __future__ import annotations
 import os
 import runpy
 import sys
-import traceback
 import types
 
 USAGE = "usage: python -P -m cad._internal.program SCRIPT [ARGS...] | -m MODULE [ARGS...] | -c CODE [ARGS...]"
@@ -59,9 +59,24 @@ def main(argv: list[str]) -> None:
         sys.modules["__main__"] = program
         exec(compile(argv[1], "<string>", "exec"), program.__dict__)  # noqa: S102 -- python -c, as asked
     else:
-        last(os.path.dirname(os.path.abspath(argv[0])))
+        # The folder Python gives a script: off Windows a link's is that of the file it names, on Windows its own.
+        last(os.path.dirname(os.path.abspath(argv[0]) if os.name == "nt" else os.path.realpath(argv[0])))
         sys.argv = list(argv)
         runpy.run_path(argv[0], run_name="__main__")
+
+
+def said(error: BaseException) -> None:
+    """``error`` said as ``python SCRIPT`` says what stops it, by ``sys.excepthook``: its traceback from the program's
+    own first frame, with none of this module's or runpy's before it (a script's ``SyntaxError`` has no frame of its
+    own: Python's lines alone). A build's error the program's call reported already says its one line, or nothing
+    (``model._told``)."""
+    here = os.path.normcase(os.path.abspath(__file__))
+    trace = error.__traceback__
+    while trace is not None and (trace.tb_frame.f_code.co_filename == "<frozen runpy>"
+                                 or os.path.basename(trace.tb_frame.f_code.co_filename) == "runpy.py"
+                                 or os.path.normcase(os.path.abspath(trace.tb_frame.f_code.co_filename)) == here):
+        trace = trace.tb_next
+    sys.excepthook(type(error), error.with_traceback(trace), trace)
 
 
 def fix(error: BaseException) -> str | None:
@@ -95,18 +110,14 @@ if __name__ == "__main__":
         sys.exit(130)
     except ImportError as error:
         line = EARLIER if earlier(error) else fix(error)
-        if line is None:
-            raise
-        traceback.print_exc()
-        print(line, file=sys.stderr)
+        said(error)
+        if line is not None:
+            print(line, file=sys.stderr)
         sys.exit(1)
     except Exception as error:
         line = fix(error)
+        if line is None or not getattr(error, "_told", False):  # a told one's frames are said already
+            said(error)
         if line is not None:
-            if getattr(error, "_told", False):  # its frames said already (``model._told``)
-                print(line, file=sys.stderr)
-                sys.exit(1)
-            traceback.print_exc()
             print(line, file=sys.stderr)
-            sys.exit(1)
-        raise
+        sys.exit(1)

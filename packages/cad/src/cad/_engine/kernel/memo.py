@@ -174,6 +174,7 @@ import os
 import struct
 import sys
 import threading
+import types
 import warnings
 import weakref
 from collections import OrderedDict
@@ -509,6 +510,8 @@ def _engine_file(filename: str) -> bool:
 # --- files a body opens itself --------------------------------------------------------------
 
 _AUDITING = False
+# What a file that reads no more answers, equal to no digest (``_hold_reads``).
+_MOVED = object()
 
 
 def _audit_reads() -> None:
@@ -522,22 +525,36 @@ def _audit_reads() -> None:
 
 
 def _audited(event: str, args: tuple) -> None:
-    """An ``open`` for reading while a body runs, of a file none of the engine's readers
-    keys -- not one a patched call reads (those run deeper than the body), not Python's own
-    (a ``.py`` or ``.pyc``, a file of the standard library or an installed package): the
-    body read it itself, so the file is one of its inputs. A regular file is noted with its
-    stat as it was opened, or as missing (a body may try a file and go on without it), and
-    is held to its bytes when the body returns (``_ReadInput``); anything else -- a pipe, a
-    socket, a device -- has no bytes to hold, and the body is no longer retained: it always
-    runs, and the build reports why (``unread``). An open for writing is an output: not
-    heard."""
-    if event != "open":
+    """What a body takes in while it runs, heard: a file it opens for reading, and code it
+    executes.
+
+    An ``open`` for reading of a file none of the engine's readers keys -- not one a patched
+    call reads (those run deeper than the body), not Python's own (a ``.pyc``, a file of the
+    standard library or an installed package): the body read it itself, so the file is one of
+    its inputs. A regular file is noted with the digest of its bytes as it was opened, or as
+    missing (a body may try a file and go on without it), and is held to its bytes when the
+    body returns (``_ReadInput``); anything else -- a pipe, a socket, a device -- has no bytes
+    to hold, and the body is no longer retained: it always runs, and the build reports why
+    (``unread``). An open for writing is an output: not heard. A first-party ``.py`` is heard
+    the same where the model's own code asked for it (``_model_asked``: ``runpy.run_path``, an
+    ``exec`` of its text), and is code the body loads (``_BodyLog.code``).
+
+    An ``exec`` of a code object compiled from a first-party file -- an import that runs a
+    module, ``runpy``, a loader driven by hand -- is code the body loads too (``_exec_heard``).
+
+    A file named by a relative path holds the body to the working folder it began in as well
+    (``_relative_named``): run from another folder, the same name is another file."""
+    if event == "exec":
+        _exec_heard(args)
+        return
+    if event != "open" or getattr(_LOCAL, "hashing", False):
         return
     # A motion's function being sampled (``listened``) reads for its samples, whatever runs.
     log = getattr(_LOCAL, "sampling", None)
     state = getattr(_LOCAL, "run", None)
     if log is None and (state is None or state.depth or not state.bodies):
         return
+    code = False
     try:
         path, mode = args[0], args[1]
         if isinstance(path, int):
@@ -549,17 +566,108 @@ def _audited(event: str, args: tuple) -> None:
         elif "r" not in mode and "+" not in mode:
             return
         name = os.fsdecode(path)
-        if name.endswith((".py", ".pyc")) or _library_file(name):
+        if name.endswith(".pyc") or _library_file(name):
             return
+        if name.endswith(".py"):
+            if not _model_asked():
+                return
+            code = True
     except Exception:  # noqa: BLE001 - an audit hook never fails the open it hears
         return
-    import stat as stat_module
-
     path = os.path.abspath(name)
     if log is None:
         log = state.bodies[-1]
+    if not os.path.isabs(name):
+        _relative_named(log)
+    if code:
+        log.code[path] = None
     if path in log.reads:
         return
+    _note_read(log, path)
+
+
+_VERDICTS = functools.lru_cache(maxsize=4096)(kernel_trace._classify)
+
+
+def _model_asked() -> bool:
+    """Whether the open being heard is the model's own: the innermost frame on the stack that is
+    neither a library's nor Python's is first-party, with none of ``linecache`` on the way. The
+    engine reads a model's sources to key them, and a traceback, a warning or ``inspect.getsource``
+    reads one to show a line of it: neither is the model loading code."""
+    frame = sys._getframe(2)
+    while frame is not None:
+        filename = frame.f_code.co_filename
+        if filename.endswith("linecache.py"):
+            return False
+        verdict = _VERDICTS(filename)
+        if verdict != "other":
+            return verdict == "model"
+        frame = frame.f_back
+    return False
+
+
+def _exec_heard(args: tuple) -> None:
+    """Code of a first-party file executed while a body runs (an ``exec`` audit event: the import
+    system's, ``runpy``'s, the model's own): the file is code the body loads (``_BodyLog.code``)."""
+    log = getattr(_LOCAL, "sampling", None)
+    if log is None:
+        state = getattr(_LOCAL, "run", None)
+        if state is None or not state.bodies:
+            return
+        log = state.bodies[-1]
+    try:
+        code = args[0]
+        if isinstance(code, types.CodeType) and kernel_trace.first_party_file(code.co_filename):
+            log.code[os.path.abspath(code.co_filename)] = None
+    except Exception:  # noqa: BLE001 - an audit hook never fails what it hears
+        return
+
+
+def loaded_code(path: str) -> None:
+    """A first-party module compiled from its source (``build``'s loader): while a body runs, code
+    it loads."""
+    log = getattr(_LOCAL, "sampling", None)
+    if log is None:
+        state = getattr(_LOCAL, "run", None)
+        if state is None or not state.bodies:
+            return
+        log = state.bodies[-1]
+    log.code[os.path.abspath(path)] = None
+
+
+def _hold_code(log: "_BodyLog", closing: Callable[[list[str]], list] | None) -> None:
+    """When a body returns: the code it is made of beyond what its key says, asked of its caller
+    (``closing``, given the first-party files whose code it loaded while it ran: ``model.BuildContext.loads``)
+    -- each file with the digest of the bytes its code was compiled from, held as a file the body
+    read is; a file whose code ran from bytes nobody read here (``None``) leaves the body with no
+    key: it always runs, and the build says why (``unsourced``)."""
+    if closing is None:
+        return
+    try:
+        held = closing(list(log.code))
+    except Exception:  # noqa: BLE001 - what cannot be closed over is not keyed
+        log.retainable = log.keyed = False
+        return
+    for path, digest in held:
+        if path is None:  # the working folder the load's relative paths resolved against (``BuildContext.loads``)
+            if (_FOLDER, digest) not in log.checks:
+                log.checks.append((_FOLDER, digest))
+            continue
+        if path in log.reads:
+            continue
+        if digest is None:
+            log.retainable = log.keyed = False
+            log.unsourced.append(path)
+        else:
+            log.reads[path] = digest
+
+
+def _note_read(log: "_BodyLog", path: str) -> None:
+    """A file a body is about to read, noted in its log as it is now: the digest of its bytes,
+    ``None`` for one that is missing; what is no regular file, or cannot be read, has no bytes to
+    hold (``unread``)."""
+    import stat as stat_module
+
     try:
         found = os.stat(path)
     except FileNotFoundError:
@@ -567,24 +675,28 @@ def _audited(event: str, args: tuple) -> None:
         return
     except OSError:
         found = None
-    if found is None or not stat_module.S_ISREG(found.st_mode):
-        log.retainable = log.keyed = False
-        log.unread.append(path)
-        return
-    log.reads[path] = (found.st_size, found.st_mtime_ns)
+    if found is not None and stat_module.S_ISREG(found.st_mode):
+        try:
+            log.reads[path] = _read_digest(path)
+            return
+        except _Unkeyable:
+            pass
+    log.retainable = log.keyed = False
+    log.unread.append(path)
 
 
 class _ReadInput:
-    """A file a body read itself (``_audited``), held to its bytes: the stat and the SHA-256 of
-    the bytes it had when the body returned, or ``None`` for a file the body found missing.
-    Called on the next build (``_replayable``) it answers the file's digest now: the stat
-    first -- the same size and mtime are the same bytes, no read -- else the bytes hashed
-    again, and a same digest under a new stat keeps the new stat."""
+    """A file a body read itself (``_audited``), held to its bytes: the SHA-256 of the bytes it
+    had while the body ran, or ``None`` for a file the body found missing. Called on the next
+    build (``_replayable``) it answers the digest of the file's bytes now, read again every time:
+    a file's size and times say nothing of its bytes (two saves of one length inside one tick of
+    a coarse filesystem clock, a copy that keeps its times), and the closure hashes it on every
+    build too (``previous.again``), so the two never answer one question differently."""
 
-    __slots__ = ("path", "size", "mtime_ns", "digest")
+    __slots__ = ("path", "digest")
 
-    def __init__(self, path: str, size: int | None, mtime_ns: int | None, digest: str | None) -> None:
-        self.path, self.size, self.mtime_ns, self.digest = path, size, mtime_ns, digest
+    def __init__(self, path: str, digest: str | None) -> None:
+        self.path, self.digest = path, digest
 
     def __call__(self) -> str | None:
         import stat as stat_module
@@ -595,54 +707,92 @@ class _ReadInput:
             return None
         if not stat_module.S_ISREG(found.st_mode):
             raise _Unkeyable(f"{self.path} is no longer a regular file")
-        if (found.st_size, found.st_mtime_ns) == (self.size, self.mtime_ns):
-            return self.digest
-        digest = _read_digest(self.path)
-        if digest == self.digest:
-            self.size, self.mtime_ns = found.st_size, found.st_mtime_ns
-        return digest
+        return _read_digest(self.path)
+
+
+def _working_folder() -> str | None:
+    """The process's working folder now, or None where it has none (removed under it)."""
+    try:
+        return os.getcwd()
+    except OSError:
+        return None
+
+
+class _FolderInput:
+    """The working folder a relative path a body named resolved against (``_relative_named``), held as one of its
+    checks: called on the next build, the working folder then. From another folder the same name is another file,
+    whatever the bytes of the one it named before."""
+
+    __slots__ = ()
+
+    def __call__(self) -> str | None:
+        return _working_folder()
+
+
+_FOLDER = _FolderInput()
+
+
+def _relative_named(log: "_BodyLog") -> None:
+    """The body ``log`` is of named a file by a relative path: held, once, to the working folder it began in, which
+    that path resolved against (``_FolderInput``). One that began in no working folder has no key."""
+    if log.relative:
+        return
+    log.relative = True
+    if log.folder is None:
+        log.retainable = log.keyed = False
+        return
+    log.checks.append((_FOLDER, log.folder))
+
+
+def _load_relative(state: "_Run") -> None:
+    """The script's load named a file by a relative path (``build._heard``, a reader as it loads): the working
+    folder that path resolved against, which each body held to the load's files is held to too
+    (``model.BuildContext.loads``)."""
+    if state.loaded_in is None:
+        state.loaded_in = _working_folder() or ""
+
+
+def load_relative() -> None:
+    """``_load_relative`` for the run of this thread, if one is loading."""
+    state = getattr(_LOCAL, "run", None)
+    if state is not None and not state.bodies:
+        _load_relative(state)
 
 
 def _read_digest(path: str) -> str:
+    """The SHA-256 of a file's bytes, read now; the read is the engine's own, not a body's
+    (``_audited`` hears none of it)."""
     hasher = hashlib.sha256()
+    previous = getattr(_LOCAL, "hashing", False)
+    _LOCAL.hashing = True
     try:
         with open(path, "rb") as handle:
             for chunk in iter(lambda: handle.read(1 << 22), b""):
                 hasher.update(chunk)
     except OSError as exc:
         raise _Unkeyable(str(exc)) from exc
+    finally:
+        _LOCAL.hashing = previous
     return hasher.hexdigest()
 
 
 def _hold_reads(log: "_BodyLog", state: "_Run") -> None:
     """When a body returns: each regular file it read held to its bytes (``_ReadInput``),
-    one of its checks. A file whose stat moved while the body ran may have been read in two
-    states: the body is not retained. The engine's own reads here are not the body's (a
-    sampling's ``state`` is None: its log is no longer listening)."""
+    one of its checks. A file whose bytes are not what they were when the body opened it may
+    have been read in two states: the body is not retained. The engine's own reads here are not
+    the body's (a sampling's ``state`` is None: its log is no longer listening)."""
     if state is not None:
         state.depth += 1
     try:
         for path, opened in log.reads.items():
-            if opened is None:
-                if os.path.exists(path):
-                    log.retainable = log.keyed = False  # appeared while the body ran
-                    continue
-                held = _ReadInput(path, None, None, None)
-            else:
-                try:
-                    found = os.stat(path)
-                except OSError:
-                    log.retainable = log.keyed = False
-                    continue
-                if (found.st_size, found.st_mtime_ns) != opened:
-                    log.retainable = log.keyed = False
-                    continue
-                try:
-                    held = _ReadInput(path, found.st_size, found.st_mtime_ns, _read_digest(path))
-                except _Unkeyable:
-                    log.retainable = log.keyed = False
-                    continue
-            log.checks.append((held, held.digest))
+            try:
+                now = _ReadInput(path, opened)()
+            except _Unkeyable:
+                now = _MOVED
+            if now != opened:
+                log.retainable = log.keyed = False  # changed, gone or come while the body ran
+                continue
+            log.checks.append((_ReadInput(path, opened), opened))
     finally:
         if state is not None:
             state.depth -= 1
@@ -674,34 +824,44 @@ def _bypassed(state: "_Run", call: str, path: str | None) -> None:
 
     log = state.bodies[-1]
     log.retainable = False
+    absolute = os.path.abspath(path) if path is not None else None
     try:
-        found = os.stat(path) if path is not None else None
+        regular = absolute is not None and stat_module.S_ISREG(os.stat(absolute).st_mode)
     except OSError:
-        found = None
-    if found is not None and stat_module.S_ISREG(found.st_mode):
-        log.reads.setdefault(os.path.abspath(path), (found.st_size, found.st_mtime_ns))
-    else:
+        regular = False
+    if not regular:
         log.keyed = False
+    elif absolute not in log.reads:
+        try:
+            log.reads[absolute] = _read_digest(absolute)
+        except _Unkeyable:
+            log.keyed = False
     if (call, path) not in log.bypassed:
         log.bypassed.append((call, path))
 
 
-def _path_argument(values: tuple, kwargs: dict) -> str | None:
-    """The file a reader is handed, absolute: its first argument that names one (a ``str``, a
+def _named_path(values: tuple, kwargs: dict) -> str | None:
+    """The file a reader is handed, as it is named: its first argument that names one (a ``str``, a
     path, OCCT's ``TCollection_AsciiString`` or ``OSD_Path``); None for a read of a stream."""
     for value in (*values, *kwargs.values()):
         if isinstance(value, (str, bytes, os.PathLike)):
-            return os.path.abspath(os.fsdecode(value))
+            return os.fsdecode(value)
         kind = type(value).__name__
         if kind == "TCollection_AsciiString":
-            return os.path.abspath(value.ToCString())
+            return value.ToCString()
         if kind == "OSD_Path":
             from OCP.TCollection import TCollection_AsciiString
 
             text = TCollection_AsciiString()
             value.SystemName(text)
-            return os.path.abspath(text.ToCString())
+            return text.ToCString()
     return None
+
+
+def _path_argument(values: tuple, kwargs: dict) -> str | None:
+    """The file a reader is handed, absolute (``_named_path``); None for a read of a stream."""
+    named = _named_path(values, kwargs)
+    return None if named is None else os.path.abspath(named)
 
 
 def _reader(call: str, original: Any, static: bool) -> Any:
@@ -717,10 +877,21 @@ def _reader(call: str, original: Any, static: bool) -> Any:
             sampling.bypassed.append((call, _path_argument(args if static else args[1:], kwargs)))
             return original(*args, **kwargs)
         state = getattr(_LOCAL, "run", None)
-        if state is not None and not state.depth and state.bodies:
-            path = _path_argument(args if static else args[1:], kwargs)
-            if path is not None and state.trace.called_by_model():
-                _bypassed(state, call, path)
+        if state is not None and not state.depth:
+            named = _named_path(args if static else args[1:], kwargs)
+            if named is not None and state.trace.called_by_model():
+                path = os.path.abspath(named)
+                if state.bodies:
+                    _bypassed(state, call, path)
+                    if not os.path.isabs(named):
+                        _relative_named(state.bodies[-1])
+                else:
+                    if not os.path.isabs(named):
+                        _load_relative(state)
+                    try:  # read as the script loads: an input of each body that holds what was made of it
+                        state.loading.setdefault(path, _read_digest(path))
+                    except _Unkeyable:
+                        pass
         return original(*args, **kwargs)
 
     hooked.__kernel_memo__ = True
@@ -1675,6 +1846,13 @@ class _Run:
         # those that are no regular file, which keep it running.
         self.reads: dict[str, list[str]] = {}
         self.unread: dict[str, list[str]] = {}
+        # Per body, the files whose code it ran from bytes nobody read (``_hold_code``): no key.
+        self.unsourced: dict[str, list[str]] = {}
+        # The files read through the engine, or past it, while no body ran -- as the script loaded --
+        # each with the SHA-256 of its bytes then (``build._opened``); and the working folder a relative path the
+        # load named a file by resolved against (``_load_relative``), None where it named none.
+        self.loading: dict[str, str] = {}
+        self.loaded_in: str | None = None
         # Per body, each file it read past the engine's readers, by the call that read it
         # (``_bypassed``): what keeps it running.
         self.bypassed: dict[str, list[tuple[str, str | None]]] = {}
@@ -1699,6 +1877,8 @@ class _Run:
         self.verify = False
         self.verified: dict[str, str] = {}
         self.marked: list[str] = []
+        # Per font file a text of this run read, its key (``_font_file_key``).
+        self.fonts: dict[str, tuple] = {}
 
     def scoped(self, key_id: int) -> int:
         """A call's key as the running model's own: two bodies making the same call are
@@ -1881,9 +2061,13 @@ class _BodyLog:
     it can be replayed."""
 
     __slots__ = ("events", "checks", "keys", "ids", "retainable", "reads", "unread", "keyed", "children", "bypassed",
-                 "uncached")
+                 "uncached", "code", "unsourced", "folder", "relative")
 
     def __init__(self) -> None:
+        # The working folder the body began in, and whether it named a file by a path relative to it
+        # (``_relative_named``): what such a path names is that folder's file.
+        self.folder = _working_folder()
+        self.relative = False
         self.events: list[tuple] = []
         self.checks: list[tuple[Callable[[], Any], Any]] = []
         self.keys: list[tuple] = []
@@ -1897,14 +2081,18 @@ class _BodyLog:
         self.keyed = True
         # The bodies it called, run, replayed or placed again, in order.
         self.children: list[str] = []
-        # The files the body read itself (``_audited``): each regular one with its stat when
-        # opened (``None``: missing), and those that are no regular file.
+        # The files the body read itself (``_audited``): each regular one with the digest of its
+        # bytes when opened (``None``: missing), and those that are no regular file.
         self.reads: dict[str, tuple | None] = {}
         self.unread: list[str] = []
         # The files it read past the engine's readers, each with the call (``_bypassed``).
         self.bypassed: list[tuple[str, str | None]] = []
         # The calls it ran uncached, each with how many times (``_ran_uncached``).
         self.uncached: dict[str, int] = {}
+        # The first-party files whose code the body loaded while it ran (``_audited``,
+        # ``loaded_code``), in order; and those whose code ran from bytes nobody read (``_hold_code``).
+        self.code: dict[str, None] = {}
+        self.unsourced: list[str] = []
 
 
 class _Body:
@@ -1939,14 +2127,15 @@ _ALWAYS: dict[str, str] = {}
 
 
 def body(name: str, source: Callable[[], str], function: Callable[[], Any], *, inputs: tuple = (),
-         family: str | None = None) -> Any:
+         family: str | None = None, closing: Callable[[list[str]], list] | None = None) -> Any:
     """Run a model body, or replay its last run (**Bodies**). ``name`` is the body's
     identity, ``source()`` a digest of the code it is made of (asked only when bodies are
     kept); the files it reads through the memo are held to their bytes here. Outside a
     run, or with hits off, it is called. ``inputs`` are the TShapes of the shapes a
     ``@memo`` call was given: a replay needs the very ones the logged run had. ``family``
     is the function's identity apart from its arguments: what a verification that finds
-    it impure marks to run always (``_ALWAYS``).
+    it impure marks to run always (``_ALWAYS``). ``closing`` says, when the body returns, what
+    code it is made of beyond its source (``_hold_code``).
 
     A verifying run (``_Run.verify``) runs a body it would replay and compares the fresh
     result's geometry with the logged one (``_geometry``): a body whose result differs is
@@ -1990,6 +2179,7 @@ def body(name: str, source: Callable[[], str], function: Callable[[], Any], *, i
         raise
     finally:
         state.bodies.pop()
+    _hold_code(log, closing)
     if log.reads:
         _hold_reads(log, state)
         state.reads[name] = list(log.reads)
@@ -1997,6 +2187,8 @@ def body(name: str, source: Callable[[], str], function: Callable[[], Any], *, i
     state.statuses[name] = "run"
     if log.unread:
         state.unread[name] = list(dict.fromkeys(log.unread))
+    if log.unsourced:
+        state.unsourced[name] = list(dict.fromkeys(log.unsourced))
     if log.bypassed:
         state.bypassed[name] = list(log.bypassed)
     if log.uncached:
@@ -2418,10 +2610,13 @@ def replayable(name: str, source: str) -> bool:
 def recipe(check: Callable[[], Any]) -> tuple | None:
     """What one of a body's checks reads, as a document can name it: ``("file", path)`` for
     a file read through the engine (``read_step``, the importers), ``("read", path)`` for
-    one the body opened itself, ``("font", font, path, style)`` for a text's font; None
-    for a check no document can name (bytes handed to an importer)."""
+    one the body opened itself, ``("font", font, path, style)`` for a text's font, ``("folder",)`` for the working
+    folder a relative path it named resolved against (``_relative_named``); None for a check no document can name
+    (bytes handed to an importer)."""
     if isinstance(check, _ReadInput):
         return ("read", check.path)
+    if isinstance(check, _FolderInput):
+        return ("folder",)
     if isinstance(check, functools.partial) and not check.keywords:
         if check.func is _file_key and len(check.args) == 1 and not isinstance(check.args[0], (bytes, bytearray)):
             return ("file", os.path.abspath(os.fspath(check.args[0])))
@@ -2436,12 +2631,14 @@ def recipe(check: Callable[[], Any]) -> tuple | None:
 
 def recheck(found: tuple) -> Any:
     """What the check a recipe names (``recipe``) answers now -- a file's digest, or
-    ``None`` for one gone (a body's own read) -- raising for one that cannot be read."""
+    ``None`` for one gone (a body's own read), the working folder -- raising for one that cannot be read."""
     kind = found[0]
     if kind == "file":
         return _file_key(found[1])
     if kind == "read":
-        return _ReadInput(found[1], None, None, None)()
+        return _ReadInput(found[1], None)()
+    if kind == "folder":
+        return _FOLDER()
     if kind == "font":
         style = None
         if found[3] is not None:
@@ -2464,8 +2661,8 @@ def _replayable(record: _Body) -> bool:
                     pending.append(event[1])
                 elif _MEMO.get(event[1].key) is not event[1]:
                     return False
-    # A check reads a file the body read through the engine, when its stat changed: the
-    # engine's own read, never one of the running body's (``_audited``).
+    # A check reads the file a body read, to hash it again: the engine's own read, never one
+    # of the running body's (``_audited``).
     state = getattr(_LOCAL, "run", None)
     if state is not None:
         state.depth += 1
@@ -3562,8 +3759,16 @@ def _build_key(label: str, kind: str, function: Any, args: tuple, kwargs: dict, 
         kw = {name: value for name, value in kwargs.items() if name not in ("file_name", "filename", "path")}
         file_key = _file_key(source)
         parts: tuple = (file_key, *(_normalize(value, state) for value in rest))
+        relative = file_key[0] == "file" and not os.path.isabs(os.fspath(source))
         if state.bodies:
             state.bodies[-1].checks.append((functools.partial(_file_key, source), file_key))
+            if relative:
+                _relative_named(state.bodies[-1])
+        elif file_key[0] == "file":
+            # Read as the script loads, by no body: an input of each body that holds what was made of it.
+            state.loading.setdefault(os.path.abspath(os.fspath(source)), file_key[1])
+            if relative:
+                _load_relative(state)
     elif label == "make_text":
         # A text reads a font file: its bytes are the parameter, wherever the file is.
         bound = inspect.signature(function).bind(*args, **kwargs)
@@ -3574,6 +3779,8 @@ def _build_key(label: str, kind: str, function: Any, args: tuple, kwargs: dict, 
         font = _font_key(*font_args)
         if state.bodies:
             state.bodies[-1].checks.append((functools.partial(_font_key, *font_args), font))
+            if font_args[1] is not None and not os.path.isabs(os.fspath(font_args[1])):
+                _relative_named(state.bodies[-1])
         parts = (("cls", args[0].__module__, args[0].__qualname__), font)
         kw = arguments
     else:
@@ -3621,41 +3828,31 @@ def _font_key(font: Any, font_path: Any, style: Any) -> tuple:
         raise _Unkeyable(f"a font that cannot be resolved: {exc}") from exc
     if not located:
         raise _Unkeyable("a font with no file")
-    return ("font", str(found.FontName().ToCString()), _file_key(located))
+    return ("font", str(found.FontName().ToCString()), _font_file_key(located))
 
 
-# A file's digest by what its stat says, so a warm run reads no file it read before:
-# (device, inode, size, mtime) -> digest. In memory, as everything the memo holds.
-_DIGESTS: "OrderedDict[tuple, str]" = OrderedDict()
+def _font_file_key(located: str) -> tuple:
+    """A font's file by its bytes (``_file_key``), hashed once a build: a model sets many texts in
+    one font, which no build writes. Each build hashes it again."""
+    state = getattr(_LOCAL, "run", None)
+    if state is None:
+        return _file_key(located)
+    found = state.fonts.get(located)
+    if found is None:
+        found = state.fonts[located] = _file_key(located)
+    return found
 
 
 def _file_key(source: Any) -> tuple:
-    """An imported file is its bytes: hashed once per version of the file, the version
-    told by its stat (device, inode, size, modification time)."""
+    """An imported file is its bytes, hashed on every ask: a file's size and times say nothing
+    of its bytes (``_ReadInput``), and a body may write a file and read it back."""
     if isinstance(source, (bytes, bytearray)):
         return ("bytes", hashlib.sha256(bytes(source)).hexdigest())
     try:
-        path = Path(os.fspath(source))
-        stat = path.stat()
-    except (TypeError, OSError) as exc:
+        path = os.fspath(source)
+    except TypeError as exc:
         raise _Unkeyable(str(exc)) from exc
-    version = (stat.st_dev, stat.st_ino, stat.st_size, stat.st_mtime_ns)
-    with _LOCK:
-        digest = _DIGESTS.get(version)
-    if digest is None:
-        hasher = hashlib.sha256()
-        try:
-            with open(path, "rb") as handle:
-                for chunk in iter(lambda: handle.read(1 << 22), b""):
-                    hasher.update(chunk)
-        except OSError as exc:
-            raise _Unkeyable(str(exc)) from exc
-        digest = hasher.hexdigest()
-        with _LOCK:
-            _DIGESTS[version] = digest
-            while len(_DIGESTS) > _SUB_MAPS:
-                _DIGESTS.popitem(last=False)
-    return ("file", digest)
+    return ("file", _read_digest(path))
 
 
 _DOUBLE = struct.Struct("<d")

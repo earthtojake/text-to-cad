@@ -415,6 +415,23 @@ def _program() -> str | None:
     return os.path.abspath(found) if isinstance(found, str) and os.path.isfile(found) else None
 
 
+def _umask() -> int | None:
+    """This process's file mode mask, read without changing it where the system says it (Linux); elsewhere set
+    and set back at once, the one way Python has to read it. None on Windows, which has none to carry."""
+    if os.name == "nt":
+        return None
+    try:
+        with open("/proc/self/status", encoding="ascii") as status:
+            for line in status:
+                if line.startswith("Umask:"):
+                    return int(line.split()[1], 8)
+    except (OSError, ValueError, IndexError):
+        pass
+    mask = os.umask(0o077)
+    os.umask(mask)
+    return mask
+
+
 _RUN: list[str] = []
 
 
@@ -558,8 +575,11 @@ def _asked(script: Path, functions: list[str] | None, cwd: Path, verify: bool, p
             return
         shown(message["log"] if message.get("stream") == "model" else f"  {message['log']}")
 
+    # The run's context, which the worker builds in as its own (``worker.adopt``, ``build._as_the_run``): its
+    # folder, its environment, its arguments and its file mode mask.
     order = {"op": "build", "key": worker.key, "script": str(script), "functions": functions, "cwd": str(cwd),
-             "verify": verify, "profile": profile, "run": _run(), "program": _program(), "env": environment()}
+             "verify": verify, "profile": profile, "run": _run(), "program": _program(), "env": environment(),
+             "argv": [str(each) for each in sys.argv], "umask": _umask()}
     began = time.perf_counter()
     with worker:
         try:

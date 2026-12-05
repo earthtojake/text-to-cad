@@ -61,9 +61,12 @@ verbosity) key nothing. What it adds is two things:
   `cad` gets the device's pin.
 - **The environment.** `cad run` makes it itself, each line said as it comes, offline first from uv's
   cache, with the base's link mode, find-links and index settings (`extras.Making`); a sandbox that refuses it
-  the write refuses the run, in uv's words. Then `cad run`, which may run in an agent's sandbox, runs the
-  program with that environment's Python, in the caller's folder and environment, its folder last on
-  its module search path (`cad._internal.program`). A command is the environment's own file, never
+  the write refuses the run, in uv's words. A script its scan cannot read, as it does not parse, is said first, as
+  Python says it, and exits 1 with nothing made -- no environment of none of its imports, no worker -- where
+  `cad`'s own Python is on the environment's line (`cad._cli.run._unparsed`; on another, the program's run says it). Then `cad run`, which may run in an agent's sandbox, runs the
+  program with that environment's Python, in the caller's folder and environment, its folder (Python's: off
+  Windows, a link's is that of the file it names) last on its module search path (`cad._internal.program`),
+  and what stops it said as Python says it, its own frames alone. A command is the environment's own file, never
   one on PATH; one an integration declares runs through that integration's `_command` module in the
   environment's Python (`cad.kicad._command`): the environment's own `kicad-cli` (kicode's console
   script), headless in private homes
@@ -112,7 +115,9 @@ a uv configuration by their bytes --
 sizes and modification times, but for `.git`, `__pycache__`, `build`, `dist`, environments and
 `*.egg-info`; an editable folder's metadata files alone, its code read as it is). An edit to a local
 package is so another environment: the next run makes it, saying `making the environment of the
-model's packages again, as <path> changed: ...`, and builds in a fresh worker of its Python. Its
+model's packages again, as <path> changed: ...`, and builds in a fresh worker of its Python: a
+model's key holds what its environment is made of (**Build closure**, `environment`), so the model
+is built there, never taken from the file the environment before it wrote. Its
 marker, written last, names the installation, the requirements (`with`), the spec, the
 integrations, its Python's version and the local fingerprints (`local`); a lock makes one maker. A
 script run there is built by its worker in that Python, as every script is (**A script's worker** below). A
@@ -164,8 +169,31 @@ by every run after it, so a second run finds the kernel loaded and the memo warm
 environment (`sys.prefix`), the variables that change how it starts (`places.RESTARTS`) and the library's
 release: `python`, `python3` and `python3.14` of one environment share one worker; another environment or
 another release meets another, and the one it no longer uses exits by itself. A script's own packages import in
-its worker as in its run, and the worker takes each run's environment as its own before it builds
-(`worker.adopt`).
+its worker as in its run, and the worker takes each run's context as its own before it builds: its
+environment and folder (`worker.adopt`), and, while the build runs, its arguments and its file mode mask
+(`build._as_the_run`, from the order's `argv` and `umask`). So a script reads in its worker the `sys.argv` its
+program has (`cad run model.py --thick` is `['model.py', '--thick']` there, never the worker's own command
+line), a model's files are made under the mask of the shell that ran it, and a build in the calling process
+(`CAD_WORKER=0`) and one in the worker make the same model. A `TZ` the run's environment changes is read
+again, so `time.localtime` is in the run's zone (`time.tzset`, which Windows lacks: there the zone is the
+worker's). What the interpreter fixed as it started stays the worker's, never a run's: its optimization
+(`PYTHONOPTIMIZE`, `-O`), hash seed (`PYTHONHASHSEED`), UTF-8 mode and the encodings it took from the locale
+then (`PYTHONUTF8`, `PYTHONIOENCODING`, `LC_ALL`, `LANG`), development mode, `-X` options and warning filters
+(`PYTHONDEVMODE`, `PYTHONWARNINGS`); a script that depends on one is built with it in its own process
+(`CAD_WORKER=0`). The arguments are part of what a model that reads
+them is made of (**Body retention**). A build loads the script's file itself, in the worker or in the calling
+process, so a value the program gives one of the file's top-level names after the file's own lines ran (`for w in
+(10, 20): WIDTH = w; plate()`) is not in the model: the first call that finds a plain value (a number, a
+string, a boolean, `None`) the model reads unlike the build's says so once on stderr, `cad: sweep.py: WIDTH is
+20 in this program and 10 in the build of plate: ...` (`model._unlike`, from the report's `bound`). The block
+under `if __name__ == "__main__":` is the program's: no build's load runs it, so what it sets beyond the file's own
+names (a seed, a library's option) reaches a build in the calling process alone, never the worker's, and is no
+part of any model's key; a model that needs it sets it at the file's top level, where every load runs it and
+the key holds it (**Body retention**). A worker whose earlier load ran top-level statements of that kind that a
+run's load no longer runs as they were -- a seed edited, a value stored on a library taken out -- gives way:
+what they did may remain in it, so it builds nothing, retires, and the run builds in its own process, saying
+`cad: built in this process, with no worker (its worker ran top-level statements of seed.py that this load
+does not run as they were, ...)`; the next run starts a fresh worker (`build.Unsettled`).
 
 Its record is a folder of the record folder (`places.engine_dir`, in the temporary folder):
 `workers/<key>/` holds its lock (alive while held: `cad._engine.record`), its door (a FIFO pair on POSIX, a
@@ -226,7 +254,9 @@ memory ceiling, and, stopped while it wrote a file after its `.xbf`, which files
 with the last lines it printed (`workers.WorkerLost`); a build is never asked twice. A model's own `sys.exit` is no
 worker's exit: its status is carried in the answer (`exit`) and the run exits with it, saying what `python SCRIPT`
 says (nothing for a number, the text for a text), as with no worker, and the worker stays, as after a model's
-exception.
+exception. Whatever else a model's code raises -- a `KeyboardInterrupt` it raises itself, a bare `BaseException` --
+is its error as an exception is, said by its frames alone, the worker staying; only an interrupt the process is sent
+while the model runs stops the build, as it stops `python SCRIPT` (`build._own`).
 
 **A model's own processes.** A model may start processes: a `subprocess`, a `multiprocessing` pool or a
 `concurrent.futures.ProcessPoolExecutor` by any start method, an `os.fork()`. Under a worker the script is the

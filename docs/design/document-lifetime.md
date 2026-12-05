@@ -155,7 +155,8 @@ A run takes the model from its `.xbf`, every model alike. A fresh worker -- afte
 worker retired -- reads the model's `.xbf` before its body runs (**Build closure**). With the key the model
 has now, the document is taken whole and nothing runs (`cache: {"used": true, "from": "xbf"}`; the CLI's `took
 tube.py::tube cold in 0.42s: its .xbf holds the model's key`), its bytes kept as they are, the file never written
-again, whoever wrote it last: a file whose key is the model's now is the model. Any other key, or a file that
+again, whoever wrote it last: a file whose key is the model's now, and whose bytes are the ones its seal names
+(**Build closure**), is the model. Any other key, a file damaged since its build or with no seal, or one that
 does not read, builds the model, which writes its `.xbf` again, and says why. A later unchanged run in that worker takes it from memory, as it does a document the worker
 built itself: no body runs or is replayed. A model taken writes its other declared files all the same, as exports
 of the document it took (**Exports**): each translated, compared with the file, and written only where it differs

@@ -30,7 +30,7 @@ from tests.python.support.paths import add_sources
 
 add_sources()
 
-SCHEMA = "cadgen.engine closure/3"
+SCHEMA = "cadgen.engine closure/4"
 
 
 def _sha(data: bytes) -> str:

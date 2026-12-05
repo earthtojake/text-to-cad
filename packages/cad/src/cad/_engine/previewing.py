@@ -90,7 +90,8 @@ def _version(xbf: str) -> str | None:
 class Book:
     """What a worker holds of each model document its builds made, by its id: its ``.xbf``, name and script, its
     generation (a token of its build's own, kept by a build of the same revision: nothing changed), the facts its
-    build's delta compares, the rows of its parameters and where its last run ran (``LAST_RUN``)."""
+    build's delta compares, the rows of its parameters, where its last run ran (``LAST_RUN``) and the files its
+    model declares (``files``: each one's path, the ``.xbf`` first, as its last good build wrote them)."""
 
     def __init__(self) -> None:
         self.lock = threading.Lock()
@@ -103,7 +104,7 @@ class Book:
         from cad._engine import document
         from cad._engine.delta import delta
 
-        last = {key: request[key] for key in ("cwd", "env") if key in request}
+        last = {key: request[key] for key in ("cwd", "env", "argv", "umask") if key in request}
         for root in reports:
             for report in [root, *(root.get("child_models") or {}).values()]:
                 rows = report.pop("parameters", None)
@@ -131,7 +132,8 @@ class Book:
                                         "script": source.get("script"),
                                         "generation": old["generation"] if same else secrets.token_hex(8),
                                         "revision": recorded, "facts": facts,
-                                        "rows": rows if isinstance(rows, list) else None, LAST_RUN: last}
+                                        "rows": rows if isinstance(rows, list) else None, LAST_RUN: last,
+                                        "files": list(report.get("files") or {})}
                 if facts is not None:
                     report["delta"] = delta(facts, old.get("facts"))
 
@@ -149,7 +151,7 @@ class Book:
                 row = self.rows[ident] = {"xbf": source["xbf"], "version": _version(source["xbf"]),
                                           "name": source.get("name"), "script": source.get("script"),
                                           "generation": secrets.token_hex(8), "revision": None, "facts": None,
-                                          "rows": None}
+                                          "rows": None, "files": None}
             if row is not None:
                 row["failed"] = said
 
@@ -162,14 +164,15 @@ class Book:
                     row["failed"] = said
 
     def documents(self) -> dict[str, dict[str, Any]]:
-        """Each document as ``state.json`` says it: ``{xbf, version, name, generation, failed}``, its ``version`` the
-        state of the ``.xbf`` as its build left it (``ids.stamp``; None where another process wrote the file before
+        """Each document as ``state.json`` says it: ``{xbf, version, name, generation, failed, files}``, its ``version``
+        the state of the ``.xbf`` as its build left it (``ids.stamp``; None where another process wrote the file before
         the build's request ended): another process's rewrite of the file is another;
         ``failed`` where its last run failed, what failed (``failure``), and the ``.xbf`` is its previous good
-        build's; else None."""
+        build's; else None. ``files``: the files its model declares (``Book``), None where no build of this worker
+        wrote it."""
         with self.lock:
             return {ident: {"xbf": row["xbf"], "version": row["version"], "name": row["name"],
-                            "generation": row["generation"], "failed": row.get("failed")}
+                            "generation": row["generation"], "failed": row.get("failed"), "files": row.get("files")}
                     for ident, row in self.rows.items()}
 
     def parameters(self, ident: str | None = None) -> Any:

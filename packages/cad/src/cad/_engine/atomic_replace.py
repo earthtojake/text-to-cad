@@ -2,14 +2,16 @@
 
 Every file the engine writes is written beside its target first and renamed over it, so a reader
 never sees half of one. It is written in a folder made beside the target for that one writer
-(``staging``): a name no one can know first, closed to everyone else, so nothing another user put
-in the target's folder is written through or moved into place. On Windows that rename can be refused by a handle that is about to
-close: ``WinError 32`` (a sharing violation; on an SMB share the redirector still holds the
-handle Python just closed) and ``WinError 5`` when another process has the DESTINATION open --
-two builds of one model, each reading back the document the other is replacing. Both wait out
-a short bounded ladder; then the file is copied sideways under a name the server has never
-seen, whose handle nothing holds, and the ladder runs once more on the copy. Any other error,
-and a ``5`` with no file at the target, surfaces at once. Off Windows this is ``os.replace``.
+(``staging``): a name no one can know first, closed to everyone else, so nothing another user put in
+the target's folder is written through or moved into place. The folder is named by the target's
+stem, or by a digest of a stem too long to leave its name room (``_staged_stem``). On Windows that
+rename can be refused by a handle that is about to close: ``WinError 32`` (a sharing violation; on
+an SMB share the redirector still holds the handle Python just closed) and ``WinError 5`` when
+another process has the DESTINATION open -- two builds of one model, each reading back the document
+the other is replacing. Both wait out a short bounded ladder; then the file is copied sideways under
+a name the server has never seen, whose handle nothing holds, and the ladder runs once more on the
+copy. Any other error, and a ``5`` with no file at the target, surfaces at once. Off Windows this is
+``os.replace``.
 
 It is cad's own policy (``cad._internal.atomic_replace``, whose docstring has the
 measurements) kept in the engine because the engine imports nothing of cad outside itself.
@@ -19,7 +21,8 @@ writer of that target removes it once it is an hour old (``_sweep``).
 
 A declared or exported file is written through ``put``: moved into place only when the file there
 does not hold its bytes already, so writing the same translation twice writes it once and an
-unchanged file keeps its bytes and its time.
+unchanged file keeps its bytes and its time. A writer of several files tells a folder that takes no new
+file before any of them lands (``refusing``).
 
 A reader meets that rename from the other side: on Windows a file opened just as another process
 renames over it is refused (``PermissionError``) for the milliseconds the rename takes. A file
@@ -33,6 +36,7 @@ from __future__ import annotations
 
 import contextlib
 import errno
+import hashlib
 import os
 import re
 import shutil
@@ -78,18 +82,34 @@ def _ladder(source: Path | str, target: Path | str) -> OSError | None:
 STALE_SECONDS = 3600.0
 
 
+# The most bytes a file's name may have where cad writes (ext4, APFS and NTFS alike), and the bytes a staging
+# folder's name adds to its target's stem: its dot, its dot, ``mkdtemp``'s eight random characters and ``.tmp``.
+NAME_MAX = 255
+STAGED_ADDS = 14
+
+
+def _staged_stem(target: Path) -> str:
+    """What ``target``'s staging folders are named by (``_stage``, ``_sweep``): its stem, or, where that leaves the
+    folder's name no room (a stem of more than ``NAME_MAX - STAGED_ADDS`` bytes), ``cad-`` and 16 hex digits of the
+    stem's SHA-256, so any file whose name is legal can be written."""
+    stem = os.fsencode(target.stem)
+    if len(stem) + STAGED_ADDS <= NAME_MAX:
+        return target.stem
+    return f"cad-{hashlib.sha256(stem).hexdigest()[:16]}"
+
+
 def _stage(target: Path) -> Path:
     """A staging folder for ``target``, made beside it (``staging``), the ones a killed writer of
     that target left removed first (``_sweep``)."""
     _sweep(target)
-    return Path(tempfile.mkdtemp(prefix=f".{target.stem}.", suffix=".tmp", dir=target.parent))
+    return Path(tempfile.mkdtemp(prefix=f".{_staged_stem(target)}.", suffix=".tmp", dir=target.parent))
 
 
 def _sweep(target: Path) -> None:
     """Remove the staging folders of ``target`` that a killed writer left: the folders beside it of
     the name ``_stage`` gives, this user's own, untouched for ``STALE_SECONDS``. A link is never
     followed, and a folder that cannot be read or removed is left: sweeping fails no write."""
-    left = re.compile(rf"\.{re.escape(target.stem)}\.[a-z0-9_]{{8}}\.tmp")
+    left = re.compile(rf"\.{re.escape(_staged_stem(target))}\.[a-z0-9_]{{8}}\.tmp")
     try:
         with os.scandir(target.parent) as entries:
             found = [entry for entry in entries if left.fullmatch(entry.name)]
@@ -235,6 +255,26 @@ def unwritable(target: Path | str) -> str | None:
             mode = "its mode unreadable"
         return f"cannot write {target}: the folder {folder} is not writable by this user ({mode})"
     return None
+
+
+def refusing(target: Path | str) -> bool:
+    """Whether ``target``'s folder is there and takes no new file from this user (read-only): where ``put`` makes the
+    bytes aside and compares them, refusing a changed or new file (``FolderRefused``), so a writer of several files can
+    judge one there before any other lands. Asked of the system (``os.access``) where it says the folder takes one,
+    off Windows; else -- Windows says nothing of a folder's access list that way -- a staging folder is made there and
+    removed at once, as ``put``'s would be."""
+    folder = Path(os.path.abspath(target)).parent
+    if not folder.is_dir():
+        return False  # made by the write, in a folder that takes one (``unwritable``)
+    if os.name != "nt" and os.access(folder, os.W_OK | os.X_OK):
+        return False
+    try:
+        made = tempfile.mkdtemp(prefix=f".{_staged_stem(Path(target))}.", suffix=".tmp", dir=folder)
+    except OSError as error:
+        return error.errno in _REFUSED
+    with contextlib.suppress(OSError):
+        os.rmdir(made)
+    return False
 
 
 def _keep_mode(target: Path, temporary: Path) -> None:

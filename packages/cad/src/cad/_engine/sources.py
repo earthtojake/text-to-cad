@@ -10,12 +10,14 @@ counts by a hash of what it is: a function by its code -- the instructions with 
 constants and names, its variables and flags -- and not by where it sits (its file, its
 line, its docstring); a class by its bases and the hashes of its attributes; a value by a
 canonical form of it. Each global binding the code reads counts as what it is bound to,
-by the module that binds it, so rebinding a name is an edit. The key is the sorted set of
-those pairs.
+by the module that binds it, so rebinding a name is an edit. What each first-party module's
+load does beyond its own names -- its top-level statements that set a seed, store a value on
+a library, call a function for what it does (``effects``) -- is read as a function is and
+counts in every body the load serves. The key is the sorted set of those pairs.
 
 A reference that cannot be followed by its value -- a computed ``getattr``, ``globals()``,
-``locals()``, ``vars()``, ``eval``/``exec``, ``__import__`` or ``importlib`` in reached
-code, a ``from x import *``, a first-party module held as a value or imported inside a
+``locals()``, ``vars()``, ``eval``/``exec``, ``__import__``, ``importlib`` or another module
+that loads by name (``_LOADERS``) in reached code, a ``from x import *``, a first-party module held as a value or imported inside a
 function that the script's load did not import, a value with no canonical form -- falls
 back, per module, to the module's bytes: ``closure(path, module)``, a digest of every file
 its code can come from: its file and, followed through their import statements -- every
@@ -23,6 +25,11 @@ its code can come from: its file and, followed through their import statements -
 first-party module and package they name, as the module search path finds it. A module
 is first-party as the trace counts a frame (not the standard library, not an installed
 package, not cad).
+
+Source says nothing of code reached by a name computed when it runs. ``Symbols.dynamic`` says
+which bodies can reach such code -- those whose reach holds one of the references above that
+name what they reach only as they run -- and the build holds those to every first-party module
+in memory, and to the code it hears them load (``model.BuildContext.loads``).
 
 Reached source files are hashed from their bytes; their imports and dynamic spots are
 parsed once per digest; a code object is read once per
@@ -170,24 +177,50 @@ def closure_files(path: Path, module: str, resolved: dict[str, list] | None = No
 # name computed at run time.
 _DYNAMIC_CALLS = frozenset({"eval", "exec", "globals", "locals", "vars", "__import__", "compile"})
 _ATTRIBUTE_CALLS = frozenset({"getattr", "setattr", "delattr", "hasattr"})
+# Modules that load code, or an object of it, by a name given when they run.
+_LOADERS = frozenset({"importlib", "pkgutil", "runpy", "zipimport", "pkg_resources", "pickle", "marshal", "shelve"})
 # file digest -> (its dynamic spots by (name, first line), the reason the module itself
 # cannot be followed or None).
 _FACTS: "OrderedDict[str, tuple[dict, str | None]]" = OrderedDict()
+
+
+def _loads_by_name(value: Any) -> bool:
+    """Whether ``value`` is one of the modules that load code by a name given when they run
+    (``_LOADERS``), or a function or class of one."""
+    name = value.__name__ if isinstance(value, types.ModuleType) else getattr(value, "__module__", None)
+    if not isinstance(name, str):
+        return False
+    top = name.partition(".")[0].lstrip("_")
+    return top in _LOADERS or top == "frozen_importlib"
+
+
+# Modules that read the program's arguments for whoever calls them.
+_ARGUMENT_READERS = frozenset({"argparse", "optparse", "getopt"})
+
+
+def _reads_arguments(value: Any, rest: tuple) -> bool:
+    """Whether a name a function reads is the program's arguments: ``sys.argv``, or a standard parser of
+    them (one of ``_ARGUMENT_READERS``, or a function or class of one)."""
+    if value is sys:
+        return rest[:1] == ("argv",)
+    name = value.__name__ if isinstance(value, types.ModuleType) else getattr(value, "__module__", None)
+    return isinstance(name, str) and name.partition(".")[0] in _ARGUMENT_READERS
 
 
 def _reads_dict(node: ast.AST) -> bool:
     return isinstance(node, ast.Attribute) and node.attr == "__dict__"
 
 
-def _facts(path: Path, file_digest: str) -> tuple[dict, str | None, tuple, dict, tuple]:
+def _facts(path: Path, file_digest: str) -> tuple[dict, str | None, tuple, dict, tuple, str | None]:
     """What of a file the walk cannot follow by value: per function or lambda, keyed as its
     code object names it -- ``(name, first line)``, the line of its first decorator -- the
     first dynamic reference in it or in what it nests; and a ``from x import *`` at the
     module's top, which binds names the source does not spell. With them, from the same
     pass, the file's assignments (``_assignment_site``), what names a feature
     (``assigned``), each target named as ``_named_sites`` names it; per function, the
-    skeleton of those names (``skeleton``); and the spans of its ``return`` statements
-    (``returning``)."""
+    skeleton of those names (``skeleton``); the spans of its ``return`` statements
+    (``returning``); and the first dynamic reference anywhere in the file, its top level
+    included, or None (``Symbols.dynamic``: what a file taken by its bytes can reach)."""
     found = _FACTS.get(file_digest)
     if found is None:
         try:
@@ -196,6 +229,7 @@ def _facts(path: Path, file_digest: str) -> tuple[dict, str | None, tuple, dict,
             tree = ast.Module(body=[], type_ignores=[])
         spots: dict[tuple[str, int], str] = {}
         star = None
+        anywhere: list[tuple[int, str]] = []
         sites: list[tuple] = []
         returns: list[tuple] = []
         functions: set[str] = {"<module>"}
@@ -223,8 +257,8 @@ def _facts(path: Path, file_digest: str) -> tuple[dict, str | None, tuple, dict,
                 elif name in _ATTRIBUTE_CALLS and len(node.args) >= 2 and not (
                         isinstance(node.args[1], ast.Constant) and isinstance(node.args[1].value, str)):
                     reason = f"{name} with a computed name"
-            elif isinstance(node, ast.Name) and node.id == "importlib":
-                reason = "importlib"
+            elif isinstance(node, ast.Name) and node.id in _LOADERS:
+                reason = node.id
             elif isinstance(node, ast.Attribute) and node.attr == "modules" and isinstance(node.value, ast.Name) \
                     and node.value.id == "sys":
                 reason = "sys.modules"
@@ -234,14 +268,15 @@ def _facts(path: Path, file_digest: str) -> tuple[dict, str | None, tuple, dict,
                     and node.func.attr in ("get", "items", "keys", "values", "copy") and not (
                         node.args and isinstance(node.args[0], ast.Constant)):
                 reason = f"__dict__.{node.func.attr}"
-            elif isinstance(node, ast.Import) and any(alias.name.split(".")[0] == "importlib" for alias in node.names):
-                reason = "importlib"
+            elif isinstance(node, ast.Import) and any(alias.name.split(".")[0] in _LOADERS for alias in node.names):
+                reason = next(alias.name.split(".")[0] for alias in node.names if alias.name.split(".")[0] in _LOADERS)
             elif isinstance(node, ast.ImportFrom):
-                if (node.module or "").split(".")[0] == "importlib" and not node.level:
-                    reason = "importlib"
+                if (node.module or "").split(".")[0] in _LOADERS and not node.level:
+                    reason = (node.module or "").split(".")[0]
                 elif any(alias.name == "*" for alias in node.names) and not scopes and star is None:
                     star = f"from {'.' * node.level}{node.module or ''} import * (line {node.lineno})"
             if reason is not None:
+                anywhere.append((node.lineno, reason))
                 for scope in scopes:
                     spots.setdefault(scope, f"{reason} (line {node.lineno})")
             pending.extend((child, scopes) for child in ast.iter_child_nodes(node))
@@ -254,7 +289,9 @@ def _facts(path: Path, file_digest: str) -> tuple[dict, str | None, tuple, dict,
             targets.setdefault(site[4], []).append(site[2])
         skeleton = {name: hashlib.blake2b(repr(found).encode(), digest_size=8).hexdigest()
                     for name, found in targets.items()}
-        found = _FACTS[file_digest] = (spots, star, tuple(sites), skeleton, tuple(returns))
+        first = min(anywhere, default=None)
+        found = _FACTS[file_digest] = (spots, star, tuple(sites), skeleton, tuple(returns),
+                                       None if first is None else f"{first[1]} (line {first[0]})")
         while len(_FACTS) > _HELD:
             _FACTS.popitem(last=False)
     return found
@@ -640,6 +677,435 @@ def _identity(obj: Any) -> str:
     return f"{getattr(obj, '__module__', None)}.{getattr(obj, '__qualname__', getattr(obj, '__name__', '?'))}"
 
 
+# --- what a module's load does beyond its own names ------------------------------------------
+
+# Per file and digest of its bytes, the code of its top-level statements that act beyond the module's own
+# names (``_acting``), compiled as that file's module's, or None where it has none (``effects``).
+_EFFECTS: "OrderedDict[tuple[str, str], types.CodeType | None]" = OrderedDict()
+# What a module's acting statements are called where a rebuild names what changed in it (``Symbols.symbols``).
+EFFECTS = "its top-level statements"
+# A file that no longer holds the bytes the script's load ran (``effects``).
+CHANGED = object()
+# What a list, dict or set display or comprehension makes: a container of the module's own.
+_MADE = (ast.List, ast.Dict, ast.Set, ast.ListComp, ast.DictComp, ast.SetComp)
+
+
+def _plain_target(target: ast.AST) -> bool:
+    if isinstance(target, ast.Starred):
+        return _plain_target(target.value)
+    if isinstance(target, (ast.Tuple, ast.List)):
+        return all(_plain_target(each) for each in target.elts)
+    return isinstance(target, ast.Name)
+
+
+def _made(tree: ast.Module) -> frozenset[str]:
+    """The names a module binds, wherever it binds them at its top level, only to a list, dict or set it makes
+    there (a display or a comprehension): its own containers, whose every item a body that reads one counts by
+    value. A name bound to anything else, imported, defined, a loop's or a ``with``'s target, or declared
+    ``global`` in a function, is none; and none is, in a module that binds names its source does not spell (a
+    ``from x import *``, ``globals()``, ``vars()``, ``exec``, ``eval``, ``setattr``)."""
+    for node in ast.walk(tree):
+        if (isinstance(node, ast.ImportFrom) and any(alias.name == "*" for alias in node.names)) or (
+                isinstance(node, ast.Call) and isinstance(node.func, ast.Name)
+                and node.func.id in ("globals", "vars", "exec", "eval", "setattr", "__import__")):
+            return frozenset()
+    made: set[str] = set()
+    other: set[str] = set()
+
+    def bind(target: ast.AST, value: ast.AST | None) -> None:
+        if isinstance(target, ast.Name):
+            (made if isinstance(value, _MADE) else other).add(target.id)
+        elif isinstance(target, ast.Starred):
+            bind(target.value, None)
+        elif isinstance(target, (ast.Tuple, ast.List)):
+            values: list = [None] * len(target.elts)
+            if isinstance(value, (ast.Tuple, ast.List)) and len(value.elts) == len(target.elts) \
+                    and not any(isinstance(each, ast.Starred) for each in value.elts):
+                values = list(value.elts)
+            for each, given in zip(target.elts, values):
+                bind(each, given)
+
+    pending: list[ast.AST] = list(tree.body)
+    while pending:
+        node = pending.pop()
+        if isinstance(node, (ast.FunctionDef, ast.AsyncFunctionDef, ast.ClassDef)):
+            other.add(node.name)
+            other.update(name for inner in ast.walk(node) if isinstance(inner, ast.Global) for name in inner.names)
+            continue
+        if isinstance(node, ast.Assign):
+            for target in node.targets:
+                bind(target, node.value)
+        elif isinstance(node, ast.AnnAssign):
+            bind(node.target, node.value)
+        elif isinstance(node, ast.AugAssign) and isinstance(node.target, ast.Name):
+            pass  # ``ITEMS += [...]`` extends the list in place
+        elif isinstance(node, (ast.Import, ast.ImportFrom)):
+            other.update((alias.asname or alias.name).partition(".")[0] for alias in node.names)
+        elif isinstance(node, (ast.For, ast.AsyncFor)):
+            bind(node.target, None)
+        elif isinstance(node, (ast.With, ast.AsyncWith)):
+            for item in node.items:
+                if item.optional_vars is not None:
+                    bind(item.optional_vars, None)
+        elif isinstance(node, ast.NamedExpr) and isinstance(node.target, ast.Name):
+            other.add(node.target.id)
+        elif isinstance(node, ast.ExceptHandler) and node.name:
+            other.add(node.name)
+        elif isinstance(node, ast.Delete):
+            other.update(target.id for target in node.targets if isinstance(target, ast.Name))
+        elif type(node).__name__ in ("MatchAs", "MatchStar", "MatchMapping", "TypeAlias"):
+            bound = (getattr(node, "rest", None) if type(node).__name__ == "MatchMapping"
+                     else getattr(node, "name", None))
+            if isinstance(bound, ast.Name):
+                bound = bound.id
+            if isinstance(bound, str):
+                other.add(bound)
+        if not isinstance(node, ast.Lambda):
+            pending.extend(ast.iter_child_nodes(node))
+    return frozenset(made - other)
+
+
+def _root(node: ast.AST) -> ast.AST:
+    """What an item is stored in, through its subscripts: ``TABLE[a][b]``'s ``TABLE``."""
+    while isinstance(node, ast.Subscript):
+        node = node.value
+    return node
+
+
+def _own(target: ast.AST, made: frozenset[str]) -> bool:
+    """Whether a target stores into the module's own names alone: a name, or an item of a container the module
+    made (``_made``)."""
+    if isinstance(target, ast.Starred):
+        return _own(target.value, made)
+    if isinstance(target, (ast.Tuple, ast.List)):
+        return all(_own(each, made) for each in target.elts)
+    if isinstance(target, ast.Subscript):
+        root = _root(target)
+        return isinstance(root, ast.Name) and root.id in made
+    return isinstance(target, ast.Name)
+
+
+def _program_guard(test: ast.AST) -> bool | None:
+    """True for ``__name__ == "__main__"``, False for ``__name__ != "__main__"`` (either way round), None for any
+    other test."""
+    if not (isinstance(test, ast.Compare) and len(test.ops) == 1 and isinstance(test.ops[0], (ast.Eq, ast.NotEq))):
+        return None
+    sides = [test.left, test.comparators[0]]
+    if any(isinstance(side, ast.Name) and side.id == "__name__" for side in sides) and any(
+            isinstance(side, ast.Constant) and side.value == "__main__" for side in sides):
+        return isinstance(test.ops[0], ast.Eq)
+    return None
+
+
+# What a call can name and change nothing: a builtin that computes, converts or checks (``print`` writes to the
+# terminal, which no build reads), and the functions of a module of pure arithmetic, each while the module binds the
+# name to nothing else (``_inert``).
+_PURE_BUILTINS = frozenset({
+    "abs", "all", "any", "bool", "chr", "complex", "dict", "divmod", "enumerate", "float", "format", "frozenset",
+    "hash", "int", "isinstance", "issubclass", "len", "list", "max", "min", "ord", "pow", "print", "range", "repr",
+    "reversed", "round", "set", "slice", "sorted", "str", "sum", "tuple", "type", "zip", "ArithmeticError",
+    "AssertionError", "Exception", "IndexError", "KeyError", "NotImplementedError", "RuntimeError", "TypeError",
+    "ValueError", "ZeroDivisionError"})
+_PURE_MODULES = frozenset({"math", "cmath"})
+
+
+class _Pure:
+    """A module's names a call can be made through and change nothing (``_inert``): ``calls``, its functions and the
+    builtins it does not bind; ``modules``, the names it binds to a module of pure arithmetic alone; ``objects``, the
+    names it binds once, at its top level, to what a call made there (``parser = argparse.ArgumentParser()``): a
+    method called on one acts on the module's own object, which a body that reads it reaches."""
+
+    __slots__ = ("calls", "modules", "objects")
+
+    def __init__(self, calls: frozenset[str], modules: frozenset[str], objects: frozenset[str] = frozenset()) -> None:
+        self.calls, self.modules, self.objects = calls, modules, objects
+
+    def reads(self, node: ast.AST | None) -> bool:
+        """Whether an expression only reads and computes: names, constants, items, attributes, operators and the
+        displays and comprehensions of them, and calls of ``calls`` or of a function of ``modules``."""
+        if node is None:
+            return True
+        if isinstance(node, ast.Call):
+            func = node.func
+            if not ((isinstance(func, ast.Name) and func.id in self.calls) or (
+                    isinstance(func, ast.Attribute) and isinstance(func.value, ast.Name)
+                    and func.value.id in self.modules)):
+                return False
+            if any(keyword.arg == "file" for keyword in node.keywords):
+                return False  # ``print(..., file=...)`` writes where a build may read
+            return all(self.reads(each) for each in [*node.args, *(keyword.value for keyword in node.keywords)])
+        if isinstance(node, (ast.Lambda, ast.NamedExpr, ast.Await, ast.Yield, ast.YieldFrom)):
+            return False
+        if isinstance(node, ast.comprehension):
+            return _locals_only(node.target) and all(self.reads(each) for each in [node.iter, *node.ifs])
+        if isinstance(node, (ast.Name, ast.Attribute, ast.Subscript, ast.Starred)) and not isinstance(
+                node.ctx, ast.Load):
+            return False
+        return all(self.reads(child) for child in ast.iter_child_nodes(node)
+                   if not isinstance(child, (ast.expr_context, ast.operator, ast.boolop, ast.cmpop, ast.unaryop)))
+
+    def inert(self, body: list[ast.stmt]) -> bool:
+        """Whether a function's statements only read and compute, bind its own locals and check (``assert``,
+        ``raise``, ``return``): no ``global``, no store or ``del`` of an item or an attribute, no import, no ``with``,
+        no function of its own, no call but those ``reads`` allows."""
+        for node in body:
+            if isinstance(node, (ast.Pass, ast.Break, ast.Continue)):
+                continue
+            if isinstance(node, (ast.Expr, ast.Return)):
+                if not self.reads(node.value):
+                    return False
+            elif isinstance(node, ast.Assign):
+                if not (all(_locals_only(target) for target in node.targets) and self.reads(node.value)):
+                    return False
+            elif isinstance(node, (ast.AnnAssign, ast.AugAssign)):
+                if not (_locals_only(node.target) and self.reads(node.value)):
+                    return False
+            elif isinstance(node, ast.Assert):
+                if not (self.reads(node.test) and self.reads(node.msg)):
+                    return False
+            elif isinstance(node, ast.Raise):
+                if not (self.reads(node.exc) and self.reads(node.cause)):
+                    return False
+            elif isinstance(node, (ast.If, ast.While)):
+                if not (self.reads(node.test) and self.inert(node.body) and self.inert(node.orelse)):
+                    return False
+            elif isinstance(node, ast.For):
+                if not (_locals_only(node.target) and self.reads(node.iter) and self.inert(node.body)
+                        and self.inert(node.orelse)):
+                    return False
+            elif isinstance(node, ast.Try):
+                if not (self.inert(node.body) and self.inert(node.orelse) and self.inert(node.finalbody) and all(
+                        self.reads(handler.type) and self.inert(handler.body) for handler in node.handlers)):
+                    return False
+            else:
+                return False
+        return True
+
+
+def _locals_only(target: ast.AST) -> bool:
+    """Whether a target binds names alone: a function's locals, never an item or an attribute."""
+    if isinstance(target, ast.Starred):
+        return _locals_only(target.value)
+    if isinstance(target, (ast.Tuple, ast.List)):
+        return all(_locals_only(each) for each in target.elts)
+    return isinstance(target, ast.Name)
+
+
+def _inert(tree: ast.Module) -> _Pure:
+    """What a module's top-level calls can name and change nothing (``_Pure``): a builtin of ``_PURE_BUILTINS`` the
+    module binds no name of, a function of a module of ``_PURE_MODULES`` it binds by its import alone, and a function of
+    its own whose body only reads and checks (``_Pure.inert``), defined by a plain ``def`` it binds that name by alone,
+    calling only those: a check called as it loads (``check_spec()``) is no effect, as an ``assert`` is none. None in
+    a module that binds names its source does not spell (``_made``)."""
+    bound: dict[str, int] = {}
+    modules: set[str] = set()
+    functions: dict[str, ast.FunctionDef] = {}
+    objects = {node.targets[0].id for node in tree.body if isinstance(node, ast.Assign) and len(node.targets) == 1
+               and isinstance(node.targets[0], ast.Name) and isinstance(node.value, ast.Call)}
+
+    def bind(name: str) -> None:
+        bound[name] = bound.get(name, 0) + 1
+
+    for node in ast.walk(tree):
+        if (isinstance(node, ast.ImportFrom) and any(alias.name == "*" for alias in node.names)) or (
+                isinstance(node, ast.Call) and isinstance(node.func, ast.Name)
+                and node.func.id in ("globals", "vars", "exec", "eval", "setattr", "__import__")):
+            return _Pure(frozenset(), frozenset())
+        if isinstance(node, ast.Global):
+            for name in node.names:
+                bind(name)
+                bind(name)  # bound from a function: never the plain ``def``'s alone
+    pending: list[ast.AST] = list(tree.body)
+    while pending:
+        node = pending.pop()
+        if isinstance(node, (ast.FunctionDef, ast.AsyncFunctionDef, ast.ClassDef)):
+            bind(node.name)
+            if isinstance(node, ast.FunctionDef) and not node.decorator_list:
+                functions[node.name] = node
+            continue
+        if isinstance(node, (ast.Import, ast.ImportFrom)):
+            for alias in node.names:
+                name = (alias.asname or alias.name).partition(".")[0]
+                bind(name)
+                if isinstance(node, ast.Import) and alias.name in _PURE_MODULES and "." not in alias.name:
+                    modules.add(name)
+            continue
+        if isinstance(node, ast.Name) and not isinstance(node.ctx, ast.Load):
+            bind(node.id)
+        elif isinstance(node, ast.ExceptHandler) and node.name:
+            bind(node.name)
+        elif type(node).__name__ in ("MatchAs", "MatchStar", "MatchMapping", "TypeAlias"):
+            name = getattr(node, "rest", None) if type(node).__name__ == "MatchMapping" else getattr(node, "name", None)
+            if isinstance(name, ast.Name):
+                name = name.id
+            if isinstance(name, str):
+                bind(name)
+        if not isinstance(node, ast.Lambda):
+            pending.extend(ast.iter_child_nodes(node))
+    pure_modules = frozenset(name for name in modules if bound.get(name) == 1)
+    builtins_here = frozenset(name for name in _PURE_BUILTINS if name not in bound)
+    candidates = {name for name in functions if bound.get(name) == 1}
+    # Each function's own names, its arguments among them: a call through one is no call of the module's.
+    own = {name: frozenset(arg.arg for arg in ast.walk(functions[name].args) if isinstance(arg, ast.arg))
+           | frozenset(node.id for node in ast.walk(functions[name])
+                       if isinstance(node, ast.Name) and not isinstance(node.ctx, ast.Load))
+           for name in candidates}
+    while True:
+        calls = builtins_here | frozenset(candidates)
+        kept = {name for name in candidates
+                if _Pure(calls - own[name], pure_modules - own[name]).inert(functions[name].body)}
+        if kept == candidates:
+            return _Pure(calls, pure_modules, frozenset(name for name in objects if bound.get(name) == 1))
+        candidates = kept
+
+
+def _acting(body: list[ast.stmt], made: frozenset[str], pure: _Pure | None = None) -> list[ast.stmt]:
+    """Of a module's top-level statements, those that act beyond the module's own names: a call made for what it
+    does (``random.seed(2)``, ``sys.path.insert(...)``, a function of the module's own called as it loads), a value
+    stored on what the module did not make (``library.TOLERANCE = 0.01``, ``os.environ["UNITS"] = "mm"``), a
+    ``del`` of one. Left out is what a body's key already counts by value where the body reads it, and what
+    changes nothing a build reads: a binding of the module's names (``WIDTH = 10``, whatever its right side
+    calls), an item stored in, deleted from or a method called on a list, dict or set it made (``TABLE[k] = v``,
+    ``PARTS.append(...)``: the container is the value a body reads), a method called on what a call made at the top
+    level and the module binds its name to alone (``parser.add_argument(...)``, ``_Pure.objects``), a ``def`` or a
+    ``class`` (its decorators
+    make what it binds), an import, a docstring, an ``assert`` or a ``raise`` (each stops the load or changes
+    nothing), a call that only reads and checks (``pure``: ``check_spec()``, ``print(...)``, ``_inert``), and the
+    block under ``if __name__ == "__main__":``, the program's, which no build's load runs (its ``else`` does). A
+    compound statement (``if``, ``for``, ``while``, ``with``, ``try``, ``match``) is kept, with its header, when a
+    statement inside it is."""
+    pure = pure if pure is not None else _Pure(frozenset(), frozenset())
+    kept: list[ast.stmt] = []
+    for node in body:
+        if isinstance(node, (ast.Import, ast.ImportFrom, ast.FunctionDef, ast.AsyncFunctionDef, ast.ClassDef,
+                             ast.Pass, ast.Global, ast.Nonlocal, ast.Assert, ast.Raise)) \
+                or type(node).__name__ == "TypeAlias":
+            continue
+        if isinstance(node, ast.Expr):
+            value = node.value
+            if isinstance(value, ast.Constant):
+                continue
+            if isinstance(value, ast.Call) and isinstance(value.func, ast.Attribute) \
+                    and isinstance(value.func.value, ast.Name) and (value.func.value.id in made
+                                                                     or value.func.value.id in pure.objects):
+                continue  # a method of a value the module made: it changes that value alone
+            if isinstance(value, ast.Call) and pure.reads(value):
+                continue  # a check, or a print: it changes nothing a build reads
+            kept.append(node)
+            continue
+        if isinstance(node, ast.Assign):
+            if not all(_own(target, made) for target in node.targets):
+                kept.append(node)
+            continue
+        if isinstance(node, (ast.AnnAssign, ast.AugAssign)):
+            if not _own(node.target, made):
+                kept.append(node)
+            continue
+        if isinstance(node, ast.Delete):
+            if not all(_own(target, made) for target in node.targets):
+                kept.append(node)
+            continue
+        blocks = [name for name in ("body", "orelse", "finalbody") if isinstance(getattr(node, name, None), list)]
+        handlers = list(getattr(node, "handlers", ())) + list(getattr(node, "cases", ()))
+        if not blocks and not handlers:
+            kept.append(node)
+            continue
+        guard = _program_guard(node.test) if isinstance(node, ast.If) else None
+        node = copy.copy(node)
+        found = False
+        for name in blocks:
+            program = (name == "body" and guard is True) or (name == "orelse" and guard is False)
+            inner = [] if program else _acting(getattr(node, name), made, pure)
+            found = found or bool(inner)
+            setattr(node, name, inner or ([ast.Pass()] if name == "body" else []))
+        held = []
+        for handler in handlers:
+            handler = copy.copy(handler)
+            inner = _acting(handler.body, made, pure)
+            found = found or bool(inner)
+            handler.body = inner or [ast.Pass()]
+            held.append(handler)
+        if hasattr(node, "handlers"):
+            node.handlers = held
+        if hasattr(node, "cases"):
+            node.cases = held
+        if found:
+            kept.append(node)
+    return kept
+
+
+def effects(path: str | os.PathLike, compiled: str | None, data: bytes | None = None) -> Any:
+    """The code of the module at ``path``'s top-level statements that act beyond its own names (``_acting``),
+    compiled as a module's -- a name it reads is the module's, whatever binds it --, or None where it has none:
+    what the walk reads as it reads a function (``Symbols._load``), so they count by their instructions and by
+    what they reach, and a comment, a blank line or a moved line changes nothing. Of the bytes the script's load
+    compiled the module from (``compiled``, their SHA-256: ``previous.compiled``), as the load handed them over
+    (``data``, ``build._source_code``) or read again from the file; ``CHANGED`` where the file no longer holds
+    them. None for a module of no source (a compiled extension's load is the author's to say). Once per file and
+    digest: the code names the file it is of."""
+    name = os.fspath(path)
+    if not name.endswith((".py", ".pyw")):
+        return None
+    name = os.path.realpath(name)
+    if compiled is not None and (name, compiled) in _EFFECTS:
+        _EFFECTS.move_to_end((name, compiled))
+        return _EFFECTS[(name, compiled)]
+    if data is None:
+        try:
+            data = Path(name).read_bytes()
+        except OSError:
+            return CHANGED
+    found_digest = hashlib.sha256(data).hexdigest()
+    if compiled is not None and found_digest != compiled:
+        return CHANGED
+    if (name, found_digest) in _EFFECTS:
+        return _EFFECTS[(name, found_digest)]
+    found = None
+    try:
+        tree = ast.parse(data, filename=name)
+        kept = _acting(tree.body, _made(tree), _inert(tree))
+        if kept:
+            found = compile(ast.fix_missing_locations(ast.Module(body=kept, type_ignores=[])), name, "exec",
+                            dont_inherit=True)
+    except (SyntaxError, ValueError, RecursionError):
+        return CHANGED  # bytes the load ran that do not parse here: what they do is not known
+    _EFFECTS[(name, found_digest)] = found
+    while len(_EFFECTS) > _HELD:
+        _EFFECTS.popitem(last=False)
+    return found
+
+
+# Per script, per file of a first-party module its loads in this process ran: the digest of the module's top-level
+# statements that act beyond its own names, as a load here last ran them (``unsettled``). A module that has none is
+# not here. A worker builds one script, so a script's are its process's.
+_RAN: dict[str, dict[str, str]] = {}
+
+
+def unsettled(script: str | os.PathLike, files: list[str]) -> str | None:
+    """The file of a first-party module whose top-level statements that act beyond its own names (``_acting``) an
+    earlier load of ``script`` in this process ran, and that this load -- of ``files``, each module it ran -- did not
+    run as they were: edited, removed, or the module no longer imported. What one did may remain in the process (a
+    value stored on a library, a library's option set), where a build in a fresh process would not find it, so no
+    build here can say it makes what a build there would (``build.Unsettled``). None where this load ran each as an
+    earlier one did, or none ran before. A statement run again as it was is taken to do again what it did
+    (``random.seed(1)``, ``bd.LEAK = 7``)."""
+    from cad._engine import previous
+
+    now: dict[str, str | None] = {}
+    for file in files:
+        code = effects(file, previous.compiled(file))
+        now[os.path.realpath(file)] = (None if code is None else f"changed {next(_UNKEYABLE)}" if code is CHANGED
+                                       else _code(code).digest)
+    ran = _RAN.setdefault(os.path.realpath(script), {})
+    found = next((file for file, digest in ran.items() if now.get(file) != digest), None)
+    for file, digest in now.items():
+        if digest is not None:
+            ran.setdefault(file, digest)
+    if found is not None:
+        ran[found] = ""  # what both loads ran stays in the process: no later load of it here is settled either
+    return found
+
+
 def _hash(parts: list[str]) -> str:
     return hashlib.sha256("\n".join(parts).encode()).hexdigest()[:32]
 
@@ -649,13 +1115,15 @@ class _Node:
     and each global binding its code reads), the functions and classes it reaches, and the
     modules that fall back to their bytes, each with the reason."""
 
-    __slots__ = ("pairs", "children", "fallbacks", "content", "owners")
+    __slots__ = ("pairs", "children", "fallbacks", "content", "owners", "dynamic")
 
     def __init__(self) -> None:
         self.pairs: set[tuple] = set()
         self.children: list[Any] = []
         self.fallbacks: list[tuple[tuple[str, Path], str]] = []
         self.content = ""
+        # The first reference in it that names what it reaches only when it runs (``Symbols.dynamic``).
+        self.dynamic: str | None = None
         # Per pair, the module whose binding or code it is: what a build closure lists it under.
         self.owners: dict[tuple, str | None] = {}
 
@@ -686,24 +1154,31 @@ class Symbols:
         self._stars: dict[str, str | None] = {}
         self._reached: dict[int, tuple] = {}
         self._files: dict[str, str | None] = {}  # per module name, ``_module_file``
+        self._closure_files: dict[tuple[str, Path], dict[Path, str]] = {}
+        self._dynamic: dict[int, tuple[str | None, frozenset[str]]] = {}
+        self._real: dict[Path, str] = {}
+        # What the load's own statements reach beyond its modules' names (``_load``), and per body function
+        # what its own code reaches without them (``bindings``).
+        self._load_reach: tuple[set[tuple], dict[tuple, str | None], dict[tuple[str, Path], str]] | None = None
+        self._own: dict[int, frozenset] = {}
 
     # --- the key -------------------------------------------------------------------------
 
-    def _reach(self, function: Any) -> tuple[set[tuple], dict[tuple, str | None], dict[tuple[str, Path], str]]:
-        """What a body's function reaches: its ``(symbol, hash)`` pairs, the module each
-        pair is owned by, and the modules that fall back to their bytes, with why. Once a
-        build per function."""
-        found = self._reached.get(id(function))
-        if found is not None:
-            return found
+    def _walk(self, roots: list[Any], skipped: frozenset[int] = frozenset()) -> tuple[
+            set[tuple], dict[tuple, str | None], dict[tuple[str, Path], str], list[str]]:
+        """What ``roots`` reach, followed from each through the functions, classes and models it
+        holds (``skipped`` not followed): its ``(symbol, hash)`` pairs, the module each pair is
+        owned by, the modules that fall back to their bytes with why, and each reference met that
+        names what it reaches only when it runs."""
         pairs: set[tuple] = set()
         owners: dict[tuple, str | None] = {}
         fallbacks: dict[tuple[str, Path], str] = {}
+        dynamic: list[str] = []
         seen: set[int] = set()
-        pending = [function]
+        pending = list(roots)
         while pending:
             obj = pending.pop()
-            if id(obj) in seen:
+            if id(obj) in seen or id(obj) in skipped:
                 continue
             seen.add(id(obj))
             node = self._node(obj)
@@ -712,10 +1187,117 @@ class Symbols:
                 owners.setdefault(pair, owner)
             for target, reason in node.fallbacks:
                 fallbacks.setdefault(target, reason)
+            if node.dynamic is not None:
+                dynamic.append(node.dynamic)
             pending.extend(node.children)
+        return pairs, owners, fallbacks, dynamic
+
+    def _reach(self, function: Any) -> tuple[set[tuple], dict[tuple, str | None], dict[tuple[str, Path], str]]:
+        """What a body's function reaches: its ``(symbol, hash)`` pairs, the module each
+        pair is owned by, and the modules that fall back to their bytes, with why -- its own
+        code's, and what the script's load did beyond its modules' names (``_load``), which
+        every body the load serves is made of. Once a build per function."""
+        found = self._reached.get(id(function))
+        if found is not None:
+            return found
+        pairs, owners, fallbacks, dynamic = self._walk([function])
+        self._own[id(function)] = frozenset(pairs)
+        own_fallbacks = set(fallbacks)
+        load_pairs, load_owners, load_fallbacks = self._load()
+        pairs |= load_pairs
+        for pair, owner in load_owners.items():
+            owners.setdefault(pair, owner)
+        for target, reason in load_fallbacks.items():
+            fallbacks.setdefault(target, reason)
+        if fallbacks:
+            # A module's bytes say nothing of what its load made of the run's arguments (a parsed namespace, a
+            # table chosen by a flag): those count with it, the program's own name aside, as a binding of the
+            # body's own module.
+            own = getattr(function, "__module__", None)
+            pair = (f"{own}:sys.argv[1:]", _hash([repr([str(each) for each in sys.argv[1:]])]))
+            pairs.add(pair)
+            owners.setdefault(pair, own)
         self._held.append(function)
         found = self._reached[id(function)] = (pairs, owners, fallbacks)
+        # The files the key takes by their bytes, and the first reference that reaches code by a name
+        # no source spells: in the code walked, or anywhere in a file the body's own reach takes by its
+        # bytes, which is not walked. What the load ran reached what it reached as it loaded: every module
+        # that loaded is the load's, followed by value where a body reads it.
+        covered: set[str] = set()
+        for target in sorted(fallbacks):
+            for file, file_digest in self._bytes(target).items():
+                real = self._real.get(file)
+                if real is None:
+                    real = self._real[file] = os.path.normcase(os.path.realpath(file))
+                covered.add(real)
+                spot = _facts(file, file_digest)[5] if target in own_fallbacks else None
+                if spot is not None:
+                    dynamic.append(f"{target[0]}: {file.name}: {spot}")
+        self._dynamic[id(function)] = (min(dynamic, default=None), frozenset(covered))
         return found
+
+    def _load(self) -> tuple[set[tuple], dict[tuple, str | None], dict[tuple[str, Path], str]]:
+        """What the script's load did beyond its modules' names, as ``_walk`` gives it: per first-party module
+        the load imported, its top-level statements that act beyond its own names (``effects``), read as a
+        function over the module's namespace -- ``EFFECTS`` of that module, so a rebuild names them so. A model
+        one of them calls is not followed: its build is no effect on another body, and a body that calls it
+        reaches it itself. A module whose file is no longer the bytes the load ran is a change no key can name:
+        every body of the build runs. Once a build."""
+        if self._load_reach is None:
+            from cad._engine import previous
+
+            roots: list[Any] = []
+            models: set[int] = set()
+            unkeyable: list[tuple[str, str]] = []
+            for name in sorted(self.loaded):
+                file = self._module_file(name)
+                module = sys.modules.get(name)
+                if file is None or module is None:
+                    continue
+                for value in list(vars(module).values()):
+                    if getattr(value, "__xbf_model__", False) is True and isinstance(
+                            getattr(value, "function", None), types.FunctionType):
+                        models.add(id(value.function))
+                code = effects(file, previous.compiled(file))
+                if code is CHANGED:
+                    unkeyable.append((name, f"{name}: {Path(file).name} changed after the script's load ran it"))
+                elif code is not None:
+                    function = types.FunctionType(code, vars(module), EFFECTS)
+                    function.__module__, function.__qualname__ = name, EFFECTS
+                    roots.append(function)
+            self._held.extend(roots)
+            pairs, owners, fallbacks, _dynamic = self._walk(roots, frozenset(models))
+            for name, reason in unkeyable:
+                pair = ("unkeyable", reason, next(_UNKEYABLE))
+                pairs.add(pair)
+                owners[pair] = name
+            self._load_reach = (pairs, owners, fallbacks)
+        return self._load_reach
+
+    def _bytes(self, target: tuple[str, Path]) -> dict[Path, str]:
+        """``closure_files`` of a module that falls back to its bytes, once a build."""
+        found = self._closure_files.get(target)
+        if found is None:
+            found = self._closure_files[target] = closure_files(target[1], target[0], self.resolved)
+        return found
+
+    def dynamic(self, function: Any) -> tuple[str | None, frozenset[str]]:
+        """Whether a body can reach code by a name no source spells -- a computed ``getattr``,
+        ``globals()``, ``eval``, ``exec``, ``__import__``, ``importlib``, ``sys.modules``, a module's
+        ``__getattr__`` or a module held as a value, in code the walk reads or anywhere in a file its
+        key takes by its bytes -- as the first such reference, or None; and the files its key takes by
+        their bytes (each as ``os.path.normcase`` of its real path). The import statements of such
+        a body say nothing of what it loads: its key holds every module in memory by its bytes
+        (``model.BuildContext.loads``)."""
+        self._reach(function)
+        return self._dynamic[id(function)]
+
+    def bindings(self, function: Any) -> set[str]:
+        """The names of its own module's top level that a body's own code reaches reads."""
+        prefix = f"{getattr(function, '__module__', None)}:"
+        self._reach(function)
+        return {pair[0][len(prefix):] for pair in self._own[id(function)]
+                if isinstance(pair[0], str) and pair[0].startswith(prefix)}
 
     def key(self, function: Any) -> tuple[str, list[str]]:
         """A body's key and, sorted, the reasons any module of its reach fell back to its
@@ -725,7 +1307,10 @@ class Symbols:
         for target in sorted(fallbacks):
             found = self._closures.get(target)
             if found is None:
-                found = self._closures[target] = closure(target[1], target[0], self.resolved)
+                hasher = hashlib.sha256()
+                for file, file_digest in sorted(self._bytes(target).items()):
+                    hasher.update(f"{file}\0{file_digest}\n".encode())
+                found = self._closures[target] = hasher.hexdigest()
             rows.append(f"bytes {target[0]} {found}")
         reasons = sorted(f"{target[0]}: {reason}" for target, reason in fallbacks.items())
         reasons += sorted(f"always runs: {pair[1]}" for pair in pairs if pair[0] == "unkeyable")
@@ -763,7 +1348,7 @@ class Symbols:
                     break
             buckets.setdefault(file, []).append(repr((symbol, *pair[1:])))
         for target in sorted(fallbacks):
-            for file, file_digest in closure_files(target[1], target[0], self.resolved).items():
+            for file, file_digest in self._bytes(target).items():
                 buckets.setdefault(str(file), []).append(f"bytes {file_digest}")
         found = {}
         for file, rows in buckets.items():
@@ -856,7 +1441,12 @@ class Symbols:
             return name or Path(filename).stem, Path(filename).resolve()
         return None
 
-    def _fallback(self, node: _Node, module: str | None, reason: str, filename: str | None = None) -> None:
+    def _fallback(self, node: _Node, module: str | None, reason: str, filename: str | None = None,
+                  dynamic: bool = False) -> None:
+        """Module ``module`` counts by its bytes for ``node``, with why; ``dynamic``: the reference
+        names what it reaches only when it runs (``dynamic``)."""
+        if dynamic and node.dynamic is None:
+            node.dynamic = f"{module}: {reason}"
         target = self._module_target(module, filename)
         if target is None:
             node.add(("unkeyable", f"{module}: {reason}", next(_UNKEYABLE)), module)
@@ -914,7 +1504,7 @@ class Symbols:
             for scope in info.codes:
                 reason = spots.get(scope)
                 if reason is not None:
-                    self._fallback(node, module, f"{where}: {reason}", code.co_filename)
+                    self._fallback(node, module, f"{where}: {reason}", code.co_filename, dynamic=True)
                     break
         namespace = function.__globals__
         for chain in info.chains:
@@ -946,6 +1536,8 @@ class Symbols:
         name = chain[0]
         if name in namespace:
             value = namespace[name]
+            if name == "__file__" and isinstance(value, str):
+                value = Path(value)  # the module's own file: a path, relative to the build's folder as any is
         else:
             holder, value = "builtins", getattr(builtins, name, _MISSING)
         path = f"{holder}:{name}"
@@ -955,7 +1547,7 @@ class Symbols:
             path = f"{holder}:{attribute}"
             found = value.__dict__.get(attribute, _MISSING)
             if found is _MISSING and "__getattr__" in value.__dict__:
-                self._fallback(node, holder, f"{where} reads {path} through the module's __getattr__")
+                self._fallback(node, holder, f"{where} reads {path} through the module's __getattr__", dynamic=True)
             value = found
         if holder != "builtins" and holder is not None:
             star = self._star(holder)
@@ -965,8 +1557,19 @@ class Symbols:
             # The module itself, not an attribute read off it.
             self._module_value(value, path, node, where, info, {local} if local else set())
             return
+        if _reads_arguments(value, rest):
+            self._arguments(node, namespace.get("__name__"))
+        if _loads_by_name(value) and namespace.get("__name__"):
+            # ``from importlib import import_module``, ``load = pickle.load``: the loader under another name.
+            self._fallback(node, namespace["__name__"], f"{where} reads {path}, which loads code by a name given "
+                                                        "when it runs", dynamic=True)
         node.add((path, self._value(value, node, holder, f"{where} reads {path}")),
                  namespace.get("__name__") if holder == "builtins" else holder)
+
+    def _arguments(self, node: _Node, owner: str | None) -> None:
+        """A function that reads the program's arguments is made of them: ``sys.argv`` as it is now, the
+        run's own (``build.build``'s ``argv``), counts as a binding of the module that reads it."""
+        node.add((f"{owner}:sys.argv", _hash([repr([str(each) for each in sys.argv])])), owner)
 
     def _module_value(self, module: types.ModuleType, path: str, node: _Node, where: str, info: _Code | None,
                       locals_: set[str]) -> None:
@@ -978,7 +1581,7 @@ class Symbols:
                 for chain in sorted(info.local_chains.get(local, ())):
                     self._bind(module.__dict__, chain, node, where)
         else:
-            self._fallback(node, module.__name__, f"{where} holds module {module.__name__} as a value")
+            self._fallback(node, module.__name__, f"{where} holds module {module.__name__} as a value", dynamic=True)
         node.add((path, "module:" + module.__name__), module.__name__)
 
     def _loaded(self, name: str) -> types.ModuleType | None:
@@ -1000,6 +1603,14 @@ class Symbols:
             return ".".join([*base, dotted] if dotted else base)
 
         target = absolute(name)
+        if not level and name.partition(".")[0] in _ARGUMENT_READERS:
+            self._arguments(node, namespace.get("__name__"))
+        elif not level and name == "sys":
+            # ``from sys import argv``, or ``import sys`` and ``argv`` read off the local it is stored in.
+            held = {local for (_level, dotted), locals_ in info.stores.items() if dotted == "sys" for local in locals_}
+            read = {chain[:1] for local in held for chain in info.local_chains.get(local, ())}
+            if "argv" in names or ("argv",) in read or held & info.escapes:
+                self._arguments(node, namespace.get("__name__"))
         if not target or self._module_target(target) is None:
             return
         module = self._loaded(target)
@@ -1077,7 +1688,7 @@ class Symbols:
             return ("class:" if self._reach_class(value, node) else "ext:") + _identity(value)
         if isinstance(value, types.ModuleType):  # a document type (``cad.xbf``, ``cad.step``) is a module too
             if self._first_party_module(value.__name__):
-                self._fallback(node, value.__name__, f"{where} holds module {value.__name__} as a value")
+                self._fallback(node, value.__name__, f"{where} holds module {value.__name__} as a value", dynamic=True)
             return "module:" + value.__name__
         if getattr(value, "__xbf_model__", False) is True and isinstance(getattr(value, "function", None),
                                                                           types.FunctionType):

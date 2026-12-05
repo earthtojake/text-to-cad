@@ -23,7 +23,8 @@ cad adds two things:
   runs the
   program with that environment's Python, in the caller's folder and environment, with the program's own
   folder last on its module search path, not first (the library's ``cad._internal.program``): a project's
-  ``cad.py`` never stands in for the library. A script's worker (``cad._engine.workers``) is started by that
+  ``cad.py`` never stands in for the library. A script that does not parse is said as Python says it, and
+  nothing is made for it, where this process's Python is on the environment's line (``_unparsed``). A script's worker (``cad._engine.workers``) is started by that
   Python as the program starts, never waited for, so its first model call finds the kernel loading or loaded.
   A COMMAND is the environment's own, never one on PATH; one an
   integration declares runs through the library's module for it (``cad.kicad._command``), in that
@@ -211,6 +212,34 @@ def _missing(plan: Plan) -> str | None:
     return None
 
 
+def _unparsed(plan: Plan, python: str) -> SyntaxError | None:
+    """The ``SyntaxError`` Python stops the plan's script with before it runs a line -- asked once its scan found
+    it does not parse (``Prepared.unparsed``) -- judged here where this process's Python is on the line the
+    environment runs (``python``: the run's request, else the engine's own, ``base.kernel_python``), so its compiler
+    says what the environment's would; the script named by its absolute path, as Python names it. None for a script
+    that compiles, for a plan of no script, and where only the environment's own Python can judge (another line, a
+    request by path or by range)."""
+    import warnings
+
+    if plan.kind != "script":
+        return None
+    found = re.fullmatch(r"(?:cpython@)?(\d+)\.(\d+)(?:\.\d+)?", python.strip())
+    if found is None or (int(found[1]), int(found[2])) != sys.version_info[:2]:
+        return None
+    script = os.path.abspath(plan.target)
+    try:
+        with open(script, "rb") as handle:
+            source = handle.read()
+        with warnings.catch_warnings():
+            warnings.simplefilter("ignore")  # the program's own run says any warning
+            compile(source, script, "exec", dont_inherit=True)
+    except SyntaxError as error:
+        return error.with_traceback(None)  # Python's lines alone: no frame of this command's
+    except (OSError, ValueError):
+        return None
+    return None
+
+
 def _option(plan: Plan, name: str, value: str | None) -> None:
     """One of uv run's options, read into the plan: those cad reads itself, and the rest handed to uv."""
     from cad._envs import extras
@@ -290,13 +319,14 @@ def _env_file(paths: list[str]) -> None:
 
 @dataclass
 class Prepared:
-    """What a plan's environment is made of (``prepare``): its spec, the header's ``requires-python``, and the
+    """What a plan's environment is made of (``prepare``): its spec, the header's ``requires-python``, the
     Python line one of its integrations is built for alone, with that integration's name
-    (``extras.python_line``; None for none)."""
+    (``extras.python_line``; None for none), and whether the script's scan found it does not parse."""
 
     spec: object
     wanted: str | None
     line: tuple[str, str] | None = None
+    unparsed: bool = False
 
 
 def prepare(plan: Plan, release: str, engine: str | None = None) -> Prepared:
@@ -372,6 +402,7 @@ def prepare(plan: Plan, release: str, engine: str | None = None) -> Prepared:
     # Where uv runs, so the uv configuration it reads is the run's (a project's, a uv.toml): the project's
     # folder, else the run's.
     folder = project.root if project is not None else here
+    unparsed: set[Path] = set()  # what the scan passed over, as it does not parse
 
     def scanned() -> set[str]:
         # The import roots beside the program's own: its project's, and what ``PYTHONPATH`` names (as the
@@ -379,7 +410,7 @@ def prepare(plan: Plan, release: str, engine: str | None = None) -> Prepared:
         roots = [project.root, str(Path(project.root) / "src")] if project is not None else []
         roots += [extras.absolute(item, here) for item in os.environ.get("PYTHONPATH", "").split(os.pathsep) if item]
         if plan.kind == "script":
-            return scan.scan(script=script, roots=roots)
+            return scan.scan(script=script, roots=roots, unparsed=unparsed)
         if plan.kind == "module":
             return scan.scan(module=plan.target, cwd=here, roots=roots)
         if plan.kind == "code":
@@ -401,7 +432,7 @@ def prepare(plan: Plan, release: str, engine: str | None = None) -> Prepared:
         python_options=python_options, environment=extras.uv_settings(),
         config=extras.uv_config(folder), lock=lock, lock_options=tuple(lock_options),
         transient=_words(plan.transient, here), folder=folder)
-    return Prepared(spec, found.get("requires-python"), line)
+    return Prepared(spec, found.get("requires-python"), line, script is not None and script in unparsed)
 
 
 def _line(named: str, chosen: tuple[str, ...], python: str | None, wanted: str | None) -> tuple[str, str] | None:
@@ -558,6 +589,12 @@ def main(argv: list[str] | None = None) -> int:
         prepared = prepare(plan, installation.release, PYTHON)
         spec = prepared.spec
         assert isinstance(spec, extras.Spec)
+        stopped = _unparsed(plan, spec.python or base.kernel_python(installation)[2]) if prepared.unparsed else None
+        if stopped is not None:
+            # A script its scan could not read, said in Python's own words before anything is made for a program
+            # that cannot start: no environment of none of its imports, and no worker.
+            sys.__excepthook__(SyntaxError, stopped, None)
+            return 1
         env = extras.ensure(installation, spec, told=said)
         # Its Python's version as the environment's marker says it (this process's own, where its own environment
         # is the base), checked against the script's ``requires-python`` and the line an integration is built for.

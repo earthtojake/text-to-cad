@@ -12,7 +12,8 @@ missing -- those files and nothing else. Every model that ran writes its files: 
 then each child model its run ran, from the child's own document (its result as its body
 returned it, its closure its own script's), once a build, its report under the target's
 (``child_models``). A model whose body raises reports the error with the model's own
-frames and leaves its files as they were.
+frames and leaves its files as they were: whatever it raises but its exit and an interrupt of the
+process (``_own``).
 
 What this process remembers between builds is in memory only: per part ``TShape``,
 its element names and its geometry key, libcad's (``document.part_key``); per model, the bytes
@@ -31,12 +32,14 @@ which play no part: a model taken still writes them, from the document taken (``
 
 from __future__ import annotations
 
+import contextlib
 import importlib
 import importlib.abc
 import importlib.machinery
 import importlib.util
 import json
 import os
+import signal
 import sys
 import threading
 import time
@@ -45,12 +48,12 @@ import warnings
 from collections import OrderedDict
 from dataclasses import dataclass
 from pathlib import Path
-from stat import S_ISREG
-from typing import Any, Callable
+from stat import S_ISDIR, S_ISREG
+from typing import Any, Callable, Iterator
 
 from cad._engine.ids import canonical, file_id
 
-__all__ = ["BuildError", "build", "load_script"]
+__all__ = ["BuildError", "Unsettled", "build", "load_script"]
 
 # What the library's aliases say of an earlier spelling (``cad.read_step is deprecated; use cad.step.read``,
 # ``cadgen is deprecated; use cad``).
@@ -63,6 +66,14 @@ LIBRARY_NAMES = frozenset({"cad", "cadgen"})
 
 class BuildError(Exception):
     """A request the build cannot run: no such script, no such model."""
+
+
+class Unsettled(BuildError):
+    """A build its worker gives way on: an earlier load of the script there ran a top-level statement of one of its
+    modules that acts beyond the module's names, and this load did not run it as it was (``sources.unsettled``). What
+    it did -- a value stored on a library, a library's option set -- may remain in the worker, where a fresh process
+    would not find it, so no model is built or taken there: the worker retires, the run builds in its own process,
+    and the next run starts a fresh worker."""
 
 
 class Unreadable(ValueError):
@@ -172,6 +183,22 @@ def _holds_module(folder: Path) -> bool:
     return any(name.endswith(suffixes) for _here, _folders, names in os.walk(folder) for name in names)
 
 
+def _source_code(loader: Any, fullname: str) -> Any:
+    """A first-party module's code, compiled from the bytes on disk: what a closure names is the bytes
+    compiled, not the file as it is later (``previous.loaded``), and a body that loads it while it runs is
+    held to them (``memo.loaded_code``)."""
+    from cad._engine import sources
+    from cad._engine.previous import loaded
+
+    path = loader.get_filename(fullname)
+    data = loader.get_data(path)
+    sources.effects(path, loaded(path, data), data)  # what its load does beyond its names, of the bytes it runs
+    memo = sys.modules.get("cad._engine.kernel.memo")
+    if memo is not None:
+        memo.loaded_code(path)
+    return compile(data, path, "exec", dont_inherit=True)
+
+
 class _SourceOnlyLoader(importlib.machinery.SourceFileLoader):
     """A first-party module compiled from the bytes on disk, never from a ``.pyc``: CPython
     takes a ``__pycache__`` file as current by the source's whole-second mtime and its size,
@@ -179,12 +206,32 @@ class _SourceOnlyLoader(importlib.machinery.SourceFileLoader):
     edit's bytecode while the closure keys the second's source."""
 
     def get_code(self, fullname: str) -> Any:
-        from cad._engine.previous import loaded
+        return _source_code(self, fullname)
 
-        path = self.get_filename(fullname)
-        data = self.get_data(path)
-        loaded(path, data)  # what a closure names: the bytes compiled, not the file as it is later
-        return compile(data, path, "exec", dont_inherit=True)
+
+def _every_loader_from_source() -> None:
+    """A first-party module is compiled from its source however it is loaded: by the import system
+    (``_FirstPartyFromSource``), and by a loader the model makes itself
+    (``importlib.util.spec_from_file_location``, ``SourceFileLoader(...)``), which no finder sees and which
+    would read a ``.pyc`` nobody can hold to its bytes. Python's own source loader is given that one rule,
+    once a process; a library's module is loaded as ever."""
+    loader = importlib.machinery.SourceFileLoader
+    if getattr(loader.get_code, "__first_party_from_source__", False):
+        return
+    from cad._engine.kernel.trace import _library_roots, first_party_file
+
+    _library_roots()  # the classifier's own imports, before any import asks it
+    original = loader.get_code
+
+    def get_code(self: Any, fullname: str) -> Any:
+        try:
+            first_party = first_party_file(self.get_filename(fullname))
+        except Exception:  # noqa: BLE001 - a loader that cannot name its file is Python's to run
+            first_party = False
+        return _source_code(self, fullname) if first_party else original(self, fullname)
+
+    get_code.__first_party_from_source__ = True  # type: ignore[attr-defined]
+    loader.get_code = get_code  # type: ignore[method-assign]
 
 
 class _FirstPartyFromSource(importlib.abc.MetaPathFinder):
@@ -233,6 +280,7 @@ def _from_source() -> None:
     """The model's code runs from its source: no bytecode read or written for a first-party
     module (a library's is the interpreter's to cache: a worker's under the engine's own folder,
     ``places.bytecode``). One finder per process, ahead of the current import hooks."""
+    _every_loader_from_source()
     finder = next((finder for finder in sys.meta_path if isinstance(finder, _FirstPartyFromSource)), None)
     if finder is None:
         sys.meta_path.insert(0, _FirstPartyFromSource())
@@ -259,6 +307,28 @@ def _plan_said(model: Any, plan: list) -> None:
     _say("plan", model, [str(target.path) for target in plan])
 
 
+# What a loose script whose stem names another module is loaded as, before its stem (``load_script``).
+SCRIPTS = "__cad_script__"
+
+
+def _names_another(name: str) -> bool:
+    """Whether a loose script's stem names a module that is no model's: one imported still, once every module of
+    the model's own is forgotten (the standard library's, an installed package's, one built into the interpreter),
+    one of the standard library, or one the import system finds that is no ``.py`` file of a model's
+    (``trace.first_party_file``: the script itself, whose folder is last on the search path, ``model.seat``, is one).
+    A stem with a dot (``json.v2``) is asked by its first name, which no finding imports."""
+    from cad._engine.kernel.trace import first_party_file
+
+    top = name.partition(".")[0]
+    if name in sys.modules or top in sys.modules or top in sys.builtin_module_names or top in sys.stdlib_module_names:
+        return True
+    try:
+        spec = importlib.util.find_spec(top)
+    except (ImportError, ValueError):
+        return False
+    return spec is not None and not first_party_file(spec.origin if spec.has_location and spec.origin else "")
+
+
 def load_script(script: Path) -> Any:
     """The script as a fresh module, after every first-party module a previous build loaded is
     forgotten: the model's code as it is on disk now, imported as Python imports it. Its
@@ -266,15 +336,21 @@ def load_script(script: Path) -> Any:
     (``model.module_of``) is imported by its dotted name (``proj.parts.model``), as ``python -m``
     imports it: its packages first, from their root, which the search path holds after it, so a
     relative import, a module beside it by its own name and the package by its name all
-    resolve. A loose script is the module its stem names. Every module of the model's own is
+    resolve. A loose script is the module its stem names, unless that names another module -- the
+    standard library's, an installed package's (``platform.py``, ``json.py``, ``build123d.py``) --,
+    which it would stand for in this process: then it is ``SCRIPTS`` + its stem, and the module is the
+    library's for every import, as in ``cad run``'s program. Every module of the model's own is
     compiled from its source on disk (``_from_source``): no bytecode is written or read. A script
     whose module would bear the library's own name (``cad.py``, a package folder named ``cad``) is
     refused: importing it would replace the library in the worker."""
     from cad._engine.model import module_of, seat
 
+    from cad._engine import previous
+
     _from_source()
     for name in _first_party_modules():
         sys.modules.pop(name, None)
+    previous.forget_loaded()
     importlib.invalidate_caches()
     name, package, root = module_of(script)
     if name.partition(".")[0] in LIBRARY_NAMES:
@@ -288,6 +364,11 @@ def load_script(script: Path) -> Any:
         if not found or Path(found).resolve() != Path(script).resolve():
             raise BuildError(f"{script} is module {name} of its package, but importing {name} finds {found}")
         return module
+    if _names_another(name):
+        # ``platform.py``, ``json.py``, ``build123d.py``: under its stem it would stand for that module in this
+        # process, for every import of it after; ``cad run``'s program finds the script's folder last, so the
+        # module is the library's there too.
+        name = f"{SCRIPTS}.{name}"
     spec = importlib.util.spec_from_file_location(name, script, loader=_SourceOnlyLoader(name, str(script)))
     if spec is None or spec.loader is None:
         raise BuildError(f"cannot load {script}")
@@ -318,9 +399,9 @@ def load_script(script: Path) -> Any:
 @dataclass
 class _Load:
     """A script's load kept for its run's later calls: the module and the models it defined, the
-    first-party modules it imported, the parameters it declared (``parameters.recording``), the stat of
-    every file it read, the environment it ran in, and the build's key resolution (``sources.Symbols``),
-    made against that module."""
+    first-party modules it imported, the parameters it declared (``parameters.recording``), every file it
+    read by its bytes and every folder by its names (``_stands``), the environment it ran in, and the
+    build's key resolution (``sources.Symbols``), made against that module."""
 
     key: tuple
     stats: dict[str, tuple | None]
@@ -332,27 +413,68 @@ class _Load:
     symbols: Any = None
     resolved: dict | None = None
     others: dict | None = None
+    opened: dict | None = None
+    opened_in: str | None = None
 
 
 _LOAD: list[_Load] = []  # the one kept, if any
 # The files a load opens or lists, heard while ``_HEARD`` is a list (``_heard``).
 _HEARD: list[Any] = [None]
+# Those of them the script's own code opened to read (``_opened``), and the thread that loads.
+_OPENED: list[list[str]] = [[]]
+_HEARD_BY: list[int] = [0]
 _HEARING = ("open", "os.listdir", "os.scandir")
 _HOOKED: list[bool] = []
 
 
 def _heard(event: str, args: tuple) -> None:
     heard = _HEARD[0]
-    if heard is None or event not in _HEARING:
-        return
+    if heard is None or event not in _HEARING or threading.get_ident() != _HEARD_BY[0]:
+        return  # nothing loads, or another thread's own business (the worker's state, a page's read)
     path = args[0] if args else None
     if path is None:
         path = "."
     if isinstance(path, (str, bytes, os.PathLike)):
         try:
             heard.append(os.path.abspath(os.fsdecode(path)))
+            if event == "open" and _reading(args):
+                from cad._engine.kernel import memo
+
+                if memo._model_asked():  # the script's own read, not the engine's of its sources
+                    _OPENED[0].append(heard[-1])
+                    if not os.path.isabs(os.fsdecode(path)):
+                        memo.load_relative()
         except (TypeError, ValueError):
             pass
+
+
+def _reading(args: tuple) -> bool:
+    """Whether an ``open`` audit event opens its file to read it."""
+    mode = args[1] if len(args) > 1 else None
+    if mode is None:
+        flags = args[2] if len(args) > 2 and isinstance(args[2], int) else 0
+        return flags & os.O_ACCMODE != os.O_WRONLY
+    return isinstance(mode, str) and ("r" in mode or "+" in mode)
+
+
+def _opened(run: Any) -> dict[str, str | None]:
+    """The files the load just made read, each with the SHA-256 of its bytes: those its own code opened (not a
+    library's, not a ``.pyc``, not what is no regular file) and those it read through the engine or past it
+    (``memo._Run.loading``). A value the load made of one is keyed by what it is where it has a canonical form (a
+    parsed JSON); where it has none (a shape read from a STEP, a table), the body that reads it is held to the
+    file (``model.BuildContext.loads``)."""
+    from cad._engine import previous
+    from cad._engine.kernel.trace import _library_roots
+
+    roots = tuple(str(root) + os.sep for root in _library_roots())
+    found: dict[str, str | None] = dict(run.loading)
+    for path in dict.fromkeys(_OPENED[0]):
+        if path in found or path.startswith(roots) or path.endswith(".pyc"):
+            continue
+        digest = previous.bytes_digest(path)
+        if digest is not None:
+            found[path] = digest
+    return found
 
 
 def _hear() -> None:
@@ -396,7 +518,7 @@ def _kept_load(key: tuple) -> _Load | None:
         return None
     kept = _LOAD.pop()
     if (kept.key != key or kept.environment != dict(os.environ)
-            or any(_stat(Path(path)) != stat for path, stat in kept.stats.items())):
+            or any(_stands(path) != state for path, state in kept.stats.items())):
         return None
     return kept
 
@@ -428,6 +550,46 @@ def _raised(error: BaseException) -> dict[str, Any]:
             "frames": frames[-RAISED_FRAMES:]}
 
 
+# The interrupts (SIGINT) the process was sent while a build or preview ran on its main thread (``_hearing``).
+_INTERRUPTED: list[int] = []
+
+
+@contextlib.contextmanager
+def _hearing() -> Iterator[None]:
+    """A build or preview on the main thread with each interrupt (SIGINT) the process is sent noted
+    (``_INTERRUPTED``) and handed on to the handler it had -- Python's raises the ``KeyboardInterrupt`` -- so
+    ``_own`` tells an interrupt from a model's own ``raise KeyboardInterrupt``. Off the main thread no signal
+    lands, and a handler that is no function (the signal ignored) raises nothing: there is nothing to hear."""
+    before = signal.getsignal(signal.SIGINT) if threading.current_thread() is threading.main_thread() else None
+    if not callable(before):
+        yield
+        return
+
+    def heard(number: int, frame: Any) -> None:
+        _INTERRUPTED.append(number)
+        before(number, frame)
+
+    _INTERRUPTED.clear()
+    signal.signal(signal.SIGINT, heard)
+    try:
+        yield
+    finally:
+        _INTERRUPTED.clear()
+        if signal.getsignal(signal.SIGINT) is heard:  # a handler the model's code set is left as it set it
+            signal.signal(signal.SIGINT, before)
+
+
+def _own(error: BaseException) -> bool:
+    """Whether what the model's code raised -- its script's load, its body -- is its own error, which its report
+    says with its frames (``_failed``) as ``python SCRIPT`` would: anything but its exit (``SystemExit``, carried to
+    the run as its status) and an interrupt the process was sent as it ran (``_hearing``), which stops the build as
+    it stops ``python SCRIPT``. A ``KeyboardInterrupt`` the code raised itself, or a ``BaseException``, is its own."""
+    if isinstance(error, SystemExit):
+        return False
+    return not (isinstance(error, KeyboardInterrupt) and _INTERRUPTED
+                and threading.current_thread() is threading.main_thread())
+
+
 def _failed(error: BaseException) -> dict[str, Any]:
     """A failed report's error: the model's frames (``_model_traceback``), the error as facts (``_raised``) and
     the kernel call it was refused at (``_refused``)."""
@@ -457,9 +619,29 @@ def _refused(error: BaseException) -> dict[str, str]:
     return {"failedAt": found} if found else {}
 
 
+@contextlib.contextmanager
+def _as_the_run(argv: Any, umask: Any) -> Iterator[None]:
+    """A build in a worker runs as its calling run would have run it: ``sys.argv`` is the run's (``argv``), never
+    the worker's own command line, and files are made under the run's file mode mask (``umask``); both are the
+    worker's again after. With neither (a build in the calling process itself) nothing is touched: they are the
+    run's already."""
+    before, mask = sys.argv, None
+    if isinstance(argv, (list, tuple)) and all(isinstance(each, str) for each in argv):
+        sys.argv = list(argv)
+    if isinstance(umask, int) and not isinstance(umask, bool) and 0 <= umask <= 0o777:
+        mask = os.umask(umask)
+    try:
+        yield
+    finally:
+        sys.argv = before
+        if mask is not None:
+            os.umask(mask)
+
+
 def build(script: Path, functions: list[str] | None = None, *, log: Callable[[str], None] = lambda _line: None,
           cwd: Path | None = None, verify: bool = False, profile: bool = False,
-          run: str | None = None, take: bool = False) -> list[dict[str, Any]]:
+          run: str | None = None, take: bool = False, argv: list[str] | None = None,
+          umask: int | None = None) -> list[dict[str, Any]]:
     """Run a build, optionally profiling this execution in its worker (or explicit cold caller).
 
     The profile covers the whole request, including child models and output processing.
@@ -467,17 +649,19 @@ def build(script: Path, functions: list[str] | None = None, *, log: Callable[[st
     ``run`` names the calling process's run: its later calls may be served from this one's load
     (``_Load``); None loads the script afresh. ``take``: the engine's build, whose fresh worker takes a model
     from its ``.xbf`` when the file is the one the engine wrote and holds the key the model has now (``_previous``).
+    ``argv`` and ``umask``: the calling run's, where the build runs in another process (``_as_the_run``).
     """
-    if not profile:
-        return _build(script, functions, log=log, cwd=cwd, verify=verify, run_token=run, take=take)
-    from cad._engine.profiling import Profile
+    with _as_the_run(argv, umask), _hearing():
+        if not profile:
+            return _build(script, functions, log=log, cwd=cwd, verify=verify, run_token=run, take=take)
+        from cad._engine.profiling import Profile
 
-    with Profile(project=Path(script).parent) as measured:
-        reports = _build(script, functions, log=log, cwd=cwd, verify=verify, run_token=run, take=take)
-    summary = measured.report()
-    for report in reports:
-        report["profile"] = summary
-    return reports
+        with Profile(project=Path(script).parent) as measured:
+            reports = _build(script, functions, log=log, cwd=cwd, verify=verify, run_token=run, take=take)
+        summary = measured.report()
+        for report in reports:
+            report["profile"] = summary
+        return reports
 
 
 def _build(script: Path, functions: list[str] | None = None, *, log: Callable[[str], None] = lambda _line: None,
@@ -526,7 +710,7 @@ def _build(script: Path, functions: list[str] | None = None, *, log: Callable[[s
             reader.session():
         run.verify = verify
         _MODELS.clear()  # the models this build defines, known by name to what its replays ran
-        load_key = (run_token, str(script), str(cwd))
+        load_key = (run_token, str(script), str(cwd), tuple(sys.argv))
         kept = _kept_load(load_key) if run_token and not verify else None
         fresh = None
         if kept is not None:
@@ -537,14 +721,14 @@ def _build(script: Path, functions: list[str] | None = None, *, log: Callable[[s
             seat(script, module_of(script)[2])
             context.loaded, context.symbols = kept.loaded, kept.symbols
             context.resolved, context.others = kept.resolved, kept.others
-            context.declared = kept.declared
+            context.declared, context.opened = kept.declared, kept.opened or {}
+            context.opened_in = kept.opened_in
         else:
             _LOAD.clear()  # this load replaces the modules any kept one held
-            made, began, heard = _made(run), time.time_ns(), []
+            made, heard = _made(run), []
             environment = dict(os.environ)  # the one the load runs in, before its import changes any
-            if run_token and not verify:
-                _hear()
-                _HEARD[0] = heard
+            _hear()
+            _HEARD[0], _OPENED[0], _HEARD_BY[0] = heard, [], threading.get_ident()
             try:
                 with warnings.catch_warnings():
                     if run_token:
@@ -561,18 +745,31 @@ def _build(script: Path, functions: list[str] | None = None, *, log: Callable[[s
                     context.declared = declared_now
             except BuildError:
                 raise
-            except Exception as error:  # noqa: BLE001 - the model's own error, reported
+            except BaseException as error:  # noqa: BLE001 - the model's own error, reported
+                if not _own(error):
+                    raise
                 return [{"ok": False, "model": f"{shown}", **_failed(error)}]
             finally:
                 _HEARD[0] = None
             context.loaded = set(_first_party_modules())
+            if take:
+                from cad._engine import sources
+
+                files = [getattr(sys.modules.get(name), "__file__", None) for name in sorted(context.loaded)]
+                left = sources.unsettled(script, [file for file in files if file])
+                if left is not None:
+                    raise Unsettled(f"its worker ran top-level statements of {Path(left).name} that this load does "
+                                    "not run as they were, and what they did may remain there: the next run starts "
+                                    "a fresh one")
+            context.opened, context.opened_in = _opened(run), run.loaded_in
             if run_token and not verify and _made(run) == made:
-                stats = {path: _stat(Path(path)) for path in _loaded_files(script, heard)}
-                sources = [stats.get(getattr(sys.modules.get(name), "__file__", None) or "") for name in context.loaded]
-                # A module edited while it loaded: the load may hold either version, so it is not kept.
-                if all(stat is None or max(stat[0], stat[4]) < began for stat in sources):
+                stats = {path: _stands(path) for path in _loaded_files(script, heard)}
+                sources = [getattr(sys.modules.get(name), "__file__", None) for name in context.loaded]
+                # A module edited while it loaded: the file is no longer the bytes the load compiled, so the
+                # load is not kept.
+                if all(stats.get(file) == ("file", previous.built_digest(file)) for file in sources if file):
                     fresh = _Load(load_key, stats, environment, module, dict(_MODELS), context.loaded,
-                                  context.declared)
+                                  context.declared, opened=context.opened, opened_in=context.opened_in)
         loaded = time.perf_counter()
         context.base = script.parent
         context.script = script
@@ -610,6 +807,7 @@ def _build(script: Path, functions: list[str] | None = None, *, log: Callable[[s
             keys_before = context.key_seconds
             run.reads.clear()
             run.unread.clear()
+            run.unsourced.clear()
             run.bypassed.clear()
             try:
                 if verify:
@@ -633,7 +831,9 @@ def _build(script: Path, functions: list[str] | None = None, *, log: Callable[[s
             _say("body", model)
             try:
                 result = context.root(model)
-            except Exception as error:  # noqa: BLE001 - the model's own error, reported
+            except BaseException as error:  # noqa: BLE001 - the model's own error, reported
+                if not _own(error):
+                    raise
                 reports.append({"ok": False, "model": f"{shown}::{model.name}", "id": model.id, **_failed(error)})
                 # A child that ran before the error writes its files all the same.
                 results.append((model, None, 0.0, ran(model, before)))
@@ -659,6 +859,12 @@ def _build(script: Path, functions: list[str] | None = None, *, log: Callable[[s
                     else:
                         retention["fallbacks"].setdefault(identity, []).extend(
                             f"reads {path}, not a regular file: it runs on every build" for path in shown_paths)
+            # Code a body ran from bytes nobody read as it ran (``memo._hold_code``): no key holds it.
+            for body_name, paths in run.unsourced.items():
+                body_script, _, function = body_name.rpartition("::")
+                retention["fallbacks"].setdefault(f"{Path(body_script).name}::{function}", []).extend(
+                    f"runs code of {_shown(Path(path), Path(body_script).parent)}, compiled from bytes that were "
+                    "not read as it ran: it has no key, and runs on every build" for path in paths)
             # A file read past the engine's readers (``memo._bypassed``): the call, which keeps
             # the body running, and the reader that would key it.
             for body_name, reads in run.bypassed.items():
@@ -711,7 +917,15 @@ def _build(script: Path, functions: list[str] | None = None, *, log: Callable[[s
 
 
 def preview(script: Path, name: str, values: dict[str, Any], *, cwd: Path | None = None,
-            digest: str | None = None) -> tuple[dict[str, Any], bytes]:
+            digest: str | None = None, argv: list[str] | None = None,
+            umask: int | None = None) -> tuple[dict[str, Any], bytes]:
+    """``_preview`` as the run that last built the model would have run it (``_as_the_run``)."""
+    with _as_the_run(argv, umask), _hearing():
+        return _preview(script, name, values, cwd=cwd, digest=digest)
+
+
+def _preview(script: Path, name: str, values: dict[str, Any], *, cwd: Path | None = None,
+             digest: str | None = None) -> tuple[dict[str, Any], bytes]:
     """Model ``name`` of ``script`` at other values of the parameters its script declares (``values``, which the
     daemon checked against its last run's declarations): a page's preview. The script is loaded as a build
     loads it, but with ``param`` returning those values in place of the defaults (``parameters.recording``'s
@@ -747,7 +961,9 @@ def preview(script: Path, name: str, values: dict[str, Any], *, cwd: Path | None
                     module = load_script(script)
         except BuildError:
             raise
-        except Exception as error:  # noqa: BLE001 - the model's own error at those values, answered
+        except BaseException as error:  # noqa: BLE001 - the model's own error at those values, answered
+            if not _own(error):
+                raise
             return {"ok": False, "model": shown, **_failed(error)}, b""
         parameters.previewed(declared, values, canonical(script), digest)
         context.declared = declared
@@ -760,7 +976,9 @@ def preview(script: Path, name: str, values: dict[str, Any], *, cwd: Path | None
             raise BuildError(f"{shown} defines no model {name}")
         try:
             result = context.root(model)
-        except Exception as error:  # noqa: BLE001 - the model's own error at those values, answered
+        except BaseException as error:  # noqa: BLE001 - the model's own error at those values, answered
+            if not _own(error):
+                raise
             return {"ok": False, "model": f"{shown}::{model.name}", **_failed(error)}, b""
         body = time.perf_counter()
         report: dict[str, Any] = {"timings": {"load": round(loaded - started, 4), "body": round(body - loaded, 4)}}
@@ -886,6 +1104,7 @@ def _tree(model: Any, result: Any, run: Any, report: dict[str, Any], context: An
                                  context.named(model))
         tree.closure = previous.text(made)
         report["closure"] = previous.located(made, folder)
+        report["bound"] = context.bound(model)
     if context is not None:
         # The parameters its script declares (``parameters``): the document records what they are, the
         # report says where each is in the code, which the engine keeps in memory and never writes.
@@ -947,7 +1166,7 @@ def _write(model: Any, plan: list, tree: Any, signature: tuple, report: dict[str
     again only when it changed: a build always leaves its document's bytes in memory, for the exports asked of it
     later -- then its declared files, each an export of it (``_outputs``). libcad keeps the parts this process still
     names, and lets go of the rest (``document.keep_parts``)."""
-    from cad._engine import document
+    from cad._engine import document, previous
 
     timings = report["timings"]
     key = f"{model.script}::{model.name}"
@@ -961,6 +1180,7 @@ def _write(model: Any, plan: list, tree: Any, signature: tuple, report: dict[str
         remade: list[int] = []
         said: list[tuple[bytes, list[str]]] = []
         data = document.saved_bytes(tree, Path(xbf).stem if xbf is not None else model.name, remade, said)
+        data = previous.sealed(data)  # what a take of its file checks first (``_taken``)
         described = said[0]
         timings["document"] = round(time.perf_counter() - clock, 4)
         # How many prototypes' labels libcad made: every one where it made the document whole (``patched`` false).
@@ -995,30 +1215,63 @@ def _outputs(plan: list, report: dict[str, Any], log: Callable[[str], None],
     report's ``files``: each file's kind, whether it was written, the seconds and its bytes -- what the run
     says of each, once, under its model's line (``said.files``), so ``log`` hears no file of a model that
     is written whole. A model whose writing fails has no such report: ``log`` then hears each file that
-    landed before the failure, which is on the disk whatever the run says after."""
+    landed, which is on the disk whatever the run says after.
+
+    No file lands before each folder is known to take its file: a path no file can be written at is refused first
+    (``unwritable``), and a derived file in a folder that takes no new one (read-only, ``refusing``) is made aside and
+    compared first, so one that would change there, or is new, fails the build with every file as it was. A derived
+    file that fails as it is written lets the others land, then fails the build."""
+    import tempfile
+
     from cad._engine import export
-    from cad._engine.atomic_replace import unwritable
+    from cad._engine.atomic_replace import FolderRefused, refused_folder, refusing, same_bytes, unwritable
 
     for target in plan:  # a path no file can be written at, refused before any file lands
         why = unwritable(target.path)
         if why:
             raise export.ExportRefused(why)
+    order = sorted(plan, key=lambda target: target.kind != "xbf")
+    judged: dict[str, tuple[bool, int, float]] = {}  # each file in a folder that takes no new one: its bytes there
+    for target in order:
+        if not refusing(target.path):
+            continue
+        clock = time.perf_counter()
+        if target.kind == "xbf":
+            fresh, size = save(target.path)  # compared there, never written: a changed one refused (``put``)
+        else:
+            with tempfile.TemporaryDirectory(prefix="cad-") as aside:
+                made = Path(aside) / Path(target.path).name
+                size = export.translate(source(), target.kind, made, target.tolerance, log, target.angle)
+                if not same_bytes(Path(target.path), made):
+                    raise FolderRefused(refused_folder(Path(target.path)))
+            fresh = False
+        judged[str(target.path)] = (fresh, size, time.perf_counter() - clock)
     timings = report.setdefault("timings", {})
     written: dict[str, Any] = {}
+    failed: Exception | None = None
     try:
-        for target in sorted(plan, key=lambda target: target.kind != "xbf"):
+        for target in order:
             clock = time.perf_counter()
             before = _stat(target.path)
             _say("writing", target.path)
-            if target.kind == "xbf":
+            if str(target.path) in judged:
+                fresh, size, spent = judged[str(target.path)]
+                clock -= spent
+            elif target.kind == "xbf":
                 fresh, size = save(target.path)
             else:
-                size = export.translate(source(), target.kind, target.path, target.tolerance, log, target.angle)
+                try:
+                    size = export.translate(source(), target.kind, target.path, target.tolerance, log, target.angle)
+                except Exception as error:  # noqa: BLE001 - its model's other files land all the same, then it fails
+                    failed = failed or error
+                    continue
                 fresh = _stat(target.path) != before
             seconds = time.perf_counter() - clock
             timings[target.kind] = round(seconds, 4)
             written[str(target.path)] = {"kind": target.kind, "written": fresh, "seconds": round(seconds, 4),
                                          "bytes": size}
+        if failed is not None:
+            raise failed
     except BaseException:
         from cad._engine.said import size as said
 
@@ -1188,7 +1441,11 @@ def _previous(model: Any, context: Any, shown: str, take: bool = False) -> tuple
     A worker whose own record holds another key asks the ``.xbf`` too: its script's worker of another
     environment (a check with another header) may have built this very state since, and the file it
     wrote is this model's whoever built it. Where the file holds another key as well, the verdict
-    is the one against this worker's record: what changed since it last built."""
+    is the one against this worker's record: what changed since it last built. And one whose record
+    holds the key the model has now asks the file first where it is no longer the bytes this worker
+    wrote or took (``_replaced``): another builder of the same state wrote it since (the calling
+    process, ``CAD_WORKER=0``), and its document is the model's, taken from the file, never written
+    over with this worker's."""
     name = f"{model.script}::{model.name}"
     remembered = _WRITTEN.get(name)
     if remembered is None and not take:
@@ -1198,7 +1455,23 @@ def _previous(model: Any, context: Any, shown: str, take: bool = False) -> tuple
         other, report = _taken(model, context, shown, None)
         if report is not None:
             return other, report
+    elif report is not None and remembered is not None and take and _replaced(model, remembered):
+        other, found = _taken(model, context, shown, None)
+        if found is not None:
+            return other, found
     return verdict, report
+
+
+def _replaced(model: Any, remembered: _Written) -> bool:
+    """Whether the model's ``.xbf`` is a file that does not hold the bytes this worker last wrote or took for it
+    (``_Written``): another process wrote it since, or it was edited. A file gone is no other document."""
+    from cad._engine import document
+
+    held = remembered.xbf if remembered.xbf is not None else remembered.data
+    xbf = model.xbf
+    if xbf is None or held is None or not xbf.is_file():
+        return False
+    return document._holding(xbf, held) is None
 
 
 def _taken(model: Any, context: Any, shown: str, remembered: Any) -> tuple[dict, dict | None]:
@@ -1258,6 +1531,13 @@ def _taken(model: Any, context: Any, shown: str, remembered: Any) -> tuple[dict,
         # class's note), so what is asked of it is answered from them (``held``).
         try:
             data = xbf.read_bytes()
+            # Its seal before any reader opens it: a byte changed on disk reads as other geometry, or ends the
+            # process in the kernel's reader, under a head that still says the model's key (``previous.unsealed``).
+            damaged = previous.unsealed(data)
+            if damaged is not None:  # a file damaged since its build is said, as a change is
+                reason = f"its .xbf {damaged}"
+                return {"used": False, "reason": reason,
+                        **({"changed": [reason]} if damaged == previous.DAMAGED else {})}, None
             doc = document.read_bytes(data, str(xbf))
             held = previous.read_record(doc)
         except Exception as error:  # noqa: BLE001 - a file that does not read is built again, and written
@@ -1285,6 +1565,7 @@ def _taken(model: Any, context: Any, shown: str, remembered: Any) -> tuple[dict,
               "children": {}, "bodies": {model.identity: "loaded"}, "cache": {"used": True, "from": where},
               "timings": timings, "files": {}, "parameters": declared}
     report["closure"] = previous.located(found, folder)
+    report["bound"] = context.bound(model)
     return report["cache"], report
 
 
@@ -1344,13 +1625,26 @@ def _signature(tree: Any) -> tuple:
 
 
 def _stat(path: Path) -> tuple | None:
+    """A declared file's state, to say whether an export wrote it (``_outputs``): never what decides a build."""
     try:
         stat = os.stat(path)
-        source = None
-        if path.suffix == ".py" and S_ISREG(stat.st_mode):
-            from cad._engine.sources import digest
+        return (stat.st_mtime_ns, stat.st_size, stat.st_dev, stat.st_ino, stat.st_ctime_ns)
+    except OSError:
+        return None
 
-            source = digest(path)
-        return (stat.st_mtime_ns, stat.st_size, stat.st_dev, stat.st_ino, stat.st_ctime_ns, source)
+
+def _stands(path: str) -> tuple | None:
+    """What a kept load holds a path it read to (``_Load.stats``): a file by the SHA-256 of its bytes, a folder by
+    the names in it -- never by a size or a time, which two saves of one length inside one tick of a coarse
+    filesystem clock share -- anything else by its kind, and None for a path that is not there."""
+    from cad._engine.previous import bytes_digest
+
+    try:
+        mode = os.stat(path).st_mode
+        if S_ISREG(mode):
+            return ("file", bytes_digest(path))
+        if S_ISDIR(mode):
+            return ("folder", tuple(sorted(os.listdir(path))))
+        return ("other", mode)
     except OSError:
         return None

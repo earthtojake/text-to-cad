@@ -249,6 +249,7 @@ class Model:
             _CONTEXT.program = previous
         if program:
             reported(built.models, built.wall, built.fresh, False)
+            _unlike(self, built.models[0])
         if not built.ok:
             error = api.EngineError(next(row.get("error", "model failed") for row in built.models if not row.get("ok")))
             if program:
@@ -521,6 +522,30 @@ class Memo:
         if build is None:
             return self.function(*args, **kwargs)
         return build.memo(self, args, kwargs)
+
+
+def _plain(value: Any) -> bool:
+    return value is None or isinstance(value, (bool, int, float)) or (isinstance(value, str) and len(value) <= 80)
+
+
+_UNLIKE: set[tuple[str, str]] = set()
+
+
+def _unlike(model: Model, report: dict[str, Any]) -> None:
+    """A program that is the model's own script, and set one of the file's top-level names to another value before
+    it called the model (``for w in (10, 20): W = w; plate()``): a build loads the file itself, in its worker
+    or here, so the model is made of the file's value, not the program's. Said once a name, on stderr: the
+    program reads one number and its model holds another."""
+    scope = model.function.__globals__
+    if scope.get("__name__") != "__main__":
+        return
+    for name, built in (report.get("bound") or {}).items():
+        mine = scope.get(name, _plain)
+        if _plain(mine) and repr(mine) != built and (str(model.script), name) not in _UNLIKE:
+            _UNLIKE.add((str(model.script), name))
+            print(f"cad: {model.script.name}: {name} is {mine!r} in this program and {built} in the build of "
+                  f"{model.name}: a build loads {model.script.name} itself, so what the program sets after the "
+                  "file's own lines is not in the model", file=sys.stderr)
 
 
 # The file ``cad run --share`` names for its run's program (``cad._cli.run``): each model call that builds whole adds a
@@ -843,6 +868,11 @@ class BuildContext:
         self.others: dict[Path, Any] = {}
         # The parameters the script's load declared (``parameters.recording``; ``build`` sets it).
         self.declared: list = []
+        # The files the script's load opened to read, its modules aside, each with the SHA-256 of its bytes
+        # then (``build`` sets it): what a body that reaches code by a computed name may hold (``loads``); and the
+        # working folder a relative path it named one by resolved against, None where it named none.
+        self.opened: dict[str, str | None] = {}
+        self.opened_in: str | None = None
         # A preview's values (``build.preview``), as text: a body whose key falls back to a module's bytes
         # (which a preview leaves as they are) is keyed by them too, so it never replays another value's run.
         self.preview: str | None = None
@@ -868,6 +898,65 @@ class BuildContext:
                 f"|preview {self.preview}" if reasons and self.preview is not None else "")
             self.key_seconds += time.perf_counter() - started
         return found
+
+    def loads(self, marked: Any, heard: list[str]) -> list[tuple[str, str | None]]:
+        """What a body that just ran is made of beyond what its key says (``memo.body``'s ``closing``):
+        ``heard`` names the first-party files whose code it loaded while it ran. Nothing, for a body whose
+        code names all it reaches -- no reference the walk cannot follow by value
+        (``sources.Symbols.dynamic``), and no code loaded but what its key already takes by its bytes (a
+        module a function imports by an ``import`` statement). Any other body can reach whatever is in
+        memory, by a name only its run computes: it is held to the bytes of every first-party module in
+        memory now -- those the script's load imported, those an earlier body of this build loaded, its
+        own -- each by the bytes it was compiled from (``previous.compiled``), and to each file whose code it
+        loaded. A file whose code ran from bytes nobody read (``None``) leaves it with no key. And a body
+        whose reach holds a module the load imported that counts by its bytes is held to each file the
+        script's load read (``opened``), and, where the load named one by a relative path, to the working folder
+        that path resolved against (``opened_in``: a row with no path)."""
+        import os
+        import sys
+
+        from cad._engine import previous
+        from cad._engine.kernel.trace import first_party_file
+
+        self.source(marked)
+        dynamic, covered = self.symbols.dynamic(marked.function)
+
+        def real(path: str) -> str:
+            return os.path.normcase(os.path.realpath(path))
+
+        loaded = {real(path) for path in heard}
+        unnamed = [path for path in heard if real(path) not in covered]
+        rows: dict[str, tuple[str, str | None]] = {}
+        if dynamic is not None or unnamed:
+            for name, module in list(sys.modules.items()):
+                file = getattr(module, "__file__", None)
+                if name != "__main__" and file and first_party_file(file):
+                    rows.setdefault(real(file), (os.path.abspath(file), previous.compiled(file)))
+            for path in heard:
+                rows.setdefault(real(path), (path, previous.compiled(path)))
+        if rows or covered - loaded:
+            # A value the walk cannot key by what it is (a shape made as the script loads, a table) is keyed by
+            # the bytes of the module that holds it: and by each file the load read, which it may be made of.
+            for path, digest in self.opened.items():
+                rows.setdefault(real(path), (path, digest))
+            if self.opened and self.opened_in is not None:
+                rows[""] = (None, self.opened_in)  # read by a relative name: that folder's file (``memo._hold_code``)
+        if dynamic is None and unnamed:
+            reason = (f"loads {', '.join(os.path.basename(path) for path in unnamed[:3])} when it runs, by no import "
+                      "statement of its code: every module in memory counts by its bytes")
+            reasons = self.fallbacks.setdefault(marked.identity, [])
+            if reason not in reasons:
+                reasons.append(reason)
+        return [row for path, row in rows.items() if path not in covered]
+
+    def bound(self, marked: Any) -> dict[str, str]:
+        """What this load bound the top-level names of its own module that a model's code reads to, the plain ones
+        (a number, a string, a boolean, None), each as its ``repr``: what a calling program holds its own module
+        to (``_unlike``)."""
+        self.source(marked)
+        scope = marked.function.__globals__
+        return {name: repr(scope[name]) for name in sorted(self.symbols.bindings(marked.function))
+                if _plain(scope.get(name, _plain))}
 
     def modules(self, model: Model) -> tuple[dict[str, str], bool]:
         """A model's closure by file (``sources.Symbols.modules``), worked out with its key. A
@@ -940,7 +1029,8 @@ class BuildContext:
             with memo.scope(key):
                 # One coarse entry above the body's calls: not called when the bytes it is
                 # made of are what they were (``memo.body``).
-                result = memo.body(key, lambda: self.source(model), model.function)
+                result = memo.body(key, lambda: self.source(model), model.function,
+                                   closing=lambda heard: self.loads(model, heard))
         finally:
             self.stack.pop()
         self.timings[model.identity] = self.timings.get(model.identity, 0.0) + time.perf_counter() - started
@@ -1022,7 +1112,7 @@ class BuildContext:
         try:
             with kernel.scope(name):
                 result = kernel.body(name, lambda: self.source(marked), lambda: marked.function(*args, **kwargs),
-                                     inputs=inputs, family=family)
+                                     inputs=inputs, family=family, closing=lambda heard: self.loads(marked, heard))
         finally:
             self.stack.pop()
         _say("leaving", marked.name)

@@ -2,7 +2,7 @@
 digests, and the key a restart compares.
 
 When a build writes a model's xbf, the document's main label carries its closure
-(``manifest``, schema ``cadgen.engine closure/3``):
+(``manifest``, schema ``cadgen.engine closure/4``):
 
 - ``engine``: the keyed xbf format (``FORMAT``); as information only, the release that wrote it
   (``cadgen <VERSION>``, the version declared beside this very code: ``version``) and a digest of
@@ -19,10 +19,16 @@ When a build writes a model's xbf, the document's main label carries its closure
   no line tables, its classes, the values its bindings hold: ``sources.Symbols.modules``), which a
   comment or a blank line changes none of, and the SHA-256 of its bytes, which every edit changes:
   what a tree of source is checked against without running it;
+- ``environment``: what the environment that built it held beside the release's own packages, as that
+  environment is named by it (``environment``); ``null`` for the base;
 - ``inputs``: ``[kind, path, digest]`` per file a body read -- through the engine
   (``file``: ``read_step``, ``read_xbf``, the importers) or itself (``read``) -- by its path
   relative to the document's folder, its digest the SHA-256 of its bytes (``null``: a file it
-  found missing), and a text's font (``font``);
+  found missing), and a text's font (``font``); a ``read`` too is each file of code a body
+  loaded when it ran, by a name no source spells, with every first-party module in memory then
+  (``model.BuildContext.loads``); and ``[folder, path]``, the working folder relative to the document's,
+  where a body or the load it is held to named a file by a relative path, which names another file from
+  another folder (``memo._relative_named``);
 - ``dependencies``: ``[path, sha256]`` per file that says what the script's environment is
   made of (``DEPENDENCY_FILES``: a ``pyproject.toml``, a ``uv.lock``, a ``uv.toml``, a
   ``requirements.txt``), in the script's folder and each folder over it up to its project's
@@ -30,8 +36,8 @@ When a build writes a model's xbf, the document's main label carries its closure
 - ``bodies``: how many bodies the model is;
 - ``key``: one digest over the format, the libraries, the system and the architecture, and the
   code: the source (its path and function), the modules (their digests) and the inputs; ``null``
-  where the closure cannot say all the model is made of (a body read a pipe, or reaches what
-  cannot be keyed). Not the byte SHA-256s nor the dependencies: a comment or a lock edited
+  where the closure cannot say all the model is made of (a body read a pipe, ran code compiled
+  from bytes nobody read, or reaches what cannot be keyed). Not the byte SHA-256s nor the dependencies: a comment or a lock edited
   builds nothing again.
   Not the engine's code digest: an engine edit that leaves the document alone keeps every xbf
   current. ``FORMAT`` is what moves when the written document, or what the key covers, changes
@@ -50,6 +56,13 @@ the one the document holds. The same key, in a document this engine wrote that r
 the body is not run: the document on disk is what it would make, and it is not written.
 Otherwise the build runs, and its report names what changed (``changes``): ``../src/lib/arm.py
 changed``, ``../STEP/gripper.step is missing``, ``arm64 became x86_64``.
+
+A build's ``.xbf`` ends in its seal (``sealed``): a line after the document, which no reader reads,
+naming the SHA-256 of the bytes before it. A file is taken only where its bytes are the ones its
+seal names (``unsealed``), checked before any reader opens it: one byte changed on disk -- a bad
+sync, a disk, a merge tool -- reads as other geometry with nothing amiss, or ends the process in
+the kernel's reader, and the closure in its head would still say the model's key. Such a file,
+or one with no seal, is built again and written whole.
 
 Only the whole document is taken, never a part of it. OCCT's BinXCAF reader does not
 give back the doubles it was given: it builds each direction and placement anew, and a
@@ -73,10 +86,11 @@ import functools
 import hashlib
 import json
 import os
+import re
 from pathlib import Path
 from typing import Any
 
-SCHEMA = "cadgen.engine closure/3"
+SCHEMA = "cadgen.engine closure/4"
 # Bumped deliberately, never by a release: when the document an engine writes, or what the
 # key covers, changes. A document of another format is built again once (``build._previous``).
 # xbf/2: the key covers the format alone of the engine, and no numpy; the closure holds no commit.
@@ -88,8 +102,10 @@ SCHEMA = "cadgen.engine closure/3"
 # xbf/7: the build's animations are a record on the main label (``animations.record``); the closure counts none.
 # xbf/8: the closure names the toolchain that built it (closure/2): the system and architecture join the key.
 # xbf/9: native bd_materials physics and PbrProperties replace the cadgen material schema.
+# closure/4: the inputs hold the code a body loads when it runs and the files the script's load read; a file
+# counts by its bytes, whatever its size and times; a relative path holds the working folder it resolved against.
 # xbf/10: a part's key is libcad's canonical key, which no read moves, and libcad saves the file of the build's
-# description and parts (packages/libcad/README.md, "Two rules for a part's key").
+# description and parts (packages/libcad/README.md, "Two rules for a part's key"); the build's file ends in its seal.
 FORMAT = "xbf/10"
 # The format before, which releases 0.8.1 to 0.11 wrote: the same document, its parts keyed by the rule of one read.
 # A kernel's read makes one ``FORMAT`` (``document.upgraded``) and writes it over its file where it can
@@ -103,6 +119,11 @@ KEYED_PLATFORM = ("system", "arch")
 _PREFIX = f'{{"schema":"{SCHEMA}",'.encode()
 # How far into a document its main label's attributes are: right after the header.
 _HEAD_BYTES = 1 << 20
+# What a build's .xbf ends in (``sealed``): this, the SHA-256 of the bytes before it in hex, and a line's end.
+SEAL = b"\ncadgen.engine sha256 "
+SEALED = len(SEAL) + 64 + 1
+# What ``unsealed`` says of a file whose seal does not name the bytes before it.
+DAMAGED = "is damaged: its bytes are not those its build wrote"
 # The library's distribution, whose release this code is.
 DISTRIBUTION = "cad"
 # The files that say what a script's environment is made of, as ``cad run`` reads them: a uv project's (its
@@ -269,9 +290,22 @@ def contained(recorded: object, folder: Path | str, within: Path | str) -> str |
 _LOADED: dict[str, str] = {}
 
 
-def loaded(path: str | os.PathLike, data: bytes) -> None:
-    """The module at ``path`` compiled from ``data``: its digest kept for the closures its builds write."""
-    _LOADED[os.path.realpath(path)] = hashlib.sha256(data).hexdigest()
+def loaded(path: str | os.PathLike, data: bytes) -> str:
+    """The module at ``path`` compiled from ``data``: its digest, kept for the closures its builds write."""
+    found = _LOADED[os.path.realpath(path)] = hashlib.sha256(data).hexdigest()
+    return found
+
+
+def compiled(path: str | os.PathLike) -> str | None:
+    """The SHA-256 of the bytes the module at ``path`` was compiled from since the script was last loaded
+    (``loaded``), or None where this process compiled none of it: the code a build holds in memory, by its bytes."""
+    return _LOADED.get(os.path.realpath(path))
+
+
+def forget_loaded() -> None:
+    """A script is about to be loaded afresh, its modules forgotten (``build.load_script``): so is what they were
+    compiled from."""
+    _LOADED.clear()
 
 
 def built_digest(path: str | os.PathLike | None) -> str | None:
@@ -302,8 +336,11 @@ def dependencies(script: Path) -> list[Path]:
 
 
 def _input(recipe: tuple, value: Any, folder: Path) -> list:
-    """One input as the closure lists it: its kind, its path, the digest of what it held."""
+    """One input as the closure lists it: its kind, its path, the digest of what it held; the working folder a
+    relative path resolved against, by its path."""
     kind = recipe[0]
+    if kind == "folder":
+        return [kind, _relative(value, folder)]
     if kind in ("file", "read"):
         return [kind, _relative(recipe[1], folder), _value(kind, value)]
     return [kind, recipe[1], _relative(recipe[2], folder), recipe[3], _value(kind, value)]
@@ -321,6 +358,8 @@ def _value(kind: str, value: Any) -> str | None:
 
 def _recipe(row: list, folder: Path) -> tuple:
     kind = row[0]
+    if kind == "folder":
+        return (kind,)
     if kind in ("file", "read"):
         return (kind, absolute(row[1], folder))
     return (kind, row[1], absolute(row[2], folder), row[3])
@@ -350,7 +389,7 @@ def manifest(keys: dict[str, tuple], name: str, folder: Path, model: Any, module
                 inputs.append(row)
     record: dict[str, Any] = {
         "schema": SCHEMA, "engine": _engine(), "libs": _libraries(), "platform": _platform(),
-        "source": _source(model, folder),
+        "environment": environment(), "source": _source(model, folder),
         "modules": sorted([_relative(path, folder), digest, built_digest(path)] for path, digest in modules.items()),
         "inputs": inputs,
         "dependencies": [[_relative(str(path), folder), bytes_digest(path)] for path in dependencies(model.script)],
@@ -370,15 +409,61 @@ def _named(symbols: dict[str, dict[str, str]], folder: Path) -> dict[str, dict[s
 
 
 def key(record: dict[str, Any]) -> str:
-    """The digest a restart compares: the format, the libraries, the system and the architecture,
-    and the code: the source's path and function, the modules' digests and the inputs. The release,
-    Python version, engine's code digest, the byte SHA-256s and the dependencies are recorded but
-    not keyed; the format moves when what an engine writes does."""
+    """The digest a restart compares: the format, the libraries, the system and the architecture, what the
+    environment holds beside the release's own packages (``environment``), and the code: the source's path
+    and function, the modules' digests and the inputs. The release, Python version, engine's code digest, the
+    byte SHA-256s and the dependencies are recorded but not keyed; the format moves when what an engine
+    writes does."""
     libs = {name: record["libs"].get(name) for name in KEYED_LIBRARIES}
     platform = {name: record["platform"].get(name) for name in KEYED_PLATFORM}
     source = {name: record["source"].get(name) for name in ("kind", "path", "function")}
-    return _digest([SCHEMA, record["engine"]["format"], libs, platform, source,
+    return _digest([SCHEMA, record["engine"]["format"], libs, platform, record.get("environment"), source,
                     [list(row[:2]) for row in record["modules"]], record["inputs"]])
+
+
+_ENVIRONMENT: list[str | None] = []
+_REQUIRED = re.compile(r"[A-Za-z0-9](?:[A-Za-z0-9._-]*[A-Za-z0-9])?")
+
+
+def environment() -> str | None:
+    """What this process's environment holds beside the release's own packages, by what the environment itself
+    is named by (``cad._envs.extras.key``, less the release and what else names its base): a digest of its
+    marker's ``spec`` -- the integrations, the requirements a run asked for (``--with``, a script's header,
+    a project's lock), uv's options -- and ``local`` -- what each local package, requirements file and lock
+    among them was when it was made --, with the version installed of each requirement the spec names. A
+    package the model's code imports from it is no first-party code, so no walk reads it: an edit to a local
+    one, or another version asked for, is another environment, and so another key. None for the base, and for
+    an environment cad did not make (a person's own, whose packages are theirs to say). Read once a process:
+    an environment is never changed once made."""
+    if not _ENVIRONMENT:
+        _ENVIRONMENT.append(_environment(_marker()))
+    return _ENVIRONMENT[0]
+
+
+def _marker() -> dict[str, Any] | None:
+    """The marker of the environment this process runs in (``cad._state.places``), or None."""
+    from cad._state import places
+
+    return places._marker()
+
+
+def _environment(marker: dict[str, Any] | None) -> str | None:
+    spec = (marker or {}).get("spec")
+    if not isinstance(spec, dict):
+        return None
+    from importlib import metadata
+
+    versions: dict[str, str | None] = {}
+    for requirement in spec.get("requirements") or ():
+        named = _REQUIRED.match(str(requirement))
+        if named is None or named.end() < len(str(requirement)) and str(requirement)[named.end()] in "/\\:":
+            continue  # a path or a URL: its fingerprint says what it is
+        try:
+            versions[named.group()] = metadata.version(named.group())
+        except Exception:  # noqa: BLE001 - a name that is no distribution here says nothing more
+            versions[named.group()] = None
+    text = json.dumps([spec, (marker or {}).get("local"), versions], ensure_ascii=True, sort_keys=True)
+    return hashlib.blake2b(text.encode(), digest_size=8).hexdigest()
 
 
 def text(record: dict[str, Any]) -> str:
@@ -396,10 +481,13 @@ def again(record: dict[str, Any], model: Any, folder: Path, modules: dict[str, s
     from cad._engine.kernel import memo
 
     now = {"schema": SCHEMA, "engine": _engine(), "libs": _libraries(), "platform": _platform(),
-           "source": _source(model, folder),
+           "environment": environment(), "source": _source(model, folder),
            "modules": sorted([_relative(path, folder), digest] for path, digest in modules.items())}
     told = {name: record["source"].get(name) for name in ("kind", "path", "function")}
     changes: list[str] = []
+    if record.get("schema") != SCHEMA:
+        changes.append(f"what a model's key covers changed ({str(record.get('schema')).rpartition(' ')[2]} to "
+                       f"{SCHEMA.rpartition(' ')[2]})")
     if now["engine"]["format"] != record["engine"].get("format"):
         changes.append(f"the xbf format changed ({record['engine'].get('format')} to {now['engine']['format']})")
     for name in sorted(set(now["libs"]) | set(record["libs"])):
@@ -409,6 +497,8 @@ def again(record: dict[str, Any], model: Any, folder: Path, modules: dict[str, s
     for name in KEYED_PLATFORM:
         if now["platform"][name] != held_platform.get(name):
             changes.append(f"{held_platform.get(name)} became {now['platform'][name]}")
+    if now["environment"] != record.get("environment"):
+        changes.append("the packages of its environment changed")
     if {name: now["source"][name] for name in ("kind", "path", "function")} != told:
         source = now["source"]
         changes.append(f"the model is now {source['path']}::{source['function']}")
@@ -426,6 +516,12 @@ def again(record: dict[str, Any], model: Any, folder: Path, modules: dict[str, s
             changes.append(f"{path}: {', '.join(differ)} changed" if differ else f"{path} changed")
     inputs = []
     for row in record["inputs"] or []:
+        if row[0] == "folder":  # where a relative path it named resolves now
+            now_in = _relative(memo.recheck(("folder",)), folder)
+            if now_in != row[1]:
+                changes.append(f"the working folder its relative paths resolve in is {now_in}, not {row[1]}")
+            inputs.append([row[0], now_in])
+            continue
         recipe = _recipe(row, folder)
         try:
             value = _value(row[0], memo.recheck(recipe))
@@ -494,7 +590,7 @@ def located(record: dict[str, Any], folder: Path) -> dict[str, Any]:
     inputs = []
     for row in record.get("inputs") or []:
         row = list(row)
-        at = 1 if row[0] in ("file", "read") else 2
+        at = 1 if row[0] in ("file", "read", "folder") else 2
         row[at] = absolute(row[at], folder)
         inputs.append(row)
     return {"key": record.get("key"), "modules": [[absolute(row[0], folder), row[1]] for row in record.get("modules") or []],
@@ -538,6 +634,22 @@ def read_record(doc: Any) -> tuple[str | None, str | None]:
     from cad._engine.document import CLOSURE_GUID, WRITER_GUID, _label_text
 
     return _label_text(doc.Main(), WRITER_GUID), _label_text(doc.Main(), CLOSURE_GUID)
+
+
+def sealed(data: bytes) -> bytes:
+    """A document's bytes as a build writes them: followed by its seal, the SHA-256 of the bytes before it."""
+    return data + SEAL + hashlib.sha256(data).hexdigest().encode() + b"\n"
+
+
+def unsealed(data: bytes) -> str | None:
+    """Why ``data``, a file's bytes, are no document as a build sealed it (``sealed``): no seal ends them, or the
+    bytes before the seal are not those it names. None where they are."""
+    tail = data[-SEALED:]
+    if len(data) <= SEALED or not tail.startswith(SEAL) or not tail.endswith(b"\n"):
+        return "holds no seal of its bytes"
+    if hashlib.sha256(memoryview(data)[:-SEALED]).hexdigest().encode() != tail[len(SEAL):-1]:
+        return DAMAGED
+    return None
 
 
 def of(path: Path) -> dict[str, Any] | None:

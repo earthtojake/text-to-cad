@@ -24,7 +24,7 @@ import numpy as np
 
 from cad._engine import build as engine_build
 from cad._engine.arithmetic import inverse, matmul, norm
-from cad._engine import document, mechanism
+from cad._engine import document, mechanism, previous
 from cad._engine.export.keys import KEY_DEGREES, KEY_MM
 from tests.python.support import engine_restart
 
@@ -441,14 +441,16 @@ class HarvestKeptTest(unittest.TestCase):
         nod = document.Loaded(self.xbf).mechanism.motions["nod"].keys
 
         # An edit the body does not reach: replayed, and the harvest is reused. What is written is the cold build's
-        # but for what names the edit: the build record's SHA-256 of the module's bytes.
+        # but for what names the edit: the build record's SHA-256 of the module's bytes, and the seal of the bytes.
         moves = self.folder / "moves.py"
         before = hashlib.sha256(moves.read_bytes()).hexdigest().encode("ascii")
         self.assertEqual(self.build(unused=1)["harvest"], "reused")
         after = hashlib.sha256(moves.read_bytes()).hexdigest().encode("ascii")
         xbf, glb, structure = self.written()
         self.assertEqual((glb, structure), cold[1:])
-        self.assertEqual((xbf.count(after), xbf.replace(after, before)), (1, cold[0]))
+        self.assertEqual((xbf.count(after), xbf[:-previous.SEALED].replace(after, before)),
+                         (1, cold[0][:-previous.SEALED]))
+        self.assertIsNone(previous.unsealed(xbf))
         # An edit of the sequence's function, in the module it is defined in: sampled again.
         report = self.build(amplitude=30)
         self.assertEqual((report["bodies"], report["harvest"]), ({"hinge.py::hinge": "run"}, "run"))

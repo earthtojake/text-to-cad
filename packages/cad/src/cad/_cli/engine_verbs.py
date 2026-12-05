@@ -868,8 +868,10 @@ def summary_text(summary: dict[str, Any]) -> str:
     listed("sequences", [f"{row['name']}  {_said.number(row['duration'])} s" for row in summary["sequences"]])
     listed("animations", [f"{row['name']}  {_said.number(row['duration'])} s" for row in summary["animations"]])
     listed("parameters", [parameter(row) for row in summary.get("parameters") or []])
-    # The files the model's decorators declare, not what an export wrote beside it.
-    listed("declared files", summary["files"])
+    # The files the model's decorators declare, not what an export wrote beside it: its live worker's to say. A
+    # document read from its file says none of them, which the file does not record.
+    if state["state"] != "file":
+        listed("declared files", summary["files"])
     return "\n".join(plain(line) for line in lines)
 
 

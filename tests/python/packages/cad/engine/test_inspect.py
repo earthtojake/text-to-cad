@@ -102,7 +102,7 @@ class SummaryTest(unittest.TestCase):
         self.assertEqual(lines[0], f"hinge  {ident}")
         # The script above left a live worker holding the model, so its file is the model it holds.
         self.assertRegex(lines[1], r"^state       live, built \d+s ago$")
-        self.assertEqual(lines[2:19], [
+        self.assertEqual(lines[2:20], [
             "parts       2 in hinge",
             "bounds      210 x 60 x 30 mm, from (-50, -30, 0)",
             "volume      144,000 mm^3",
@@ -118,10 +118,11 @@ class SummaryTest(unittest.TestCase):
             "  cycle  2.5 s",
             "animations  none",
             "parameters  none",
-            "declared files none",
+            "declared files",
+            f"  {xbf}",
             "closure",
         ])
-        closure, _end = json.JSONDecoder().raw_decode("\n".join(lines[19:]))  # a file's rebuild line after it
+        closure, _end = json.JSONDecoder().raw_decode("\n".join(lines[20:]))  # a file's rebuild line after it
         self.assertEqual(closure["source"]["function"], "hinge")
 
         data = self.run_("-m", "cad._cli.engine_verbs", "inspect", str(xbf), "--json")
@@ -152,6 +153,51 @@ class SummaryTest(unittest.TestCase):
         self.assertTrue(report["ok"], report)
         again = json.loads(self.run_("-m", "cad._cli.engine_verbs", "inspect", str(xbf), "--json").stdout)["summary"]
         self.assertEqual(again["volume"], 146000.0, "the longer arm")
+
+    def test_a_model_s_declared_files_are_said_as_its_live_worker_holds_them_and_its_file_alone_says_none(self) -> None:
+        from tests.python.support import viewer_service
+
+        engine = Path(tempfile.mkdtemp(prefix="eng-", dir="/tmp" if os.name != "nt" else None)).resolve()
+        self.addCleanup(shutil.rmtree, engine, True)
+        env = viewer_service.watched({**self.env, "CAD_RUNTIME_DIR": str(engine)}, self.addCleanup, started=False)
+        stop = [sys.executable, "-m", "cad._cli.engine_verbs", "stop"]
+        self.addCleanup(viewer_service.run, stop, env=env)
+        (self.folder / "plate.py").write_text(textwrap.dedent("""
+            import build123d as bd
+            from cad import step, stl, xbf
+
+
+            @xbf
+            @step
+            @stl("out/plate.stl")
+            def plate():
+                return bd.Box(4, 5, 6)
+
+
+            if __name__ == "__main__":
+                plate()
+        """), encoding="utf-8")
+        built = viewer_service.run([sys.executable, "plate.py"], cwd=self.folder, env=env)
+        self.assertEqual(built.returncode, 0, built.stderr)
+        xbf = self.folder / "plate.xbf"
+        declared = [str(xbf), str(self.folder / "plate.step"), str(self.folder / "out" / "plate.stl")]
+        inspect = [sys.executable, "-m", "cad._cli.engine_verbs", "inspect", str(xbf)]
+        shown = viewer_service.run(inspect, cwd=self.folder, env=env)
+        self.assertEqual(shown.returncode, 0, shown.stderr)
+        lines = shown.stdout.splitlines()
+        self.assertRegex(lines[1], r"^state       live, built \d+s ago$")
+        at = lines.index("declared files")
+        self.assertEqual(lines[at + 1:at + 5], [*(f"  {path}" for path in declared), "closure"])
+        data = viewer_service.run([*inspect, "--json"], cwd=self.folder, env=env)
+        self.assertEqual(data.returncode, 0, data.stderr)
+        self.assertEqual(json.loads(data.stdout)["summary"]["files"], declared)
+        # With no worker holding the model, its document is its file, which records nothing of what the model declares.
+        self.assertEqual(viewer_service.run(stop, env=env).returncode, 0)
+        shown = viewer_service.run(inspect, cwd=self.folder, env=env)
+        self.assertEqual(shown.returncode, 0, shown.stderr)
+        lines = shown.stdout.splitlines()
+        self.assertEqual(lines[1], f"state       file {xbf}")
+        self.assertFalse([line for line in lines if line.startswith("declared files")], shown.stdout)
 
 
 class CouplingsTest(unittest.TestCase):

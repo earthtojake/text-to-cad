@@ -1,8 +1,8 @@
 """A model's store is its ``.xbf``: a build adds the file to the library, and writes no record and no copy of
 the document anywhere; a restarted engine answers every verb of a model from its ``.xbf`` -- page, export, snapshot,
 inspect -- with nothing run, and finds an id's file from the library or a project's folder alone; an unchanged run
-after a restart is taken from the file's own key, whoever wrote the file last, and one that does not read is built
-and written again; a function with a file decorator alone writes that file alone, is no document, and says each run that a restart builds it again. On a
+after a restart is taken from the file's own key, whoever wrote the file last under its seal, and one that does not
+read, or is not the bytes its seal names, is built and written again; a function with a file decorator alone writes that file alone, is no document, and says each run that a restart builds it again. On a
 class engine of the file's own (``store_fixtures.StoreCase``), with an engine, a state and a cache folder of its own
 (``CAD_RUNTIME_DIR``, ``CAD_STATE_DIR``, ``CAD_CACHE_DIR``)."""
 
@@ -20,6 +20,7 @@ import urllib.request
 from tests.python.support import viewer_service, store_fixtures
 from tests.python.support.store_fixtures import get
 
+from cad._engine import previous
 from cad._engine.ids import derived_id, file_id
 
 # A function declaring a STEP and no xbf, whose body says on stderr that it ran.
@@ -146,13 +147,21 @@ class XbfStoreTest(store_fixtures.StoreCase):
         self.xbf("cube").write_bytes(bytes(broken))
         self.assertIn("the body ran", self.run_script("cube").stderr)
         self.assertEqual(self.xbf("cube").read_bytes(), built, "written again from the build")
-        # Written by another hand, its key the model's still: the file is the model, taken, and left as it is.
+        # Bytes added by hand after its seal: the file is no longer the bytes it names, and the run builds it.
         self.assertEqual(self.cli("stop").returncode, 0)
         self.start()
         with self.xbf("cube").open("ab") as edited:
             edited.write(b"by hand")
+        self.assertIn("the body ran", self.run_script("cube").stderr)
+        self.assertEqual(self.xbf("cube").read_bytes(), built, "written again from the build")
+        # Written by another hand under its own seal, its key the model's still: the file is the model, taken, and left
+        # as it is.
+        self.assertEqual(self.cli("stop").returncode, 0)
+        self.start()
+        other = previous.sealed(built[:-previous.SEALED] + b"by hand")
+        self.xbf("cube").write_bytes(other)
         self.assert_taken()
-        self.assertEqual(self.xbf("cube").read_bytes(), built + b"by hand")
+        self.assertEqual(self.xbf("cube").read_bytes(), other)
         # Gone: its id names nothing, and its run writes it again.
         self.assertEqual(self.cli("stop").returncode, 0)
         self.start()

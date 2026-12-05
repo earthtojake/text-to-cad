@@ -535,14 +535,30 @@ class ReadTracingTest(unittest.TestCase):
         self.assertEqual(_counts(self.build(7, gap=12)), (0, 2))
         self.assertAlmostEqual(self.width(), 7.0, places=3)
 
-    def test_a_file_touched_with_the_same_bytes_is_hashed_once(self) -> None:
+    def test_a_file_touched_with_the_same_bytes_replays(self) -> None:
         self.build(3)
         os.utime(self.data, ns=(time.time_ns() + 10**9, time.time_ns() + 10**9))
-        with mock.patch.object(memo, "_read_digest", wraps=memo._read_digest) as digest:
-            self.assertEqual(_counts(self.build(3)), (0, 2), "the same bytes under a new mtime")
-            self.assertEqual(digest.call_count, 1)
-            self.assertEqual(_counts(self.build(3)), (0, 2))
-            self.assertEqual(digest.call_count, 1, "the new stat was kept: no second hash")
+        self.assertEqual(_counts(self.build(3)), (0, 2), "the same bytes under a new mtime")
+
+    def test_it_runs_when_the_bytes_change_under_the_same_size_and_times(self) -> None:
+        # Two saves of one length inside one tick of a coarse filesystem clock, or a copy that keeps its times.
+        self.build(3)
+        before = self.data.stat()
+        self.data.write_text(json.dumps({"width": 5}), encoding="utf-8")
+        os.utime(self.data, ns=(before.st_atime_ns, before.st_mtime_ns))
+        after = self.data.stat()
+        self.assertEqual((after.st_size, after.st_mtime_ns), (before.st_size, before.st_mtime_ns))
+        report = engine_build.build(self.script, ["holder"], cwd=self.folder)[-1]
+        self.assertEqual(_counts(report), (2, 0), "the file is its bytes, whatever its stat says")
+        self.assertAlmostEqual(self.width(), 5.0, places=3)
+
+    def test_a_file_read_through_the_engine_is_its_bytes_whatever_its_stat(self) -> None:
+        self.data.write_bytes(b"one state")
+        before = self.data.stat()
+        first = memo._file_key(self.data)
+        self.data.write_bytes(b"two state")
+        os.utime(self.data, ns=(before.st_atime_ns, before.st_mtime_ns))
+        self.assertNotEqual(memo._file_key(self.data), first)
 
     def test_it_runs_when_the_file_is_deleted_and_when_it_comes_back(self) -> None:
         self.build(3)

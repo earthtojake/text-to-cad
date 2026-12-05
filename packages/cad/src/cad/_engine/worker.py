@@ -388,7 +388,7 @@ def kept() -> dict[str, str]:
 
 def adopt(environment: dict[str, str] | None, own: dict[str, str]) -> None:
     """A run's environment (its caller's) as ``os.environ``, but for ``own`` (``kept``); a
-    request with none leaves it as it is. Only what differs is set or unset."""
+    request with none leaves it as it is. Only what differs is set or unset, and a ``TZ`` changed is read again."""
     if not environment:
         return
     from cad._state.places import BYTECODE, RESTARTS
@@ -396,11 +396,14 @@ def adopt(environment: dict[str, str] | None, own: dict[str, str]) -> None:
     # The worker's bytecode is the daemon's (``places.bytecode``), never a run's.
     wanted = {name: value for name, value in environment.items() if name not in (*RESTARTS, *BYTECODE)}
     wanted.update(own)
+    zone = os.environ.get("TZ")
     for name in [name for name in os.environ if name not in wanted]:
         del os.environ[name]
     for name, value in wanted.items():
         if os.environ.get(name) != value:
             os.environ[name] = value
+    if os.environ.get("TZ") != zone and hasattr(time, "tzset"):
+        time.tzset()  # the run's time zone, which the C library reads again only when asked (POSIX)
 
 
 def _neutral_folder() -> str:
@@ -1086,7 +1089,7 @@ class Serving:
 
     def _build(self, job: _Job) -> None:
         from cad._engine import facts
-        from cad._engine.build import BuildError, build
+        from cad._engine.build import BuildError, Unsettled, build
         from cad._engine.progress import Progress, building
 
         request, send = job.request, job.send
@@ -1117,7 +1120,8 @@ class Serving:
                 self.kernel(lambda text: send({"log": text, "stream": "notice"}))
                 reports = build(script, request.get("functions") or None, log=lambda text: send({"log": text}),
                                 cwd=Path(cwd) if cwd else None, verify=bool(request.get("verify")),
-                                profile=bool(request.get("profile")), run=request.get("run"), take=True)
+                                profile=bool(request.get("profile")), run=request.get("run"), take=True,
+                                argv=request.get("argv") or [str(script)], umask=request.get("umask"))
             self.wrote_to(None)  # its files written: no stop from here tells the run otherwise
             said.attach(reports)
             resident = resident_after_build(self.ceiling)
@@ -1131,6 +1135,9 @@ class Serving:
                        **({} if ok else {"error": last_words(next((row.get("error") for row in reports
                                                                    if not row.get("ok")), ""))})}
             self.set(rssMb=None if resident is None else round(resident), outcome=outcome)
+        except Unsettled as error:  # what an earlier load ran may remain here: the run builds, then a fresh worker
+            answer = {"failed": str(error), "code": RETIRING}
+            self.retiring.set()
         except BuildError as error:
             answer = {"failed": str(error), **frames.failed_type(error)}
         except SystemExit as error:
@@ -1144,7 +1151,7 @@ class Serving:
         finally:
             self.busy = False
         self.only_the_worker()
-        if "failed" in answer:
+        if "failed" in answer and answer.get("code") != RETIRING:
             # No report: the documents the build was at when it failed (its last frame's files, every one before
             # any) say so, as a failed report's do.
             from cad._engine.previewing import failure
@@ -1209,7 +1216,9 @@ class Serving:
             os.chdir(cwd or self.home)
             asked = {each["name"]: value for each, value in found}
             answer, payload = engine_build.preview(Path(str(found[0][0]["file"])), str(row["name"]), asked,
-                                                   cwd=Path(cwd) if cwd else None, digest=found[0][0].get("digest"))
+                                                   cwd=Path(cwd) if cwd else None, digest=found[0][0].get("digest"),
+                                                   argv=last.get("argv") or [str(found[0][0]["file"])],
+                                                   umask=last.get("umask"))
             send({"done": {**answer, "values": asked, "generation": row["generation"]}}, payload)
         except ParameterRefused as refused:
             send({"failed": str(refused), "code": refused.code, "hint": refused.hint,

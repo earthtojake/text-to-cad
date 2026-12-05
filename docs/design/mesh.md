@@ -145,7 +145,9 @@ them), its parts,
 its bounds (each part's box beside its volume placed where its occurrences stand), its
 volume, its materials and their masses (`declared`, as a ref's: as the robot description weighs a
 declared mass and point masses), its joints, mechanism states, configuration sequences and
-animations (the structure's `animations`: each name and duration), and a model's declared files.
+animations (the structure's `animations`: each name and duration), and a model's declared files (`files`: the
+paths of the files its decorators declare, the `.xbf` first, as the live worker that built it holds them,
+`previewing.Book`; a document read from its file records none, and its text says nothing of them).
 `query="structure"` (`--query structure`) is the same without its bounds, volume and masses, and
 measures nothing: the lists alone.
 

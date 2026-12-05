@@ -366,7 +366,11 @@ its packages first, from their root, which the search path holds after it. So it
 under `python -m`; and `python proj/parts/model.py` takes its package the moment the script
 imports the library (`model.as_package_module`), so a relative import written above that
 import fails as Python's own does. A script in a folder with no `__init__.py` is the module
-its stem names. An edit to any module the script imports is read on the next build, which
+its stem names, unless that name is another module's -- the standard library's or an installed
+package's (`json.py`, `platform.py`, `build123d.py`), which the script would stand for in the worker
+for every import after it: then it is `__cad_script__.<stem>` (`build.SCRIPTS`), and `import json`
+is the library's module there, as it is in the program `cad run` runs. An edit to any module the
+script imports is read on the next build, which
 re-runs the bodies that reach it (**Body retention**). The script and every first-party module
 it imports are compiled from their bytes on disk, never from a `__pycache__` `.pyc`, and a
 build writes no bytecode of them: CPython takes a `.pyc` as current by the source's whole-second

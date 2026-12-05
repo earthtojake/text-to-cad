@@ -324,6 +324,40 @@ class BuildTest(EngineCase):
         self.assertNotIn("build123d", frame["error"])
         self.assertEqual(target.stat().st_mtime_ns, stamp)
 
+    def test_a_body_that_raises_what_is_no_exception_reports_it_as_its_own_and_an_interrupt_stops_the_build(self) -> None:
+        import signal
+
+        self.write()
+        self.build()
+        target = self.folder / "out/frame.xbf"
+        stamp = target.stat().st_mtime_ns
+        handler = signal.getsignal(signal.SIGINT)
+        for raised, said in (("BaseException('base')", "BaseException: base"),
+                             ("KeyboardInterrupt()", "KeyboardInterrupt"), ("GeneratorExit()", "GeneratorExit")):
+            with self.subTest(raised=raised):
+                self.write(text=MODEL.replace('    rail.label = "rail"', f"    raise {raised}"))
+                frame = self.build("frame")["frame"]
+                self.assertFalse(frame["ok"])
+                lines = frame["error"].splitlines()
+                self.assertEqual((lines[0], lines[-1]), ("Traceback (the model's frames):", said), frame["error"])
+                self.assertIn("frame.py", frame["error"])
+                self.assertNotIn("_engine", frame["error"])
+                self.assertEqual(target.stat().st_mtime_ns, stamp)
+        self.write(text=MODEL.replace('    rail.label = "rail"', "    import sys\n    sys.exit(4)"))
+        with self.assertRaises(SystemExit) as exited:
+            self.build("frame")
+        self.assertEqual(exited.exception.code, 4, "the model's exit is no error of its: the run exits so")
+        self.assertIs(signal.getsignal(signal.SIGINT), handler)
+        if handler is not signal.default_int_handler:
+            return  # an interrupt that raises nothing here: nothing to tell from a body's own raise
+        # An interrupt the process is sent as the body runs stops the build, as it stops ``python SCRIPT``.
+        self.write(text=MODEL.replace('    rail.label = "rail"',
+                                      "    import signal\n    signal.raise_signal(signal.SIGINT)\n    rail.label = 'rail'"))
+        with self.assertRaises(KeyboardInterrupt):
+            self.build("frame")
+        self.assertIs(signal.getsignal(signal.SIGINT), handler, "the handler the process had, again")
+        self.assertEqual(target.stat().st_mtime_ns, stamp)
+
     def test_a_build123d_warning_in_a_wrapped_call_names_the_model_s_line(self) -> None:
         # build123d's ``clean`` warns at its caller (``stacklevel=2``), which, for a call the memo
         # wraps, is the memo's frame: the warning names the model's file and line instead.
