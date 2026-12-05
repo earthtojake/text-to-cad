@@ -395,7 +395,7 @@ def kept() -> dict[str, str]:
 
 def adopt(environment: dict[str, str] | None, own: dict[str, str]) -> None:
     """A run's environment (its caller's) as ``os.environ``, but for ``own`` (``kept``); a
-    request with none leaves it as it is. Only what differs is set or unset."""
+    request with none leaves it as it is. Only what differs is set or unset, and a ``TZ`` changed is read again."""
     if not environment:
         return
     from cad._state.places import BYTECODE, RESTARTS
@@ -403,11 +403,14 @@ def adopt(environment: dict[str, str] | None, own: dict[str, str]) -> None:
     # The worker's bytecode is the daemon's (``places.bytecode``), never a run's.
     wanted = {name: value for name, value in environment.items() if name not in (*RESTARTS, *BYTECODE)}
     wanted.update(own)
+    zone = os.environ.get("TZ")
     for name in [name for name in os.environ if name not in wanted]:
         del os.environ[name]
     for name, value in wanted.items():
         if os.environ.get(name) != value:
             os.environ[name] = value
+    if os.environ.get("TZ") != zone and hasattr(time, "tzset"):
+        time.tzset()  # the run's time zone, which the C library reads again only when asked (POSIX)
 
 
 def _neutral_folder() -> str:

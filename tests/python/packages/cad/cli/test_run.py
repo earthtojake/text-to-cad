@@ -162,6 +162,37 @@ class ProjectFolderLastTest(unittest.TestCase):
                 said = [line for line in (done.stdout + done.stderr).splitlines() if line.startswith("ARGUMENTS")]
                 self.assertEqual(set(said), {f"ARGUMENTS {['flag.py', *arguments]}"}, "the worker's load and the program's")
 
+    @unittest.skipUnless(hasattr(time, "tzset"), "a time zone is read again only where the system can be asked to")
+    def test_a_script_in_its_worker_reads_the_runs_time_zone(self) -> None:
+        zoned = self.folder / "zoned"
+        zoned.mkdir()
+        text = textwrap.dedent("""
+            import time
+
+            import build123d as bd
+            from cad import xbf
+
+            RUN = NUMBER
+
+
+            @xbf
+            def plate():
+                return bd.Box(10, 20, 1 + time.localtime(0).tm_hour + 0 * RUN)  # the hour of the epoch in this zone
+
+
+            if __name__ == "__main__":
+                plate()
+        """)
+        # Zones of POSIX's own spelling, which need no zone database; one worker serves every run.
+        for number, (zone, height) in enumerate((("UTC0", 1), ("JST-9", 10), ("UTC0", 1))):
+            with self.subTest(zone=zone):
+                (zoned / "zone.py").write_text(text.replace("NUMBER", str(number)), encoding="utf-8")
+                done = viewer_service.run([sys.executable, "-m", "cad._cli", "run", "zone.py"], cwd=zoned,
+                                          env={**self.env, "TZ": zone})
+                self.assertEqual(done.returncode, 0, done.stdout + done.stderr)
+                self.assertIn("built zone.py::plate" + (" cold" if number == 0 else " warm"), done.stdout, done.stderr)
+                self.assertIn(f"bounds 10 × 20 × {height} mm", done.stdout, done.stderr)
+
     def test_a_program_that_sets_a_name_of_its_file_before_it_calls_a_model_is_told_the_build_reads_the_file(self) -> None:
         swept = self.folder / "swept"
         swept.mkdir()

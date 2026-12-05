@@ -170,7 +170,13 @@ environment and folder (`worker.adopt`), and, while the build runs, its argument
 (`build._as_the_run`, from the order's `argv` and `umask`). So a script reads in its worker the `sys.argv` its
 program has (`cad run model.py --thick` is `['model.py', '--thick']` there, never the worker's own command
 line), a model's files are made under the mask of the shell that ran it, and a build in the calling process
-(`CAD_WORKER=0`) and one in the worker make the same model. The arguments are part of what a model that reads
+(`CAD_WORKER=0`) and one in the worker make the same model. A `TZ` the run's environment changes is read
+again, so `time.localtime` is in the run's zone (`time.tzset`, which Windows lacks: there the zone is the
+worker's). What the interpreter fixed as it started stays the worker's, never a run's: its optimization
+(`PYTHONOPTIMIZE`, `-O`), hash seed (`PYTHONHASHSEED`), UTF-8 mode and the encodings it took from the locale
+then (`PYTHONUTF8`, `PYTHONIOENCODING`, `LC_ALL`, `LANG`), development mode, `-X` options and warning filters
+(`PYTHONDEVMODE`, `PYTHONWARNINGS`); a script that depends on one is built with it in its own process
+(`CAD_WORKER=0`). The arguments are part of what a model that reads
 them is made of (**Body retention**). A build loads the script's file itself, in the worker or in the calling
 process, so a value the program gives one of the file's top-level names after the file's own lines ran (`for w in
 (10, 20): WIDTH = w; plate()`) is not in the model: the first call that finds a plain value (a number, a
