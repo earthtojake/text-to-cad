@@ -427,20 +427,25 @@ class CadOcct(unittest.TestCase):
             cad._libcad.open_parts(self.nested(key, 20, each=2))
 
     def test_the_parts_a_description_lacks_are_found_in_time_that_grows_with_their_number(self):
-        def refused(count):
-            good = self.described([f"{at:032x}" for at in range(count)])
+        def refused(keys):
+            good = self.described(keys)
             text = json.dumps({**good, "order": good["order"][:-1] + [{"assembly": "top", "components": []}]}).encode()
             best = math.inf
             for _ in range(3):
                 started = time.perf_counter()
-                with self.assertRaisesRegex(cad._libcad.Refused, f"names {count} parts not given"):
+                with self.assertRaisesRegex(cad._libcad.Refused, f"names {len(set(keys))} parts? not given"):
                     cad._libcad.open_parts(text)
                 best = min(best, time.perf_counter() - started)
             return best
 
-        # Four times the keys in about four times the time; a search of the keys found so far for each takes sixteen.
-        few, many = refused(20_000), refused(80_000)
-        self.assertLess(many, 10 * few, f"{few:.3f} s for 20000 keys, {many:.3f} s for 80000")
+        # 40000 parts lacking, or one part named 40000 times: a description of the same size, read the same way, and
+        # refused in about the same time. A search of the keys found so far for each would take tens of times as long.
+        # Descriptions of different sizes are no measure of it: a platform's allocator alone can take three times the
+        # time per part at 80000 parts that it takes at 20000, where the reader's own work per part is the same.
+        count = 40_000
+        lacking, once = refused([f"{at:032x}" for at in range(count)]), refused([f"{count:032x}"] * count)
+        self.assertLess(lacking, 3 * once,
+                        f"{lacking:.3f} s for {count} parts lacking, {once:.3f} s for one named {count} times")
 
     def located(self, shape, rows):
         """A part's shape bytes with one more location in their table, ``rows``, which their root is placed by."""
