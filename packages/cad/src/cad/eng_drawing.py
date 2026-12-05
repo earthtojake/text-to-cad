@@ -506,24 +506,39 @@ class Sheet:
 # --- projection ---------------------------------------------------------------------
 
 def _project_to_viewport(shape, origin, up, look_at):
-    """Hidden-line projection, with tangent transitions left out of the hidden half.
+    """``Shape.drawing_view``, with tangent transitions left out of the hidden half.
 
-    ``Shape.drawing_view`` reads three OCCT compounds into each half.
-    For the hidden half those are sharp edges (``HCompound``), silhouettes
+    ``drawing_view`` reads three OCCT compounds into each half. For the hidden
+    half those are sharp edges (``HCompound``), silhouettes
     (``OutLineHCompound``) and SMOOTH edges (``Rg1LineHCompound``) -- the
     tangent transition where a fillet runs into a face, or a cylinder into the
     plane it touches. A drawing does not draw those: ISO 128 has no tangent
     transition line, and one that is behind material marks nothing a shop could
     look at. Drawn anyway they print as extra dashed lines running the length of
-    the feature they belong to, which reads as a hidden edge that is not there.
-    On the examples' circular flange the right view drew two, the full width of
-    the part.
+    the feature they belong to, which reads as a hidden edge that is not there:
+    an L bracket's outside bend, seen from above, drew one the full depth of
+    the part where the fillet meets the underside.
 
     The visible half keeps all three: a tangent line you can see is the
-    conventional runout, and the sheets already read correctly with them.
+    conventional runout.
+
+    Everything else is ``drawing_view``'s own, step for step: each edge in its
+    analytic form (a straight silhouette the kernel returns as a spline is a
+    line, a hole a circle, a hole seen at an angle an ellipse), and each line of
+    the drawing once -- an edge lying on another visible edge is dropped, as is
+    a hidden edge lying under a visible one, and pieces of one curve that touch
+    are merged. The smooth edges cannot be filtered out of ``drawing_view``'s
+    result afterwards: by then they are merged into their neighbours, and on a
+    turned shaft's iso view three smooth pieces came back as one ellipse that
+    lies on none of them.
     """
     from build123d import Edge, ShapeList, Vector
+    from build123d.geometry import TOLERANCE
     from build123d.topology import downcast
+    # drawing_view's own de-duplication, imported rather than rebuilt: a copy here
+    # would be build123d's code drifting from build123d. The helpers are private,
+    # which the <0.15 pin in pyproject.toml covers; a rename fails here, loudly.
+    from build123d.topology.one_d import _drop_subset_edges, _merge_edges
     from OCP.BRepLib import BRepLib
     from OCP.gp import gp_Ax1, gp_Ax2
     from OCP.HLRAlgo import HLRAlgo_Projector
@@ -554,11 +569,12 @@ def _project_to_viewport(shape, origin, up, look_at):
             explorer.Next()
         return found
 
-    # Same compounds in the same order as build123d, so the entity order on the
-    # sheet -- and the PDF bytes -- do not move; the hidden half drops Rg1Line.
-    visible = (edges(shapes.VCompound()) + edges(shapes.Rg1LineVCompound())
-               + edges(shapes.OutLineVCompound()))
-    hidden = edges(shapes.HCompound()) + edges(shapes.OutLineHCompound())
+    # Same compounds in the same order as build123d; the hidden half drops Rg1Line.
+    visible = [edge.to_analytic() for edge in (edges(shapes.VCompound()) + edges(shapes.Rg1LineVCompound())
+                                               + edges(shapes.OutLineVCompound()))]
+    hidden = [edge.to_analytic() for edge in edges(shapes.HCompound()) + edges(shapes.OutLineHCompound())]
+    visible = _merge_edges(_drop_subset_edges(visible, None, TOLERANCE), TOLERANCE)
+    hidden = _merge_edges(_drop_subset_edges(hidden, visible, TOLERANCE), TOLERANCE)
     return ShapeList(visible), ShapeList(hidden)
 
 
@@ -1132,34 +1148,12 @@ def _render_sheet(sheet: Sheet, *, index: int, count: int, label: str, warnings:
         def model_to_sheet(p3):
             return to_sheet(proj.point(p3))
 
-        # One set for the whole view, not one per pass. HLR returns an edge from
-        # every face that bounds it, so an edge on the silhouette comes back
-        # visible AND hidden: a per-pass set caught the repeats within each pass
-        # and none across them, and since HIDDEN is written second it drew over
-        # every visible line on the sheet. A 600 dpi crop of one view in colour
-        # was 34,842 grey pixels against 2,635 black -- the outline printing
-        # grey-dashed, the whole visible/hidden distinction gone. In mono it is
-        # black over black, which is why it went unnoticed.
-        seen: set = set()
-
-        def once(key) -> bool:
-            if key in seen:
-                return False
-            seen.add(key)
-            return True
-
-        def q(value: float) -> float:
-            return round(value, 6)
-
         def put(edges, layer):
-            """Write projected edges once each.
+            """Write projected edges, each as the entity it is.
 
-            The hidden-line pass returns an edge per face that hides it, so a slot
-            behind two faces comes back twice and the same polyline lands on HIDDEN
-            twice over. Written that way the dashes double-strike and
-            ``validate_drawing_document`` reports every pair, so an edge is keyed by
-            its drawn geometry -- rounded to a micron, and for a line or polyline
-            read the same in either direction -- and a repeat is dropped.
+            Each line of the drawing comes once from the projection, so nothing is
+            de-duplicated here: a repeat would double-strike the dashes, and
+            ``validate_drawing_document`` reports it.
             """
             from build123d import GeomType
 
@@ -1170,8 +1164,7 @@ def _render_sheet(sheet: Sheet, *, index: int, count: int, label: str, warnings:
                     c = to_sheet((edge.arc_center.X, edge.arc_center.Y))
                     r = edge.radius * sv
                     if edge.is_closed:
-                        if once(("circle", q(c[0]), q(c[1]), q(r))):
-                            msp.add_circle(c, r, dxfattribs={"layer": layer})
+                        msp.add_circle(c, r, dxfattribs={"layer": layer})
                         continue
                     a, b = edge.position_at(0), edge.position_at(1)
                     mid = edge.position_at(0.5)
@@ -1181,16 +1174,33 @@ def _render_sheet(sheet: Sheet, *, index: int, count: int, label: str, warnings:
                     # order whose sweep passes through the edge's midpoint.
                     if (am - a0) % 360 > (a1 - a0) % 360:
                         a0, a1 = a1, a0
-                    if once(("arc", q(c[0]), q(c[1]), q(r), q(a0), q(a1))):
-                        msp.add_arc(c, r, a0, a1, dxfattribs={"layer": layer})
+                    msp.add_arc(c, r, a0, a1, dxfattribs={"layer": layer})
+                    continue
+                # An elliptical edge -- a hole seen at an angle -- stays an ELLIPSE.
+                if edge.geom_type == GeomType.ELLIPSE:
+                    ellipse = edge.geom_adaptor().Ellipse()
+                    centre = edge.arc_center
+                    major = ellipse.XAxis().Direction()
+                    mx, my = major.X(), major.Y()
+                    big, small = ellipse.MajorRadius(), ellipse.MinorRadius()
+
+                    def param(p):
+                        # The angle t of p = centre + big cos t * major + small sin t * minor,
+                        # minor being major turned a quarter counter-clockwise, as DXF's is.
+                        dx, dy = p.X - centre.X, p.Y - centre.Y
+                        return math.atan2((-my * dx + mx * dy) / small, (mx * dx + my * dy) / big) % math.tau
+
+                    if edge.is_closed:
+                        t0, t1 = 0.0, math.tau
+                    else:
+                        t0, t1, tm = (param(edge.position_at(u)) for u in (0.0, 1.0, 0.5))
+                        # Counter-clockwise from start to end, through the midpoint.
+                        if (tm - t0) % math.tau > (t1 - t0) % math.tau:
+                            t0, t1 = t1, t0
+                    msp.add_ellipse(to_sheet((centre.X, centre.Y)), (mx * big * sv, my * big * sv),
+                                    small / big, t0, t1, dxfattribs={"layer": layer})
                     continue
                 poly = [to_sheet(p) for p in _edge_polyline(edge)]
-                points = tuple((q(x), q(y)) for x, y in poly)
-                # The same edge can come back with its ends swapped; one drawn line is
-                # one key whichever way it was walked.
-                key = ("poly", min(points, points[::-1]))
-                if not once(key):
-                    continue
                 if len(poly) == 2:
                     msp.add_line(poly[0], poly[1], dxfattribs={"layer": layer})
                 else:

@@ -45,6 +45,24 @@ def _dim_texts(doc):
     return texts
 
 
+# A sheet with every kind of edge on it -- the walls of a hole are lines, the hole
+# from above a circle, from the isometric view an ellipse -- as source, so a child
+# process can run it.
+_KINDS_SHEET = """
+from build123d import Box, Cylinder
+from cad.eng_drawing import Sheet
+
+
+def kinds():
+    part = Box(60, 40, 20) - Cylinder(6, 40)
+    sheet = Sheet("A3", title="KINDS")
+    sheet.view(part, "front", at=(100, 200))
+    sheet.view(part, "top", at=(300, 200))
+    sheet.view(part, "iso", at=(200, 90))
+    return sheet
+"""
+
+
 class DrawingSheetTests(unittest.TestCase):
     def test_a_sheet_writes_views_dimensions_marks_frame_and_title(self) -> None:
         from cad.eng_drawing import _render_sheet
@@ -472,6 +490,38 @@ class DrawingDocumentTests(unittest.TestCase):
             block_drawing()
             self.assertEqual(out.read_bytes(), payload, "an unchanged drawing rebuilds to identical bytes")
 
+    def test_two_fresh_processes_write_the_same_pdf(self) -> None:
+        """The bytes are a function of the part, not of the process: each child
+        has its own hash seed, and the sheet draws lines, circles and ellipses,
+        each fitted from the kernel's splines and each line of the drawing kept
+        once out of the copies the kernel returns."""
+        import os
+        import subprocess
+
+        from cad.eng_drawing import _render_sheet
+        from tests.python.support.paths import SOURCE_PATH
+
+        scope: dict = {}
+        exec(_KINDS_SHEET, scope)
+        doc = _render_sheet(scope["kinds"](), index=1, count=1, label="kinds")
+        drawn = {e.dxftype() for e in doc.modelspace() if e.dxf.layer in ("VISIBLE", "HIDDEN")}
+        self.assertTrue({"LINE", "CIRCLE", "ELLIPSE"} <= drawn, drawn)
+
+        script = _KINDS_SHEET + (
+            "import sys\n"
+            "from cad.eng_drawing import eng_drawing\n"
+            "eng_drawing(out=sys.argv[1])(kinds)()\n")
+        with temporary_directory(prefix="tmp-cad-eng-drawing-") as td:
+            payloads = []
+            for seed in ("1", "2"):
+                out = Path(td) / f"kinds-{seed}.pdf"
+                done = subprocess.run([sys.executable, "-B", "-c", script, str(out)], capture_output=True, text=True,
+                                      env={**os.environ, "PYTHONPATH": SOURCE_PATH, "PYTHONHASHSEED": seed},
+                                      timeout=300)
+                self.assertEqual(done.returncode, 0, done.stderr)
+                payloads.append(out.read_bytes())
+            self.assertEqual(payloads[0], payloads[1], "two processes drew the same sheet to different bytes")
+
     def test_a_sheet_per_page(self) -> None:
         from cad.eng_drawing import Sheet, eng_drawing
 
@@ -724,16 +774,19 @@ class InkTests(unittest.TestCase):
         """A drawing has no tangent transition line, and one behind material
         marks nothing a shop can look at.
 
-        `project_to_viewport` bundles OCCT's smooth edges into the hidden half
-        along with sharp edges and silhouettes. A cylindrical face carries a
-        SEAM where it closes on itself, the seam is smooth, and it lands in that
-        bundle -- so wherever the seam happens to face the camera it prints as
-        an extra dashed line the length of the feature. On this disc the right
-        view drew two, the full width of the part, inside its real edges; on a
-        bore the same line runs down the hole's own axis.
+        build123d's `drawing_view` bundles OCCT's smooth edges into the hidden
+        half along with sharp edges and silhouettes. A cylindrical face carries
+        a SEAM where it closes on itself, the seam is smooth, and it lands in
+        that bundle -- so wherever the seam happens to face the camera it printed
+        as an extra dashed line the length of the feature. On this disc the
+        right view drew two, the full width of the part, inside its real edges;
+        on a bore the same line runs down the hole's own axis.
 
         Which view shows it is an accident of where the kernel put the seam, so
-        every view is checked.
+        every view is checked. Since build123d 0.14 `drawing_view` also drops a
+        hidden edge lying under a visible one, and here the tangent line in
+        front covers the one behind, so this disc alone no longer tells; the
+        next test is the case nothing in front covers.
         """
         from build123d import Cylinder, GeomType, Pos, fillet
         from cad.eng_drawing import Sheet, _render_sheet
@@ -763,6 +816,82 @@ class InkTests(unittest.TestCase):
                 drawn = spans(name)
                 self.assertNotIn(tangent, drawn, f"{name}: a seam is drawn as a hidden edge")
                 self.assertNotIn(-tangent, drawn, f"{name}: a seam is drawn as a hidden edge")
+
+    def test_a_tangent_transition_behind_material_is_not_drawn(self) -> None:
+        """A fillet on the underside, seen from above: where it runs into the
+        bottom face is a tangent transition behind the part, and nothing visible
+        lies over it. Plain `drawing_view` draws it as a hidden line the full
+        depth of the part, which reads as a step under the plate that is not
+        there."""
+        from build123d import Axis, Box, fillet
+        from cad.eng_drawing import Sheet, _render_sheet
+
+        length, depth, height, blend = 60.0, 40.0, 10.0, 4.0
+        blank = Box(length, depth, height)
+        corner = blank.edges().filter_by(Axis.Y).sort_by(Axis.Z)[0:2].sort_by(Axis.X)[0]
+        part = fillet(corner, blend)
+        sheet = Sheet("A3", title="UNDERSIDE")
+        top = sheet.view(part, "top", at=(200, 150))
+        doc = _render_sheet(sheet, index=1, count=1, label="underside")
+
+        # The bounding box is centred on `at`; the tangent runs along Y at x = blend
+        # in from the filleted side.
+        tangent = round((-length / 2 + blend) * sheet.scale, 2)
+        hidden = [_points(e) for e in doc.modelspace().query("LINE LWPOLYLINE[layer=='HIDDEN']")]
+        at_tangent = [p for p in hidden if {round(x - top.at[0], 2) for x, _y in p} == {tangent}]
+        self.assertEqual(at_tangent, [], "the fillet's tangent transition is drawn as a hidden edge")
+
+    def test_a_hidden_edge_lying_under_a_visible_one_is_not_drawn(self) -> None:
+        """A pocket cut up from the underside, seen from the front: its front
+        edge lies on the bottom outline, over a third of its length. Drawn, its
+        dashes print over the solid line -- not the same line, so no exact match
+        catches it -- and the outline reads broken there."""
+        from build123d import Box, Pos
+        from cad.eng_drawing import Sheet, _render_sheet
+
+        part = Box(60, 40, 20) - Pos(0, 0, -5) * Box(20, 20, 10)
+        sheet = Sheet("A3", title="POCKET")
+        sheet.view(part, "front", at=(200, 150))
+        doc = _render_sheet(sheet, index=1, count=1, label="pocket")
+
+        visible = [_points(e) for e in doc.modelspace().query("LINE[layer=='VISIBLE']")]
+        hidden = [_points(e) for e in doc.modelspace().query("LINE[layer=='HIDDEN']")]
+        self.assertTrue(hidden, "the pocket's walls are hidden in the front view")
+
+        def on(point, line) -> bool:
+            (ax, ay), (bx, by) = line
+            cross = (bx - ax) * (point[1] - ay) - (by - ay) * (point[0] - ax)
+            dot = (point[0] - ax) * (bx - ax) + (point[1] - ay) * (by - ay)
+            return abs(cross) < 1e-6 and -1e-6 <= dot <= (bx - ax) ** 2 + (by - ay) ** 2 + 1e-6
+
+        under = [h for h in hidden if any(on(h[0], v) and on(h[1], v) for v in visible)]
+        self.assertEqual(under, [], "a hidden edge is drawn over a visible one")
+
+    def test_edges_are_drawn_as_lines_circles_and_ellipses(self) -> None:
+        """The kernel returns a straight silhouette as a spline; drawn as one it
+        was a 24-point polyline. Each edge is the entity it is: the walls of a
+        hole a LINE, the hole from above a CIRCLE, and from the isometric view
+        an ELLIPSE whose major radius is the hole's and whose minor is that
+        times cos 54.7 degrees, the tilt of the top face to the line of sight."""
+        import math
+
+        from cad.eng_drawing import _render_sheet
+
+        scope: dict = {}
+        exec(_KINDS_SHEET, scope)
+        sheet = scope["kinds"]()
+        doc = _render_sheet(sheet, index=1, count=1, label="kinds")
+
+        drawn = [e for e in doc.modelspace() if e.dxf.layer in ("VISIBLE", "HIDDEN")]
+        self.assertEqual({e.dxftype() for e in drawn}, {"LINE", "CIRCLE", "ELLIPSE"})
+        circles = [e for e in drawn if e.dxftype() == "CIRCLE"]
+        self.assertEqual({round(e.dxf.radius, 6) for e in circles}, {round(6 * sheet.scale, 6)})
+        ellipses = [e for e in drawn if e.dxftype() == "ELLIPSE"]
+        self.assertTrue(ellipses, "the hole in the isometric view")
+        for ellipse in ellipses:
+            major = ellipse.dxf.major_axis
+            self.assertAlmostEqual(math.hypot(major.x, major.y), 6 * sheet.scale, places=6)
+            self.assertAlmostEqual(ellipse.dxf.ratio, 1 / math.sqrt(3), places=6)
 
     def test_real_hidden_edges_and_silhouettes_survive(self) -> None:
         """Dropping tangents must not drop a bore's walls or a sharp edge."""
