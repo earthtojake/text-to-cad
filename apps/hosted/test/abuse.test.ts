@@ -3,6 +3,7 @@ import { describe, expect, it, vi } from "vitest";
 
 import { KEPT_REPORT_MS } from "../src/abuse";
 import { newId } from "../src/ids";
+import { FACTS } from "../src/legal/facts";
 import { PER_DAY, PER_SHARE_DAY } from "../src/pages/report";
 import { OWNER_FACTS } from "../src/pages/rules";
 import { reportLink } from "../src/pages/viewer";
@@ -160,9 +161,13 @@ describe("the acceptable use page", () => {
       "National Center for Missing &amp; Exploited Children (NCMEC)"]) {
       expect(html).toContain(said);
     }
-    // What only the owner can supply is left off until it is: nothing false or placeholder is shown.
-    expect(OWNER_FACTS).toEqual({ operator: null, postalAddress: null, dmcaAgent: null });
-    expect(html).not.toMatch(/designated agent|operates|<h2>Post<\/h2>/);
+    // Who operates the service is the Terms' and the Privacy Policy's fact, named here as there.
+    expect(html).toContain(`push, build or share on it, which ${FACTS.operator} operates.</p>`);
+    expect(await (await call("/terms")).text()).toContain(FACTS.operator);
+    // What is not settled yet is left off until it is: nothing false or placeholder is shown.
+    expect(FACTS.contact.postal).toBeNull();
+    expect(OWNER_FACTS).toEqual({ dmcaAgent: null });
+    expect(html).not.toMatch(/designated agent|<h2>Post<\/h2>/);
   });
 
   it("is linked from the sign-in page and the account page", async () => {

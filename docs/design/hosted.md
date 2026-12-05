@@ -329,9 +329,10 @@ takes those whose expiry KV holds later than the grant's, or never, and the gran
 Anyone can report a share, and an operator acts on reports; the rules are the page `GET /acceptable-use`
 (`src/pages/rules.ts`, linked from the sign-in, account and report pages), which also says how to report, how to
 contest a removal, what a copyright notice must hold, and that apparent CSAM is reported to NCMEC. The address for
-all of it is `contact@cad.fun` (`ABUSE_ADDRESS`, `src/abuse.ts`). Facts only the owner can state (the operator's legal
-name, a postal address, a registered copyright agent) are `OWNER_FACTS` in `rules.ts`, each left off the page while
-it is null. The operator's procedure is [apps/hosted/ABUSE.md](../../apps/hosted/ABUSE.md).
+all of it is `contact@cad.fun` (`ABUSE_ADDRESS`, `src/abuse.ts`). Who operates the service, and its postal address,
+are the Terms' and the Privacy Policy's facts (`FACTS`, `src/legal/facts.ts`), read from there; the one fact of this
+page alone, a registered copyright agent, is `OWNER_FACTS` in `rules.ts`. The address and the agent are each left off
+the page while null. The operator's procedure is [apps/hosted/ABUSE.md](../../apps/hosted/ABUSE.md).
 `migrations/0002_abuse.sql` adds the tables.
 
 **The report form** (`src/pages/report.ts`): `GET /report?share=<link or path>` is the form, the share's link filled
