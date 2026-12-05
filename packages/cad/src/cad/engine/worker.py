@@ -413,7 +413,7 @@ def load_kernel() -> None:
     import build123d
     import OCP.TopoDS  # noqa: F401
 
-    from cad.engine.kernel import determinism, history, memo, trace  # noqa: F401
+    from cad.engine.kernel import history, memo, trace  # noqa: F401
 
     build123d.Box(1, 1, 1)
     global _KERNEL_LOADED

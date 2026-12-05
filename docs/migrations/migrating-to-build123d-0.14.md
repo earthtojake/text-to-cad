@@ -24,6 +24,7 @@ Check these first: the build succeeds, so only the model's own checks or a snaps
 | A constrained arc ran in either direction | It runs from the first tangency to the second | Swap the tangencies if the arc comes out the other way |
 | `import_step` wrapped a part exported with a location in a `Compound` | It returns the shape itself | Read the shape directly instead of its one child |
 | `Line - Rectangle` was a `Sketch` holding edges | It is a `Curve`; a `-` returns the kind it was cut from | Use the result as a curve |
+| A `set` of `Vertex` objects iterated in the order of their positions (cad hashed a vertex by its point) | It iterates in memory order, as a set of edges or faces always did, so the order can change from run to run | Iterate a list, or de-duplicate with `dict.fromkeys(...)`, which keeps first-seen order |
 
 ## Calls that raise or return something else
 

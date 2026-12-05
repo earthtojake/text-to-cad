@@ -432,7 +432,7 @@ _GENERATOR = _Adapter(_made, generator=True)
 _COPY = _Adapter(_copied)
 _WIRE = _Adapter(lambda maker: None)  # composed by its own rule (_wire_copies)
 
-# (module, class, adapter): the makers build123d 0.13.0's topology modules construct that
+# (module, class, adapter): the makers build123d 0.14.0's topology modules construct that
 # are given shapes. A class OCP no longer has is an error: the table is this version's.
 _ADAPTERS = (
     ("OCP.BRepAlgoAPI", "BRepAlgoAPI_Cut", _MAKER),

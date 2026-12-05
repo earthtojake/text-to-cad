@@ -1,7 +1,7 @@
 """The kernel memo: one interception layer at build123d's topology layer, and what
 it remembers, in the worker's memory for the worker's life.
 
-Installed in the worker beside ``determinism.install()``, idempotently, the layer
+Installed in the worker before a model runs, idempotently, the layer
 patches every kernel construction build123d's topology modules offer -- primitives,
 booleans, fillets and chamfers, sweeps and lofts, faces and wires, copies and moves,
 ``clean``, ``split``, ``project_faces``, the constructors that build a
@@ -87,11 +87,12 @@ so a hit costs the rows later operations left on its result, not the result's si
 a moved copy of an imported assembly is handed back without walking its sub-shapes. A
 change no delta expresses makes the input's maker forget its entry.
 
-**Placements.** build123d's deep copy -- behind ``moved``, ``located``, ``copy.copy`` and
-every transform -- is this layer's (``_sharing``): new objects of the same classes, each a
-new handle on the SAME TShape, never ``BRepBuilderAPI_Copy``. So a placement registers
-nothing of its own, its key is its source's with its location, and a part placed ten times
-is one B-rep. A maker that changes what it is given in place (``_IN_PLACE``) is handed a
+**Placements.** build123d places a shape without copying it -- ``moved``, ``located`` and
+``copy.copy`` are a new object on the SAME TShape (``Shape._placed``, noted here:
+``_noting_placement``) -- and its deep copy is this layer's (``_sharing``): new objects of
+the same classes, each a new handle on the same TShape, never ``BRepBuilderAPI_Copy``. So a
+placement registers nothing of its own, its key is its source's with its location, and a part
+placed ten times is one B-rep. A maker that changes what it is given in place (``_IN_PLACE``) is handed a
 copy of a placed shape (``_unshared``, ``copied_on_write``); a unify that fails on a shape holding
 one TShape at two places is made again on a copy, each place its own (``_one_place``,
 ``copied_apart``). A file read again in one build
@@ -395,9 +396,8 @@ def install() -> bool:
             _patch(getattr(topology, cls_name), attr, label, "instance")
         for cls_name, attr, label in _CLASSMETHOD_TARGETS:
             _patch(getattr(topology, cls_name), attr, label, "classmethod")
-        placed = inspect.getattr_static(topology.Shape, "_placed", None)
-        if inspect.isfunction(placed) and not getattr(placed, "__kernel_memo__", False):
-            topology.Shape._placed = _noting_placement(placed)
+        if not getattr(topology.Shape._placed, "__kernel_memo__", False):
+            topology.Shape._placed = _noting_placement(topology.Shape._placed)
         for cls_name, _slot in _CONSTRUCTOR_TARGETS:
             _patch(getattr(topology, cls_name), "__init__", cls_name, "constructor")
         for module_name, attr, slot in _HELPER_TARGETS:
@@ -758,9 +758,8 @@ def uninstall() -> bool:
                     setattr(cls, attr, property(static.fget.__wrapped__, static.fset, static.fdel))
             elif getattr(static, "__kernel_memo__", False):
                 setattr(cls, attr, _original(static.__wrapped__))
-        placed = inspect.getattr_static(topology.Shape, "_placed", None)
-        if getattr(placed, "__kernel_memo__", False):
-            topology.Shape._placed = placed.__wrapped__
+        if getattr(topology.Shape._placed, "__kernel_memo__", False):
+            topology.Shape._placed = topology.Shape._placed.__wrapped__
         for module_name, attr, _slot in _HELPER_TARGETS:
             module = {"two_d": two_d}[module_name]
             function = getattr(module, attr)
@@ -1550,8 +1549,8 @@ def _sharing(function: Any) -> Any:
 
 
 def _noting_placement(function: Any) -> Any:
-    """build123d's ``Shape._placed`` (0.14), behind ``moved``, ``located`` and ``copy.copy``
-    in place of a deep copy: a new object on the SAME TShape, as ``_sharing`` makes one, so
+    """build123d's ``Shape._placed``, behind ``moved``, ``located`` and ``copy.copy``:
+    a new object on the SAME TShape, as ``_sharing`` makes one, so
     the TShape is noted as placed (``_note_placed``) the same way. An assembly's children are
     copied without passing through ``_placed``, and each compound of the copy is a new TShape
     holding the shared ones, so every node of the source and of the copy is noted here."""
@@ -3561,7 +3560,7 @@ def _wrapped(shape: Any) -> Any:
     state = getattr(shape, "__dict__", None)
     wrapped = None if state is None else state.get("_wrapped")
     if isinstance(wrapped, TopoDS_Compound) and wrapped.NbChildren() == 0 and getattr(shape, "is_empty", False):
-        return None  # build123d 0.14: the zero of a shape class holds an empty compound
+        return None  # the zero of a shape class holds an empty compound
     return wrapped
 
 
@@ -4461,9 +4460,9 @@ def _owned(attrs: dict, owner: Any) -> dict:
 
 
 def own_joints(joints: dict, owner: Any) -> dict:
-    """A copy of a part's joints that is ``owner``'s: a dict on build123d 0.13; on 0.14 a
-    ``JointDict`` bound to ``owner``, filled as a dict is -- its assignment would move each
-    joint across from the part that holds it, and set it where it stands in the world."""
+    """A copy of a part's joints that is ``owner``'s: a ``JointDict`` bound to ``owner``, filled
+    as a dict is -- its assignment would move each joint across from the part that holds it, and
+    set it where it stands in the world. A plain dict, which a model may assign, is copied as one."""
     if type(joints) is dict:
         return dict(joints)
     own = type(joints)(owner)
