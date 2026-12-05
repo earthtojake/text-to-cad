@@ -155,7 +155,7 @@ def header(script: Path) -> dict[str, Any]:
     and ``requires-python`` (None); ``{}`` for a script with no block, or one that cannot be read.
     ``Refused`` in one line for two blocks, or a block that is no TOML or names them otherwise."""
     try:
-        text = Path(script).read_text(encoding="utf-8")
+        text = Path(script).read_text(encoding="utf-8-sig")  # a byte order mark first is none of it, as for Python
     except (OSError, UnicodeDecodeError):
         return {}
     blocks = [found for found in _BLOCK.finditer(text) if found.group("type") == "script"]
