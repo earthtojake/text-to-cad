@@ -2,7 +2,9 @@
 ``cad._internal.program``), and the engine's worker seats a model's folder so (``cad._engine.model.seat``):
 a project's ``cad.py`` beside a model never stands in for the library, while the model's own modules
 still import by their names. A model script that would be imported under the library's name is refused,
-saying so, rather than replacing the library in the worker. A model that only reads a STEP, never importing
+saying so, rather than replacing the library in the worker; one named as a module of Python's or of an installed
+package (``json.py``, ``build123d.py``) builds in its worker as it runs in its program, that module the
+library's for every import, and its next run takes its model. A model that only reads a STEP, never importing
 build123d itself, builds in either spelling of the read (the scan reads the reader's integration from the
 registry and an alias's from its table), and the 0.10 spelling says it is deprecated once a run, by the name the
 person ran. A run starts the viewer service where none runs, detached and never waited for: the run neither waits
@@ -52,6 +54,25 @@ READS = {
     "earlier.py": "from pathlib import Path\nfrom cadgen import xbf, step\n\n\n@xbf\ndef holder3():\n"
                   "    return step.read(Path(__file__).parent / 'part.step')\n\n\nif __name__ == '__main__':\n    holder3()\n",
 }
+# A model script named as a module of Python's or of the kernel, which it imports and reads: each name, and
+# what its body reads of that module, 3 where the module is the library's.
+NAMED_MODEL = """
+import STEM
+
+import build123d as bd
+from cad import xbf
+
+
+@xbf
+def part():
+    return bd.Box(10, 20, HEIGHT)
+
+
+if __name__ == "__main__":
+    part()
+"""
+NAMED = {"json": 'json.loads("3")', "platform": "3 if platform.python_version() else 0",
+         "build123d": "build123d.Box(1, 1, 3).bounding_box().size.Z"}
 
 
 class ProjectFolderLastTest(unittest.TestCase):
@@ -239,6 +260,23 @@ class ProjectFolderLastTest(unittest.TestCase):
         done = viewer_service.run([sys.executable, "-m", "cad._cli", "run", "cad.py"], cwd=named, env=self.env)
         self.assertNotEqual(done.returncode, 0)
         self.assertIn("under the library's own name 'cad'", done.stdout + done.stderr)
+
+    def test_a_script_named_as_a_module_it_imports_builds_on_that_module_and_its_next_run_takes_it(self) -> None:
+        for stem, height in NAMED.items():
+            with self.subTest(script=f"{stem}.py"):
+                folder = self.folder / f"as-{stem}"
+                folder.mkdir()
+                (folder / f"{stem}.py").write_text(NAMED_MODEL.replace("STEM", stem).replace("HEIGHT", height),
+                                                   encoding="utf-8")
+                for said in ("built", "took"):
+                    # ``-P``: the command's own module search path without the working folder, as the console
+                    # script ``cad`` has it, so the command itself imports Python's module, not the script.
+                    done = viewer_service.run([sys.executable, "-P", "-m", "cad._cli", "run", f"{stem}.py"],
+                                              cwd=folder, env=self.env)
+                    self.assertEqual(done.returncode, 0, done.stdout + done.stderr)
+                    self.assertIn(f"{said} {stem}.py::part", done.stdout, done.stderr)
+                    self.assertIn("bounds 10 × 20 × 3 mm", done.stdout, done.stderr)
+                self.assertIn(f"took {stem}.py::part warm", done.stdout, done.stderr)
 
 
 class RunIsHeadlessTest(unittest.TestCase):

@@ -305,6 +305,28 @@ def _plan_said(model: Any, plan: list) -> None:
     _say("plan", model, [str(target.path) for target in plan])
 
 
+# What a loose script whose stem names another module is loaded as, before its stem (``load_script``).
+SCRIPTS = "__cad_script__"
+
+
+def _names_another(name: str) -> bool:
+    """Whether a loose script's stem names a module that is no model's: one imported still, once every module of
+    the model's own is forgotten (the standard library's, an installed package's, one built into the interpreter),
+    one of the standard library, or one the import system finds that is no ``.py`` file of a model's
+    (``trace.first_party_file``: the script itself, whose folder is last on the search path, ``model.seat``, is one).
+    A stem with a dot (``json.v2``) is asked by its first name, which no finding imports."""
+    from cad._engine.kernel.trace import first_party_file
+
+    top = name.partition(".")[0]
+    if name in sys.modules or top in sys.modules or top in sys.builtin_module_names or top in sys.stdlib_module_names:
+        return True
+    try:
+        spec = importlib.util.find_spec(top)
+    except (ImportError, ValueError):
+        return False
+    return spec is not None and not first_party_file(spec.origin if spec.has_location and spec.origin else "")
+
+
 def load_script(script: Path) -> Any:
     """The script as a fresh module, after every first-party module a previous build loaded is
     forgotten: the model's code as it is on disk now, imported as Python imports it. Its
@@ -312,7 +334,10 @@ def load_script(script: Path) -> Any:
     (``model.module_of``) is imported by its dotted name (``proj.parts.model``), as ``python -m``
     imports it: its packages first, from their root, which the search path holds after it, so a
     relative import, a module beside it by its own name and the package by its name all
-    resolve. A loose script is the module its stem names. Every module of the model's own is
+    resolve. A loose script is the module its stem names, unless that names another module -- the
+    standard library's, an installed package's (``platform.py``, ``json.py``, ``build123d.py``) --,
+    which it would stand for in this process: then it is ``SCRIPTS`` + its stem, and the module is the
+    library's for every import, as in ``cad run``'s program. Every module of the model's own is
     compiled from its source on disk (``_from_source``): no bytecode is written or read. A script
     whose module would bear the library's own name (``cad.py``, a package folder named ``cad``) is
     refused: importing it would replace the library in the worker."""
@@ -337,6 +362,11 @@ def load_script(script: Path) -> Any:
         if not found or Path(found).resolve() != Path(script).resolve():
             raise BuildError(f"{script} is module {name} of its package, but importing {name} finds {found}")
         return module
+    if _names_another(name):
+        # ``platform.py``, ``json.py``, ``build123d.py``: under its stem it would stand for that module in this
+        # process, for every import of it after; ``cad run``'s program finds the script's folder last, so the
+        # module is the library's there too.
+        name = f"{SCRIPTS}.{name}"
     spec = importlib.util.spec_from_file_location(name, script, loader=_SourceOnlyLoader(name, str(script)))
     if spec is None or spec.loader is None:
         raise BuildError(f"cannot load {script}")
