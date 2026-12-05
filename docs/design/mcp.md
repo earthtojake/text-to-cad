@@ -10,7 +10,8 @@ reads through it, by its card's call (`cad_http`), the documents' bytes, the vie
 the models live workers hold, from the record they keep. Two of these processes at once (an app starts one per
 conversation) share what must be shared through files: the record, the library.
 
-**Its tools.** The Codex app is offered `cad_open` and `cad_show`, which show a model in a tab, the page's own tools,
+**Its tools.** The Codex app is offered its surfaces' tools, the app's entry points (`cad_home`, `cad_tab`,
+`cad_file`), `cad_open` and `cad_show`, which show a model in a tab, the page's own tools (`cad_sync`, `cad_http`),
 and the verb tools, `cad_inspect`, `cad_snapshot`, `cad_export` and `cad_dfm`; every other app is offered none
 (`cad._mcp.host`). A verb tool is its `cad` command: one catalogue (`cad._mcp.catalog`) reads each tool off its
 command's parser -- its title the command, its description the verb's summary and forms, an argument per positional
@@ -50,7 +51,7 @@ What it does on its own:
   for the one it started only while that start may still be under way, then answers in one line.
 - **Opens the person's browser** where a `cad_show` in an app that shows no views asks, in the app's own environment,
   and tells its session whether it opened.
-- **Says which app started it**, read from its parent processes: the server offers its tools to the Codex app
+- **Says which app started it**, read from its parent processes: this process offers its tools to the Codex app
   alone, told from `codex exec` and the Codex terminal UI by that program, whatever the app declares.
   `CAD_MCP_PRESENTATION=tabs|text` in this process's environment is a development switch: that presentation is
   then served to any app, for testing. `--startup-timeout SECONDS`, which configs of releases before give, is taken
