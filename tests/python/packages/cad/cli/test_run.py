@@ -29,6 +29,8 @@ from tests.python.support.paths import add_sources
 
 SRC = add_sources()  # the three packages' sources, as PYTHONPATH names them
 
+from cad._engine.worker import KERNEL_NOTICE  # noqa: E402 - found once the sources are added
+
 # What a project's own module named as the library does when it is imported: says so, and fails.
 SHADOW = "raise SystemExit('the project imported its own cad.py')\n"
 MODEL = """
@@ -338,9 +340,13 @@ class ProjectFolderLastTest(unittest.TestCase):
             done = viewer_service.run([sys.executable, "-m", "cad._cli", "run", script.name], cwd=folder, env=self.env)
             self.assertEqual(done.returncode, 1, done.stdout + done.stderr)
             lines = done.stderr.splitlines()
-            self.assertEqual(lines[0], "Traceback (the model's frames):", done.stderr)
-            self.assertTrue(lines[1].startswith('  File "') and lines[1].endswith('interrupts.py", line 7, in part'),
-                            done.stderr)
+            # Said first where its worker is the environment's first to load the kernel: that notice, and only it.
+            head = "Traceback (the model's frames):"
+            at = lines.index(head) if head in lines else 0
+            self.assertEqual(lines[:at], [KERNEL_NOTICE] * at, done.stderr)
+            self.assertEqual(lines[at], head, done.stderr)
+            self.assertTrue(lines[at + 1].startswith('  File "')
+                            and lines[at + 1].endswith('interrupts.py", line 7, in part'), done.stderr)
             self.assertIn("KeyboardInterrupt", lines, done.stderr)
             self.assertNotIn("_engine", done.stderr)
             status = viewer_service.run([sys.executable, "-m", "cad._cli.engine_verbs", "status", "--json"],
