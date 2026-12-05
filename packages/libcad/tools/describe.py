@@ -3,8 +3,8 @@ a folder: the description and each part it names, as the engine's document.descr
 
     python tools/describe.py OUT_DIR MODEL.py [...]   (with cad's environment: `uv run python ...` in the repo)
 
-Each MODEL.py's models are built by this process, in the script's own folder, so the .xbf each saves there is the one
-of the build described. Where the folder held that .xbf already (tools/fixtures.sh's, scripts/test/test-libcad.sh's),
+Each MODEL.py's models are built by this process, in the script's own folder and with no arguments, as `python MODEL.py`
+builds them there, so the .xbf each saves there is the one of the build described. Where the folder held that .xbf already (tools/fixtures.sh's, scripts/test/test-libcad.sh's),
 the build must save the same bytes, or the description is of another document than the file's: it exits 1.
 
 Per model, in OUT_DIR/<the .xbf's stem>/:
@@ -24,7 +24,8 @@ def describe(script: Path, out: Path) -> list[dict]:
 
     script = script.resolve()
     before = {path: path.read_bytes() for path in script.parent.glob("*.xbf")}
-    reports = build.build(script, None, cwd=script.parent)
+    # A key holds the run's arguments where a module is taken by its bytes: this process's own are not the script's.
+    reports = build.build(script, None, cwd=script.parent, argv=[script.name])
     found = []
     for report in reports:
         if not report.get("ok"):
