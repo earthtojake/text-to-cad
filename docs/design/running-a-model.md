@@ -171,8 +171,9 @@ Its record is a folder of the record folder (`places.engine_dir`, in the tempora
 loopback port with a token of its own on Windows: `cad._engine.door`), `record.json` (written once: its pid,
 script, Python, release), `state.json` (written as it goes: `state` -- `starting`, `idle`, `building`,
 `previewing`, `retiring` --, `lastUsed`, `rssMb`, `kernelLoaded`, a build's last `progress`, the last
-`outcome`, `queued`, its `documents`, the parameters each records and `overMemory`), the leases of those that
-watch it (`watch/<holder>.lease`) and `stderr.log`. **Reaching it** (`workers.reach`): the dead entries swept,
+`outcome`, `queued`, its `documents`, the parameters each records, `overMemory` and its `watchdog`'s process), the
+leases of those that watch it (`watch/<holder>.lease`), `ceiling.json` (why its watchdog ended it, written first:
+[workers.md](workers.md), **Caps**) and `stderr.log`. **Reaching it** (`workers.reach`): the dead entries swept,
 its door dialled, and where none answers and none lives there (one that lives and does not greet is waited for
 while it is at work, and given up where it is idle: [workers.md](workers.md), **No greeting**), a start: an
 admission (`record.admit`: at the count cap, the least
@@ -216,8 +217,9 @@ a build or preview is answered (`record.trim`: the least recently used idle ones
 over), once a build is answered where it
 holds more than three quarters of its memory ceiling, alone or not, so the next build has a quarter of it to grow in
 (`worker.CEILING_SHARE`; the build's report says so, `retired`; idle past a preview, the same), and past the memory
-ceiling of one build (`CAD_WORKER_CEILING_MB`, read twice a second apart: its state says
-`overMemory` and it exits 70; the run says the worker passed its memory ceiling). A worker that exits under a build is said
+ceiling during one build (`CAD_WORKER_CEILING_MB`, read from outside by its watchdog twice a second apart, inside one
+call of the kernel too: the watchdog writes why in `ceiling.json`, then ends it; the run says the worker passed its
+memory ceiling, and, stopped while it wrote a file after its `.xbf`, which files it had written). A worker that exits under a build is said
 with the last lines it printed (`workers.WorkerLost`); a build is never asked twice. A model's own `sys.exit` is no
 worker's exit: its status is carried in the answer (`exit`) and the run exits with it, saying what `python SCRIPT`
 says (nothing for a number, the text for a text), as with no worker, and the worker stays, as after a model's

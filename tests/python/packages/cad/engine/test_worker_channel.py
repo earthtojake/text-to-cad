@@ -2,7 +2,8 @@
 process: a build and its relayed prints, no read answered (a ``read`` is an unknown request), ``cad run``'s prestart where the worker answers already, one line of builds in the order asked, a preview and a ``parameters``
 question answered while a build runs, a run that waits its turn for a worker that does not greet while it is at work and gives up one that is idle, ``retire``, a build that crosses its worker's going, the exit of an idle worker nobody watches, a worker's memory as its
 own (idle workers stay whatever they hold together; near its memory ceiling after its build one goes), the memory
-ceiling, the pages freed handed back after the writer only while idle, a crash, the line a build with no worker says, and a build
+ceiling (held from outside by each worker's watchdog, inside one call of the kernel too), the pages freed handed back
+after the writer only while idle, a crash, the line a build with no worker says, and a build
 of another environment refused. Every test's record is a folder of its own,
 and its teardown retires every worker there and fails on any left."""
 
@@ -139,6 +140,62 @@ CRASH = """\
     def crash():
         print("about to go", flush=True)
         os._exit(3)
+"""
+
+# Memory that runs away inside native calls that keep the interpreter, as one call of the kernel that runs away does:
+# the pages of a block of the size named beside the script (``grows``, in MB) written by one call, then a wait at the
+# test's gate (a loopback port, named beside it) in another, so no thread of its worker's Python runs from the moment
+# it is at the gate. Past the ceiling in the model's body (``RUNAWAY``), or in the translation of its STEP once its
+# ``.xbf`` is written (``RUNAWAY_STEP``).
+RUN_AWAY = """\
+    import ctypes
+    import os
+    import socket
+    from pathlib import Path
+
+    import build123d as bd
+    from cad._engine import model, step
+
+    HERE = Path(__file__).parent
+
+
+    def run_away(*_args, **_kwargs):
+        grows = int((HERE / "grows").read_text()) * 2**20
+        with socket.create_connection(("127.0.0.1", int((HERE / "gate").read_text())), timeout=60) as gate:
+            gate.settimeout(None)
+            if os.name == "nt":
+                own, read = ctypes.PyDLL("msvcrt"), ctypes.PyDLL("ws2_32").recv
+                read.argtypes = [ctypes.c_size_t, ctypes.c_char_p, ctypes.c_int, ctypes.c_int]
+            else:
+                own = ctypes.PyDLL(None)
+                read = own.recv
+                read.argtypes = [ctypes.c_int, ctypes.c_char_p, ctypes.c_size_t, ctypes.c_int]
+            own.memset.argtypes = [ctypes.c_void_p, ctypes.c_int, ctypes.c_size_t]
+            block = (ctypes.c_char * grows)()
+            own.memset(block, 1, grows)
+            read(gate.fileno(), ctypes.create_string_buffer(1), 1, 0)
+        return 0
+"""
+
+RUNAWAY = RUN_AWAY + """\
+
+
+    @model("runaway.xbf")
+    def runaway():
+        run_away()
+        return bd.Box(1, 2, 3)
+"""
+
+RUNAWAY_STEP = RUN_AWAY + """\
+
+
+    @model("runaway.xbf")
+    @step(out="runaway.step")
+    def runaway():
+        from cad._engine import export
+
+        export.translate = run_away  # its STEP's translation is the call that runs away
+        return bd.Box(1, 2, 3)
 """
 
 
@@ -1008,6 +1065,305 @@ class LeaveTest(WorkerCase):
         record.sweep()
 
 
+class CeilingTest(WorkerCase):
+    """The memory ceiling held from outside the worker (``watchdog``): a build past it inside one call of the kernel,
+    during which no thread of the worker's own runs, is ended within two looks of its watchdog and its run told why --
+    stopped while it writes a file after its ``.xbf``, which of its files it had written --, and no watchdog outlives
+    its worker, however that goes."""
+
+    measured: float | None = None  # what a worker holds once its first build is done, measured once
+
+    def gate(self, script: Path):
+        """The gate ``RUN_AWAY`` waits at inside its second call: the listening socket, its port named beside the
+        script."""
+        import socket
+
+        listening = socket.socket(socket.AF_INET, socket.SOCK_STREAM)
+        self.addCleanup(listening.close)
+        listening.bind(("127.0.0.1", 0))
+        listening.listen()
+        listening.settimeout(120)
+        (script.parent / "gate").write_text(str(listening.getsockname()[1]), encoding="utf-8")
+        return listening
+
+    def loaded(self) -> float:
+        """What a worker holds once its first build is done, by the measure its ceiling is judged by: a worker of its
+        own built once and retired."""
+        from cad._engine import record
+
+        if CeilingTest.measured is None:
+            script = self.script("measured")
+            worker = self.reached(script)
+            worker.request(self.order(worker, script))
+            [item] = record.entries()
+            CeilingTest.measured = float((item.state() or {})["rssMb"])
+            worker.request({"op": "retire"})
+            awaited(lambda: not alive(worker.pid), what="the measuring worker gone")
+            record.sweep()
+        return CeilingTest.measured
+
+    def watchdog_of(self, worker) -> int:
+        """The process of ``worker``'s watchdog, as its state names it: alive."""
+        from cad._engine import record
+
+        item = record.entry(worker.key)
+        awaited(lambda: (item.state() or {}).get("watchdog"), what="its watchdog started")
+        pid = (item.state() or {})["watchdog"]
+        self.assertTrue(alive(pid), "its watchdog runs beside it")
+        return pid
+
+    def run_away(self, text: str) -> tuple:
+        """A worker whose build grows 400 MB inside native calls, held to a ceiling 200 MB over what a worker holds
+        once its first build is done: what its run reads (an answer, or ``WorkerLost``), how long after the model
+        reached its gate, the ceiling, the script, the worker and its watchdog's process."""
+        from cad._engine import workers
+
+        ceiling = round(self.loaded()) + 200
+        script = self.script("runaway", text)
+        (script.parent / "grows").write_text("400", encoding="utf-8")
+        listening = self.gate(script)
+        worker = self.reached(script, CAD_WORKER_CEILING_MB=str(ceiling))
+        watched = self.watchdog_of(worker)
+        outcome: list = []
+
+        def build() -> None:
+            try:
+                outcome.append(worker.request(self.order(worker, script)))
+            except workers.WorkerLost as lost:
+                outcome.append(lost)
+
+        one = threading.Thread(target=build, daemon=True)
+        one.start()
+        held, _address = listening.accept()  # at its gate: its calls begin
+        self.addCleanup(held.close)
+        began = time.monotonic()
+        one.join(30)
+        if one.is_alive():
+            held.sendall(b"1")  # its call let go, so no build stays behind the test
+            one.join(60)
+            self.fail("a build past its ceiling inside one native call ran on for 30 s")
+        return outcome[0], time.monotonic() - began, ceiling, script, worker, watched
+
+    def test_a_build_past_its_ceiling_inside_one_call_of_the_kernel_is_stopped_from_outside_and_said(self) -> None:
+        from cad._engine import record, watchdog, workers
+
+        lost, took, ceiling, _script, worker, watched = self.run_away(RUNAWAY)
+        self.assertIsInstance(lost, workers.WorkerLost, lost)
+        self.assertEqual(lost.reason, "over_memory")
+        self.assertRegex(str(lost), rf"^the worker passed its memory ceiling during the build \(\d+ MB of {ceiling} "
+                                    r"MB, CAD_WORKER_CEILING_MB\) and was stopped: the model needs less memory, or a "
+                                    r"higher ceiling$")
+        self.assertLess(took, 3 * watchdog.CEILING_SECONDS + 5, "within two looks of its watchdog")
+        awaited(lambda: not alive(worker.pid) and not alive(watched), 15, "the worker and its watchdog gone")
+        record.sweep()
+
+    def test_a_build_stopped_while_it_writes_a_file_after_its_xbf_says_which_it_had_written(self) -> None:
+        from cad._engine import record, workers
+
+        lost, _took, ceiling, script, worker, watched = self.run_away(RUNAWAY_STEP)
+        self.assertIsInstance(lost, workers.WorkerLost, lost)
+        self.assertEqual(lost.reason, "over_memory")
+        self.assertRegex(str(lost), rf"^the worker passed its memory ceiling while writing runaway\.step \(\d+ MB of "
+                                    rf"{ceiling} MB, CAD_WORKER_CEILING_MB\) and was stopped after writing "
+                                    r"runaway\.xbf: the model needs less memory, or a higher ceiling$")
+        # What the run says is what the disk holds: the build's document, written whole, and no STEP.
+        self.assertTrue((script.parent / "runaway.xbf").is_file())
+        self.assertFalse((script.parent / "runaway.step").exists())
+        awaited(lambda: not alive(worker.pid) and not alive(watched), 15, "the worker and its watchdog gone")
+        record.sweep()
+
+    def test_no_watchdog_outlives_its_worker_however_the_worker_goes(self) -> None:
+        from cad._engine import record, workers
+
+        def gone(worker, watched: int, how: str) -> None:
+            awaited(lambda: not alive(worker.pid) and not alive(watched), 15, f"a {how} worker's watchdog gone")
+
+        retired = self.reached(self.script("retired"))
+        watched = self.watchdog_of(retired)
+        retired.request({"op": "retire"})
+        gone(retired, watched, "retired")
+        stopped = self.reached(self.script("stopped"))
+        watched = self.watchdog_of(stopped)
+        self.assertIsNotNone(workers.end(stopped.pid), "ended as `cad stop` ends one that does not go")
+        gone(stopped, watched, "stopped")
+        killed = self.reached(self.script("killed"))
+        watched = self.watchdog_of(killed)
+        os.kill(killed.pid, getattr(signal, "SIGKILL", signal.SIGTERM))  # Windows: TerminateProcess
+        gone(killed, watched, "killed")
+        script = self.script("crash", CRASH)
+        crashed = self.reached(script)
+        watched = self.watchdog_of(crashed)
+        with self.assertRaises(workers.WorkerLost):
+            crashed.request(self.order(crashed, script))
+        gone(crashed, watched, "crashed")
+        record.sweep()
+
+    def test_a_run_whose_worker_its_watchdog_ended_reads_why_whatever_else_the_record_says(self) -> None:
+        # The watchdog's word, written before it ends the worker, is what the run reads once its connection ends: over
+        # a mark to retire (``cad stop`` asked it while it built), and over a state that says nothing of it.
+        from cad._engine import record, workers
+
+        held = record.claim("e" * 16)
+        self.addCleanup(held.let_go)
+        held.write(record.RECORD, {"format": "cad worker/1", "pid": 4242})
+        held.write(record.STATE, {"state": "building", "overMemory": False})
+        (held.entry.folder / record.RETIRING).touch()
+        self.assertTrue(workers.retired(held.entry, 4242), "a mark to retire alone: the retiring refusal")
+        record.write_json(held.entry.folder / record.CEILING,
+                          {"member": "worker", "used": 900, "ceiling": 800, "before": 400, "writing": "arm.step",
+                           "written": ["arm.xbf", "arm.glb"]})
+        self.assertFalse(workers.retired(held.entry, 4242))
+        lost = workers.lost(held.entry)
+        self.assertEqual(lost.reason, "over_memory")
+        self.assertEqual(str(lost), "the worker passed its memory ceiling while writing arm.step (900 MB of 800 MB, "
+                                    "CAD_WORKER_CEILING_MB) and was stopped after writing arm.xbf and arm.glb: the "
+                                    "model needs less memory, or a higher ceiling")
+        self.assertEqual(workers.over_memory({"member": "reader", "used": 900, "ceiling": 800}),
+                         "the reader passed its memory ceiling during its read (900 MB of 800 MB, "
+                         "CAD_WORKER_CEILING_MB) and was stopped: reading its file needs a higher ceiling")
+        # The member dead (its lock let go, its folder left): the next to take the entry starts with none of it.
+        held.handle.close()
+        again = record.claim("e" * 16)
+        self.addCleanup(again.let_go)
+        self.assertFalse((again.entry.folder / record.CEILING).exists())
+
+
+# A member of the record as far as its watchdog knows it: its watchdog started, told its build writes ``part.glb``
+# after ``part.xbf``, then past its ceiling inside native calls that keep the interpreter (``RUN_AWAY``'s, a sleep
+# where the gate was).
+MEMBER = """\
+    import ctypes
+    import os
+    import sys
+
+    from cad._engine import watchdog
+
+    folder, ceiling, grows = sys.argv[1], float(sys.argv[2]), int(sys.argv[3]) * 2**20
+    watch = watchdog.Watch(folder, ceiling, "worker")
+    print(watch.start(folder), flush=True)
+    watch.tell(watched=True, before=None, loaded=50, ready=True, writing="part.glb", written=["part.xbf"])
+    own = ctypes.PyDLL("msvcrt") if os.name == "nt" else ctypes.PyDLL(None)
+    own.memset.argtypes = [ctypes.c_void_p, ctypes.c_int, ctypes.c_size_t]
+    block = (ctypes.c_char * grows)()
+    print("in the call", flush=True)
+    own.memset(block, 1, grows)
+    if os.name == "nt":
+        ctypes.PyDLL("kernel32").Sleep(60000)
+    else:
+        own.sleep(60)
+"""
+
+
+class WatchdogTest(unittest.TestCase):
+    """A member's watchdog by itself (``watchdog``): past the ceiling at two looks in a row, inside one native call, it
+    writes why and says so before it ends the member; where none watches -- none could start, or it went -- the
+    member's own thread does, and never while one does."""
+
+    def test_a_member_past_its_ceiling_inside_one_native_call_is_ended_after_two_looks_why_written_first(self) -> None:
+        import json
+
+        from cad._engine import record, watchdog
+
+        folder = Path(os.path.realpath(tempfile.mkdtemp(prefix="cad-watched-")))
+        self.addCleanup(shutil.rmtree, folder, True)
+        member = subprocess.Popen([sys.executable, "-c", textwrap.dedent(MEMBER), str(folder), "150", "300"],
+                                  stdout=subprocess.PIPE, text=True, env={**os.environ, "PYTHONPATH": SOURCE_PATH})
+        self.addCleanup(lambda: member.poll() is None and member.kill())
+        self.addCleanup(member.stdout.close)
+        watched = int(member.stdout.readline())
+        self.assertEqual(member.stdout.readline().strip(), "in the call")
+        began = time.monotonic()
+        ended = member.wait(30)
+        self.assertLess(time.monotonic() - began, 3 * watchdog.CEILING_SECONDS + 3, "within two looks")
+        self.assertEqual(ended, watchdog.OVER_MEMORY if os.name == "nt" else -signal.SIGKILL)
+        passed = json.loads((folder / record.CEILING).read_text(encoding="utf-8"))
+        self.assertGreater(passed.pop("used"), 150)
+        passed.pop("at")
+        self.assertEqual(passed, {"member": "worker", "ceiling": 150, "before": 50, "writing": "part.glb",
+                                  "written": ["part.xbf"]})
+        self.assertRegex((folder / record.STDERR).read_text(encoding="utf-8"),
+                         r"^cad: the build passed the memory ceiling \(\d+ MB of 150 MB, CAD_WORKER_CEILING_MB\): the "
+                         r"worker stops\n$")
+        awaited(lambda: not alive(watched), 10, "its watchdog gone with it")
+
+    def test_where_no_watchdog_watches_the_member_watches_itself_and_never_beside_one(self) -> None:
+        from cad._engine import watchdog, worker
+
+        folder = Path(os.path.realpath(tempfile.mkdtemp(prefix="cad-watched-")))
+        self.addCleanup(shutil.rmtree, folder, True)
+        huge = 2.0**40  # a watchdog of this test's own process: never past it
+        self.assertIsNone(watchdog.Watch(folder, None, "worker").start(str(folder)), "no ceiling: none starts")
+        refused = watchdog.Watch(folder, huge, "worker")
+        with mock.patch("subprocess.Popen", side_effect=OSError("refused")):
+            self.assertIsNone(refused.start(str(folder)))
+        self.assertTrue(refused.absent.is_set(), "none could start: the member watches itself")
+        ended = watchdog.Watch(folder, huge, "worker")
+        pid = ended.start(str(folder))
+        self.assertTrue(alive(pid))
+        ended.end()
+        self.assertFalse(alive(pid), "ended as its member goes")
+        self.assertFalse(ended.absent.is_set())
+        # Its own thread waits while a watchdog watches, and watches once that one is gone.
+        gone = watchdog.Watch(folder, huge, "worker")
+        pid = gone.start(str(folder))
+        self.addCleanup(gone.end)
+        stops: list[float] = []
+
+        class Stopped(Exception):
+            pass
+
+        def stop(used: float, _ceiling: float) -> None:
+            stops.append(used)
+            raise Stopped
+
+        def watching() -> None:
+            try:
+                worker.watch_ceiling(lambda: True, stop, 1.0, gone)
+            except Stopped:
+                pass
+
+        threading.Thread(target=watching, daemon=True).start()
+        time.sleep(3 * worker.CEILING_SECONDS)
+        self.assertEqual(stops, [], "watched from outside: its own thread does not")
+        os.kill(pid, getattr(signal, "SIGKILL", signal.SIGTERM))  # Windows: TerminateProcess
+        self.assertTrue(gone.absent.wait(10), "its watchdog gone while it lives")
+        awaited(lambda: stops, 10, "the member's own thread watching")
+
+    def test_a_build_is_watched_but_while_it_writes_its_xbf_and_once_its_files_are_written(self) -> None:
+        # A stop there would leave the run told its build was stopped where the disk holds that build's document.
+        from types import SimpleNamespace
+
+        from cad._engine.worker import Serving
+
+        told: list[dict] = []
+        ready = threading.Event()
+        ready.set()
+        member = SimpleNamespace(busy=False, before=300, loaded=420, kernel_ready=ready, written=[], writing=None,
+                                 files_done=False, watch=SimpleNamespace(tell=lambda **said: told.append(said)))
+        member.watching = lambda ready=None: Serving.watching(member, ready)
+
+        def said() -> tuple:
+            return told[-1]["watched"], told[-1]["writing"], told[-1]["written"]
+
+        member.busy = True
+        Serving.watching(member)
+        self.assertEqual(said(), (True, None, []), "its body")
+        for frame, now in (({"stage": "body", "detail": "arm"}, (True, None, [])),
+                           ({"stage": "write", "detail": "arm.xbf"}, (False, "arm.xbf", [])),
+                           ({"stage": "write", "detail": "arm.step"}, (True, "arm.step", ["arm.xbf"])),
+                           ({"stage": "body", "detail": "hand"}, (True, None, ["arm.xbf", "arm.step"])),
+                           ({"stage": "write", "detail": "hand.xbf"}, (False, "hand.xbf", ["arm.xbf", "arm.step"])),
+                           (None, (False, None, ["arm.xbf", "arm.step", "hand.xbf"]))):
+            with self.subTest(frame=frame):
+                Serving.wrote_to(member, frame)
+                self.assertEqual(said(), now)
+        self.assertEqual({key: told[-1][key] for key in ("before", "loaded", "ready")},
+                         {"before": 300, "loaded": 420, "ready": True})
+        member.busy = False
+        Serving.watching(member)
+        self.assertEqual(said(), (False, None, []), "idle: its next build's files from nothing")
+
+
 class AfterBuildTest(unittest.TestCase):
     """The rule a member asks of its own memory, and of no other's: once its build is answered (``worker.retirement``)
     or idle (``worker.goes``), near its memory ceiling it goes, alone or not; under it, it stays."""
@@ -1115,19 +1471,24 @@ class AfterBuildTest(unittest.TestCase):
         from cad._engine.worker import Serving
 
         at_ready: list = []
+        told: list = []
 
         class Ready(threading.Event):
             def set(self) -> None:
                 at_ready.append(member.loaded)
                 super().set()
 
+        def watching(ready: bool | None = None) -> None:
+            told.append((member.loaded, ready, member.kernel_ready.is_set()))
+
         member = SimpleNamespace(kernel_ready=Ready(), before=200, loaded=None, lock=threading.Lock(),
-                                 state={"state": "starting"}, set=lambda **fields: None)
+                                 state={"state": "starting"}, set=lambda **fields: None, watching=watching)
         self.assertEqual(Serving.held_before(member, 443.0), 443, "passed while the kernel loads: what it holds then")
         with mock.patch.object(worker, "_has_kernel", return_value=False), \
                 mock.patch.object(worker, "footprint_mb", return_value=449.0):
             Serving.load(member)
         self.assertEqual(at_ready, [449], "measured before a build waiting for the kernel can go on")
+        self.assertEqual(told, [(449, True, False)], "and its watchdog, which stops it from outside, told so first")
         before = Serving.held_before(member, 443.0)
         self.assertEqual(before, 449)
         self.assertIn("the ceiling is below what a worker holds before it builds anything (about 449 MB)",

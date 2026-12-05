@@ -30,17 +30,26 @@ the others hold, and two whose builds end together decide nothing about each oth
   cap the least recently used idle workers nobody watches -- itself, where it is that one -- are marked to retire,
   as many as it is over, each going at its next look around (two seconds), so the count is back at the cap once
   enough are idle.
-- **A ceiling on a busy worker.** A build in native code cannot stop itself, so a worker past `CAD_WORKER_CEILING_MB`
-  (default: half the machine's memory, at least 4 GiB; `0` for none) stops its own work: the build fails as one out
-  of memory, said once (the worker's own line goes to its log alone), at what size and past which setting, and,
-  where the ceiling is below what the worker holds before the model does anything (its kernel loaded, measured
-  as the load ends and before the build can go on: a fresh worker's first build begins while it loads, and one
-  passed then is the ceiling's), that the ceiling is what to raise (`workers.over_memory`, of its state's
-  `ceilingPassed`).
+- **A ceiling on a busy worker.** A build in native code cannot stop itself, and one call of the kernel holds the
+  interpreter for as long as it lasts, so no thread of the worker's own runs during it. So each worker has a
+  watchdog beside it (`cad._engine.watchdog`): a process of the standard library alone (about 15 MB resident, 6 MB
+  of it its own), started as the worker's door opens and ended as it goes, its leash the worker's pipe to it, of
+  the worker's process group, counted against no cap and listed nowhere (the worker's state names it,
+  `watchdog`). While the worker builds or previews, its watchdog reads its memory every second; past
+  `CAD_WORKER_CEILING_MB` (default: half the machine's memory, at least 4 GiB; `0` for none) at two reads in a row,
+  it writes why in the worker's folder (`ceiling.json`), then ends it: the build fails as one out of memory, said
+  once (the stop's own line goes to the worker's log alone), at what size and past which setting, and, where the
+  ceiling is below what the worker holds before the model does anything (its kernel loaded, measured as the load
+  ends and before the build can go on: a fresh worker's first build begins while it loads, and one passed then is
+  the ceiling's), that the ceiling is what to raise (`workers.over_memory`). A build is not stopped while it writes
+  its `.xbf` nor once its files are written, so no run told its build was stopped finds that build's document on
+  disk; one stopped while it writes another of its files says which, and the files it had written. Where no
+  watchdog can start, the worker watches itself from a thread of its own, which runs only between two of the
+  kernel's calls.
 - **One measure of its memory.** The ceiling is judged by one figure everywhere -- during a build, after it and
   between builds -- and it is the figure `rssMb` and `cad status` show: the memory the system charges the process,
-  swapped and compressed pages with it (`worker.footprint_mb`: resident and swapped on Linux, Activity Monitor's on
-  macOS, the private commit on Windows).
+  swapped and compressed pages with it (`watchdog.footprint_mb`: resident and swapped on Linux, Activity Monitor's
+  on macOS, the private commit on Windows).
 - **Near its ceiling, it goes after its build.** A worker that holds more than three quarters of its ceiling once
   its build is answered goes, alone or not, and its report says so (`retired`; idle, past a preview, it goes the
   same way): the next build, a fresh worker's, always has a quarter of the ceiling to grow in. A worker of a 166 MB
@@ -171,8 +180,9 @@ the parts it `meshed` and the `structure`'s name).
   the least recently used idle reader to retire, and a run's hand-off starts none there.
 - **Memory.** Idle five seconds after a read or a version it took, a reader gives back what its stills and facts
   allocated, and the pages the version before held (about 40 MB left of a reader that drew; about 370 MB given back by
-  one that took a 166 MB document's next version). Past `CAD_WORKER_CEILING_MB` while it reads it exits, the command
-  reading the file itself; holding more than three quarters of it once a read or a version it took is done, it goes
+  one that took a 166 MB document's next version). Past `CAD_WORKER_CEILING_MB` while it reads or takes a version,
+  its watchdog ends it, as a worker's does, the command reading the file itself; holding more than three quarters of
+  it once a read or a version it took is done, it goes
   as a worker does after its build, so the next reader starts with room. No other reader's memory is read.
 - **Idle.** A reader exits after `CAD_READER_IDLE_SECONDS` without a request (20 minutes).
 - **No answer.** A reader greets on a thread of its own and its reads release the interpreter, so one that lives,
@@ -235,7 +245,7 @@ readers   1 of 10
 A worker's line is its script, its process, its state (a build's last progress frame while it builds,
 **Progress**), its memory, how long since it was used -- or, while a build or preview runs, how long it has run
 (`for 1m`, from its state's `busySince`), never `idle` -- and whether a page watches it. The memory is read from
-outside each process as status runs (`worker.footprint_mb`), where the system says it, the state's own figure
+outside each process as status runs (`watchdog.footprint_mb`), where the system says it, the state's own figure
 (written when the member was last idle) otherwise. A member whose state says
 `idle` is dialled first, all at once: one that does not greet within a second is said `not answering`, never
 `idle` (`cad stop` ends it). A worker is named by its script's one spelling, the real path its key is made of

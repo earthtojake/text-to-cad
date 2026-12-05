@@ -172,35 +172,62 @@ def retired(item: record.Entry, pid: int | None) -> bool:
     """Whether the member that was process ``pid`` of ``item``, its connection ended, went as one that retires goes,
     not as one that dies: its entry let go (its folder gone, or another process's by now), or marked retiring
     (``record._retiring``: asked to go, or going by its own rule, whatever ended it then). A member that dies at its
-    work leaves its folder, its record and no such mark; one stopped past its memory ceiling says so in its state
-    (``lost``), and is never this."""
+    work leaves its folder, its record and no such mark; one stopped past its memory ceiling says so
+    (``ceiling_passed``, ``lost``), and is never this."""
     made = item.record()
     if made is None or made.get("pid") != pid:
         return True
-    return not (item.state() or {}).get("overMemory") and record._retiring(item)
+    return ceiling_passed(item) is None and record._retiring(item)
+
+
+def ceiling_passed(item: record.Entry) -> dict[str, Any] | None:
+    """What was said of the member of ``item`` stopped past its memory ceiling: its watchdog's word, written before it
+    ended it (``record.CEILING``), else its own state's, where it stopped itself (``overMemory``, ``ceilingPassed``);
+    None where it was not."""
+    found = record.read_json(item.folder / record.CEILING)
+    if found is not None:
+        return found
+    state = item.state() or {}
+    if not state.get("overMemory"):
+        return None
+    said = state.get("ceilingPassed")
+    return said if isinstance(said, dict) else {}
 
 
 def lost(item: record.Entry) -> WorkerLost:
-    """Why the worker of ``item`` went before it answered: its state's ``overMemory``, else its exit, with the last
-    lines of its ``stderr.log`` (or the crash log a sweep kept of it)."""
-    state = item.state() or {}
-    if state.get("overMemory"):
-        return WorkerLost(over_memory(state.get("ceilingPassed")), "over_memory")
+    """Why the worker of ``item`` went before it answered: past its memory ceiling (``ceiling_passed``), else its
+    exit, with the last lines of its ``stderr.log`` (or the crash log a sweep kept of it)."""
+    over = ceiling_passed(item)
+    if over is not None:
+        return WorkerLost(over_memory(over), "over_memory")
     tail = _tail(item)
     return WorkerLost("the worker exited during the build" + (":\n" + "\n".join(tail) if tail else ""), "exited")
 
 
 def over_memory(passed: Any) -> str:
-    """The words of a build stopped at its worker's memory ceiling, of what its state says of it (``ceilingPassed``:
-    the memory it reached, the ceiling, and what the worker held before the model did anything: its kernel loaded,
-    ``Serving.held_before``): where the ceiling is below that, the ceiling is the thing to raise; else the model or the
-    ceiling."""
+    """The words of work stopped at its member's memory ceiling, of what was said of it (``passed``: the memory it
+    reached, the ceiling, what the worker held before the model did anything -- its kernel loaded,
+    ``watchdog.held_before`` --, the file its build was writing and those it had written): where the ceiling is below
+    what it held before, the ceiling is the thing to raise; else the model or the ceiling. A build stopped while it
+    wrote its files says which it had written, so its run says no less than the disk holds. A reader's are its
+    read's."""
     passed = passed if isinstance(passed, dict) else {}
     used, ceiling, before = (passed.get(name) for name in ("used", "ceiling", "before"))
-    said = "the worker passed its memory ceiling (CAD_WORKER_CEILING_MB) during the build and was stopped"
+    reader = passed.get("member") == "reader"
+    member, during = ("the reader", "during its read") if reader else ("the worker", "during the build")
+    writing = passed.get("writing")
+    if isinstance(writing, str) and writing:
+        during = f"while writing {writing}"
+    said = f"{member} passed its memory ceiling (CAD_WORKER_CEILING_MB) {during} and was stopped"
     if isinstance(used, (int, float)) and isinstance(ceiling, (int, float)):
-        said = (f"the worker passed its memory ceiling during the build ({used:.0f} MB of {ceiling:.0f} MB, "
+        said = (f"{member} passed its memory ceiling {during} ({used:.0f} MB of {ceiling:.0f} MB, "
                 "CAD_WORKER_CEILING_MB) and was stopped")
+    written = passed.get("written")
+    written = [str(name) for name in written if name] if isinstance(written, list) else []
+    if written:
+        said += " after writing " + (f"{', '.join(written[:-1])} and {written[-1]}" if written[1:] else written[0])
+    if reader:
+        return f"{said}: reading its file needs a higher ceiling"
     if isinstance(before, (int, float)) and isinstance(ceiling, (int, float)) and before >= ceiling * 0.9:
         return (f"{said}: the ceiling is below what a worker holds before it builds anything (about {before:.0f} MB): "
                 "raise CAD_WORKER_CEILING_MB")

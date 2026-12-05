@@ -11,6 +11,7 @@ watches it, in the folder every process of cad finds (``places.engine_dir``, thi
     record.json            what it is, written once (``Held.write``)
     state.json             what it does now, written by it alone
     retiring               it goes: an admission asked it to, or it says so itself (``worker.Serving.going``)
+    ceiling.json           its memory ceiling passed: written by its watchdog before it ends it (``watchdog``)
     watch/<holder>.lease   a holder watching it, renewed by the file's time (``Lease``)
     stderr.log             what it printed; kept as ``workers/<key>.crash.log`` for a day when it dies
   ids.jsonl                id -> path, one JSON line each, appended under ids.lock
@@ -66,6 +67,7 @@ LOCK = "lock"
 RECORD = "record.json"
 STATE = "state.json"
 RETIRING = "retiring"
+CEILING = "ceiling.json"
 WATCH = "watch"
 STDERR = "stderr.log"
 REGISTRY_LOCK = "registry.lock"
@@ -314,8 +316,8 @@ class Held:
 
 def claim(key: str, kind: str = WORKERS) -> Held | None:
     """The entry ``key`` of ``kind`` taken by this process for its life: its folder made (where an admission
-    has not made it), its lock taken, and a dead holder's record, state and retirement cleared. None when
-    another process holds it -- but a holder on its way out (``_retiring``: its door is closed, so it answers no
+    has not made it), its lock taken, and a dead holder's record, state, retirement and passed ceiling cleared. None
+    when another process holds it -- but a holder on its way out (``_retiring``: its door is closed, so it answers no
     one) is waited for, ``LEAVING_SECONDS`` at most, and the entry taken as it goes."""
     item = entry(key, kind)
     deadline = time.monotonic() + LEAVING_SECONDS
@@ -324,7 +326,7 @@ def claim(key: str, kind: str = WORKERS) -> Held | None:
             item.folder.mkdir(parents=True, exist_ok=True, mode=0o700)
             handle = places.lock(item.folder / LOCK)
             if handle is not None:
-                for name in (RECORD, STATE, RETIRING):
+                for name in (RECORD, STATE, RETIRING, CEILING):
                     with contextlib.suppress(OSError):
                         (item.folder / name).unlink(missing_ok=True)
                 return Held(item, handle)

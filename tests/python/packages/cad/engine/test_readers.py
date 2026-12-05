@@ -500,6 +500,111 @@ class ReadersTest(unittest.TestCase):
         self.assertEqual(read["summary"], here())
         self.assertEqual((self.reader_state()["filesRead"], self.reader_state()["taken"]), (4, 1), "the file read")
 
+    def test_a_reader_past_its_memory_ceiling_inside_one_native_call_is_ended_from_outside_and_said(self) -> None:
+        import socket
+        import textwrap
+        import threading
+
+        from cad._engine import readers, record, workers
+        from cad._engine.watchdog import CEILING_SECONDS, footprint_mb
+
+        from tests.python.packages.cad.engine.test_worker_channel import alive, awaited
+
+        self.put(0)
+        # What a reader holds once started, by the measure its ceiling is judged by.
+        measured = readers.reach(self.document)
+        self.assertIsNotNone(measured, readers.last_reason)
+        held = footprint_mb(measured.pid)
+        self.assertIsNotNone(held)
+        measured.close()
+        readers.retire_all()
+        awaited(lambda: not record.alive(kind=record.READERS), 30.0, "the measured reader gone")
+        # A reader whose reads run away inside native calls that keep its interpreter (``RUNAWAY_READ``), held to a
+        # ceiling 200 MB over that.
+        customize = Path(tempfile.mkdtemp(prefix="customize-", dir=self.work))
+        (customize / "sitecustomize.py").write_text(textwrap.dedent(RUNAWAY_READ), encoding="utf-8")
+        (customize / "grows").write_text("400", encoding="utf-8")
+        listening = socket.socket(socket.AF_INET, socket.SOCK_STREAM)
+        self.addCleanup(listening.close)
+        listening.bind(("127.0.0.1", 0))
+        listening.listen()
+        listening.settimeout(60)
+        (customize / "gate").write_text(str(listening.getsockname()[1]), encoding="utf-8")
+        ceiling = round(held) + 200
+        path = os.pathsep.join(item for item in (str(customize), os.environ.get("PYTHONPATH", "")) if item)
+        with mock.patch.dict(os.environ, {"PYTHONPATH": path, "CAD_WORKER_CEILING_MB": str(ceiling)}):
+            reader = readers.reach(self.document)
+        self.assertIsNotNone(reader, readers.last_reason)
+        self.addCleanup(reader.close)
+        item = record.entry(reader.key, record.READERS)
+        awaited(lambda: (item.state() or {}).get("watchdog"), 30.0, "its watchdog started")
+        watched = (item.state() or {})["watchdog"]
+        outcome: list = []
+
+        def read() -> None:
+            try:
+                outcome.append(reader.request({"op": "inspect", "query": "summary"}))
+            except workers.WorkerLost as lost:
+                outcome.append(lost)
+
+        asking = threading.Thread(target=read, daemon=True)
+        asking.start()
+        gate, _address = listening.accept()  # at its gate: its calls begin
+        self.addCleanup(gate.close)
+        began = time.monotonic()
+        asking.join(30)
+        if asking.is_alive():
+            gate.sendall(b"1")  # its call let go, so no read stays behind the test
+            asking.join(60)
+            self.fail("a read past its ceiling inside one native call ran on for 30 s")
+        took = time.monotonic() - began
+        [lost] = outcome
+        self.assertIsInstance(lost, workers.WorkerLost, lost)
+        self.assertEqual(lost.reason, "over_memory")
+        self.assertRegex(str(lost), rf"^the reader passed its memory ceiling during its read \(\d+ MB of {ceiling} MB, "
+                                    r"CAD_WORKER_CEILING_MB\) and was stopped: reading its file needs a higher "
+                                    r"ceiling$")
+        self.assertLess(took, 3 * CEILING_SECONDS + 5, "within two looks of its watchdog")
+        awaited(lambda: not alive(reader.pid) and not alive(watched), 15.0, "the reader and its watchdog gone")
+
+
+# A reader's reads past its ceiling inside native calls that keep the interpreter, as one that runs away in native code
+# does: in the reader alone (a ``sitecustomize`` on its ``PYTHONPATH``), each read writes the pages of a block of the
+# size named beside it (``grows``, in MB) with one call, then waits at the test's gate (a loopback port, named beside
+# it) in another.
+RUNAWAY_READ = """\
+    import sys
+
+    if "cad._engine.reading" in sys.orig_argv:
+        import ctypes
+        import os
+        import socket
+        from pathlib import Path
+
+        from cad._engine import holding
+
+        HERE = Path(__file__).parent
+
+        def run_away(*_args, **_kwargs):
+            grows = int((HERE / "grows").read_text()) * 2**20
+            with socket.create_connection(("127.0.0.1", int((HERE / "gate").read_text())), timeout=60) as gate:
+                gate.settimeout(None)
+                if os.name == "nt":
+                    own, read = ctypes.PyDLL("msvcrt"), ctypes.PyDLL("ws2_32").recv
+                    read.argtypes = [ctypes.c_size_t, ctypes.c_char_p, ctypes.c_int, ctypes.c_int]
+                else:
+                    own = ctypes.PyDLL(None)
+                    read = own.recv
+                    read.argtypes = [ctypes.c_int, ctypes.c_char_p, ctypes.c_size_t, ctypes.c_int]
+                own.memset.argtypes = [ctypes.c_void_p, ctypes.c_int, ctypes.c_size_t]
+                block = (ctypes.c_char * grows)()
+                own.memset(block, 1, grows)
+                read(gate.fileno(), ctypes.create_string_buffer(1), 1, 0)
+            return {"failed": "let go"}, b""
+
+        holding.Holding.answer = run_away
+"""
+
 
 class GivenUpTest(unittest.TestCase):
     """A reader is given up on (``readers.given_up``) only where it opened its door and did not greet there: never one
