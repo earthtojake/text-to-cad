@@ -116,7 +116,7 @@ looking for a newer release:
 export CAD_RUNTIME_DIR=$PWD/tmp/cad/runtime CAD_STATE_DIR=$PWD/tmp/cad/state \
        CAD_CACHE_DIR=$PWD/tmp/cad/cache CAD_UPDATE_CHECK=0
 uv run cad viewer --no-open                       # starts this worktree's viewer, prints the home's page
-uv run python models/examples/src/l_bracket.py    # builds in this worktree, prints its id and page
+uv run python models/examples/src/l_bracket.py    # builds in this worktree, prints its id
 uv run cad viewer                                 # the home, served from this worktree's bundle
 ```
 
