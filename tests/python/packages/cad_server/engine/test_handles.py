@@ -143,7 +143,7 @@ def hinge():
     elbow = bd.Axis((40, 0, 20), (0, -1, 0))
     bd.RevoluteJoint("elbow", base, axis=elbow, angular_range=(-10, 120))
     bd.RigidJoint("elbow", arm, bd.Plane(origin=elbow.position, z_dir=elbow.direction).location)
-    base.joints["elbow"].connect_to(arm.joints["elbow"], angle=0)
+    base.joints["elbow"].attach(arm.joints["elbow"], angle=0)
     assembly = bd.Compound(children=[base, arm], label="hinge")
     return mechanism_state(assembly, "open", elbow=90)
 

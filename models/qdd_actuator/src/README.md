@@ -25,7 +25,7 @@ colours); FR4 (boards); ABS (FETs, MCU, encoder IC); a drawn 5052 can
 C360 (contacts); Titanium Ti-6Al-4V (flexure); and two of the project's own, a
 sintered `Ferrite magnet` (encoder ring) and `Polyimide film` (strain gauges).
 
-Joints (build123d, placed with `connect_to` at their as-built pose, every value
+Joints (build123d, placed with `attach` at their as-built pose, every value
 0 as built):
 
 - Every mount of the original and the old fastened mates the mounts do not

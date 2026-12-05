@@ -65,6 +65,9 @@ NAME_ALIASES: dict[str, dict[str, str]] = {
         "flatten_faces": "cad.build123d._flatten.flatten_faces",
         "union_faces": "cad.build123d._flatten.union_faces",
         "offset_profile": "cad.build123d._flatten.offset_profile",
+        # build123d 0.14's sheet metal unfolds a sheet: ``sheet_shells`` takes a solid back to its sheet, ``unfold``
+        # develops it with the face map a bend's angle, radius and direction are read from.
+        "unfold": "cad.build123d._dfm_sheet.unfold",
     },
     # MuJoCo's own compile under names of ours: a script compiles with MuJoCo, and ``check`` is the check.
     "cad.mujoco": {"compile_model": "cad.mujoco._compile.compile_model",
@@ -85,6 +88,9 @@ _ADVICE = {
     "cad.build123d.flatten_faces": "bd.Plane(face).to_local_coords(face) for each face, build123d's own",
     "cad.build123d.union_faces": "a + b, or a.fuse(b).clean(), build123d's own",
     "cad.build123d.offset_profile": "bd.offset(profile, amount=...), build123d's own",
+    "cad.build123d.unfold": "build123d's own sheet metal: sheet, _, t = bd.sheet_shells(solid), then flat, face_map = "
+                            "bd.unfold(sheet, bd.SheetMetalParameters(thickness=t, k_factor=K)), then flat.clean() "
+                            "(a BuildSheet's own sheet and parameters need no sheet_shells)",
     "cad.mujoco.compile_model": "mujoco.MjModel.from_xml_path, MuJoCo's own",
     "cad.mujoco.compile_findings": "cad.mujoco.check, whose result holds the compile's findings",
 }

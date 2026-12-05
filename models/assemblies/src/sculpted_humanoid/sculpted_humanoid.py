@@ -2419,7 +2419,7 @@ def sculpted_humanoid():
             tuple(fixed_joint_location.orientation),
         )
         bd.RigidJoint(spec.name, moving_part, follower_location)
-        fixed_part.joints[spec.name].connect_to(moving_part.joints[spec.name], angle=0.0)
+        fixed_part.joints[spec.name].attach(moving_part.joints[spec.name], angle=0.0)
 
     root = bd.Compound(children=list(parts.values()), label="sculpted_humanoid_28_body_dof_plus_dexterous_hands")
     root.dof_summary = {

@@ -1,12 +1,13 @@
 """The kernel memo: one interception layer at build123d's topology layer, and what
 it remembers, in the worker's memory for the worker's life.
 
-Installed in the worker beside ``determinism.install()``, idempotently, the layer
+Installed in the worker before a model runs, idempotently, the layer
 patches every kernel construction build123d's topology modules offer -- primitives,
 booleans, fillets and chamfers, sweeps and lofts, faces and wires, copies and moves,
 ``clean``, ``split``, ``project_faces``, the constructors that build a
 face from wires, a wire from edges, a shell from faces, a solid from a shell and a
-compound from shapes, and the file importers -- so that every call made from a
+compound from shapes, a sheet metal reference shell sewn or cut and its unfold (the flat
+pattern and its face map, ``_Unfolding``), and the file importers -- so that every call made from a
 model's own code inside a run (``run()``) is seen once, at the boundary.
 Builder-mode wrappers are not patched: their inner topology calls are the ones seen.
 Each call seen is a **feature** for naming (``trace``), whatever the memo does with
@@ -87,11 +88,12 @@ so a hit costs the rows later operations left on its result, not the result's si
 a moved copy of an imported assembly is handed back without walking its sub-shapes. A
 change no delta expresses makes the input's maker forget its entry.
 
-**Placements.** build123d's deep copy -- behind ``moved``, ``located``, ``copy.copy`` and
-every transform -- is this layer's (``_sharing``): new objects of the same classes, each a
-new handle on the SAME TShape, never ``BRepBuilderAPI_Copy``. So a placement registers
-nothing of its own, its key is its source's with its location, and a part placed ten times
-is one B-rep. A maker that changes what it is given in place (``_IN_PLACE``) is handed a
+**Placements.** build123d places a shape without copying it -- ``moved``, ``located`` and
+``copy.copy`` are a new object on the SAME TShape (``Shape._placed``, noted here:
+``_noting_placement``) -- and its deep copy is this layer's (``_sharing``): new objects of
+the same classes, each a new handle on the same TShape, never ``BRepBuilderAPI_Copy``. So a
+placement registers nothing of its own, its key is its source's with its location, and a part
+placed ten times is one B-rep. A maker that changes what it is given in place (``_IN_PLACE``) is handed a
 copy of a placed shape (``_unshared``, ``copied_on_write``); a unify that fails on a shape holding
 one TShape at two places is made again on a copy, each place its own (``_one_place``,
 ``copied_apart``). A file read again in one build
@@ -183,6 +185,7 @@ from typing import Any, Callable, Iterator
 from OCP.BRep import BRep_TEdge, BRep_TFace, BRep_TVertex
 from OCP.TopAbs import TopAbs_COMPOUND, TopAbs_EDGE, TopAbs_FACE, TopAbs_VERTEX
 from OCP.TopExp import TopExp
+from OCP.TopoDS import TopoDS_Compound
 from OCP.collections import IndexedMap_TopoDS_Shape_TopTools_ShapeMapHasher
 
 from cad.engine.kernel.bounds import box_limits
@@ -247,7 +250,7 @@ def enabled() -> bool:
 
 # --- what is patched ----------------------------------------------------------------------
 #
-# (class, attribute, op label), enumerated from build123d 0.13.0's topology modules.
+# (class, attribute, op label), enumerated from build123d 0.14.0's topology modules.
 # A classmethod's label is prefixed with the class it is called on; ``_bool_op``'s
 # label is the boolean it runs (cut, fuse, common, section, split), as is that of
 # ``_bool_op_list``, the boolean an intersection runs, which hands back its pieces; a
@@ -298,17 +301,20 @@ _INSTANCE_TARGETS = (
     ("Edge", "project_to_shape", "project_to_shape"),
     ("Edge", "reversed", "reversed"),
     ("Edge", "close", "close"),
+    # A sheet's: a reference shell trimmed by cutters, and developed into its flat pattern (``_Unfolding``).
+    ("Shell", "_cut_sheet", "cut_sheet"),
+    ("Shell", "unfold", "unfold"),
 )
 _CLASSMETHOD_TARGETS = tuple(
     (cls, name, name)
     for cls, names in (
         ("Solid", ("extrude", "extrude_linear_with_rotation", "extrude_taper", "extrude_until",
-                   "from_bounding_box", "make_box", "make_cone", "make_cylinder", "make_loft",
+                   "from_bounding_box", "loft", "make_box", "make_cone", "make_cylinder", "make_loft",
                    "make_sphere", "make_torus", "make_wedge", "revolve", "sweep", "sweep_multi", "thicken")),
         ("Face", ("extrude", "make_bezier_surface", "make_gordon_surface", "make_rect",
                   "make_surface", "make_surface_from_array_of_points", "make_surface_from_curves",
                   "make_surface_patch", "revolve", "sweep")),
-        ("Shell", ("extrude", "make_loft", "revolve", "sweep")),
+        ("Shell", ("extrude", "loft", "make_loft", "revolve", "sweep")),
         ("Wire", ("combine", "extrude", "make_circle", "make_convex_hull", "make_ellipse", "make_polygon", "make_rect")),
         ("Edge", ("extrude", "make_bezier", "make_circle", "make_ellipse", "make_helix", "make_hyperbola",
                   "make_line", "make_mid_way", "make_parabola", "make_spline", "make_bspline",
@@ -316,6 +322,10 @@ _CLASSMETHOD_TARGETS = tuple(
         ("Compound", ("extrude", "make_text", "make_triad")),
     )
     for name in names
+) + (
+    # Where every sheet operation (``flange``, ``hem``, ``bend``, a ``BuildSheet``'s material) sews its faces
+    # into the reference shell, past build123d's own sewing helper.
+    ("Shell", "_make_sheet", "make_sheet"),
 )
 # A constructor and the kernel helper it calls for the shape it builds: on a
 # hit the helper hands back the first run's TopoDS instead of building one.
@@ -328,6 +338,8 @@ _CONSTRUCTOR_TARGETS = (("Face", "face"), ("Wire", "wire"), ("Shell", "shell"), 
 _HELPER_TARGETS = (
     ("two_d", "_make_topods_face_from_wires", "face"),
     ("two_d", "_sew_topods_faces", "shell"),
+    ("two_d", "_make_topods_shell", "shell"),
+    ("two_d", "_make_topods_face_on_surface", "face"),
 )
 _HELPER_CLASSMETHODS = (("Wire", "_make_wire", "wire"), ("Solid", "_make_solid", "solid"))
 _IMPORTER_TARGETS = ("import_step", "import_brep", "import_stl")
@@ -392,6 +404,8 @@ def install() -> bool:
             _patch(getattr(topology, cls_name), attr, label, "instance")
         for cls_name, attr, label in _CLASSMETHOD_TARGETS:
             _patch(getattr(topology, cls_name), attr, label, "classmethod")
+        if not getattr(topology.Shape._placed, "__kernel_memo__", False):
+            topology.Shape._placed = _noting_placement(topology.Shape._placed)
         for cls_name, _slot in _CONSTRUCTOR_TARGETS:
             _patch(getattr(topology, cls_name), "__init__", cls_name, "constructor")
         for module_name, attr, slot in _HELPER_TARGETS:
@@ -425,7 +439,7 @@ def install() -> bool:
             elif not getattr(static, "__kernel_memo__", False):
                 setattr(cls, attr, _query(f"{cls_name}.{attr}", static))
         kernel_history.install()
-        # What each connect_to does to the part it moves, for the harvest's check that a child stands where it
+        # What each attach does to the part it moves, for the harvest's check that a child stands where it
         # was built at its joint's zero (``mechanism.watch``): installed, as the memo is, before a body runs.
         from cad.engine import mechanism
 
@@ -752,6 +766,8 @@ def uninstall() -> bool:
                     setattr(cls, attr, property(static.fget.__wrapped__, static.fset, static.fdel))
             elif getattr(static, "__kernel_memo__", False):
                 setattr(cls, attr, _original(static.__wrapped__))
+        if getattr(topology.Shape._placed, "__kernel_memo__", False):
+            topology.Shape._placed = topology.Shape._placed.__wrapped__
         for module_name, attr, _slot in _HELPER_TARGETS:
             module = {"two_d": two_d}[module_name]
             function = getattr(module, attr)
@@ -1507,45 +1523,65 @@ def _original(function: Any) -> Any:
 
 
 def _sharing(function: Any) -> Any:
-    """build123d's ``Shape.__deepcopy__`` as a placement: a new object of the same class
-    for every node, with its own copies of the node's fields -- its label, colour,
-    materials, joints, children and parent, as build123d copies them -- and its own
-    ``TopoDS`` handle on the SAME ``TShape``, at the same location and orientation
-    (``TopoDS_Shape.Located``), where build123d runs ``BRepBuilderAPI_Copy`` on it. Every
-    build123d placement is a deep copy and a location: ``moved``, ``located`` and
-    ``copy.copy`` place the copy; the transforms, ``fix``, ``offset`` and a face's ``-``
-    replace its ``wrapped`` at once with what they made. So a part placed ten times is
-    one B-rep and ten handles, as FreeCAD's ``App::Link`` places it, and the document
-    places one prototype ten times. The kernel's own operations never change a shape they
-    are given in place; a maker a model runs itself is given a copy of a placed shape
-    first (``_unshared``). The TShape is noted as placed (``_note_placed``)."""
+    """build123d's ``Shape.__deepcopy__`` as a placement: its own copy routine (``Shape._copied``),
+    which copies every node of an assembly, deep copies the attributes, rebuilds each compound from
+    its copied children, binds the joints to the copy and connects them within it, and stands the
+    copy outside any assembly -- with each leaf's own ``TopoDS`` handle on the SAME ``TShape``, at
+    the same location and orientation (``TopoDS_Shape.Located``), where build123d runs
+    ``BRepBuilderAPI_Copy`` on it, and the record of how the shape was made kept, as it still
+    names the copy's sub-shapes. Every build123d placement is a copy and a location: ``moved``,
+    ``located`` and ``copy.copy`` place one (``_noting_placement``); the transforms, ``fix``,
+    ``offset`` and a face's ``-`` replace its ``wrapped`` at once with what they made. So a part
+    placed ten times is one B-rep and ten handles, as FreeCAD's ``App::Link`` places it, and the
+    document places one prototype ten times. The kernel's own operations never change a shape
+    they are given in place; a maker a model runs itself is given a copy of a placed shape first
+    (``_unshared``). Every node of the source and of the copy is noted as placed (``_note_placed``)."""
     @functools.wraps(function)
     def __deepcopy__(self: Any, memo: dict) -> Any:
-        import copy
+        from build123d.topology.shape_core import _empty_compound_at, _make_topods_compound_from_shapes
 
-        from build123d.topology.shape_core import downcast
+        def kernel_copy(node: Any) -> Any:
+            wrapped = node.__dict__["_wrapped"]
+            if node.children:  # rebuilt from the copied children
+                return _empty_compound_at(wrapped.Location())
+            if node.is_empty:
+                return _make_topods_compound_from_shapes([])
+            return wrapped.Located(wrapped.Location())
 
-        cls = self.__class__
-        result = cls.__new__(cls)
-        memo[id(self)] = result
-        wrapped = self.__dict__.get("_wrapped")
-        if wrapped is not None:
-            memo[id(wrapped)] = downcast(wrapped.Located(wrapped.Location()))
-            _note_placed(wrapped.TShape())
-        for key, value in self.__dict__.items():
-            if key in ("topo_path", "_history"):
-                # build123d's provenance points outside the copy; retain its references.
-                setattr(result, key, value)
-            else:
-                setattr(result, key, copy.deepcopy(value, memo))
-            if key == "joints":
-                setattr(result, key, own_joints(result.joints, result))
-                for joint in result.joints.values():
-                    joint.parent = result
+        result = self._copied(kernel_copy, memo, deep=True, keep_history=True)
+        _note_tree(self, result)
         return result
 
     __deepcopy__.__kernel_original__ = function
     return __deepcopy__
+
+
+def _noting_placement(function: Any) -> Any:
+    """build123d's ``Shape._placed``, behind ``moved``, ``located`` and ``copy.copy``:
+    a new object on the SAME TShape, as ``_sharing`` makes one, so
+    the TShape is noted as placed (``_note_placed``) the same way. An assembly's children are
+    copied without passing through ``_placed``, and each compound of the copy is a new TShape
+    holding the shared ones, so every node of the source and of the copy is noted here."""
+    @functools.wraps(function)
+    def _placed(self: Any, wrapped: Any) -> Any:
+        result = function(self, wrapped)
+        _note_tree(self, result)
+        return result
+
+    _placed.__kernel_memo__ = True
+    return _placed
+
+
+def _note_tree(*roots: Any) -> None:
+    """Every node of ``roots`` noted as placed (``_note_placed``): a copy's leaves share the
+    source's TShapes, and each of its compounds is a new TShape holding them."""
+    pending = list(roots)
+    while pending:
+        node = pending.pop()
+        own = _wrapped(node)
+        if own is not None:
+            _note_placed(own.TShape())
+        pending.extend(node.children)
 
 
 def _note_placed(tshape: Any) -> None:
@@ -3530,7 +3566,10 @@ def _key_args(label: str, kind: str, args: tuple) -> tuple:
 def _wrapped(shape: Any) -> Any:
     """The shape's ``TopoDS_Shape`` from its own state, or None for an empty shape."""
     state = getattr(shape, "__dict__", None)
-    return None if state is None else state.get("_wrapped")
+    wrapped = None if state is None else state.get("_wrapped")
+    if isinstance(wrapped, TopoDS_Compound) and wrapped.NbChildren() == 0 and getattr(shape, "is_empty", False):
+        return None  # the zero of a shape class holds an empty compound
+    return wrapped
 
 
 # --- keys -----------------------------------------------------------------------------------
@@ -3721,6 +3760,10 @@ def _normalize(value: Any, state: _Run) -> Any:
                                     for row in (1, 2, 3) for column in (1, 2, 3, 4)))
         if type_name == "BoundBox":
             return ("BoundBox", _normalize(tuple(value.min), state), _normalize(tuple(value.max), state))
+        if type_name == "SheetMetalParameters":
+            # A sheet's material (thickness, bend radius, K-factor, reference surface), a frozen value: by its fields.
+            return (type_name, tuple((name, _normalize(getattr(value, name), state))
+                                     for name in value.__dataclass_fields__))
         # Vector, Location, Rotation, Color: their components, in order.
         if hasattr(value, "__iter__"):
             return (type_name, _normalize(tuple(value), state))
@@ -4238,6 +4281,7 @@ def _register(result: Any, key: tuple[int, int] | None, feature: int | None, sta
             continue
         origin = copied.get(position, _NO_COPY) if copied else _NO_COPY
         made = _Made(tshape, key=key, entry=entry, position=position, origin=origin)
+        made.placed = tshape in state.placed  # noted before the operation returned; a hit reads it here
         with _LOCK:
             if key is None:
                 state.transient[tshape] = made
@@ -4360,6 +4404,8 @@ def _result_shapes(result: Any) -> list:
             pending.extend(reversed(value.__dict__.get("_NodeMixin__children") or ()))
         elif isinstance(value, (list, tuple)):
             pending.extend(reversed(value))
+        elif _is_unfolding(value):
+            pending.extend(reversed(_bend_lines(value)))
     return found
 
 
@@ -4428,9 +4474,9 @@ def _owned(attrs: dict, owner: Any) -> dict:
 
 
 def own_joints(joints: dict, owner: Any) -> dict:
-    """A copy of a part's joints that is ``owner``'s: a dict on build123d 0.13; on 0.14 a
-    ``JointDict`` bound to ``owner``, filled as a dict is -- its assignment would move each
-    joint across from the part that holds it, and set it where it stands in the world."""
+    """A copy of a part's joints that is ``owner``'s: a ``JointDict`` bound to ``owner``, filled
+    as a dict is -- its assignment would move each joint across from the part that holds it, and
+    set it where it stands in the world. A plain dict, which a model may assign, is copied as one."""
     if type(joints) is dict:
         return dict(joints)
     own = type(joints)(owner)
@@ -4494,6 +4540,16 @@ class _ShapeState:
             obj.__dict__["joints"] = own_joints(obj.__dict__["joints"], obj)
         for joint in (obj.__dict__.get("joints") or {}).values():
             joint.parent = obj
+        # A joint copies its connection by reference (build123d's ``Joint.__deepcopy__``): one
+        # connected to a joint made again here is connected to that joint, as ``Shape._copied``
+        # connects a copy's joints within it.
+        pending = [obj]
+        while pending:
+            node = pending.pop()
+            for joint in (node.__dict__.get("joints") or {}).values():
+                if getattr(joint, "connected_to", None) is not None:
+                    joint.connected_to = memo.get(id(joint.connected_to), joint.connected_to)
+            pending.extend(node.__dict__.get("_NodeMixin__children") or ())
         return obj
 
 
@@ -4539,6 +4595,60 @@ class _Literal:
         return self.value
 
 
+def _is_unfolding(value: Any) -> bool:
+    """Whether a result is what ``Shell.unfold`` returns (build123d's ``UnfoldOutput``), or the face map
+    inside it, by its class's name and module: no import of build123d's sheet module to ask."""
+    kind = type(value)
+    return kind.__name__ in ("UnfoldOutput", "FaceMap") and str(kind.__module__).startswith("build123d")
+
+
+def _bend_lines(value: Any) -> list:
+    """The bend lines an unfold made, a bend's record each (an ``UnfoldOutput``'s, or its face map's): the
+    shapes it holds that it made. The sheet faces its records name are its input's, keyed by the shell they
+    are faces of."""
+    face_map = value.face_map if type(value).__name__ == "UnfoldOutput" else value
+    return [record.bend_line for record in dict.values(face_map) if record.bend_line is not None]
+
+
+class _Unfolding:
+    """``Shell.unfold``'s result, ``(flat, face_map)``: the flat pattern as any result is kept, and its face map,
+    a dict keyed by the hash of each of the pattern's faces (their TShapes, which a hit hands back unchanged),
+    whose records hold the folded sheet's face each developed from and a bend's line. A hit hands back the
+    same map holding the same records, each of their shapes restored."""
+
+    __slots__ = ("container", "flat", "face_map", "records")
+
+    def __init__(self, value: Any) -> None:
+        self.container = type(value)
+        self.flat = _ShapeState(value.flat)
+        self.face_map = value.face_map
+        self.records = [(key, record, _ShapeState(record.sheet_face),
+                         None if record.bend_line is None else _ShapeState(record.bend_line))
+                        for key, record in dict.items(value.face_map)]
+
+    def restore(self) -> Any:
+        flat = self.flat.restore()
+        for _key, _record, face, line in self.records:
+            face.restore()
+            if line is not None:
+                line.restore()
+        dict.clear(self.face_map)
+        dict.update(self.face_map, ((key, record) for key, record, _face, _line in self.records))
+        return self.container(flat, self.face_map)
+
+    def fresh(self, memo: dict | None = None) -> Any:
+        import dataclasses
+
+        memo = {} if memo is None else memo
+        flat = self.flat.fresh(memo)
+        face_map = type(self.face_map)()
+        # The keys stay: a fresh face is a new handle on the same TShape.
+        dict.update(face_map, ((key, dataclasses.replace(record, sheet_face=face.fresh(memo),
+                                                         bend_line=None if line is None else line.fresh(memo)))
+                               for key, record, face, line in self.records))
+        return self.container(flat, face_map)
+
+
 class _Adopt:
     """A constructor's result: the TopoDS it built, for the next construction
     of the same thing to wrap."""
@@ -4558,6 +4668,8 @@ class _Adopt:
 def _snapshot(value: Any) -> Any:
     if isinstance(value, _build123d().Shape):
         return _ShapeState(value)
+    if _is_unfolding(value):
+        return _Unfolding(value)
     if isinstance(value, (list, tuple)):
         return _Sequence(type(value), [_snapshot(item) for item in value])
     if type(value) is dict:

@@ -179,7 +179,7 @@ ranked by how much they cost a CAD-to-simulation user:
 6. **Fixed: the joint recipe is fragile on a vendor STEP.** Face axes carry 1e-17 noise that can flip
    build123d's default plane X, turning a link 90 deg at angle 0. kinematics.md's recipe now builds the
    rigid joint from the hinge's own frame (`hinge.location`) and snaps a direction read from geometry,
-   and the engine refuses a child that `connect_to` turned at its joint's zero though it was built
+   and the engine refuses a child that `attach` turned at its joint's zero though it was built
    where it stands, naming the joint, the turn and the frame to use.
 7. **Fixed: URDF details.** Joint limits were written with effort and velocity 0, and a joint was silently
    renamed when it shared a link's name (`gripper` became `gripper_2`). `limits(assembly, joint,

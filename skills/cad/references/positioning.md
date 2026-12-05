@@ -51,7 +51,7 @@ def enclosure():
     base.label, lid.label = "base", "lid"
     bd.RigidJoint("lid_seat", base, bd.Location((0, 0, BASE_HEIGHT / 2 + GASKET_GAP)))
     bd.RigidJoint("lid_seat", lid, bd.Location((0, 0, -LID_THICKNESS / 2)))
-    base.joints["lid_seat"].connect_to(lid.joints["lid_seat"])   # on the joint that stays; the lid moves
+    base.joints["lid_seat"].attach(lid.joints["lid_seat"])   # on the joint that stays; the lid moves
     return bd.Compound(children=[base, lid], label="enclosure")  # connected before the compound is made
 
 
@@ -61,7 +61,7 @@ if __name__ == "__main__":
 
 Two parts whose rigid joints are connected move as one. A moving joint (`RevoluteJoint`,
 `LinearJoint`, `CylindricalJoint`, `BallJoint`) makes a pair that a pose and the model's
-motions drive: its frames, the rules of `connect_to` and joints in a nested assembly are
+motions drive: its frames, the rules of `attach` and joints in a nested assembly are
 in [kinematics](kinematics.md#joints-place-parts-and-make-the-mechanism).
 
 ## Alignment and measurement checks

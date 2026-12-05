@@ -94,7 +94,7 @@ material the first one's description.
 
 An assembly's mechanism is build123d's joints: `RevoluteJoint`,
 `LinearJoint`, `CylindricalJoint`, `BallJoint` and `RigidJoint` on its parts, placed with
-`connect_to(..., angle=, position=, angles=)`. The values they are connected at are the
+`attach(..., angle=, position=, angles=)`. The values they are connected at are the
 as-built state, the pose every file of the model shows. The functions that say more are named
 after the AP242 entities they write, and are the build123d integration's, `cad.build123d` (the root holds none of them):
 `mechanism_state(assembly, name, **values)` names another
@@ -104,7 +104,7 @@ move together by ratio (**Kinematics**); `configuration_sequence(assembly, name,
 sequence of states over time (`interpolated_configuration_sequence`, **Configuration
 sequences**), and `cad.build123d`'s `animation(assembly, name, duration=)` a GLB's own animation
 (**Animations**). Connect parts before putting them in the compound that holds
-them; where `connect_to` cannot place them (a nested assembly), give the two joints one label
+them; where `attach` cannot place them (a nested assembly), give the two joints one label
 where the parts stand.
 
 ```python
@@ -117,7 +117,7 @@ def hinge():
     base.label, arm.label = "base", "arm"
     bd.RevoluteJoint("elbow", base, axis=bd.Axis((40, 0, 20), (0, 1, 0)), angular_range=(-10, 120))
     bd.RigidJoint("mount", arm)
-    base.joints["elbow"].connect_to(arm.joints["mount"], angle=30)   # as built: elbow 30
+    base.joints["elbow"].attach(arm.joints["mount"], angle=30)   # as built: elbow 30
     return mechanism_state(bd.Compound(children=[base, arm], label="hinge"), "raised", elbow=90)
 ```
 

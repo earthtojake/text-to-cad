@@ -4,7 +4,7 @@ the core and that payload was gone.)
 
 The drawings: cad-occt's DXF fixtures (``packages/cad-occt/tools/dxf_fixtures.py``, one per family of what a DXF holds,
 written by ezdxf), a drawing cad's own DXF export writes (lines, arcs, circles, ellipses, splines: ``export.dxf._emit``)
-and an engineering sheet's (``eng_drawing._render_sheet``: dimensions, leaders, text, linetypes).
+and an engineering sheet's (``eng_drawing._render_sheet``: dimensions, leaders, text, linetypes, elliptical arcs).
 
 Against ezdxf's paths (``ezdxf.path.make_path``, what ezdxf itself makes of a curve, no drawing
 add-on): every modelspace curve the core strokes lies on ezdxf's path of it within 1e-3 of the drawing's size, and the
@@ -71,15 +71,18 @@ def _emitted(path: Path) -> None:
 
 
 def _sheet(path: Path) -> None:
-    """An engineering sheet's drawing as it is laid out before its PDF: dimensions, leaders, notes, linetypes."""
+    """An engineering sheet's drawing as it is laid out before its PDF: dimensions, leaders, notes, linetypes, and
+    lines, circles and ellipses."""
     from build123d import Align, Box, Cylinder, Pos
 
     from cad.eng_drawing import Sheet, _render_sheet
 
     align = (Align.CENTER, Align.CENTER, Align.MIN)
     part = Box(80, 50, 12, align=align) - Pos(25, 10, 0) * Cylinder(4, 12, align=align)
+    # A boss, so the isometric view draws elliptical arcs: its foot, half seen and half hidden.
+    part += Pos(-20, -10, 12) * Cylinder(8, 6, align=align)
     sheet = Sheet("A3", title="PARITY PLATE", part_number="P-1", revision="A", notes=["BREAK ALL EDGES 0.5"])
-    sheet.three_views(part)
+    sheet.three_views(part, iso=True)
     top = sheet.view(part, "top", at=(150, 200))
     top.overall()
     top.hole((25, 10, 12), 8, thru=True)

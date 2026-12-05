@@ -977,7 +977,7 @@ def _relate_revolute(fixed: object, moving: object, spec: JointSpec) -> None:
     bd.RevoluteJoint(spec.name, fixed, axis=bd.Axis(spec.center, spec.axis), angular_range=spec.limits_deg)
     fixed_orientation = tuple(fixed.joints[spec.name].location.orientation)
     bd.RigidJoint(spec.name, moving, bd.Location(spec.center, fixed_orientation))
-    fixed.joints[spec.name].connect_to(moving.joints[spec.name], angle=0.0)
+    fixed.joints[spec.name].attach(moving.joints[spec.name], angle=0.0)
 
 
 def _relate_rigid(fixed: object, moving: object, center: Point, label: str) -> None:
@@ -985,7 +985,7 @@ def _relate_rigid(fixed: object, moving: object, center: Point, label: str) -> N
 
     bd.RigidJoint(f"{label}_fixed", fixed, bd.Location(center))
     bd.RigidJoint(f"{label}_moving", moving, bd.Location(center))
-    fixed.joints[f"{label}_fixed"].connect_to(moving.joints[f"{label}_moving"])
+    fixed.joints[f"{label}_fixed"].attach(moving.joints[f"{label}_moving"])
 
 
 def _finger_segment(
@@ -1102,7 +1102,7 @@ def build_hand(side: str) -> object:
     palm_module = _module(hand_parts, "palm", palm_children, side)
     # The hand's mount: the robot puts the same frame on the wrist carrier, and the
     # label pairs the two (the palm sits inside the hand's own compound, where
-    # connect_to cannot place it).
+    # attach cannot place it).
     bd.RigidJoint(f"{side}_hand_mount", palm_module, bd.Location(palm))
 
     for finger_name, mcp_spec, pip_spec, dip_spec, tip in finger_records:

@@ -86,7 +86,7 @@ the loops' tree -- each moving child on a joint to the part that holds it, the
 closing links unjointed -- and every pose of them is solved in Python from the
 `lib/spec.py` hardpoints the geometry is built from (the old clips' solves, kept).
 Each joint is authored where its parts stand as built and paired by its label
-(`connect_to` would move a child that a later build replays as it stands):
+(`attach` would move a child that a later build replays as it stands):
 
 | Joint | Kind | On -> moves | Range |
 | --- | --- | --- | --- |

@@ -65,7 +65,7 @@ def bench():
     right.label, right.material = "right", FinishedMaterial(STAINLESS.material, pbr=STAINLESS.pbr.override(roughness=0.2, anisotropy=0))
     bd.RevoluteJoint("hinge", plate, axis=bd.Axis((0, 15, 2), (1, 0, 0)), angular_range=(-90, 90))
     bd.RigidJoint("foot", pane, joint_location=bd.Location((0, 0, 0), (0, 90, 0)))
-    plate.joints["hinge"].connect_to(pane.joints["foot"], angle=0)
+    plate.joints["hinge"].attach(pane.joints["foot"], angle=0)
     root = bd.Compound(children=[block, plate, print_, pane, left, right], label="bench")
     return mechanism_state(root, "open", hinge=60)
 """

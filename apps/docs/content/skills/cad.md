@@ -86,7 +86,7 @@ An STL or 3MF for a print with tight fits takes `--tolerance MM`, about a tenth 
 
 ## Mechanisms and animation
 
-A mechanism is an assembly whose parts move relative to each other: a hinge, a slide, a gripper, a robot arm. Its joints are build123d's (`RevoluteJoint`, `LinearJoint`, `CylindricalJoint`, `BallJoint`, `RigidJoint`), joined with `connect_to`. The value a joint is connected at is the as-built pose, the one every exported file shows, and `angular_range` or `linear_range` set its limits, in degrees and millimetres. From `cad.build123d`, a mechanism state is a named pose and a configuration sequence is joint values over time:
+A mechanism is an assembly whose parts move relative to each other: a hinge, a slide, a gripper, a robot arm. Its joints are build123d's (`RevoluteJoint`, `LinearJoint`, `CylindricalJoint`, `BallJoint`, `RigidJoint`), joined with `attach`. The value a joint is connected at is the as-built pose, the one every exported file shows, and `angular_range` or `linear_range` set its limits, in degrees and millimetres. From `cad.build123d`, a mechanism state is a named pose and a configuration sequence is joint values over time:
 
 ```python
 mechanism_state(assembly, "closed", elbow=0)

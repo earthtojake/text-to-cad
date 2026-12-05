@@ -64,7 +64,7 @@ def board():
     lid.label = "lid"
     bd.RevoluteJoint("flap", base, axis=bd.Axis((5, 0, 1), (0, 1, 0)), angular_range=(0, 90))
     bd.RigidJoint("mount", lid, bd.Location())
-    base.joints["flap"].connect_to(lid.joints["mount"], angle=0)
+    base.joints["flap"].attach(lid.joints["mount"], angle=0)
     hinge = bd.Compound(children=[base, lid], label="hinge")
     mechanism_state(hinge, "open", flap=60)
     return bd.Compound(children=[plate, rack, hinge], label="board")
@@ -124,7 +124,7 @@ def hinge(index):
     lid.label = "lid"
     bd.RevoluteJoint(f"flap{index}", base, axis=bd.Axis((index * 20 + 5, 0, 1), (0, 1, 0)), angular_range=(0, 90))
     bd.RigidJoint("mount", lid, bd.Location())
-    base.joints[f"flap{index}"].connect_to(lid.joints["mount"], angle=0)
+    base.joints[f"flap{index}"].attach(lid.joints["mount"], angle=0)
     return bd.Compound(children=[base, lid], label="hinge")
 
 
@@ -425,10 +425,10 @@ def two():
         part.material = metals.aluminum()
     bd.RevoluteJoint("shoulder", plate, axis=bd.Axis((40, 0, 20), (0, 1, 0)), angular_range=(-10, 120))
     bd.RigidJoint("shoulder", upper, bd.Location())
-    plate.joints["shoulder"].connect_to(upper.joints["shoulder"], angle=0)
+    plate.joints["shoulder"].attach(upper.joints["shoulder"], angle=0)
     bd.RevoluteJoint("elbow", upper, axis=bd.Axis((120, 0, 10), (0, 1, 0)), angular_range=(-90, 90))
     bd.RigidJoint("elbow", fore, bd.Location())
-    upper.joints["elbow"].connect_to(fore.joints["elbow"], angle=0)
+    upper.joints["elbow"].attach(fore.joints["elbow"], angle=0)
     root = free(bd.Compound(children=[plate, upper, fore], label="two"))
     mechanism_state(root, "home", shoulder=30, elbow=45)
     return mechanism_state(root, "up", shoulder=90)
@@ -624,8 +624,8 @@ class BuildFilesTest(unittest.TestCase):
         self.assertFalse(hasattr(model, "snapshot"), "a picture is the snapshot verb's, never a declaration")
         self.assertNotIn("snapshot", cad.engine.__all__)
         # As built is where the joints connect the parts: lid at 30 degrees in every file.
-        script = self.write("hinged.py", BOARD.format(lift=6).replace("connect_to(lid.joints[\"mount\"], angle=0)",
-                                                                      "connect_to(lid.joints[\"mount\"], angle=30)"))
+        script = self.write("hinged.py", BOARD.format(lift=6).replace("attach(lid.joints[\"mount\"], angle=0)",
+                                                                      "attach(lid.joints[\"mount\"], angle=30)"))
         [report] = engine_build.build(script, ["board"], cwd=self.folder)
         self.assertTrue(report["ok"], report)
         built = document.Loaded(self.folder / "XBF/board.xbf").structure()
@@ -1188,8 +1188,8 @@ class StepBytesTest(unittest.TestCase):
         shape = bd.import_step(self.step)
         self.assertEqual(len(shape.solids()), 109)
         labels = {leaf.label for leaf in shape.leaves}
-        self.assertIn(plate.replace(" ", "_"), labels, "build123d reads the name whole (a space its underscore)")
-        (leaf,) = [leaf for leaf in shape.leaves if leaf.label == plate.replace(" ", "_")]
+        self.assertIn(plate, labels, "build123d reads the name whole, as it was written")
+        (leaf,) = [leaf for leaf in shape.leaves if leaf.label == plate]
         for got, want in zip(tuple(leaf.color), (0.8, 0.8, 0.2, 1.0)):
             self.assertAlmostEqual(got, want, delta=1e-6)
         self.assertIn("link-" + "x" * 35, labels)

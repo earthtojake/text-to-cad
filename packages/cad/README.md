@@ -135,7 +135,7 @@ the device decides it. A person who runs models with a Python of their own gives
 server's release (`cad requirement build123d` prints it: `cad[build123d]==<release>`): a script run
 with that Python is built by a worker of that Python, the environment's own packages importable
 there. The library's layer over that kernel -- the
-model API and the engine's `kernel/` (the memo, element naming, the determinism settings) -- is the
+model API and the engine's `kernel/` (the memo and element naming) -- is the
 build123d integration: a
 third-party technology and the application layer over it are an integration, named for the
 technology, and its extra carries the same name.
@@ -495,7 +495,7 @@ src/cad/
                          #   rack_and_pinion_pair, screw_pair, posed), a GLB's animation,
                          #   measurements of native geometry (_geometry),
                          #   the manufacturing checks of exact geometry (_dfm_brep, the core; _dfm_cnc,
-                         #   _dfm_sheet with unfold, _dfm_molding, _dfm_printing; _dfm_dxf, a cut file;
+                         #   _dfm_sheet, _dfm_molding, _dfm_printing; _dfm_dxf, a cut file;
                          #   _dfm_check, the entry), the interference check's measuring
                          #   (_interference), named material looks (materials: solder mask, ENIG,
                          #   anodized, ..., each a native bd_materials FinishedMaterial), and the
@@ -687,7 +687,7 @@ document): an option refused by name, a file of another type or not there, a doc
 - **Sheet metal** (`--thickness`, `--k-factor`, `--bend-radius`, `--kerf`, `--sheet-size`): constant
   thickness, bends, flanges, reliefs, hems, holes and their distances to edges, holes and bends (in each
   convention), notches, tabs and webs, measured on the part unfolded with its K-factor
-  (`cad.build123d.unfold`); a DXF's contours, overlaps, crossings, annotation and small features.
+  (the check's own unfolding); a DXF's contours, overlaps, crossings, annotation and small features.
 - **Injection molding** (`--pull`, `--cavities`): per-face draft, undercuts and the side action, lifter or
   collapsible core each needs, wall thickness and thick sections, ribs, bosses, internal corners, projected
   area and a clamp-force estimate, the parting, the mold envelope; `--candidates` ranks the pulls.
@@ -881,7 +881,7 @@ What a model, a script or a check written for 0.11.7 meets now:
 
 - **A child turned about its joint's axis at its zero fails the run.** Where a child was built where it
   stands -- its `RigidJoint` at the joint's origin, its Z on the joint's axis, its X another way (as a
-  `bd.Plane` of the axis on a turned part gives) -- and `connect_to` turned it about that axis at the joint's
+  `bd.Plane` of the axis on a turned part gives) -- and `attach` turned it about that axis at the joint's
   zero, 0.11.7 built it turned. The run now fails, naming the joint, the turn and the frame to build the
   `RigidJoint` at: a revolute's own frame, `hinge.location`, or a slide's position in its rail's
   orientation. A `RigidJoint` whose Z is not the axis, or that stands elsewhere, places the child on the
