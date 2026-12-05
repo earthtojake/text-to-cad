@@ -876,6 +876,8 @@ class BuildContext:
         # A preview's values (``build.preview``), as text: a body whose key falls back to a module's bytes
         # (which a preview leaves as they are) is keyed by them too, so it never replays another value's run.
         self.preview: str | None = None
+        # Per path a body's closing named, its real path (``loads``): worked out once a build.
+        self.reals: dict[str, str] = {}
 
     def source(self, model: Model) -> str:
         """What a model's body is made of: the symbols its function reaches, a module's
@@ -920,25 +922,33 @@ class BuildContext:
 
         self.source(marked)
         dynamic, covered = self.symbols.dynamic(marked.function)
+        reals = self.reals
 
         def real(path: str) -> str:
-            return os.path.normcase(os.path.realpath(path))
+            # Its real path, resolved once a build: each body that returns asks it of every module in memory.
+            found = reals.get(path)
+            if found is None:
+                found = reals[path] = os.path.realpath(path)
+            return found
 
-        loaded = {real(path) for path in heard}
-        unnamed = [path for path in heard if real(path) not in covered]
+        def same(path: str) -> str:
+            return os.path.normcase(real(path))
+
+        loaded = {same(path) for path in heard}
+        unnamed = [path for path in heard if same(path) not in covered]
         rows: dict[str, tuple[str, str | None]] = {}
         if dynamic is not None or unnamed:
             for name, module in list(sys.modules.items()):
                 file = getattr(module, "__file__", None)
                 if name != "__main__" and file and first_party_file(file):
-                    rows.setdefault(real(file), (os.path.abspath(file), previous.compiled(file)))
+                    rows.setdefault(same(file), (os.path.abspath(file), previous.compiled(file, real(file))))
             for path in heard:
-                rows.setdefault(real(path), (path, previous.compiled(path)))
+                rows.setdefault(same(path), (path, previous.compiled(path, real(path))))
         if rows or covered - loaded:
             # A value the walk cannot key by what it is (a shape made as the script loads, a table) is keyed by
             # the bytes of the module that holds it: and by each file the load read, which it may be made of.
             for path, digest in self.opened.items():
-                rows.setdefault(real(path), (path, digest))
+                rows.setdefault(same(path), (path, digest))
             if self.opened and self.opened_in is not None:
                 rows[""] = (None, self.opened_in)  # read by a relative name: that folder's file (``memo._hold_code``)
         if dynamic is None and unnamed:

@@ -586,5 +586,156 @@ class ReadTracingTest(unittest.TestCase):
                          {"reader.py::piped": ["reads pipe, not a regular file: it runs on every build"]})
 
 
+FANNED = """
+import os
+from pathlib import Path
+
+import build123d as bd
+from cad._engine import model
+
+HERE = Path(__file__).parent
+GAP = {gap}
+
+
+def size():
+    return len((HERE / "data.bin").read_bytes())
+
+
+@model("XBF/one.xbf")
+def one():
+    return bd.Box(size(), 1, 1)
+
+
+@model("XBF/two.xbf")
+def two():
+    return bd.Box(1, size(), 1)
+
+
+@model("XBF/three.xbf")
+def three():
+    return bd.Box(1, 1, size())
+
+
+@model("XBF/fan.xbf")
+def fan():
+    return bd.Compound(children=[one().shape, bd.Pos(GAP, 0, 0) * two().shape, bd.Pos(0, GAP, 0) * three().shape])
+
+
+@model("XBF/rewriter.xbf")
+def rewriter():
+    data = HERE / "data.bin"
+    before = data.stat()
+    found = data.read_bytes()
+    data.write_bytes(found[::-1])
+    os.utime(data, ns=(before.st_atime_ns, before.st_mtime_ns))
+    return bd.Box(len(found), 1, 1)
+"""
+
+
+class DigestOnceTest(unittest.TestCase):
+    """A file is hashed at most once a build (``memo._digest``): every check of it in the build -- each body's at its
+    open and its return, a replay's, its callers' -- answers that digest while the file is what it was when hashed and
+    nothing in the process opened it to write; and a body's checks hold each file once."""
+
+    def setUp(self) -> None:
+        memo.clear()
+        self.addCleanup(memo.clear)
+        _replays_unchanged(self)
+        self.folder = Path(tempfile.mkdtemp(prefix="engine-digests-")).resolve()
+        self.addCleanup(shutil.rmtree, self.folder, ignore_errors=True)
+        self.script = self.folder / "fanned.py"
+        self.data = self.folder / "data.bin"
+        self.data.write_bytes(b"abc")
+        past = time.time_ns() - 60 * 10**9
+        os.utime(self.data, ns=(past, past))
+        # A file changed within the grain of its hash is hashed on every ask: these files are not.
+        grain = mock.patch.object(memo, "_GRAIN_NS", 0)
+        grain.start()
+        self.addCleanup(grain.stop)
+
+    def build(self, gap: int = 10, model: str = "fan") -> tuple[dict, int]:
+        text = textwrap.dedent(FANNED.format(gap=gap))
+        if not self.script.exists() or self.script.read_text(encoding="utf-8") != text:
+            self.script.write_text(text, encoding="utf-8")
+        with mock.patch.object(memo, "_read_digest", wraps=memo._read_digest) as hashed:
+            report = engine_build.build(self.script, [model], cwd=self.folder)[-1]
+        self.assertTrue(report["ok"], report)
+        return report, sum(1 for call in hashed.call_args_list if os.path.abspath(call.args[0]) == str(self.data))
+
+    def test_a_file_three_bodies_read_is_hashed_once_a_build(self) -> None:
+        report, hashed = self.build()
+        self.assertEqual((_counts(report), hashed), ((4, 0), 1), "each body's open and return, one hash")
+        report, hashed = self.build(gap=12)
+        self.assertEqual((_counts(report), hashed), ((1, 3), 1), "three replays' checks, one hash")
+        report, hashed = self.build(gap=12)
+        self.assertEqual((_counts(report), hashed), ((0, 4), 1), "the root's checks, its callees' among them")
+
+    def test_a_body_s_checks_hold_each_file_once(self) -> None:
+        self.build()
+        (record,) = [record for name, record in memo._BODIES.items() if name.endswith("::fan")]
+        held = [memo.recipe(check) for check, _ in record.log.checks]
+        self.assertEqual(held.count(("read", str(self.data))), 1, held)
+
+    def test_a_file_changed_while_its_body_runs_keeps_it_from_being_retained(self) -> None:
+        # The body rewrites the file it read, its size and time as they were, on a file system that would show
+        # nothing else of it either: the write is heard, and its check at the return hashes the file again.
+        with mock.patch.object(memo, "_identity", return_value=("unchanged",)):
+            report, _ = self.build(model="rewriter")
+        self.assertEqual(_counts(report), (1, 0))
+        self.assertEqual([name for name in memo._BODIES if name.endswith("::rewriter")], [], "not retained")
+
+    def test_a_digest_stands_while_the_file_is_what_it_was_and_within_its_build(self) -> None:
+        name = str(self.data)
+        handle = open(self.data, "r+b")  # noqa: SIM115 - opened before the build, so the build hears no open of it
+        self.addCleanup(handle.close)
+        with mock.patch.object(memo, "_read_digest", wraps=memo._read_digest) as hashed:
+            with memo.run():
+                first = memo._digest(name)
+                self.assertEqual((memo._digest(name), hashed.call_count), (first, 1))
+                with memo.run():
+                    self.assertEqual((memo._digest(name), hashed.call_count), (first, 1), "a run inside the build")
+                # Rewritten through that handle: its times move, and it is hashed again.
+                handle.write(b"xyz")
+                handle.close()
+                self.assertNotEqual(memo._digest(name), first)
+                self.assertEqual(hashed.call_count, 2)
+            with memo.run():
+                memo._digest(name)
+            self.assertEqual(hashed.call_count, 3, "a new build hashes it again")
+            memo._digest(name)
+            self.assertEqual(hashed.call_count, 4, "and no build keeps what is hashed outside one")
+
+    def test_a_file_opened_to_write_is_hashed_at_every_ask_of_the_build(self) -> None:
+        # On a file system that would show nothing of the writes: the opens are heard.
+        name = str(self.data)
+        with mock.patch.object(memo, "_read_digest", wraps=memo._read_digest) as hashed, \
+                mock.patch.object(memo, "_identity", return_value=("unchanged",)):
+            with memo.run():
+                first = memo._digest(name)
+                with open(name, "rb"):
+                    pass
+                self.assertEqual((memo._digest(name), hashed.call_count), (first, 1), "a read leaves its digest")
+                self.data.write_bytes(b"xyz")
+                self.assertNotEqual(memo._digest(name), first)
+                memo._digest(name)
+                self.assertEqual(hashed.call_count, 3, "a handle open to write may write it with nothing heard")
+            with memo.run():
+                memo._digest(name)
+                memo._digest(name)
+                descriptor = os.open(name, os.O_WRONLY)
+                os.close(descriptor)
+                memo._digest(name)
+            self.assertEqual(hashed.call_count, 5, "an os.open to write, heard by its flags")
+
+    def test_a_file_changed_within_the_grain_of_its_hash_is_hashed_on_every_ask(self) -> None:
+        self.data.write_bytes(b"xyz")
+        name = str(self.data)
+        with mock.patch.object(memo, "_GRAIN_NS", 2 * 10**9), \
+                mock.patch.object(memo, "_read_digest", wraps=memo._read_digest) as hashed, memo.run():
+            memo._digest(name)
+            memo._digest(name)
+        self.assertEqual(hashed.call_count, 2)
+
+
 if __name__ == "__main__":
     unittest.main()

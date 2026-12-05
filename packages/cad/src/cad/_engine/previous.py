@@ -296,10 +296,11 @@ def loaded(path: str | os.PathLike, data: bytes) -> str:
     return found
 
 
-def compiled(path: str | os.PathLike) -> str | None:
+def compiled(path: str | os.PathLike, real: str | None = None) -> str | None:
     """The SHA-256 of the bytes the module at ``path`` was compiled from since the script was last loaded
-    (``loaded``), or None where this process compiled none of it: the code a build holds in memory, by its bytes."""
-    return _LOADED.get(os.path.realpath(path))
+    (``loaded``), or None where this process compiled none of it: the code a build holds in memory, by its bytes.
+    ``real`` is ``path``'s real path, where the caller has it."""
+    return _LOADED.get(os.path.realpath(path) if real is None else real)
 
 
 def forget_loaded() -> None:

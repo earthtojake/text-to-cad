@@ -77,12 +77,16 @@ arguments -- is one coarse entry above its calls, kept in the worker's memory
   as missing, and held to that when the body returns (a file whose bytes moved
   while the body ran keeps it from being retained). On the next build the file
   is hashed again: the same bytes keep the body; other bytes, or a file gone or
-  come, run it. Its size and times decide nothing, here and in the closure
+  come, run it. Its size and times decide nothing from one build to the next, here and in the closure
   alike (**Build closure**): two saves of one length inside one tick of a
   coarse filesystem clock, or a copy that keeps its times, are another file all
-  the same. So is a file read through the engine, hashed on every ask (a font's
-  once a build), and a kept load's files (`build._stands`). A
-  file opened only for writing is an output, not an input. A pipe, a socket or a
+  the same. So is a file read through the engine (a text's font among them), and a kept load's files
+  (`build._stands`). Within a build a file is hashed once (`kernel/memo.py`, `_digest`): each later ask of it --
+  a body's at its open and at its return, a replay's check, its callers', an importer's key -- answers that
+  digest while the file is still what it was (its device, inode, size and times); one changed within two seconds
+  of its hash (the coarsest grain a file system keeps its times to), or that anything in the process opened to
+  write while the build runs, is hashed at every ask. A body's checks hold each file once, its callees' among
+  them. A file opened only for writing is an output, not an input. A pipe, a socket or a
   device has no bytes to hold: the body runs on every build, and the report's
   `retention.fallbacks` names the file. `retention.reads` lists, per body, the
   files it read;
