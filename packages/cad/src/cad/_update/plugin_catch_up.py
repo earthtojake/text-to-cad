@@ -586,3 +586,20 @@ def last(release: str, *, since: float | None = None, now: float | None = None) 
     if found.get("outcome") == UNDERWAY:
         return FAILED if _stale(found, time.time() if now is None else now) else UNDERWAY
     return OK if found.get("outcome") == OK else FAILED
+
+
+def behind() -> str | None:
+    """Where the record names a release the plugin is up to date for (``for``) older than this cad, the line that says
+    so and what brings the plugin up to date: a command line of an earlier release's, refused (``cad._cli._hint``),
+    says it too, as what spelled it is most likely that release's plugin. One small file read and nothing asked of an
+    app, so it is asked on that refusal alone; None where the record names no release (a plugin cad never installed:
+    nothing is known of it) or this cad's or a later one. Never raises."""
+    try:
+        mine = _version()
+        kept, numbers = _numbers(read().get("for")), _numbers(mine)
+        if kept is None or numbers is None or kept >= numbers:
+            return None
+        run = f"run {SAID}"
+        return f"cad {mine} is newer than the one the plugin is up to date for: {run}"
+    except Exception:  # noqa: BLE001 - a record that cannot be read says nothing
+        return None
