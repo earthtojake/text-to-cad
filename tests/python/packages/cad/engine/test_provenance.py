@@ -131,6 +131,27 @@ class ProvenanceTest(unittest.TestCase):
         self.assertEqual({k: v for k, v in now.items() if k not in ("line", "changed")},
                          {k: v for k, v in made.items() if k not in ("line", "changed")})
 
+    def test_a_script_edited_while_it_builds_is_recorded_as_the_bytes_that_built(self) -> None:
+        import hashlib
+
+        from cad._engine import previous
+
+        # The body saves an edit of its own script, as a person's editor might while the build runs.
+        edit = ("from pathlib import Path\n"
+                "_HERE = Path(__file__)\n"
+                "_BUILT = _HERE.read_bytes()\n"
+                "def _edited():\n"
+                "    _HERE.write_bytes(_BUILT + b'# saved while it built\\n')\n")
+        self.script.write_text(edit + textwrap.dedent(KIT.format(width=40.0)).replace(
+            "    body = bd.Box(WIDTH, 20, 5)", "    _edited()\n    body = bd.Box(WIDTH, 20, 5)"), encoding="utf-8")
+        built = self.script.read_bytes()
+        (report,) = engine_restart.build(self.script, ["kit"], cwd=self.folder)
+        self.assertTrue(report["ok"], report)
+        self.assertNotEqual(self.script.read_bytes(), built, "the file was edited during the build")
+        closure = previous.of(self.xbf)
+        self.assertEqual(closure["source"]["sha256"], hashlib.sha256(built).hexdigest(), "the bytes that built")
+        self.assertTrue(self.face("plate")["made_by"]["changed"], "the source now is not what built it")
+
     def test_a_moved_file_names_its_source_beside_it_or_none_where_none_is(self) -> None:
         self.build()
         made = self.face("plate")["made_by"]

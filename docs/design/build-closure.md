@@ -40,7 +40,10 @@ hold (a path value inside the script's folder relative to it), and, for a module
 to its bytes (**Body retention**), each file of its import closure by its bytes. A comment or a
 blank line changes no digest; a module the model loads and does not reach holds the empty one.
 Beside it each module, and the script (`source.sha256`), has the SHA-256 of its bytes, which any
-edit changes: a tree of source is checked against the record by its bytes, with nothing run.
+edit changes: a tree of source is checked against the record by its bytes, with nothing run. They are the bytes the
+build compiled (`previous.built_digest`, kept as the build's loader reads each module), never the file as it is
+when the record is written: an edit saved while a build runs is the next build's, and `made_by` says the source
+`changed`.
 `inputs` lists every file a body read -- through the engine (`file`: `step.read`, `xbf.read`,
 `stl.read`, build123d's importers), itself (`read`, a `null` digest for one it found missing;
 a motion's function's reads too, **Configuration sequences**), or a text's font (`font`) -- by the

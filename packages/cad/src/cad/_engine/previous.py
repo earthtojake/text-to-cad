@@ -263,9 +263,28 @@ def contained(recorded: object, folder: Path | str, within: Path | str) -> str |
         return None
 
 
+# The SHA-256 of the bytes each first-party module of this process was last compiled from, by its real path
+# (``build._SourceOnlyLoader``, ``loaded``): a closure names the code that built, never the file as it is when the
+# closure is written -- an edit saved while a build runs is the next build's.
+_LOADED: dict[str, str] = {}
+
+
+def loaded(path: str | os.PathLike, data: bytes) -> None:
+    """The module at ``path`` compiled from ``data``: its digest kept for the closures its builds write."""
+    _LOADED[os.path.realpath(path)] = hashlib.sha256(data).hexdigest()
+
+
+def built_digest(path: str | os.PathLike | None) -> str | None:
+    """The SHA-256 of the bytes the module at ``path`` was compiled from in this process (``loaded``); of the file as
+    it is now (``bytes_digest``) where it was not."""
+    if path is None:
+        return None
+    return _LOADED.get(os.path.realpath(path)) or bytes_digest(path)
+
+
 def _source(model: Any, folder: Path) -> dict[str, Any]:
     return {"kind": "script", "path": _relative(str(model.script), folder), "function": model.name,
-            "sha256": bytes_digest(model.script)}
+            "sha256": built_digest(model.script)}
 
 
 def dependencies(script: Path) -> list[Path]:
@@ -332,7 +351,7 @@ def manifest(keys: dict[str, tuple], name: str, folder: Path, model: Any, module
     record: dict[str, Any] = {
         "schema": SCHEMA, "engine": _engine(), "libs": _libraries(), "platform": _platform(),
         "source": _source(model, folder),
-        "modules": sorted([_relative(path, folder), digest, bytes_digest(path)] for path, digest in modules.items()),
+        "modules": sorted([_relative(path, folder), digest, built_digest(path)] for path, digest in modules.items()),
         "inputs": inputs,
         "dependencies": [[_relative(str(path), folder), bytes_digest(path)] for path in dependencies(model.script)],
         "bodies": len(closure(keys, name)) if found is not None else None}

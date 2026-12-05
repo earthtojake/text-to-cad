@@ -179,8 +179,12 @@ class _SourceOnlyLoader(importlib.machinery.SourceFileLoader):
     edit's bytecode while the closure keys the second's source."""
 
     def get_code(self, fullname: str) -> Any:
+        from cad._engine.previous import loaded
+
         path = self.get_filename(fullname)
-        return compile(self.get_data(path), path, "exec", dont_inherit=True)
+        data = self.get_data(path)
+        loaded(path, data)  # what a closure names: the bytes compiled, not the file as it is later
+        return compile(data, path, "exec", dont_inherit=True)
 
 
 class _FirstPartyFromSource(importlib.abc.MetaPathFinder):
