@@ -305,6 +305,18 @@ class MeshTest(unittest.TestCase):
         cut = inspect("short.glb")
         self.assertEqual((cut.returncode, cut.stdout), (2, ""), cut.stderr)
         self.assertIn("buffer view 0 does not hold the 3 elements an accessor reads", cut.stderr)
+        # A compressed GLB, whose numbers the snapshot and the export do not read, is told from its JSON all the same.
+        packed = json.loads(short)
+        packed["extensionsUsed"] = ["KHR_draco_mesh_compression"]
+        packed = json.dumps(packed).encode()
+        packed += b" " * (-len(packed) % 4)
+        whole = b"\0" * 36
+        (folder / "packed.glb").write_bytes(struct.pack("<III", 0x46546C67, 2, 28 + len(packed) + len(whole))
+                                            + struct.pack("<II", len(packed), 0x4E4F534A) + packed
+                                            + struct.pack("<II", len(whole), 0x004E4942) + whole)
+        told = inspect("packed.glb")
+        self.assertEqual(told.returncode, 0, told.stderr)
+        self.assertRegex(told.stdout, r"meshes +1\n")
 
 
 if __name__ == "__main__":

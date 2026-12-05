@@ -1644,11 +1644,14 @@ def _mesh(path: Path, named: str, query: str) -> Facts:
                 "was exported from, inspected, tells the rest")
         raise ValueError(f"{path.name} is a mesh: it has no B-rep for a ref to name and no build closure (only an "
                          f".xbf carries one); {said}")
-    from cad._engine.formats.glb import read_glb
+    from cad._engine.formats.glb import _COMPRESSED, read_glb
     from cad._engine.formats.gltf import _chunks
 
-    read_glb(path)  # one verdict per file: what the snapshot and the export refuse of it, refused here too
     gltf, _binary = _chunks(path)
+    # One verdict per file: what the snapshot and the export refuse of it, refused here too -- but a compressed GLB,
+    # whose numbers they do not read, is told from its JSON as it reads.
+    if not any(name in _COMPRESSED for name in gltf.get("extensionsUsed") or []):
+        read_glb(path)
     accessors = gltf.get("accessors") or []
     animations = []
     for at, animation in enumerate(gltf.get("animations") or []):
