@@ -721,6 +721,36 @@ class AfterBuildTest(unittest.TestCase):
             _measured(rows)
             self.assertEqual(rows[0]["rssMb"], 900, "cad status")
 
+    def test_a_stop_the_moment_the_kernel_is_in_blames_a_ceiling_below_what_the_loaded_worker_holds(self) -> None:
+        # A fresh worker's first build begins as its kernel loads, holding little yet (``before``). The watch can stop it
+        # the moment the load ends, before the build goes on: what the worker held once the kernel was in is measured
+        # before then, so the stop names the ceiling, not the model, however soon it comes.
+        from types import SimpleNamespace
+
+        from cad._engine import worker, workers
+        from cad._engine.worker import Serving
+
+        at_ready: list = []
+
+        class Ready(threading.Event):
+            def set(self) -> None:
+                at_ready.append(member.loaded)
+                super().set()
+
+        member = SimpleNamespace(kernel_ready=Ready(), before=200, loaded=None, lock=threading.Lock(),
+                                 state={"state": "starting"}, set=lambda **fields: None)
+        self.assertEqual(Serving.held_before(member, 443.0), 443, "passed while the kernel loads: what it holds then")
+        with mock.patch.object(worker, "_has_kernel", return_value=False), \
+                mock.patch.object(worker, "footprint_mb", return_value=449.0):
+            Serving.load(member)
+        self.assertEqual(at_ready, [449], "measured before a build waiting for the kernel can go on")
+        before = Serving.held_before(member, 443.0)
+        self.assertEqual(before, 449)
+        self.assertIn("the ceiling is below what a worker holds before it builds anything (about 449 MB)",
+                      workers.over_memory({"used": 443, "ceiling": 359, "before": before}))
+        self.assertEqual(Serving.held_before(SimpleNamespace(kernel_ready=member.kernel_ready, before=None, loaded=None),
+                                             443.0), None, "nothing measured: nothing said of it")
+
 
 class GiveBackTest(unittest.TestCase):
     """What a worker's allocator freed, handed back once it has written what a page reads of a version

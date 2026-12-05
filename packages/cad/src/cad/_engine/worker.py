@@ -733,6 +733,7 @@ class Serving:
         # changes none.
         self.ceiling = memory_ceiling_mb()
         self.before: int | None = None  # what it held as its build or preview under way began, in MiB
+        self.loaded: int | None = None  # what it held once its kernel was in, before any model ran (``load``), in MiB
         self.door: Any = None
         self.said_cache: str | None = None
         self.state: dict[str, Any] = {"state": "starting", "lastUsed": time.time(), "rssMb": None, "busySince": None,
@@ -787,6 +788,9 @@ class Serving:
         except BaseException:  # noqa: BLE001 - a kernel that cannot load is the build's to meet
             traceback.print_exc()
         finally:
+            # Measured before a build waiting for the kernel can go on: what a worker holds before it builds anything.
+            held = footprint_mb(os.getpid())
+            self.loaded = None if held is None else round(held)
             self.kernel_ready.set()
             with self.lock:
                 starting = self.state["state"] == "starting"
@@ -828,14 +832,23 @@ class Serving:
                              "CAD_WORKER_CEILING_MB): the worker stops\n").encode())
             except OSError:
                 pass
-            # Passed while its kernel still loads, before the model did anything: what it held then is the floor.
-            before = self.before if self.kernel_ready.is_set() else round(used)
             self.set(overMemory=True, ceilingPassed={"used": round(used), "ceiling": round(ceiling),
-                                                     "before": before},
+                                                     "before": self.held_before(used)},
                      outcome={"failed": "over_memory", "at": time.time(), "error": "over_memory"})
             os._exit(OVER_MEMORY)
 
         watch_ceiling(lambda: self.busy, stop, self.ceiling)
+
+    def held_before(self, used: float) -> int | None:
+        """What this worker held before the model did anything, as a stop at ``used`` MiB says it
+        (``workers.over_memory``): passed while its kernel still loads, ``used`` itself; else the more of what it held
+        as its work began (``before``) and once its kernel was in (``loaded``). Never the first alone: a fresh worker's
+        first build begins while its kernel loads, and a stop that comes once the kernel is in, however soon, would
+        take what it held then for all a worker holds."""
+        if not self.kernel_ready.is_set():
+            return round(used)
+        known = [held for held in (self.before, self.loaded) if held is not None]
+        return max(known) if known else None
 
     # --- the door ------------------------------------------------------------------------------------------
 
@@ -1015,8 +1028,6 @@ class Serving:
             with building(said):
                 said.load()
                 self.kernel(lambda text: send({"log": text, "stream": "notice"}))
-                held = footprint_mb(os.getpid())  # a fresh worker's first build began as its kernel loaded
-                self.before = None if held is None else max(round(held), self.before or 0)
                 reports = build(script, request.get("functions") or None, log=lambda text: send({"log": text}),
                                 cwd=Path(cwd) if cwd else None, verify=bool(request.get("verify")),
                                 profile=bool(request.get("profile")), run=request.get("run"), take=True)

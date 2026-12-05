@@ -145,8 +145,9 @@ def lost(item: record.Entry) -> WorkerLost:
 
 def over_memory(passed: Any) -> str:
     """The words of a build stopped at its worker's memory ceiling, of what its state says of it (``ceilingPassed``:
-    the memory it reached, the ceiling, and what the worker held as the build began): where the ceiling is below what
-    the worker held before the model did anything, the ceiling is the thing to raise; else the model or the ceiling."""
+    the memory it reached, the ceiling, and what the worker held before the model did anything: its kernel loaded,
+    ``Serving.held_before``): where the ceiling is below that, the ceiling is the thing to raise; else the model or the
+    ceiling."""
     passed = passed if isinstance(passed, dict) else {}
     used, ceiling, before = (passed.get(name) for name in ("used", "ceiling", "before"))
     said = "the worker passed its memory ceiling (CAD_WORKER_CEILING_MB) during the build and was stopped"
