@@ -56,6 +56,8 @@ MIRRORS: dict[str, tuple[str, str]] = {
     **{f"{document_type} solve": (f"cad.{document_type}", "solve") for document_type in ("model", "xbf", "step")},
     # The joint stops of a document with a mechanism: the kernel's, one signature for every B-rep type.
     **{f"{document_type} ranges": (f"cad.{document_type}", "ranges") for document_type in ("model", "xbf", "step")},
+    # A mesh's previews, written into the G-code sliced from it: one signature for every mesh type that has them.
+    **{f"{document_type} thumbnails": (f"cad.{document_type}", "thumbnails") for document_type in ("stl", "threemf")},
 }
 
 # The engine snapshot's options (``cad.engine.snapshot``).

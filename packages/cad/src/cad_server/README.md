@@ -80,8 +80,8 @@ cad_server/
   names it: `cad model export <id>`, `cad xbf export`, `cad step snapshot`, `cad glb inspect`,
   `cad urdf validate`. `model` is a model the engine holds, by its document id, with no file. `export`,
   `snapshot` and `inspect` are shared by every type that has them; every other operation is named for
-  what it does -- `dfm`, `interference`, `solve`, `ranges`, `drc`, `erc`, `validate` -- each a check whose
-  findings carry a severity, a code and a location (`--json`). `cad <type> --help` lists a type's
+  what it does -- `dfm`, `interference`, `solve`, `ranges`, `thumbnails`, `drc`, `erc`, `validate` -- the checks
+  among them each answer findings with a severity, a code and a location (`--json`). `cad <type> --help` lists a type's
   operations, `cad <type> <operation> --help` its options, and a file of another type is refused by name
   (`cli/document_types.py`, each type's module `cli/<type>.py`).
 - **Integrations**, for a tool's own files that are no document type: `cad mujoco check MODEL.xml`

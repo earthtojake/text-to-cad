@@ -30,9 +30,9 @@ TYPES = {
     "model": ("export", "snapshot", "inspect", "dfm", "interference", "solve", "ranges"),
     "xbf": ("export", "snapshot", "inspect", "dfm", "interference", "solve", "ranges"),
     "step": ("export", "snapshot", "inspect", "dfm", "interference", "solve", "ranges"),
-    "stl": ("export", "snapshot", "dfm"),
+    "stl": ("export", "snapshot", "dfm", "thumbnails"),
     "glb": ("export", "snapshot", "inspect", "dfm"),
-    "threemf": ("export", "snapshot", "dfm"),
+    "threemf": ("export", "snapshot", "dfm", "thumbnails"),
     "dxf": ("snapshot", "dfm"),
     "urdf": ("snapshot", "validate"),
     "srdf": ("snapshot", "validate"),
@@ -134,7 +134,7 @@ class TheCommandTable(unittest.TestCase):
         from cad.registry import DOCUMENT_TYPES as TYPES_TABLE
         from cad_server.cli.document_types import OPERATIONS
 
-        rest = {"export": ["out.step"], "snapshot": ["out.png"], "dfm": []}
+        rest = {"export": ["out.step"], "snapshot": ["out.png"], "dfm": [], "thumbnails": ["--gcode", "plate_1.gcode"]}
         for document_type, operation in sorted(OPERATIONS):
             entry = TYPES_TABLE[document_type]
             if not entry.has_file:
@@ -251,7 +251,7 @@ class TheCommandTable(unittest.TestCase):
         # never the type's whole help after it; a type named with no operation at all shows its help.
         code, out, err = _run(["stl", "inspect", "part.stl"])
         self.assertEqual((code, out), (2, ""))
-        self.assertEqual(err, "cad stl: cad stl has no operation 'inspect'; it has export, snapshot, dfm; "
+        self.assertEqual(err, "cad stl: cad stl has no operation 'inspect'; it has export, snapshot, dfm, thumbnails; "
                               "'cad stl --help' says what each does\n")
         code, out, err = _run(["step", "exprt", "--json"])
         self.assertEqual((code, err), (2, ""))

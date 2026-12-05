@@ -1928,6 +1928,34 @@
        "help": 46
       }
      ]
+    },
+    {
+     "command": "cad stl thumbnails",
+     "summary": "draw it at the sizes a G-code sliced from it asks for (its `; thumbnails =` line), written into that G-code as the previews a printer's screen shows (--gcode)",
+     "usage": "cad stl thumbnails --gcode GCODE [--json] SOURCE",
+     "description": 83,
+     "arguments": [
+      {
+       "name": "SOURCE",
+       "help": 84
+      }
+     ],
+     "options": [
+      {
+       "flags": [
+        "--gcode"
+       ],
+       "metavar": "GCODE",
+       "help": 85,
+       "required": true
+      },
+      {
+       "flags": [
+        "--json"
+       ],
+       "help": 46
+      }
+     ]
     }
    ]
   },
@@ -1943,7 +1971,7 @@
      "arguments": [
       {
        "name": "SRC",
-       "help": 83
+       "help": 86
       },
       {
        "name": "DST",
@@ -1967,7 +1995,7 @@
      "arguments": [
       {
        "name": "SRC",
-       "help": 84,
+       "help": 87,
        "optional": true
       },
       {
@@ -2075,7 +2103,7 @@
      "arguments": [
       {
        "name": "document",
-       "help": 83
+       "help": 86
       },
       {
        "name": "ref",
@@ -2114,7 +2142,7 @@
      "arguments": [
       {
        "name": "SOURCE",
-       "help": 85
+       "help": 88
       }
      ],
      "options": [
@@ -2229,7 +2257,7 @@
      "arguments": [
       {
        "name": "SRC",
-       "help": 86
+       "help": 89
       },
       {
        "name": "DST",
@@ -2253,7 +2281,7 @@
      "arguments": [
       {
        "name": "SRC",
-       "help": 87,
+       "help": 90,
        "optional": true
       },
       {
@@ -2362,7 +2390,7 @@
      "arguments": [
       {
        "name": "SOURCE",
-       "help": 88
+       "help": 91
       }
      ],
      "options": [
@@ -2462,6 +2490,34 @@
        "help": 46
       }
      ]
+    },
+    {
+     "command": "cad threemf thumbnails",
+     "summary": "draw it at the sizes a G-code sliced from it asks for (its `; thumbnails =` line), written into that G-code as the previews a printer's screen shows (--gcode)",
+     "usage": "cad threemf thumbnails --gcode GCODE [--json] SOURCE",
+     "description": 83,
+     "arguments": [
+      {
+       "name": "SOURCE",
+       "help": 84
+      }
+     ],
+     "options": [
+      {
+       "flags": [
+        "--gcode"
+       ],
+       "metavar": "GCODE",
+       "help": 85,
+       "required": true
+      },
+      {
+       "flags": [
+        "--json"
+       ],
+       "help": 46
+      }
+     ]
     }
    ]
   },
@@ -2477,7 +2533,7 @@
      "arguments": [
       {
        "name": "SRC",
-       "help": 89,
+       "help": 92,
        "optional": true
       },
       {
@@ -2582,11 +2638,11 @@
      "command": "cad dxf dfm",
      "summary": "check it as a sheet's cut file (--process sheet): closed contours, nothing cut twice, features against the kerf and the thickness, the sheet's size",
      "usage": "cad dxf dfm [--process {sheet}] [--material MATERIAL] [--units {mm,cm,m,in,ft}] [--thickness THICKNESS] [--k-factor FACTOR] [--bend-radius RADIUS] [--kerf KERF] [--sheet-size SIZE] [--strict] [--json] SOURCE",
-     "description": 90,
+     "description": 93,
      "arguments": [
       {
        "name": "SOURCE",
-       "help": 91
+       "help": 94
       }
      ],
      "options": [
@@ -2595,7 +2651,7 @@
         "--process"
        ],
        "metavar": "{sheet}",
-       "help": 92,
+       "help": 95,
        "choices": [
         "sheet"
        ],
@@ -2685,7 +2741,7 @@
      "arguments": [
       {
        "name": "SRC",
-       "help": 93,
+       "help": 96,
        "optional": true
       },
       {
@@ -2790,11 +2846,11 @@
      "command": "cad urdf validate",
      "summary": "check it for conformance: structure, joints, inertials, mesh references",
      "usage": "cad urdf validate [--strict] [--packages NAME=PATH] [--verbose] [--json] PATH",
-     "description": 94,
+     "description": 97,
      "arguments": [
       {
        "name": "PATH",
-       "help": 95
+       "help": 98
       }
      ],
      "options": [
@@ -2802,21 +2858,21 @@
        "flags": [
         "--strict"
        ],
-       "help": 96
+       "help": 99
       },
       {
        "flags": [
         "--packages"
        ],
        "metavar": "NAME=PATH",
-       "help": 97,
+       "help": 100,
        "repeatable": true
       },
       {
        "flags": [
         "--verbose"
        ],
-       "help": 98
+       "help": 101
       },
       {
        "flags": [
@@ -2840,7 +2896,7 @@
      "arguments": [
       {
        "name": "SRC",
-       "help": 99,
+       "help": 102,
        "optional": true
       },
       {
@@ -2945,11 +3001,11 @@
      "command": "cad srdf validate",
      "summary": "check it against its URDF: every name, chain, state and disabled pair",
      "usage": "cad srdf validate [--strict] [--urdf URDF] [--verbose] [--json] PATH",
-     "description": 100,
+     "description": 103,
      "arguments": [
       {
        "name": "PATH",
-       "help": 101
+       "help": 104
       }
      ],
      "options": [
@@ -2957,20 +3013,20 @@
        "flags": [
         "--strict"
        ],
-       "help": 102
+       "help": 105
       },
       {
        "flags": [
         "--urdf"
        ],
        "metavar": "URDF",
-       "help": 103
+       "help": 106
       },
       {
        "flags": [
         "--verbose"
        ],
-       "help": 104
+       "help": 107
       },
       {
        "flags": [
@@ -2991,11 +3047,11 @@
      "command": "cad kicad_pcb export",
      "summary": "write its fabrication and 3D outputs with KiCad into a folder: gerbers, drill, pos, bom, step, glb, odb, ipc2581, pdf or dxf",
      "usage": "cad kicad_pcb export --to {gerbers,drill,pos,bom,step,glb,odb,ipc2581,pdf,dxf} --out DIR [--json] BOARD",
-     "description": 105,
+     "description": 108,
      "arguments": [
       {
        "name": "BOARD",
-       "help": 106
+       "help": 109
       }
      ],
      "options": [
@@ -3004,7 +3060,7 @@
         "--to"
        ],
        "metavar": "{gerbers,drill,pos,bom,step,glb,odb,ipc2581,pdf,dxf}",
-       "help": 107,
+       "help": 110,
        "choices": [
         "gerbers",
         "drill",
@@ -3025,14 +3081,14 @@
         "--out"
        ],
        "metavar": "DIR",
-       "help": 108,
+       "help": 111,
        "required": true
       },
       {
        "flags": [
         "--json"
        ],
-       "help": 109
+       "help": 112
       }
      ]
     },
@@ -3043,7 +3099,7 @@
      "arguments": [
       {
        "name": "SRC",
-       "help": 110,
+       "help": 113,
        "optional": true
       },
       {
@@ -3147,7 +3203,7 @@
         "--window"
        ],
        "metavar": "X0,Y0,X1,Y1",
-       "help": 111
+       "help": 114
       }
      ]
     },
@@ -3155,11 +3211,11 @@
      "command": "cad kicad_pcb inspect",
      "summary": "what the board holds: its format, thickness, size, layers, parts and nets",
      "usage": "cad kicad_pcb inspect [--json] BOARD",
-     "description": 112,
+     "description": 115,
      "arguments": [
       {
        "name": "BOARD",
-       "help": 106
+       "help": 109
       }
      ],
      "options": [
@@ -3167,7 +3223,7 @@
        "flags": [
         "--json"
        ],
-       "help": 109
+       "help": 112
       }
      ]
     },
@@ -3175,11 +3231,11 @@
      "command": "cad kicad_pcb drc",
      "summary": "KiCad's design rule check: errors and unconnected items fail it, warnings are said",
      "usage": "cad kicad_pcb drc [--json] BOARD",
-     "description": 113,
+     "description": 116,
      "arguments": [
       {
        "name": "BOARD",
-       "help": 114
+       "help": 117
       }
      ],
      "options": [
@@ -3202,11 +3258,11 @@
      "command": "cad kicad_sch export",
      "summary": "write it with KiCad: a pdf, an svg per sheet, the netlist or a BOM, into a folder",
      "usage": "cad kicad_sch export --to {pdf,svg,netlist,bom} --out DIR [--json] SCHEMATIC",
-     "description": 115,
+     "description": 118,
      "arguments": [
       {
        "name": "SCHEMATIC",
-       "help": 116
+       "help": 119
       }
      ],
      "options": [
@@ -3215,7 +3271,7 @@
         "--to"
        ],
        "metavar": "{pdf,svg,netlist,bom}",
-       "help": 117,
+       "help": 120,
        "choices": [
         "pdf",
         "svg",
@@ -3230,14 +3286,14 @@
         "--out"
        ],
        "metavar": "DIR",
-       "help": 108,
+       "help": 111,
        "required": true
       },
       {
        "flags": [
         "--json"
        ],
-       "help": 109
+       "help": 112
       }
      ]
     },
@@ -3245,11 +3301,11 @@
      "command": "cad kicad_sch snapshot",
      "summary": "draw one sheet flat, as KiCad's schematic editor shows it, into a PNG",
      "usage": "cad kicad_sch snapshot SRC OUT.png [options] | --job PACKET [SRC] [options]",
-     "description": 118,
+     "description": 121,
      "arguments": [
       {
        "name": "SRC",
-       "help": 119,
+       "help": 122,
        "optional": true
       },
       {
@@ -3353,13 +3409,13 @@
         "--sheet"
        ],
        "metavar": "PATH",
-       "help": 120
+       "help": 123
       },
       {
        "flags": [
         "--border"
        ],
-       "help": 121
+       "help": 124
       }
      ]
     },
@@ -3367,15 +3423,15 @@
      "command": "cad kicad_sch inspect",
      "summary": "what the schematic holds: its sheets, parts and nets; with a ref, what that names",
      "usage": "cad kicad_sch inspect [--json] SCHEMATIC [REF]",
-     "description": 122,
+     "description": 125,
      "arguments": [
       {
        "name": "SCHEMATIC",
-       "help": 116
+       "help": 119
       },
       {
        "name": "REF",
-       "help": 123,
+       "help": 126,
        "optional": true
       }
      ],
@@ -3384,7 +3440,7 @@
        "flags": [
         "--json"
        ],
-       "help": 109
+       "help": 112
       }
      ]
     },
@@ -3392,11 +3448,11 @@
      "command": "cad kicad_sch erc",
      "summary": "KiCad's electrical rules check: errors fail it, warnings are said",
      "usage": "cad kicad_sch erc [--json] SCHEMATIC",
-     "description": 124,
+     "description": 127,
      "arguments": [
       {
        "name": "SCHEMATIC",
-       "help": 125
+       "help": 128
       }
      ],
      "options": [
@@ -3421,11 +3477,11 @@
      "command": "cad mujoco check",
      "summary": "compile a MuJoCo model (an MJCF) with MuJoCo and check it: what MuJoCo refuses or warns of, the model-health checks, what collides as what, and the contact excludes",
      "usage": "cad mujoco check [--strict] [--verbose] [--json] PATH",
-     "description": 126,
+     "description": 129,
      "arguments": [
       {
        "name": "PATH",
-       "help": 127
+       "help": 130
       }
      ],
      "options": [
@@ -3433,13 +3489,13 @@
        "flags": [
         "--strict"
        ],
-       "help": 102
+       "help": 105
       },
       {
        "flags": [
         "--verbose"
        ],
-       "help": 104
+       "help": 107
       },
       {
        "flags": [
@@ -3457,7 +3513,7 @@
    "command": "cad cache",
    "summary": "cad's cache: dir, prune (what this release cannot use), clean (all of it)",
    "usage": "cad cache {dir,prune,clean} ...",
-   "description": 128,
+   "description": 131,
    "arguments": [
     {
      "name": "{dir,prune,clean} ...",
@@ -3473,29 +3529,29 @@
    "command": "cad cache dir",
    "summary": "print where cad's cache is",
    "usage": "cad cache dir",
-   "description": 129
+   "description": 132
   },
   {
    "command": "cad cache prune",
    "summary": "remove what this release of cad cannot use",
    "usage": "cad cache prune",
-   "description": 130
+   "description": 133
   },
   {
    "command": "cad cache clean",
    "summary": "remove all of cad's cache; cad makes it again as it needs it",
    "usage": "cad cache clean",
-   "description": 131
+   "description": 134
   },
   {
    "command": "cad delete",
    "summary": "delete documents: record, cached document, the engine's copy",
    "usage": "cad delete [--dry-run] [--yes] [--json] DOC [DOC ...]",
-   "description": 132,
+   "description": 135,
    "arguments": [
     {
      "name": "DOC",
-     "help": 133,
+     "help": 136,
      "repeatable": true
     }
    ],
@@ -3504,32 +3560,12 @@
      "flags": [
       "--dry-run"
      ],
-     "help": 134
+     "help": 137
     },
     {
      "flags": [
       "-y",
       "--yes"
-     ],
-     "help": 135
-    },
-    {
-     "flags": [
-      "--json"
-     ],
-     "help": 136
-    }
-   ]
-  },
-  {
-   "command": "cad doctor",
-   "summary": "report this cad, its folders, its kernel and the server; it changes nothing",
-   "usage": "cad doctor [--check] [--json]",
-   "description": 137,
-   "options": [
-    {
-     "flags": [
-      "--check"
      ],
      "help": 138
     },
@@ -3542,16 +3578,36 @@
    ]
   },
   {
+   "command": "cad doctor",
+   "summary": "report this cad, its folders, its kernel and the server; it changes nothing",
+   "usage": "cad doctor [--check] [--json]",
+   "description": 140,
+   "options": [
+    {
+     "flags": [
+      "--check"
+     ],
+     "help": 141
+    },
+    {
+     "flags": [
+      "--json"
+     ],
+     "help": 142
+    }
+   ]
+  },
+  {
    "command": "cad mcp",
    "summary": "serve the CAD app to the agent app that starts it, over MCP on stdin and stdout",
    "usage": "cad mcp",
-   "description": 140
+   "description": 143
   },
   {
    "command": "cad plugin",
    "summary": "the plugin in your agent apps: `install` puts it in or updates it; `update auto`: whether cad's updates update it too",
    "usage": "cad plugin {install} ...",
-   "description": 141,
+   "description": 144,
    "arguments": [
     {
      "name": "{install} ...",
@@ -3566,7 +3622,7 @@
    "command": "cad plugin install",
    "summary": "install the plugin in every agent app found on this computer, or update it there",
    "usage": "cad plugin install",
-   "description": 142
+   "description": 145
   },
   {
    "command": "cad plugin update",
@@ -3585,7 +3641,7 @@
    "command": "cad plugin update auto",
    "summary": "show or change whether cad's updates update the plugin too",
    "usage": "cad plugin update auto [{status,on,off}]",
-   "description": 143,
+   "description": 146,
    "arguments": [
     {
      "name": "{status,on,off}",
@@ -3602,13 +3658,13 @@
    "command": "cad run",
    "summary": "run a script (or -m, -c) as uv run does, cad pinned at this device's release with the integrations its imports use",
    "usage": "cad run [uv run's options] SCRIPT.py [ARGS...] | -m MODULE [ARGS...] | -c CODE [ARGS...] | COMMAND [ARGS...]",
-   "description": 144
+   "description": 147
   },
   {
    "command": "cad server",
    "summary": "the cad server: start, stop, status",
    "usage": "cad server [--rotate-token] [--yes] {start,stop,status} ...",
-   "description": 145,
+   "description": 148,
    "arguments": [
     {
      "name": "{start,stop,status} ...",
@@ -3624,14 +3680,14 @@
      "flags": [
       "--rotate-token"
      ],
-     "help": 146
+     "help": 149
     },
     {
      "flags": [
       "-y",
       "--yes"
      ],
-     "help": 147
+     "help": 150
     }
    ]
   },
@@ -3639,20 +3695,20 @@
    "command": "cad server start",
    "summary": "start the cad server where it is not running",
    "usage": "cad server start [--port PORT] [--foreground]",
-   "description": 148,
+   "description": 151,
    "options": [
     {
      "flags": [
       "--port"
      ],
      "metavar": "PORT",
-     "help": 149
+     "help": 152
     },
     {
      "flags": [
       "--foreground"
      ],
-     "help": 150
+     "help": 153
     }
    ]
   },
@@ -3665,7 +3721,7 @@
      "flags": [
       "--json"
      ],
-     "help": 151
+     "help": 154
     }
    ]
   },
@@ -3678,7 +3734,7 @@
      "flags": [
       "--json"
      ],
-     "help": 152
+     "help": 155
     }
    ]
   },
@@ -3686,7 +3742,7 @@
    "command": "cad telemetry",
    "summary": "show or change the usage stats and crash reports CAD sends: status, on, off",
    "usage": "cad telemetry [{status,on,off}]",
-   "description": 153,
+   "description": 156,
    "arguments": [
     {
      "name": "{status,on,off}",
@@ -3703,7 +3759,7 @@
    "command": "cad update",
    "summary": "update cad now to the newest release; `update auto`: whether it does so itself",
    "usage": "cad update\ncad update auto [{status,on,off}]",
-   "description": 154,
+   "description": 157,
    "arguments": [
     {
      "name": "{auto} ...",
@@ -3717,7 +3773,7 @@
    "command": "cad update auto",
    "summary": "show or change whether cad updates itself: status, on, off",
    "usage": "cad update auto [{status,on,off}]",
-   "description": 155,
+   "description": 158,
    "arguments": [
     {
      "name": "{status,on,off}",
@@ -3734,11 +3790,11 @@
    "command": "cad viewer",
    "summary": "open a viewer page on the running cad server",
    "usage": "cad viewer [--host HOST] [--port PORT] [--json] [--no-open] [--dist DIST] [--api-only] [FILE ...]",
-   "description": 156,
+   "description": 159,
    "arguments": [
     {
      "name": "FILE",
-     "help": 157,
+     "help": 160,
      "optional": true,
      "repeatable": true
     }
@@ -3749,39 +3805,39 @@
       "--host"
      ],
      "metavar": "HOST",
-     "help": 158
+     "help": 161
     },
     {
      "flags": [
       "--port"
      ],
      "metavar": "PORT",
-     "help": 159
+     "help": 162
     },
     {
      "flags": [
       "--json"
      ],
-     "help": 160
+     "help": 163
     },
     {
      "flags": [
       "--no-open"
      ],
-     "help": 161
+     "help": 164
     },
     {
      "flags": [
       "--dist"
      ],
      "metavar": "DIST",
-     "help": 162
+     "help": 165
     },
     {
      "flags": [
       "--api-only"
      ],
-     "help": 163
+     "help": 166
     }
    ]
   }
@@ -3870,6 +3926,9 @@
   "printing, the one process a mesh is checked for (the default); cnc, sheet and molding are judged on exact geometry: check the part's STEP or model for them.",
   "the file's length units (mm, cm, m, in, ft): an STL's (default mm), or a DXF's (default the ones it declares; needed where it declares none, as an R12 file).",
   "rank the candidates instead: printing the orientations.",
+  "Draw the model into the preview pictures a G-code's printer shows, and write them into the G-code.",
+  "the mesh the G-code was sliced from.",
+  "the G-code to write the thumbnails into.",
   "the .glb file",
   "the .glb file; with --job, drawn in place of every job's input",
   "the .glb file to check.",

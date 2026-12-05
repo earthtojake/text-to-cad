@@ -10,6 +10,7 @@ export const DOCUMENT_TYPE_REGISTRY = Object.freeze({
     "interference",
     "solve",
     "ranges",
+    "thumbnails",
     "drc",
     "erc",
     "validate"
@@ -93,7 +94,8 @@ export const DOCUMENT_TYPE_REGISTRY = Object.freeze({
       "operations": [
         "export",
         "snapshot",
-        "dfm"
+        "dfm",
+        "thumbnails"
       ],
       "decorator": true
     },
@@ -126,7 +128,8 @@ export const DOCUMENT_TYPE_REGISTRY = Object.freeze({
       "operations": [
         "export",
         "snapshot",
-        "dfm"
+        "dfm",
+        "thumbnails"
       ],
       "decorator": true
     },

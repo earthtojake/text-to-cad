@@ -7,6 +7,7 @@
     "interference",
     "solve",
     "ranges",
+    "thumbnails",
     "drc",
     "erc",
     "validate"
@@ -311,6 +312,12 @@
           "summary": "check it can be 3D printed (--process printing), measured as a mesh and judged against general, cited rules",
           "integration": "trimesh",
           "engine": false
+        },
+        {
+          "name": "thumbnails",
+          "summary": "draw it at the sizes a G-code sliced from it asks for (its `; thumbnails =` line), written into that G-code as the previews a printer's screen shows (--gcode)",
+          "integration": null,
+          "engine": false
         }
       ],
       "decorator": true,
@@ -422,6 +429,12 @@
           "name": "dfm",
           "summary": "check it can be 3D printed (--process printing), measured as a mesh and judged against general, cited rules",
           "integration": "trimesh",
+          "engine": false
+        },
+        {
+          "name": "thumbnails",
+          "summary": "draw it at the sizes a G-code sliced from it asks for (its `; thumbnails =` line), written into that G-code as the previews a printer's screen shows (--gcode)",
+          "integration": null,
           "engine": false
         }
       ],
