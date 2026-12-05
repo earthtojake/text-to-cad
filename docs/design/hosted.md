@@ -571,7 +571,8 @@ MCP call comes from its app's own servers; an account's reads of its own documen
 anything else is `404`. A reply is the computer's (`cad._mcp.tunnel`): a body past 4 MiB is answered a range at a time
 as the page asks for it (`206`, `Content-Range`, the route's `ETag` or one of the body's SHA-256), one longer without
 a range `502`, and a body over 4 KiB travels gzipped (`encoding: "gzip"`) where it is JSON or that saves a tenth (a
-pack, gzip members already, never). `cad_open`, `cad_sync` and `cad_http` keep the computer's names; the computer's
+pack, gzip members already, never). A `HEAD` answers the headers its `GET` carries, the body's whole length
+(`content-length`) among them, and no body, so the page can size a file and plan its ranges before it reads one. `cad_open`, `cad_sync` and `cad_http` keep the computer's names; the computer's
 page capability (`dev.texttocad/httpToken`) has no part here, as the token is the app's and every call is the
 account's own.
 

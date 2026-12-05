@@ -16,7 +16,8 @@
  * (`GET`, `HEAD`) of `/app`, the view core's files (`/libcad/...`, the viewer's own assets), a document's manifest and
  * packs and a share's, each by the route the web viewer's page reads it by; anything else is `404`, any other method
  * `405`. A reply is `{status, headers, body (base64), encoding?}`, as the computer's: a body past 4 MiB is answered a
- * range at a time (`206`, `Content-Range`, an `ETag`), as the page asks for it, and one worth it travels gzipped.
+ * range at a time (`206`, `Content-Range`, an `ETag`), as the page asks for it, and one worth it travels gzipped. A
+ * `HEAD` answers the headers its `GET` carries, the body's whole length among them, and no body.
  */
 
 import packageJson from "../../package.json";
@@ -186,8 +187,16 @@ async function reply(answer: Response, method: string, range: string | null): Pr
   const headers: Record<string, string> = {};
   answer.headers.forEach((value, name) => { if (KEPT.has(name) || name === "allow") headers[name] = value; });
   let status = answer.status;
-  let body: Uint8Array = method === "HEAD" || status === 304 ? new Uint8Array() : new Uint8Array(await answer.arrayBuffer());
-  if (method === "HEAD") await answer.body?.cancel();
+  if (method === "HEAD") {
+    // The headers the route's GET would carry, its length among them (the whole body's, as the route sends it: what
+    // the page sizes a download and plans its ranges by), and no body.
+    let length = answer.headers.get("content-length");
+    if (length === null && answer.body && status !== 304) length = String((await answer.arrayBuffer()).byteLength);
+    else await answer.body?.cancel();
+    if (length !== null && status !== 304) headers["content-length"] = length;
+    return { status, headers, body: "" };
+  }
+  let body: Uint8Array = status === 304 ? new Uint8Array() : new Uint8Array(await answer.arrayBuffer());
   const asked = range ? /^bytes=(\d+)-(\d*)$/.exec(range.trim()) : null;
   if (status === 200 && asked && body.byteLength > REPLY_BYTES) {
     const length = body.byteLength;

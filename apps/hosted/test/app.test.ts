@@ -219,6 +219,26 @@ describe("cad_http", () => {
     expect(await http(token, "/app", {}, "HEAD")).toMatchObject({ status: 200, body: "" });
   });
 
+  it("answers a HEAD with the headers the route answers, its length among them, and no body", async () => {
+    const ada = await fresh();
+    const { entry } = await pushed(ada, "bracket.stl", [["bracket.stl", "solid bracket"]]);
+    const share = await (await call("/v1/shares", { method: "POST", as: ada, body: { source: entry.id } })).json<{ id: string }>();
+    const token = await tokenOf(ada, ["cad:read"]);
+    const manifest = await http(token, `/v1/documents/${entry.id}/manifest`);
+    const [pack] = JSON.parse(new TextDecoder().decode(await bodyOf(manifest))).files["bracket.stl"].at[0];
+    for (const url of [`/v1/documents/${entry.id}/packs/${pack}`, `/v1/shares/${share.id}/packs/${pack}`,
+                       `/v1/documents/${entry.id}/manifest`, `/v1/shares/${share.id}`]) {
+      const got = await bodyOf(await http(token, url));
+      const head = await http(token, url, {}, "HEAD");
+      expect(head, url).toMatchObject({ status: 200, body: "", headers: { "content-length": String(got.byteLength) } });
+      expect(head.encoding, url).toBeUndefined();
+    }
+    // A body longer than one reply: its length, which the page reads it by a range at a time.
+    const wasm = await http(token, "/libcad/libcad.0123456789abcdef.wasm", {}, "HEAD");
+    expect(wasm).toMatchObject({ status: 200, body: "", headers: { "content-length": String(WASM.byteLength),
+                                                                    "content-type": "application/wasm" } });
+  });
+
   it("answers nothing but the page's reads, and needs the read scope", async () => {
     const ada = await fresh();
     const { entry } = await pushed(ada, "a.step", [["a.step", "ISO-10303-21;"]]);
