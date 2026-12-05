@@ -3,7 +3,10 @@ import { afterEach, describe, expect, it, vi } from "vitest";
 
 import { sha256, stamp } from "../src/auth/secrets";
 import { clientKey } from "../src/http";
-import { address, api, Browser, mail, mailedCode, ORIGIN } from "./browser";
+import { codeMail } from "../src/auth/mail";
+import { authorizeUrl, consent, register } from "./apps";
+import { address, api, Browser, call, mail, mailedCode, ORIGIN } from "./browser";
+import { start } from "./computer";
 
 
 afterEach(() => {
@@ -121,9 +124,22 @@ describe("signing in with an email code", () => {
       const answer = await browser.post("/signin/email/verify", { code: wrong(code) });
       expect(await answer.text()).toContain(`Wrong code. ${left} ${left === 1 ? "try" : "tries"} left.`);
     }
-    const last = await browser.post("/signin/email/verify", { code: wrong(code) });
-    expect(await last.text()).toContain("Too many wrong codes");
+    const last = await browser.post("/signin/email/verify", { code: wrong(code), next: "/account" });
+    expect(last.status).toBe(400);
+    const dead = await last.text();
+    // Out of tries, the code has a page of its own: why, and one button, which mails a new one.
+    expect(dead).toContain("<h1>That code no longer works</h1>");
+    expect(dead).toContain('<p class="notice bad" role="alert">Too many wrong codes.</p>');
+    expect(dead).not.toContain('name="code"');
+    expect(dead.match(/<button/g)?.length).toBe(1);
+    expect(dead).toContain(`<form method="post" action="/signin/email"><input type="hidden" name="email" value="${email}">
+<input type="hidden" name="next" value="/account"><button class="btn wide primary">Send a new code</button></form>`);
     expect(browser.cookies.has("cad_email")).toBe(false);
+    // One click of it, from that page: a new code, which signs in.
+    const fresh = await browser.post("/signin/email", { email, next: "/account" });
+    expect(fresh.status).toBe(200);
+    expect(await fresh.text()).toContain("<h1>Check your email</h1>");
+    expect(browser.cookies.has("cad_email")).toBe(true);
 
     // Four wrong, then the right one: the fifth try (from another browser: the sign-in limit counts a minute's).
     const again = await atSignin();
@@ -142,7 +158,12 @@ describe("signing in with an email code", () => {
     await env.DB.prepare("UPDATE email_codes SET expires = ?1 WHERE id = ?2").bind(stamp(Date.now() - 1000), id).run();
     const expired = await late.post("/signin/email/verify", { code: code3 });
     expect(expired.status).toBe(400);
-    expect(await expired.text()).toContain("expired");
+    const out = await expired.text();
+    expect(out).toContain("<h1>That code no longer works</h1>");
+    expect(out).toContain("It expired: a code works for 10 minutes.");
+    expect(out).toContain(`<input type="hidden" name="email" value="${third}">`);
+    expect(out.match(/<button/g)?.length).toBe(1);
+    expect(late.cookies.has("cad_email")).toBe(false);
   });
 
   it("counts every try before it compares one: guesses at once, from many clients with the cookie, end the code", async () => {
@@ -271,7 +292,85 @@ describe("signing in with an email code", () => {
     await browser.post("/signin/email", { email });
     const code = await mailedCode(email);
     const answer = await browser.post("/signin/email/verify", { code: wrong(code) });
-    expect(await answer.text()).toContain("Too many wrong codes: ask for a new one.");
+    const text = await answer.text();
+    expect(text).toContain("<h1>That code no longer works</h1>");
+    expect(text).toContain("Too many wrong codes.");
+    expect(text).toContain('<button class="btn wide primary">Send a new code</button>');
+  });
+
+  it("asks for the code on a page of its own, with a new code and another address one click away", async () => {
+    const email = address();
+    const browser = await atSignin();
+    const sent = await browser.post("/signin/email", { email, next: "/device?code=BCDF-GHJK" });
+    const page = await sent.text();
+    expect(page).toContain("<h1>Check your email</h1>");
+    expect(page).toContain(`<p class="lead">Enter the code sent to <strong>${email}</strong></p>`);
+    expect(page).toMatch(/<input id="code" class="digits" name="code" inputmode="numeric" autocomplete="one-time-code"[^>]*maxlength="9"[^>]*required autofocus>/);
+    expect(page.match(/class="btn wide primary"/g)?.length).toBe(1);
+    expect(page).toContain('<button class="btn wide primary">Sign in</button>');
+    expect(page).toContain(`<form method="post" action="/signin/email"><input type="hidden" name="email" value="${email}">
+<input type="hidden" name="next" value="/device?code=BCDF-GHJK"><button class="btn quiet">Send a new code</button></form>`);
+    expect(page).toContain('<a href="/signin?next=%2Fdevice%3Fcode%3DBCDF-GHJK">Use another email</a>');
+    // A wrong code says how many tries are left, on the same page.
+    const first = await mailedCode(email);
+    const wrongly = await (await browser.post("/signin/email/verify", { code: wrong(first), next: "/device?code=BCDF-GHJK" })).text();
+    expect(wrongly).toContain('<p class="notice bad" role="alert">Wrong code. 4 tries left.</p>');
+    expect(wrongly).toContain("<h1>Check your email</h1>");
+    expect(wrongly).toContain('<input type="hidden" name="next" value="/device?code=BCDF-GHJK">');
+  });
+
+  it("sends a new code by the sign-in page's own post: from the service's page alone, counted as a first one is", async () => {
+    const email = address();
+    const browser = await atSignin();
+    expect((await browser.post("/signin/email", { email })).status).toBe(200);
+    const first = await mailedCode(email);
+    // "Send a new code", from the page that asks for the code: the code before ends, the new one signs in.
+    const again = await browser.post("/signin/email", { email, next: "/account" });
+    expect(again.status).toBe(200);
+    let second = await mailedCode(email);
+    for (let tries = 0; second === first && tries < 100; tries += 1) {
+      await new Promise((resolve) => setTimeout(resolve, 20));
+      second = await mailedCode(email);
+    }
+    expect(await env.DB.prepare("SELECT count(*) AS n FROM email_codes WHERE email = ?1").bind(email).first("n")).toBe(1);
+    // Posted from another site's page, it mails nothing.
+    const forged = await browser.post("/signin/email", { email, next: "/account" }, { origin: "https://elsewhere.example" });
+    expect(forged.status).toBe(403);
+    // Each is one of the client's five an hour for the address: three more, and the next is refused.
+    for (let sent = 2; sent < 5; sent += 1) expect((await browser.post("/signin/email", { email })).status, String(sent)).toBe(200);
+    const sixth = await browser.post("/signin/email", { email });
+    expect(sixth.status).toBe(429);
+    expect(await sixth.text()).toContain("Too many codes were mailed: try again later.");
+    // Five mailed, and the one refused counted too.
+    expect(await env.DB.prepare("SELECT count FROM counters WHERE key = ?1")
+      .bind(`mail:pair:${await sha256(`${email}\n${clientKey(browser.address)}`)}`).first("count")).toBe(6);
+  });
+
+  it("mails the code as plain text and as HTML that draws on nothing: the name, the code, and what holds for it", async () => {
+    const email = address();
+    const browser = await atSignin();
+    await browser.post("/signin/email", { email });
+    const code = await mailedCode(email);
+    const text = (await mail(email))!;
+    expect(text).toBe(codeMail(code, email).text);
+    expect(text.startsWith("cad.fun\n\n")).toBe(true);
+    for (const part of [text, (await mail(email, "html"))!]) {
+      expect(part).toContain("cad.fun");
+      expect(part).toContain(code);
+      expect(part).toContain(email);
+      expect(part).toContain("It works for 10 minutes, and only in the browser that asked for it.");
+      expect(part).toContain("If you did not ask to sign in, ignore this mail: nothing happens without the code.");
+    }
+    const html = (await mail(email, "html"))!;
+    expect(html).toBe(codeMail(code, email).html);
+    // Nothing a mail program would fetch, follow or run.
+    expect(html).not.toMatch(/<img|<a\b|<link|<script|<iframe|<form|url\(|@import|https?:/i);
+    expect(html).toMatch(new RegExp(`<p class="code"[^>]*>${code}</p>`));
+    // What an address could carry is text in it.
+    const odd = codeMail("12345678", '"<b>"@example.com');
+    expect(odd.html).toContain("&#34;&#60;b&#62;&#34;@example.com");
+    expect(odd.html).not.toContain("<b>");
+    expect(odd.subject).toBe("12345678 is your cad.fun code");
   });
 
   it("refuses an address that is none", async () => {
@@ -323,8 +422,15 @@ describe("signing in with GitHub", () => {
     expect(signed.headers.get("Location")).toBe("/device");
     expect(browser.cookies.has("cad_signin")).toBe(false);
     const trade = asked.find((request) => request.url.startsWith("https://github.com/login/oauth/access_token"))!;
-    expect(Object.fromEntries(new URLSearchParams(await trade.text()))).toMatchObject({ client_id: "test-github-client",
-      client_secret: "test-github-secret", code: "the-code" });
+    const traded = Object.fromEntries(new URLSearchParams(await trade.text()));
+    expect(traded).toMatchObject({ client_id: "test-github-client", client_secret: "test-github-secret", code: "the-code" });
+    // PKCE: the verifier traded is the one the challenge sent to GitHub was made of, and the browser never holds it.
+    expect(trip.to.searchParams.get("code_challenge_method")).toBe("S256");
+    expect(traded.code_verifier).toMatch(/^[A-Za-z0-9_-]{43}$/);
+    const digest = new Uint8Array(await crypto.subtle.digest("SHA-256", new TextEncoder().encode(traded.code_verifier)));
+    expect(btoa(String.fromCharCode(...digest)).replace(/=+$/, "").replace(/\+/g, "-").replace(/\//g, "_"))
+      .toBe(trip.to.searchParams.get("code_challenge"));
+    expect(trip.to.href).not.toContain(traded.code_verifier);
     const account = await (await browser.fetch("/v1/account")).json<Record<string, unknown>>();
     expect(account).toMatchObject({ email: "ada-gh@example.com", name: "Ada Lovelace", identities: ["github"] });
     expect(await env.DB.prepare("SELECT account FROM identities WHERE identity = 'github:4242'").first("account")).toBe(account.id);
@@ -333,13 +439,48 @@ describe("signing in with GitHub", () => {
     expect((await trip.back({ code: "the-code", state })).status).toBe(400);
   });
 
-  it("refuses an account whose primary address GitHub has not verified", async () => {
-    github({ id: 4343, login: "bob", name: null }, [{ email: "bob@example.com", primary: true, verified: false }]);
+  it("goes on by an email code where GitHub has verified no primary address, the one it named filled in", async () => {
+    const email = address("bob");
+    github({ id: 4343, login: "bob", name: null }, [{ email: email.toUpperCase(), primary: true, verified: false }]);
     const browser = new Browser();
-    const trip = await roundTrip(browser, "github");
+    const trip = await roundTrip(browser, "github", "/device?code=BCDF-GHJK");
     const answer = await trip.back({ code: "c", state: trip.to.searchParams.get("state")! });
-    expect(answer.status).toBe(403);
-    expect(await answer.text()).toContain("no verified primary email");
+    expect(answer.status).toBe(200);
+    expect(browser.cookies.has("cad_session")).toBe(false);
+    const page = await answer.text();
+    expect(page).toContain("<h1>Sign in</h1>");
+    expect(page).toContain('<p class="notice">GitHub has no verified email address for this account. Enter yours and confirm it with a code.</p>');
+    expect(page).toContain(`placeholder="you@example.com" value="${email}">`);
+    expect(page).toContain('<input type="hidden" name="next" value="/device?code=BCDF-GHJK">');
+    // The email step alone, its button the page's one filled one, and a way back to all the ways.
+    expect(page).not.toContain('href="/signin/github');
+    expect(page).not.toContain('href="/signin/google');
+    expect(page).toContain('<button class="btn wide primary">Email me a code</button>');
+    expect(page).toContain('<a href="/signin?next=%2Fdevice%3Fcode%3DBCDF-GHJK">Sign in another way</a>');
+    // The code confirms the address, and the sign-in is the email's: GitHub vouched for nothing.
+    expect((await browser.post("/signin/email", { email, next: "/device?code=BCDF-GHJK" })).status).toBe(200);
+    const signed = await browser.post("/signin/email/verify", { code: await mailedCode(email), next: "/device?code=BCDF-GHJK" });
+    expect(signed.status).toBe(302);
+    expect(signed.headers.get("Location")).toBe("/device?code=BCDF-GHJK");
+    expect(await (await browser.fetch("/v1/account")).json()).toMatchObject({ email, identities: ["email"] });
+    expect(await env.DB.prepare("SELECT count(*) AS n FROM identities WHERE identity = 'github:4343'").first("n")).toBe(0);
+  });
+
+  it("asks for an address where GitHub names none, or none that could be one", async () => {
+    for (const emails of [[], [{ email: "second@example.com", primary: false, verified: true }],
+                          [{ email: '"><script>alert(1)</script>', primary: true, verified: false }]]) {
+      github({ id: 4344, login: "eve", name: null }, emails);
+      const browser = new Browser();
+      const trip = await roundTrip(browser, "github");
+      const answer = await trip.back({ code: "c", state: trip.to.searchParams.get("state")! });
+      expect(answer.status).toBe(200);
+      const page = await answer.text();
+      expect(page).toContain("GitHub has no verified email address for this account.");
+      expect(page).toContain('placeholder="you@example.com" value="">');
+      expect(page).not.toContain("<script");
+      expect(browser.cookies.has("cad_session")).toBe(false);
+      vi.restoreAllMocks();
+    }
   });
 
   it("joins the account an email code made for the same address", async () => {
@@ -395,7 +536,7 @@ describe("signing in with Google", () => {
       email: "mallory@example.com", email_verified: true, nonce: said, exp: Math.floor(Date.now() / 1000) + 600,
       ...claims }), nonce);
     for (const [wrong, status] of [[{ aud: "another-client" }, 502], [{ nonce: "replayed" }, 502],
-                                   [{ exp: 1 }, 502], [{ email_verified: false }, 403]] as const) {
+                                   [{ exp: 1 }, 502], [{ email_verified: false }, 200]] as const) {
       claims = wrong;
       const browser = new Browser();
       const trip = await roundTrip(browser, "google");
@@ -403,7 +544,205 @@ describe("signing in with Google", () => {
       const answer = await trip.back({ code: "c", state: trip.to.searchParams.get("state")! });
       expect(answer.status, JSON.stringify(wrong)).toBe(status);
       expect(browser.cookies.has("cad_session")).toBe(false);
+      // An address Google has not verified signs no one in: the email step, with that address, confirms it.
+      const text = await answer.text();
+      if (status === 200) {
+        expect(text).toContain('<p class="notice">Google has no verified email address for this account. Enter yours and confirm it with a code.</p>');
+        expect(text).toContain('placeholder="you@example.com" value="mallory@example.com">');
+        expect(text).toContain('<input type="hidden" name="next" value="/account">');
+        expect(text).not.toContain('href="/signin/google');
+      } else {
+        expect(text).toContain("<h1>Not signed in</h1>");
+      }
     }
+    expect(await env.DB.prepare("SELECT count(*) AS n FROM accounts WHERE email = 'mallory@example.com'").first("n")).toBe(0);
+  });
+});
+
+describe("the sign-in page", () => {
+  it("is one card under the logo, with no site header: a button a provider set up, then the email code", async () => {
+    const page = await (await call("/signin?next=%2Faccount")).text();
+    expect(page).toContain('<main class="site-main card-page">');
+    expect(page).not.toContain('class="site-header"');
+    expect(page).not.toContain('class="site-nav"');
+    expect(page).toContain('<a class="card-home" href="/" aria-label="cad.fun home"><img class="cadfun-logo" src="/brand/cadfun-lockup.svg"');
+    expect(page.match(/<section class="card">/g)?.length).toBe(1);
+    expect(page).toContain("<h1>Sign in</h1>");
+    const [github, google, email] = ["Continue with GitHub</a>", "Continue with Google</a>", "Email me a code</button>"]
+      .map((label) => page.indexOf(label));
+    expect(github).toBeGreaterThan(0);
+    expect(google).toBeGreaterThan(github);
+    expect(email).toBeGreaterThan(google);
+    expect(page).toMatch(/<a class="btn wide github" href="\/signin\/github\?next=%2Faccount"><svg[^>]*aria-hidden="true"/);
+    expect(page).toMatch(/<a class="btn wide google" href="\/signin\/google\?next=%2Faccount"><svg[^>]*aria-hidden="true"/);
+    expect(page).toContain('<div class="field"><label for="email">Email</label>');
+    expect(page).toMatch(/<input id="email" type="email" name="email" required autocomplete="email" placeholder="you@example.com" value="">/);
+    // With a provider above it, the email's button is a plain one; no notice where nothing happened.
+    expect(page).toContain('<button class="btn wide">Email me a code</button>');
+    expect(page).not.toContain('class="notice');
+    expect(page).toContain('<p class="fine">By continuing you agree to the <a href="/terms">Terms</a> and acknowledge the <a href="/privacy">Privacy Policy</a>.</p>');
+    expect(page).toContain('Report abuse: <a href="mailto:contact@cad.fun">contact@cad.fun</a>');
+    expect(page).not.toMatch(/<script|<link rel="stylesheet"/i);
+  });
+
+  it("offers only what is set up: one provider's button, or the email code alone as the page's filled button", async () => {
+    const page = async (bindings: Partial<typeof env>) => (await call("/signin", {}, { ...env, ...bindings })).text();
+    const github = await page({ GOOGLE_CLIENT_ID: "" });
+    expect(github).toContain("Continue with GitHub");
+    expect(github).not.toContain("Continue with Google");
+    const google = await page({ GITHUB_CLIENT_ID: "" });
+    expect(google).toContain("Continue with Google");
+    expect(google).not.toContain("Continue with GitHub");
+    expect(google).toContain("<hr>");
+    const neither = await page({ GITHUB_CLIENT_ID: "", GOOGLE_CLIENT_ID: "" });
+    expect(neither).not.toMatch(/Continue with|<hr>/);
+    expect(neither).toContain('<button class="btn wide primary">Email me a code</button>');
+  });
+
+  it("says a refusal as the card's one notice: a form from elsewhere, too many codes, an address that is none", async () => {
+    const browser = await atSignin();
+    const foreign = await (await browser.post("/signin/email", { email: address() }, { origin: "https://elsewhere.example" })).text();
+    expect(foreign.match(/class="notice/g)?.length).toBe(1);
+    expect(foreign).toContain('<h1>Sign in</h1>\n<p class="notice bad" role="alert">That form was not sent from this site&#39;s sign-in page: start again here.</p>');
+    const none = await (await browser.post("/signin/email", { email: "not an address" })).text();
+    expect(none).toContain('<p class="notice bad" role="alert">That is no email address.</p>');
+    expect(none).toContain('value="not an address">');
+    expect(none.match(/class="notice/g)?.length).toBe(1);
+  });
+
+  it("says 'Signed out.' after a sign-out that ended a session, and at no link's asking", async () => {
+    const browser = new Browser();
+    await browser.signInByEmail(address());
+    expect((await browser.fetch("/account")).status).toBe(200);
+    const out = await browser.post("/signout", {});
+    expect(out.status).toBe(302);
+    expect(out.headers.get("Location")).toBe("/signin");
+    expect(out.headers.getSetCookie()).toContain("cad_signed_out=1; Path=/signin; HttpOnly; Secure; SameSite=Lax; Max-Age=30");
+    const page = await (await browser.fetch("/signin")).text();
+    expect(page).toContain('<h1>Sign in</h1>\n<p class="notice">Signed out.</p>');
+    // A sign-out with no session behind it (a second one, another site's, a stranger's) says nothing.
+    browser.cookies.delete("cad_signed_out");
+    await browser.fetch("/signin");
+    const second = await browser.post("/signout", {});
+    expect(second.headers.getSetCookie().some((line) => line.startsWith("cad_signed_out"))).toBe(false);
+    expect(await (await browser.fetch("/signin")).text()).not.toContain("Signed out.");
+    const member = new Browser();
+    await member.signInByEmail(address());
+    const foreign = await member.post("/signout", {}, { origin: "https://elsewhere.example" });
+    expect(foreign.headers.getSetCookie()).toEqual([]);
+    // No address of the page says it.
+    for (const path of ["/signin?signed_out=1", "/signin?note=Signed+out.", "/signin?next=%2Fsigned-out"]) {
+      expect(await (await call(path)).text(), path).not.toContain("Signed out.");
+    }
+    // A refusal on the way back in takes the notice's place.
+    const again = new Browser();
+    await again.signInByEmail(address());
+    await again.fetch("/account");
+    await again.post("/signout", {});
+    await again.fetch("/signin");
+    const refused = await (await again.post("/signin/email", { email: "nope" })).text();
+    expect(refused).toContain("That is no email address.");
+    expect(refused).not.toContain("Signed out.");
+  });
+});
+
+describe("a session that ended in the middle of connecting something", () => {
+  /** The two pages a person is sent to with something to answer: a device code's, and an app's authorization. */
+  async function places(): Promise<{ path: string; shows: (browser: Browser) => Promise<void> }[]> {
+    const flow = await start();
+    const client = await register("Mid Flow App");
+    const asked = await authorizeUrl(client);
+    return [
+      { path: `/device?code=${flow.user_code}`, shows: async (browser) => {
+        const page = await browser.fetch(`/device?code=${flow.user_code}`);
+        expect(page.status).toBe(200);
+        expect(await page.text()).toContain(`<p class="shown">${flow.user_code}</p>`);
+      } },
+      { path: asked.path, shows: async (browser) => {
+        const { text } = await consent(browser, asked.path);
+        expect(text).toContain("<h1>Mid Flow App wants to connect to your cad.fun account</h1>");
+        expect(text).toContain(`<input type="hidden" name="asked" value="${asked.path.replace(/&/g, "&#38;")}">`);
+      } },
+    ];
+  }
+
+  it("comes back to the same page, its code or its whole request kept, after signing in with GitHub", async () => {
+    for (const [n, place] of (await places()).entries()) {
+      const browser = new Browser();
+      const away = await browser.fetch(place.path);
+      expect(away.headers.get("Location")).toBe(`/signin?next=${encodeURIComponent(place.path)}`);
+      const page = await (await browser.fetch(away.headers.get("Location")!)).text();
+      expect(page).toContain(`href="/signin/github?next=${encodeURIComponent(place.path)}"`);
+      github({ id: 5100 + n, login: "mid", name: "Mid" }, [{ email: address("mid"), primary: true, verified: true }]);
+      const trip = await roundTrip(browser, "github", place.path);
+      const signed = await trip.back({ code: "c", state: trip.to.searchParams.get("state")! });
+      expect(signed.status).toBe(302);
+      expect(signed.headers.get("Location")).toBe(place.path);
+      await place.shows(browser);
+      vi.restoreAllMocks();
+    }
+  });
+
+  it("comes back to the same page after signing in with Google", async () => {
+    for (const [n, place] of (await places()).entries()) {
+      const browser = new Browser();
+      const page = await (await browser.fetch(`/signin?next=${encodeURIComponent(place.path)}`)).text();
+      expect(page).toContain(`href="/signin/google?next=${encodeURIComponent(place.path)}"`);
+      const nonce = { value: "" };
+      providers([["https://oauth2.googleapis.com/token", () => Response.json({ access_token: "ya29.test",
+        id_token: idToken({ iss: "https://accounts.google.com", aud: "test-google-client", sub: `52${n}`,
+          email: address("mid"), email_verified: true, name: "Mid", nonce: nonce.value,
+          exp: Math.floor(Date.now() / 1000) + 600 }) })]]);
+      const trip = await roundTrip(browser, "google", place.path);
+      nonce.value = trip.to.searchParams.get("nonce")!;
+      const signed = await trip.back({ code: "c", state: trip.to.searchParams.get("state")! });
+      expect(signed.status).toBe(302);
+      expect(signed.headers.get("Location")).toBe(place.path);
+      await place.shows(browser);
+      vi.restoreAllMocks();
+    }
+  });
+
+  it("comes back to the same page after signing in with an email code, a new code asked for on the way too", async () => {
+    for (const place of await places()) {
+      const browser = new Browser();
+      const page = await (await browser.fetch(`/signin?next=${encodeURIComponent(place.path)}`)).text();
+      const kept = `<input type="hidden" name="next" value="${place.path.replace(/&/g, "&#38;")}">`;
+      expect(page).toContain(kept);
+      const email = address("mid");
+      const asked = await (await browser.post("/signin/email", { email, next: place.path })).text();
+      // The code's page carries it on, in its own form and in "Send a new code"'s.
+      expect(asked.split(kept).length - 1).toBe(2);
+      const first = await mailedCode(email);
+      const again = await (await browser.post("/signin/email", { email, next: place.path })).text();
+      expect(again.split(kept).length - 1).toBe(2);
+      let code = await mailedCode(email);
+      for (let tries = 0; code === first && tries < 100; tries += 1) {
+        await new Promise((resolve) => setTimeout(resolve, 20));
+        code = await mailedCode(email);
+      }
+      const signed = await browser.post("/signin/email/verify", { code, next: place.path });
+      expect(signed.status).toBe(302);
+      expect(signed.headers.get("Location")).toBe(place.path);
+      await place.shows(browser);
+    }
+  });
+
+  it("comes back to an app's request when the consent page is answered after its session ended", async () => {
+    const [, place] = await places();
+    const browser = new Browser();
+    await browser.signInByEmail(address());
+    const { handle } = await consent(browser, place.path);
+    browser.cookies.delete("cad_session");
+    const answered = await browser.post("/oauth/authorize", { handle, decision: "allow", scope: "cad:read", asked: place.path });
+    expect(answered.status).toBe(302);
+    expect(answered.headers.get("Location")).toBe(`/signin?next=${encodeURIComponent(place.path)}`);
+    // Only to a request of this service's own, and only from its own page.
+    for (const asked of ["https://elsewhere.example/oauth/authorize?x=1", "/account", "//elsewhere.example/oauth/authorize?x"]) {
+      expect((await browser.post("/oauth/authorize", { handle, decision: "allow", asked })).status, asked).toBe(401);
+    }
+    expect((await browser.post("/oauth/authorize", { handle, decision: "allow", asked: place.path },
+      { origin: "https://elsewhere.example" })).status).toBe(401);
   });
 });
 

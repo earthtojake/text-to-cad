@@ -65,6 +65,14 @@ Its style is inline, in the colours of the project's one palette (`packages/ui/s
 the documentation site's), light or dark as the system is: `build.mjs` writes the palette out as
 `src/pages/palette.ts`, which the frame imports, and `site.test.mjs` fails where that copy is behind it.
 
+A page that asks one thing of a person (signing in, a code, an app's consent, a computer's sign-in, a change to
+confirm) is one card instead (`src/pages/card.ts`): no header and no footer of the frame's, the logo above the card,
+leading home and sized by its height alone, the card centred at 26rem at most, and under it whatever the page adds
+(who is signed in and Switch account, or where abuse is reported) and the Terms, the Privacy Policy and the
+acceptable use. A card has one filled button, its one obvious answer; any other is plain or quiet, and what the page
+has to say (a refusal, a warning, "Signed out.") is one notice inside the card. `card.ts` also holds the buttons
+and notices every page of the service wears, the account page among them. Same policy, same palette, no script.
+
 **The front pages.** `GET /` and `GET /install` are public, and take the cookie: a browser signed in at `/` is sent
 to `/home`. Each is a fragment the build renders (`site.mjs`) from the documentation site's own components
 (`apps/docs/src/cad-fun/`: the homepage's hero and Features, given cad.fun's title, actions and features, and an
@@ -277,7 +285,8 @@ Daily (the cron trigger, `src/sweep.ts`, the Worker's `scheduled` handler):
 Each step is bounded (a statement deletes 1,000 rows at most, the purge checks its keys) and holds when it is run twice
 or cut off: what it deletes is what no longer answers, decided in the statement that deletes it. KV expires the rest
 of what it keeps by itself, at its own time, and nothing of it is swept: device flows (5 minutes past their 10, so a
-late ask is told it expired) and the user codes that point at them, sign-in round trips, upload links,
+late ask is told it expired), the user codes that point at them and what each said of its computer (their 10 minutes
+alone), sign-in round trips, upload links,
 used refresh tokens' marks, and the provider's grants and access tokens (KV's expiry is each one's own; the purge
 takes those whose expiry KV holds later than the grant's, or never, and the grants of a client gone).
 
@@ -446,12 +455,19 @@ only as its SHA-256.
 `read:user user:email`, the primary verified address), Google (`/signin/google`, OpenID Connect's code flow with
 PKCE and a nonce; the ID token's issuer, audience, expiry, nonce and `email_verified` are checked) and an email code
 (`POST /signin/email {email}` mails an 8-digit code from `login@cad.fun` through `MAIL`, good for 10 minutes and 5
-tries; `POST /signin/email/verify {code}`; below). A provider's offer is shown only where its client id is
-set, and under the forms a line says that continuing agrees to the Terms (`/terms`) and acknowledges the Privacy Policy
-(`/privacy`), with no box to tick. A
+tries; `POST /signin/email/verify {code}`; below). The page is one card (`src/pages/signin.ts`): "Continue with
+GitHub" and "Continue with Google", each a full-width button in its provider's colours and shown only where its
+client id is set, a rule, then a labelled Email field and "Email me a code" (the card's filled button where no
+provider is set up), and a line that continuing agrees to the Terms (`/terms`) and acknowledges the Privacy Policy
+(`/privacy`), with no box to tick. A refusal is the card's one notice. A
 round trip through GitHub or Google is bound to the browser that started it: its random `state` is in the cookie
 `cad_signin` (`Path=/signin`, 10 minutes) and KV keeps what its second half needs under `signin:<sha256(state)>`,
-read once. An identity (`github:<id>`, `google:<sub>`, `email:<address>`) seen before signs in to its account; a new
+read once. Both send a PKCE challenge (S256) whose verifier is kept there and sent only with the code's trade, so a
+code taken from the redirect is worth nothing without the record this browser's cookie names. A provider that signs
+someone in but vouches for no address of theirs (GitHub with no verified primary address, Google with
+`email_verified` false) does not end the sign-in: its callback answers the sign-in page's email step alone, saying
+why, with the address the provider named filled in where it named one, and the same `next`. The sign-in is then the
+email code's, and nothing of the provider's answer is kept or joined to the account. An identity (`github:<id>`, `google:<sub>`, `email:<address>`) seen before signs in to its account; a new
 one whose verified address is an account's joins it; otherwise it makes an account. Signing up is open: cad.fun is a
 public service, and any address a provider or a code vouches for may make an account.
 `next` is a path of the service, never another origin; with none, a browser signed in goes to its home, `/home`.
@@ -470,7 +486,15 @@ browsers may each hold a live code for one address. Every try counts, the right 
 only while one of the 5 is left and the code has not expired, before the code is compared in constant time. A wrong
 one says how many tries are left ("Wrong code. 3 tries left."), and the fifth ends the code ("Too many wrong codes").
 A right code is used in one statement that only one request can win, so a code makes one session; the cookie is
-cleared once the code is used or dead. A new `EXPORT_KEY` ends the codes pending; with none set, email sign-in
+cleared once the code is used or dead. The code's page ("Check your email", the address, one field for the 8 digits
+that a phone offers from the mail, `autocomplete="one-time-code"`) has two quiet actions: "Send a new code" and "Use
+another email", the sign-in page again. A code that is dead (expired, out of tries, or used) has a page of its own,
+which says why and has one button, "Send a new code". That button, on either page, is a form that posts the address
+and `next` to `POST /signin/email` itself: there is no route for sending again, so a new code is taken only from the
+service's own page and counted against the mail's limits exactly as a first one is. The mail
+(`src/auth/mail.ts`) is plain text and HTML saying the same: the service's name, the code (first in the subject, so
+a notification shows it), that it works for 10 minutes and only in the browser that asked, and that nothing happens
+without it. The HTML carries no picture, link or font of anyone's, so nothing is fetched and no opening is counted. A new `EXPORT_KEY` ends the codes pending; with none set, email sign-in
 answers that it is not set up (`503`).
 
 **Limits.** Every limit counts a client: the address Cloudflare names (`CF-Connecting-IP`), an IPv6 one by its /64
@@ -488,7 +512,18 @@ end a code its person already holds.
 most hourly (D1 `sessions`). It answers for a read from anywhere, and for a change only where `Origin` is the
 service's own; the router takes it only where a route does (above). `POST /signout` from the service's own page ends
 it and clears the cookie (on to `/signin`, with the form's `next` where it names one); posted from anywhere else it
-changes nothing, the browser's cookie included.
+changes nothing, the browser's cookie included. A sign-out that ended a session also sets `cad_signed_out`
+(`Path=/signin`, HttpOnly, 30 seconds, holding nothing), and the sign-in page says "Signed out." while the browser
+carries it: no address of the page says so, so no link can, and the cookie is left to run out rather than cleared
+when read, since the home signs out by a script's request, which follows the redirect before the browser does.
+
+**A session that ends on the way.** A page that asks for a session sends a browser without one to
+`/signin?next=<the page, its query whole>`, and every way of signing in carries `next` to its end: a provider's
+round trip in the record its `state` names, the email code in each of its forms ("Send a new code" too). So a device
+page comes back with its code and an authorization with its whole request. Their answers do the same where the
+session ended after the page was shown: `POST /device` goes to sign in and back to its code, and
+`POST /oauth/authorize`, from the service's own page, back to the request the form carries (`asked`, taken only
+where it is a path of `/oauth/authorize`), which is parsed and asked again.
 
 **The authorization server.** `src/auth/provider.ts`: `@cloudflare/workers-oauth-provider` in its
 authorization-server role, issuer `ORIGIN` (`https://cad.fun`), for two protected resources: the API,
@@ -498,8 +533,19 @@ token of one is refused by the other). A client that names no resource is given 
 and `device_authorization_endpoint`, `/oauth/device`, added), `/oauth/token` (the code and refresh grants; it also revokes, as
 `/oauth/revoke`, RFC 7009, which always answers `200`), `/oauth/register` (RFC 7591; a client may instead name
 itself by its metadata document's URL, which needs `global_fetch_strictly_public`) and `/oauth/authorize`, whose
-consent page is the service's own, behind the session: the account it is asked of ("Signed in as <email>", with a
-sign-out that comes back to it), the app's name and where it sends the person, and the scopes, each kept or not.
+consent page is the service's own, behind the session, one card (`src/pages/consent.ts`): the service's mark joined
+to the app's; "<App> wants to connect to your cad.fun account"; who vouches for it; what it will be able to do, a
+line a scope, with nothing to tick (the form carries every scope asked for; the answer still grants the scopes its
+form names, among those asked); one Allow and a quiet Deny; and that it can be disconnected any time on the account
+page (`/account#apps`, below). Under the card, "Signed in as <name or email>" and Switch account, which signs out
+and comes back to the same request to be asked as someone else. An app's name is its own word, so nothing is drawn
+from it: its mark is chosen by where its redirect leads (`src/pages/apps.ts`, over `apps.json`, the few https hosts
+and private schemes the service knows, each with a picture of the service's own under `/agents/`), and any other
+app has a neutral one. The line under the heading is "By <domain>" for an app named by its metadata document (the
+document's host) or whose redirect's host is a known one, else "Unverified app" and, for a site, where access is
+sent. A redirect to this computer has a warning, one sentence: a loopback address, that any program listening
+there receives the access; a scheme of an app's own, that whichever app opens such links does (the page is ready
+for one, though the provider is not set to take a request with a private-use redirect).
 Access tokens live an hour; a refresh token rotates on each use, the one before good until the new one is used, and
 its grant ends 30 days after its last use. A refresh token used again after that (a copy someone kept) ends its whole
 grant: KV `refresh-used:<sha256(token)>` marks one that has worked. A grant's props are
@@ -509,9 +555,18 @@ grant: KV `refresh-used:<sha256(token)>` marks one that has worked. A grant's pr
 **The device flow** (RFC 8628, `src/auth/device.ts`), which `cad login` signs in by, for the public client
 `cad-cli` alone (made on first use, no secret). `POST /oauth/device` keeps a flow for 10 minutes in KV under
 `device:<sha256(device code)>`, with `device-user:<user code>` pointing at it; the user code is 8 consonants,
-`XXXX-XXXX`. `GET /device?code=` (behind the session) shows it with Allow and Deny, the account it would sign in
-("Signed in as <email>", with a sign-out that comes back to it), how long ago `cad login` asked, and that only someone
-who has just run it themselves should allow it; `POST /device` records the answer. The device grant at `/oauth/token`
+`XXXX-XXXX`. `GET /device?code=` (behind the session) is one card (`src/pages/device.ts`): "Sign in to the CLI?",
+"Approve only if your terminal shows this code", the code in a dashed box, a table of the computer that asked
+(Machine, Program, From, Started), Approve and a quiet Cancel, and under the card the account it would sign in and
+Switch account, which comes back to the code. `POST /device` records the answer and says "Approved. Return to your
+terminal." or "Cancelled. Nothing was signed in." Machine and Program are what `cad login` said of itself when it
+started the flow (`device_name`, its computer's name, and `client`, `cad <version>`: both optional, so an earlier
+`cad` signs in as before and the page says "not given"); From is where that request came from as Cloudflare says it
+(`request.cf`'s city and country, and `CF-Connecting-IP`). Each is a line of text: control and formatting
+characters taken out, 64 characters at most, escaped on the page. They help a person see a sign-in that is not
+theirs and prove nothing, a computer names itself as it likes; the code in the terminal is the check. They are
+kept apart from the flow, in KV under `device-asked:<user code>` for the code's 10 minutes, deleted with the answer,
+and written nowhere else. The device grant at `/oauth/token`
 answers `authorization_pending`, `slow_down` (an ask sooner than the interval, which grows by 5 seconds),
 `access_denied`, `expired_token`, and once allowed the tokens, made at that ask and never kept: the service
 completes an authorization for `cad-cli` (a PKCE pair of its own, the API's resource) and trades its code itself,
@@ -530,17 +585,22 @@ which carries both scopes. A credential that is not taken is no caller: it never
 **The account.** `GET /v1/account` (`account`, `src/api/account.ts`): `{"id", "email", "name", "identities",
 "plan", "limits", "usage"}`, what `cad status` reads; `usage` is `{"month", "builder_seconds", "stored_bytes"}`, its
 machine time the account's object's count (above), true while the machine is awake (D1's row alone where the object
-does not answer). `/account` shows the same; the account's files, by name, a
+does not answer). `/account` shows the same, each part a card, in the buttons and notices of the service's other
+pages, its figures worded as the home's account menu words them (`amount`, `src/pages/account.ts`: the viewer's
+`usageAmount` rule, "34 MB of 1 GB", "12 min of 5 hr"); the account's files, by name, a
 page of `GET /v1/files` at a time (200, the next at `/account?files=<next>`), each with its size, when it changed
 and its `/d/<id>` link; its shares, each with what it pins and its `/s/<id>` link (a share does not expire); the
+computers and apps connected to it (`#apps`: the provider's grants of the account, 100 at most, a computer signed in
+by `cad login` as "cad", an app by its metadata document's host or else by the name it gave itself, said to be its
+own word), each with a Disconnect, which revokes that grant and every token of it; the
 personal tokens; and a way out. Its forms post to `/account`, which the session answers only from the service's own
 page (above): they delete a file as `DELETE /v1/files/<name>` does and a share as `DELETE /v1/shares/<id>` does, the
 account's own alone; make and revoke tokens; and delete the account as below, once its email is typed in, the page
 saying what goes at once and that its objects in R2 go at the next daily sweep. No button deletes or revokes at
-once: a file's, a share's or a token's leads to a page that confirms it, with no script
-(`GET /account?confirm=delete-file|delete-share|revoke&id=<id>`), which names it and says what goes with it (a file's
-every revision and its share, a share's link, a token's use), and whose Delete (Revoke) posts the change and whose
-Cancel leads back. The change posted itself is done at once, as the home's own dialog posts it, having asked.
+once: a file's, a share's, an app's or a token's leads to a page that confirms it, with no script
+(`GET /account?confirm=delete-file|delete-share|disconnect|revoke&id=<id>`), a card which names it and says what goes
+with it (a file's every revision and its share, a share's link, an app's access, a token's use), and whose Delete
+(Disconnect, Revoke) posts the change and whose Cancel leads back. The change posted itself is done at once, as the home's own dialog posts it, having asked.
 `DELETE /v1/account {"confirm": "<the account's email>"}` (a `session` route; any other `confirm` is `400`) is `204`
 and ends the browser's cookie: the provider's grants of the account are revoked first, so no computer or app acts for
 it again, then its `accounts` row is deleted, and with it, by the foreign keys, every identity, session, personal
@@ -660,7 +720,7 @@ environment (`cad-fun-staging`), each its own, by name and never by id; staging'
 | `ACCOUNT` | The `Account` Durable Object (SQLite), one an account |
 | `BUILDER` | The `Builder` Durable Object and its container (`standard-1`), one an account; `dev.enable_containers` off, so tests and a plain `wrangler dev` need no Docker |
 | `DB` | D1 `cad-fun`: `migrations/0001_init.sql` makes `accounts`, `identities`, `sessions`, `tokens`, `files`, `revisions`, `packs`, `revision_packs`, `shares`, `builds`, `usage`, `exports`; an account's rows go with it; `0002_abuse.sql` adds `reports`, `takedowns`, `actions` and the accounts' suspension, whose rows outlast what they name |
-| `OAUTH_KV` | KV `cad-fun-oauth`: the provider's clients, grants and tokens; device flows, sign-in round trips, used refresh tokens' marks; upload tokens |
+| `OAUTH_KV` | KV `cad-fun-oauth`: the provider's clients, grants and tokens; device flows and, for a code's 10 minutes, what its computer said of itself; sign-in round trips, used refresh tokens' marks; upload tokens |
 | `FILES`, `SHARES` | R2 `cad-fun` (packs, manifests, exports; its lifecycle rule, `files-lifecycle.json`, deletes `x/` a day after it is written) and `cad-shares` (the share service's, read and deleted from only: where the account holds none, the deploy makes it empty, and every earlier link answers `404`) |
 | `MAIL` | `send_email`, from `login@cad.fun`: sign-in codes |
 | `LIMIT_ACCOUNT`, `LIMIT_BUILDS`, `LIMIT_SIGNIN`, `LIMIT_PUBLIC`, `LIMIT_ADMIN` | 600 reads of shares a minute an account through `cad_http`, 30 builds a minute an account, 10 sign-ins a minute a client, 120 public reads and reports a minute a client, 60 of the operator's requests a minute a client (a client: an IPv4 address, or an IPv6 /64) |
@@ -695,7 +755,12 @@ Worker's, and a test-only authenticator that reads `Cad-Test-Account: <account> 
 Worker as a browser with a cookie jar (`test/browser.ts`, which posts a form from the page it shows, with the `Origin`
 that page's `Referrer-Policy` lets a browser send) and as `cad login` does (`test/computer.ts`): GitHub and
 Google are stubbed by a mock of `fetch`, and the email codes are read from the mail the local `send_email` binding
-writes, through the test-only service `TEST_MAILBOX` (`vitest.config.ts`). GitHub's and Google's client ids and
+writes, its text and its HTML, through the test-only service `TEST_MAILBOX` (`vitest.config.ts`). They hold each
+page's one filled button, a new code's limits, a dead code's page, a provider with no verified address, the consent
+page's mark for a known redirect and for a name that only claims one, what a computer says of itself (escaped, cut,
+absent), "Signed out.", and that a device page and an authorization each come back whole through GitHub, Google and
+an email code. `apps.test.mjs`, which `npm test` runs in Node after Vitest, holds every picture `apps.json` names
+to be a file the service serves. GitHub's and Google's client ids and
 secrets there are placeholders. The earlier share service's links are written in the tests by that service's own
 Worker (`apps/share/src/worker.mjs`) into the bucket this one reads, and every legacy answer and zip is held to the
 one that service gives.
@@ -738,7 +803,8 @@ carries is `palette.css`'s, and that a change to the documentation site's styles
 ## The account on a computer
 
 `cad login`, `cad logout` and `cad status`'s account line (`packages/cad/src/cad/_account`; the CLI's side is in
-[cli.md](cli.md), **The account**) speak the routes the Worker serves: `POST /oauth/device` and the device
+[cli.md](cli.md), **The account**) speak the routes the Worker serves: `POST /oauth/device` (with the computer's
+name and `cad <version>`, for the page that approves the sign-in to show) and the device
 grant of `POST /oauth/token` (RFC 8628, client `cad-cli`), its refresh grant, which rotates the pair, `POST
 /oauth/revoke` (RFC 7009) and `GET /v1/account` (`{"id", "email", "name", "identities", "plan", "limits",
 "usage"}`). Their tests run against a stand-in for those routes (`tests/python/packages/cad/remote_stub.py`) and a

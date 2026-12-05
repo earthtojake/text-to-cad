@@ -117,21 +117,35 @@ describe("the install guide", () => {
 
 describe("the service's own pages", () => {
   it("share the header and footer, and keep their policy: no script, inline styles alone, the service's pictures", async () => {
+    const rules = await call("/acceptable-use");
+    expect(rules.status).toBe(200);
+    expect(rules.headers.get("Content-Security-Policy")).toBe("default-src 'none'; style-src 'unsafe-inline'; "
+      + "img-src 'self'; frame-ancestors 'none'; base-uri 'none'; form-action 'self'");
+    const html = await rules.text();
+    expect(html).not.toMatch(/<script|<link rel="stylesheet"/i);
+    expect(html).toContain('<img class="cadfun-logo" src="/brand/cadfun-lockup.svg"');
+    expect(html).toContain('<a class="site-home" href="/" aria-label="cad.fun home">');
+    // The page's own header offers no sign-in.
+    expect(html).not.toContain("Get started");
+    expect(html).toContain('<main class="site-main site-text"><h1>Acceptable use and reporting</h1>');
+    expect(footer(html)).toEqual(FOOTER);
+  });
+
+  it("leave the header and footer off a page that is one card, which keeps the policy and the logo, leading home", async () => {
     const signin = await call("/signin");
     expect(signin.status).toBe(200);
     expect(signin.headers.get("Content-Security-Policy")).toBe("default-src 'none'; style-src 'unsafe-inline'; "
       + "img-src 'self'; frame-ancestors 'none'; base-uri 'none'; form-action 'self'");
     const html = await signin.text();
     expect(html).not.toMatch(/<script|<link rel="stylesheet"/i);
-    expect(html).toContain('<img class="cadfun-logo" src="/brand/cadfun-lockup.svg"');
-    expect(html).toContain('<a class="site-home" href="/" aria-label="cad.fun home">');
-    // The page's own header has no sign-in of its own: the page is one.
-    expect(html).not.toContain("Get started");
-    expect(html).toContain('<main class="site-main site-text"><h1>Sign in to cad.fun</h1>');
-    expect(footer(html)).toEqual(FOOTER);
-    // The acceptable use is the footer's alone; the page adds where abuse is reported.
-    expect(html.match(/href="\/acceptable-use"/g)?.length).toBe(1);
+    expect(html).not.toMatch(/<header|class="site-footer"|class="site-home"/);
+    expect(html).toMatch(/<body>\s*<main class="site-main card-page"><a class="card-home" href="\/" aria-label="cad.fun home"><img class="cadfun-logo" /);
+    // Sized by its height alone, whatever the drawing's width.
+    expect(html).toContain(".card-home .cadfun-logo{width:auto;height:1.75rem}");
+    // Under the card: where abuse is reported, and the service's three pages, the acceptable use once.
     expect(html).toContain('<footer class="muted">Report abuse: <a href="mailto:contact@cad.fun">contact@cad.fun</a></footer>');
+    expect(html).toContain('<nav class="card-foot" aria-label="About cad.fun"><a href="/terms">Terms</a>');
+    expect(html.match(/href="\/acceptable-use"/g)?.length).toBe(1);
   });
 
   it("draw the header's logo at its own size, never shrunk, and give a phone's row to it and a visitor's links", async () => {
@@ -144,8 +158,14 @@ describe("the service's own pages", () => {
 
   it("offer the email code as the way to sign in, or as the other one after GitHub's or Google's", async () => {
     const page = async (github: boolean, google: boolean) => (await signinPage({ next: "/home", github, google }).text());
-    expect(await page(false, false)).toContain("<label>With a code mailed to <input");
-    expect(await page(true, false)).toContain("<label>Or with a code mailed to <input");
-    expect(await page(false, true)).toContain("<label>Or with a code mailed to <input");
+    // Alone, its button is the page's filled one; after a provider's, a plain one under a rule.
+    expect(await page(false, false)).toContain('<button class="btn wide primary">Email me a code</button>');
+    expect(await page(false, false)).not.toContain("<hr>");
+    for (const [github, google] of [[true, false], [false, true], [true, true]]) {
+      const html = await page(github, google);
+      expect(html).toContain('<button class="btn wide">Email me a code</button>');
+      expect(html.indexOf("<hr>")).toBeLessThan(html.indexOf('<label for="email">Email</label>'));
+      expect(html.indexOf("<hr>")).toBeGreaterThan(html.indexOf("Continue with"));
+    }
   });
 });

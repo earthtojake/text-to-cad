@@ -25,6 +25,7 @@ build.mjs                   # the assets a deploy builds: the viewer, site/ (the
                             # src/pages/palette.ts
 site.mjs                    # the front pages rendered from the docs site's components, and their stylesheet
 site.test.mjs               # what they say, link and carry; the palette the service's pages wear is the project's
+apps.test.mjs               # the apps the consent page knows: each one's picture is a file the service serves
 brand/                      # the logo's files (lockup, hero art, mark, icons), drawn by generate.mjs; --check holds
                             # them to it (scripts/test/test-hosted.sh)
 migrations/                 # D1's tables: 0001_init.sql, 0002_abuse.sql (reports, takedowns, actions, suspension),
@@ -47,6 +48,7 @@ src/auth/provider.ts        # the authorization server (the Workers OAuth Provid
 src/auth/device.ts          # the device flow cad login speaks
 src/auth/signin.ts          # the sign-in page's routes, GitHub's and Google's round trips, signing out
 src/auth/github.ts, google.ts, email.ts   # each way to sign in
+src/auth/mail.ts            # the mail a sign-in code goes in, as plain text and as HTML
 src/auth/accounts.ts        # which account a sign-in is, made on a first sign-in
 src/auth/sessions.ts        # the session cookie
 src/auth/tokens.ts          # personal tokens
@@ -60,6 +62,9 @@ src/pages/page.ts           # every page's frame: its policy, its header (the lo
                             # footer, and its style in the palette's colours
 src/pages/site.ts           # GET / (the landing page; a signed-in visitor goes to /home) and GET /install, the
                             # built front pages inside that frame
+src/pages/card.ts           # a page that is one centred card under the logo (sign in, a code, consent, a computer's
+                            # sign-in, a change to confirm), and the buttons and notices every page wears
+src/pages/apps.ts, apps.json  # the apps the consent page knows, each by where its redirect leads, and its picture
 src/pages/logo.ts           # the header's logo, brand/cadfun-lockup.svg
 src/pages/palette.ts        # the palette, light and dark, as page.ts declares it: written by build.mjs, never by hand
 src/storage.ts              # the storage interface, and its implementation over R2 and D1
@@ -90,7 +95,7 @@ test/                       # Vitest in workerd; browser.ts and computer.ts driv
 
 ```bash
 npm ci                                   # at the root: the workspaces, this one among them
-npm --prefix apps/hosted test            # Vitest, then site.test.mjs; or scripts/test/test-hosted.sh (CI's hosted job)
+npm --prefix apps/hosted test            # Vitest, then site.test.mjs and apps.test.mjs; or scripts/test/test-hosted.sh (CI's hosted job)
 npm --prefix apps/hosted run typecheck
 scripts/test/test-hosted.sh              # both, then the machine's runner's tests (uv sync, libcad's native library)
 ```

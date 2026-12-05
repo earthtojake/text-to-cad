@@ -1,0 +1,12 @@
+{
+  "hosts": {
+    "claude.ai": "claude-code",
+    "claude.com": "claude-code",
+    "chatgpt.com": "codex",
+    "chat.openai.com": "codex",
+    "cursor.com": "cursor"
+  },
+  "schemes": {
+    "cursor": "cursor"
+  }
+}

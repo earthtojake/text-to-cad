@@ -38,9 +38,10 @@ export function address(name = "ada"): string {
   return `${name}-${addresses}-${crypto.randomUUID().slice(0, 8)}@example.com`;
 }
 
-/** The text of the newest mail sent to `email`, or null for none within 5 seconds. */
-export async function mail(email: string): Promise<string | null> {
-  const answer = await env.TEST_MAILBOX.fetch(`http://mailbox/?to=${encodeURIComponent(email)}`);
+/** The text of the newest mail sent to `email` (or, for `part` "html", its HTML), or null for none within 5
+ * seconds. */
+export async function mail(email: string, part: "text" | "html" = "text"): Promise<string | null> {
+  const answer = await env.TEST_MAILBOX.fetch(`http://mailbox/?to=${encodeURIComponent(email)}&part=${part}`);
   return answer.ok ? answer.text() : null;
 }
 
