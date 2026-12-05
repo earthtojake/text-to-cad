@@ -102,9 +102,16 @@ def staging(target: Path | str) -> Iterator[Path]:
     """Where to write ``target`` before it is moved over it (``replace_atomic``): a path of the same
     name in a folder made beside it for this writer alone (``tempfile.mkdtemp``: a fresh random
     name, mode 0700, ``*.tmp`` so a checkout ignores it). Whatever is left in it goes with the
-    folder when the block ends."""
+    folder when the block ends. A folder that cannot be made is said of ``target``, never by its own
+    name: the target's folder takes no new file from this user (``FolderRefused``), or the system
+    refused it (``WriteFailed``)."""
     target = Path(target)
-    folder = _stage(target)
+    try:
+        folder = _stage(target)
+    except OSError as error:
+        if _takes_no_file(target, error):
+            raise FolderRefused(refused_folder(target)) from error
+        raise _write_failed(target, error) from error
     try:
         yield folder / target.name
     finally:
@@ -115,39 +122,81 @@ def staging(target: Path | str) -> Iterator[Path]:
 _REFUSED = (errno.EACCES, errno.EPERM, errno.EROFS)
 
 
+def _takes_no_file(target: Path, error: OSError) -> bool:
+    """Whether the staging folder ``target``'s folder refused was refused because that folder takes no new file
+    from this user: the system said so, or said something else of a folder this user may not write in (a
+    ``/proc`` answers a new folder with "no such file")."""
+    return error.errno in _REFUSED or not os.access(target.parent, os.W_OK | os.X_OK)
+
+
 def put(target: Path | str, write: Callable[[Path], None], *, compare: bool = True,
         staged: str | None = None) -> tuple[bool, int]:
     """Write ``target`` with ``write(path)`` -- the new file made at ``path``, named ``staged`` (else
     the target's name) -- staged beside it and moved over it (``staging``, ``replace_atomic``). With
     ``compare``, a target that holds the new bytes already is left as it is, written to nothing.
-    A folder that refuses the staging folder (read-only) is written to only when the bytes differ:
+    A folder that refuses the staging folder (read-only: one this user may not write in, whatever error its file
+    system gives) is written to only when the bytes differ:
     they are made aside and compared, and a changed or missing target fails in one line naming the
-    folder and its mode. A target replaced keeps its mode (``_keep_mode``). Returns whether the target was written,
+    folder and its mode. A write the system refuses only as it is made (a full disk, a name it does not take) fails
+    in one line naming the target and the system's reason (``WriteFailed``), never the staging file.
+    A target replaced keeps its mode (``_keep_mode``). Returns whether the target was written,
     and its size."""
     target = Path(target)
     name = staged or target.name
     try:
         stage: Path | None = _stage(target)
     except OSError as error:
-        if error.errno not in _REFUSED:
-            raise
+        if not _takes_no_file(target, error):
+            raise _write_failed(target, error) from error
         stage = None
     try:
         with contextlib.ExitStack() as aside:
             folder = stage or Path(aside.enter_context(tempfile.TemporaryDirectory(prefix="cad-")))
             temporary = folder / name
-            write(temporary)
-            size = temporary.stat().st_size
+            try:
+                write(temporary)
+                size = temporary.stat().st_size
+            except OSError as error:
+                if stage is not None and _of_the_write(error, stage):
+                    raise _write_failed(target, error) from error
+                raise
             if (compare or stage is None) and same_bytes(target, temporary):
                 return False, size
             if stage is None:
                 raise FolderRefused(refused_folder(target))
-            _keep_mode(target, temporary)
-            replace_atomic(temporary, target)
+            try:
+                _keep_mode(target, temporary)
+                replace_atomic(temporary, target)
+            except OSError as error:
+                raise _write_failed(target, error) from error
             return True, size
     finally:
         if stage is not None:
             shutil.rmtree(stage, ignore_errors=True)
+
+
+class WriteFailed(OSError):
+    """A file the system would not take where it was to go, found only as it was written (a full disk, a name the
+    file system refuses): one line naming the file and the system's reason, never the staging file the write went
+    through. The work's failure, not an input the call got wrong: nothing about the path said so before the write
+    (what does is refused first, ``unwritable``, ``FolderRefused``)."""
+
+
+def _write_failed(target: Path, error: OSError) -> WriteFailed:
+    failed = WriteFailed(f"cannot write {target}: {error.strerror or error}")
+    failed.errno = error.errno
+    return failed
+
+
+def _of_the_write(error: OSError, stage: Path) -> bool:
+    """Whether an error raised while a file was made in ``stage`` is the system's refusal of that file: one that
+    names a file there, or a system error that names none (a write past a full disk). An error that names another
+    file is that file's (a source that cannot be read), and passes as it is."""
+    named = [Path(os.fsdecode(name)) for name in (error.filename, error.filename2)
+             if isinstance(name, (str, bytes, os.PathLike))]  # an open file's number names no path
+    if not named:
+        return error.errno is not None
+    return any(stage == name or stage in name.parents for name in named)
 
 
 class FolderRefused(PermissionError, ValueError):

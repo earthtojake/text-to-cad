@@ -501,14 +501,16 @@ def answered(runner: Callable[[argparse.Namespace, str], int], args: argparse.Na
     no verb expected is a crash, which the command reports: under ``--json`` said as ``internal_error``,
     exit 1, with no traceback; else raised as ever, its traceback the person's."""
     from cad._cli.errors import classify, write
+    from cad._engine.atomic_replace import WriteFailed
 
     as_json = bool(getattr(args, "json", False))
     found_here()
     try:
         return runner(args, prog)
-    except (Failure, ConnectionError) as failure:
+    except (Failure, ConnectionError, WriteFailed) as failure:
         # ``ConnectionError``: the engine not reached (none runs, one of another release, a folder refused),
-        # said in its one line, never as a crash.
+        # said in its one line, never as a crash. ``WriteFailed``: a file the system refused as it was written (a
+        # full disk): the work failed (``failed``, exit 1), in the line that names the file.
         return write(classify(failure), prog=prog, as_json=as_json)
     except Exception as error:
         if not as_json:

@@ -842,17 +842,15 @@ def write_png(out: Path, data: bytes) -> None:
 @contextlib.contextmanager
 def _staging(out: Path) -> Iterator[Path]:
     """``staging(out)``, where a folder that takes no new file from this user refuses it: the request's one line
-    naming the folder and its mode (``atomic_replace.refused_folder``), as an export's is, never the staging
-    folder's own error."""
-    from cad._engine.atomic_replace import _REFUSED, refused_folder
+    naming the folder and its mode (``atomic_replace.FolderRefused``), as an export's is, a refusal of the
+    snapshot's ``out``."""
+    from cad._engine.atomic_replace import FolderRefused
 
     held = contextlib.ExitStack()
     try:
         temporary = held.enter_context(staging(out))
-    except PermissionError as error:
-        if error.errno not in _REFUSED:
-            raise
-        raise SnapshotRefused(refused_folder(out), part="out") from None
+    except FolderRefused as error:
+        raise SnapshotRefused(str(error), part="out") from None
     with held:
         yield temporary
 

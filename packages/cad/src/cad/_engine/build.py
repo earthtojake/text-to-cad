@@ -436,13 +436,13 @@ def _failed(error: BaseException) -> dict[str, Any]:
 
 def _output_failed(report: dict[str, Any], error: BaseException) -> None:
     """A file that cannot be written: the report's error, as facts (``_raised``) and its trace."""
-    from cad._engine.atomic_replace import FolderRefused
+    from cad._engine.atomic_replace import FolderRefused, WriteFailed
     from cad._engine.export import ExportRefused
 
     report["ok"] = False
-    # A path refused by name (``atomic_replace``: ``unwritable``, ``FolderRefused``) is its one line; anything else
-    # is said with its type.
-    report["error"] = (str(error) if isinstance(error, (ExportRefused, FolderRefused))
+    # A path refused by name (``atomic_replace``: ``unwritable``, ``FolderRefused``), and a write the system refused
+    # as it was made (``WriteFailed``), is its one line; anything else is said with its type.
+    report["error"] = (str(error) if isinstance(error, (ExportRefused, FolderRefused, WriteFailed))
                        else "".join(traceback.format_exception_only(type(error), error)).rstrip())
     report["raised"] = _raised(error)
     report["trace"] = traceback.format_exc()

@@ -647,9 +647,21 @@ class BuildFilesTest(unittest.TestCase):
         with refusing, self.assertRaises(snapshot.SnapshotRefused) as refused:
             api.snapshot(xbf, self.folder / "b.png", daemon=False)
         self.assertEqual(str(refused.exception), atomic_replace.refused_folder(self.folder / "b.png"))
+        # A write the system refuses only as it writes (a full disk) is no input's fault: the failure of the write
+        # (an OSError, no ValueError), in one line naming the destination and the system's reason, nothing written.
+        full = mock.patch.object(atomic_replace, "_stage", side_effect=OSError(errno.ENOSPC, "No space left on device"))
+        for name in ("b.glb", "b.step", "b.stl"):
+            with full, self.assertRaises(atomic_replace.WriteFailed) as failed:
+                api.export(xbf, self.folder / name, daemon=False, progress=False)
+            self.assertNotIsInstance(failed.exception, ValueError)
+            self.assertEqual(str(failed.exception), f"cannot write {self.folder / name}: No space left on device")
         self.assertEqual(self.files(), before)
         # A model whose declared file cannot be written fails in that one line, before its .xbf is written.
         xbf.unlink()
+        with full:
+            [report] = engine_build.build(script, ["plate"], cwd=self.folder)
+        self.assertEqual((report["ok"], report["error"]),
+                         (False, f"cannot write {self.folder / 'plate.xbf'}: No space left on device"))
         self.write("plate.py", script.read_text(encoding="utf-8").replace('"plate.stl"', '"afile/plate.stl"'))
         [report] = engine_build.build(script, ["plate"], cwd=self.folder)
         self.assertFalse(report["ok"])

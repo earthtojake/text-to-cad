@@ -278,7 +278,9 @@ remote's account and has no sign-in: `"userActionRequired": true`, `"next": ["ca
 `other_release`, `engine_unavailable`, `failed`, `internal_error`, exit 1; `canceled`, exit 130. An output path no file can be written at -- a
 file where a folder must be, a folder that takes no new folder, a new or changed file in a read-only folder
 (`atomic_replace.unwritable`, `FolderRefused`) -- is `invalid_argument`, said in one line naming it, before anything
-is written: an export's, a snapshot's, and a model's declared files, which fail its run in that line. Without `--json` a
+is written: an export's, a snapshot's, and a model's declared files, which fail its run in that line. A file the
+system refuses only as it is written (a full disk; `atomic_replace.WriteFailed`) is `failed`, in one line naming
+the destination and the system's reason, never the file it was staged in. Without `--json` a
 failure is its words on stderr. A
 command line no parser can read is the parser's own usage error (`cli_parser`: every command's options are
 read by the one parser, which takes no abbreviation of an option -- `--js` is no `--json` -- and suggests
