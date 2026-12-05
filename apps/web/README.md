@@ -698,7 +698,9 @@ service's own: its small mark as the navbar's logo (the host's `mark`) and its i
 The web camera action copies only the viewport PNG through guarded
 `POST /api/local/clipboard`, avoiding browser clipboard permission prompts. The local
 backend writes the server machine's native clipboard on macOS or Linux (wl-copy/xclip);
-this is not the remote phone's clipboard when accessing a shared server. Failures
+this is not the remote phone's clipboard when accessing a shared server. Where it has
+none (Windows, a Linux without either tool or a display) it answers 501, and the page
+copies the picture with the browser's own clipboard instead. Failures
 use the viewer's error presentation; successful actions are silent. A host with a
 composer has no camera action: its note to the agent is Quick Edit.
 

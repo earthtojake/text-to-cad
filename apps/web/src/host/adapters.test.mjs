@@ -89,3 +89,32 @@ test('viewport PNG copy uses the guarded local endpoint without browser clipboar
     assert.equal(calls[0][1].body, png);
   } finally { restore(); }
 });
+
+test('viewport PNG copy goes onto the browser clipboard where the computer has none the viewer can reach', async () => {
+  const writes = [];
+  class Item { constructor(content) { this.content = content; } }
+  const restoreItem = replaceGlobal('ClipboardItem', Item);
+  const restoreNavigator = replaceGlobal('navigator', { clipboard: { write: async items => { writes.push(await items[0].content['image/png']); } } });
+  const answers = [
+    async () => ({ ok: false, status: 501, json: async () => ({ error: 'This computer has no clipboard the viewer can put a picture on.' }) }),
+    async () => { throw new TypeError('Failed to fetch'); },
+  ];
+  try {
+    for (const answer of answers) {
+      const restoreFetch = replaceGlobal('fetch', answer);
+      try {
+        const png = new Blob(['png'], { type: 'image/png' });
+        await browserClipboard.writeImage(Promise.resolve(png));
+        assert.equal(writes.at(-1), png);
+      } finally { restoreFetch(); }
+    }
+    assert.equal(writes.length, 2);
+  } finally { restoreNavigator(); restoreItem(); }
+});
+
+test('a viewport PNG copy the viewer refuses for another reason says its words', async () => {
+  const restoreFetch = replaceGlobal('fetch', async () => ({ ok: false, status: 400, json: async () => ({ error: 'Expected a PNG image of at most 20 MiB' }) }));
+  try {
+    await assert.rejects(browserClipboard.writeImage(Promise.resolve(new Blob(['png'], { type: 'image/png' }))), /Expected a PNG image/);
+  } finally { restoreFetch(); }
+});

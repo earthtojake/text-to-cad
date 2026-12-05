@@ -496,5 +496,6 @@ to reload into this release's page (`release`, `instance`, `identityToken`, and 
 
 The viewer exposes `POST /api/local/clipboard` for explicit viewport PNG copies. It uses the same host
 and custom-header gates as other mutation routes, limits images to 20 MiB, and delegates native delivery
-to `_viewer/clipboard.py`. It never reads the clipboard. Unsupported desktop clipboard environments return
-an error.
+to `_viewer/clipboard.py`. It never reads the clipboard. Where this computer has no clipboard it can put a picture
+on (Windows; a Linux with neither `wl-copy` nor `xclip`, or with no display for them) it answers 501 in words, and
+the page copies the picture with the browser's own clipboard instead.

@@ -1464,10 +1464,16 @@ class CadApp:
         response.send_empty(204)
 
     def _clipboard(self, request, response) -> None:
-        from .clipboard import MAX_PNG_BYTES, copy_png
+        from .clipboard import MAX_PNG_BYTES, NoClipboard, copy_png
 
         self._limit(request, MAX_PNG_BYTES)
-        copy_png(request.body())
+        try:
+            copy_png(request.body())
+        except NoClipboard:
+            # Not the picture's fault, nor the viewer's: nothing here takes one. The page copies it with the browser's
+            # own clipboard instead.
+            raise ApiError(501, "This computer has no clipboard the viewer can put a picture on.",
+                           "copy the picture with the browser's own clipboard") from None
         response.send_empty(204)
 
     def _activity(self, request, response) -> None:
