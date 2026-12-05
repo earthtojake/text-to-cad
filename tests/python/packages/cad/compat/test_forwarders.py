@@ -59,6 +59,39 @@ class Forwarders(unittest.TestCase):
         daemon.assert_not_called()
         current.assert_not_called()
 
+    def test_a_module_of_cad_server_cli_answers_in_one_line_with_the_command_that_does_it_now(self) -> None:
+        # 0.11 and earlier ran a command as ``python -m cad_server.cli.<type> <operation>``: run so now, it says what
+        # runs it, in the line ``cad`` answers the same spelling with, and exits 2, with no traceback; imported, nothing.
+        import os
+        import subprocess
+        import tempfile
+
+        source = str(add_repo_path("packages/cad/src"))
+        cases = {
+            ("cad_server.cli.xbf", "export", "a.xbf", "a.step"):
+                "cad: 'python -m cad_server.cli.xbf' is gone, and 'cad xbf export' is 'cad export SRC DST' now; "
+                "'cad export --help' says its options",
+            ("cad_server.cli", "step", "snapshot", "a.step", "a.png"):
+                "cad: 'python -m cad_server.cli' is gone, and 'cad step snapshot' is 'cad snapshot FILE OUT.png' now; "
+                "'cad snapshot --help' says its options",
+            ("cad_server.cli.doctor",):
+                "cad: 'python -m cad_server.cli.doctor' is gone: it is 'cad doctor' now; 'cad doctor --help' says its "
+                "options",
+            ("cad_server.cli.nothing",):
+                "cad: 'python -m cad_server.cli.nothing' is gone: run the cad command; 'cad --help' lists the commands",
+        }
+        with tempfile.TemporaryDirectory() as state:
+            env = {**os.environ, "PYTHONPATH": os.pathsep.join(filter(None, (source, os.environ.get("PYTHONPATH")))),
+                   "CAD_STATE_DIR": state}
+            for (module, *argv), line in cases.items():
+                with self.subTest(module=module):
+                    done = subprocess.run([sys.executable, "-m", module, *argv], capture_output=True, text=True,
+                                          env=env, timeout=60)
+                    self.assertEqual((done.returncode, done.stdout, done.stderr), (2, "", f"{line}\n"))
+            done = subprocess.run([sys.executable, "-c", "import cad_server.cli"], capture_output=True, text=True,
+                                  env=env, timeout=60)
+            self.assertEqual((done.returncode, done.stdout, done.stderr), (0, "", ""))
+
     def test_the_servers_version_is_cads(self) -> None:
         import cad_server
 

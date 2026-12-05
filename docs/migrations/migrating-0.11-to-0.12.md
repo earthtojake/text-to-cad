@@ -127,7 +127,7 @@ A spelling 0.11 had runs nothing now: it answers in one line with the one that d
 | `cad server status`, `cad server stop` | `cad status`, `cad stop`: the old spellings still run them, saying the new one in a line on stderr |
 | `cad server start` | `cad viewer` to open a page; `cad server start` is kept, and starts the viewer alone (`--foreground` runs it in that process) |
 | bare `cad server` | `cad viewer`, `cad status` or `cad stop`, which its one line names |
-| `python -m cad_server.cli.<type> <operation> ...` | `python -m cad._cli.export ...`, `python -m cad._cli.inspect_ ...`, `python -m cad._cli.snapshot ...`, `python -m cad._cli.dfm ...`, `python -m cad._cli.fea ...`, as `cad <verb>`; there is no module of a type's. `cad_server.cli` is gone, so Python itself refuses the 0.11 spelling (`No module named 'cad_server.cli'`), not the one line above |
+| `python -m cad_server.cli.<type> <operation> ...` | `python -m cad._cli.export ...`, `python -m cad._cli.inspect_ ...`, `python -m cad._cli.snapshot ...`, `python -m cad._cli.dfm ...`, `python -m cad._cli.fea ...`, as `cad <verb>`; there is no module of a type's. The 0.11 spelling runs nothing: it says its module is gone, then the one line above that `cad` gives the same spelling, and exits 2 |
 | `cad orcaslicer presets\|complete` | none: OrcaSlicer's own command line slices a project saved from its app as it is |
 | `cad serve DOC` | `cad viewer DOC`; `cad serve` is answered as any unknown command is |
 | `cad export <id> arm.step` | `cad export arm.xbf arm.step` (the id still works) |
