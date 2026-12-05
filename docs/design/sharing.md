@@ -55,8 +55,8 @@ by -- a hidden or empty segment, a `..`, a suffix not of its kind -- is refused 
 - **Which revision.** A share pins one revision of one file, a file at most one share. A later push changes nothing
   anyone with the link sees until it is shared again (`--share`), which moves the share to the revision just pushed;
   `--no-source` then serves that revision without its source.
-- **For how long.** Until the share or the file is deleted (`DELETE /v1/shares/<id>`, `DELETE /v1/files/<name>`,
-  with a credential that carries `cad:build`; the account's page, `<origin>/account`, lists neither yet), or the
+- **For how long.** Until the share or the file is deleted (on the account's page, `<origin>/account`, which lists
+  both, or `DELETE /v1/shares/<id>`, `DELETE /v1/files/<name>` with a credential that carries `cad:build`), or the
   account. Deleting the file deletes every revision and share of it at once.
 - **Off.** The viewer's share setting keeps the person's no: every `--share` is refused, `--yes` or not, until it is
   turned on again (`declined`, exit 1). A push without `--share` is not sharing, and goes. `cad status` says which.
@@ -256,7 +256,7 @@ date is a constant (`document.WRITTEN_DATE`). The agreement of a first share wit
    (the viewer service's `model_info`, for a live worker's last run), which it says. Then it holds the sign-in, the
    share setting and the agreement (**What goes, where, for how long**), before anything is uploaded.
 2. The command packs the files the account lacks, uploads those packs and then commits the file's manifest in its own
-   process, as the signed-in account (`cad._account.client`), never through the server or a worker, so an agent app's
+   process, as the signed-in account (`cad._account.client`), never through the viewer service or a worker, so an agent app's
    sandbox sees the connection and its network rules apply; with `--share`, it then makes the share or moves it.
    Nothing is asked of the viewer service to make it, and two pushes of one file at once are two commits, which the
    remote orders (**The protocol**). Proxies are taken from the environment, as `urllib` takes them. A connection
@@ -265,7 +265,7 @@ date is a constant (`document.WRITTEN_DATE`). The agreement of a first share wit
    the remote's cut off part way (the connection closed or reset after its status came, or a body short of its length)
    is said as that, in one line: try again.
 3. The agreement, the setting, each push in its file's entry of the library and where its files are in the file's
-   folder of the cache are written by the running server for the command (`{"op": "share"}`), as every change of the
+   folder of the cache are written by the running viewer service for the command (`{"op": "share"}`), as every change of the
    library is, and as `cad update auto` has its switch written, since a sandboxed shell may write neither the state
    folder nor the cache; with none answering, the command writes them itself.
 
@@ -338,7 +338,7 @@ project: the next steps it prints are `cad viewer FOLDER/<file>`, which shows it
 its source, `cad run FOLDER/<script>`, which builds it again, for the person to run once they have read its code.
 Building again is theirs to ask for, never the clone's. The file the link is of goes into the library with the link
 it came from and whether the signed-in account owns it (**What is kept**) -- a document's link always; a share's where
-the account's shares (`GET /v1/shares`) list it, with its document's name there --, written by the running server as
+the account's shares (`GET /v1/shares`) list it, with its document's name there --, written by the running viewer service as
 a push is, so that it is among the viewer's Recents, the link names it on this computer (**A link names this
 computer's copy**), and, of one the account owns, a push of it commits that document's next revision; it says so
 (`It is your own document, arm/XBF/arm.xbf: a push of XBF/arm.xbf commits its next revision`). Any other clone pushed
