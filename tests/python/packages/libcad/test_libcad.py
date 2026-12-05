@@ -849,13 +849,22 @@ class CadOcct(unittest.TestCase):
             cad._libcad.open(b"no document at all")
 
     def test_a_damaged_file_the_core_refuses_is_refused_not_crashed(self):
-        # What the core refuses before OCCT reads a byte (refuse_unwhole): an .xbf cut short anywhere, or not one. A
-        # file damaged inside its data is OCCT's to read, and can end the process natively (README.md, "Damaged files").
+        # What the core refuses before OCCT reads a byte (refuse_unwhole): an .xbf cut short anywhere in its document,
+        # or not one. A file damaged inside its data is OCCT's to read, and can end the process natively (README.md,
+        # "Damaged files"). A build's file ends with its seal (``previous.sealed``), past the document: one cut there
+        # holds its document whole, which the core reads, and is no sealed document to the engine, which builds again.
+        from cad._engine import previous
+
         for model in MODELS:
             xbf = self.files[model, "xbf"]
-            for size in (3, 11, 20, 27, 100, len(xbf) // 3, len(xbf) // 2, len(xbf) - 1):
+            whole = len(xbf) - previous.SEALED if previous.unsealed(xbf) is None else len(xbf)
+            for size in (3, 11, 20, 27, 100, whole // 3, whole // 2, whole - 1):
                 with self.subTest(model=model, size=size), self.assertRaisesRegex(cad._libcad.Refused, "cut short"):
                     cad._libcad.open(xbf[:size])
+            if whole < len(xbf):
+                with self.subTest(model=model, seal="cut"), cad._libcad.open(xbf[:-1]) as doc:
+                    self.assertTrue(doc.structure())
+                    self.assertIsNotNone(previous.unsealed(xbf[:-1]))
             damaged = bytearray(xbf)
             damaged[0] ^= 0xFF
             with self.assertRaisesRegex(cad._libcad.Refused, "another file"):
