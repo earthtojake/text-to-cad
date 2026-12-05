@@ -51,7 +51,7 @@ from typing import Any, Callable, Iterator
 
 from cad._engine.ids import canonical, file_id
 
-__all__ = ["BuildError", "build", "load_script"]
+__all__ = ["BuildError", "Unsettled", "build", "load_script"]
 
 # What the library's aliases say of an earlier spelling (``cad.read_step is deprecated; use cad.step.read``,
 # ``cadgen is deprecated; use cad``).
@@ -64,6 +64,14 @@ LIBRARY_NAMES = frozenset({"cad", "cadgen"})
 
 class BuildError(Exception):
     """A request the build cannot run: no such script, no such model."""
+
+
+class Unsettled(BuildError):
+    """A build its worker gives way on: an earlier load of the script there ran a top-level statement of one of its
+    modules that acts beyond the module's names, and this load did not run it as it was (``sources.unsettled``). What
+    it did -- a value stored on a library, a library's option set -- may remain in the worker, where a fresh process
+    would not find it, so no model is built or taken there: the worker retires, the run builds in its own process,
+    and the next run starts a fresh worker."""
 
 
 class Unreadable(ValueError):
@@ -177,11 +185,12 @@ def _source_code(loader: Any, fullname: str) -> Any:
     """A first-party module's code, compiled from the bytes on disk: what a closure names is the bytes
     compiled, not the file as it is later (``previous.loaded``), and a body that loads it while it runs is
     held to them (``memo.loaded_code``)."""
+    from cad._engine import sources
     from cad._engine.previous import loaded
 
     path = loader.get_filename(fullname)
     data = loader.get_data(path)
-    loaded(path, data)
+    sources.effects(path, loaded(path, data), data)  # what its load does beyond its names, of the bytes it runs
     memo = sys.modules.get("cad._engine.kernel.memo")
     if memo is not None:
         memo.loaded_code(path)
@@ -665,6 +674,15 @@ def _build(script: Path, functions: list[str] | None = None, *, log: Callable[[s
             finally:
                 _HEARD[0] = None
             context.loaded = set(_first_party_modules())
+            if take:
+                from cad._engine import sources
+
+                files = [getattr(sys.modules.get(name), "__file__", None) for name in sorted(context.loaded)]
+                left = sources.unsettled(script, [file for file in files if file])
+                if left is not None:
+                    raise Unsettled(f"its worker ran top-level statements of {Path(left).name} that this load does "
+                                    "not run as they were, and what they did may remain there: the next run starts "
+                                    "a fresh one")
             context.opened = _opened(run)
             if run_token and not verify and _made(run) == made:
                 stats = {path: _stands(path) for path in _loaded_files(script, heard)}
@@ -1299,7 +1317,11 @@ def _previous(model: Any, context: Any, shown: str, take: bool = False) -> tuple
     A worker whose own record holds another key asks the ``.xbf`` too: its script's worker of another
     environment (a check with another header) may have built this very state since, and the file it
     wrote is this model's whoever built it. Where the file holds another key as well, the verdict
-    is the one against this worker's record: what changed since it last built."""
+    is the one against this worker's record: what changed since it last built. And one whose record
+    holds the key the model has now asks the file first where it is no longer the bytes this worker
+    wrote or took (``_replaced``): another builder of the same state wrote it since (the calling
+    process, ``CAD_WORKER=0``), and its document is the model's, taken from the file, never written
+    over with this worker's."""
     name = f"{model.script}::{model.name}"
     remembered = _WRITTEN.get(name)
     if remembered is None and not take:
@@ -1309,7 +1331,23 @@ def _previous(model: Any, context: Any, shown: str, take: bool = False) -> tuple
         other, report = _taken(model, context, shown, None)
         if report is not None:
             return other, report
+    elif report is not None and remembered is not None and take and _replaced(model, remembered):
+        other, found = _taken(model, context, shown, None)
+        if found is not None:
+            return other, found
     return verdict, report
+
+
+def _replaced(model: Any, remembered: _Written) -> bool:
+    """Whether the model's ``.xbf`` is a file that does not hold the bytes this worker last wrote or took for it
+    (``_Written``): another process wrote it since, or it was edited. A file gone is no other document."""
+    from cad._engine import document
+
+    held = remembered.xbf if remembered.xbf is not None else remembered.data
+    xbf = model.xbf
+    if xbf is None or held is None or not xbf.is_file():
+        return False
+    return not document._holds(xbf, held)
 
 
 def _taken(model: Any, context: Any, shown: str, remembered: Any) -> tuple[dict, dict | None]:

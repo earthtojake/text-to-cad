@@ -168,6 +168,69 @@ class ProjectFolderLastTest(unittest.TestCase):
                           "sweep.py itself, so what the program sets after the file's own lines is not in the model"],
                          "said once a name")
 
+    def test_a_seed_the_script_sets_is_in_the_model_and_every_builder_of_the_script_agrees(self) -> None:
+        import random
+
+        seeded = self.folder / "seeded"
+        seeded.mkdir()
+        script = seeded / "seed.py"
+        text = textwrap.dedent("""
+            import os
+            import random
+
+            import build123d as bd
+            from cad import xbf
+
+            random.seed(SEED)  # NOTE
+
+
+            @xbf
+            def plate():
+                return bd.Box(10 + random.randint(0, 1000), 20, float(os.environ.get("PLATE_DEPTH", "3")))
+
+
+            if __name__ == "__main__":
+                plate()
+        """)
+
+        def write(seed: int, note: str = "") -> int:
+            script.write_text(text.replace("SEED", str(seed)).replace("NOTE", note), encoding="utf-8")
+            random.seed(seed)  # what plain Python makes of it
+            return 10 + random.randint(0, 1000)
+
+        def run(*, here: bool = False, depth: str | None = None) -> str:
+            env = {**self.env, **({"CAD_WORKER": "0"} if here else {}), **({"PLATE_DEPTH": depth} if depth else {})}
+            done = viewer_service.run([sys.executable, "-m", "cad._cli", "run", "seed.py"], cwd=seeded, env=env)
+            self.assertEqual(done.returncode, 0, done.stdout + done.stderr)
+            return done.stdout + done.stderr
+
+        def bounds() -> str:
+            done = viewer_service.run([sys.executable, "-m", "cad._cli", "inspect", "plate.xbf"], cwd=seeded,
+                                      env=self.env)
+            self.assertEqual(done.returncode, 0, done.stdout + done.stderr)
+            return " ".join(next(line for line in done.stdout.splitlines() if line.startswith("bounds")).split()[1:6])
+
+        length = write(1)
+        self.assertIn(f"bounds {length} × 20 × 3 mm", run())
+        self.assertIn("took seed.py::plate warm", run())
+        length = write(2)  # the seed 1 ran in the worker: it gives way, the run builds, and the next a fresh worker
+        said = run()
+        self.assertIn("its worker ran top-level statements of seed.py", said)
+        self.assertEqual(bounds(), f"{length} x 20 x 3")
+        self.assertIn("took seed.py::plate cold", run())
+        write(2, "a comment")
+        self.assertIn("took seed.py::plate warm", run())
+        # A run with no worker builds the same script, here to other bytes (its body reads a variable of the
+        # environment, the author's to say): the worker takes that document, and neither writes over the other's.
+        self.assertIn("plate.xbf (written", run(here=True, depth="4"))
+        written = (seeded / "plate.xbf").read_bytes()
+        self.assertIn("took seed.py::plate warm", run())
+        self.assertEqual((seeded / "plate.xbf").read_bytes(), written)
+        self.assertEqual(bounds(), f"{length} x 20 x 4")
+        viewer_service.run([sys.executable, "-m", "cad._cli.engine_verbs", "stop"], env=self.env)
+        self.assertIn("took seed.py::plate cold", run())
+        self.assertEqual((seeded / "plate.xbf").read_bytes(), written)
+
     def test_a_model_script_named_as_the_library_is_refused(self) -> None:
         named = self.folder / "named"
         named.mkdir()

@@ -1000,7 +1000,7 @@ class Serving:
 
     def _build(self, job: _Job) -> None:
         from cad._engine import facts
-        from cad._engine.build import BuildError, build
+        from cad._engine.build import BuildError, Unsettled, build
         from cad._engine.progress import Progress, building
 
         request, send = job.request, job.send
@@ -1044,6 +1044,9 @@ class Serving:
                        **({} if ok else {"error": last_words(next((row.get("error") for row in reports
                                                                    if not row.get("ok")), ""))})}
             self.set(rssMb=None if resident is None else round(resident), outcome=outcome)
+        except Unsettled as error:  # what an earlier load ran may remain here: the run builds, then a fresh worker
+            answer = {"failed": str(error), "code": RETIRING}
+            self.retiring.set()
         except BuildError as error:
             answer = {"failed": str(error), **frames.failed_type(error)}
         except SystemExit as error:
@@ -1056,7 +1059,7 @@ class Serving:
                 self.retiring.set()
         finally:
             self.busy = False
-        if "failed" in answer:
+        if "failed" in answer and answer.get("code") != RETIRING:
             # No report: the documents the build was at when it failed (its last frame's files, every one before
             # any) say so, as a failed report's do.
             from cad._engine.previewing import failure

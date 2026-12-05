@@ -27,6 +27,30 @@ arguments -- is one coarse entry above its calls, kept in the worker's memory
   is the run's (**Running a model**, `sources.py`, `Symbols._arguments`); a top-level name bound from an
   argument counts by its value like any other; and a module that falls back to its bytes counts by the
   arguments after the program's name too, since its bytes say nothing of what its load made of them;
+- what the load of each first-party module does beyond the module's own names (`sources.py`, `effects`,
+  `Symbols._load`): its top-level statements that act on something else -- a call made for what it does
+  (`random.seed(2)`, `sys.path.insert(...)`, a function of the module's own called as it loads), a value stored
+  on what the module did not make (`bd.LEAK = 7`, `os.environ["UNITS"] = "mm"`), a `del` of one, and the `if`,
+  `for`, `while`, `with`, `try` or `match` around one -- read as a function is, by their instructions and what
+  they reach, in every body the load serves. Left out is what a body counts by value where it reads it, and
+  what changes nothing a build reads: a binding of the module's names, whatever its right side calls; an item
+  stored in, deleted from, or a method called on a list, dict or set the module made, and a method called on
+  what a call at its top level made and it binds one name to alone (`parser.add_argument(...)`); a call of a
+  function of its own whose body only reads and checks (`check_spec()`: no store of an item or an attribute, no
+  `global`, no import, no call but of such functions, of arithmetic builtins or of `math`), and a `print`; a
+  `def`, a `class`, an import, a docstring, an `assert`, a `raise`; and the block under `if __name__ ==
+  "__main__":`, the program's, which no build's load runs (**Running a model**). A statement that acts on a
+  value with no canonical form holds every body to the module's bytes, as a body that reads one is held.
+  So a seed changed builds every model of the
+  script, and a comment, a check or a constant only what reads it (`rebuilt: model.py: its top-level
+  statements changed`). They are read of the bytes the load compiled (`build._source_code`), never of the
+  file as it is later. A worker whose earlier load of the script ran statements of this kind that this
+  load does not run as they were -- edited, removed, or of a module no longer imported -- builds and takes
+  nothing (`sources.unsettled`, `build.Unsettled`): what they did may remain in it, where a fresh process
+  would not find it. It retires, the run builds in its own process, and the next run starts a fresh
+  worker, which takes what that build wrote. A statement run again as it was is taken to do again what it
+  did, so one that adds to a library's state each time it runs (an item appended to a library's list) adds
+  again at each load in a worker, where a fresh process adds once: the author's, as below;
 - every file it reads through the engine, by its bytes: `step.read`, `xbf.read`, `stl.read`,
   and build123d's importers (`import_step`, `import_brep`, `import_stl`), which the memo keys
   as it keys the engine's readers;

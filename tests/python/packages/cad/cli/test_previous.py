@@ -1223,6 +1223,189 @@ class RunContextTest(unittest.TestCase):
             self.assertEqual(current, 0o022, "the builder's own mask stands again after the build")
 
 
+SEEDED = """
+import os
+import random
+import string
+
+import build123d as bd
+from cad._engine import model
+
+random.seed({seed})  # {comment}
+string.ENGINE_TEST_SCALE = {scale}
+LIMIT = {limit}
+assert LIMIT > 0
+TABLE = {{}}
+TABLE["width"] = {width}
+
+
+def check():
+    assert TABLE["width"] > 0 < LIMIT, LIMIT
+
+
+check()
+
+
+@model("XBF/holes.xbf")
+def holes():
+    return bd.Box(10 + random.randint(0, 1000), 1, 1)
+
+
+@model("XBF/scaled.xbf")
+def scaled():
+    return bd.Box(getattr(string, "ENGINE_TEST_SCALE"), 1, 1)
+
+
+@model("XBF/tabled.xbf")
+def tabled():
+    return bd.Box(TABLE["width"], 1, 1)
+
+
+@model("XBF/plain.xbf")
+def plain():
+    return bd.Box(3, 4, float(os.environ.get("ENGINE_TEST_DEPTH", "5")))
+
+
+if __name__ == "__main__":
+    random.seed({program})
+    holes()
+"""
+
+
+class LoadEffectsTest(unittest.TestCase):
+    """What a script's load does beyond its own names -- a seed it sets, a value it stores on a library -- is part
+    of every body the load serves: an edit to it builds them all, and the worker whose earlier load ran it as it was
+    gives way (``build.Unsettled``) -- what it did may remain there --, so the run builds in its own process and the
+    next in a fresh worker. What a body already counts by value where it reads it (a binding, an item of a container
+    the module made), what changes nothing a build reads (a check, a comment), and the program's block under
+    ``__main__``, which no build's load runs, build nothing. A document another builder of the same state wrote is
+    taken, never written over."""
+
+    MODELS = ("holes", "scaled", "tabled", "plain")
+
+    def setUp(self) -> None:
+        from cad._engine.kernel import memo
+
+        self.folder = Path(tempfile.mkdtemp(prefix="engine-effects-")).resolve()
+        self.addCleanup(shutil.rmtree, self.folder, ignore_errors=True)
+        self.script = self.folder / "seeded.py"
+        self.values = {"seed": 1, "comment": "", "scale": 4, "limit": 5, "width": 6, "program": 9}
+        self.write()
+        engine_restart.restart()
+        self.addCleanup(engine_restart.restart)
+        memo.install()
+
+    def write(self, **values: Any) -> None:
+        self.values.update(values)
+        self.script.write_text(textwrap.dedent(SEEDED.format(**self.values)), encoding="utf-8")
+
+    def build(self, here: bool = False) -> dict[str, dict]:
+        """The worker's build, or, ``here``, the run's own, as a run whose worker gave way builds (``api._here``)."""
+        if here:
+            reports = engine_build.build(self.script, list(self.MODELS), cwd=self.folder)
+        else:
+            reports = engine_restart.build(self.script, list(self.MODELS), cwd=self.folder)
+        for report in reports:
+            self.assertTrue(report["ok"], report)
+        return {report["model"].rpartition("::")[2]: report for report in reports}
+
+    def taken(self, reports: dict[str, dict]) -> dict[str, Any]:
+        """Per model, where it was taken from, or the length its body made where it ran."""
+        return {name: report["cache"]["from"] if report["cache"]["used"] else report["facts"]["bounds"][0]
+                for name, report in reports.items()}
+
+    @staticmethod
+    def seeded(seed: int) -> float:
+        """The length plain Python makes of the seed."""
+        import random
+
+        state = random.getstate()
+        try:
+            random.seed(seed)
+            return 10.0 + random.randint(0, 1000)
+        finally:
+            random.setstate(state)
+
+    def test_an_edit_to_what_the_load_does_builds_every_body_and_the_worker_that_ran_it_gives_way(self) -> None:
+        values = {"holes": self.seeded(1), "scaled": 4.0, "tabled": 6.0, "plain": 3.0}
+        self.assertEqual(self.taken(self.build()), values)
+        self.assertEqual(set(self.taken(self.build()).values()), {"memory"})
+        self.write(seed=2)
+        with self.assertRaises(engine_build.Unsettled) as refused:  # seed 1 ran in it: it builds nothing
+            self.build()
+        self.assertIn("seeded.py", str(refused.exception))
+        values["holes"] = self.seeded(2)
+        reports = self.build(here=True)
+        self.assertEqual(self.taken(reports), values, "the seed is in every body")
+        self.assertEqual(reports["holes"]["cache"]["changed"], ["../seeded.py: its top-level statements changed"])
+        engine_restart.restart()  # the next run's fresh worker
+        self.assertEqual(set(self.taken(self.build()).values()), {"xbf"})
+        self.assertEqual(set(self.taken(self.build()).values()), {"memory"})
+        self.write(scale=7)  # a value stored on a library
+        with self.assertRaises(engine_build.Unsettled):
+            self.build()
+        engine_restart.restart()
+        self.assertEqual(self.taken(self.build()), {**values, "scaled": 7.0})
+        engine_restart.restart()
+        self.assertEqual(set(self.taken(self.build()).values()), {"xbf"})
+
+    def test_a_value_a_body_reads_a_check_a_comment_and_the_programs_block_build_only_what_reads_them(self) -> None:
+        self.build()
+        self.write(width=8)  # an item of a dict the module made: what reads the dict runs
+        self.assertEqual(self.taken(self.build()), {"holes": "memory", "scaled": "memory", "tabled": 8.0,
+                                                    "plain": "memory"})
+        for change in ({"limit": 50}, {"comment": "a note"}, {"program": 12}):  # a check reads the limit
+            self.write(**change)
+            self.assertEqual(set(self.taken(self.build()).values()), {"memory"}, change)
+            engine_restart.restart()
+            self.assertEqual(set(self.taken(self.build()).values()), {"xbf"}, change)
+
+    def test_a_module_saved_while_its_build_ran_is_keyed_by_the_bytes_the_load_ran(self) -> None:
+        from unittest import mock
+
+        loading = engine_build.load_script
+
+        def saved_during(script: Path) -> Any:
+            module = loading(script)
+            self.write(seed=4)  # saved after the load compiled seed 2, before the keys are made
+            return module
+
+        self.write(seed=2)
+        with mock.patch.object(engine_build, "load_script", saved_during):
+            reports = self.build()
+        self.assertEqual(reports["holes"]["facts"]["bounds"][0], self.seeded(2), "the bytes the load ran")
+        with self.assertRaises(engine_build.Unsettled):  # seed 2 ran in this worker, and the file says 4
+            self.build()
+        engine_restart.restart()
+        self.assertEqual(self.taken(self.build())["holes"], self.seeded(4), "seed 2's document is not seed 4's")
+        self.assertEqual(self.taken(self.build())["holes"], "memory")
+
+    def test_a_document_another_builder_of_the_same_state_wrote_is_taken_and_left(self) -> None:
+        # This process is the warm worker; another builds the same, unchanged script in its own process, as a run
+        # with no worker does, to other bytes (its body reads a variable of the environment, the author's to say).
+        import subprocess
+        import sys
+
+        self.build()
+        xbf = self.folder / "XBF/plain.xbf"
+        code = ("import sys; from pathlib import Path; from cad._engine import build; "
+                "script = Path(sys.argv[1]); "
+                "assert build.build(script, ['plain'], cwd=script.parent)[0]['ok']")
+        done = subprocess.run([sys.executable, "-c", code, str(self.script)], capture_output=True, text=True,
+                              env={**os.environ, "ENGINE_TEST_DEPTH": "7"}, cwd=Path(__file__).resolve().parents[5])
+        self.assertEqual(done.returncode, 0, done.stderr)
+        written = xbf.read_bytes()
+        reports = self.build()
+        self.assertEqual(reports["plain"]["cache"], {"used": True, "from": "xbf"})
+        self.assertFalse(reports["plain"]["files"][str(xbf)]["written"])
+        self.assertEqual(xbf.read_bytes(), written, "the other builder's document, left as it wrote it")
+        self.assertEqual(self.build()["plain"]["cache"], {"used": True, "from": "memory"})
+        # A file of no document, or of another state, is written again from the document this worker holds.
+        xbf.write_bytes(b"edited by hand")
+        self.assertEqual(self.build()["plain"]["cache"], {"used": True, "from": "memory"})
+        self.assertEqual(xbf.read_bytes(), written)
+
+
 class EnvironmentTest(unittest.TestCase):
     """A model's key holds what its environment adds to the release's own packages, as the environment itself is
     named by it: a local package edited, or another version asked for, is another environment and builds the

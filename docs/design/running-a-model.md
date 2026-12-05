@@ -175,7 +175,15 @@ them is made of (**Body retention**). A build loads the script's file itself, in
 process, so a value the program gives one of the file's top-level names after the file's own lines ran (`for w in
 (10, 20): WIDTH = w; plate()`) is not in the model: the first call that finds a plain value (a number, a
 string, a boolean, `None`) the model reads unlike the build's says so once on stderr, `cad: sweep.py: WIDTH is
-20 in this program and 10 in the build of plate: ...` (`model._unlike`, from the report's `bound`).
+20 in this program and 10 in the build of plate: ...` (`model._unlike`, from the report's `bound`). The block
+under `if __name__ == "__main__":` is the program's: no build's load runs it, so what it sets beyond the file's own
+names (a seed, a library's option) reaches a build in the calling process alone, never the worker's, and is no
+part of any model's key; a model that needs it sets it at the file's top level, where every load runs it and
+the key holds it (**Body retention**). A worker whose earlier load ran top-level statements of that kind that a
+run's load no longer runs as they were -- a seed edited, a value stored on a library taken out -- gives way:
+what they did may remain in it, so it builds nothing, retires, and the run builds in its own process, saying
+`cad: built in this process, with no worker (its worker ran top-level statements of seed.py that this load
+does not run as they were, ...)`; the next run starts a fresh worker (`build.Unsettled`).
 
 Its record is a folder of the record folder (`places.engine_dir`, in the temporary folder):
 `workers/<key>/` holds its lock (alive while held: `cad._engine.record`), its door (a FIFO pair on POSIX, a

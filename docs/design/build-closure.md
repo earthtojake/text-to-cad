@@ -38,9 +38,10 @@ are what the code the key covers made.
 Every path is relative to the xbf's folder. `modules` lists each first-party module the
 script's load imported or the model reaches, with a digest of what the model reaches in it: its
 functions' code objects with no line tables or docstrings, its classes, the values its bindings
-hold (a path value inside the script's folder relative to it), and, for a module that falls back
-to its bytes (**Body retention**), each file of its import closure by its bytes. A comment or a
-blank line changes no digest; a module the model loads and does not reach holds the empty one.
+hold (a path value inside the script's folder relative to it), the top-level statements of each module the
+load imported that act beyond the module's own names (a seed set, a value stored on a library: **Body
+retention**), and, for a module that falls back to its bytes, each file of its import closure by its bytes.
+A comment or a blank line changes no digest; a module the model loads and does not reach holds the empty one.
 Beside it each module, and the script (`source.sha256`), has the SHA-256 of its bytes, which any
 edit changes: a tree of source is checked against the record by its bytes, with nothing run. They are the bytes the
 build compiled (`previous.built_digest`, kept as the build's loader reads each module), never the file as it is
@@ -148,7 +149,10 @@ This data conversion restores no retired Python authoring API or class.
 Before a body runs or is replayed, the build makes the closure again -- the script loaded,
 its modules digested, each input hashed again -- and compares its key with the one the model's
 document holds: this worker's own, the document it last built or took (`"from": "memory"`), else
-the model's `.xbf` (`"from": "xbf"`, **The store**), every model alike, whoever wrote the file last. The same
+the model's `.xbf` (`"from": "xbf"`, **The store**), every model alike, whoever wrote the file last. Its own
+stands while the `.xbf` is the file it wrote or took: one another builder wrote since -- a run with no worker
+(`CAD_WORKER=0`), a check of another environment -- or that was edited is asked as after a restart, so a document
+of the same key is taken as it stands, never written over with this worker's (`build._replaced`). The same
 key, in an `.xbf` this engine's format wrote that reads whole, and the body is not run: the report says `cache: {"used": true, "from": "xbf"}`,
 `memo.bodies_loaded` the bodies the document is, `bodies` the root `loaded`, `timings` the key (`key`) and the read
 (`read`). A later build in the same worker takes it from memory without reading it: one taken, or one this worker
@@ -160,8 +164,9 @@ would (**Exports**), so one deleted or edited is written again from the document
 where each holds its bytes already. Anything else builds as before, and `cache.reason` says why: it has no `.xbf`,
 written by another engine or program, one that does not read, no key in
 it, or what changed, by name (`cache.changed`, each change; the CLI prints `rebuilt: ../src/lib/arm_parts.py
-changed`): a module changed, is new or is no longer imported, an input changed or is missing, the format, a
-library, the system, the architecture or the source moved.
+changed`): a module changed, is new or is no longer imported, a module's top-level statements changed
+(`../seed.py: its top-level statements changed`), an input changed or is missing, the format, a library, the
+system, the architecture or the source moved.
 `CAD_ENGINE_MEMO=0` and `CAD_ENGINE_BODIES=0` turn it off with the rest of retention.
 
 The document is taken whole or not at all, never one body's part of it. OCCT's BinXCAF
