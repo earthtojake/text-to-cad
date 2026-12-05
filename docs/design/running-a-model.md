@@ -61,8 +61,9 @@ verbosity) key nothing. What it adds is two things:
 - **The environment.** `cad run` makes it itself, each line said as it comes, offline first from uv's
   cache, with the base's link mode, find-links and index settings (`extras.Making`); a sandbox that refuses it
   the write refuses the run, in uv's words. Then `cad run`, which may run in an agent's sandbox, runs the
-  program with that environment's Python, in the caller's folder and environment, its folder last on
-  its module search path (`cad._internal.program`). A command is the environment's own file, never
+  program with that environment's Python, in the caller's folder and environment, its folder (Python's: off
+  Windows, a link's is that of the file it names) last on its module search path (`cad._internal.program`),
+  and what stops it said as Python says it, its own frames alone. A command is the environment's own file, never
   one on PATH; one an integration declares runs through that integration's `_command` module in the
   environment's Python (`cad.kicad._command`): the environment's own `kicad-cli` (kicode's console
   script), headless in private homes

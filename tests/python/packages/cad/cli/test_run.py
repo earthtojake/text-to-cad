@@ -15,6 +15,7 @@ from __future__ import annotations
 import json
 import os
 import shutil
+import subprocess
 import sys
 import tempfile
 import textwrap
@@ -389,6 +390,51 @@ class RunIsHeadlessTest(unittest.TestCase):
         refused = json.loads(missing.stdout)
         self.assertEqual((refused["ok"], refused["reason"]), (False, "not_found"))
         self.assertIn("is held", refused["error"])
+
+
+class ProgramAsPythonTest(unittest.TestCase):
+    """The program ``cad run`` runs (``cad._internal.program``) is ``python SCRIPT``: what stops it is said as Python
+    says it, its own frames alone, and a script run by a link imports what Python's would (off Windows, the modules
+    beside the file the link names)."""
+
+    def setUp(self) -> None:
+        self.folder = Path(os.path.realpath(tempfile.mkdtemp(prefix="run-program-")))
+        self.addCleanup(shutil.rmtree, self.folder, True)
+
+    def ran(self, script: Path, *runner: str) -> subprocess.CompletedProcess:
+        return subprocess.run([sys.executable, *runner, str(script)], capture_output=True, text=True, encoding="utf-8",
+                              cwd=self.folder, timeout=120, env={**os.environ, "PYTHONPATH": SRC})
+
+    def test_what_stops_a_program_is_said_as_python_says_it(self) -> None:
+        hooked = "import sys\n\nsys.excepthook = lambda *_: print('said by its own hook', file=sys.stderr)\nraise OSError\n"
+        for name, source in (("top.py", "LIMIT = 1 / 0\n"), ("imports.py", "import no_such_module_here\n"),
+                             ("syntax.py", "def q(:\n    pass\n"), ("hooked.py", hooked)):
+            with self.subTest(script=name):
+                script = self.folder / name
+                script.write_text(source, encoding="utf-8")
+                python, program = self.ran(script), self.ran(script, "-P", "-m", "cad._internal.program")
+                self.assertEqual(program.returncode, 1, program.stderr)
+                frames = [[line for line in done.stderr.splitlines() if line.lstrip().startswith("File ")]
+                          for done in (python, program)]
+                self.assertEqual(frames[1], frames[0], program.stderr)
+                self.assertEqual(program.stderr.splitlines()[-1], python.stderr.splitlines()[-1])
+                self.assertNotIn("runpy", program.stderr)
+
+    def test_a_script_run_by_a_link_imports_the_modules_beside_the_file_it_names(self) -> None:
+        (self.folder / "project").mkdir()
+        (self.folder / "links").mkdir()
+        (self.folder / "project" / "shared.py").write_text("SIZE = 3\n", encoding="utf-8")
+        (self.folder / "project" / "part.py").write_text("import shared\n\nprint('SHARED', shared.SIZE)\n",
+                                                         encoding="utf-8")
+        link = self.folder / "links" / "link.py"
+        try:
+            os.symlink(self.folder / "project" / "part.py", link)
+        except (OSError, NotImplementedError):
+            self.skipTest("this system makes no symbolic link here")
+        python, program = self.ran(link), self.ran(link, "-P", "-m", "cad._internal.program")
+        self.assertEqual((program.returncode, program.stdout), (python.returncode, python.stdout), program.stderr)
+        if os.name != "nt":  # Windows gives a script run by a link the link's own folder
+            self.assertEqual(program.stdout, "SHARED 3\n", program.stderr)
 
 
 if __name__ == "__main__":
