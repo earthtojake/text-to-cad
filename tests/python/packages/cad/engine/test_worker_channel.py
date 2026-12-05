@@ -134,13 +134,19 @@ def alive(pid: int | None) -> bool:
 
 def no_reader_left(seconds: float = 30.0) -> None:
     """Every reader in the record asked to retire until none is left: one a run started behind its answer may still be
-    starting, its door not open yet, when a test ends, and it holds its lock in the engine folder until it goes (which
-    Windows does not remove while it is open). One that stays is killed and fails."""
+    starting, its door not open yet, when a test ends, and it holds its lock in the runtime folder until it goes, and its
+    folder's log until its process has ended (which Windows does not remove while it is open). One that stays is killed
+    and fails."""
     from cad._engine import readers, record
 
     def gone() -> bool:
         readers.retire_all()
-        return not record.alive(kind=record.READERS)
+        if record.alive(kind=record.READERS):
+            return False
+        # One that let go of its lock may still be ending, its folder's log open until its process is gone (Windows
+        # removes no open file): gone once the sweep could remove its folder.
+        record.sweep(kind=record.READERS)
+        return not record.entries(kind=record.READERS)
 
     try:
         awaited(gone, seconds, "every reader gone")
@@ -150,7 +156,8 @@ def no_reader_left(seconds: float = 30.0) -> None:
             pid = (seen.entry.record() or {}).get("pid")
             if alive(pid):
                 os.kill(pid, getattr(signal, "SIGKILL", signal.SIGTERM))  # Windows: TerminateProcess
-        raise AssertionError(f"readers left behind: {[seen.entry.key for seen in left]}") from None
+        raise AssertionError(f"readers left behind: {[seen.entry.key for seen in left]}, folders left: "
+                             f"{[item.key for item in record.entries(kind=record.READERS)]}") from None
 
 
 class WorkerCase(unittest.TestCase):
