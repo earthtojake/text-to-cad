@@ -56,7 +56,7 @@ Units are fixed: mm, N, MPa (pressure, modulus and stress), t/mm³ for density (
 
 ## Workflow
 
-1. **List the faces.** With no study, `cad fea FILE` prints the setup and writes nothing: the parts, the
+1. **List the faces.** With no study, `cad fea` prints the setup and writes nothing: the parts, the
    pairs that touch, then each face with its ref, area, centre, surface type and a hint such as
    `plane, normal -Z, largest`.
 
