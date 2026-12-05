@@ -4330,7 +4330,7 @@ class SwitchingTest(Case):
             said[0] = next(says, said[0])
             return said[0]
 
-        def spawn(_port):
+        def spawn(_port, _host=None):
             launched.append(mock.Mock(poll=mock.Mock(return_value=exits[min(len(launched), len(exits) - 1)])))
             return launched[-1]
 

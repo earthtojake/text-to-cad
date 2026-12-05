@@ -162,11 +162,11 @@ class SandboxTest(unittest.TestCase):
             def poll(self) -> int:
                 return 1
 
-        with mock.patch.object(client, "_spawn", lambda _port: Exited(note)):
+        with mock.patch.object(client, "_spawn", lambda _port, _host=None: Exited(note)):
             with self.assertRaisesRegex(ConnectionError, "^" + re.escape(client.SANDBOXED)
                                         + r" \(the viewer cannot listen on a local port: Operation not permitted\)$"):
                 client.start()
-        with mock.patch.object(client, "_spawn", lambda _port: Exited({"reason": "it broke", "denied": False})):
+        with mock.patch.object(client, "_spawn", lambda _port, _host=None: Exited({"reason": "it broke", "denied": False})):
             with self.assertRaisesRegex(ConnectionError, r"^the engine server did not start: it broke$"):
                 client.start()
 
