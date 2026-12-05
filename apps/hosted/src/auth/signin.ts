@@ -15,6 +15,9 @@ import { signIn, type Identity } from "./accounts";
 import { cookie, endSession, sessionCookie, signedIn, startSession } from "./sessions";
 import { secret, sha256 } from "./secrets";
 
+/** Where a sign-in goes where it names nowhere (no `next`, or one that is no path of the service): the home. */
+export const SIGNED_IN = "/home";
+
 /** How long a provider's round trip may take. */
 const TRIP_SECONDS = 600;
 const TRIP_COOKIE = "cad_signin";
@@ -51,7 +54,7 @@ export async function finish(env: Env, identity: Identity, next: string, headers
 
 /** GET /signin: the ways to sign in, or straight on where a session is already signed in. */
 export async function signinRoute({ request, env, url }: Context): Promise<Response> {
-  const next = nextPath(url.searchParams.get("next"));
+  const next = nextPath(url.searchParams.get("next"), SIGNED_IN);
   if (await signedIn(request, env)) return redirect(next);
   return signinPage({ next, github: !!env.GITHUB_CLIENT_ID, google: !!env.GOOGLE_CLIENT_ID });
 }

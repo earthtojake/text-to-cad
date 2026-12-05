@@ -12,7 +12,7 @@ import { codePage, signinPage } from "../pages/signin";
 import type { Context } from "../worker";
 import { normalEmail, plausibleEmail } from "./accounts";
 import { sha256 } from "./secrets";
-import { clientAddress, fields, finish, signinAllowed } from "./signin";
+import { clientAddress, fields, finish, SIGNED_IN, signinAllowed } from "./signin";
 
 export const CODE_SECONDS = 600;
 export const CODE_TRIES = 5;
@@ -62,7 +62,7 @@ function signinChoices(env: Env, next: string, email: string, refusal: string, s
 /** POST /signin/email: a code mailed to the address, and the page that takes it. */
 export async function emailSend({ request, env }: Context): Promise<Response> {
   const given = await fields(request);
-  const next = nextPath(given.next);
+  const next = nextPath(given.next, SIGNED_IN);
   const email = normalEmail(given.email ?? "");
   if (!plausibleEmail(email)) return signinChoices(env, next, given.email ?? "", "That is no email address.", 400);
   if (!(await signinAllowed(request, env))) {
@@ -90,7 +90,7 @@ export async function emailSend({ request, env }: Context): Promise<Response> {
 /** POST /signin/email/verify: the code traded for a session. */
 export async function emailVerify({ request, env }: Context): Promise<Response> {
   const given = await fields(request);
-  const next = nextPath(given.next);
+  const next = nextPath(given.next, SIGNED_IN);
   const email = normalEmail(given.email ?? "");
   const code = (given.code ?? "").replace(/\s+/g, "");
   if (!(await signinAllowed(request, env))) return codePage(email, next, "Too many sign-ins from here: wait a minute.", 429);

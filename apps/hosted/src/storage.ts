@@ -168,6 +168,17 @@ export class HostedStorage implements Storage {
     return { rows: results.slice(0, limit), more: results.length > limit };
   }
 
+  /** The account's documents (every file but its modules), the last changed first, after `after` (a row's `updated`
+   * and `id`, which order the ties): `limit` of them, and whether more follow. */
+  async documents(account: string, { after = null, limit }: { after?: { updated: string; id: string } | null; limit: number }):
+    Promise<{ rows: FileRow[]; more: boolean }> {
+    const { results } = await this.env.DB.prepare(
+      `${ENTRY} WHERE f.account = ?1 AND f.kind != 'py' `
+      + "AND (?2 IS NULL OR f.updated < ?2 OR (f.updated = ?2 AND f.id < ?3)) ORDER BY f.updated DESC, f.id DESC LIMIT ?4",
+    ).bind(account, after?.updated ?? null, after?.id ?? null, limit + 1).all<FileRow>();
+    return { rows: results.slice(0, limit), more: results.length > limit };
+  }
+
   async missingPacks(account: string, packs: string[]): Promise<string[]> {
     const { results } = await this.env.DB.prepare(
       "SELECT DISTINCT value FROM json_each(?1) WHERE value NOT IN (SELECT id FROM packs WHERE account = ?2) ORDER BY value",

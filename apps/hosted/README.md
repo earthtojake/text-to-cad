@@ -26,6 +26,7 @@ src/api/names.ts            # a file's name
 src/api/account.ts          # GET and DELETE /v1/account
 src/api/manifest.ts         # a revision's manifest, cad-file/1
 src/api/routes.ts           # the storage routes (files, packs, uploads, documents, shares) and the machine's
+src/api/documents.ts        # /v1/documents: the account's documents, the last changed first (the home's list), and each
 src/api/builds.ts           # /v1/builds
 src/api/verbs.ts            # /v1/inspect, /v1/snapshot, /v1/dfm, /v1/export
 src/api/exports.ts          # export links: signed, an hour, /x/<export>/<name>
@@ -41,7 +42,8 @@ src/auth/accounts.ts        # which account a sign-in is, made on a first sign-i
 src/auth/sessions.ts        # the session cookie
 src/auth/tokens.ts          # personal tokens
 src/pages/                  # the sign-in, consent, device, account and privacy pages: plain HTML, no script; and
-                            # viewer.ts, the viewer's pages of a document (/d/<id>) and a share (/s/<id>)
+                            # viewer.ts, the viewer's pages of the account's home (/home), a document (/d/<id>) and a
+                            # share (/s/<id>)
 src/storage.ts              # the storage interface, and its implementation over R2 and D1
 src/legacy/share.ts         # the share service's links, read and deleted until they expire
 src/sweep.ts                # the daily sweep

@@ -1,14 +1,50 @@
-/** An account's own documents, by id, as its page reads them (`/v1/documents/<id>`): the current revision's
- * manifest, its packs, and its files and source as a zip. Only the owner reads them, signed in by a bearer token or
- * the browser's session; to anyone else a document is not there. */
+/** An account's own documents, as its pages read them: the list of them, the last changed first, which its home
+ * shows (`/v1/documents`); and by id (`/v1/documents/<id>`), the current revision's manifest, its packs, and its files
+ * and source as a zip. Only the owner reads them, signed in by a bearer token or the browser's session; to anyone else
+ * a document is not there. */
 
 import { json, refuse } from "../http";
+import { base64url, ID } from "../ids";
 import type { FileRow, HostedStorage } from "../storage";
 import type { Context } from "../worker";
 import { accountOf, storageOf } from "./common";
+import { PAGE } from "./files";
 import { zipAnswer } from "./zip";
 
 const HEX_SHA256 = /^[0-9a-f]{64}$/;
+const STAMP = /^\d{4}-\d{2}-\d{2}T\d{2}:\d{2}:\d{2}(?:\.\d+)?Z$/;
+
+/** `GET /v1/documents?cursor=&limit=`: the account's documents (its files but its modules), each its `Entry`, the
+ * last changed first, a page at a time (200 at most), as `GET /v1/files` pages its files by name. */
+export async function listDocuments(context: Context): Promise<Response> {
+  const query = context.url.searchParams;
+  const limitText = query.get("limit");
+  const limit = limitText === null || limitText === "" ? PAGE : Number(limitText);
+  if (!Number.isInteger(limit) || limit < 1 || limit > PAGE) return refuse("bad_request", `limit is 1 to ${PAGE}.`);
+  const cursor = query.get("cursor");
+  const after = cursor ? afterOf(cursor) : null;
+  if (cursor && !after) return refuse("bad_request", "cursor is a list's own next.");
+  const storage = storageOf(context);
+  const { rows, more } = await storage.documents(accountOf(context), { after, limit });
+  const last = rows.at(-1);
+  return json(200, {
+    documents: rows.map((row) => storage.entry(row)),
+    next: more && last ? base64url(new TextEncoder().encode(JSON.stringify([last.updated, last.id]))) : null,
+  });
+}
+
+/** Where a list's `next` goes on from: the last row's `updated` and `id`; null for a cursor that is none. */
+function afterOf(cursor: string): { updated: string; id: string } | null {
+  try {
+    const text = atob(cursor.replace(/-/g, "+").replace(/_/g, "/"));
+    const value: unknown = JSON.parse(new TextDecoder("utf-8", { fatal: true, ignoreBOM: false }).decode(Uint8Array.from(text, (c) => c.charCodeAt(0))));
+    if (!Array.isArray(value) || value.length !== 2) return null;
+    const [updated, id] = value;
+    return typeof updated === "string" && STAMP.test(updated) && typeof id === "string" && ID.test(id) ? { updated, id } : null;
+  } catch {
+    return null;
+  }
+}
 
 /** The caller's document of the path's id, or the refusal that says there is none. */
 async function documentOf(context: Context):

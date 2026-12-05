@@ -30,8 +30,8 @@ asks `authenticate` (`src/auth/authenticate.ts`: `(request, env) → {account, s
 route's scope, or a bearer on a `session` route, before its handler runs; a public route that takes a caller where
 one comes (a share's delete) asks the router's `who` itself, which asks once a request and takes a caller as the
 router does. The session cookie is a caller only where a route takes it: on a `session` route, which takes nothing
-else, and on a read (`GET`, `HEAD`) of a method marked `cookie` (a page's reads: `GET /v1/account` and the
-documents'). Everywhere else a caller is a bearer token's, and the cookie alone is `401`. `GET /` is a `302` to
+else, and on a read (`GET`, `HEAD`) of a method marked `cookie` (a page's reads: `GET /v1/account`, the home's list
+`GET /v1/documents` and the documents'). Everywhere else a caller is a bearer token's, and the cookie alone is `401`. `GET /` is a `302` to
 `https://www.texttocad.dev`; `GET /privacy` is the project's privacy policy, which the sign-in providers' consent
 screens link to: the docs site's own page (`apps/docs/src/app/privacy-policy/page.tsx`), rendered to plain HTML by
 the deploy's build (`build.mjs`, `privacy.mjs`) into the assets as `privacy.html`, served as one of the service's
@@ -108,6 +108,7 @@ revision, created, updated, link, share, made_by}`: `bytes` is its document's ow
 | `PUT /v1/packs/<pack>` | build | `201 {"pack", "bytes"}`; `400 bad_pack` for bytes of another SHA-256; `411`; `413` over `MAX_PACK_BYTES` |
 | `POST /v1/uploads` | build | `{"name"}` → `{"url", "expires", "max_bytes"}`: an upload link, one use, 15 minutes, its token's SHA-256 kept in `OAUTH_KV` |
 | `PUT /v1/uploads/<token>` | public | The file's raw bytes (`Content-Length`, at most `MAX_BUILD_BYTES`): compressed into one gzip member, cut into 4 MiB packs as it comes, committed as a one-file manifest (the file at its base name, named for it) as the name's next revision; `201 Entry`. `410 gone` for a used, expired or unknown token, or one whose account was deleted |
+| `GET /v1/documents?cursor=&limit=` | read | `{"documents": [Entry], "next"}`: the account's documents (its files but its modules), the last changed first (`updated`, then `id`), 200 a page at most; `next` is the last one's place, which a cursor goes on from |
 | `GET /v1/documents/<id>/manifest` | read, owner | The current revision's manifest, `ETag: "<revision>"`, `Cad-Revision`; `304` to an `If-None-Match` of that revision |
 | `GET /v1/documents/<id>/packs/<pack>` | read, owner | A pack, `Cache-Control: private, max-age=31536000, immutable` |
 | `GET /v1/documents/<id>/zip` | read, owner | The current revision's files and source as a zip |
@@ -150,6 +151,32 @@ a plain gzip member's deflate stream taken as the entry's data with its trailer'
 inflated and stored), Zip64 where needed, made as it is read and holding two packs at most; `Content-Disposition:
 attachment; filename="<name>.zip"`, `Cad-Share-Document` the document's own file. A document's, a share's and an
 earlier link's zip are the share service's, byte for byte, for the same manifest and packs (tested so).
+
+## The home
+
+`GET /home` is the account's home, the page a browser signed in lands on: the viewer's built client as a document's
+page serves it (below), under the same policy, its head marked `<meta name="cad-page" content="home">` after its base,
+since the viewer serves its own page at any path of one segment and tells the home by the mark. A browser with no
+session (a bearer token is no browser) is sent to `/signin?next=/home`.
+
+The page (`apps/web`, `HostedApp.tsx`) is the viewer's own home and sidebar over the account (`host/hostedHome.js`), set
+flat by its options: one place, Models, of every document `GET /v1/documents` lists (its first page, the newest 200,
+said cut where more follow), the last changed first, each a card or a row by its name, its kind and when it last
+changed, and a format's glyph for a picture (the service keeps none); no Starred, no projects and no star. The list is
+asked again every 30 s while the page is seen and at once when it is seen again. A card opens the document's page
+(`/d/<id>`), a page load; Search looks through the same list. A document's ⋯ adds what the account's page does to it:
+Copy share link and Stop sharing… where it is shared, and Delete…, each change asked first in a dialog and posted
+as `/account`'s own forms (`delete-share`, `delete-file`) from the page's origin, after which the list is read again.
+Making a share stays a computer's (`POST /v1/shares`, a bearer's). With nothing in the account, the home says how an
+agent reaches it (a coding agent takes the plugin, a chat app adds the MCP server as a connector), links to
+`/install`, and to `/account` for a personal token.
+
+The panel's foot, on the home and on a document's page, has the account beside Settings: its initial, and a menu of
+who is signed in (`GET /v1/account`'s name and email), this month's machine time and stored bytes against the plan's
+limits, the account's page (`/account`) and Sign out, which posts `/signout` from the page's origin and goes to the
+sign-in page. The viewer's pages send no referrer, under which a browser sends a script's `POST` with `Origin: null`;
+the page's posts set the referrer policy `same-origin`, so their `Origin` is the service's own and the session answers
+them as it answers the account page's forms. A share's page has no foot and no account.
 
 ## The pages of a document and a share
 
@@ -326,7 +353,7 @@ one whose verified address is an account's joins it; otherwise it makes an accou
 public service, and any address a provider or a code vouches for may make an account.
 `LIMIT_SIGNIN` holds the email code's two steps and the device flow's start and answer to 10 a minute an address
 (`CF-Connecting-IP`; `429`); an address is mailed 5 codes an hour, a client's address 20. `next` is a path of the
-service, never another origin.
+service, never another origin; with none, a browser signed in goes to its home, `/home`.
 
 **Sessions.** Signing in sets `cad_session` (HttpOnly, Secure, SameSite=Lax), 30 days from its last use, renewed at
 most hourly (D1 `sessions`). It answers for a read from anywhere, and for a change only where `Origin` is the
@@ -578,5 +605,7 @@ test runs the CLI against the Worker itself.
 ## Not built yet
 
 - Remembering an app's consent (each authorization asks again).
+- The home's projects (documents in folders, as the viewer's own home has them), its pictures of each document, more
+  than its newest 200, and making a share from the browser.
 - The end-to-end run under `wrangler dev` (the CLI's push and clone against the Worker itself, and a browser gate on
   the shares' page opened from it).

@@ -5,17 +5,17 @@ import { ID, legacyPage, legacyZip } from "../legacy/share";
 import type { Route } from "../worker";
 import { cancelBuild, getBuild, listBuilds, startBuild } from "./builds";
 import { cloneRoute } from "./clone";
-import { documentManifest, documentPack, documentZip } from "./documents";
+import { documentManifest, documentPack, documentZip, listDocuments } from "./documents";
 import { exportFile } from "./exports";
 import { deleteFile, fileContent, getFile, listFiles, putFile } from "./files";
 import { missingPacks, putPack } from "./packs";
 import { deleteShare, listShares, makeShare, readShare, readSharePack, shareUploadGone, shareZip, shareZipPage } from "./shares";
 import { newUpload, putUpload } from "./uploads";
 import { dfmRoute, exportRoute, inspectRoute, snapshotRoute } from "./verbs";
-import { documentPage, sharePage } from "../pages/viewer";
+import { documentPage, homePage, sharePage } from "../pages/viewer";
 
 /** `/v1/files`, `/v1/packs`, `/v1/uploads`, `/v1/documents` and `/v1/shares`, a share's zip, `/v1/clone`, and the
- * viewer's pages of a document and a share. */
+ * viewer's pages: the home, a document and a share. */
 export const STORAGE_ROUTES: Route[] = [
   { path: "/v1/files", methods: { GET: { access: "cad:read", handler: listFiles } } },
   // Before the file's own route, whose name would take `/content` too.
@@ -29,7 +29,8 @@ export const STORAGE_ROUTES: Route[] = [
   { path: "/v1/packs/:pack", methods: { PUT: { access: "cad:build", handler: putPack } } },
   { path: "/v1/uploads", methods: { POST: { access: "cad:build", handler: newUpload } } },
   { path: "/v1/uploads/:token", methods: { PUT: { access: "public", handler: putUpload } } },
-  // The page's reads: a bearer token or the browser's session. Every other route here is a bearer token's.
+  // The pages' reads: a bearer token or the browser's session. Every other route here is a bearer token's.
+  { path: "/v1/documents", methods: { GET: { access: "cad:read", cookie: true, handler: listDocuments } } },
   { path: "/v1/documents/:id/manifest", methods: { GET: { access: "cad:read", cookie: true, handler: documentManifest } } },
   { path: "/v1/documents/:id/packs/:pack", methods: { GET: { access: "cad:read", cookie: true, handler: documentPack } } },
   { path: "/v1/documents/:id/zip", methods: { GET: { access: "cad:read", cookie: true, handler: documentZip } } },
@@ -51,8 +52,9 @@ export const STORAGE_ROUTES: Route[] = [
   { path: "/v1/shares/:id/zip", methods: { GET: { access: "public", handler: shareZip } } },
   // A share's document and source copied into the caller's account.
   { path: "/v1/clone", methods: { POST: { access: "cad:build", handler: cloneRoute } } },
-  // The viewer's pages: an account's own document (the browser's session, else sign in first), and a share, or its
-  // zip (`/s/<id>.zip`).
+  // The viewer's pages: the account's home and its own document (the browser's session, else sign in first), and a
+  // share, or its zip (`/s/<id>.zip`).
+  { path: "/home", methods: { GET: { access: "public", cookie: true, handler: homePage } } },
   { path: "/d/:id", methods: { GET: { access: "public", cookie: true, handler: documentPage } } },
   { path: "/s/:file", methods: { GET: { access: "public", handler: (context) => (ID.test(context.params.file)
     ? sharePage(context) : shareZipPage(context)) } } },

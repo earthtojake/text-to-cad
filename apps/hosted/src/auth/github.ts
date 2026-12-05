@@ -7,7 +7,7 @@ import type { Env } from "../env";
 import { nextPath, redirect } from "../pages/page";
 import { signinFailed } from "../pages/signin";
 import type { Context } from "../worker";
-import { beginTrip, END_TRIP, finish, resumeTrip, type Trip } from "./signin";
+import { beginTrip, END_TRIP, finish, resumeTrip, SIGNED_IN, type Trip } from "./signin";
 
 const AUTHORIZE = "https://github.com/login/oauth/authorize";
 const TOKEN = "https://github.com/login/oauth/access_token";
@@ -19,7 +19,7 @@ function callback(origin: string): string {
 
 /** GET /signin/github: on to GitHub. */
 export async function githubStart({ env, url }: Context): Promise<Response> {
-  const next = nextPath(url.searchParams.get("next"));
+  const next = nextPath(url.searchParams.get("next"), SIGNED_IN);
   if (!env.GITHUB_CLIENT_ID) return signinFailed("Signing in with GitHub is not set up here.", next, 404);
   const { state, cookie } = await beginTrip(env, { provider: "github", next });
   const to = new URL(AUTHORIZE);
@@ -43,7 +43,7 @@ async function api<T>(path: string, token: string): Promise<T | null> {
 /** GET /signin/github/callback: GitHub's answer, traded for who signed in; the round trip it ends forgotten. */
 export async function githubCallback({ request, env, url }: Context): Promise<Response> {
   const trip = await resumeTrip(request, env, "github");
-  if (!trip) return signinFailed("This sign-in expired or was started in another browser.", "/account");
+  if (!trip) return signinFailed("This sign-in expired or was started in another browser.", SIGNED_IN);
   const answer = await signedInWithGithub(env, url, trip);
   answer.headers.append("Set-Cookie", END_TRIP);
   return answer;
