@@ -1572,6 +1572,101 @@ class LoadEffectsTest(unittest.TestCase):
         self.assertEqual(xbf.read_bytes(), written)
 
 
+# A module whose one statement that acts nests deeper than a recursive walk of it reaches: a seed of a long sum.
+DEEP_SEEDED = """
+import random
+
+random.seed({seed}{terms})
+WIDTH = {width}
+"""
+
+DEEP = """
+import random
+
+import build123d as bd
+from cad._engine import model
+
+import deep_seeded
+
+
+@model("XBF/drawn.xbf")
+def drawn():
+    return bd.Box(10 + random.randint(0, 1000), 1, 1)
+
+
+@model("XBF/wide.xbf")
+def wide():
+    return bd.Box(deep_seeded.WIDTH, 1, 1)
+"""
+
+
+class DeepEffectsTest(unittest.TestCase):
+    """A module's statements that act are read whatever they nest: one that nests deeper than a recursive walk
+    reaches is taken while its bytes stand, warm and after a restart, and an edit to it builds every body and makes
+    the worker that ran it give way. A module whose statements cannot be read at all counts by its bytes: the same
+    answer for the same bytes, never a change no key can name."""
+
+    TERMS = " + 0" * 1500
+
+    def setUp(self) -> None:
+        import sys
+
+        from cad._engine.kernel import memo
+
+        self.folder = Path(tempfile.mkdtemp(prefix="engine-deep-effects-")).resolve()
+        self.addCleanup(shutil.rmtree, self.folder, ignore_errors=True)
+        self.script = self.folder / "deep.py"
+        self.script.write_text(textwrap.dedent(DEEP), encoding="utf-8")
+        self.write(seed=1, width=6)
+        sys.path.insert(0, str(self.folder))
+        self.addCleanup(sys.path.remove, str(self.folder))
+        sys.modules.pop("deep_seeded", None)
+        self.addCleanup(sys.modules.pop, "deep_seeded", None)
+        engine_restart.restart()
+        self.addCleanup(engine_restart.restart)
+        memo.install()
+
+    def write(self, **values: Any) -> None:
+        (self.folder / "deep_seeded.py").write_text(textwrap.dedent(DEEP_SEEDED.format(terms=self.TERMS, **values)),
+                                                     encoding="utf-8")
+
+    def build(self, here: bool = False) -> dict[str, Any]:
+        run = engine_build.build if here else engine_restart.build
+        reports = run(self.script, ["drawn", "wide"], cwd=self.folder)
+        for report in reports:
+            self.assertTrue(report["ok"], report)
+        return {report["model"].rpartition("::")[2]: report["cache"]["from"] if report["cache"]["used"]
+                else report["facts"]["bounds"][0] for report in reports}
+
+    def test_a_statement_that_nests_deep_is_taken_while_it_stands(self) -> None:
+        drawn = LoadEffectsTest.seeded
+        self.assertEqual(self.build(), {"drawn": drawn(1), "wide": 6.0})
+        self.assertEqual(self.build(), {"drawn": "memory", "wide": "memory"})
+        self.assertEqual(self.build(), {"drawn": "memory", "wide": "memory"})
+        engine_restart.restart()
+        self.assertEqual(self.build(), {"drawn": "xbf", "wide": "xbf"})
+        self.write(seed=2, width=6)
+        with self.assertRaises(engine_build.Unsettled):  # seed 1 ran in it: it builds nothing
+            self.build()
+        self.assertEqual(self.build(here=True), {"drawn": drawn(2), "wide": 6.0}, "the seed is in every body")
+        engine_restart.restart()
+        self.assertEqual(self.build(), {"drawn": "xbf", "wide": "xbf"})
+
+    def test_a_module_whose_statements_cannot_be_read_counts_by_its_bytes(self) -> None:
+        import ast
+        import hashlib
+        from unittest import mock
+
+        from cad._engine import sources
+
+        file = self.folder / "deep_seeded.py"
+        compiled = hashlib.sha256(file.read_bytes()).hexdigest()
+        with mock.patch.object(ast, "parse", side_effect=RecursionError):
+            found = [sources.effects(file, compiled), sources.effects(file, compiled)]
+        self.assertEqual(found, [sources.BYTES, sources.BYTES])
+        self.assertIs(sources.effects(file, "0" * 64), sources.CHANGED, "bytes the load did not run")
+
+
 BOUND = """
 import random
 from pathlib import Path

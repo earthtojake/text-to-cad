@@ -52,7 +52,9 @@ arguments -- is one coarse entry above its calls, kept in the worker's memory
   taken to act where it is made for what it does and to make its value alone where it is made for one, and so
   is a library's call made for its value (`X = random.random()`, which moves the generator too, counts by `X`
   where a body reads it): the author's, as below, and **Known and accepted**. A statement that acts on a value
-  with no canonical form holds every body to the module's bytes, as a body that reads one is held. So a seed
+  with no canonical form holds every body to the module's bytes, as a body that reads one is held, and so does a
+  module whose statements nest past what a parse or a compile reaches here, read whole, never one by one
+  (`sources.BYTES`): the same answer for the same bytes, however deep a statement nests. So a seed
   changed builds every model of the script, and a comment, a check or a constant only what reads it (`rebuilt:
   model.py: its top-level statements changed`). They are read of the bytes the load compiled
   (`build._source_code`), never of the file as it is later. A worker whose earlier load of the script ran

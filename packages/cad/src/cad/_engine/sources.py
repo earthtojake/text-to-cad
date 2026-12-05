@@ -314,25 +314,67 @@ def skeleton(path: Path) -> dict[str, str]:
 _TAG_LETTERS = str.maketrans("0123456789abcdef", "abcdefghijklmnop")
 
 
-class _Literals(ast.NodeTransformer):
-    """A statement with every literal one placeholder: a number (signed too), a string,
-    a bytes, a constant of any kind."""
+# How deep a statement's tree may nest for ``ast.dump`` to spell it, a frame or two of the stack a level: past it, a
+# sum of hundreds of terms, it is spelled by ``_shape``.
+_TAG_DEPTH = 250
 
-    def visit_Constant(self, node: ast.Constant) -> ast.AST:
-        return ast.Constant(value=...)
 
-    def visit_UnaryOp(self, node: ast.UnaryOp) -> ast.AST:
-        if isinstance(node.op, (ast.USub, ast.UAdd)) and isinstance(node.operand, ast.Constant):
-            return ast.Constant(value=...)
-        return self.generic_visit(node)
+def _literal(node: ast.AST) -> bool:
+    """Whether a node is a literal a statement's skeleton masks: a number (signed too), a string, a bytes, a constant
+    of any kind."""
+    return isinstance(node, ast.Constant) or (isinstance(node, ast.UnaryOp) and isinstance(node.op, (ast.USub, ast.UAdd))
+                                              and isinstance(node.operand, ast.Constant))
+
+
+def _masked(node: ast.AST) -> tuple[ast.AST, int]:
+    """A copy of a statement with every literal one placeholder (``_literal``), made with no recursion however deep
+    it nests, and how deep that is."""
+    copied = copy.copy(node)
+    deepest = 1
+    pending: list[tuple[ast.AST, int]] = [(copied, 1)]
+    while pending:
+        each, depth = pending.pop()
+        deepest = max(deepest, depth)
+        for field, value in ast.iter_fields(each):
+            if isinstance(value, ast.AST):
+                setattr(each, field, ast.Constant(value=...) if _literal(value) else copy.copy(value))
+                if not _literal(value):
+                    pending.append((getattr(each, field), depth + 1))
+            elif isinstance(value, list):
+                items = [ast.Constant(value=...) if isinstance(item, ast.AST) and _literal(item)
+                         else copy.copy(item) if isinstance(item, ast.AST) else item for item in value]
+                setattr(each, field, items)
+                pending.extend((item, depth + 1) for item, old in zip(items, value)
+                               if isinstance(old, ast.AST) and not _literal(old))
+    return copied, deepest
+
+
+def _shape(node: ast.AST) -> str:
+    """A tree's nodes in breadth-first order, each by its class and what it holds that is no node: a statement's
+    skeleton where it nests past what ``ast.dump`` spells (``_TAG_DEPTH``)."""
+    rows = []
+    for each in ast.walk(node):
+        held = [[item for item in value if not isinstance(item, ast.AST)] if isinstance(value, list) else value
+                for _field, value in ast.iter_fields(each) if not isinstance(value, ast.AST)]
+        rows.append(f"{type(each).__name__}{held!r}")
+    return " ".join(rows)
 
 
 def _statement_tag(node: ast.AST) -> str:
     """The statement's skeleton -- its syntax tree with every literal masked -- as six
     letters: equal for two statements that differ only in their numbers and strings, so a
-    dimension edit keeps it, and different for a statement of another shape."""
-    masked = _Literals().visit(copy.deepcopy(node))
-    text = ast.dump(masked, annotate_fields=False, include_attributes=False)
+    dimension edit keeps it, and different for a statement of another shape. One that nests
+    past ``_TAG_DEPTH`` is spelled by its nodes in order (``_shape``), as stable and as blind
+    to its literals."""
+    masked, depth = _masked(node)
+    text = None
+    if depth <= _TAG_DEPTH:
+        try:
+            text = ast.dump(masked, annotate_fields=False, include_attributes=False)
+        except RecursionError:  # a stack already deep where it is asked
+            text = None
+    if text is None:
+        text = _shape(masked)
     return hashlib.blake2b(text.encode(), digest_size=3).hexdigest().translate(_TAG_LETTERS)
 
 
@@ -679,19 +721,24 @@ def _identity(obj: Any) -> str:
 
 # --- what a module's load does beyond its own names ------------------------------------------
 
-# Per file and digest of its bytes, what its statements do (``_Reading``).
-_READINGS: "OrderedDict[tuple[str, str], _Reading]" = OrderedDict()
+# Per file and digest of its bytes, what its statements do (``_Reading``), or ``BYTES`` where they cannot be read.
+_READINGS: "OrderedDict[tuple[str, str], Any]" = OrderedDict()
 # Per file and digest of its bytes, its parse and its functions by name and first line, while its functions are read
 # (``_Reading.function``): the last few parsed.
 _TREES: "OrderedDict[tuple[str, str], tuple[ast.Module, dict | None]]" = OrderedDict()
 _TREES_HELD = 16
 # Per file, digest of its bytes and the numbers of its top-level statements that act, their code compiled as that
-# file's module's (``effects``).
-_EFFECTS: "OrderedDict[tuple[str, str, frozenset[int]], types.CodeType]" = OrderedDict()
+# file's module's, or ``BYTES`` where it does not compile here (``effects``).
+_EFFECTS: "OrderedDict[tuple[str, str, frozenset[int]], Any]" = OrderedDict()
 # What a module's acting statements are called where a rebuild names what changed in it (``Symbols.symbols``).
 EFFECTS = "its top-level statements"
+# Why a module whose top-level statements cannot be read one by one (``BYTES``) counts by its bytes.
+_UNREAD = "its top-level statements nest past what can be read one by one"
 # A file that no longer holds the bytes the script's load ran (``effects``).
 CHANGED = object()
+# A file that holds them, whose statements cannot be read one by one -- nested past what a parse or a compile of their
+# tree reaches here --: what its module's load does counts by its bytes (``effects``).
+BYTES = object()
 # What a list, dict or set display or comprehension makes: a container of the module's own.
 _MADE = (ast.List, ast.Dict, ast.Set, ast.ListComp, ast.DictComp, ast.SetComp)
 _COMPREHENSIONS = (ast.ListComp, ast.SetComp, ast.GeneratorExp, ast.DictComp)
@@ -1215,7 +1262,8 @@ def _doing(body: list[ast.stmt], scope: _Scope, top: bool, counter: list[int] | 
 
 def _kept(entries: list, acting: frozenset[int]) -> list[ast.stmt]:
     """The statements of ``entries`` that act (``acting``, their numbers): a simple one, a ``def`` or a ``class``
-    whole, a compound one with its header and, of the statements it holds, those that act."""
+    whole, a compound one with its header and, of the statements it holds, those that act -- a ``pass`` where none
+    of a body's does, at that body's place: every node has the place it had, and none is walked to set one."""
     kept: list[ast.stmt] = []
     for number, node, _own, inner in entries:
         held: dict[tuple[int, str], list[ast.stmt]] = {}
@@ -1232,11 +1280,12 @@ def _kept(entries: list, acting: frozenset[int]) -> list[ast.stmt]:
             continue
         pruned = copy.copy(node)
         for field in fields:
-            setattr(pruned, field, held.get((id(node), field)) or ([ast.Pass()] if field == "body" else []))
+            setattr(pruned, field, held.get((id(node), field))
+                    or ([ast.copy_location(ast.Pass(), node.body[0])] if field == "body" else []))
         each_pruned = []
         for handler in handlers:
             each = copy.copy(handler)
-            each.body = held.get((id(handler), "body")) or [ast.Pass()]
+            each.body = held.get((id(handler), "body")) or [ast.copy_location(ast.Pass(), handler.body[0])]
             each_pruned.append(each)
         if hasattr(node, "handlers"):
             pruned.handlers = each_pruned
@@ -1319,9 +1368,9 @@ class _Reading:
 def _reading(path: str | os.PathLike, compiled: str | None, data: bytes | None = None) -> Any:
     """What the statements of the module at ``path`` do (``_Reading``), of the bytes the script's load compiled it
     from (``compiled``, their SHA-256: ``previous.compiled``), as the load handed them over (``data``,
-    ``build._source_code``) or read again from the file; ``CHANGED`` where the file no longer holds them, or they
-    do not parse here (what they do is not known); None for a module of no source (a compiled extension's load is
-    the author's to say)."""
+    ``build._source_code``) or read again from the file; ``CHANGED`` where the file no longer holds them, or, with
+    no digest to hold them to, does not parse; ``BYTES`` where they are those bytes and nest past what a parse here
+    reaches; None for a module of no source (a compiled extension's load is the author's to say)."""
     name = os.fspath(path)
     if not name.endswith((".py", ".pyw")):
         return None
@@ -1341,8 +1390,12 @@ def _reading(path: str | os.PathLike, compiled: str | None, data: bytes | None =
     if found is None:
         try:
             found = _Reading(name, found_digest, ast.parse(data, filename=name))
-        except (SyntaxError, ValueError, RecursionError):
-            return CHANGED
+        except (SyntaxError, ValueError):
+            if compiled is None:
+                return CHANGED  # bytes that do not parse are not those the module ran from
+            found = BYTES  # the load compiled them: a parse here that refuses them is no change
+        except (RecursionError, MemoryError):
+            found = BYTES
         _READINGS[(name, found_digest)] = found
         while len(_READINGS) > _HELD:
             _READINGS.popitem(last=False)
@@ -1566,11 +1619,16 @@ def effects(path: str | os.PathLike, compiled: str | None, data: bytes | None = 
     found by what ``namespace`` -- the module's, after its load -- binds the call's names to (``_acts``); with no
     ``namespace``, a call made for its value is taken to do nothing beyond it. Of the bytes the script's load
     compiled the module from (``_reading``); ``CHANGED`` where the file no longer holds them. Once per file, digest
-    and statements that act: the code names the file it is of."""
+    and statements that act: the code names the file it is of. ``BYTES`` where the statements are the bytes the load
+    ran and cannot be read here one by one (nested past what a parse or a compile reaches): the module counts by its
+    bytes, the same answer for the same bytes."""
     reading = _reading(path, compiled, data)
     if not isinstance(reading, _Reading):
         return reading
-    acting = frozenset(number for number, verdict in reading.verdicts() if _acts(verdict, namespace))
+    try:
+        acting = frozenset(number for number, verdict in reading.verdicts() if _acts(verdict, namespace))
+    except (RecursionError, MemoryError):
+        return BYTES
     if not acting:
         return None
     key = (reading.name, reading.digest, acting)
@@ -1579,10 +1637,10 @@ def effects(path: str | os.PathLike, compiled: str | None, data: bytes | None = 
         _EFFECTS.move_to_end(key)
         return found
     try:
-        found = compile(ast.fix_missing_locations(ast.Module(body=_kept(reading.entries, acting), type_ignores=[])),
-                        reading.name, "exec", dont_inherit=True)
-    except (SyntaxError, ValueError, RecursionError):
-        return CHANGED  # bytes the load ran that do not compile here: what they do is not known
+        found = compile(ast.Module(body=_kept(reading.entries, acting), type_ignores=[]), reading.name, "exec",
+                        dont_inherit=True)
+    except (SyntaxError, ValueError, RecursionError, MemoryError):
+        found = BYTES  # bytes the load ran that do not compile here: what they do is known by the bytes alone
     _EFFECTS[key] = found
     while len(_EFFECTS) > _HELD:
         _EFFECTS.popitem(last=False)
@@ -1669,6 +1727,8 @@ class Symbols:
         # what its own code reaches without them (``bindings``).
         self._load_reach: tuple[set[tuple], dict[tuple, str | None], dict[tuple[str, Path], str]] | None = None
         self._own: dict[int, frozenset] = {}
+        # The modules the load imported whose top-level statements cannot be read one by one (``_effects``).
+        self._unread: list[tuple[str, Path]] = []
 
     # --- the key -------------------------------------------------------------------------
 
@@ -1750,7 +1810,8 @@ class Symbols:
         function over the module's namespace -- ``EFFECTS`` of that module, so a rebuild names them so. A model
         one of them calls is not followed: its build is no effect on another body, and a body that calls it
         reaches it itself. A module whose file is no longer the bytes the load ran is a change no key can name:
-        every body of the build runs. Once a build."""
+        every body of the build runs. One whose statements cannot be read one by one counts by its bytes
+        (``BYTES``). Once a build."""
         if self._load_reach is None:
             roots, unkeyable, models = self._effects()
             pairs, owners, fallbacks, _dynamic = self._walk([function for _name, _file, function in roots], models)
@@ -1759,6 +1820,8 @@ class Symbols:
                         next(_UNKEYABLE))
                 pairs.add(pair)
                 owners[pair] = name
+            for target in self._unread:
+                fallbacks.setdefault(target, _UNREAD)
             self._load_reach = (pairs, owners, fallbacks)
         return self._load_reach
 
@@ -1766,12 +1829,15 @@ class Symbols:
         """Per first-party module the script's load imported, its top-level statements that act beyond its own
         names (``effects``, their calls followed through the module's namespace as the load left it) as a function
         over that namespace, ``(name, file, function)``; the modules whose file is no longer the bytes the load ran,
-        ``(name, file)``; and the functions of the models the modules define, which the walk does not follow."""
+        ``(name, file)``; and the functions of the models the modules define, which the walk does not follow. The
+        modules whose statements cannot be read one by one (``BYTES``) are ``_unread``, each as a module that falls
+        back to its bytes is named."""
         from cad._engine import previous
 
         roots: list[tuple[str, str, Any]] = []
         models: set[int] = set()
         unkeyable: list[tuple[str, str]] = []
+        self._unread = []
         for name in sorted(self.loaded):
             file = self._module_file(name)
             module = sys.modules.get(name)
@@ -1784,6 +1850,12 @@ class Symbols:
             code = effects(file, previous.compiled(file), namespace=vars(module))
             if code is CHANGED:
                 unkeyable.append((name, file))
+            elif code is BYTES:
+                target = self._module_target(name, file)
+                if target is None:
+                    unkeyable.append((name, file))
+                else:
+                    self._unread.append(target)
             elif code is not None:
                 function = types.FunctionType(code, vars(module), EFFECTS)
                 function.__module__, function.__qualname__ = name, EFFECTS
@@ -1794,10 +1866,14 @@ class Symbols:
     def ran(self) -> dict[str, str]:
         """Per file of a first-party module the script's load imported whose top-level statements act beyond its
         own names (``_effects``), a digest of what they reach as a body's key holds it -- their code, the code of
-        what they call, the values they read, the bytes of a module that falls back --; where the file is no longer
-        the bytes the load ran, one no other load repeats (``unsettled``)."""
+        what they call, the values they read, the bytes of a module that falls back --; of a module whose statements
+        cannot be read one by one, its bytes; where the file is no longer the bytes the load ran, one no other load
+        repeats (``unsettled``)."""
         roots, unkeyable, models = self._effects()
         found: dict[str, str] = {}
+        for target in self._unread:
+            rows = sorted(f"bytes {each} {each_digest}" for each, each_digest in self._bytes(target).items())
+            found[os.path.realpath(target[1])] = hashlib.sha256("\n".join(rows).encode()).hexdigest()
         for _name, file, function in roots:
             pairs, _owners, fallbacks, _dynamic = self._walk([function], models)
             rows = sorted(repr(pair[:2] if pair[0] == "unkeyable" else pair) for pair in pairs)

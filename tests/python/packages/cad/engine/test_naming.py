@@ -82,6 +82,20 @@ def chain():
 """
 
 
+# A reassignment nested deeper than a recursive walk of its tree reaches: a cut by a cylinder of a long sum's radius.
+DEEP_CHAIN = """
+import build123d as bd
+from cad._engine import model
+
+
+@model("XBF/deep.xbf")
+def deep():
+    plate = bd.Box(40, 20, 10)
+    plate = plate - bd.Cylinder({radius}{terms}, 30)
+    return plate
+"""
+
+
 BAKED = """
 import build123d as bd
 from build123d.topology.shape_core import downcast
@@ -250,6 +264,41 @@ class AssignedNamesTest(NamingCase):
         self.assertEqual(len(set(after["faces"]) - set(before["faces"])), 3)  # those two, and the hole's
         lost_edges = set(before["edges"]) - set(after["edges"])
         self.assertEqual({name.split(";")[0] for name in lost_edges}, {"e:chain.plate.5", "e:chain.plate.6"})
+
+    def test_a_reassignment_nested_past_a_recursive_walk_is_named_and_a_literal_edit_keeps_it(self) -> None:
+        terms = " + 0" * 600
+        before = self.derivations(self.names(DEEP_CHAIN, name="deep", radius=3, terms=terms), name="deep")
+        self.assertRegex("\n".join(before["faces"]), r";M:deep\.plate_[a-p]{6}(;|\n|$)")
+        after = self.derivations(self.names(DEEP_CHAIN, name="deep", radius=4, terms=terms), name="deep")
+        self.assertEqual(after, before)
+
+    def test_a_statement_s_tag_is_its_tree_spelled_with_every_literal_masked(self) -> None:
+        # The tag a reassignment is named by, as every earlier build spelled it: the dump of its tree with each
+        # literal, signed too, one placeholder, six letters of its digest.
+        import ast
+        import copy
+        import hashlib
+
+        from cad._engine import sources
+
+        class Masked(ast.NodeTransformer):
+            def visit_Constant(self, node: ast.Constant) -> ast.AST:
+                return ast.Constant(value=...)
+
+            def visit_UnaryOp(self, node: ast.UnaryOp) -> ast.AST:
+                if isinstance(node.op, (ast.USub, ast.UAdd)) and isinstance(node.operand, ast.Constant):
+                    return ast.Constant(value=...)
+                return self.generic_visit(node)
+
+        letters = str.maketrans("0123456789abcdef", "abcdefghijklmnop")
+        for text in ("plate = plate - bd.Pos(-8, 0, 0) * bd.Cylinder(3, 30)", "a, b = f'{x:>4}', [1, -2.5, 'c']",
+                     "self.body = (lambda r=1: r)(+3) if x else None", "x = 0" + " + 1" * 200,
+                     "items[k] += {'a': (1, 2), **rest}"):
+            node = ast.parse(text).body[0]
+            dump = ast.dump(Masked().visit(copy.deepcopy(node)), annotate_fields=False, include_attributes=False)
+            tag = hashlib.blake2b(dump.encode(), digest_size=3).hexdigest().translate(letters)
+            self.assertEqual(sources._statement_tag(node), tag, text)
+            self.assertEqual(ast.dump(node), ast.dump(ast.parse(text).body[0]), "the statement itself is left as it is")
 
     def test_a_child_model_names_its_own_result_whatever_its_caller_assigns(self) -> None:
         # A child's body is called by the engine, not by its caller's code: what it returns
