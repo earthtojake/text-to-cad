@@ -222,8 +222,19 @@ the engine's workers and readers go too, the warm ones with them), SIGKILL 5 s l
 together are refused whole (`too_large`), none sent; a stopped run sends none. The image sets a run's processes to
 512 and its files to 2 GiB each.
 
+The runner is the container's PID 1 (no init: it is the one process the image starts), and PID 1 receives only the
+signals it handles, so it handles the machine's stop itself. At SIGTERM (or SIGINT) it takes no new request, stops the
+run going as `/stop` does, ends every process any run started (the engine's warm workers where no run is going), answers
+the run's request `503 stopping` (`{"error": "stopping"}`, never a report: its caller did not cancel it), closes its
+port and exits 0, within the 5 s grace and the answer's own time. The image needs no `STOPSIGNAL`: SIGTERM is the
+default, and the one the platform sends.
+
 **The `Builder` object** (`src/objects/builder.ts`) is the container's Durable Object, one an account (named
-`<account>:0`): `standard-1`, `enableInternet: false`, asleep 90 s after its last request (`sleepAfter`). The Worker
+`<account>:0`): `standard-1`, `enableInternet: false`, asleep 90 s after its last request ends (`sleepAfter`; a
+request in flight keeps it awake). It is put to sleep with SIGTERM, and the runner exits at once, so the machine, and
+the time it is paid for, ends then. A run going when the machine is stopped all the same (a deploy's new image, the
+platform moving it) is answered `503 stopping`, or its connection lost, and the account's object fails it `machine`
+as any answer not the runner's (below): the build is sent again by its caller. The Worker
 speaks to it in tars (`src/tar.ts`: ustar, a pax header for a long or non-ASCII name, written as a stream of a
 length known before it starts, read as it comes) and never sends it two requests at once: the account's object
 holds its lease.
@@ -453,7 +464,10 @@ one that service gives.
 
 The runner's tests (`tests/python/hosted/test_runner.py`) start it as the machine does, a process of its own on a
 port, on this checkout's `cad`, its working folder and the engine's folders in a temporary folder: real builds and
-reads, a cap and a stop, no container. The image itself is built only by the deploy.
+reads, a cap and a stop, and the machine's stop: SIGTERM, idle and with a run going, ends it with an exit of 0, no
+process left and the port closed, the run answered `503 stopping`. There the runner is no PID 1, which would die of the
+signal unhandled, so the test holds what only a handled stop does, SIGTERM caught (`SigCgt`) among it; no container.
+The image itself is built only by the deploy.
 
 The Worker's tests reach no container either: their Worker module (`test/main.ts`) is the Worker's with a stub
 `StubBuilder`, which `vitest.config.ts` binds as `BUILDER`. It speaks the runner's tars with the answers a test

@@ -11,6 +11,8 @@ import hashlib
 import io
 import json
 import os
+import signal
+import socket
 import subprocess
 import sys
 import tarfile
@@ -112,6 +114,34 @@ def untar(body: bytes) -> tuple[dict, dict[str, bytes]]:
     return report, files
 
 
+def processes(runtime: Path, command: bytes = b"") -> list[int]:
+    """The processes started with `runtime` as their engine's folder (whose command holds `command`) that still run."""
+    marker = f"CAD_RUNTIME_DIR={runtime}".encode()
+    found = []
+    for entry in Path("/proc").glob("[0-9]*"):
+        try:
+            if marker in (entry / "environ").read_bytes().split(b"\0") and command in (entry / "cmdline").read_bytes():
+                status = (entry / "stat").read_text(encoding="utf-8")
+                if status[status.rfind(")") + 2:][:1] != "Z":
+                    found.append(int(entry.name))
+        except OSError:
+            continue
+    return found
+
+
+def start_runner(root: Path) -> tuple[subprocess.Popen[str], dict[str, str], str]:
+    """The runner started as the machine starts it, on a free port, its folders under `root`: the process, its
+    environment and its address."""
+    env = {**os.environ, "PYTHONPATH": SOURCE_PATH, "CAD_RUNTIME_DIR": str(root / "engine"),
+           "CAD_STATE_DIR": str(root / "state"), "CAD_CACHE_DIR": str(root / "cache"),
+           "CAD_UPDATE_CHECK": "0", "CAD_TELEMETRY": "0"}
+    runner = subprocess.Popen(
+        [sys.executable, str(RUNNER), "--host", "127.0.0.1", "--port", "0", "--work", str(root / "work"),
+         "--scratch", str(root / "runner")], env=env, stdout=subprocess.PIPE, text=True)
+    line = runner.stdout.readline()
+    return runner, env, f"http://127.0.0.1:{int(line.split()[-1])}"
+
+
 class RunnerTest(unittest.TestCase):
     @classmethod
     def setUpClass(cls) -> None:
@@ -119,14 +149,7 @@ class RunnerTest(unittest.TestCase):
         root = Path(cls.folder.name)
         cls.work = root / "work"
         cls.runtime = root / "engine"
-        cls.env = {**os.environ, "PYTHONPATH": SOURCE_PATH, "CAD_RUNTIME_DIR": str(cls.runtime),
-                   "CAD_STATE_DIR": str(root / "state"), "CAD_CACHE_DIR": str(root / "cache"),
-                   "CAD_UPDATE_CHECK": "0", "CAD_TELEMETRY": "0"}
-        cls.runner = subprocess.Popen(
-            [sys.executable, str(RUNNER), "--host", "127.0.0.1", "--port", "0", "--work", str(cls.work),
-             "--scratch", str(root / "runner")], env=cls.env, stdout=subprocess.PIPE, text=True)
-        line = cls.runner.stdout.readline()
-        cls.base = f"http://127.0.0.1:{int(line.split()[-1])}"
+        cls.runner, cls.env, cls.base = start_runner(root)
 
     @classmethod
     def tearDownClass(cls) -> None:
@@ -153,17 +176,7 @@ class RunnerTest(unittest.TestCase):
 
     def engine_processes(self) -> list[int]:
         """The engine's processes of this test's runtime folder that still run."""
-        marker = f"CAD_RUNTIME_DIR={self.runtime}".encode()
-        found = []
-        for entry in Path("/proc").glob("[0-9]*"):
-            try:
-                if marker in (entry / "environ").read_bytes().split(b"\0") and b"cad._engine" in (entry / "cmdline").read_bytes():
-                    status = (entry / "stat").read_text(encoding="utf-8")
-                    if status[status.rfind(")") + 2:][:1] != "Z":
-                        found.append(int(entry.name))
-            except OSError:
-                continue
-        return found
+        return processes(self.runtime, b"cad._engine")
 
     def test_health(self) -> None:
         with urllib.request.urlopen(f"{self.base}/health", timeout=30) as answer:
@@ -286,6 +299,76 @@ class RunnerTest(unittest.TestCase):
             path = "/verb" if b'"argv"' in body else "/run"
             status, answer = self.post(path, body)
             self.assertEqual((status, json.loads(answer)["error"]), (400, "bad_request"), body[:120])
+
+
+class RunnerStopTest(unittest.TestCase):
+    """The machine's stop: at its sleep the platform sends the runner, the container's PID 1, SIGTERM. PID 1 dies of
+    no signal it does not handle, so the runner handles it: every process the runs started ended, the run going
+    answered `503 stopping`, the port closed, and an exit of 0, within its runs' grace. Here the runner is no PID 1
+    and would die of the signal untouched, so what is held is what only a handled stop does: SIGTERM caught (as PID
+    1 it is delivered only so), an exit of 0, no process left and the port closed."""
+
+    def setUp(self) -> None:
+        self.folder = temporary_directory(prefix="runner-stop-")
+        self.root = Path(self.folder.name)
+        self.runner, self.env, self.base = start_runner(self.root)
+
+    def tearDown(self) -> None:
+        if self.runner.poll() is None:
+            self.runner.kill()
+            self.runner.wait(timeout=30)
+        self.runner.stdout.close()
+        subprocess.run([sys.executable, "-m", "cad._cli", "stop"], env=self.env, capture_output=True, timeout=120,
+                       check=False)
+        for pid in processes(self.root / "engine"):  # what a failed stop left
+            os.kill(pid, signal.SIGKILL)
+        self.folder.cleanup()
+
+    def assert_stops(self, within: float) -> None:
+        caught = next(line for line in Path(f"/proc/{self.runner.pid}/status").read_text().splitlines()
+                      if line.startswith("SigCgt:"))
+        self.assertTrue(int(caught.split()[1], 16) >> (signal.SIGTERM - 1) & 1, "SIGTERM is not handled")
+        self.runner.send_signal(signal.SIGTERM)
+        self.assertEqual(self.runner.wait(timeout=within), 0)
+        self.assertEqual(processes(self.root / "engine"), [])
+        port = int(self.base.rsplit(":", 1)[1])
+        with self.assertRaises(ConnectionRefusedError):
+            socket.create_connection(("127.0.0.1", port), timeout=5).close()
+
+    def test_sigterm_stops_an_idle_runner_at_once(self) -> None:
+        with urllib.request.urlopen(f"{self.base}/health", timeout=30) as answer:
+            self.assertEqual(json.loads(answer.read())["busy"], False)
+        self.assert_stops(within=5)
+
+    def test_sigterm_ends_the_run_going_and_every_process_it_started(self) -> None:
+        answers: list[tuple[int, bytes]] = []
+
+        def build() -> None:
+            request = urllib.request.Request(f"{self.base}/run", method="POST",
+                                             data=tar({"module": "slow.py", "seconds": 120}, {"slow.py": SLOW.encode()}))
+            try:
+                with urllib.request.urlopen(request, timeout=120) as answer:
+                    answers.append((answer.status, answer.read()))
+            except urllib.error.HTTPError as error:
+                answers.append((error.code, error.read()))
+
+        thread = threading.Thread(target=build)
+        thread.start()
+        try:
+            # The engine's worker under way, so the stop reaches past the program's own process.
+            for _ in range(600):
+                if processes(self.root / "engine", b"cad._engine"):
+                    break
+                time.sleep(0.05)
+            self.assertNotEqual(processes(self.root / "engine", b"cad._engine"), [])
+            self.assert_stops(within=15)
+        finally:
+            if self.runner.poll() is None:
+                self.runner.kill()
+            thread.join(timeout=60)
+        # The run's caller is told the machine stopped, never that its run was cancelled: it sends the run again.
+        status, body = answers[0]
+        self.assertEqual((status, json.loads(body)["error"]), (503, "stopping"))
 
 
 if __name__ == "__main__":

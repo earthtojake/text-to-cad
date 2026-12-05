@@ -18,6 +18,10 @@ Routes, one run at a time (the account's object never sends two; a second is `40
 
 A run is stopped `seconds` after it starts: SIGTERM to the program and every process the runs started (each carries this
 runner's mark in its environment, so the engine's workers and readers go too), then SIGKILL 5 s later.
+
+The runner is the machine's PID 1, which no signal it leaves unhandled reaches, and the platform stops the machine
+with SIGTERM: at SIGTERM (or SIGINT) the runner takes no new request, stops the run going as `/stop` does and every
+process any run started, answers that run's request `503 stopping` (its caller sends it again), and exits 0.
 """
 
 from __future__ import annotations
@@ -66,6 +70,10 @@ class Refused(Exception):
     """A request the runner does not take: `400` with its reason."""
 
 
+class Stopping(Exception):
+    """The machine is stopping: a request is answered `503 stopping`, and nothing more runs."""
+
+
 class Runner:
     """The working folder, the run going (one at a time), and how a run is started and stopped."""
 
@@ -80,6 +88,8 @@ class Runner:
         self.mark = secrets.token_hex(16)
         self.stopped = False
         self.stopping = threading.Lock()
+        # The machine stopping (SIGTERM): no run starts, and the one going is answered `503 stopping`.
+        self.closing = False
 
     # ---- a request's files ------------------------------------------------------------------------
 
@@ -166,8 +176,11 @@ class Runner:
                "CAD_TELEMETRY": "0", "CAD_UPDATE_CHECK": "0", "PYTHONUNBUFFERED": "1"}
         with tempfile.TemporaryFile(dir=self.scratch) as out, tempfile.TemporaryFile(dir=self.scratch) as err:
             started = time.monotonic()
-            self.process = subprocess.Popen(command, cwd=self.work, env=env, stdin=subprocess.DEVNULL, stdout=out,
-                                            stderr=err, start_new_session=True)
+            with self.stopping:  # a machine stopping starts nothing more
+                if self.closing:
+                    raise Stopping
+                self.process = subprocess.Popen(command, cwd=self.work, env=env, stdin=subprocess.DEVNULL,
+                                                stdout=out, stderr=err, start_new_session=True)
             why = None
             try:
                 self.process.wait(timeout=seconds)
@@ -200,19 +213,35 @@ class Runner:
             if process is None:
                 return False
             self.stopped = True
-            self.signal(process, signal.SIGTERM)
-            until = time.monotonic() + KILL_GRACE_SECONDS
-            while time.monotonic() < until and (process.poll() is None or self.marked()):
-                time.sleep(0.05)
-            self.signal(process, signal.SIGKILL)
-            process.wait()
+            self.end(process)
             return True
 
-    def signal(self, process: subprocess.Popen[bytes], number: int) -> None:
-        try:
-            os.killpg(process.pid, number)
-        except (ProcessLookupError, PermissionError):
-            pass
+    def close(self) -> None:
+        """The machine stopping: no run starts from now, and the run going, if any, is stopped with every process any
+        run started (the engine's warm workers too, where none is going)."""
+        with self.stopping:
+            self.closing = True
+            if self.process is not None:
+                self.stopped = True
+            self.end(self.process)
+
+    def end(self, process: subprocess.Popen[bytes] | None) -> None:
+        """`process` (the run's program, if one runs) and every marked process: SIGTERM, then SIGKILL after
+        KILL_GRACE_SECONDS where any is left."""
+        self.signal(process, signal.SIGTERM)
+        until = time.monotonic() + KILL_GRACE_SECONDS
+        while time.monotonic() < until and ((process is not None and process.poll() is None) or self.marked()):
+            time.sleep(0.05)
+        self.signal(process, signal.SIGKILL)
+        if process is not None:
+            process.wait()
+
+    def signal(self, process: subprocess.Popen[bytes] | None, number: int) -> None:
+        if process is not None:
+            try:
+                os.killpg(process.pid, number)
+            except (ProcessLookupError, PermissionError):
+                pass
         for pid in self.marked():
             try:
                 os.kill(pid, number)
@@ -456,6 +485,9 @@ def handler(runner: Runner) -> type[BaseHTTPRequestHandler]:
             else:
                 self.refuse(404, "not_found", f"Nothing is at {self.path}.")
 
+        def stopping(self) -> None:
+            self.refuse(503, "stopping", "The machine is stopping: send the run again.")
+
         def do_POST(self) -> None:  # noqa: N802 -- http.server's name
             if self.path == "/stop":
                 self.send(200, json.dumps({"stopped": runner.stop()}).encode())
@@ -468,15 +500,22 @@ def handler(runner: Runner) -> type[BaseHTTPRequestHandler]:
                 self.refuse(411, "length_required", f"Send the tar with Content-Length, {MAX_REQUEST_BYTES} at most.")
                 return
             body = self.rfile.read(int(length))
+            if runner.closing:
+                self.stopping()
+                return
             if not runner.lock.acquire(blocking=False):
                 self.refuse(409, "busy", "A run is going: one at a time.")
                 return
             try:
                 request = runner.place(body)
                 report, outputs = runner.run(request) if self.path == "/run" else runner.verb(request)
+                if runner.closing:  # stopped by the machine's stop, not by its caller: no report of it
+                    raise Stopping
                 self.send(200, runner.answer(report, outputs), "application/x-tar")
             except Refused as refusal:
                 self.refuse(400, "bad_request", str(refusal))
+            except Stopping:
+                self.stopping()
             finally:
                 runner.lock.release()
 
@@ -499,11 +538,27 @@ def main(argv: list[str] | None = None) -> None:
     scratch = args.scratch or Path(tempfile.mkdtemp(prefix="cad-runner-"))
     runner = Runner(args.work.resolve(), args.python, scratch)
     server = ThreadingHTTPServer((args.host, args.port), handler(runner))
+
+    def close() -> None:
+        runner.close()
+        # The run's request answered (`503 stopping`) before the port closes, within the answer's own time.
+        if runner.lock.acquire(timeout=KILL_GRACE_SECONDS):
+            runner.lock.release()
+        server.shutdown()
+
+    asked = threading.Event()
+
+    def stop_serving(number: int, frame: Any) -> None:
+        # The machine's stop, once. The server's loop runs on this thread, so it is shut down from another.
+        if not asked.is_set():
+            asked.set()
+            threading.Thread(target=close, daemon=True).start()
+
+    signal.signal(signal.SIGTERM, stop_serving)
+    signal.signal(signal.SIGINT, stop_serving)
     print(f"listening on {server.server_address[1]}", flush=True)
-    try:
-        server.serve_forever()
-    except KeyboardInterrupt:
-        pass
+    server.serve_forever()
+    server.server_close()
 
 
 if __name__ == "__main__":

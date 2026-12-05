@@ -33,6 +33,7 @@ ENV CAD_CACHE_DIR=/cache \
 USER cad
 WORKDIR /work
 EXPOSE 8080
-# A run's processes, 512 at most, and no file it writes past 2 GiB.
+# A run's processes, 512 at most, and no file it writes past 2 GiB. The runner is PID 1, with no init: it handles the
+# SIGTERM the machine is stopped with itself, ending every run's processes, and exits 0.
 CMD ["python", "/opt/cad/runner.py", "--port", "8080", "--work", "/work", "--max-processes", "512", \
      "--max-file-bytes", "2147483648"]
