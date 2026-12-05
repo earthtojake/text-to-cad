@@ -749,7 +749,8 @@ def spawn(script: str | os.PathLike, item: record.Entry, *, module: str = MODULE
 def prestart(script: str | os.PathLike, python: str, env: dict[str, str] | None = None,
              prefix: str | None = None) -> None:
     """``script``'s worker started by the interpreter ``python`` (an environment's, ``cad run``'s), in ``env``
-    (this process's by default): a short process of that Python's that starts it as ``reach`` would, and none
+    (this process's by default) as the engine is handed it (``client.environment``: a relative ``PYTHONPATH`` entry
+    or folder of cad's made absolute here): a short process of that Python's that starts it as ``reach`` would, and none
     of it waited for. Nothing is said where it cannot start: the program's own first build then starts one. It
     stands in its Python's own folder, never in the caller's, as the worker stands in its entry's: a process left
     standing in a person's folder holds it on Windows, where the folder cannot then be removed or renamed. With the
@@ -760,9 +761,11 @@ def prestart(script: str | os.PathLike, python: str, env: dict[str, str] | None 
             found.close()
             return
     try:
+        from cad._engine.client import environment
+
         subprocess.Popen([python, "-P", "-m", __name__, "--start", os.path.abspath(script)],
                          stdin=subprocess.DEVNULL, stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL,
-                         env=env, cwd=os.path.dirname(os.path.abspath(python)) or None, **places.detached())
+                         env=environment(env), cwd=os.path.dirname(os.path.abspath(python)) or None, **places.detached())
     except OSError:
         pass
 

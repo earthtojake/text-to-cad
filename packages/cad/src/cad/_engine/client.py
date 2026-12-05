@@ -16,6 +16,7 @@ import socket
 import subprocess
 import sys
 import time
+from collections.abc import Mapping
 from pathlib import Path
 from typing import Any, Callable
 
@@ -220,13 +221,16 @@ def _not_started(code: int) -> ConnectionError:
 _PER_PROCESS_TELEMETRY = ("DO_NOT_TRACK", "CAD_TELEMETRY")
 
 
-def environment() -> dict[str, str]:
-    """This process's environment as the engine is handed it: ``os.environ``, every relative
+def environment(environ: Mapping[str, str] | None = None) -> dict[str, str]:
+    """This process's environment as the engine is handed it: ``os.environ`` (or ``environ``), every relative
     ``PYTHONPATH`` entry made absolute against this process's working folder, as Python resolves it
-    for ``python SCRIPT`` (``site`` makes ``sys.path`` absolute at startup). The engine's processes
-    stand in folders of their own (a script's, the engine's), where ``PYTHONPATH=src`` would name
-    another folder, or none."""
-    env = dict(os.environ)
+    for ``python SCRIPT`` (``site`` makes ``sys.path`` absolute at startup), and every folder of cad's
+    named by a relative path made absolute as this process names it (``places.absolute``). The engine's processes
+    stand in folders of their own (a script's, the engine's), where ``PYTHONPATH=src`` or
+    ``CAD_RUNTIME_DIR=.cad`` would name another folder, or none."""
+    places.absolute()
+    env = dict(os.environ if environ is None else environ)
+    places.absolute(env)
     path = env.get("PYTHONPATH")
     if path:
         cwd = os.getcwd()

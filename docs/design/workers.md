@@ -9,7 +9,7 @@ with no kernel -- for a still, an inspection and an export at the default mesh (
 runs a server for them: every process of cad finds the workers and the readers in one record on disk.
 
 **The record** (`cad._engine.record`, whose docstring is the mechanism) is a folder in the temporary folder, this
-user's alone (`places.engine_dir`; `CAD_RUNTIME_DIR` moves it). Each live worker has a folder of its own under
+user's alone (`places.engine_dir`; `CAD_RUNTIME_DIR` moves it, a relative one taken against the working folder of the process that first reads it and handed on absolute to every member it starts: `places.absolute`). Each live worker has a folder of its own under
 `workers/`: a lock it holds for its whole life (alive while held, never judged by a signal), its door, what it is
 (`record.json`, written once: its script, its Python and release, and its process -- its id, `pid`, and when the
 system says that process started, `processStarted`), what it does now (`state.json`, written by it alone: its state, its memory, when it

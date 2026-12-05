@@ -1112,6 +1112,35 @@ class LocalPathTest(unittest.TestCase):
         self.assertEqual(local_path("file:///home/me/a%20b.step", windows=False), "/home/me/a b.step")
 
 
+class VerbFoldersTest(unittest.TestCase):
+    def test_a_verb_s_command_is_handed_cad_s_folders_as_this_process_names_them(self) -> None:
+        # The command runs in the agent's folder (``caller.start``): a folder of cad's named by a relative path is
+        # handed it as this process names it (``places.absolute``), never named anew against the agent's folder.
+        tmp = Path(os.path.realpath(tempfile.mkdtemp()))
+        self.addCleanup(shutil.rmtree, tmp, ignore_errors=True)
+        before = os.getcwd()
+        os.chdir(tmp)
+        self.addCleanup(os.chdir, before)
+        page, agent = tmp / "app", tmp / "state"  # the agent's folder: the session's state folder's
+        for folder in (page, agent):
+            folder.mkdir()
+        (page / "shell.html").write_text("<!doctype html><title>CAD</title>", encoding="utf-8")
+        server = session(agent, page=AppPage(page))
+        client, presentation = CATALOGS["tabs"]
+        greet(server, client, presentation=presentation)
+        names, seen = ("CAD_RUNTIME_DIR", "CAD_STATE_DIR", "CAD_CACHE_DIR"), {}
+
+        def run(argv, **options):
+            seen.update(cwd=Path(options["cwd"]), folders=[os.environ.get(name) for name in names])
+            return subprocess.CompletedProcess(argv, 0, b'{"ok": true}', b"")
+
+        with mock.patch.dict(os.environ, dict(zip(names, ("rt", "st", "ca")))), \
+                mock.patch("cad._mcp.server.subprocess.run", side_effect=run):
+            answer = server.handle("tools/call", {"name": "cad_inspect", "arguments": {"source": str(tmp / "m.xbf")}},
+                                   RequestContext(1, {"threadId": "t"}))
+        self.assertEqual(seen, {"cwd": agent, "folders": [str(tmp / name) for name in ("rt", "st", "ca")]}, answer)
+
+
 class ImportBudgetTest(unittest.TestCase):
     def test_initialize_and_tools_list_wake_no_cad_kernel(self) -> None:
         code = (
