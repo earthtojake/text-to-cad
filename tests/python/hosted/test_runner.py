@@ -325,7 +325,7 @@ class RunnerStopTest(unittest.TestCase):
         self.folder.cleanup()
 
     def assert_stops(self, within: float) -> None:
-        caught = next(line for line in Path(f"/proc/{self.runner.pid}/status").read_text().splitlines()
+        caught = next(line for line in Path(f"/proc/{self.runner.pid}/status").read_text(encoding="utf-8").splitlines()
                       if line.startswith("SigCgt:"))
         self.assertTrue(int(caught.split()[1], 16) >> (signal.SIGTERM - 1) & 1, "SIGTERM is not handled")
         self.runner.send_signal(signal.SIGTERM)
