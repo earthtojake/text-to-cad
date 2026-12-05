@@ -2,6 +2,7 @@ import { env } from "cloudflare:workers";
 import { describe, expect, it } from "vitest";
 
 import { DISCORD_URL, GITHUB_URL } from "../src/pages/page";
+import { signinPage } from "../src/pages/signin";
 import { Browser, address } from "./browser";
 import { call, refusal } from "./hosted";
 
@@ -128,5 +129,23 @@ describe("the service's own pages", () => {
     expect(html).not.toContain("Get started");
     expect(html).toContain('<main class="site-main site-text"><h1>Sign in to cad.fun</h1>');
     expect(footer(html)).toEqual(FOOTER);
+    // The acceptable use is the footer's alone; the page adds where abuse is reported.
+    expect(html.match(/href="\/acceptable-use"/g)?.length).toBe(1);
+    expect(html).toContain('<footer class="muted">Report abuse: <a href="mailto:contact@cad.fun">contact@cad.fun</a></footer>');
+  });
+
+  it("draw the header's logo at its own size, never shrunk, and give a phone's row to it and a visitor's links", async () => {
+    const html = await (await call("/signin")).text();
+    expect(html).toContain(".cadfun-logo{display:block;width:140px;height:29px;max-width:none;image-rendering:pixelated}");
+    expect(html).toContain(".site-home{flex:none;");
+    expect(html).toContain("@media (max-width:479.98px){.site-nav:has(.site-link) .site-icon{display:none}}");
+    expect(html).toContain("@media (max-width:379.98px){.site-nav .site-link{display:none}}");
+  });
+
+  it("offer the email code as the way to sign in, or as the other one after GitHub's or Google's", async () => {
+    const page = async (github: boolean, google: boolean) => (await signinPage({ next: "/home", github, google }).text());
+    expect(await page(false, false)).toContain("<label>With a code mailed to <input");
+    expect(await page(true, false)).toContain("<label>Or with a code mailed to <input");
+    expect(await page(false, true)).toContain("<label>Or with a code mailed to <input");
   });
 });

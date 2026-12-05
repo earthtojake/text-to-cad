@@ -15,7 +15,7 @@ function refusal(text: string | undefined): Html {
   return html`${text ? html`<p class="refusal" role="alert">${text}</p>` : ""}`;
 }
 
-/** The ways to sign in: GitHub and Google where they are set up, and an email code always. */
+/** The ways to sign in: GitHub and Google where they are set up, and an email code always ("Or" after either). */
 export function signinPage(choices: SigninChoices): Response {
   const next = encodeURIComponent(choices.next);
   return page("Sign in", html`<h1>Sign in to cad.fun</h1>
@@ -24,7 +24,7 @@ ${choices.github ? html`<p><a href="/signin/github?next=${next}">Sign in with Gi
 ${choices.google ? html`<p><a href="/signin/google?next=${next}">Sign in with Google</a></p>` : ""}
 <form method="post" action="/signin/email">
   <input type="hidden" name="next" value="${choices.next}">
-  <label>Or with a code mailed to <input type="email" name="email" required autocomplete="email" value="${choices.email ?? ""}"></label>
+  <label>${choices.github || choices.google ? "Or with" : "With"} a code mailed to <input type="email" name="email" required autocomplete="email" value="${choices.email ?? ""}"></label>
   <button>Mail me a code</button>
 </form>
 <p class="muted">By continuing you agree to the <a href="/terms">Terms</a> and acknowledge the <a href="/privacy">Privacy Policy</a>.</p>

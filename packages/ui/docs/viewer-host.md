@@ -325,8 +325,9 @@ A hosted service's pages of an account's own (`apps/web`'s `HostedApp.tsx`: the 
 (`host/hostedHome.js`: one place, Recents' read, its rows the service's list, read with the session's cookie and asked
 again while the page is seen; the rest refused or empty, its `capabilities` all off), set flat by `library` (a
 `LibraryOptions`: `flat`, the host's `actions` and `note` of a document, its `welcome`), with the account in the
-panel's foot (`account`). Its history goes to each document's own page and the home by a page load: nothing moves in
-place. A share's page there stays the host with no engine below.
+panel's foot (`account`) and the service's own mark as the navbar's logo (`mark`: a picture's address, drawn at 16px in
+the C's place, the logo doing all it did). Its history goes to each document's own page and the home by a page load:
+nothing moves in place. A share's page there stays the host with no engine below, with the service's `mark`.
 
 ## A shared document's host
 
@@ -654,7 +655,7 @@ the host hands a `history`, then the home's own controls —
 Import at the right (`ModelLibrary` portals them into the navbar's slots, `file-viewer/navbarSlots.js`) — and the
 host's actions, outermost. The home's Sort and layout control stand at the right of its place's one heading row,
 and its links are the panel's foot's. Left: the text-to-cad
-logo (the "C" mark, 16px, over the home and over a document alike),
+logo (the "C" mark, 16px, over the home and over a document alike; a host's own `mark` in its place where it hands one),
 the way home where the host has a home (a link where the home has an address, a button otherwise, its hint "Home")
 and the button that opens Settings where it has none (`SettingsDialog`, `file-viewer/navigation/SettingsDialog.jsx`), then the panel's
 toggle where the page has a panel, then Back and Forward where the host hands a `history`, then, for a document in a project, the project's name and a slash (a

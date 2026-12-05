@@ -149,6 +149,23 @@ it("draws the logo as the way home where it is handed one (a link with an addres
   expect(logo()).toBeNull();
 });
 
+it("draws the host's own mark in the logo's place where it hands one, the logo doing all it did, and the C where it hands none", () => {
+  const onHome = vi.fn();
+  const logo = () => document.querySelector<HTMLElement>('[data-navbar-logo]')!;
+  const { rerender } = render(<ViewerNavbar file={FILE} onHome={onHome} homeHref="/home" />);
+  const own = logo().querySelector('img')!.getAttribute('src');
+  rerender(<ViewerNavbar file={FILE} onHome={onHome} homeHref="/home" mark="/brand/mark.svg" />);
+  const img = logo().querySelector('img')!;
+  expect([own === '/brand/mark.svg', img.getAttribute('src'), img.getAttribute('alt'), img.className]).toEqual([false, '/brand/mark.svg', '', 'cad-navbar-mark']);
+  expect([logo().tagName, logo().getAttribute('href'), logo().getAttribute('aria-label')]).toEqual(['A', '/home', 'Home']);
+  expect(fireEvent.click(logo())).toBe(false);
+  expect(onHome).toHaveBeenCalledTimes(1);
+  rerender(<ViewerNavbar file={FILE} menu={{ colorScheme: { preference: 'system' as const, onPreferenceChange() {} } }} mark="/brand/mark.svg" />);
+  expect([logo().getAttribute('data-navbar-logo'), logo().querySelector('img')!.getAttribute('src')]).toEqual(['settings', '/brand/mark.svg']);
+  rerender(<ViewerNavbar file={FILE} onHome={onHome} homeHref="/home" />);
+  expect(logo().querySelector('img')!.getAttribute('src')).toBe(own);
+});
+
 it("leads the ⋯'s last group with Search documents and its key, before Previous and Next in project, and alone where there is nothing else", async () => {
   const onSelect = vi.fn();
   const { rerender } = render(<ViewerNavbar file={FILE} fileMenu={fileMenu({ search: { onSelect, shortcut: '⌘K' }, neighbours: { previous: null, next: vi.fn() } })} />);

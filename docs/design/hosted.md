@@ -56,8 +56,10 @@ page's excepted, whose answer goes on to the app),
 `X-Frame-Options: DENY` and `Referrer-Policy: same-origin` (no referrer to another site; not `no-referrer`, under which
 a browser posts a form with `Origin: null`, which the session refuses); the viewer's pages are the built client's,
 under their own policy (below). Every such page has one frame (`src/pages/page.ts`): a header with the logo
-(`brand/cadfun-lockup.svg`, at its own 140 by 29, `image-rendering: pixelated`), leading home, then GitHub, Discord and,
-where it fits, signing in, and a footer linking the Terms, the Privacy Policy, the acceptable use, the install guide,
+(`brand/cadfun-lockup.svg`, at its own 140 by 29, `image-rendering: pixelated`, never shrunk), leading home, then
+GitHub, Discord and, where it fits, signing in (a phone's row, too narrow for all of them, gives a visitor's Sign in
+and Get started the room of GitHub and Discord, which the footer has, and under 380px Get started alone, which leads
+where Sign in does), and a footer linking the Terms, the Privacy Policy, the acceptable use, the install guide,
 GitHub and Discord; its head names the icons (`/brand/favicon.svg`, `/favicon.ico`, `/brand/apple-touch-icon.png`).
 Its style is inline, in the colours of the project's one palette (`packages/ui/src/styles/palette.css`, the viewer's and
 the documentation site's), light or dark as the system is: `build.mjs` writes the palette out as
@@ -71,8 +73,8 @@ the MCP server's address for claude.ai and ChatGPT) with React, and one styleshe
 documentation site's styles for the classes they use, its dark theme the system's (`@media (prefers-color-scheme:
 dark)`). They carry no script: the guide's choices are radio buttons the stylesheet draws. The assets hold them in
 `site/` (`landing.html`, `install.html`, and `cad-fun.<hash>.css`, kept for good), the agents' pictures in `agents/`
-and the logo's files in `brand/` (both kept a day), with `favicon.ico` at the root, which the viewer's pages, naming
-no icon, get too. The Worker serves a fragment inside the frame, its first line, the stylesheet's link, moved to the
+and the logo's files in `brand/` (both kept a day), with `favicon.ico` at the root, which a browser asks for on
+any page. The Worker serves a fragment inside the frame, its first line, the stylesheet's link, moved to the
 head, and the MCP server's address the build wrote swapped for `MCP_ORIGIN`'s; the policy adds `style-src 'self'`.
 The hero's art is `brand/cadfun-hero-{light,dark}[-animated].svg`, chosen by `<picture>`: built once as it loads, or
 still for a reader who prefers less motion, at 2, 4 or 5 screen pixels to each of its own; the page's heading says
@@ -191,7 +193,8 @@ since the viewer serves its own page at any path of one segment and tells the ho
 session (a bearer token is no browser) is sent to `/signin?next=/home`.
 
 The page (`apps/web`, `HostedApp.tsx`) is the viewer's own home and sidebar over the account (`host/hostedHome.js`), set
-flat by its options: one place, Models, of every document `GET /v1/documents` lists (its first page, the newest 200,
+flat by its options, its navbar's logo the service's small mark (`brand/cadfun-mark-small.svg`, the host's `mark`) and
+its icon the service's (`brand/favicon.svg`), as on a document's and a share's page: one place, Models, of every document `GET /v1/documents` lists (its first page, the newest 200,
 said cut where more follow), the last changed first, each a card or a row by its name, its kind and when it last
 changed, and a format's glyph for a picture (the service keeps none); no Starred, no projects and no star. The list is
 asked again every 30 s while the page is seen and at once when it is seen again. A card opens the document's page
@@ -218,8 +221,12 @@ back. The page is the same for every id of the form: whose the document is, and 
 own reads say (the documents' routes answer `404` to anyone but the owner, and the shares' to a share deleted). A
 share's page is not, in two ways: a share that is down answers a plain page of the service's own, `410`, saying it is
 no longer available; and every other carries the link that reports it, `/report?share=/s/<id>`, written last in the
-body as a small fixed link styled inline (the policy takes inline styles), so the viewer's client knows nothing of
-it. The earlier service's page (`/<id>`) carries it too, and is `410` where its id was taken down. Each
+body as a small fixed link with an inline stylesheet of its own (the policy takes inline styles), so the viewer's
+client knows nothing of it. It wears the viewer's palette, light or dark as the viewer is, and stands where nothing of
+the viewer does: the view's bottom-right corner in a window 720px wide or more (Quick Edit's bar, at most 560px, is
+centred); in a narrower one, whose bottom is Quick Edit's, the view's top-right under the navbar, with the viewer's
+corner control lowered clear of it by `--cad-viewport-corner-top`, the viewer's variable for a host's control there.
+The viewer's dialogs and a phone's sheet come over it. The earlier service's page (`/<id>`) carries it too, and is `410` where its id was taken down. Each
 page gets `<base href="/">` first in its head, as the build's asset URLs are relative and the page is two segments
 deep, and runs under the earlier share service's page policy (`default-src 'self'`, `script-src 'self'
 'wasm-unsafe-eval'` and each inline script by its hash, `connect-src 'self' data: blob:`, `frame-ancestors 'none'`,

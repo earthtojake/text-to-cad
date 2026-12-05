@@ -52,12 +52,25 @@ export async function pageHeaders(html: string, { base = false } = {}): Promise<
   };
 }
 
-/** The link to report what a page shows, `reported` its path (`/s/<id>`, `/<id>`): over the viewer, in a corner, styled
- * inline (the page's policy takes inline styles). */
+// Where the report link stands, in the viewer's own colours (its palette's variables, light or dark as the viewer is):
+// at the view's bottom-right corner, which nothing of the viewer holds where the window is wide enough to keep it clear
+// of Quick Edit's bar (at most 560px, centred); in a narrower window, whose bottom is Quick Edit's, at the view's
+// top-right under the navbar (40px, a phone's 48px), the view's corner control lowered clear of it by the viewer's
+// own variable for a host's control there (`--cad-viewport-corner-top`). Under the viewer's dialogs and its phone's
+// sheet, which come after it in the page.
+const REPORT_STYLE = ".cad-report{position:fixed;right:8px;bottom:8px;z-index:1;font:12px/20px system-ui,sans-serif;"
+  + "padding:0 8px;border:1px solid var(--border,#e4e4e7);border-radius:6px;background:var(--card,#fff);"
+  + "color:var(--muted-foreground,#71717a);text-decoration:none}"
+  + ".cad-report:hover{color:var(--foreground,#09090b)}"
+  + ".cad-report:focus-visible{outline:2px solid var(--ring,#3b82f6);outline-offset:2px}"
+  + "@media (max-width:719.98px){:root{--cad-viewport-corner-top:30px}.cad-report{bottom:auto;top:48px}}"
+  + "@media (max-width:599.98px){.cad-report{top:56px}}";
+
+/** The link to report what a page shows, `reported` its path (`/s/<id>`, `/<id>`): over the viewer, in a corner of the
+ * view nothing else holds (`REPORT_STYLE`), styled by an inline stylesheet (the page's policy takes inline styles). */
 export function reportLink(reported: string): string {
-  return `<a href="/report?share=${escape(encodeURIComponent(reported))}" rel="nofollow" style="position:fixed;`
-    + "left:8px;bottom:8px;z-index:2147483647;font:12px/1.4 system-ui,sans-serif;color:#6e6e73;"
-    + "background:rgba(255,255,255,.85);padding:2px 6px;border-radius:4px;text-decoration:none\">Report</a>";
+  return `<style>${REPORT_STYLE}</style><a class="cad-report" href="/report?share=${escape(encodeURIComponent(reported))}" `
+    + 'rel="nofollow">Report</a>';
 }
 
 /** The page of a share that is down: `410`, saying no more than that. */

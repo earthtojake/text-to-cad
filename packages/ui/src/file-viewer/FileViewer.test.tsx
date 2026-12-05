@@ -11,6 +11,7 @@ import { usePanelToggles } from '../../dist/file-viewer/panelToggles.js';
 import { PANEL_PEEK_DELAY_MS } from '../../dist/file-viewer/panelPeek.js';
 import { useProjectKey } from '../../dist/file-viewer/projectKeys.js';
 import { ModelLibrary } from '../../dist/library/ModelLibrary.js';
+import { usageAmount } from '../../dist/file-viewer/AccountMenu.js';
 import { fakeWorkspace, homeRead, homeRow } from '../../dist/host/testing/workspace.js';
 import { readFileSync } from 'node:fs';
 
@@ -108,6 +109,12 @@ it("ends the stand-in panel in the panel's foot from a document page's first fra
   // No home: the same links are Settings', which the logo opens, so the panel has no foot.
   render(<FileViewer file={ID} host={pending as any} renderers={[renderer]} state={{}} onStateChange={() => {}} />);
   expect([Boolean(document.querySelector('aside[data-panel-loading]')), foot(), screen.getByRole('button', { name: 'Settings' }) !== null]).toEqual([true, null, true]);
+});
+
+it("says what an account keeps in the largest unit it fills, and under a kilobyte in bytes, counted", () => {
+  expect([0, 1, 369, 1024, 950 * 1024 ** 2, 1024 ** 3].map(bytes => usageAmount('storage', bytes, 'en')))
+    .toEqual(['0 bytes', '1 byte', '369 bytes', '1 kB', '950 MB', '1 GB']);
+  expect([59, 1800, 5400].map(seconds => usageAmount('time', seconds, 'en'))).toEqual(['1 min', '30 min', '1.5 hr']);
 });
 
 it("puts the account the host's pages are signed in to in the panel's foot, before Settings: who, what it used, its page and Sign out", async () => {

@@ -361,9 +361,9 @@ export function FileViewer({ file, name, filePath = null, host, renderers, state
   const hostCard = navbar && alert?.card && !fileCards && loaded.status !== "error" ? alert.card : null;
   return <I18nProvider locale={locale}><ViewerMobileContext.Provider value={mobile}><ViewerHostContext.Provider value={host}><ViewerElementContext.Provider value={viewerElement}><NavbarSlotsContext.Provider value={homeSlots}><NavbarViewSlotContext.Provider value={navbar && path ? viewSlot : null}><AppMenuContext.Provider value={homeMenu}><PanelPeekContext.Provider value={peek}><div className="text-to-cad-file-viewer text-ui font-normal flex h-full min-h-0 min-w-0 flex-col overflow-hidden" ref={bindElement} data-viewer-layout={layout ? undefined : mobile ? "mobile" : "desktop"} data-viewer-pinned-layout={layout} tabIndex={-1}>
     {navbar ? (path
-      ? <ViewerNavbar onHome={goHome} homeHref={homeHref} menu={menu} history={history} file={navigationPath ?? path} name={shown?.file.name || arrivingName || name} project={projectCrumb} fileMenu={fileMenu} trailing={trailing} actions={navbarActions}
+      ? <ViewerNavbar onHome={goHome} homeHref={homeHref} menu={menu} mark={host.mark} history={history} file={navigationPath ?? path} name={shown?.file.name || arrivingName || name} project={projectCrumb} fileMenu={fileMenu} trailing={trailing} actions={navbarActions}
         update={update} panels={panelToggles} viewSlot={setViewSlot} />
-      : <ViewerNavbar onHome={goHome} homeHref={homeHref} menu={menu} history={history} trailing={trailing} actions={navbarActions} update={update}
+      : <ViewerNavbar onHome={goHome} homeHref={homeHref} menu={menu} mark={host.mark} history={history} trailing={trailing} actions={navbarActions} update={update}
         homeSlots={home ? homeSlotRefs : null} panels={home ? panelToggles : null} />) : null}
     <div className="relative flex min-h-0 min-w-0 flex-1 overflow-hidden">
       <ViewerAlertSlotContext.Provider value={alertSlot}><div ref={bodyBox} className="min-w-0 flex-1 overflow-hidden"><ProjectKeysContext.Provider value={projectKeys}>{body}</ProjectKeysContext.Provider></div></ViewerAlertSlotContext.Provider>

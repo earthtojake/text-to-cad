@@ -13,7 +13,7 @@ import App from './App';
 import BundleApp from './BundleApp';
 import HostedApp from './HostedApp';
 import { ShareDelete, ShareFailed } from './SharePage';
-import { hostedFilesUrl, hostedPromptSubject, hostedService, signinUrl, SIGNED_OUT } from './host/hosted.js';
+import { HOSTED_ICON, HOSTED_MARK, hostedFilesUrl, hostedPromptSubject, hostedService, signinUrl, SIGNED_OUT } from './host/hosted.js';
 import { isHostedHome } from './host/hostedHome.js';
 import { lookEnvironment } from './host/look.js';
 import { shareFilesUrl, sharePromptSubject, shareService } from './host/share.js';
@@ -29,9 +29,6 @@ const tabStore = createTabStore(sessionTabRecord(window.sessionStorage));
 
 const element = document.getElementById('root');
 if (!element) throw new Error('Missing #root mount point.');
-let icon = document.querySelector<HTMLLinkElement>('link[rel="icon"]');
-if (!icon) { icon = document.createElement('link'); icon.rel = 'icon'; document.head.append(icon); }
-icon.type = 'image/png'; icon.href = faviconUrl;
 document.title = 'text-to-cad';
 // A chunk of the build this page was served, gone from the server since (a new release, a rebuilt bundle):
 // the page reloads into the build the server has now, rather than a view saying it could not display.
@@ -46,6 +43,10 @@ provideXbfLookEnvironment(lookEnvironment);
 const home = isHostedHome();
 const hosted = home ? null : readHostedAddress(window.location.href);
 const share = home || hosted ? null : readShareAddress(window.location.href);
+// The page's icon: a hosted service's pages wear the service's mark, every other page this build's own.
+let icon = document.querySelector<HTMLLinkElement>('link[rel="icon"]');
+if (!icon) { icon = document.createElement('link'); icon.rel = 'icon'; document.head.append(icon); }
+if (home || hosted) { icon.type = 'image/svg+xml'; icon.href = HOSTED_ICON; } else { icon.type = 'image/png'; icon.href = faviconUrl; }
 if (home) startHostedHome(element);
 else if (hosted) startHosted(element, hosted);
 else if (share) startShare(element, share);
@@ -181,7 +182,7 @@ function startHosted(element: HTMLElement, address: HostedAddress) {
       if (controller.signal.aborted) { client.dispose(); return; }
       if (address.kind === 'share') {
         root.render(<StrictMode><BundleApp client={client} tabStore={tabStore} language={language} promptSubject={subject}
-          sharedFiles={sharedFiles} /></StrictMode>);
+          sharedFiles={sharedFiles} mark={HOSTED_MARK} /></StrictMode>);
       } else {
         root.render(<StrictMode><HostedApp client={client} tabStore={tabStore} language={language} promptSubject={subject}
           sharedFiles={sharedFiles} /></StrictMode>);

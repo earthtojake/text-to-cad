@@ -9,14 +9,16 @@ import { DropdownMenu, DropdownMenuContent, DropdownMenuItem, DropdownMenuSepara
 /**
  * A measure of use as a person reads it, in their language: machine time in minutes under an hour, else in hours; what
  * is kept in the largest unit under which it is at least one (kB, MB, GB, each of 1024 of the next, as the service's
- * limits are set), each to one decimal at most.
+ * limits are set), each to one decimal at most; under a kilobyte, in bytes, the unit's whole word (its short form is
+ * "byte" in English, whatever the count).
  * @param {"time" | "storage"} id
  * @param {number} value
  * @param {string} locale
  */
 export function usageAmount(id, value, locale) {
   const amount = Math.max(0, Number(value) || 0);
-  const number = (unit, scaled) => new Intl.NumberFormat(locale, { style: "unit", unit, unitDisplay: "short", maximumFractionDigits: 1 }).format(scaled);
+  const number = (unit, scaled) => new Intl.NumberFormat(locale, { style: "unit", unit, unitDisplay: unit === "byte" ? "long" : "short",
+    maximumFractionDigits: 1 }).format(scaled);
   if (id === "time") return amount < 3600 ? number("minute", Math.round(amount / 60)) : number("hour", amount / 3600);
   const units = [["gigabyte", 1024 ** 3], ["megabyte", 1024 ** 2], ["kilobyte", 1024]];
   const [unit, size] = units.find(([, each]) => amount >= each) ?? ["byte", 1];
