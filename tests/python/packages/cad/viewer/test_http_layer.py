@@ -12,6 +12,7 @@ from __future__ import annotations
 import base64
 import hashlib
 import http.client
+import io
 import json
 import os
 import socket
@@ -665,6 +666,59 @@ class Streaming(unittest.TestCase):
             self.assertEqual(headers["etag"], f'"{stamp(stat)}"')
         finally:
             fixture.close()
+
+    def test_on_windows_the_file_is_let_go_while_the_page_takes_each_part_and_one_renamed_over_ends_the_body(self):
+        # On Windows a rename over a file any process holds open is refused (os.replace: MoveFileEx without POSIX
+        # semantics), so a page taking a file slowly -- a download paused -- would hold a build's write onto it
+        # past the wait its writer gives. There each part is read and the file let go before the page takes it, and
+        # a build's write between two parts ends the body short: never one body of two files. Elsewhere the one
+        # open file is read to its end, whatever is renamed over its name.
+        from cad._viewer import response as response_module
+        from cad._viewer.response import Captured, Response
+
+        folder = tempfile.TemporaryDirectory()
+        self.addCleanup(folder.cleanup)
+        path = Path(folder.name, "part.xbf")
+        original = os.urandom(3 * response_module.STREAM_CHUNK_BYTES + 5)
+        opened = []
+
+        def tracked(*args, **options):
+            opened.append(open(*args, **options))
+            return opened[-1]
+
+        for windows in (True, False):
+            with self.subTest(windows=windows):
+                path.write_bytes(original)
+                opened.clear()
+                held = []
+
+                class Page(io.BytesIO):
+                    def write(self, data):
+                        held.append(any(not handle.closed for handle in opened))
+                        if len(held) == 2:  # a build's write onto the file, as the page takes its second part
+                            Path(folder.name, "staged").write_bytes(b"rebuilt")
+                            try:
+                                os.replace(Path(folder.name, "staged"), path)
+                            except PermissionError:
+                                if os.name != "nt" or not held[-1]:
+                                    raise  # refused on Windows alone, and only while the file is held
+                        return super().write(data)
+
+                page = Captured()
+                page.wfile = Page()
+                with mock.patch.object(response_module, "WINDOWS", windows, create=True), \
+                        mock.patch.object(response_module, "open", tracked, create=True):
+                    Response(page).stream_file(str(path), os.stat(path))
+                self.assertEqual(int(page.headers["content-length"]), len(original))
+                if windows:
+                    self.assertEqual(held, [False, False])
+                    self.assertEqual(page.wfile.getvalue(), original[:2 * response_module.STREAM_CHUNK_BYTES])
+                    self.assertTrue(page.close_connection, "cut short, so the body cannot pass for whole")
+                else:
+                    self.assertEqual(held, [True] * 4)
+                    self.assertEqual(page.wfile.getvalue(), original)
+                    self.assertFalse(page.close_connection)
+                self.assertTrue(all(handle.closed for handle in opened))
 
     def test_a_large_file_streams_with_an_accurate_content_length(self):
         fixture = ServerFixture()

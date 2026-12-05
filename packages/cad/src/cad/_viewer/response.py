@@ -54,6 +54,9 @@ from typing import Any, Callable, Iterable
 __all__ = ["Captured", "EventStream", "Request", "Response", "STREAM_CHUNK_BYTES"]
 
 STREAM_CHUNK_BYTES = 64 * 1024
+# Where a rename over a file that any process holds open is refused (``os.replace``: ``MoveFileEx`` without POSIX
+# semantics), so a file is let go between the parts of its body (``stream_file``).
+WINDOWS = os.name == "nt"
 _BYTE_RANGE = re.compile(r"bytes=([0-9]{1,16})-([0-9]{1,16})")
 # The header naming the version of a document the bytes of an answer are (a kernel document's ``source``).
 VERSION_HEADER = "x-cad-version"
@@ -303,8 +306,14 @@ class Response:
         are (from that ``fstat``), in ``x-cad-version``, and the ``etag`` is sent
         on a 200 too. ``cache_control`` is ``no-store``
         but for a file named by its content, which never changes (the view core's modules: immutable).
+
+        On Windows the file is held open while a part of it is read, never while the client takes that part
+        (``WINDOWS``): a page that takes it slowly -- a download paused -- would hold a build's rename onto it past
+        the wait its writer gives (``atomic_replace``). Each part is read from the file first opened (``_reopened``):
+        one another took the name of since ends the body as a file cut short does.
         """
-        with open(file_path, "rb") as handle:
+        handle = open(file_path, "rb")
+        try:
             # Routing may have statted an inode replaced atomically before open.
             # Headers and every byte below must describe the same open file.
             stat_result = os.fstat(handle.fileno())
@@ -328,13 +337,18 @@ class Response:
                 return
             try:
                 handle.seek(first)
-                remaining = last - first + 1
-                while remaining:
-                    chunk = handle.read(min(STREAM_CHUNK_BYTES, remaining))
+                position, end = first, last + 1
+                while position < end:
+                    if handle.closed:
+                        handle = _reopened(file_path, stat_result)
+                        handle.seek(position)
+                    chunk = handle.read(min(STREAM_CHUNK_BYTES, end - position))
                     if not chunk:
                         raise OSError("the file is shorter than it was")
+                    if WINDOWS:
+                        handle.close()  # let go while the client takes the part
                     self._handler.wfile.write(chunk)
-                    remaining -= len(chunk)
+                    position += len(chunk)
             except ConnectionError:
                 self._left()
             except OSError:
@@ -347,6 +361,24 @@ class Response:
                     self._handler.connection.shutdown(2)
                 except OSError:
                     pass
+        finally:
+            handle.close()
+
+
+def _reopened(path, opened: os.stat_result):
+    """``path`` opened again for the next part of a body read from the file ``opened`` describes (its ``fstat``):
+    ``OSError`` where it is another file now (``ids.stamp``: renamed over, or written in place), whose bytes are not
+    the rest of that body."""
+    from cad._engine.ids import stamp
+
+    handle = open(path, "rb")
+    try:
+        if stamp(os.fstat(handle.fileno())) != stamp(opened):
+            raise OSError("the file was replaced as it was read")
+    except OSError:
+        handle.close()
+        raise
+    return handle
 
 
 class EventStream:
