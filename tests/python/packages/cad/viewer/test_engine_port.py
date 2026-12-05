@@ -680,6 +680,34 @@ class PortHolderTest(unittest.TestCase):
             said["netstat"] = None
             self.assertEqual(service.port_holder(3245), (None, None, None))
 
+    def test_windows_names_the_listener_in_netstat_s_words_in_any_language_and_on_ipv6_too(self) -> None:
+        """``netstat`` writes a connection's state in the system's language -- a German Windows's ``ABHÖREN`` for
+        ``LISTENING``, and a state may be two words --, so the listener is the TCP row with no peer, whatever its state
+        says; and its IPv4 table alone (``-p TCP``) would miss a listener on IPv6's every interface, which holds the
+        port for IPv4 too. A connection to the port, or from it, is never its holder."""
+        from cad._viewer import service
+
+        connections = ["  TCP    127.0.0.1:3245     127.0.0.1:50000    HERGESTELLT     999",
+                       "  TCP    127.0.0.1:50000    127.0.0.1:3245     HERGESTELLT     998",
+                       "  UDP    0.0.0.0:3245       *:*                                997"]
+        for listener in ("  TCP    127.0.0.1:3245     0.0.0.0:0          LISTENING       4321",
+                         "  TCP    0.0.0.0:3245       0.0.0.0:0          ABHÖREN         4321",
+                         "  TCP    0.0.0.0:3245       0.0.0.0:0          IN ASCOLTO      4321",
+                         "  TCP    [::]:3245          [::]:0             LISTENING       4321"):
+            with self.subTest(listener=listener):
+                def run(argv, **_options):
+                    if argv[0] == "tasklist":
+                        return subprocess.CompletedProcess(argv, 0, stdout='"node.exe","4321","Console","1","52,000 K"\n')
+                    rows = [*connections, listener]
+                    if "-p" in argv and argv[argv.index("-p") + 1].upper() == "TCP":
+                        rows = [row for row in rows if row.split()[0] == "TCP" and "[" not in row]  # IPv4's TCP alone
+                    return subprocess.CompletedProcess(argv, 0, stdout="\nAktive Verbindungen\n\n  Proto  Lokale Adresse  "
+                                                       "Remoteadresse  Status  PID\n" + "\n".join(rows) + "\n")
+
+                with mock.patch.object(service, "WINDOWS", True), mock.patch("sys.platform", "win32"), \
+                        mock.patch.object(service.subprocess, "run", run):
+                    self.assertEqual(service.port_holder(3245), (4321, "node.exe", None))
+
 
 
 class PagesNoteTest(unittest.TestCase):

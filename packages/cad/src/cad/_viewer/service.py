@@ -455,12 +455,15 @@ def _console(argv: list[str]) -> str:
 
 
 def _netstat_holder(port: int) -> tuple[int | None, str | None, str | None]:
-    said = _console(["netstat", "-ano", "-p", "TCP"])
+    said = _console(["netstat", "-ano"])  # IPv6's listeners too: one on every interface (``[::]``) holds IPv4's port
     pid = None
     for line in said.splitlines():
         fields = line.split()
-        if len(fields) == 5 and fields[3] == "LISTENING" and fields[1].rsplit(":", 1)[-1] == str(port):
-            pid = int(fields[4])
+        # A listener's row, in any language: TCP, its address, no peer, its state in the system's words (``LISTENING``,
+        # a German Windows's ``ABHÖREN``, a state of two words), its pid.
+        if len(fields) >= 5 and fields[0] == "TCP" and fields[2] in ("0.0.0.0:0", "[::]:0") \
+                and fields[1].rsplit(":", 1)[-1] == str(port) and re.fullmatch(r"[0-9]+", fields[-1]):
+            pid = int(fields[-1])
             break
     if pid is None:
         return None, None, None
