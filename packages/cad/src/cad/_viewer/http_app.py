@@ -26,6 +26,7 @@ preflight fail. Do not add them; nor does the viewer service in front of this ro
 from __future__ import annotations
 
 import hashlib
+import ipaddress
 import json
 import os
 import re
@@ -122,23 +123,35 @@ def hostname_only(host_header) -> str:
     return value.lower()
 
 
+def _loopback(name: str) -> bool:
+    """Whether ``name`` (no port) is this computer's own: one of loopback's names, or an address of loopback's (all
+    of 127/8, ``::1``)."""
+    if name in _LOOPBACK_NAMES:
+        return True
+    try:
+        return ipaddress.ip_address(name).is_loopback
+    except ValueError:
+        return False
+
+
 def host_is_allowed(host_header, bound_host) -> bool:
     """DNS-rebinding defense.
 
     The NAME is compared, never the port: the attack requires a non-local name,
     and ignoring the port keeps odd-port instances and the dev proxy working.
-    Skipped when the operator bound a non-loopback interface — they have
-    deliberately left the loopback trust model. An absent Host header is
-    allowed: HTTP/1.0 clients omit it, and the browser (the threat this exists
-    for) always sends it.
+    Skipped when the operator bound an interface that is not loopback — they have
+    deliberately left the loopback trust model; any loopback address keeps it,
+    and the Host it is reached by is then a loopback name or address. An absent
+    Host header is allowed: HTTP/1.0 clients omit it, and the browser (the threat
+    this exists for) always sends it.
     """
     # The bound host is an address or name with no port after it: an IPv6 one's last group is none (``::1``).
     bound = str(bound_host or "").strip()
-    if (bound[1:-1] if bound.startswith("[") and bound.endswith("]") else bound).lower() not in _LOOPBACK_NAMES:
+    if not _loopback((bound[1:-1] if bound.startswith("[") and bound.endswith("]") else bound).lower()):
         return True
     if not str(host_header or "").strip():
         return True
-    return hostname_only(host_header) in _LOOPBACK_NAMES
+    return _loopback(hostname_only(host_header))
 
 
 def read_viewer_version() -> str:

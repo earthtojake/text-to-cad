@@ -195,6 +195,18 @@ class NonLoopbackBindDisablesTheGate(unittest.TestCase):
         self.assertTrue(host_is_allowed("anything", "::"))
 
 
+
+class LoopbackBindKeepsTheGate(unittest.TestCase):
+    def test_any_loopback_address_bound_keeps_the_gate_and_is_reached_by_its_own_address(self):
+        # All of 127/8 is loopback: a viewer bound to 127.0.0.2 is as open to a name rebound to it as one on
+        # 127.0.0.1, and its page is reached at its own address.
+        self.assertFalse(host_is_allowed("attacker.example", "127.0.0.2"))
+        self.assertFalse(host_is_allowed("attacker.example:8000", "[::1]"))
+        self.assertTrue(host_is_allowed("127.0.0.2:8000", "127.0.0.2"))
+        self.assertTrue(host_is_allowed("localhost:8000", "127.0.0.2"))
+        self.assertTrue(host_is_allowed("[::1]:8000", "::1"))
+        self.assertFalse(host_is_allowed("127.0.0.2.evil.example", "127.0.0.2"))
+
 def _ipv6_loopback():
     try:
         with socket.socket(socket.AF_INET6) as probe:
