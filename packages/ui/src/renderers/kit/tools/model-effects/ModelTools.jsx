@@ -27,7 +27,7 @@ function ClipIcon(props) {
  * name; Clip's axis, whose dropdown holds its settings too), then its slider, the amount beside it, then Reset, which
  * takes the effect away (the amount back at zero, Clip's axis and settings kept), idle while none is set. In hand it
  * stands over Select, the mode underneath (`useRendererShell`'s `effectTool`), so a press on the model picks as
- * Select's does and the camera is as ever. Another tool taken up puts it down and leaves what it set on the model,
+ * Select's does and the camera is as ever. A primary press on the model or another tool puts it down and leaves what it set on the model,
  * its tile's dot saying so while it is not in hand. (Measure's results are Quick Edit's chips.)
  *
  * Each is offered where the view's features list it (`ViewFeatures`): a renderer decides which of its

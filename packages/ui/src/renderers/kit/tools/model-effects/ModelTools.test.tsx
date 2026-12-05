@@ -39,9 +39,7 @@ it('Explode and Clip are tools of the strip: a press takes one up, pressed, its 
   expect([row()!.closest('[data-radix-popper-content-wrapper]'), pressed(explode), pressed(screen.getByRole('button', { name: 'Select' }))]).toEqual([null, 'true', 'false']);
   // One width with the drawing tools' row (`SUB_TOOLBAR_WIDTH_CLASS`).
   expect(row()!.className.split(' ')).toContain(SUB_TOOLBAR_WIDTH_CLASS);
-  // A press on the model leaves it in hand; Clip taken up puts Explode down, one row at a time.
-  await user.click(screen.getByTestId('model'));
-  expect(row()).not.toBeNull();
+  // Clip taken up puts Explode down, one row at a time.
   await user.click(screen.getByRole('button', { name: 'Clip', exact: true }));
   expect([row(), screen.getByRole('toolbar', { name: 'Clip controls' }).className.split(' ').includes(SUB_TOOLBAR_WIDTH_CLASS), pressed(explode)]).toEqual([null, true, 'false']);
 });
