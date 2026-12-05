@@ -495,7 +495,7 @@ src/cad/
                          #   rack_and_pinion_pair, screw_pair, posed), a GLB's animation,
                          #   measurements of native geometry (_geometry),
                          #   the manufacturing checks of exact geometry (_dfm_brep, the core; _dfm_cnc,
-                         #   _dfm_sheet with unfold, _dfm_molding, _dfm_printing; _dfm_dxf, a cut file;
+                         #   _dfm_sheet, _dfm_molding, _dfm_printing; _dfm_dxf, a cut file;
                          #   _dfm_check, the entry), the interference check's measuring
                          #   (_interference), named material looks (materials: solder mask, ENIG,
                          #   anodized, ..., each a native bd_materials FinishedMaterial), and the
@@ -687,7 +687,7 @@ document): an option refused by name, a file of another type or not there, a doc
 - **Sheet metal** (`--thickness`, `--k-factor`, `--bend-radius`, `--kerf`, `--sheet-size`): constant
   thickness, bends, flanges, reliefs, hems, holes and their distances to edges, holes and bends (in each
   convention), notches, tabs and webs, measured on the part unfolded with its K-factor
-  (`cad.build123d.unfold`); a DXF's contours, overlaps, crossings, annotation and small features.
+  (build123d's own `unfold`); a DXF's contours, overlaps, crossings, annotation and small features.
 - **Injection molding** (`--pull`, `--cavities`): per-face draft, undercuts and the side action, lifter or
   collapsible core each needs, wall thickness and thick sections, ribs, bosses, internal corners, projected
   area and a clamp-force estimate, the parting, the mold envelope; `--candidates` ranks the pulls.

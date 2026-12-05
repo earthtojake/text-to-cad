@@ -121,6 +121,26 @@ class SheetMetalRecipeTest(unittest.TestCase):
         self.assertEqual([bend["bend_allowance_mm"] for bend in bends],
                          [round(allowance(60), 4), round(allowance(90), 4)])
 
+    def test_the_retired_unfold_answers_what_build123d_s_own_calls_give(self) -> None:
+        # cad.build123d.unfold is build123d's own sheet metal now, as its warning says: a solid's sheet found by
+        # sheet_shells, developed by unfold with the shop's K-factor and cleaned into one outline.
+        import warnings
+
+        import cad.build123d
+
+        part = bd.import_step(self.folder / "bracket.step")
+        sheet, _other, thickness = bd.sheet_shells(part)
+        flat, _face_map = bd.unfold(sheet, bd.SheetMetalParameters(thickness=thickness, k_factor=K))
+        outline = flat.clean()
+        with warnings.catch_warnings(record=True) as said:
+            warnings.simplefilter("always")
+            retired = cad.build123d.unfold(part, k_factor=K)
+        self.assertTrue(any("bd.sheet_shells" in str(warning.message) for warning in said), [str(w.message) for w in said])
+        self.assertAlmostEqual(thickness, T, places=6)
+        self.assertAlmostEqual(retired.area, outline.area, places=3)
+        self.assertAlmostEqual(retired.bounding_box().size.X, outline.bounding_box().size.X, places=3)
+        self.assertAlmostEqual(retired.bounding_box().size.Y, outline.bounding_box().size.Y, places=3)
+
 
 # A tray whose corner is relieved to continue the gap its two flanges leave (build123d gathers the corner's
 # walls in a set, ordered by where each face's object sits in memory) and whose third flange stops short of

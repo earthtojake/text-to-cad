@@ -60,3 +60,29 @@ They still work. A build that calls one warns, naming the model's line; the new 
 A part's `joints` is a `JointDict` now: assigning a joint into it binds the joint to that part, and a
 joint follows its part through `mirror`, `scale` and booleans. cad's mechanism reads joints as
 before: by `attach` (or `connect_to`) where the model joined them, by label everywhere else.
+
+## Sheet metal
+
+build123d 0.14 models sheet metal itself. `BuildSheet(thickness=, bend_radius=, k_factor=)` holds a part's
+sheet: a sketch is its base, and `flange`, `hem`, `jog`, `bend`, `corner_relief` and `bend_relief` fold and
+relieve it. `thicken(sheet, sheet_parameters=)` is its solid, and `unfold` its flat pattern, with a face map
+that gives each bend's angle, radius, direction and bend line:
+
+```python
+@dxf
+def bracket_flat():
+    with bd.BuildSheet(thickness=2, bend_radius=2, k_factor=0.42) as sheet:
+        ...
+    flat, face_map = bd.unfold(sheet.sheet, sheet.sheet_parameters, align=bd.Align.MIN)
+    bends = [face_map[face] for face in flat.faces() if face_map[face].is_bend]
+    cut = flat.clean()  # read the face map before cleaning: clean merges the bend faces
+    cut.label = "CUT"
+    up = bd.Compound([b.bend_line for b in bends if b.up], label="BEND_UP")
+    down = bd.Compound([b.bend_line for b in bends if not b.up], label="BEND_DOWN")
+    return bd.Compound(children=[cut, up, down])
+```
+
+A part modelled as a solid unfolds the same way once `sheet, _, t = bd.sheet_shells(solid)` takes it back to
+its sheet. `cad.build123d.unfold` is retired in favour of these calls: it still answers, with a warning, for
+at least one minor release. `cad dfm --process sheet` checks the part as before, given the thickness,
+bend radius and K-factor the model used (`--thickness`, `--bend-radius`, `--k-factor`).

@@ -111,6 +111,7 @@ Each spelling of 0.11 still works, says once a process that it is deprecated and
 | `from cad import xbf`, `@xbf`, `@xbf("XBF/arm.xbf")` | `from cad import model` and `@model` (`cad.model is deprecated; use cad.xbf`) |
 | `xbf.param(...)`, `xbf.read(path)` | the same on `model` |
 | `cad.xbf.read(path)` | `cad.read_xbf(path)` |
+| `sheet, _, t = bd.sheet_shells(solid)`, `flat, face_map = bd.unfold(sheet, bd.SheetMetalParameters(thickness=t, k_factor=K))`, `flat.clean()`: build123d 0.14's own ([Sheet metal](migrating-to-build123d-0.14.md#sheet-metal)) | `cad.build123d.unfold(solid, k_factor=K)` |
 
 The decorators, `xbf.read` and `xbf.param` are as they were, and warn of nothing. A model's `.xbf` is written by
 every run that declares a model, at the decorator's path or, with none, `<name>.xbf` beside the script.
