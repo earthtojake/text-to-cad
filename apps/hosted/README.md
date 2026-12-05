@@ -4,21 +4,31 @@
 [docs/design/hosted.md](../../docs/design/hosted.md); this page is how to work on it.
 
 **MAY DEPEND ON** — Cloudflare Workers' runtime and the bindings `wrangler.jsonc` declares, and
-`@cloudflare/workers-oauth-provider` and `@cloudflare/containers` (pinned); for its tests, Vitest and `@cloudflare/vitest-plugin`, the share
+`@cloudflare/workers-oauth-provider` and `@cloudflare/containers` (pinned); the project's palette
+(`packages/ui/src/styles/palette.css`), which its pages wear; for its tests, Vitest and `@cloudflare/vitest-plugin`, the share
 service's table of names (`apps/share/src/share-names.json`), which its names are held to, and the share service's
 Worker (`apps/share/src/worker.mjs`), which writes the earlier links its tests read and makes the zips its zips are
 held to; and the verb tools' catalogue (`src/mcp/tools.generated.json`), which `scripts/generated/regenerate.py`
 writes from cad's command parsers. Its own code imports nothing of any other app or package. Its build
 (`build.mjs`) copies in the viewer's built client (`apps/web/dist`) and the CAD app's page (`apps/mcp/dist/shell.html`
-and the hosted app, `apps/mcp/dist/hosted/app.js`, into `mcp/`).
+and the hosted app, `apps/mcp/dist/hosted/app.js`, into `mcp/`), and renders the landing page and the install guide
+from the docs site's components (`apps/docs/src/cad-fun/`, `apps/docs/src/components/`) with the docs workspace's
+React and Tailwind, reading the install routes from `docs/install.md`: the build and `site.test.mjs` need the
+`apps/docs` workspace installed beside this one.
 
 **DEPENDED ON BY** — nothing in the repo imports it.
 
 ```
 wrangler.jsonc              # the Worker, every binding, production and staging
-build.mjs                   # the assets a deploy builds: the viewer and mcp/, the CAD app
+build.mjs                   # the assets a deploy builds: the viewer, site/ (the front pages and their stylesheet),
+                            # agents/ and brand/ (their pictures, the logo, the icons), mcp/ (the CAD app); and
+                            # src/pages/palette.ts
+site.mjs                    # the front pages rendered from the docs site's components, and their stylesheet
+site.test.mjs               # what they say, link and carry; the palette the service's pages wear is the project's
+brand/                      # the logo's files (lockup, hero art, mark, icons), drawn by generate.mjs; --check holds
+                            # them to it (scripts/test/test-hosted.sh)
 migrations/                 # D1's tables: 0001_init.sql, and 0002_abuse.sql (reports, takedowns, actions, suspension)
-src/worker.ts               # the router and the route table: /, /terms and /privacy, then the others
+src/worker.ts               # the router and the route table: /, /install, /terms and /privacy, then the others
 src/http.ts                 # answers: JSON, refusals, the headers every answer carries
 src/api/names.ts            # a file's name
 src/api/account.ts          # GET and DELETE /v1/account
@@ -44,6 +54,12 @@ src/legal/                  # the Terms of Use (terms.ts, /terms) and the Privac
 src/pages/                  # the sign-in, consent, device, account, legal, report and acceptable use pages: plain
                             # HTML, no script; and viewer.ts, the viewer's pages of a document (/d/<id>) and a share
                             # (/s/<id>), a share's with its Report link
+src/pages/page.ts           # every page's frame: its policy, its header (the logo, GitHub, Discord, signing in) and
+                            # footer, and its style in the palette's colours
+src/pages/site.ts           # GET / (the landing page; a signed-in visitor goes to /home) and GET /install, the
+                            # built front pages inside that frame
+src/pages/logo.ts           # the header's logo, brand/cadfun-lockup.svg
+src/pages/palette.ts        # the palette, light and dark, as page.ts declares it: written by build.mjs, never by hand
 src/storage.ts              # the storage interface, and its implementation over R2 and D1
 src/legacy/share.ts         # the share service's links, read and deleted until they expire
 src/abuse.ts                # the abuse address, whether a share is down, whether an account is suspended
@@ -66,12 +82,13 @@ builder/                    # the machine's image (Dockerfile) and its runner (r
 test/                       # Vitest in workerd; browser.ts and computer.ts drive the Worker as a browser and as cad,
                             # hosted.ts calls its routes as a test caller and packs files as cad does; main.ts is
                             # the Worker with a stub machine, StubBuilder, that machine.ts drives; mcp.ts speaks to
-                            # the MCP server as an app does, apps.ts gets an app its token
+                            # the MCP server as an app does, apps.ts gets an app its token; site.test.ts the front pages
+                            # and the frame
 ```
 
 ```bash
 npm ci                                   # at the root: the workspaces, this one among them
-npm --prefix apps/hosted test            # or scripts/test/test-hosted.sh, the type check first (CI's hosted job)
+npm --prefix apps/hosted test            # Vitest, then site.test.mjs; or scripts/test/test-hosted.sh (CI's hosted job)
 npm --prefix apps/hosted run typecheck
 scripts/test/test-hosted.sh              # both, then the machine's runner's tests (uv sync, libcad's native library)
 ```
@@ -87,7 +104,7 @@ in `deploy-hosted.yml`). The assets are built at the root as the deploy builds t
 
 ```bash
 npm run build:web && npm run build -w @cad/mcp && npm run build:hosted -w @cad/mcp   # at the root: the viewer, the CAD app
-npm --prefix apps/hosted run build                                                  # ./viewer, with both
+npm --prefix apps/hosted run build                                                  # ./viewer, with both and site/
 npx wrangler d1 migrations apply DB --local                 # D1's tables, once, before the first run
 npx wrangler dev --infer-origin-from-routes=false           # --enable-containers too: the machine, with Docker
 ```

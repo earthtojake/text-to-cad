@@ -32,8 +32,8 @@ account an operator suspended, before its handler runs; a public route that take
 one comes (a share's delete) asks the router's `who` itself, which asks once a request and takes a caller as the
 router does. The session cookie is a caller only where a route takes it: on a `session` route, which takes nothing
 else, and on a read (`GET`, `HEAD`) of a method marked `cookie` (a page's reads: `GET /v1/account` and the
-documents'). Everywhere else a caller is a bearer token's, and the cookie alone is `401`. `GET /` is a `302` to
-`https://www.texttocad.dev`; `GET /terms` and `GET /privacy` are the service's own Terms of Use and Privacy Policy
+documents'). Everywhere else a caller is a bearer token's, and the cookie alone is `401`. `GET /` is the landing
+page, and `GET /install` the install guide (**The front pages**, below); `GET /terms` and `GET /privacy` are the service's own Terms of Use and Privacy Policy
 (its Cookie Notice a section of it), which the sign-in page and the sign-in providers' consent screens link to: their
 text is `src/legal/` (`terms.ts`, `privacy.ts`), written in a small part of Markdown and filled in from one object of
 facts (`facts.ts`: the operator, the contact address, and each fact not settled yet, `null`, which the documents
@@ -51,10 +51,34 @@ request to `MCP_ORIGIN`'s host never reaches the router: it is the MCP server's 
 and `Cache-Control: no-store` unless it says otherwise. Only the authorization server's own endpoints (its
 metadata, `/oauth/token`, `/oauth/register`) carry CORS headers, for an MCP client in a browser. A page of
 its own (`src/pages/`) is plain HTML with no script, under `Content-Security-Policy: default-src 'none'` (inline
-styles alone; forms post only to the service, the consent page's excepted, whose answer goes on to the app),
+styles alone, pictures only the service's own files, `img-src 'self'`; forms post only to the service, the consent
+page's excepted, whose answer goes on to the app),
 `X-Frame-Options: DENY` and `Referrer-Policy: same-origin` (no referrer to another site; not `no-referrer`, under which
 a browser posts a form with `Origin: null`, which the session refuses); the viewer's pages are the built client's,
-under their own policy (below).
+under their own policy (below). Every such page has one frame (`src/pages/page.ts`): a header with the logo
+(`brand/cadfun-lockup.svg`, at its own 140 by 29, `image-rendering: pixelated`), leading home, then GitHub, Discord and,
+where it fits, signing in, and a footer linking the Terms, the Privacy Policy, the acceptable use, the install guide,
+GitHub and Discord; its head names the icons (`/brand/favicon.svg`, `/favicon.ico`, `/brand/apple-touch-icon.png`).
+Its style is inline, in the colours of the project's one palette (`packages/ui/src/styles/palette.css`, the viewer's and
+the documentation site's), light or dark as the system is: `build.mjs` writes the palette out as
+`src/pages/palette.ts`, which the frame imports, and `site.test.mjs` fails where that copy is behind it.
+
+**The front pages.** `GET /` and `GET /install` are public, and take the cookie: a browser signed in at `/` is sent
+to `/home`. Each is a fragment the build renders (`site.mjs`) from the documentation site's own components
+(`apps/docs/src/cad-fun/`: the homepage's hero and Features, given cad.fun's title, actions and features, and an
+install guide whose routes are read from `docs/install.md`'s "Install by hand", the plugin for each coding agent and
+the MCP server's address for claude.ai and ChatGPT) with React, and one stylesheet Tailwind makes from the
+documentation site's styles for the classes they use, its dark theme the system's (`@media (prefers-color-scheme:
+dark)`). They carry no script: the guide's choices are radio buttons the stylesheet draws. The assets hold them in
+`site/` (`landing.html`, `install.html`, and `cad-fun.<hash>.css`, kept for good), the agents' pictures in `agents/`
+and the logo's files in `brand/` (both kept a day), with `favicon.ico` at the root, which the viewer's pages, naming
+no icon, get too. The Worker serves a fragment inside the frame, its first line, the stylesheet's link, moved to the
+head, and the MCP server's address the build wrote swapped for `MCP_ORIGIN`'s; the policy adds `style-src 'self'`.
+The hero's art is `brand/cadfun-hero-{light,dark}[-animated].svg`, chosen by `<picture>`: built once as it loads, or
+still for a reader who prefers less motion, at 2, 4 or 5 screen pixels to each of its own; the page's heading says
+its words. Its Features are the two a model on the service has (parts and assemblies, manufacturing checks): the
+service's machine has cad's CAD alone, so the boards, simulation, drawings, renders, fabrication and robots the
+documentation site lists stay there. Without the built pages (`site/` absent) both routes answer `404`.
 
 **Names.** `src/api/names.ts`: a name is a path a share's files and its source both take (the rules of
 `sharing.name_key`, `sharing.collision_key` and `sharing.source_name`, which `cad`, the share service and the page
@@ -629,6 +653,13 @@ scopes, and tasks (`get`, `result`, `cancel`, `list`) and the 200 s answer, its 
 CAD app's page (`test/app.test.ts`) is held with a stand-in for the built shell and app in the assets: the resource and
 its URI, `cad_open`'s launch, and `cad_http`'s reads, ranges, gzip and refusals; the page's own modules are held in
 `apps/mcp` (`src/hosted/hosted.test.ts`), and no test runs the page in an app's frame.
+
+The front pages are held twice: `test/site.test.ts` serves stand-in fragments through the Worker (the frame, the
+policy, the redirect, the swapped address, a `404` with none built), and `site.test.mjs`, which `npm test` runs after
+Vitest in Node, renders the real ones as the build does: what they say and link, that the guide names every app
+`docs/install.md` does and every command it gives, that the stylesheet draws every choice, that the palette the frame
+carries is `palette.css`'s, and that a change to the documentation site's styles the render does not know fails it.
+`scripts/test/test-hosted.sh` first runs `brand/generate.mjs --check`: the logo's files are what it draws.
 
 ## The account on a computer
 
