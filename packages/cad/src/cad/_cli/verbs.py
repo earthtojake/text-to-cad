@@ -194,7 +194,7 @@ def _type_of(verb: str, source: str) -> str:
         except ValueError:
             shown = named.partition("?")[0]
         raise Failure(f"{shown} is a web link, not a file cad {verb} takes: it takes {_files_said(verb)}, a model's id, "
-                      "a share's link (https://cad.fun/<id>) or a page of this computer's viewer (its link)",
+                      "a share's link (https://cad.fun/s/<id>) or a page of this computer's viewer (its link)",
                       "wrong_type")
     suffix = Path(named).suffix
     found = by_extension(suffix) if suffix else None

@@ -193,7 +193,8 @@ class VerbsTest(unittest.TestCase):
                 done = command("export", text, str(self.folder / "refused.glb"))
                 self.assertEqual((done.returncode, done.stdout), (2, ""))
                 self.assertRegex(done.stderr, r"^cad export: http://[^?\s]+ is a web link, not a file cad export takes: it takes "
-                                              r".xbf, [^\n]*\n$")
+                                              r".xbf, [^\n]*, a share's link \(https://cad\.fun/s/<id>\) or a page of this "
+                                              r"computer's viewer \(its link\)\n$")
         unheld = "01234567-89ab-cdef-0123-456789abcdef"
         done = command("export", link.replace(self.box, unheld), str(self.folder / "refused.glb"))
         self.assertEqual((done.returncode, done.stderr), (2, f"cad export: no document {unheld} is held\n"))
