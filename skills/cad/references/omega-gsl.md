@@ -17,7 +17,7 @@ build). `cad run gsl ...` installs it on first use and runs it as it is:
 
 | Task | Command |
 | --- | --- |
-| The language reference, before writing GSL | omega-core's [language specification](https://github.com/Gradient-Control-Laboratories/omega-core/blob/v0.1.1/doc/gsl_lang_spec_current.md) and [standard library](https://github.com/Gradient-Control-Laboratories/omega-core/tree/v0.1.1/stdlib/builtin) at the pinned release |
+| The language reference, before writing GSL | omega-core's [language specification](https://github.com/Gradient-Control-Laboratories/omega-core/blob/v0.1.3/doc/gsl_lang_spec_current.md) and [standard library](https://github.com/Gradient-Control-Laboratories/omega-core/tree/v0.1.3/stdlib) (`builtin`, and `mechanical`, `map`, `lattice` and the rest beside it) at the pinned release |
 | Check it parses and links | `cad run gsl compile -t ast --no-meta -o - part.gsl > /dev/null` (silent when it is fine; errors name the line) |
 | Mesh a model | `cad run gsl compile -t stl -o part.stl part.gsl` |
 | The mesh as GLB or 3MF | `cad export part.stl part.3mf` |
@@ -173,8 +173,8 @@ cad omega check part.gsl --mesh part.stl      # judges the mesh you wrote instea
 ```
 
 It compiles the model, measures the mesh (triangles, open and non-manifold edges, signed volume, box) and holds its
-volume to the bracket omega's evaluator proves for the field over the `@scene` box. The volume proof takes from a
-few seconds to half a minute. `--json` gives every measurement.
+volume to the bracket omega's evaluator proves for the field over the `@scene` box. The volume proof takes a few
+seconds, and stops after 10 with the bracket it has on a blended part or a lattice. `--json` gives every measurement.
 
 | Finding | What to do |
 | --- | --- |

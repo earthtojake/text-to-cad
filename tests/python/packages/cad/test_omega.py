@@ -16,7 +16,7 @@ from pathlib import Path
 
 import numpy as np
 
-from cad.omega._check import measure, queryable, read_stl
+from cad.omega._check import measure, read_stl
 
 HAS_OMEGA = importlib.util.find_spec("omega_core") is not None
 NEEDS_OMEGA = "needs omega-core (cad[omega]: macOS and Linux)"
@@ -73,10 +73,6 @@ class Measurements(unittest.TestCase):
             with self.assertRaisesRegex(ValueError, "not an STL"):
                 read_stl(junk)
 
-    def test_the_evaluator_is_handed_the_model_without_its_scene_and_whole_line_comments(self) -> None:
-        text = "@scene(40)\n// the part\ns = sphere(10); // kept\nreturn s;\n"
-        self.assertEqual("s = sphere(10); // kept\nreturn s;\n", queryable(text))
-
 
 class Command(unittest.TestCase):
     def test_the_integration_declares_gsl_and_cad_run_gsl_reaches_its_command(self) -> None:
@@ -129,6 +125,17 @@ class Check(unittest.TestCase):
         self.assertLessEqual(low * 0.98, result.measurements["volume_mm3"])
         self.assertLessEqual(result.measurements["volume_mm3"], high * 1.02)
         self.assertAlmostEqual(4 / 3 * np.pi * 8 ** 3, result.measurements["volume_mm3"], delta=2.0)
+
+    def test_a_whole_line_comment_above_return_and_a_return_below_scene_are_measured(self) -> None:
+        """The evaluator reads the model by its path, as gsl compile does: a whole-line comment just above
+        ``return``, and a ``return`` just below ``@scene``, which omega-core 0.1.1 refused to assemble, are read."""
+        from cad.omega import check
+
+        for name, text in (("commented", "@scene(24)\nball = sphere(8);\n// the ball\nreturn ball;\n"),
+                           ("bare", "@scene(24)\nreturn sphere(8);\n")):
+            result = check(self.model(name, text))
+            self.assertTrue(result.ok, result.findings)
+            self.assertIn("field_volume_mm3", result.measurements)
 
     def test_a_model_without_scene_is_refused_before_gsl_guesses_a_box(self) -> None:
         from cad.omega import check

@@ -877,7 +877,7 @@
         "gsl"
       ],
       "holds": "omega's gsl compiler and mesher",
-      "downloadMb": 13,
+      "downloadMb": 45,
       "alongside": [],
       "python": null,
       "platforms": [
@@ -888,7 +888,7 @@
       ],
       "program": {
         "name": "gsl",
-        "minimum": "0.1.1",
+        "minimum": "0.1.3",
         "override": "CAD_GSL"
       }
     },

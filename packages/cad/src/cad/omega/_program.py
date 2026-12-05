@@ -47,7 +47,7 @@ def _carried() -> list[Path]:
         return []
 
 
-#: ``gsl`` as the helper finds it, asked ``gsl --version`` (``gsl 0.1.1``). ``search_path`` is off: the program is
+#: ``gsl`` as the helper finds it, asked ``gsl --version`` (``gsl 0.1.3``). ``search_path`` is off: the program is
 #: the extra's, never one on PATH.
 GSL = programs.Program.from_probe(_PROBE, names=("gsl",), installed=_carried, version_args=("--version",),
                                   title=f"omega-core {_PROBE.minimum}", search_path=False)

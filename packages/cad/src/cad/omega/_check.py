@@ -34,7 +34,7 @@ from pathlib import Path
 
 from cad.results import CheckResult
 
-__all__ = ["SUFFIXES", "VOLUME_MARGIN", "VOLUME_TOLERANCE", "check", "measure", "queryable", "read_stl"]
+__all__ = ["SUFFIXES", "VOLUME_MARGIN", "VOLUME_TOLERANCE", "check", "measure", "read_stl"]
 
 SUFFIXES = (".gsl",)
 #: The relative tolerance the evaluator's volume bracket is asked for, and the margin a mesh's volume may lie
@@ -230,27 +230,14 @@ def _volume(gsl: Path, target: Path, half: float, findings, where: str) -> tuple
 
     try:
         with omega_core.Session(source_paths=(target.parent,), program=str(gsl)) as session:
-            answer = session.code(queryable(target.read_text(encoding="utf-8"))).volume(
+            # The model by its path, as gsl compile reads it: its @scene, comments and imports as written.
+            answer = session.document(target).volume(
                 region=(-half, -half, -half, half, half, half), relative_tolerance=VOLUME_TOLERANCE)
     except omega_core.EvalError as error:
         findings.add("error", "volume_not_measured", f"omega's evaluator measured no volume, so a lost wall cannot "
                      f"be ruled out: {error}", path=where)
         return None
     return float(answer.lower_mm3), float(answer.upper_mm3)
-
-
-def queryable(text: str) -> str:
-    """A model's text as omega-core 0.1.1's evaluator can assemble a query of it: without its ``@scene`` line and
-    its whole-line comments. The evaluator rebuilds the model around a ``return`` of its own, and in 0.1.1 that
-    rebuild fails on a whole-line comment just above the model's ``return`` and on a ``return`` just below
-    ``@scene`` (``failed to assemble query: return // ...``), so a model ``gsl compile`` meshes would be refused
-    here. Neither line changes the field, and the region a check asks about is given outright. omega-core #46 fixes
-    the rebuild; this stays until the pin moves to a release that carries it."""
-    import re
-
-    kept = [line for line in text.splitlines()
-            if not line.lstrip().startswith("//") and not re.fullmatch(r"\s*@scene\s*\([^)]*\)\s*;?\s*", line)]
-    return "\n".join(kept) + "\n"
 
 
 def _judge_volume(findings, volume: float, bracket: tuple[float, float], where: str) -> None:

@@ -516,9 +516,9 @@ INTEGRATIONS: Mapping[str, Integration] = MappingProxyType({
                  "field, since gsl exits 0 on one it got wrong",
         extra="omega", process="separate",
         # gsl is the omega-core wheel's (the extra's), or the one CAD_GSL names; one on PATH is never run.
-        probe=Probe("gsl", "0.1.1", "gsl comes with cad's omega integration, cad[omega] (the omega-core wheel, macOS "
+        probe=Probe("gsl", "0.1.3", "gsl comes with cad's omega integration, cad[omega] (the omega-core wheel, macOS "
                                     "and Linux), which the cad command installs on first need (a script run with cad "
-                                    "run: name cad[omega] in its header); or set CAD_GSL to a gsl of omega-core 0.1.1 "
+                                    "run: name cad[omega] in its header); or set CAD_GSL to a gsl of omega-core 0.1.3 "
                                     "or newer", "CAD_GSL"),
         operations=(Operation("check", "mesh a GSL model with gsl and check the mesh against the field: it compiles, "
                                        "it is closed and manifold, it points outward, it stops short of the @scene "
@@ -527,7 +527,7 @@ INTEGRATIONS: Mapping[str, Integration] = MappingProxyType({
         modules=("omega_core",), distributions=("omega-core",), identity=("omega-core",), commands=("gsl",),
         # omega-core publishes wheels for macOS (arm64, x86-64) and Linux with glibc (x86-64, arm64) alone.
         platforms=("macOS arm64", "macOS x86-64", "Linux x86-64", "Linux arm64"),
-        holds="omega's gsl compiler and mesher", download_mb=13),
+        holds="omega's gsl compiler and mesher", download_mb=45),
     "blender": Integration(
         "blender", "Blender as a Python module, bpy (the Blender Foundation's wheel): a script loads the GLB cad "
                    "exports into Blender's scene, every part where the file places it and each clip playable alone "
