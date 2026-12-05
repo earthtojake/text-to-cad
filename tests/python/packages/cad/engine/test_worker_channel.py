@@ -306,11 +306,13 @@ def awaited(condition, seconds: float = 60.0, what: str = "the condition") -> No
 
 
 def alive(pid: int | None) -> bool:
-    """Whether process ``pid`` runs: on Windows by its own termination signal, where ``os.kill(pid, 0)`` would end
-    it (``TerminateProcess``) and an exited one this process holds a handle to still answers."""
-    from tests.python.support.viewer_service import _alive
+    """Whether process ``pid`` runs, judged as ``cad stop`` judges it (``workers.running``): a worker this test
+    started and that was killed is a zombie until this process collects it, and a zombie still answers a signal; on
+    Windows by its own termination signal, where ``os.kill(pid, 0)`` would end it (``TerminateProcess``) and an
+    exited one this process holds a handle to still answers."""
+    from cad._engine import workers
 
-    return isinstance(pid, int) and _alive(pid)
+    return isinstance(pid, int) and pid > 0 and workers.running(pid)
 
 
 def no_reader_left(seconds: float = 30.0) -> None:
