@@ -4,7 +4,9 @@
  *   (`tools.generated.json`, read off the commands' parsers) with the arguments it gives the hosted server, as `cad mcp`
  *   lists its own; each is its read's route (`POST /v1/<verb>`), which runs the command on the account's machine.
  * - `cad_build` (`tasks.ts`) is `POST /v1/builds`; `cad_clone` is `POST /v1/clone`; `cad_list` is `GET /v1/files`;
- *   `cad_delete` deletes a file as `DELETE /v1/files/<name>` does, and says how many shares went with it.
+ *   `cad_delete` deletes a file as `DELETE /v1/files/<name>` does, and says how many shares went with it;
+ *   `cad_upload` puts a file in the account as an upload does (`api/uploads.ts`): bytes in hand committed at once, any
+ *   others by the upload link it answers (`POST /v1/uploads`).
  * - `cad_open` and `cad_show` show a document (`views.ts`); `cad_sync` is a view's own call, never an agent's. */
 
 import catalogue from "./tools.generated.json";
@@ -12,9 +14,11 @@ import { cloneRoute } from "../api/clone";
 import { accountOf, storageOf } from "../api/common";
 import { listFiles } from "../api/files";
 import { KINDS, named } from "../api/names";
+import { newUpload, uploaded } from "../api/uploads";
 import { dfmRoute, documentOf, exportRoute, inspectRoute, snapshotRoute } from "../api/verbs";
 import type { Scope } from "../auth/scopes";
 import { ID } from "../ids";
+import { limitsOf } from "../storage";
 import type { Handler } from "../worker";
 import { answered, contextOf, outcome, refused, routed, type Content, type McpCall, type Structured, type ToolResult }
   from "./calls";
@@ -289,6 +293,76 @@ const DELETE: Tool = {
   },
 };
 
+/** The most bytes `cad_upload` takes in its call: past it, the app PUTs the file to the upload link it answers. */
+export const INLINE_BYTES = 4 * 1024 * 1024;
+
+const UPLOAD: Tool = {
+  name: "cad_upload",
+  title: "Upload a file",
+  description: "Put a file in your account at a name, as cad push does: a document (.xbf, .step or .stp, .stl, .3mf, "
+    + ".glb, .dxf) or a module (.py); a name taken gets its next revision. Send its bytes in the call, 4 MiB at most: "
+    + "as text for a text file (a STEP, a DXF, a module), else as content, base64. Answers its id and link "
+    + "(https://cad.fun/d/<id>). With neither, or for a larger file, answers an upload link instead: PUT the file's raw "
+    + "bytes to it once, within 15 minutes (curl -T FILE URL), and that answers the same.",
+  inputSchema: object({
+    name: { type: "string", description: "Its name in your account, with its kind's suffix: parts/motor.step." },
+    text: { type: "string", description: "The file's text, as UTF-8 (4 MiB at most)." },
+    content: { type: "string", description: "The file's bytes, base64 (4 MiB at most before encoding)." },
+  }, ["name"]),
+  outputSchema: object({
+    ...(ENTRY.properties as Record<string, Structured>),
+    revision: { type: "integer" }, bytes: { type: "integer" },
+    upload: object({ url: { type: "string" }, expires: { type: "string" }, max_bytes: { type: "integer" } },
+                   ["url", "expires", "max_bytes"]),
+  }),
+  annotations: { readOnlyHint: false, destructiveHint: false, idempotentHint: false, openWorldHint: false },
+  scope: "cad:build",
+  checked: true,
+  async run(call, args) {
+    const name = String(args.name);
+    const given = named(name);
+    if ("problem" in given) return refused({ error: "bad_request", hint: given.problem });
+    if (args.text !== undefined && args.content !== undefined) {
+      return refused({ error: "bad_request", hint: "cad_upload takes the file as text or as content, not both." });
+    }
+    const context = contextOf(call, "POST", "/v1/uploads", { name: given.name });
+    if (typeof args.text !== "string" && typeof args.content !== "string") {
+      const got = await outcome(await newUpload(context));
+      if ("refusal" in got) return got.refusal;
+      const upload = got.body as { url: string; expires: string; max_bytes: number };
+      return answered({ name: given.name, upload }, `PUT the bytes of ${given.name} to ${upload.url} once, before `
+        + `${upload.expires} (curl -T FILE '${upload.url}'): it answers the file's id and link.`);
+    }
+    const most = limitsOf(call.env).commitBytes;
+    const inline = Math.min(INLINE_BYTES, most);
+    const tooLarge = () => refused(most <= INLINE_BYTES
+      ? { error: "too_large", hint: `A file is at most ${most} bytes.` }
+      : { error: "too_large", hint: `cad_upload carries ${INLINE_BYTES} bytes at most: call it with the name alone `
+          + "for an upload link, and PUT the file to it." });
+    let bytes: Uint8Array;
+    if (typeof args.text === "string") {
+      if (args.text.length > inline) return tooLarge();
+      bytes = new TextEncoder().encode(args.text);
+    } else {
+      const content = String(args.content).replace(/\s+/g, "");
+      if (content.length > Math.ceil(inline / 3) * 4) return tooLarge();
+      try {
+        bytes = Uint8Array.from(atob(content), (character) => character.charCodeAt(0));
+      } catch {
+        return refused({ error: "bad_request", hint: "content is the file's bytes in base64." });
+      }
+    }
+    if (bytes.byteLength > inline) return tooLarge();
+    const got = await outcome(await uploaded(storageOf(context), accountOf(context), given.name,
+                                             new Blob([bytes]).stream(), bytes.byteLength, most));
+    if ("refusal" in got) return got.refusal;
+    const entry = got.body as { name: string; id: string; revision: number; link: string | null };
+    return answered(got.body, entry.link
+      ? `${entry.name} is in your account, revision ${entry.revision}: ${entry.link}`
+      : `${entry.name} is in your account, revision ${entry.revision} (id ${entry.id}): build it with cad_build.`);
+  },
+};
+
 const CLONE: Tool = {
   name: "cad_clone",
   title: "Clone a share",
@@ -315,7 +389,7 @@ const CLONE: Tool = {
 
 /** Every tool, as `tools/list` answers them. */
 export function tools(): Tool[] {
-  return [BUILD, ...catalogued(), OPEN, SHOW, LIST, DELETE, CLONE, SYNC];
+  return [BUILD, ...catalogued(), OPEN, SHOW, LIST, UPLOAD, DELETE, CLONE, SYNC];
 }
 
 /** A tool as `tools/list` says it. */

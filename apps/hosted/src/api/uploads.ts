@@ -1,5 +1,6 @@
 /** The upload link: one file's raw bytes, sent once within 15 minutes to a URL that is its own capability, packed and
- * committed by the Worker (`/v1/uploads`). For a host that hands over a file but cannot pack it. */
+ * committed by the Worker (`/v1/uploads`). For a host that hands over a file but cannot pack it; the MCP server's
+ * `cad_upload` commits bytes in hand the same way (`uploaded`), and answers this link for any others. */
 
 import { json, lengthOf, readAtMost, refuse } from "../http";
 import { hex, newSecret, sha256Hex } from "../ids";
@@ -65,13 +66,20 @@ export async function putUpload(context: Context): Promise<Response> {
   if (!(await env.DB.prepare("SELECT 1 AS held FROM accounts WHERE id = ?1").bind(pending.account).first())) {
     return refuse("gone", "The account this upload link was made for has been deleted.");
   }
-  const storage = storageOf(context);
-  const packed = await packFile(storage, pending.account, request.body ?? new Blob([]).stream(), most);
+  return uploaded(storageOf(context), pending.account, pending.name, request.body ?? new Blob([]).stream(), length, most);
+}
+
+/** A file's `length` bytes put in `account` at `name`, as an upload puts them (the link's, or `cad_upload`'s with the
+ * bytes in hand): packed, then committed as a one-file manifest, the name's next revision. `201 Entry`, or the
+ * commit's refusal. */
+export async function uploaded(storage: HostedStorage, account: string, name: string, body: ReadableStream<Uint8Array>,
+                               length: number, most: number): Promise<Response> {
+  const given = named(name);
+  if ("problem" in given) return refuse("bad_request", given.problem);
+  const packed = await packFile(storage, account, body, most);
   if ("problem" in packed) return refuse(packed.problem, packed.hint);
   if (packed.entry.bytes !== length) return refuse("bad_request", "The body's length is not its Content-Length.");
-  const given = named(pending.name);
-  if ("problem" in given) return refuse("bad_request", given.problem);
-  const result = await storage.commit(pending.account, given.name, oneFile(given.name, given.kind, packed.entry), null);
+  const result = await storage.commit(account, given.name, oneFile(given.name, given.kind, packed.entry), null);
   // An upload makes the file, or its next revision: either is the file uploaded.
   return result.ok ? json(201, result.entry, { ETag: `"${result.entry.revision}"` }) : committed(result);
 }

@@ -42,7 +42,7 @@ export const SERVER_INFO = { name: "cad", title: "CAD", version: packageJson.ver
 export const INSTRUCTIONS = "CAD builds CAD models from Python you send (build123d with cad's decorators) on "
   + "cad.fun's machines, keeps them in your account, and shows them. Build with cad_build (the whole module each "
   + "time); read with cad_inspect, cad_snapshot and cad_dfm; get a file with cad_export (a download link); show with "
-  + "cad_show, or cad_open once if no view is open.";
+  + "cad_show, or cad_open once if no view is open; put a file of the person's in the account with cad_upload.";
 
 const CAPABILITIES = {
   tools: { listChanged: false },

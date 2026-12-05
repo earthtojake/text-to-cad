@@ -7,7 +7,8 @@ import { timing } from "../src/objects/account";
 import { appToken } from "./apps";
 import { api, call as page, ORIGIN } from "./browser";
 import { person, signedInComputer } from "./computer";
-import { call, commit, manifestOf, packed, pushed, upload } from "./hosted";
+import { INLINE_BYTES } from "../src/mcp/tools";
+import { bytesOf, call, commit, manifestOf, packed, pushed, upload } from "./hosted";
 import { fresh, machine, resetTiming } from "./machine";
 import { read } from "./main";
 import { MCP, post, refusedAs, rpc, rpcError, text, tool, tokenOf } from "./mcp";
@@ -106,7 +107,7 @@ describe("the protocol", () => {
   it("lists every tool, the verb tools as the catalogue gives them to the hosted server", async () => {
     const { tools } = await rpc<{ tools: Record<string, any>[] }>(await tokenOf(await fresh()), "tools/list");
     expect(tools.map((each) => each.name)).toEqual(["cad_build", "cad_inspect", "cad_snapshot", "cad_export", "cad_dfm",
-      "cad_open", "cad_show", "cad_list", "cad_delete", "cad_clone", "cad_sync"]);
+      "cad_open", "cad_show", "cad_list", "cad_upload", "cad_delete", "cad_clone", "cad_sync"]);
     for (const entry of catalogue.tools) {
       const offered = entry.arguments.filter((argument) => argument.servers.includes("hosted"));
       const required = offered.filter((argument) => argument.required).map((argument) => argument.name);
@@ -210,6 +211,64 @@ describe("the account's files", () => {
     await pushed(ada, "a.step", [["a.step", "step"]]);
     expect((await tool(token, "cad_delete", { source: "a.step" })).structuredContent).toEqual({ deleted: "a.step", shares: 0 });
     refusedAs(await tool(token, "cad_delete", {}), "bad_request");
+  });
+});
+
+describe("a file uploaded", () => {
+  it("is put in the account from the call, as text or base64, and answers its entry; a name taken gets its next revision", async () => {
+    const ada = await fresh();
+    const token = await tokenOf(ada);
+    const step = "ISO-10303-21;\nHEADER;\nENDSEC;\n".repeat(200);
+    const first = await tool(token, "cad_upload", { name: "fixtures/motor.step", text: step });
+    expect(first.isError).toBeUndefined();
+    const entry = first.structuredContent!;
+    expect(entry).toMatchObject({ name: "fixtures/motor.step", kind: "step", bytes: step.length, revision: 1,
+                                  link: `${ORIGIN}/d/${entry.id}`, share: null });
+    expect(text(first)).toBe(`fixtures/motor.step is in your account, revision 1: ${ORIGIN}/d/${entry.id}`);
+    expect(new TextDecoder().decode(await bytesOf(await call("/v1/files/fixtures/motor.step/content", { as: ada })))).toBe(step);
+    expect((await tool(token, "cad_upload", { name: "fixtures/motor.step", text: "ISO" })).structuredContent)
+      .toMatchObject({ id: entry.id, revision: 2, bytes: 3 });
+
+    const mesh = new Uint8Array(60_000);
+    crypto.getRandomValues(mesh);
+    const content = btoa(String.fromCharCode(...mesh));
+    const stl = (await tool(token, "cad_upload", { name: "parts/mesh.stl", content })).structuredContent!;
+    expect(stl).toMatchObject({ kind: "stl", bytes: mesh.byteLength, revision: 1 });
+    expect(await bytesOf(await call("/v1/files/parts/mesh.stl/content", { as: ada }))).toEqual(mesh);
+
+    // A module is a file too, with no page: its answer says to build it.
+    const module = await tool(token, "cad_upload", { name: "bracket.py", text: "print('bracket')" });
+    expect(module.structuredContent).toMatchObject({ kind: "py", link: null });
+    expect(text(module)).toContain("build it with cad_build");
+  });
+
+  it("answers an upload link where no bytes come, whose PUT answers the same", async () => {
+    const ada = await fresh();
+    const linked = await tool(await tokenOf(ada), "cad_upload", { name: "big.glb" });
+    const { upload: given } = linked.structuredContent!;
+    expect(linked.structuredContent).toEqual({ name: "big.glb", upload: { url: expect.stringMatching(
+      new RegExp(`^${ORIGIN}/v1/uploads/[A-Za-z0-9_-]{43}$`)), expires: expect.any(String), max_bytes: 268435456 } });
+    expect(text(linked)).toContain(`curl -T FILE '${given.url}'`);
+    const answer = await call(new URL(given.url).pathname, { method: "PUT", body: "glTF" });
+    expect(answer.status).toBe(201);
+    expect(await answer.json()).toMatchObject({ name: "big.glb", kind: "glb", bytes: 4, revision: 1 });
+  });
+
+  it("refuses a name, a body or a size a push would not take, and a token that may not build", async () => {
+    const ada = await fresh();
+    const token = await tokenOf(ada);
+    refusedAs(await tool(token, "cad_upload", { name: "notes.txt", text: "hi" }), "bad_request");
+    refusedAs(await tool(token, "cad_upload", { name: "../a.step", text: "hi" }), "bad_request");
+    refusedAs(await tool(token, "cad_upload", { name: "a.step", text: "hi", content: "aGk=" }), "bad_request");
+    refusedAs(await tool(token, "cad_upload", { name: "a.step", content: "not base64!" }), "bad_request");
+    refusedAs(await tool(token, "cad_upload", { text: "hi" }), "bad_request");
+    expect(refusedAs(await tool(token, "cad_upload", { name: "a.step", text: "a".repeat(INLINE_BYTES + 1) }), "too_large").hint)
+      .toContain("upload link");
+    expect((await tool(token, "cad_list")).structuredContent!.files).toEqual([]);
+    const reader = await post(await tokenOf(ada, ["cad:read"]), { jsonrpc: "2.0", id: 1, method: "tools/call",
+      params: { name: "cad_upload", arguments: { name: "a.step", text: "hi" } } });
+    expect(reader.status).toBe(403);
+    expect(reader.headers.get("WWW-Authenticate")).toContain('error="insufficient_scope"');
   });
 });
 

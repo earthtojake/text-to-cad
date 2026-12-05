@@ -414,8 +414,19 @@ hint.
 | `cad_show` | read | `{"source", "view"?}`: the view named, or the one heard from last, is asked to show it: `{"shown": true, "view"}`; with none open, `{"shown": false, "link"}`, its text "no view is open: call cad_open once, or give the person this link" |
 | `cad_list` | read | `{"prefix"?, "kind"?, "cursor"?}`: `GET /v1/files` |
 | `cad_delete` | build | `{"source"}`, a file of the caller's by name, id or `/d/` link, deleted as `DELETE /v1/files/<name>` deletes it: `{"deleted": <name>, "shares": <how many went with it>}` |
+| `cad_upload` | build | `{"name", "text"?, "content"?}`: the file put in the account as an upload link's PUT puts it (one gzip member cut into 4 MiB packs, a one-file manifest, the name's next revision; the names, kinds, commit size, stored bytes and files a push meets), answering its `Entry`, its text its link. With neither, `POST /v1/uploads`'s link: `{"name", "upload": {"url", "expires", "max_bytes"}}`, whose PUT answers the `Entry` (below) |
 | `cad_clone` | build | `{"link", "folder"?}`: `POST /v1/clone` |
 | `cad_sync` | read | A view's own call (`_meta.ui.visibility: ["app"]`): `{"view", "document"?, "watch"?}` → `{"show", "revisions"}`: what `cad_show` asked of it since (once), and the current revision of each document of the account it watches (32 at most) |
+
+**A file handed over** (`cad_upload`). A `tools/call` carries its arguments as JSON alone in every revision the server
+speaks: content of bytes (an image, a resource's `blob`) is a result's, never a request's. So bytes come in a call as a
+string the model writes into its own output, which costs its context and is worth it only for a small file; an app
+that holds a larger one, or an agent with a shell, sends it over HTTP. The tool takes both ways: up to 4 MiB in the
+call (`INLINE_BYTES`, the most one `cad_http` reply carries the other way, so a host's message ceiling is never near),
+as `text` (UTF-8: a STEP, a DXF, a module) or `content` (base64), committed at once; and for any file up to
+`MAX_BUILD_BYTES`, the upload link the API gives (`POST /v1/uploads`), PUT once within 15 minutes with no token. Both
+commit through the one path (`uploaded`, `src/api/uploads.ts`). A file past 4 MiB in the call is `too_large`, its hint
+naming the link; one given both ways is `bad_request`.
 
 **Views** (`views.ts`): the account's object keeps the CAD pages the account has open, in memory, each by the id it
 gives itself, with what it shows and when it was last heard from; one not heard from in 60 s is dropped, and 32 are kept
@@ -531,6 +542,5 @@ test runs the CLI against the Worker itself.
 - Remembering an app's consent (each authorization asks again).
 - The CAD app's page built for the hosted MCP server: `cad_open` mounting it (`ui://cad/viewer`), and `cad_http`, its
   way to the documents' routes. Until it is, a document is shown at its link, and no view calls `cad_sync`.
-- `cad_upload`, a file an app hands over put in the account through the MCP server.
 - The end-to-end run under `wrangler dev` (the CLI's push and clone against the Worker itself, and a browser gate on
   the shares' page opened from it).
