@@ -192,6 +192,19 @@ def _loads_by_name(value: Any) -> bool:
     return top in _LOADERS or top == "frozen_importlib"
 
 
+# Modules that read the program's arguments for whoever calls them.
+_ARGUMENT_READERS = frozenset({"argparse", "optparse", "getopt"})
+
+
+def _reads_arguments(value: Any, rest: tuple) -> bool:
+    """Whether a name a function reads is the program's arguments: ``sys.argv``, or a standard parser of
+    them (one of ``_ARGUMENT_READERS``, or a function or class of one)."""
+    if value is sys:
+        return rest[:1] == ("argv",)
+    name = value.__name__ if isinstance(value, types.ModuleType) else getattr(value, "__module__", None)
+    return isinstance(name, str) and name.partition(".")[0] in _ARGUMENT_READERS
+
+
 def _reads_dict(node: ast.AST) -> bool:
     return isinstance(node, ast.Attribute) and node.attr == "__dict__"
 
@@ -743,6 +756,14 @@ class Symbols:
             if node.dynamic is not None:
                 dynamic.append(node.dynamic)
             pending.extend(node.children)
+        if fallbacks:
+            # A module's bytes say nothing of what its load made of the run's arguments (a parsed namespace, a
+            # table chosen by a flag): those count with it, the program's own name aside, as a binding of the
+            # body's own module.
+            own = getattr(function, "__module__", None)
+            pair = (f"{own}:sys.argv[1:]", _hash([repr([str(each) for each in sys.argv[1:]])]))
+            pairs.add(pair)
+            owners.setdefault(pair, own)
         self._held.append(function)
         found = self._reached[id(function)] = (pairs, owners, fallbacks)
         # The files the key takes by their bytes, and the first reference that reaches code by a name
@@ -778,6 +799,12 @@ class Symbols:
         (``model.BuildContext.loads``)."""
         self._reach(function)
         return self._dynamic[id(function)]
+
+    def bindings(self, function: Any) -> set[str]:
+        """The names of its own module's top level that a body's reach reads."""
+        prefix = f"{getattr(function, '__module__', None)}:"
+        return {pair[0][len(prefix):] for pair in self._reach(function)[0]
+                if isinstance(pair[0], str) and pair[0].startswith(prefix)}
 
     def key(self, function: Any) -> tuple[str, list[str]]:
         """A body's key and, sorted, the reasons any module of its reach fell back to its
@@ -1035,12 +1062,19 @@ class Symbols:
             # The module itself, not an attribute read off it.
             self._module_value(value, path, node, where, info, {local} if local else set())
             return
+        if _reads_arguments(value, rest):
+            self._arguments(node, namespace.get("__name__"))
         if _loads_by_name(value) and namespace.get("__name__"):
             # ``from importlib import import_module``, ``load = pickle.load``: the loader under another name.
             self._fallback(node, namespace["__name__"], f"{where} reads {path}, which loads code by a name given "
                                                         "when it runs", dynamic=True)
         node.add((path, self._value(value, node, holder, f"{where} reads {path}")),
                  namespace.get("__name__") if holder == "builtins" else holder)
+
+    def _arguments(self, node: _Node, owner: str | None) -> None:
+        """A function that reads the program's arguments is made of them: ``sys.argv`` as it is now, the
+        run's own (``build.build``'s ``argv``), counts as a binding of the module that reads it."""
+        node.add((f"{owner}:sys.argv", _hash([repr([str(each) for each in sys.argv])])), owner)
 
     def _module_value(self, module: types.ModuleType, path: str, node: _Node, where: str, info: _Code | None,
                       locals_: set[str]) -> None:
@@ -1074,6 +1108,14 @@ class Symbols:
             return ".".join([*base, dotted] if dotted else base)
 
         target = absolute(name)
+        if not level and name.partition(".")[0] in _ARGUMENT_READERS:
+            self._arguments(node, namespace.get("__name__"))
+        elif not level and name == "sys":
+            # ``from sys import argv``, or ``import sys`` and ``argv`` read off the local it is stored in.
+            held = {local for (_level, dotted), locals_ in info.stores.items() if dotted == "sys" for local in locals_}
+            read = {chain[:1] for local in held for chain in info.local_chains.get(local, ())}
+            if "argv" in names or ("argv",) in read or held & info.escapes:
+                self._arguments(node, namespace.get("__name__"))
         if not target or self._module_target(target) is None:
             return
         module = self._loaded(target)

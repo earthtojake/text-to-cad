@@ -31,6 +31,7 @@ which play no part: a model taken still writes them, from the document taken (``
 
 from __future__ import annotations
 
+import contextlib
 import importlib
 import importlib.abc
 import importlib.machinery
@@ -46,7 +47,7 @@ from collections import OrderedDict
 from dataclasses import dataclass
 from pathlib import Path
 from stat import S_ISDIR, S_ISREG
-from typing import Any, Callable
+from typing import Any, Callable, Iterator
 
 from cad._engine.ids import canonical, file_id
 
@@ -534,9 +535,29 @@ def _refused(error: BaseException) -> dict[str, str]:
     return {"failedAt": found} if found else {}
 
 
+@contextlib.contextmanager
+def _as_the_run(argv: Any, umask: Any) -> Iterator[None]:
+    """A build in a worker runs as its calling run would have run it: ``sys.argv`` is the run's (``argv``), never
+    the worker's own command line, and files are made under the run's file mode mask (``umask``); both are the
+    worker's again after. With neither (a build in the calling process itself) nothing is touched: they are the
+    run's already."""
+    before, mask = sys.argv, None
+    if isinstance(argv, (list, tuple)) and all(isinstance(each, str) for each in argv):
+        sys.argv = list(argv)
+    if isinstance(umask, int) and not isinstance(umask, bool) and 0 <= umask <= 0o777:
+        mask = os.umask(umask)
+    try:
+        yield
+    finally:
+        sys.argv = before
+        if mask is not None:
+            os.umask(mask)
+
+
 def build(script: Path, functions: list[str] | None = None, *, log: Callable[[str], None] = lambda _line: None,
           cwd: Path | None = None, verify: bool = False, profile: bool = False,
-          run: str | None = None, take: bool = False) -> list[dict[str, Any]]:
+          run: str | None = None, take: bool = False, argv: list[str] | None = None,
+          umask: int | None = None) -> list[dict[str, Any]]:
     """Run a build, optionally profiling this execution in its worker (or explicit cold caller).
 
     The profile covers the whole request, including child models and output processing.
@@ -544,17 +565,19 @@ def build(script: Path, functions: list[str] | None = None, *, log: Callable[[st
     ``run`` names the calling process's run: its later calls may be served from this one's load
     (``_Load``); None loads the script afresh. ``take``: the engine's build, whose fresh worker takes a model
     from its ``.xbf`` when the file is the one the engine wrote and holds the key the model has now (``_previous``).
+    ``argv`` and ``umask``: the calling run's, where the build runs in another process (``_as_the_run``).
     """
-    if not profile:
-        return _build(script, functions, log=log, cwd=cwd, verify=verify, run_token=run, take=take)
-    from cad._engine.profiling import Profile
+    with _as_the_run(argv, umask):
+        if not profile:
+            return _build(script, functions, log=log, cwd=cwd, verify=verify, run_token=run, take=take)
+        from cad._engine.profiling import Profile
 
-    with Profile(project=Path(script).parent) as measured:
-        reports = _build(script, functions, log=log, cwd=cwd, verify=verify, run_token=run, take=take)
-    summary = measured.report()
-    for report in reports:
-        report["profile"] = summary
-    return reports
+        with Profile(project=Path(script).parent) as measured:
+            reports = _build(script, functions, log=log, cwd=cwd, verify=verify, run_token=run, take=take)
+        summary = measured.report()
+        for report in reports:
+            report["profile"] = summary
+        return reports
 
 
 def _build(script: Path, functions: list[str] | None = None, *, log: Callable[[str], None] = lambda _line: None,
@@ -603,7 +626,7 @@ def _build(script: Path, functions: list[str] | None = None, *, log: Callable[[s
             reader.session():
         run.verify = verify
         _MODELS.clear()  # the models this build defines, known by name to what its replays ran
-        load_key = (run_token, str(script), str(cwd))
+        load_key = (run_token, str(script), str(cwd), tuple(sys.argv))
         kept = _kept_load(load_key) if run_token and not verify else None
         fresh = None
         if kept is not None:
@@ -796,7 +819,15 @@ def _build(script: Path, functions: list[str] | None = None, *, log: Callable[[s
 
 
 def preview(script: Path, name: str, values: dict[str, Any], *, cwd: Path | None = None,
-            digest: str | None = None) -> tuple[dict[str, Any], bytes]:
+            digest: str | None = None, argv: list[str] | None = None,
+            umask: int | None = None) -> tuple[dict[str, Any], bytes]:
+    """``_preview`` as the run that last built the model would have run it (``_as_the_run``)."""
+    with _as_the_run(argv, umask):
+        return _preview(script, name, values, cwd=cwd, digest=digest)
+
+
+def _preview(script: Path, name: str, values: dict[str, Any], *, cwd: Path | None = None,
+             digest: str | None = None) -> tuple[dict[str, Any], bytes]:
     """Model ``name`` of ``script`` at other values of the parameters its script declares (``values``, which the
     daemon checked against its last run's declarations): a page's preview. The script is loaded as a build
     loads it, but with ``param`` returning those values in place of the defaults (``parameters.recording``'s
@@ -971,6 +1002,7 @@ def _tree(model: Any, result: Any, run: Any, report: dict[str, Any], context: An
                                  context.named(model))
         tree.closure = previous.text(made)
         report["closure"] = previous.located(made, folder)
+        report["bound"] = context.bound(model)
     if context is not None:
         # The parameters its script declares (``parameters``): the document records what they are, the
         # report says where each is in the code, which the engine keeps in memory and never writes.
@@ -1364,6 +1396,7 @@ def _taken(model: Any, context: Any, shown: str, remembered: Any) -> tuple[dict,
               "children": {}, "bodies": {model.identity: "loaded"}, "cache": {"used": True, "from": where},
               "timings": timings, "files": {}, "parameters": declared}
     report["closure"] = previous.located(found, folder)
+    report["bound"] = context.bound(model)
     return report["cache"], report
 
 

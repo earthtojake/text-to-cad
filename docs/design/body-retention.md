@@ -22,6 +22,11 @@ arguments -- is one coarse entry above its calls, kept in the worker's memory
   (`trace._library_roots`), never its whole prefix: a project inside its own
   virtual environment's folder is first-party, and a model script that does lie
   in a library folder is said on the build's log, since its edits rebuild nothing;
+- the run's arguments, where it reads them: a function that reads `sys.argv`, or names a standard parser of
+  it (`argparse`, `optparse`, `getopt`), counts by `sys.argv` as it is when the key is made, which in a worker
+  is the run's (**Running a model**, `sources.py`, `Symbols._arguments`); a top-level name bound from an
+  argument counts by its value like any other; and a module that falls back to its bytes counts by the
+  arguments after the program's name too, since its bytes say nothing of what its load made of them;
 - every file it reads through the engine, by its bytes: `step.read`, `xbf.read`, `stl.read`,
   and build123d's importers (`import_step`, `import_brep`, `import_stl`), which the memo keys
   as it keys the engine's readers;

@@ -1030,7 +1030,8 @@ class Serving:
                 self.kernel(lambda text: send({"log": text, "stream": "notice"}))
                 reports = build(script, request.get("functions") or None, log=lambda text: send({"log": text}),
                                 cwd=Path(cwd) if cwd else None, verify=bool(request.get("verify")),
-                                profile=bool(request.get("profile")), run=request.get("run"), take=True)
+                                profile=bool(request.get("profile")), run=request.get("run"), take=True,
+                                argv=request.get("argv") or [str(script)], umask=request.get("umask"))
             said.attach(reports)
             resident = resident_after_build(self.ceiling)
             if retirement(reports, resident, self.ceiling):
@@ -1120,7 +1121,9 @@ class Serving:
             os.chdir(cwd or self.home)
             asked = {each["name"]: value for each, value in found}
             answer, payload = engine_build.preview(Path(str(found[0][0]["file"])), str(row["name"]), asked,
-                                                   cwd=Path(cwd) if cwd else None, digest=found[0][0].get("digest"))
+                                                   cwd=Path(cwd) if cwd else None, digest=found[0][0].get("digest"),
+                                                   argv=last.get("argv") or [str(found[0][0]["file"])],
+                                                   umask=last.get("umask"))
             send({"done": {**answer, "values": asked, "generation": row["generation"]}}, payload)
         except ParameterRefused as refused:
             send({"failed": str(refused), "code": refused.code, "hint": refused.hint,

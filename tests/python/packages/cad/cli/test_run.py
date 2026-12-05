@@ -110,6 +110,64 @@ class ProjectFolderLastTest(unittest.TestCase):
                 self.assertEqual([line for line in done.stderr.splitlines() if "CadDeprecationWarning" in line], said,
                                  "the program's own process says it, by the name it was run by; its worker does not")
 
+    def test_a_script_in_its_worker_reads_the_runs_arguments_and_never_the_workers_own(self) -> None:
+        argued = self.folder / "argued"
+        argued.mkdir()
+        (argued / "flag.py").write_text(textwrap.dedent("""
+            import sys
+
+            import build123d as bd
+            from cad import xbf
+
+            THICK = "--thick" in sys.argv
+            print("ARGUMENTS", sys.argv)
+
+
+            @xbf
+            def plate():
+                return bd.Box(10, 20, 5 if THICK else 3)
+
+
+            if __name__ == "__main__":
+                plate()
+        """), encoding="utf-8")
+        for arguments, height in ((["--thick"], "5"), ([], "3"), (["--thick"], "5")):
+            with self.subTest(arguments=arguments):
+                done = viewer_service.run([sys.executable, "-m", "cad._cli", "run", "flag.py", *arguments],
+                                          cwd=argued, env=self.env)
+                self.assertEqual(done.returncode, 0, done.stdout + done.stderr)
+                self.assertIn(f"bounds 10 × 20 × {height} mm", done.stdout, done.stderr)
+                self.assertNotIn("--serve", done.stdout + done.stderr, "the worker's own command line is not the run's")
+                said = [line for line in (done.stdout + done.stderr).splitlines() if line.startswith("ARGUMENTS")]
+                self.assertEqual(set(said), {f"ARGUMENTS {['flag.py', *arguments]}"}, "the worker's load and the program's")
+
+    def test_a_program_that_sets_a_name_of_its_file_before_it_calls_a_model_is_told_the_build_reads_the_file(self) -> None:
+        swept = self.folder / "swept"
+        swept.mkdir()
+        (swept / "sweep.py").write_text(textwrap.dedent("""
+            import build123d as bd
+            from cad import xbf
+
+            WIDTH = 10
+
+
+            @xbf
+            def plate():
+                return bd.Box(WIDTH, 20, 3)
+
+
+            if __name__ == "__main__":
+                for width in (10, 20, 30):
+                    WIDTH = width
+                    plate()
+        """), encoding="utf-8")
+        done = viewer_service.run([sys.executable, "-m", "cad._cli", "run", "sweep.py"], cwd=swept, env=self.env)
+        self.assertEqual(done.returncode, 0, done.stdout + done.stderr)
+        self.assertEqual([line for line in done.stderr.splitlines() if "in this program" in line],
+                         ["cad: sweep.py: WIDTH is 20 in this program and 10 in the build of plate: a build loads "
+                          "sweep.py itself, so what the program sets after the file's own lines is not in the model"],
+                         "said once a name")
+
     def test_a_model_script_named_as_the_library_is_refused(self) -> None:
         named = self.folder / "named"
         named.mkdir()

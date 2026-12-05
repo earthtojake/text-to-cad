@@ -249,6 +249,7 @@ class Model:
             _CONTEXT.program = previous
         if program:
             reported(built.models, built.wall, built.fresh, False)
+            _unlike(self, built.models[0])
         if not built.ok:
             error = api.EngineError(next(row.get("error", "model failed") for row in built.models if not row.get("ok")))
             if program:
@@ -521,6 +522,30 @@ class Memo:
         if build is None:
             return self.function(*args, **kwargs)
         return build.memo(self, args, kwargs)
+
+
+def _plain(value: Any) -> bool:
+    return value is None or isinstance(value, (bool, int, float)) or (isinstance(value, str) and len(value) <= 80)
+
+
+_UNLIKE: set[tuple[str, str]] = set()
+
+
+def _unlike(model: Model, report: dict[str, Any]) -> None:
+    """A program that is the model's own script, and set one of the file's top-level names to another value before
+    it called the model (``for w in (10, 20): W = w; plate()``): a build loads the file itself, in its worker
+    or here, so the model is made of the file's value, not the program's. Said once a name, on stderr: the
+    program reads one number and its model holds another."""
+    scope = model.function.__globals__
+    if scope.get("__name__") != "__main__":
+        return
+    for name, built in (report.get("bound") or {}).items():
+        mine = scope.get(name, _plain)
+        if _plain(mine) and repr(mine) != built and (str(model.script), name) not in _UNLIKE:
+            _UNLIKE.add((str(model.script), name))
+            print(f"cad: {model.script.name}: {name} is {mine!r} in this program and {built} in the build of "
+                  f"{model.name}: a build loads {model.script.name} itself, so what the program sets after the "
+                  "file's own lines is not in the model", file=sys.stderr)
 
 
 # The file ``cad run --share`` names for its run's program (``cad._cli.run``): each model call that builds whole adds a
@@ -918,6 +943,15 @@ class BuildContext:
             if reason not in reasons:
                 reasons.append(reason)
         return [row for path, row in rows.items() if path not in covered]
+
+    def bound(self, marked: Any) -> dict[str, str]:
+        """What this load bound the top-level names of its own module that a model's code reads to, the plain ones
+        (a number, a string, a boolean, None), each as its ``repr``: what a calling program holds its own module
+        to (``_unlike``)."""
+        self.source(marked)
+        scope = marked.function.__globals__
+        return {name: repr(scope[name]) for name in sorted(self.symbols.bindings(marked.function))
+                if _plain(scope.get(name, _plain))}
 
     def modules(self, model: Model) -> tuple[dict[str, str], bool]:
         """A model's closure by file (``sources.Symbols.modules``), worked out with its key. A

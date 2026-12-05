@@ -163,8 +163,17 @@ by every run after it, so a second run finds the kernel loaded and the memo warm
 environment (`sys.prefix`), the variables that change how it starts (`places.RESTARTS`) and the library's
 release: `python`, `python3` and `python3.14` of one environment share one worker; another environment or
 another release meets another, and the one it no longer uses exits by itself. A script's own packages import in
-its worker as in its run, and the worker takes each run's environment as its own before it builds
-(`worker.adopt`).
+its worker as in its run, and the worker takes each run's context as its own before it builds: its
+environment and folder (`worker.adopt`), and, while the build runs, its arguments and its file mode mask
+(`build._as_the_run`, from the order's `argv` and `umask`). So a script reads in its worker the `sys.argv` its
+program has (`cad run model.py --thick` is `['model.py', '--thick']` there, never the worker's own command
+line), a model's files are made under the mask of the shell that ran it, and a build in the calling process
+(`CAD_WORKER=0`) and one in the worker make the same model. The arguments are part of what a model that reads
+them is made of (**Body retention**). A build loads the script's file itself, in the worker or in the calling
+process, so a value the program gives one of the file's top-level names after the file's own lines ran (`for w in
+(10, 20): WIDTH = w; plate()`) is not in the model: the first call that finds a plain value (a number, a
+string, a boolean, `None`) the model reads unlike the build's says so once on stderr, `cad: sweep.py: WIDTH is
+20 in this program and 10 in the build of plate: ...` (`model._unlike`, from the report's `bound`).
 
 Its record is a folder of the record folder (`places.engine_dir`, in the temporary folder):
 `workers/<key>/` holds its lock (alive while held: `cad._engine.record`), its door (a FIFO pair on POSIX, a

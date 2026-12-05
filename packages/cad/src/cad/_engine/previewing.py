@@ -101,7 +101,7 @@ class Book:
         of the report (kept here alone)."""
         from cad._engine.delta import delta
 
-        last = {key: request[key] for key in ("cwd", "env") if key in request}
+        last = {key: request[key] for key in ("cwd", "env", "argv", "umask") if key in request}
         for root in reports:
             for report in [root, *(root.get("child_models") or {}).values()]:
                 rows = report.pop("parameters", None)

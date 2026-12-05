@@ -1111,5 +1111,116 @@ class LoadedCodeTest(unittest.TestCase):
                           "key, and runs on every build", report["retention"]["fallbacks"]["loading.py::by_code"])
 
 
+# Models made of the run's arguments: read as the script loads, by a parser, and by a body itself.
+ARGUED = """
+import argparse
+import sys
+
+import build123d as bd
+from cad._engine import model
+
+WIDTH = float(sys.argv[1]) if len(sys.argv) > 1 and not sys.argv[1].startswith("-") else 10.0
+parser = argparse.ArgumentParser()
+parser.add_argument("width", nargs="?")
+parser.add_argument("--depth", type=float, default=4.0)
+ASKED = parser.parse_args()
+
+
+@model("XBF/top.xbf")
+def top():
+    return bd.Box(WIDTH, 4, 1)
+
+
+@model("XBF/parsed.xbf")
+def parsed():
+    return bd.Box(10, ASKED.depth, 1)
+
+
+@model("XBF/body.xbf")
+def body():
+    return bd.Box(10, 4, float(sys.argv[-1]) if len(sys.argv) > 1 else 1.0)
+
+
+@model("XBF/plain.xbf")
+def plain():
+    return bd.Box(10, 4, 1)
+"""
+
+
+class RunContextTest(unittest.TestCase):
+    """A build in another process runs as the run that asked for it: the script's load and its bodies read the
+    run's arguments (``build.build``'s ``argv``), which are part of what a model that reads them is made of, and its
+    files are made under the run's file mode mask."""
+
+    def setUp(self) -> None:
+        from cad._engine.kernel import memo
+
+        self.folder = Path(tempfile.mkdtemp(prefix="engine-context-")).resolve()
+        self.addCleanup(shutil.rmtree, self.folder, ignore_errors=True)
+        self.script = self.folder / "argued.py"
+        self.script.write_text(textwrap.dedent(ARGUED), encoding="utf-8")
+        engine_restart.restart()
+        self.addCleanup(engine_restart.restart)
+        memo.install()
+
+    def build(self, name: str, *arguments: str, **options: Any) -> dict:
+        (report,) = engine_restart.build(self.script, [name], cwd=self.folder, argv=["argued.py", *arguments],
+                                         **options)
+        self.assertTrue(report["ok"], report)
+        return report
+
+    def test_the_load_and_the_bodies_read_the_runs_arguments_and_the_process_keeps_its_own(self) -> None:
+        import sys
+
+        mine = list(sys.argv)
+        self.assertEqual(self.build("top", "25")["facts"]["bounds"], [25.0, 4.0, 1.0])
+        self.assertEqual(self.build("parsed", "25", "--depth", "6")["facts"]["bounds"], [10.0, 6.0, 1.0])
+        self.assertEqual(self.build("body", "3")["facts"]["bounds"], [10.0, 4.0, 3.0])
+        self.assertEqual(sys.argv, mine, "the builder's own arguments stand again after each build")
+
+    def test_other_arguments_build_a_model_that_reads_them_warm_and_after_a_restart(self) -> None:
+        cases = (("top", ("25",), ("30",), 0, 30.0, "../argued.py: WIDTH changed"),
+                 ("parsed", ("--depth", "6"), ("--depth", "7"), 1, 7.0, "../argued.py: sys.argv"),
+                 ("body", ("3",), ("5",), 2, 5.0, "../argued.py: sys.argv changed"))
+        for restart in (False, True):
+            for name, first, second, axis, size, said in cases:
+                self.build(name, *first)
+                self.assertTrue(self.build(name, *first)["cache"]["used"], (name, "the same arguments: taken"))
+                if restart:
+                    engine_restart.restart()
+                    self.assertEqual(self.build(name, *first)["cache"], {"used": True, "from": "xbf"}, name)
+                    engine_restart.restart()
+                report = self.build(name, *second)
+                self.assertEqual((report["facts"]["bounds"][axis], report["bodies"][f"argued.py::{name}"]),
+                                 (size, "run"), (name, restart))
+                if not restart:
+                    self.assertIn(said, report["cache"]["changed"][0], name)
+
+    def test_a_model_that_reads_no_argument_is_taken_whatever_they_are(self) -> None:
+        self.build("plain")
+        for arguments in (("25",), ("--depth", "9"), ()):
+            self.assertEqual(self.build("plain", *arguments)["cache"], {"used": True, "from": "memory"}, arguments)
+        engine_restart.restart()
+        self.assertEqual(self.build("plain", "31")["cache"], {"used": True, "from": "xbf"})
+
+    def test_the_report_says_what_the_load_bound_the_names_a_model_reads_to(self) -> None:
+        # What a calling program holds its own module to, to say that it set one after the file's own lines ran.
+        self.assertEqual(self.build("top", "25")["bound"], {"WIDTH": "25.0"})
+        self.assertEqual(self.build("top", "25")["bound"], {"WIDTH": "25.0"}, "a taken model's too")
+        self.assertEqual(self.build("plain")["bound"], {})
+
+    @unittest.skipIf(os.name == "nt", "Windows has no file mode mask to carry")
+    def test_a_models_files_are_made_under_the_runs_file_mode_mask(self) -> None:
+        mine = os.umask(0o022)
+        self.addCleanup(os.umask, mine)
+        for mask, mode in ((0o077, 0o600), (0o027, 0o640)):
+            shutil.rmtree(self.folder / "XBF", ignore_errors=True)
+            engine_restart.restart()
+            self.build("plain", umask=mask)
+            self.assertEqual((self.folder / "XBF/plain.xbf").stat().st_mode & 0o777, mode)
+            current = os.umask(0o022)
+            self.assertEqual(current, 0o022, "the builder's own mask stands again after the build")
+
+
 if __name__ == "__main__":
     unittest.main()
