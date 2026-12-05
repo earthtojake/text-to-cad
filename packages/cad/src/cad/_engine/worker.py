@@ -1136,8 +1136,9 @@ class Serving:
                                                                    if not row.get("ok")), ""))})}
             self.set(rssMb=None if resident is None else round(resident), outcome=outcome)
         except Unsettled as error:  # what an earlier load ran may remain here: the run builds, then a fresh worker
-            answer = {"failed": str(error), "code": RETIRING}
-            self.retiring.set()
+            # It built nothing, and no run is greeted by it again (``going``): the run builds in its own process.
+            answer = {"failed": str(error), "code": RETIRING, "unsettled": True}
+            self.going(busySince=None)
         except BuildError as error:
             answer = {"failed": str(error), **frames.failed_type(error)}
         except SystemExit as error:

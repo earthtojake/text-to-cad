@@ -528,15 +528,19 @@ def _in_worker(script: Path, functions: list[str] | None, cwd: Path, verify: boo
     in ``workers.last_reason``. A worker that refuses it because it goes took nothing of it, so the script's worker
     is reached again -- the one going waited for where it is still at work, then a fresh one started
     (``workers.reach``) -- and asked, once more at most: this build never runs in this process beside an older one of
-    the same script still under way in a worker that goes, which would write its files over this one's."""
+    the same script still under way in a worker that goes, which would write its files over this one's. One that
+    goes because what an earlier load ran may remain in it (``build.Unsettled``) said so before it built anything:
+    this build runs in this process, and the next run starts a fresh worker."""
     from cad._engine import workers
 
     for _again in range(2):
         answer = _asked(script, functions, cwd, verify, profile, shown, waiting, frames)
         if answer is None or answer.get("code") != workers.RETIRING:
             return answer
+        if answer.get("unsettled"):
+            break
     workers.last_reason = str(answer["failed"])
-    return None  # each worker reached was going
+    return None  # each worker reached was going, or the one reached built nothing of it
 
 
 def _asked(script: Path, functions: list[str] | None, cwd: Path, verify: bool, profile: bool,
