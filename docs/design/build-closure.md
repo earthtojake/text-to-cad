@@ -7,11 +7,11 @@ computed, and only what changed is computed again. It is the model's `.xbf`, whi
 and the engine keeps no other copy (**The store**). Its main label names what
 wrote it (`cadgen.engine xbf/10 (cadgen <release>)`, `document.Loaded.writer`) and holds the model's build
 closure (`previous.py`, a `TDataStd_AsciiString` beside the writer's, schema `cadgen.engine
-closure/3`), pointers and digests only (law 1), and nothing of a version control's -- the engine calls
+closure/4`), pointers and digests only (law 1), and nothing of a version control's -- the engine calls
 no git. It names what the document was built from and what built it, the toolchain:
 
 ```
-schema    "cadgen.engine closure/3"
+schema    "cadgen.engine closure/4"
 engine    {"release": "cadgen 0.12.0", "format": "xbf/10", "digest": ...}  the format (keyed); the release and
                                                                      the engine's code digest (information only)
 libs      {"build123d": "0.13.0", "OCP": "8.0.1.1",                   geometry and materials libraries (keyed);
@@ -48,7 +48,11 @@ when the record is written: an edit saved while a build runs is the next build's
 `stl.read`, build123d's importers), itself (`read`, a `null` digest for one it found missing;
 a motion's function's reads too, **Configuration sequences**), or a text's font (`font`) -- by the
 SHA-256 of its bytes (a font by its family and its file's digest); a file read past the engine's
-readers leaves the key null (**Body retention**). `dependencies` lists the files that say what the
+readers leaves the key null (**Body retention**). Code a body loaded when it ran, by a name no
+source spells, is a `read` too: each file of it, with every first-party module that was in memory,
+by the bytes its code was compiled from, and each file the script's load read where a body holds a
+value made of one that the key cannot take by what it is; code run from bytes nobody read leaves
+the key null (**Body retention**). `dependencies` lists the files that say what the
 script's environment is made of, each with the SHA-256 of its bytes: a `pyproject.toml`, a
 `uv.lock`, a `uv.toml` and a `requirements.txt` in the script's folder and each folder over it, up
 to its project's (the first that holds a `pyproject.toml`, or a checkout's root). Neither the byte
@@ -86,8 +90,11 @@ physics and `PbrProperties`, and both material libraries join the key; `xbf/10`,
 libcad's canonical key, which no read moves (**Mesh**), and libcad saves the file of the build's
 description and parts. The closure's schema moves
 apart from the format where what the record holds changes and the documents read alike: `closure/3`
-added the byte SHA-256s and the dependencies, and took the names out; the schema is keyed, so every
-model builds once, cleanly, and writes the new record.
+added the byte SHA-256s and the dependencies, and took the names out; `closure/4`, the inputs hold
+the code a body loads when it runs and the files the script's load read, and a file counts by its
+bytes whatever its size and times say. The schema is keyed, so every
+model builds once, cleanly, and writes the new record (`rebuilt: what a model's key covers changed
+(closure/3 to closure/4)`).
 
 **Document compatibility.** The engine reads `xbf/10` (`previous.FORMAT`), which every release since 0.12
 writes, and the format before, `xbf/9` (`previous.EARLIER`), which releases from 0.8.1 to 0.11 wrote: the same

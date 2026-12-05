@@ -14,8 +14,8 @@ by the module that binds it, so rebinding a name is an edit. The key is the sort
 those pairs.
 
 A reference that cannot be followed by its value -- a computed ``getattr``, ``globals()``,
-``locals()``, ``vars()``, ``eval``/``exec``, ``__import__`` or ``importlib`` in reached
-code, a ``from x import *``, a first-party module held as a value or imported inside a
+``locals()``, ``vars()``, ``eval``/``exec``, ``__import__``, ``importlib`` or another module
+that loads by name (``_LOADERS``) in reached code, a ``from x import *``, a first-party module held as a value or imported inside a
 function that the script's load did not import, a value with no canonical form -- falls
 back, per module, to the module's bytes: ``closure(path, module)``, a digest of every file
 its code can come from: its file and, followed through their import statements -- every
@@ -23,6 +23,11 @@ its code can come from: its file and, followed through their import statements -
 first-party module and package they name, as the module search path finds it. A module
 is first-party as the trace counts a frame (not the standard library, not an installed
 package, not cad).
+
+Source says nothing of code reached by a name computed when it runs. ``Symbols.dynamic`` says
+which bodies can reach such code -- those whose reach holds one of the references above that
+name what they reach only as they run -- and the build holds those to every first-party module
+in memory, and to the code it hears them load (``model.BuildContext.loads``).
 
 Reached source files are hashed from their bytes; their imports and dynamic spots are
 parsed once per digest; a code object is read once per
@@ -170,24 +175,37 @@ def closure_files(path: Path, module: str, resolved: dict[str, list] | None = No
 # name computed at run time.
 _DYNAMIC_CALLS = frozenset({"eval", "exec", "globals", "locals", "vars", "__import__", "compile"})
 _ATTRIBUTE_CALLS = frozenset({"getattr", "setattr", "delattr", "hasattr"})
+# Modules that load code, or an object of it, by a name given when they run.
+_LOADERS = frozenset({"importlib", "pkgutil", "runpy", "zipimport", "pkg_resources", "pickle", "marshal", "shelve"})
 # file digest -> (its dynamic spots by (name, first line), the reason the module itself
 # cannot be followed or None).
 _FACTS: "OrderedDict[str, tuple[dict, str | None]]" = OrderedDict()
+
+
+def _loads_by_name(value: Any) -> bool:
+    """Whether ``value`` is one of the modules that load code by a name given when they run
+    (``_LOADERS``), or a function or class of one."""
+    name = value.__name__ if isinstance(value, types.ModuleType) else getattr(value, "__module__", None)
+    if not isinstance(name, str):
+        return False
+    top = name.partition(".")[0].lstrip("_")
+    return top in _LOADERS or top == "frozen_importlib"
 
 
 def _reads_dict(node: ast.AST) -> bool:
     return isinstance(node, ast.Attribute) and node.attr == "__dict__"
 
 
-def _facts(path: Path, file_digest: str) -> tuple[dict, str | None, tuple, dict, tuple]:
+def _facts(path: Path, file_digest: str) -> tuple[dict, str | None, tuple, dict, tuple, str | None]:
     """What of a file the walk cannot follow by value: per function or lambda, keyed as its
     code object names it -- ``(name, first line)``, the line of its first decorator -- the
     first dynamic reference in it or in what it nests; and a ``from x import *`` at the
     module's top, which binds names the source does not spell. With them, from the same
     pass, the file's assignments (``_assignment_site``), what names a feature
     (``assigned``), each target named as ``_named_sites`` names it; per function, the
-    skeleton of those names (``skeleton``); and the spans of its ``return`` statements
-    (``returning``)."""
+    skeleton of those names (``skeleton``); the spans of its ``return`` statements
+    (``returning``); and the first dynamic reference anywhere in the file, its top level
+    included, or None (``Symbols.dynamic``: what a file taken by its bytes can reach)."""
     found = _FACTS.get(file_digest)
     if found is None:
         try:
@@ -196,6 +214,7 @@ def _facts(path: Path, file_digest: str) -> tuple[dict, str | None, tuple, dict,
             tree = ast.Module(body=[], type_ignores=[])
         spots: dict[tuple[str, int], str] = {}
         star = None
+        anywhere: list[tuple[int, str]] = []
         sites: list[tuple] = []
         returns: list[tuple] = []
         functions: set[str] = {"<module>"}
@@ -223,8 +242,8 @@ def _facts(path: Path, file_digest: str) -> tuple[dict, str | None, tuple, dict,
                 elif name in _ATTRIBUTE_CALLS and len(node.args) >= 2 and not (
                         isinstance(node.args[1], ast.Constant) and isinstance(node.args[1].value, str)):
                     reason = f"{name} with a computed name"
-            elif isinstance(node, ast.Name) and node.id == "importlib":
-                reason = "importlib"
+            elif isinstance(node, ast.Name) and node.id in _LOADERS:
+                reason = node.id
             elif isinstance(node, ast.Attribute) and node.attr == "modules" and isinstance(node.value, ast.Name) \
                     and node.value.id == "sys":
                 reason = "sys.modules"
@@ -234,14 +253,15 @@ def _facts(path: Path, file_digest: str) -> tuple[dict, str | None, tuple, dict,
                     and node.func.attr in ("get", "items", "keys", "values", "copy") and not (
                         node.args and isinstance(node.args[0], ast.Constant)):
                 reason = f"__dict__.{node.func.attr}"
-            elif isinstance(node, ast.Import) and any(alias.name.split(".")[0] == "importlib" for alias in node.names):
-                reason = "importlib"
+            elif isinstance(node, ast.Import) and any(alias.name.split(".")[0] in _LOADERS for alias in node.names):
+                reason = next(alias.name.split(".")[0] for alias in node.names if alias.name.split(".")[0] in _LOADERS)
             elif isinstance(node, ast.ImportFrom):
-                if (node.module or "").split(".")[0] == "importlib" and not node.level:
-                    reason = "importlib"
+                if (node.module or "").split(".")[0] in _LOADERS and not node.level:
+                    reason = (node.module or "").split(".")[0]
                 elif any(alias.name == "*" for alias in node.names) and not scopes and star is None:
                     star = f"from {'.' * node.level}{node.module or ''} import * (line {node.lineno})"
             if reason is not None:
+                anywhere.append((node.lineno, reason))
                 for scope in scopes:
                     spots.setdefault(scope, f"{reason} (line {node.lineno})")
             pending.extend((child, scopes) for child in ast.iter_child_nodes(node))
@@ -254,7 +274,9 @@ def _facts(path: Path, file_digest: str) -> tuple[dict, str | None, tuple, dict,
             targets.setdefault(site[4], []).append(site[2])
         skeleton = {name: hashlib.blake2b(repr(found).encode(), digest_size=8).hexdigest()
                     for name, found in targets.items()}
-        found = _FACTS[file_digest] = (spots, star, tuple(sites), skeleton, tuple(returns))
+        first = min(anywhere, default=None)
+        found = _FACTS[file_digest] = (spots, star, tuple(sites), skeleton, tuple(returns),
+                                       None if first is None else f"{first[1]} (line {first[0]})")
         while len(_FACTS) > _HELD:
             _FACTS.popitem(last=False)
     return found
@@ -649,13 +671,15 @@ class _Node:
     and each global binding its code reads), the functions and classes it reaches, and the
     modules that fall back to their bytes, each with the reason."""
 
-    __slots__ = ("pairs", "children", "fallbacks", "content", "owners")
+    __slots__ = ("pairs", "children", "fallbacks", "content", "owners", "dynamic")
 
     def __init__(self) -> None:
         self.pairs: set[tuple] = set()
         self.children: list[Any] = []
         self.fallbacks: list[tuple[tuple[str, Path], str]] = []
         self.content = ""
+        # The first reference in it that names what it reaches only when it runs (``Symbols.dynamic``).
+        self.dynamic: str | None = None
         # Per pair, the module whose binding or code it is: what a build closure lists it under.
         self.owners: dict[tuple, str | None] = {}
 
@@ -686,6 +710,9 @@ class Symbols:
         self._stars: dict[str, str | None] = {}
         self._reached: dict[int, tuple] = {}
         self._files: dict[str, str | None] = {}  # per module name, ``_module_file``
+        self._closure_files: dict[tuple[str, Path], dict[Path, str]] = {}
+        self._dynamic: dict[int, tuple[str | None, frozenset[str]]] = {}
+        self._real: dict[Path, str] = {}
 
     # --- the key -------------------------------------------------------------------------
 
@@ -699,6 +726,7 @@ class Symbols:
         pairs: set[tuple] = set()
         owners: dict[tuple, str | None] = {}
         fallbacks: dict[tuple[str, Path], str] = {}
+        dynamic: list[str] = []
         seen: set[int] = set()
         pending = [function]
         while pending:
@@ -712,10 +740,44 @@ class Symbols:
                 owners.setdefault(pair, owner)
             for target, reason in node.fallbacks:
                 fallbacks.setdefault(target, reason)
+            if node.dynamic is not None:
+                dynamic.append(node.dynamic)
             pending.extend(node.children)
         self._held.append(function)
         found = self._reached[id(function)] = (pairs, owners, fallbacks)
+        # The files the key takes by their bytes, and the first reference that reaches code by a name
+        # no source spells: in the code walked, or anywhere in a file taken by its bytes, which is
+        # not walked.
+        covered: set[str] = set()
+        for target in sorted(fallbacks):
+            for file, file_digest in self._bytes(target).items():
+                real = self._real.get(file)
+                if real is None:
+                    real = self._real[file] = os.path.normcase(os.path.realpath(file))
+                covered.add(real)
+                spot = _facts(file, file_digest)[5]
+                if spot is not None:
+                    dynamic.append(f"{target[0]}: {file.name}: {spot}")
+        self._dynamic[id(function)] = (min(dynamic, default=None), frozenset(covered))
         return found
+
+    def _bytes(self, target: tuple[str, Path]) -> dict[Path, str]:
+        """``closure_files`` of a module that falls back to its bytes, once a build."""
+        found = self._closure_files.get(target)
+        if found is None:
+            found = self._closure_files[target] = closure_files(target[1], target[0], self.resolved)
+        return found
+
+    def dynamic(self, function: Any) -> tuple[str | None, frozenset[str]]:
+        """Whether a body can reach code by a name no source spells -- a computed ``getattr``,
+        ``globals()``, ``eval``, ``exec``, ``__import__``, ``importlib``, ``sys.modules``, a module's
+        ``__getattr__`` or a module held as a value, in code the walk reads or anywhere in a file its
+        key takes by its bytes -- as the first such reference, or None; and the files its key takes by
+        their bytes (each as ``os.path.normcase`` of its real path). The import statements of such
+        a body say nothing of what it loads: its key holds every module in memory by its bytes
+        (``model.BuildContext.loads``)."""
+        self._reach(function)
+        return self._dynamic[id(function)]
 
     def key(self, function: Any) -> tuple[str, list[str]]:
         """A body's key and, sorted, the reasons any module of its reach fell back to its
@@ -725,7 +787,10 @@ class Symbols:
         for target in sorted(fallbacks):
             found = self._closures.get(target)
             if found is None:
-                found = self._closures[target] = closure(target[1], target[0], self.resolved)
+                hasher = hashlib.sha256()
+                for file, file_digest in sorted(self._bytes(target).items()):
+                    hasher.update(f"{file}\0{file_digest}\n".encode())
+                found = self._closures[target] = hasher.hexdigest()
             rows.append(f"bytes {target[0]} {found}")
         reasons = sorted(f"{target[0]}: {reason}" for target, reason in fallbacks.items())
         reasons += sorted(f"always runs: {pair[1]}" for pair in pairs if pair[0] == "unkeyable")
@@ -763,7 +828,7 @@ class Symbols:
                     break
             buckets.setdefault(file, []).append(repr((symbol, *pair[1:])))
         for target in sorted(fallbacks):
-            for file, file_digest in closure_files(target[1], target[0], self.resolved).items():
+            for file, file_digest in self._bytes(target).items():
                 buckets.setdefault(str(file), []).append(f"bytes {file_digest}")
         found = {}
         for file, rows in buckets.items():
@@ -856,7 +921,12 @@ class Symbols:
             return name or Path(filename).stem, Path(filename).resolve()
         return None
 
-    def _fallback(self, node: _Node, module: str | None, reason: str, filename: str | None = None) -> None:
+    def _fallback(self, node: _Node, module: str | None, reason: str, filename: str | None = None,
+                  dynamic: bool = False) -> None:
+        """Module ``module`` counts by its bytes for ``node``, with why; ``dynamic``: the reference
+        names what it reaches only when it runs (``dynamic``)."""
+        if dynamic and node.dynamic is None:
+            node.dynamic = f"{module}: {reason}"
         target = self._module_target(module, filename)
         if target is None:
             node.add(("unkeyable", f"{module}: {reason}", next(_UNKEYABLE)), module)
@@ -914,7 +984,7 @@ class Symbols:
             for scope in info.codes:
                 reason = spots.get(scope)
                 if reason is not None:
-                    self._fallback(node, module, f"{where}: {reason}", code.co_filename)
+                    self._fallback(node, module, f"{where}: {reason}", code.co_filename, dynamic=True)
                     break
         namespace = function.__globals__
         for chain in info.chains:
@@ -955,7 +1025,7 @@ class Symbols:
             path = f"{holder}:{attribute}"
             found = value.__dict__.get(attribute, _MISSING)
             if found is _MISSING and "__getattr__" in value.__dict__:
-                self._fallback(node, holder, f"{where} reads {path} through the module's __getattr__")
+                self._fallback(node, holder, f"{where} reads {path} through the module's __getattr__", dynamic=True)
             value = found
         if holder != "builtins" and holder is not None:
             star = self._star(holder)
@@ -965,6 +1035,10 @@ class Symbols:
             # The module itself, not an attribute read off it.
             self._module_value(value, path, node, where, info, {local} if local else set())
             return
+        if _loads_by_name(value) and namespace.get("__name__"):
+            # ``from importlib import import_module``, ``load = pickle.load``: the loader under another name.
+            self._fallback(node, namespace["__name__"], f"{where} reads {path}, which loads code by a name given "
+                                                        "when it runs", dynamic=True)
         node.add((path, self._value(value, node, holder, f"{where} reads {path}")),
                  namespace.get("__name__") if holder == "builtins" else holder)
 
@@ -978,7 +1052,7 @@ class Symbols:
                 for chain in sorted(info.local_chains.get(local, ())):
                     self._bind(module.__dict__, chain, node, where)
         else:
-            self._fallback(node, module.__name__, f"{where} holds module {module.__name__} as a value")
+            self._fallback(node, module.__name__, f"{where} holds module {module.__name__} as a value", dynamic=True)
         node.add((path, "module:" + module.__name__), module.__name__)
 
     def _loaded(self, name: str) -> types.ModuleType | None:
@@ -1077,7 +1151,7 @@ class Symbols:
             return ("class:" if self._reach_class(value, node) else "ext:") + _identity(value)
         if isinstance(value, types.ModuleType):  # a document type (``cad.xbf``, ``cad.step``) is a module too
             if self._first_party_module(value.__name__):
-                self._fallback(node, value.__name__, f"{where} holds module {value.__name__} as a value")
+                self._fallback(node, value.__name__, f"{where} holds module {value.__name__} as a value", dynamic=True)
             return "module:" + value.__name__
         if getattr(value, "__xbf_model__", False) is True and isinstance(getattr(value, "function", None),
                                                                           types.FunctionType):

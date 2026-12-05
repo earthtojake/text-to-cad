@@ -223,11 +223,11 @@ class SourceFinderTest(unittest.TestCase):
             stamp = source.stat()
             # Even file identity and every timestamp can remain identical within one clock tick.
             with mock.patch.object(os, "stat", return_value=stamp):
-                first, guard = sources.digest(source), engine_build._stat(source)
+                first, guard = sources.digest(source), engine_build._stands(str(source))
                 source.write_text("VALUE=2\n", encoding="utf-8")
                 os.utime(source, ns=(stamp.st_atime_ns, stamp.st_mtime_ns))
                 self.assertNotEqual(first, sources.digest(source))
-                self.assertNotEqual(guard, engine_build._stat(source))
+                self.assertNotEqual(guard, engine_build._stands(str(source)))
 
     def test_source_resolution_handles_namespaces_and_editable_packages_without_execution(self) -> None:
         import zipfile

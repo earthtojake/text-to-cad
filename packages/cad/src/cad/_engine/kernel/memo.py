@@ -174,6 +174,7 @@ import os
 import struct
 import sys
 import threading
+import types
 import warnings
 import weakref
 from collections import OrderedDict
@@ -524,15 +525,25 @@ def _audit_reads() -> None:
 
 
 def _audited(event: str, args: tuple) -> None:
-    """An ``open`` for reading while a body runs, of a file none of the engine's readers
-    keys -- not one a patched call reads (those run deeper than the body), not Python's own
-    (a ``.py`` or ``.pyc``, a file of the standard library or an installed package): the
-    body read it itself, so the file is one of its inputs. A regular file is noted with the
-    digest of its bytes as it was opened, or as missing (a body may try a file and go on
-    without it), and is held to its bytes when the body returns (``_ReadInput``); anything
-    else -- a pipe, a socket, a device -- has no bytes to hold, and the body is no longer
-    retained: it always runs, and the build reports why (``unread``). An open for writing is
-    an output: not heard."""
+    """What a body takes in while it runs, heard: a file it opens for reading, and code it
+    executes.
+
+    An ``open`` for reading of a file none of the engine's readers keys -- not one a patched
+    call reads (those run deeper than the body), not Python's own (a ``.pyc``, a file of the
+    standard library or an installed package): the body read it itself, so the file is one of
+    its inputs. A regular file is noted with the digest of its bytes as it was opened, or as
+    missing (a body may try a file and go on without it), and is held to its bytes when the
+    body returns (``_ReadInput``); anything else -- a pipe, a socket, a device -- has no bytes
+    to hold, and the body is no longer retained: it always runs, and the build reports why
+    (``unread``). An open for writing is an output: not heard. A first-party ``.py`` is heard
+    the same where the model's own code asked for it (``_model_asked``: ``runpy.run_path``, an
+    ``exec`` of its text), and is code the body loads (``_BodyLog.code``).
+
+    An ``exec`` of a code object compiled from a first-party file -- an import that runs a
+    module, ``runpy``, a loader driven by hand -- is code the body loads too (``_exec_heard``)."""
+    if event == "exec":
+        _exec_heard(args)
+        return
     if event != "open" or getattr(_LOCAL, "hashing", False):
         return
     # A motion's function being sampled (``listened``) reads for its samples, whatever runs.
@@ -540,6 +551,7 @@ def _audited(event: str, args: tuple) -> None:
     state = getattr(_LOCAL, "run", None)
     if log is None and (state is None or state.depth or not state.bodies):
         return
+    code = False
     try:
         path, mode = args[0], args[1]
         if isinstance(path, int):
@@ -551,16 +563,94 @@ def _audited(event: str, args: tuple) -> None:
         elif "r" not in mode and "+" not in mode:
             return
         name = os.fsdecode(path)
-        if name.endswith((".py", ".pyc")) or _library_file(name):
+        if name.endswith(".pyc") or _library_file(name):
             return
+        if name.endswith(".py"):
+            if not _model_asked():
+                return
+            code = True
     except Exception:  # noqa: BLE001 - an audit hook never fails the open it hears
         return
     path = os.path.abspath(name)
     if log is None:
         log = state.bodies[-1]
+    if code:
+        log.code[path] = None
     if path in log.reads:
         return
     _note_read(log, path)
+
+
+_VERDICTS = functools.lru_cache(maxsize=4096)(kernel_trace._classify)
+
+
+def _model_asked() -> bool:
+    """Whether the open being heard is the model's own: the innermost frame on the stack that is
+    neither a library's nor Python's is first-party, with none of ``linecache`` on the way. The
+    engine reads a model's sources to key them, and a traceback, a warning or ``inspect.getsource``
+    reads one to show a line of it: neither is the model loading code."""
+    frame = sys._getframe(2)
+    while frame is not None:
+        filename = frame.f_code.co_filename
+        if filename.endswith("linecache.py"):
+            return False
+        verdict = _VERDICTS(filename)
+        if verdict != "other":
+            return verdict == "model"
+        frame = frame.f_back
+    return False
+
+
+def _exec_heard(args: tuple) -> None:
+    """Code of a first-party file executed while a body runs (an ``exec`` audit event: the import
+    system's, ``runpy``'s, the model's own): the file is code the body loads (``_BodyLog.code``)."""
+    log = getattr(_LOCAL, "sampling", None)
+    if log is None:
+        state = getattr(_LOCAL, "run", None)
+        if state is None or not state.bodies:
+            return
+        log = state.bodies[-1]
+    try:
+        code = args[0]
+        if isinstance(code, types.CodeType) and kernel_trace.first_party_file(code.co_filename):
+            log.code[os.path.abspath(code.co_filename)] = None
+    except Exception:  # noqa: BLE001 - an audit hook never fails what it hears
+        return
+
+
+def loaded_code(path: str) -> None:
+    """A first-party module compiled from its source (``build``'s loader): while a body runs, code
+    it loads."""
+    log = getattr(_LOCAL, "sampling", None)
+    if log is None:
+        state = getattr(_LOCAL, "run", None)
+        if state is None or not state.bodies:
+            return
+        log = state.bodies[-1]
+    log.code[os.path.abspath(path)] = None
+
+
+def _hold_code(log: "_BodyLog", closing: Callable[[list[str]], list] | None) -> None:
+    """When a body returns: the code it is made of beyond what its key says, asked of its caller
+    (``closing``, given the first-party files whose code it loaded while it ran: ``model.BuildContext.loads``)
+    -- each file with the digest of the bytes its code was compiled from, held as a file the body
+    read is; a file whose code ran from bytes nobody read here (``None``) leaves the body with no
+    key: it always runs, and the build says why (``unsourced``)."""
+    if closing is None:
+        return
+    try:
+        held = closing(list(log.code))
+    except Exception:  # noqa: BLE001 - what cannot be closed over is not keyed
+        log.retainable = log.keyed = False
+        return
+    for path, digest in held:
+        if path in log.reads:
+            continue
+        if digest is None:
+            log.retainable = log.keyed = False
+            log.unsourced.append(path)
+        else:
+            log.reads[path] = digest
 
 
 def _note_read(log: "_BodyLog", path: str) -> None:
@@ -723,10 +813,16 @@ def _reader(call: str, original: Any, static: bool) -> Any:
             sampling.bypassed.append((call, _path_argument(args if static else args[1:], kwargs)))
             return original(*args, **kwargs)
         state = getattr(_LOCAL, "run", None)
-        if state is not None and not state.depth and state.bodies:
+        if state is not None and not state.depth:
             path = _path_argument(args if static else args[1:], kwargs)
             if path is not None and state.trace.called_by_model():
-                _bypassed(state, call, path)
+                if state.bodies:
+                    _bypassed(state, call, path)
+                else:
+                    try:  # read as the script loads: an input of each body that holds what was made of it
+                        state.loading.setdefault(path, _read_digest(path))
+                    except _Unkeyable:
+                        pass
         return original(*args, **kwargs)
 
     hooked.__kernel_memo__ = True
@@ -1681,6 +1777,11 @@ class _Run:
         # those that are no regular file, which keep it running.
         self.reads: dict[str, list[str]] = {}
         self.unread: dict[str, list[str]] = {}
+        # Per body, the files whose code it ran from bytes nobody read (``_hold_code``): no key.
+        self.unsourced: dict[str, list[str]] = {}
+        # The files read through the engine, or past it, while no body ran -- as the script loaded --
+        # each with the SHA-256 of its bytes then (``build._opened``).
+        self.loading: dict[str, str] = {}
         # Per body, each file it read past the engine's readers, by the call that read it
         # (``_bypassed``): what keeps it running.
         self.bypassed: dict[str, list[tuple[str, str | None]]] = {}
@@ -1889,7 +1990,7 @@ class _BodyLog:
     it can be replayed."""
 
     __slots__ = ("events", "checks", "keys", "ids", "retainable", "reads", "unread", "keyed", "children", "bypassed",
-                 "uncached")
+                 "uncached", "code", "unsourced")
 
     def __init__(self) -> None:
         self.events: list[tuple] = []
@@ -1913,6 +2014,10 @@ class _BodyLog:
         self.bypassed: list[tuple[str, str | None]] = []
         # The calls it ran uncached, each with how many times (``_ran_uncached``).
         self.uncached: dict[str, int] = {}
+        # The first-party files whose code the body loaded while it ran (``_audited``,
+        # ``loaded_code``), in order; and those whose code ran from bytes nobody read (``_hold_code``).
+        self.code: dict[str, None] = {}
+        self.unsourced: list[str] = []
 
 
 class _Body:
@@ -1947,14 +2052,15 @@ _ALWAYS: dict[str, str] = {}
 
 
 def body(name: str, source: Callable[[], str], function: Callable[[], Any], *, inputs: tuple = (),
-         family: str | None = None) -> Any:
+         family: str | None = None, closing: Callable[[list[str]], list] | None = None) -> Any:
     """Run a model body, or replay its last run (**Bodies**). ``name`` is the body's
     identity, ``source()`` a digest of the code it is made of (asked only when bodies are
     kept); the files it reads through the memo are held to their bytes here. Outside a
     run, or with hits off, it is called. ``inputs`` are the TShapes of the shapes a
     ``@memo`` call was given: a replay needs the very ones the logged run had. ``family``
     is the function's identity apart from its arguments: what a verification that finds
-    it impure marks to run always (``_ALWAYS``).
+    it impure marks to run always (``_ALWAYS``). ``closing`` says, when the body returns, what
+    code it is made of beyond its source (``_hold_code``).
 
     A verifying run (``_Run.verify``) runs a body it would replay and compares the fresh
     result's geometry with the logged one (``_geometry``): a body whose result differs is
@@ -1998,6 +2104,7 @@ def body(name: str, source: Callable[[], str], function: Callable[[], Any], *, i
         raise
     finally:
         state.bodies.pop()
+    _hold_code(log, closing)
     if log.reads:
         _hold_reads(log, state)
         state.reads[name] = list(log.reads)
@@ -2005,6 +2112,8 @@ def body(name: str, source: Callable[[], str], function: Callable[[], Any], *, i
     state.statuses[name] = "run"
     if log.unread:
         state.unread[name] = list(dict.fromkeys(log.unread))
+    if log.unsourced:
+        state.unsourced[name] = list(dict.fromkeys(log.unsourced))
     if log.bypassed:
         state.bypassed[name] = list(log.bypassed)
     if log.uncached:
@@ -3572,6 +3681,9 @@ def _build_key(label: str, kind: str, function: Any, args: tuple, kwargs: dict, 
         parts: tuple = (file_key, *(_normalize(value, state) for value in rest))
         if state.bodies:
             state.bodies[-1].checks.append((functools.partial(_file_key, source), file_key))
+        elif file_key[0] == "file":
+            # Read as the script loads, by no body: an input of each body that holds what was made of it.
+            state.loading.setdefault(os.path.abspath(os.fspath(source)), file_key[1])
     elif label == "make_text":
         # A text reads a font file: its bytes are the parameter, wherever the file is.
         bound = inspect.signature(function).bind(*args, **kwargs)

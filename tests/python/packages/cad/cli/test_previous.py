@@ -479,7 +479,7 @@ class ClosureTest(unittest.TestCase):
         record = previous.of(self.xbf)
         self.assertEqual(list(record), ["schema", "engine", "libs", "platform", "source", "modules", "inputs",
                                         "dependencies", "bodies", "key"])
-        self.assertEqual(record["schema"], "cadgen.engine closure/3")
+        self.assertEqual(record["schema"], "cadgen.engine closure/4")
         version = (Path(__file__).resolve().parents[5] / "VERSION").read_text(encoding="utf-8").strip()
         self.assertEqual(record["engine"]["release"], f"cadgen {version}", "the release VERSION stamps")
         self.assertEqual((record["engine"]["format"], len(record["engine"]["digest"])), ("xbf/10", 32))
@@ -897,6 +897,218 @@ class LoadTest(unittest.TestCase):
         os.utime(data, ns=(before.st_atime_ns, before.st_mtime_ns))
         self.assertEqual((data.stat().st_size, data.stat().st_mtime_ns), (before.st_size, before.st_mtime_ns))
         self.assertEqual(self.strip("10")["facts"]["bounds"], [10.0, 6.0, 1.0])
+
+
+# Models that load code as they run, each another way, and one that names all it loads.
+LOADING = """
+import importlib
+import importlib.util
+import json
+import runpy
+import sys
+from importlib import import_module as load
+from pathlib import Path
+
+import build123d as bd
+from cad._engine import model
+
+import chooser
+import registry
+
+HERE = Path(__file__).resolve().parent
+# A value with no canonical form, made of a file as the script loads.
+TABLE = registry.Table(json.loads((HERE / "table.json").read_text()))
+
+
+@model("XBF/by_name.xbf")
+def by_name():  # a module by a name its run computes
+    return bd.Box(importlib.import_module("part_" + "a").SIZE, 1, 1)
+
+
+@model("XBF/by_dunder.xbf")
+def by_dunder():
+    return bd.Box(__import__("part_" + "b").SIZE, 1, 1)
+
+
+@model("XBF/by_helper.xbf")
+def by_helper():  # another module does the loading
+    return bd.Box(chooser.named("part_c").SIZE, 1, 1)
+
+
+@model("XBF/by_registry.xbf")
+def by_registry():  # a registry its load filled from a package's folder
+    return bd.Box(registry.SIZES["d"](), 1, 1)
+
+
+@model("XBF/by_text.xbf")
+def by_text():  # the text of a file, executed
+    scope = {{}}
+    exec((HERE / "part_e.py").read_text(), scope)
+    return bd.Box(scope["SIZE"], 1, 1)
+
+
+@model("XBF/by_path.xbf")
+def by_path():  # a loader driven by hand
+    spec = importlib.util.spec_from_file_location("anything", HERE / "part_f.py")
+    module = importlib.util.module_from_spec(spec)
+    spec.loader.exec_module(module)
+    return bd.Box(module.SIZE, 1, 1)
+
+
+@model("XBF/by_run.xbf")
+def by_run():
+    return bd.Box(runpy.run_path(str(HERE / "part_g.py"))["SIZE"], 1, 1)
+
+
+@model("XBF/by_alias.xbf")
+def by_alias():  # the loader under another name, and a module the load left in memory
+    return bd.Box(load("plugins." + "h").size(), 1, 1)
+
+
+@model("XBF/by_folder.xbf")
+def by_folder():  # a folder its run puts on the path
+    sys.path.insert(0, str(HERE / "vendor"))
+    try:
+        import vendored
+    finally:
+        sys.path.remove(str(HERE / "vendor"))
+    return bd.Box(vendored.SIZE, 1, 1)
+
+
+@model("XBF/by_table.xbf")
+def by_table():
+    return bd.Box(TABLE.rows["size"], 1, 1)
+
+
+@model("XBF/plain.xbf")
+def plain():  # names all it loads: an import statement in its body
+    import dims
+    return bd.Box(dims.SIZE, {plain}, 1)
+"""
+LOADED = {
+    "chooser.py": "import importlib\n\n\ndef named(name):\n    return importlib.import_module(name)\n",
+    "registry.py": "import importlib\nimport pkgutil\nimport threading\n\nimport plugins\n\nSIZES = {}\n"
+                   "for found in pkgutil.iter_modules(plugins.__path__):\n"
+                   "    SIZES[found.name] = importlib.import_module('plugins.' + found.name).size\n\n\n"
+                   "class Table:\n    def __init__(self, rows):\n        self.rows, self.lock = rows, threading.Lock()\n",
+    "plugins/__init__.py": "",
+    "plugins/d.py": "def size():\n    return 2\n",
+    "plugins/h.py": "def size():\n    return 2\n",
+    "vendor/vendored.py": "SIZE = 2\n",
+    "dims.py": "SIZE = 2\n",
+    "table.json": '{"size": 2}',
+    **{f"part_{letter}.py": "SIZE = 2\n" for letter in "abcefg"},
+}
+# Each model that loads code as it runs, with the file its size comes from and that file saying 5.
+LOADS = {
+    "by_name": ("part_a.py", "SIZE = 5\n"), "by_dunder": ("part_b.py", "SIZE = 5\n"),
+    "by_helper": ("part_c.py", "SIZE = 5\n"), "by_registry": ("plugins/d.py", "def size():\n    return 5\n"),
+    "by_text": ("part_e.py", "SIZE = 5\n"), "by_path": ("part_f.py", "SIZE = 5\n"),
+    "by_run": ("part_g.py", "SIZE = 5\n"), "by_table": ("table.json", '{"size": 5}'),
+    "by_alias": ("plugins/h.py", "def size():\n    return 5\n"), "by_folder": ("vendor/vendored.py", "SIZE = 5\n"),
+}
+
+
+class LoadedCodeTest(unittest.TestCase):
+    """A model's key covers the code it loads as it runs: a module imported by a computed name -- in its body,
+    in a module it calls, by a registry its load filled -- a file's text executed, a loader driven by hand, and
+    a file the load read to make a value the key cannot take by what it is. An edit to any of them builds the
+    model that loads it, in the worker that built it and in a fresh one; with nothing changed it is taken; and a
+    model that names all it loads is none of this."""
+
+    def setUp(self) -> None:
+        from cad._engine.kernel import memo
+
+        self.folder = Path(tempfile.mkdtemp(prefix="engine-loaded-")).resolve()
+        self.addCleanup(shutil.rmtree, self.folder, ignore_errors=True)
+        self.script = self.folder / "loading.py"
+        self.write("loading.py", textwrap.dedent(LOADING.format(plain=1)))
+        for name, text in LOADED.items():
+            self.write(name, text)
+        engine_restart.restart()
+        self.addCleanup(engine_restart.restart)
+        memo.install()
+
+    def write(self, name: str, text: str) -> None:
+        path = self.folder / name
+        path.parent.mkdir(parents=True, exist_ok=True)
+        path.write_text(text, encoding="utf-8")
+
+    def build(self, name: str) -> dict:
+        (report,) = engine_restart.build(self.script, [name], cwd=self.folder)
+        self.assertTrue(report["ok"], report)
+        return report
+
+    def test_an_edit_to_code_a_model_loads_as_it_runs_builds_it_warm_and_after_a_restart(self) -> None:
+        for restart in (False, True):
+            for file, _text in LOADS.values():
+                self.write(file, LOADED[file])
+            for name in LOADS:
+                self.assertEqual(self.build(name)["facts"]["bounds"][0], 2.0, name)
+                self.assertEqual(self.build(name)["cache"], {"used": True, "from": "memory"}, name)
+            if restart:
+                engine_restart.restart()
+                for name in LOADS:
+                    self.assertEqual(self.build(name)["cache"], {"used": True, "from": "xbf"}, name)
+                engine_restart.restart()
+            for name, (file, text) in LOADS.items():
+                # One file at a time: the model that loads it builds, whatever else stands.
+                for other, _text in LOADS.values():
+                    self.write(other, text if other == file else LOADED[other])
+                report = self.build(name)
+                self.assertEqual((report["facts"]["bounds"][0], report["bodies"][f"loading.py::{name}"]),
+                                 (5.0, "run"), (name, restart))
+                self.assertIn(f"../{file}", " ".join(report["cache"]["changed"]), (name, restart))
+                self.assertEqual(self.build(name)["cache"], {"used": True, "from": "memory"}, (name, restart))
+
+    def test_the_closure_names_each_file_of_code_a_body_loaded(self) -> None:
+        nothing = hashlib.sha256(b"").hexdigest()  # a module the body reaches nothing of
+        for name, (file, _text) in LOADS.items():
+            closure = self.build(name)["closure"]
+            named = {Path(path): kind for kind, path, _digest in closure["inputs"]}
+            named.update((Path(path), "module") for path, digest in closure["modules"] if digest != nothing)
+            self.assertIn(named.get(self.folder / file), ("read", "module"), (name, named))
+
+    def test_a_model_that_names_all_it_loads_is_keyed_by_what_it_reaches_alone(self) -> None:
+        for name in ("by_name", "by_helper", "plain"):
+            self.build(name)
+        closure = self.build("plain")["closure"]
+        self.assertEqual(closure["inputs"], [])
+        # Another model's code, a module only they load, a file the load read for another: none of them is its own.
+        self.write("part_a.py", "SIZE = 7\n")
+        self.write("chooser.py", LOADED["chooser.py"] + "\n\ndef other():\n    return 1\n")
+        self.write("table.json", '{"size": 7}')
+        self.write("loading.py", textwrap.dedent(LOADING.format(plain=1)).replace('("part_" + "a")', '("part_a")'))
+        for _ in range(2):
+            self.assertEqual(self.build("plain")["cache"], {"used": True, "from": "memory"})
+            engine_restart.restart()
+            self.assertEqual(self.build("plain")["cache"], {"used": True, "from": "xbf"})
+        # Its own: the module its body imports, and its body.
+        self.write("dims.py", "SIZE = 3\n")
+        report = self.build("plain")
+        self.assertEqual((report["cache"]["changed"], report["facts"]["bounds"][:2]),
+                         (["../dims.py changed"], [3.0, 1.0]))
+        self.write("loading.py", textwrap.dedent(LOADING.format(plain=4)))
+        self.assertEqual(self.build("plain")["facts"]["bounds"][:2], [3.0, 4.0])
+
+    def test_code_run_from_bytes_nobody_read_leaves_the_body_unkeyed_and_the_build_says_so(self) -> None:
+        # A module's code object made elsewhere (a cached file of another tool, a marshalled one): the body ran
+        # code of a first-party file the engine never read the bytes of, so nothing says what it is made of.
+        self.write("loading.py", textwrap.dedent(LOADING.format(plain=1)) + textwrap.dedent("""
+
+            @model("XBF/by_code.xbf")
+            def by_code():
+                scope = {}
+                exec(compile("SIZE = 2", str(HERE / "part_h.py"), "exec"), scope)
+                return bd.Box(scope["SIZE"], 1, 1)
+        """))
+        self.write("part_h.py", "SIZE = 9\n")
+        for _ in range(2):
+            report = self.build("by_code")
+            self.assertEqual(report["bodies"]["loading.py::by_code"], "run")
+            self.assertIsNone(report["closure"]["key"])
+            self.assertIn("runs code of part_h.py, compiled from bytes that were not read as it ran: it has no "
+                          "key, and runs on every build", report["retention"]["fallbacks"]["loading.py::by_code"])
 
 
 if __name__ == "__main__":

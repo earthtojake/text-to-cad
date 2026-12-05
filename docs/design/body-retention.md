@@ -28,8 +28,8 @@ arguments -- is one coarse entry above its calls, kept in the worker's memory
 - every file it reads itself, observed, by its bytes: an audit hook on `open`
   (`kernel/memo.py`, `_audited`) hears each file the body opens for reading
   (`open`, `json.load`, `Path.read_text`, `np.loadtxt`), Python's own files
-  aside (a `.py` or `.pyc`, one of the standard library or an installed
-  package). Each is noted by the SHA-256 of its bytes as the body opens it, or
+  aside (a `.pyc`, one of the standard library or an installed
+  package; a first-party `.py` is code it loads, below). Each is noted by the SHA-256 of its bytes as the body opens it, or
   as missing, and held to that when the body returns (a file whose bytes moved
   while the body ran keeps it from being retained). On the next build the file
   is hashed again: the same bytes keep the body; other bytes, or a file gone or
@@ -61,8 +61,11 @@ key): a build with nothing changed takes its document, after a restart too, and 
 changed builds it. What the engine
 cannot see is the author's: the clock, environment variables, randomness, a file only
 tested for (`Path.exists`, `os.stat`: an open is heard, a lookup is not), a folder listed
-(`glob`, `os.listdir`: a file added to it is not heard), and a file a C library opens for
-a reader not on that list. The engine hears Python's `open`, its own readers and the calls on
+(`glob`, `os.listdir`, `pkgutil.iter_modules`: a file added to it, a new plug-in among them, is not
+heard), a file a C library opens for
+a reader not on that list, code a library reaches in a module already in memory by a name it was
+handed (no reference in the model's code says so, and nothing loads), a compiled extension module of
+the project's own, and what another thread of the body's loads or reads. The engine hears Python's `open`, its own readers and the calls on
 that list, and none of the rest: no interposer on the C library's `open` hears every open by
 any code (an OCCT reader of any name, a C extension's own reader, FreeType loading a font
 outside a text), every folder listing, environment variable or program a model's code used.
@@ -70,7 +73,9 @@ outside a text), every folder listing, environment variable or program a model's
 A module falls back to its bytes, and those of every first-party module it
 imports, wherever the walk cannot follow a reference by its value: a `getattr`,
 `setattr`, `hasattr` or `delattr` with a computed name, `globals()`, `locals()`,
-`vars()`, `eval`, `exec`, `compile`, `__import__` or `importlib` in a function
+`vars()`, `eval`, `exec`, `compile`, `__import__`, or `importlib`, `pkgutil`, `runpy`,
+`zipimport`, `pkg_resources`, `pickle`, `marshal` or `shelve` (under that name, or a function of one
+under another) in a function
 the body reaches (that function's module falls back); a `from x import *`; a
 first-party module the code holds as a value (stored in a local it uses other
 than to read attributes, passed, or put in a container); a module a function
@@ -79,6 +84,37 @@ memory would depend on which bodies ran); a value with no canonical form (a
 shape made at import, an open file). Where no module holds what cannot be
 keyed, the body always runs. The report's `retention` gives the time keys took
 and, per body, each fallback with its reason.
+
+Code a body loads when it runs, by a name no source spells, is one of its inputs: a module
+imported by a computed name (`importlib.import_module`, `__import__`, a registry or a helper
+module that does the importing), a file run by `runpy`, a loader driven by hand
+(`spec_from_file_location`), a file's text given to `exec` or `eval`, a module in a folder the
+body put on `sys.path`. The walk reads source and cannot name them, so the run is heard
+(`kernel/memo.py`, `_audited`, `loaded_code`; `model.py`, `BuildContext.loads`): every first-party
+file whose code is compiled or executed while the body runs, and every first-party `.py` its own
+code opens. A body whose reach holds one of the references above that name code only when they run
+(all but `from x import *`, a module imported in a function and a value with no canonical form), in
+code the walk read or anywhere in a file its key takes by its bytes, and a body that loaded code no
+`import` statement of its reach names, can reach whatever is in memory: it is held to the bytes of
+**every first-party module in memory when it returns** (those the script's load imported, those an
+earlier body loaded, those it loaded itself), each by the bytes its code was compiled from, and
+to each file it loaded. They are held as a file it read is (`retention.reads` lists them, the
+closure records each as a `read` input), so an edit to any of them runs the body, in the worker that
+built it and in a fresh one, and a comment in one runs it too: bytes are all that is known of code
+reached by name. A first-party module is always compiled from its source here, whatever loads it
+(`build.py`, `_every_loader_from_source`), so the bytes held are the bytes that ran; code that ran
+from bytes nobody read (a code object the model compiled from text of its own under a file's name,
+or unmarshalled) leaves the body with no key: it runs on every build, and `retention.fallbacks`
+says `runs code of <file>, compiled from bytes that were not read as it ran`. A body whose imports
+are all statements, of modules the walk follows, is none of this: it is keyed by what it reaches.
+
+A value a module makes as the script loads with no canonical form (a shape read from a STEP at
+import, a table object filled from a JSON) is keyed by the bytes of the module that holds it,
+which say nothing of the file it was made of. So a body whose reach holds a module the load
+imported that counts by its bytes is held as well to every file the load read: those the script's
+own code opened, and those it read through the engine or build123d's importers (`build.py`,
+`_opened`). A value with a canonical form (a parsed JSON, a number read from a file) is keyed
+by what it is.
 
 When the key is what it was in the body's last run in this worker, the body is
 not called. That run is replayed instead: each entry it hit or made is bound to

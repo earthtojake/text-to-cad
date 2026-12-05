@@ -2,7 +2,7 @@
 digests, and the key a restart compares.
 
 When a build writes a model's xbf, the document's main label carries its closure
-(``manifest``, schema ``cadgen.engine closure/3``):
+(``manifest``, schema ``cadgen.engine closure/4``):
 
 - ``engine``: the keyed xbf format (``FORMAT``); as information only, the release that wrote it
   (``cadgen <VERSION>``, the version declared beside this very code: ``version``) and a digest of
@@ -22,7 +22,9 @@ When a build writes a model's xbf, the document's main label carries its closure
 - ``inputs``: ``[kind, path, digest]`` per file a body read -- through the engine
   (``file``: ``read_step``, ``read_xbf``, the importers) or itself (``read``) -- by its path
   relative to the document's folder, its digest the SHA-256 of its bytes (``null``: a file it
-  found missing), and a text's font (``font``);
+  found missing), and a text's font (``font``); a ``read`` too is each file of code a body
+  loaded when it ran, by a name no source spells, with every first-party module in memory then
+  (``model.BuildContext.loads``);
 - ``dependencies``: ``[path, sha256]`` per file that says what the script's environment is
   made of (``DEPENDENCY_FILES``: a ``pyproject.toml``, a ``uv.lock``, a ``uv.toml``, a
   ``requirements.txt``), in the script's folder and each folder over it up to its project's
@@ -30,8 +32,8 @@ When a build writes a model's xbf, the document's main label carries its closure
 - ``bodies``: how many bodies the model is;
 - ``key``: one digest over the format, the libraries, the system and the architecture, and the
   code: the source (its path and function), the modules (their digests) and the inputs; ``null``
-  where the closure cannot say all the model is made of (a body read a pipe, or reaches what
-  cannot be keyed). Not the byte SHA-256s nor the dependencies: a comment or a lock edited
+  where the closure cannot say all the model is made of (a body read a pipe, ran code compiled
+  from bytes nobody read, or reaches what cannot be keyed). Not the byte SHA-256s nor the dependencies: a comment or a lock edited
   builds nothing again.
   Not the engine's code digest: an engine edit that leaves the document alone keeps every xbf
   current. ``FORMAT`` is what moves when the written document, or what the key covers, changes
@@ -76,7 +78,7 @@ import os
 from pathlib import Path
 from typing import Any
 
-SCHEMA = "cadgen.engine closure/3"
+SCHEMA = "cadgen.engine closure/4"
 # Bumped deliberately, never by a release: when the document an engine writes, or what the
 # key covers, changes. A document of another format is built again once (``build._previous``).
 # xbf/2: the key covers the format alone of the engine, and no numpy; the closure holds no commit.
@@ -88,6 +90,8 @@ SCHEMA = "cadgen.engine closure/3"
 # xbf/7: the build's animations are a record on the main label (``animations.record``); the closure counts none.
 # xbf/8: the closure names the toolchain that built it (closure/2): the system and architecture join the key.
 # xbf/9: native bd_materials physics and PbrProperties replace the cadgen material schema.
+# closure/4: the inputs hold the code a body loads when it runs and the files the script's load read; a file
+# counts by its bytes, whatever its size and times.
 # xbf/10: a part's key is libcad's canonical key, which no read moves, and libcad saves the file of the build's
 # description and parts (packages/libcad/README.md, "Two rules for a part's key").
 FORMAT = "xbf/10"
@@ -269,9 +273,22 @@ def contained(recorded: object, folder: Path | str, within: Path | str) -> str |
 _LOADED: dict[str, str] = {}
 
 
-def loaded(path: str | os.PathLike, data: bytes) -> None:
-    """The module at ``path`` compiled from ``data``: its digest kept for the closures its builds write."""
-    _LOADED[os.path.realpath(path)] = hashlib.sha256(data).hexdigest()
+def loaded(path: str | os.PathLike, data: bytes) -> str:
+    """The module at ``path`` compiled from ``data``: its digest, kept for the closures its builds write."""
+    found = _LOADED[os.path.realpath(path)] = hashlib.sha256(data).hexdigest()
+    return found
+
+
+def compiled(path: str | os.PathLike) -> str | None:
+    """The SHA-256 of the bytes the module at ``path`` was compiled from since the script was last loaded
+    (``loaded``), or None where this process compiled none of it: the code a build holds in memory, by its bytes."""
+    return _LOADED.get(os.path.realpath(path))
+
+
+def forget_loaded() -> None:
+    """A script is about to be loaded afresh, its modules forgotten (``build.load_script``): so is what they were
+    compiled from."""
+    _LOADED.clear()
 
 
 def built_digest(path: str | os.PathLike | None) -> str | None:
@@ -400,6 +417,9 @@ def again(record: dict[str, Any], model: Any, folder: Path, modules: dict[str, s
            "modules": sorted([_relative(path, folder), digest] for path, digest in modules.items())}
     told = {name: record["source"].get(name) for name in ("kind", "path", "function")}
     changes: list[str] = []
+    if record.get("schema") != SCHEMA:
+        changes.append(f"what a model's key covers changed ({str(record.get('schema')).rpartition(' ')[2]} to "
+                       f"{SCHEMA.rpartition(' ')[2]})")
     if now["engine"]["format"] != record["engine"].get("format"):
         changes.append(f"the xbf format changed ({record['engine'].get('format')} to {now['engine']['format']})")
     for name in sorted(set(now["libs"]) | set(record["libs"])):

@@ -843,6 +843,9 @@ class BuildContext:
         self.others: dict[Path, Any] = {}
         # The parameters the script's load declared (``parameters.recording``; ``build`` sets it).
         self.declared: list = []
+        # The files the script's load opened to read, its modules aside, each with the SHA-256 of its bytes
+        # then (``build`` sets it): what a body that reaches code by a computed name may hold (``loads``).
+        self.opened: dict[str, str | None] = {}
         # A preview's values (``build.preview``), as text: a body whose key falls back to a module's bytes
         # (which a preview leaves as they are) is keyed by them too, so it never replays another value's run.
         self.preview: str | None = None
@@ -868,6 +871,53 @@ class BuildContext:
                 f"|preview {self.preview}" if reasons and self.preview is not None else "")
             self.key_seconds += time.perf_counter() - started
         return found
+
+    def loads(self, marked: Any, heard: list[str]) -> list[tuple[str, str | None]]:
+        """What a body that just ran is made of beyond what its key says (``memo.body``'s ``closing``):
+        ``heard`` names the first-party files whose code it loaded while it ran. Nothing, for a body whose
+        code names all it reaches -- no reference the walk cannot follow by value
+        (``sources.Symbols.dynamic``), and no code loaded but what its key already takes by its bytes (a
+        module a function imports by an ``import`` statement). Any other body can reach whatever is in
+        memory, by a name only its run computes: it is held to the bytes of every first-party module in
+        memory now -- those the script's load imported, those an earlier body of this build loaded, its
+        own -- each by the bytes it was compiled from (``previous.compiled``), and to each file whose code it
+        loaded. A file whose code ran from bytes nobody read (``None``) leaves it with no key. And a body
+        whose reach holds a module the load imported that counts by its bytes is held to each file the
+        script's load read (``opened``)."""
+        import os
+        import sys
+
+        from cad._engine import previous
+        from cad._engine.kernel.trace import first_party_file
+
+        self.source(marked)
+        dynamic, covered = self.symbols.dynamic(marked.function)
+
+        def real(path: str) -> str:
+            return os.path.normcase(os.path.realpath(path))
+
+        loaded = {real(path) for path in heard}
+        unnamed = [path for path in heard if real(path) not in covered]
+        rows: dict[str, tuple[str, str | None]] = {}
+        if dynamic is not None or unnamed:
+            for name, module in list(sys.modules.items()):
+                file = getattr(module, "__file__", None)
+                if name != "__main__" and file and first_party_file(file):
+                    rows.setdefault(real(file), (os.path.abspath(file), previous.compiled(file)))
+            for path in heard:
+                rows.setdefault(real(path), (path, previous.compiled(path)))
+        if rows or covered - loaded:
+            # A value the walk cannot key by what it is (a shape made as the script loads, a table) is keyed by
+            # the bytes of the module that holds it: and by each file the load read, which it may be made of.
+            for path, digest in self.opened.items():
+                rows.setdefault(real(path), (path, digest))
+        if dynamic is None and unnamed:
+            reason = (f"loads {', '.join(os.path.basename(path) for path in unnamed[:3])} when it runs, by no import "
+                      "statement of its code: every module in memory counts by its bytes")
+            reasons = self.fallbacks.setdefault(marked.identity, [])
+            if reason not in reasons:
+                reasons.append(reason)
+        return [row for path, row in rows.items() if path not in covered]
 
     def modules(self, model: Model) -> tuple[dict[str, str], bool]:
         """A model's closure by file (``sources.Symbols.modules``), worked out with its key. A
@@ -940,7 +990,8 @@ class BuildContext:
             with memo.scope(key):
                 # One coarse entry above the body's calls: not called when the bytes it is
                 # made of are what they were (``memo.body``).
-                result = memo.body(key, lambda: self.source(model), model.function)
+                result = memo.body(key, lambda: self.source(model), model.function,
+                                   closing=lambda heard: self.loads(model, heard))
         finally:
             self.stack.pop()
         self.timings[model.identity] = self.timings.get(model.identity, 0.0) + time.perf_counter() - started
@@ -1022,7 +1073,7 @@ class BuildContext:
         try:
             with kernel.scope(name):
                 result = kernel.body(name, lambda: self.source(marked), lambda: marked.function(*args, **kwargs),
-                                     inputs=inputs, family=family)
+                                     inputs=inputs, family=family, closing=lambda heard: self.loads(marked, heard))
         finally:
             self.stack.pop()
         _say("leaving", marked.name)

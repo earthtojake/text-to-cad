@@ -172,6 +172,21 @@ def _holds_module(folder: Path) -> bool:
     return any(name.endswith(suffixes) for _here, _folders, names in os.walk(folder) for name in names)
 
 
+def _source_code(loader: Any, fullname: str) -> Any:
+    """A first-party module's code, compiled from the bytes on disk: what a closure names is the bytes
+    compiled, not the file as it is later (``previous.loaded``), and a body that loads it while it runs is
+    held to them (``memo.loaded_code``)."""
+    from cad._engine.previous import loaded
+
+    path = loader.get_filename(fullname)
+    data = loader.get_data(path)
+    loaded(path, data)
+    memo = sys.modules.get("cad._engine.kernel.memo")
+    if memo is not None:
+        memo.loaded_code(path)
+    return compile(data, path, "exec", dont_inherit=True)
+
+
 class _SourceOnlyLoader(importlib.machinery.SourceFileLoader):
     """A first-party module compiled from the bytes on disk, never from a ``.pyc``: CPython
     takes a ``__pycache__`` file as current by the source's whole-second mtime and its size,
@@ -179,12 +194,32 @@ class _SourceOnlyLoader(importlib.machinery.SourceFileLoader):
     edit's bytecode while the closure keys the second's source."""
 
     def get_code(self, fullname: str) -> Any:
-        from cad._engine.previous import loaded
+        return _source_code(self, fullname)
 
-        path = self.get_filename(fullname)
-        data = self.get_data(path)
-        loaded(path, data)  # what a closure names: the bytes compiled, not the file as it is later
-        return compile(data, path, "exec", dont_inherit=True)
+
+def _every_loader_from_source() -> None:
+    """A first-party module is compiled from its source however it is loaded: by the import system
+    (``_FirstPartyFromSource``), and by a loader the model makes itself
+    (``importlib.util.spec_from_file_location``, ``SourceFileLoader(...)``), which no finder sees and which
+    would read a ``.pyc`` nobody can hold to its bytes. Python's own source loader is given that one rule,
+    once a process; a library's module is loaded as ever."""
+    loader = importlib.machinery.SourceFileLoader
+    if getattr(loader.get_code, "__first_party_from_source__", False):
+        return
+    from cad._engine.kernel.trace import _library_roots, first_party_file
+
+    _library_roots()  # the classifier's own imports, before any import asks it
+    original = loader.get_code
+
+    def get_code(self: Any, fullname: str) -> Any:
+        try:
+            first_party = first_party_file(self.get_filename(fullname))
+        except Exception:  # noqa: BLE001 - a loader that cannot name its file is Python's to run
+            first_party = False
+        return _source_code(self, fullname) if first_party else original(self, fullname)
+
+    get_code.__first_party_from_source__ = True  # type: ignore[attr-defined]
+    loader.get_code = get_code  # type: ignore[method-assign]
 
 
 class _FirstPartyFromSource(importlib.abc.MetaPathFinder):
@@ -233,6 +268,7 @@ def _from_source() -> None:
     """The model's code runs from its source: no bytecode read or written for a first-party
     module (a library's is the interpreter's to cache: a worker's under the engine's own folder,
     ``places.bytecode``). One finder per process, ahead of the current import hooks."""
+    _every_loader_from_source()
     finder = next((finder for finder in sys.meta_path if isinstance(finder, _FirstPartyFromSource)), None)
     if finder is None:
         sys.meta_path.insert(0, _FirstPartyFromSource())
@@ -272,9 +308,12 @@ def load_script(script: Path) -> Any:
     refused: importing it would replace the library in the worker."""
     from cad._engine.model import module_of, seat
 
+    from cad._engine import previous
+
     _from_source()
     for name in _first_party_modules():
         sys.modules.pop(name, None)
+    previous.forget_loaded()
     importlib.invalidate_caches()
     name, package, root = module_of(script)
     if name.partition(".")[0] in LIBRARY_NAMES:
@@ -332,27 +371,65 @@ class _Load:
     symbols: Any = None
     resolved: dict | None = None
     others: dict | None = None
+    opened: dict | None = None
 
 
 _LOAD: list[_Load] = []  # the one kept, if any
 # The files a load opens or lists, heard while ``_HEARD`` is a list (``_heard``).
 _HEARD: list[Any] = [None]
+# Those of them the script's own code opened to read (``_opened``), and the thread that loads.
+_OPENED: list[list[str]] = [[]]
+_HEARD_BY: list[int] = [0]
 _HEARING = ("open", "os.listdir", "os.scandir")
 _HOOKED: list[bool] = []
 
 
 def _heard(event: str, args: tuple) -> None:
     heard = _HEARD[0]
-    if heard is None or event not in _HEARING:
-        return
+    if heard is None or event not in _HEARING or threading.get_ident() != _HEARD_BY[0]:
+        return  # nothing loads, or another thread's own business (the worker's state, a page's read)
     path = args[0] if args else None
     if path is None:
         path = "."
     if isinstance(path, (str, bytes, os.PathLike)):
         try:
             heard.append(os.path.abspath(os.fsdecode(path)))
+            if event == "open" and _reading(args):
+                from cad._engine.kernel import memo
+
+                if memo._model_asked():  # the script's own read, not the engine's of its sources
+                    _OPENED[0].append(heard[-1])
         except (TypeError, ValueError):
             pass
+
+
+def _reading(args: tuple) -> bool:
+    """Whether an ``open`` audit event opens its file to read it."""
+    mode = args[1] if len(args) > 1 else None
+    if mode is None:
+        flags = args[2] if len(args) > 2 and isinstance(args[2], int) else 0
+        return flags & os.O_ACCMODE != os.O_WRONLY
+    return isinstance(mode, str) and ("r" in mode or "+" in mode)
+
+
+def _opened(run: Any) -> dict[str, str | None]:
+    """The files the load just made read, each with the SHA-256 of its bytes: those its own code opened (not a
+    library's, not a ``.pyc``, not what is no regular file) and those it read through the engine or past it
+    (``memo._Run.loading``). A value the load made of one is keyed by what it is where it has a canonical form (a
+    parsed JSON); where it has none (a shape read from a STEP, a table), the body that reads it is held to the
+    file (``model.BuildContext.loads``)."""
+    from cad._engine import previous
+    from cad._engine.kernel.trace import _library_roots
+
+    roots = tuple(str(root) + os.sep for root in _library_roots())
+    found: dict[str, str | None] = dict(run.loading)
+    for path in dict.fromkeys(_OPENED[0]):
+        if path in found or path.startswith(roots) or path.endswith(".pyc"):
+            continue
+        digest = previous.bytes_digest(path)
+        if digest is not None:
+            found[path] = digest
+    return found
 
 
 def _hear() -> None:
@@ -537,14 +614,13 @@ def _build(script: Path, functions: list[str] | None = None, *, log: Callable[[s
             seat(script, module_of(script)[2])
             context.loaded, context.symbols = kept.loaded, kept.symbols
             context.resolved, context.others = kept.resolved, kept.others
-            context.declared = kept.declared
+            context.declared, context.opened = kept.declared, kept.opened or {}
         else:
             _LOAD.clear()  # this load replaces the modules any kept one held
             made, heard = _made(run), []
             environment = dict(os.environ)  # the one the load runs in, before its import changes any
-            if run_token and not verify:
-                _hear()
-                _HEARD[0] = heard
+            _hear()
+            _HEARD[0], _OPENED[0], _HEARD_BY[0] = heard, [], threading.get_ident()
             try:
                 with warnings.catch_warnings():
                     if run_token:
@@ -566,6 +642,7 @@ def _build(script: Path, functions: list[str] | None = None, *, log: Callable[[s
             finally:
                 _HEARD[0] = None
             context.loaded = set(_first_party_modules())
+            context.opened = _opened(run)
             if run_token and not verify and _made(run) == made:
                 stats = {path: _stands(path) for path in _loaded_files(script, heard)}
                 sources = [getattr(sys.modules.get(name), "__file__", None) for name in context.loaded]
@@ -573,7 +650,7 @@ def _build(script: Path, functions: list[str] | None = None, *, log: Callable[[s
                 # load is not kept.
                 if all(stats.get(file) == ("file", previous.built_digest(file)) for file in sources if file):
                     fresh = _Load(load_key, stats, environment, module, dict(_MODELS), context.loaded,
-                                  context.declared)
+                                  context.declared, opened=context.opened)
         loaded = time.perf_counter()
         context.base = script.parent
         context.script = script
@@ -611,6 +688,7 @@ def _build(script: Path, functions: list[str] | None = None, *, log: Callable[[s
             keys_before = context.key_seconds
             run.reads.clear()
             run.unread.clear()
+            run.unsourced.clear()
             run.bypassed.clear()
             try:
                 if verify:
@@ -660,6 +738,12 @@ def _build(script: Path, functions: list[str] | None = None, *, log: Callable[[s
                     else:
                         retention["fallbacks"].setdefault(identity, []).extend(
                             f"reads {path}, not a regular file: it runs on every build" for path in shown_paths)
+            # Code a body ran from bytes nobody read as it ran (``memo._hold_code``): no key holds it.
+            for body_name, paths in run.unsourced.items():
+                body_script, _, function = body_name.rpartition("::")
+                retention["fallbacks"].setdefault(f"{Path(body_script).name}::{function}", []).extend(
+                    f"runs code of {_shown(Path(path), Path(body_script).parent)}, compiled from bytes that were "
+                    "not read as it ran: it has no key, and runs on every build" for path in paths)
             # A file read past the engine's readers (``memo._bypassed``): the call, which keeps
             # the body running, and the reader that would key it.
             for body_name, reads in run.bypassed.items():
