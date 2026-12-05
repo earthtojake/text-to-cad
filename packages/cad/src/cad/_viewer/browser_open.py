@@ -6,7 +6,8 @@ may read in the process list. So the browser is given a file instead: a page of 
 written owner-only (0600) in the engine's own folder, which is this user's alone (``places.folder_refusal``).
 It is removed ``KEEP_SECONDS`` after it is written, the browser having read it, by a process of its own
 (``_remove_later``), whatever becomes of the process that wrote it: a ``cad viewer`` exits as soon as the
-browser is started, a ``codex exec`` turn's ``cad mcp`` as soon as its answer is out, and either may be killed.
+browser is started, a ``cad mcp`` its host starts for one turn as soon as its answer is out, and either may be
+killed.
 One left all the same (its remover could not start, or was ended with it) is removed by the next open, once
 older than that."""
 from __future__ import annotations
