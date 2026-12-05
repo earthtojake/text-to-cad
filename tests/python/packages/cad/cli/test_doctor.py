@@ -1,6 +1,6 @@
 """``cad doctor``: one read-only report -- the release, the data and cache folders and what ``cad cache prune`` would
 free, the CAD kernel environment (never made here) and whether its kernel loads, the integrations', and whether the
-server runs and its release (asked, never started). It writes, registers, starts and deletes nothing; ``--check`` is
+viewer runs and its release (asked, never started). It writes, registers, starts and deletes nothing; ``--check`` is
 the same report, ``--json`` it as one document. Exit 0, or 1 when the kernel is installed and does not load -- naming
 Smart App Control on Windows, where a refused ``OCP`` load is otherwise a bare ImportError.
 
@@ -74,7 +74,7 @@ class DoctorTests(unittest.TestCase):
         self.assertEqual([line.split()[0] for line in out.splitlines()[1:5]], ["python", "install", "data", "cache"])
         self.assertIn(f"  data     {self.root / 'state'}\n", out)
         self.assertIn(f"  cache    {self.root / 'cache'}: nothing for `cad cache prune` to remove\n", out)
-        self.assertRegex(out, r"  server   not running \(.+\): run `cad viewer`\n"
+        self.assertRegex(out, r"  viewer   not running \(.+\): run `cad viewer`\n  workers  0 of \d+\n"
                               r"  update   this cad is not a global install, so it never updates "
                               r"itself; plugin update auto off\n  newest   PyPI has not been read on this "
                               r"computer yet\n  uv       .+\n  attempt  none\n"
@@ -116,22 +116,29 @@ class DoctorTests(unittest.TestCase):
                               r"\d+\.\d MB\n")
         self.assertEqual(self.tree(), before, "said, never removed")
 
-    def test_the_server_is_said_with_its_release_and_never_started(self) -> None:
-        from cad._engine import client
+    def test_the_viewer_is_said_with_its_release_and_never_started_and_the_workers_on_a_row_of_their_own(self) -> None:
+        from cad._engine import client, record
+        from cad._viewer.live import LiveModels
 
         answer = {"pid": 4242, "workers": [{"script": "a.py"}], "standby": {"pid": 4343}, "cap": 10, "version": version()}
         with mock.patch.object(client, "request", return_value=answer) as asked:
-            self.assertRegex(_run([])[1], rf"  server   running, pid 4242, cad {version()}, \d+ of \d+ workers "
-                                          r"\(.+\)\n")
+            self.assertRegex(_run([])[1], rf"  viewer   running, pid 4242, cad {version()} \([^()]+\)\n"
+                                          rf"  workers  0 of {record.worker_cap()}\n")
+            # The workers are their record's, which the viewer does not hold: counted as `cad status` counts them.
+            with mock.patch.object(LiveModels, "models", return_value=[{"key": "a"}, {"key": "b"}]):
+                self.assertIn(f"\n  workers  2 of {record.worker_cap()}\n", _run([])[1])
         self.assertEqual(asked.call_args.kwargs, {"start": False, "timeout": doctor.STATUS_SECONDS})
         with mock.patch.object(client, "request", return_value={**answer, "version": "0.11.9"}):
             code, said, _err = _run(["--json"])
-        server = next(check for check in json.loads(said)["checks"] if check["name"] == "server")
-        self.assertEqual((code, server["status"]), (0, "warning"))
-        self.assertRegex(server["detail"], r", cad 0\.11\.9, \d+ of \d+ workers")
-        self.assertTrue(server["detail"].endswith(f": not this release; `cad viewer` runs {version()}'s"))
+        checks = {check["name"]: check for check in json.loads(said)["checks"]}
+        self.assertNotIn("server", checks)
+        viewer = checks["viewer"]
+        self.assertEqual((code, viewer["status"]), (0, "warning"))
+        self.assertRegex(viewer["detail"], r"^running, pid 4242, cad 0\.11\.9 \(")
+        self.assertTrue(viewer["detail"].endswith(f": not this release; `cad viewer` runs {version()}'s"))
+        self.assertEqual((checks["workers"]["status"], checks["workers"]["detail"]), ("info", f"0 of {record.worker_cap()}"))
         with mock.patch.object(client, "request", side_effect=client.Unanswered("the cad server did not answer within 10 s")):
-            self.assertIn("  server   unknown (Unanswered: the cad server did not answer within 10 s)\n", _run([])[1])
+            self.assertIn("  viewer   unknown (Unanswered: the cad server did not answer within 10 s)\n", _run([])[1])
 
     def test_a_kernel_environment_not_made_is_reported_never_made_and_is_not_a_failure(self) -> None:
         # The release workflow installs the wheel --no-deps and runs doctor: no kernel environment there (no uv, no
@@ -184,7 +191,7 @@ class DoctorTests(unittest.TestCase):
         self.assertEqual((code, err), (1, ""))
         self.assertIn(f"  kernel   FAILED — {REFUSED}\n", out, "the exception line is the evidence")
         self.assertNotIn("Smart App Control", out, "off Windows the cause is not known")
-        self.assertIn("  server   ", out, "the rest of the report still prints")
+        self.assertIn("  viewer   ", out, "the rest of the report still prints")
 
     def test_a_refused_load_on_windows_names_smart_app_control(self) -> None:
         with mock.patch.object(doctor, "_probe_kernel", return_value=(doctor.KERNEL_FAILED, REFUSED)), \
@@ -206,7 +213,7 @@ class DoctorTests(unittest.TestCase):
         names = [check["name"] for check in found["checks"]]
         self.assertEqual(names[:5], ["python", "install", "data", "cache", "kernel"], "a checkout: no release check")
         self.assertNotIn("fix", names, "all is well: no fix")
-        self.assertLessEqual({"trimesh", "kicad", "server"}, set(names))
+        self.assertLessEqual({"trimesh", "kicad", "viewer", "workers"}, set(names))
         self.assertTrue(all(check["status"] in ("ok", "info", "warning", "failed") for check in found["checks"]))
         self.assertEqual([f"  {check['name']:<8} {check['detail']}" for check in found["checks"]], out.splitlines()[1:])
 

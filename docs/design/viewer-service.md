@@ -119,7 +119,7 @@ cad_server/              # forwarders alone: the three modules earlier releases 
   project.
 - **`cad doctor`**: one read-only report: this cad's release, its Python, where it runs from (the environment,
   the release installed there and who installed it), its data and cache folders and what `cad cache prune` would free,
-  the CAD kernel environment and whether it loads, the integrations, whether the viewer runs and its release, and
+  the CAD kernel environment and whether it loads, the integrations, whether the viewer runs and its release, the live workers, and
   cad's own update (the switches, whether an update can begin, the feed's newest release, the uv it runs,
   the last attempt with uv's words, why in plain words, a release held back, and its log); on Windows, a uv folder
   in an app's private copy of AppData. Under a line that warns, what to do (`auto_update.advice`); where cad or
