@@ -100,6 +100,9 @@ PROVENANCE_GUID = "0e4b9a7c-6d21-4f83-b5c0-93a1d8e2f647"
 _XCAF_LOCK = threading.RLock()
 # Per path, the tree last saved there (``write_bytes``, ``saved``).
 _SAVED: dict[Path, "Tree"] = {}
+# Per path, the file this process last left there holding a document's bytes (``write_bytes``, ``landed``): its
+# inode, size and modification time (``_file_state``).
+_LANDED: dict[Path, tuple[int, int, int]] = {}
 
 
 @dataclass
@@ -748,33 +751,75 @@ def describe(tree: Tree, stem: str = "") -> tuple[dict[str, Any], dict[str, Call
 def write_bytes(path: Path, data: bytes, tree: "Tree | None" = None) -> tuple[bool, int]:
     """A document's xbf bytes (``saved_bytes``) at ``path``, landed whole
     and only where the file does not hold them already (``atomic_replace.put``). ``tree``, the tree
-    the document was made from, is remembered as the one at ``path`` (``saved``). Returns whether
-    the file was written, and its size. The file is compared with the bytes in memory, so a file
-    that holds them already is read once and nothing is staged."""
+    the document was made from, is remembered as the one at ``path`` (``saved``), and the file left there
+    holding the bytes -- the one moved into place, or the one found holding them -- as this process's own
+    (``landed``). Returns whether the file was written, and its size. The file is compared with the bytes in
+    memory, so a file that holds them already is read once and nothing is staged."""
     path = Path(path)
     path.parent.mkdir(parents=True, exist_ok=True)
+    where = path.resolve()
     if tree is not None:
-        _SAVED[path.resolve()] = tree
-    if _holds(path, data):
+        _SAVED[where] = tree
+    _LANDED.pop(where, None)
+    found = _holding(path, data)
+    if found is not None:
+        _LANDED[where] = _file_state(found)
         return False, len(data)
-    written, _size = put(path, lambda temporary: temporary.write_bytes(data), compare=False)
+    made: list[os.stat_result] = []
+
+    def staged(temporary: Path) -> None:
+        temporary.write_bytes(data)
+        made.append(os.stat(temporary))  # the file moved into place: a rename keeps its inode and its time
+
+    written, _size = put(path, staged, compare=False)
+    if written and made:
+        _LANDED[where] = _file_state(made[0])
     return written, len(data)
 
 
-def _holds(path: Path, data: bytes) -> bool:
-    """Whether the file at ``path`` exists and holds ``data``."""
+def _holding(path: Path, data: bytes) -> os.stat_result | None:
+    """The state of the file at ``path`` where it holds ``data``, read through one handle whose state is the same
+    after the read as before; else None."""
     try:
-        if os.stat(path).st_size != len(data):
-            return False
         with open(path, "rb") as file:
+            before = os.fstat(file.fileno())
+            if before.st_size != len(data):
+                return None
             at = 0
             while chunk := file.read(1 << 22):
                 if data[at:at + len(chunk)] != chunk:
-                    return False
+                    return None
                 at += len(chunk)
-            return at == len(data)
+            after = os.fstat(file.fileno())
     except OSError:
-        return False
+        return None
+    return after if at == len(data) and _file_state(after) == _file_state(before) else None
+
+
+def _file_state(found: os.stat_result) -> tuple[int, int, int]:
+    """Which file of its name ``found`` is, in a state no other writer's is: its inode (on Windows its index on its
+    volume, the same from a ``stat`` and an ``fstat``, as ``ids.stamp`` says), its size and its modification time --
+    not its change time, which a rename moves."""
+    return found.st_ino, found.st_size, found.st_mtime_ns
+
+
+def landed(path: str | os.PathLike) -> str | None:
+    """The state (``ids.stamp``) of the ``.xbf`` at ``path`` where it is still the file this process last left there
+    holding a document's bytes (``write_bytes``): the same file, of the same size and time. None where it wrote none
+    there, the file is gone, or another process has written it since -- moved another file over it, whatever its
+    size, as another run of the script, a copy or a checkout does, or rewritten it where it lies: that file is the
+    document, and nothing this process holds is its."""
+    from cad._engine.ids import stamp
+
+    where = Path(path).resolve()
+    identity = _LANDED.get(where)
+    if identity is None:
+        return None
+    try:
+        found = os.stat(where)
+    except OSError:
+        return None
+    return stamp(found) if _file_state(found) == identity else None
 
 
 def save(doc: Any, path: Path, *, compare: bool) -> tuple[bool, int]:

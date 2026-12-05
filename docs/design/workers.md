@@ -111,8 +111,10 @@ starts one where there is room -- under the cap with no reader asked to retire (
 file, the version the build left; with no room nothing is handed, and the next read starts the reader as a read does. It asks the reader what it lacks of the file's version, and sends the
 description libcad saved the file of and the parts the reader lacks, each in libcad's canonical form, from the bytes the build gave libcad them in. It runs on a thread of the worker's own,
 never its line: no run waits on it, a build asked meanwhile runs at once, and per file only the newest version waits.
-A model taken whole from its `.xbf` writes nothing and hands nothing; a file another process rewrote since is not
-handed; `CAD_READER=0` in the run's environment hands nothing. The state the worker writes before the run's answer
+A model taken whole from its `.xbf` writes nothing and hands nothing; a file another process wrote since the build
+moved it into place -- another file moved over it, of any size, or the file rewritten -- is not handed, the file
+being the document (`document.landed`: the file the build left, by its inode, size and time), and the worker's state
+lists no version of it; `CAD_READER=0` in the run's environment hands nothing. The state the worker writes before the run's answer
 says what it will hand (`handing`: by file, the version and the key of the reader it goes to), each dropped once it is
 handed, whatever came of it, and all of them once the worker retires: what a read of that reader waits for, with no
 guess at how long a hand-off takes. The worker's `state.json` says what came of each

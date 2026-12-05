@@ -79,6 +79,77 @@ PAIR = """\
 """
 
 
+class SecondWriterTest(WorkerCase):
+    """A build's document is handed on to its file's reader, and listed as its worker's, only as the version of the
+    file the build moved into place. Between that and the end of its request (as long as the model's exports take)
+    another process may write the file -- the script run in a process of its own, a copy, a checkout --, of the very
+    size the build's was: that file is the document, read by its reader. The build here is this process's own, which
+    decides as a worker's does (``giving.rows``, ``previewing.Book``)."""
+
+    def test_a_file_another_process_wrote_before_the_hand_off_is_not_handed_on_as_the_build_s_version(self) -> None:
+        import copy
+
+        from cad._engine import build, document, documents, giving
+        from cad._engine.ids import stamp
+        from cad._engine.previewing import Book
+
+        script = self.script("plate", PLATE.format(x=10))
+        xbf = script.with_name("plate.xbf")
+
+        def built() -> list:
+            with mock.patch.dict(os.environ, {"CAD_READER": ""}):
+                reports = build.build(script, None, cwd=script.parent)
+            self.assertTrue(all(report["ok"] for report in reports), reports)
+            return reports
+
+        def listed(reports: list) -> dict:
+            """The document as the worker's state lists it once the build's request ends."""
+            book = Book()
+            book.built(copy.deepcopy(reports), {})
+            [row] = book.documents().values()
+            return row
+
+        def handed(reports: list) -> list:
+            with mock.patch.dict(os.environ, {"CAD_READER": ""}):
+                return giving.rows(reports, document.fresh())
+
+        reports = built()
+        saved = xbf.read_bytes()
+        # The file as the build left it: handed on as the file's own version, and its worker's document.
+        [row] = handed(reports)
+        self.assertEqual((row.path, row.version), (str(xbf.resolve()), stamp(xbf.stat())))
+        self.assertEqual(listed(reports)["version"], stamp(xbf.stat()))
+        self.assertTrue(documents.written(listed(reports)))
+        # Another writer's file of the same size moved over the name before the request ends.
+        other = bytearray(saved)
+        other[len(other) // 2] ^= 0xFF
+        beside = xbf.with_name("plate.other")
+        beside.write_bytes(bytes(other))
+        os.replace(beside, xbf)
+        self.assertEqual(xbf.stat().st_size, len(saved))
+        self.assertEqual(handed(reports), [], "the file is another writer's: its reader reads it")
+        row = listed(reports)
+        self.assertIsNone(row["version"])
+        self.assertFalse(documents.written(row), "the document the worker holds is not the file's")
+        # The script's next run writes the file again: its version is handed on, the document its worker's.
+        script.write_text(textwrap.dedent(PLATE.format(x=12)), encoding="utf-8")
+        reports = built()
+        [row] = handed(reports)
+        self.assertEqual(row.version, stamp(xbf.stat()))
+        self.assertEqual(listed(reports)["version"], stamp(xbf.stat()))
+        # That very file rewritten where it lies, later, its size kept: another writer's too.
+        found = xbf.stat()
+        with open(xbf, "r+b") as file:
+            file.seek(found.st_size // 2)
+            middle = file.read(1)
+            file.seek(found.st_size // 2)
+            file.write(bytes([middle[0] ^ 0xFF]))
+        os.utime(xbf, ns=(found.st_atime_ns, found.st_mtime_ns + 1_000_000_000))  # a later write's time
+        self.assertEqual((xbf.stat().st_ino, xbf.stat().st_size), (found.st_ino, found.st_size))
+        self.assertEqual(handed(reports), [])
+        self.assertIsNone(listed(reports)["version"])
+
+
 def readers_draw(xbf: Path) -> dict:
     """A still of ``xbf`` by its reader: what its update did (meshed, reused)."""
     from cad._engine import readers

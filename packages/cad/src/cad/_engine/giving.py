@@ -4,8 +4,10 @@ with no file read (``reading``'s door: ``lacking``, ``parts``, ``take``).
 
 **What is handed** (``rows``): of a build answered ``done``, each document the run was asked for (the reports' roots,
 never their child models) whose ``.xbf`` that build wrote (its report's file ``written``), saved by this process of a
-description (``build.handed``: a model taken whole from its file holds none), whose file is still the size the build
-wrote, and where the run's environment does not say ``CAD_READER=0``: its path, the state the build left the file in
+description (``build.handed``: a model taken whole from its file holds none), whose file is still the one the build
+moved into place (``document.landed``: a file another process wrote since -- another run of the script, a copy, a
+checkout, of any size -- is the document, its reader's to read, and nothing of this build is handed for it), and
+where the run's environment does not say ``CAD_READER=0``: its path, the state the build left the file in
 (``ids.stamp``), the description, the keys of the parts it names, its build closure, the bytes of the parts this
 build gave libcad first (``document.fresh``) and the key of the file's reader (``readers.key``). The worker's state
 says so before the run is answered (``promised``: its ``handing``, by file, the version and the reader), and drops
@@ -70,8 +72,7 @@ class Row:
 def rows(reports: list[dict[str, Any]], fresh: dict[str, bytes]) -> list[Row]:
     """What of a build's ``reports`` is handed on (the module docstring); ``fresh`` the parts it gave libcad first, by
     key (``document.fresh``)."""
-    from cad._engine import build, readers
-    from cad._engine.ids import stamp
+    from cad._engine import build, document, readers
 
     if os.environ.get("CAD_READER", "").strip() == "0":
         return []
@@ -83,15 +84,12 @@ def rows(reports: list[dict[str, Any]], fresh: dict[str, bytes]) -> list[Row]:
         made = build.handed(xbf)
         if made is None:
             continue
-        description, keys, closure, size = made
-        try:
-            state = os.stat(xbf)
-        except OSError:
-            continue
-        if state.st_size != size:
-            continue  # rewritten since by another process: the file is the document, its reader's to read
+        description, keys, closure = made
+        version = document.landed(xbf)
+        if version is None:
+            continue  # written since by another process: the file is the document, its reader's to read
         path = str(Path(xbf).resolve())
-        found.append(Row(path, stamp(state), description, keys, closure,
+        found.append(Row(path, version, description, keys, closure,
                          {key: fresh[key] for key in keys if key in fresh}, readers.key(path)))
     return found
 
