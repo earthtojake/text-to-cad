@@ -225,6 +225,31 @@ class Dispatch(unittest.TestCase):
                     self.assertEqual(self._run(argv), (2, "", "cad server: 'cad server' is gone: the viewer is 'cad viewer', "
                                                               "what runs 'cad status', and 'cad stop' stops it\n"))
 
+    def test_a_spelling_the_command_had_says_to_bring_the_plugin_up_where_it_is_up_to_date_for_an_older_cad(self):
+        # The plugin's record (``plugin_catch_up``) names the release it is up to date for: an older one than this cad
+        # adds what brings it up to date to the same line; this cad's, or no record, adds nothing.
+        import os
+        import tempfile
+        from pathlib import Path
+        from unittest import mock
+
+        from cad._update import plugin_catch_up
+
+        line = "'cad xbf export' is 'cad export SRC DST' now; 'cad export --help' says its options"
+        with tempfile.TemporaryDirectory() as state, mock.patch.dict(os.environ, {"CAD_STATE_DIR": state}), \
+                mock.patch.object(plugin_catch_up, "_version", return_value="0.12.0"), \
+                mock.patch.object(cli, "_run", side_effect=AssertionError("ran")):
+            record = Path(state) / plugin_catch_up.RECORD
+            for kept, said in ((None, line), ("0.12.0", line),
+                               ("0.11.22", f"{line}; cad 0.12.0 is newer than the one the plugin is up to date for: "
+                                           "run `cad plugin install`")):
+                with self.subTest(kept=kept):
+                    if kept is not None:
+                        record.write_text(json.dumps({"for": kept}), encoding="utf-8")
+                    self.assertEqual(self._run(["xbf", "export", "a.xbf", "a.step"]), (2, "", f"cad: {said}\n"))
+                    code, out, err = self._run(["xbf", "export", "a.xbf", "a.step", "--json"])
+                    self.assertEqual((code, err, json.loads(out)["error"]), (2, "", said))
+
     def test_subcommand_argv_is_forwarded_untouched(self):
         """The dispatcher must not consume or reorder a subcommand's own flags."""
         seen = {}

@@ -554,6 +554,18 @@ def _hold_to_release(client) -> None:
     client.SWITCHING = switching
 
 
+def _earlier(hint: str, rest: list[str]) -> int:
+    """A spelling the command had, answered (``hint``, ``_hint``'s line), here or by the module an earlier release
+    ran a command as: the command line's failure (``usage``, exit 2). Such a spelling most likely comes from an earlier
+    release's instructions, so where the record says the plugin is up to date for an older cad
+    (``plugin_catch_up.behind``: one small file read), the same line says what brings it up to date."""
+    from cad._cli.errors import Failure, wants_json, write
+    from cad._update.plugin_catch_up import behind
+
+    later = behind()
+    return write(Failure(hint if later is None else f"{hint}; {later}", "usage"), prog="cad", as_json=wants_json(rest))
+
+
 def _unknown(word: str, rest: list[str]) -> int:
     """A command that is none of the table's: the command line's failure (``usage``, exit 2). A spelling the command
     had is answered with the one it has now (``_hint``); any other is named, with the one command it is closest to,
@@ -563,7 +575,7 @@ def _unknown(word: str, rest: list[str]) -> int:
 
     hint = _hint([word, *rest])
     if hint is not None:
-        return write(Failure(hint, "usage"), prog="cad", as_json=wants_json(rest))
+        return _earlier(hint, rest)
     # Never a command whose bare form is itself an earlier spelling (``_BARE``), which runs nothing, and none for a
     # removed command (``_REMOVED``): a name a person typed on purpose is not a typo of another.
     close = None if word in _REMOVED else suggest(

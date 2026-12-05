@@ -7,7 +7,9 @@ file. A document is its file: cad keeps one small library file (the project fold
 opened or pinned) and nothing else about a document. Nothing needs doing by hand: the first start of the new
 release carries what it can and removes the rest; a command line of 0.11 says what to type now, and a script
 of 0.11 keeps running, with a warning for each spelling it should change, but for the few changes that end
-without one ([How long an earlier spelling lasts](#how-long-an-earlier-spelling-lasts) names them).
+without one ([How long an earlier spelling lasts](#how-long-an-earlier-spelling-lasts) names them). Three cases
+need a step of yours: [a project that pins cad in its own environment](#a-project-that-pins-cad), [a plugin cad
+does not keep up to date](#the-skills-and-the-cad-app-of-011), and [going back to 0.11](#going-back-to-011).
 
 Each change names its tier of the compatibility law ([law 14](../design/laws.md#the-design-laws),
 "Compatibility, by who pays for a break"), which says what a change of its kind keeps working.
@@ -26,7 +28,7 @@ Where the viewer carried them, `cad status` says what it did in one line while i
 | A card's picture | Taken again the next time its page is open |
 | A file that was already gone | Not carried |
 | An `.xbf` written by cadgen 0.8.0 or earlier (format `xbf/8` or older) | Refused in one line, which names its format and what to do: run its model's script again. An `xbf/8` without its script can be converted once with 0.11, the last release that reads it: `cad xbf export OLD.xbf NEW.xbf`. Every `.xbf` written since 0.8.1 (`xbf/9`) is read as the next row says |
-| An `.xbf` written by cadgen 0.8.1 to 0.11 (format `xbf/9`) | Opens, shows, is inspected and exports as before, with no source and no rebuild: `cad export` to STEP, STL, 3MF, GLB, a DXF, MJCF, URDF, another `.xbf`, or a mesh at another tolerance or angle, and `xbf.read` in a model. What needs the CAD kernel converts it to `xbf/10`, its parts keyed by a rule no read moves, and the first time it does, writes the converted document over the file, in place, its original build closure kept and the conversion recorded beside it, and says so in one line: `cad: converted old.xbf from xbf/9 to xbf/10 in place`. Every read after opens it as an `xbf/10`. A file that cannot be written (read-only, another user's, on a read-only volume) is left as it is and converted in memory on each read; `cad export old.xbf new.xbf` saves the converted document elsewhere. An earlier release does not read the converted file. Running its model's script builds it once more and writes it in `xbf/10` |
+| An `.xbf` written by cadgen 0.8.1 to 0.11 (format `xbf/9`) | Opens, shows, is inspected and exports as before, with no source and no rebuild: `cad export` to STEP, STL, 3MF, GLB, a DXF, MJCF, URDF, another `.xbf`, or a mesh at another tolerance or angle, and `xbf.read` in a model. What needs the CAD kernel converts it to `xbf/10`, its parts keyed by a rule no read moves, and the first time it does, writes the converted document over the file, in place, its original build closure kept and the conversion recorded beside it, and says so in one line: `cad: converted old.xbf from xbf/9 to xbf/10 in place`. Every read after opens it as an `xbf/10`. A file that cannot be written (read-only, another user's, on a read-only volume) is left as it is and converted in memory on each read; `cad export old.xbf new.xbf` saves the converted document elsewhere. An earlier release does not read the converted file, nor any `.xbf` 0.12 writes ([Going back to 0.11](#going-back-to-011)): keep a copy of one you may need in 0.11 and cannot build again. Running its model's script builds it once more and writes it in `xbf/10` |
 
 ## Documents, workers and the viewer (tier 1)
 
@@ -74,6 +76,30 @@ Where the viewer carried them, `cad status` says what it did in one line while i
   and `sharing` whether sharing is on and agreed to; 0.11's answer of the server, with its documents, is gone. **`cad stop`**
   (`cad server stop` runs it) asks every worker and reader to stop and stops the viewer; `--workers` leaves the
   viewer running.
+
+## A project that pins cad
+
+A model script run with a Python of its own (a project's `.venv`, `uv run python model.py`, a plain
+`python model.py`) builds with the cad installed in that environment, which a project set up under 0.11 pins to
+what `cad requirement` printed then: `cad==0.11.22` (`cad[build123d]==0.11.22`). That library builds nothing in its
+own process: it asks the running viewer to build, and joins whichever one answers, a newer one included, rather
+than start its own. So once a 0.12 viewer runs on the computer, every run of the script stops at its first model:
+
+```
+cad: this cad (0.12.0) builds in the script's own process, and reads a document in the command that asks; the cad that asked ('build') is an earlier release: update its cad pin to the requirement `cad requirement` prints, then run it again
+```
+
+With no viewer running it stops too, with 0.11's ``cad: the cad server is not running: run `cad server start` ``,
+and the viewer that command starts now is 0.12's. Raise the pin to the release the computer runs:
+
+```bash
+cad requirement build123d    # cad[build123d]==0.12.0; plain `cad requirement` prints cad==0.12.0
+```
+
+Put that requirement where the project names cad (its `pyproject.toml`, a requirements file, a script's header),
+then sync the environment (`uv sync`, or `pip install -r requirements.txt`). Pin it with `==`, as printed: `cad run`
+runs a project whose lock or header pins cad to the computer's release, and refuses any other pin of cad in one
+line naming that release.
 
 ## A document's reader (tier 1)
 
@@ -127,7 +153,7 @@ A spelling 0.11 had runs nothing now: it answers in one line with the one that d
 | `cad server status`, `cad server stop` | `cad status`, `cad stop`: the old spellings still run them, saying the new one in a line on stderr |
 | `cad server start` | `cad viewer` to open a page; `cad server start` is kept, and starts the viewer alone (`--foreground` runs it in that process) |
 | bare `cad server` | `cad viewer`, `cad status` or `cad stop`, which its one line names |
-| `python -m cad_server.cli.<type> <operation> ...` | `python -m cad._cli.export ...`, `python -m cad._cli.inspect_ ...`, `python -m cad._cli.snapshot ...`, `python -m cad._cli.dfm ...`, `python -m cad._cli.fea ...`, as `cad <verb>`; there is no module of a type's. `cad_server.cli` is gone, so Python itself refuses the 0.11 spelling (`No module named 'cad_server.cli'`), not the one line above |
+| `python -m cad_server.cli.<type> <operation> ...` | `python -m cad._cli.export ...`, `python -m cad._cli.inspect_ ...`, `python -m cad._cli.snapshot ...`, `python -m cad._cli.dfm ...`, `python -m cad._cli.fea ...`, as `cad <verb>`; there is no module of a type's. The 0.11 spelling runs nothing: it says its module is gone, then the one line above that `cad` gives the same spelling, and exits 2 |
 | `cad orcaslicer presets\|complete` | none: OrcaSlicer's own command line slices a project saved from its app as it is |
 | `cad serve DOC` | `cad viewer DOC`; `cad serve` is answered as any unknown command is |
 | `cad export <id> arm.step` | `cad export arm.xbf arm.step` (the id still works) |
@@ -252,6 +278,34 @@ from the agent's folder. A session that started before the update may still list
 call by either name answers in one line with the command that does its work now. The view's own call (`cad_sync`) no longer says what it shows to an agent or answers
 a capture; its page and its server ship together.
 
+## The skills and the CAD app of 0.11
+
+The plugin (the skills and the CAD app's entry in each agent app) is a release's too, and 0.11's spells what 0.12
+answers without doing:
+
+- **Each command of 0.11's skills** (`cad xbf export`, `cad step snapshot`, any `cad <type> <operation>`) exits 2 with
+  the one line naming the command that does it now ([The command line](#the-command-line-tier-1)).
+  `python -m cad_server.cli.<type> <operation>` answers the same line, after `'python -m cad_server.cli.<type>' is
+  gone, and`. Where cad's record says the plugin is up to date for an earlier cad than the one running, the line
+  ends ``; cad 0.12.0 is newer than the one the plugin is up to date for: run `cad plugin install` ``.
+- **0.11's skills read a model's page from the `view:` line of its run**, which 0.12 no longer prints
+  ([Documents, workers and the viewer](#documents-workers-and-the-viewer-tier-1)): `cad viewer FILE` opens it.
+- **0.11's CAD app entry runs `cad@0.11.22 mcp`**, pinned to its release, whose tools ask a 0.12 viewer for what
+  it no longer does.
+
+The viewer brings the plugin up to date by itself, with `cad plugin install` run once in the background about a
+minute after it starts on a newer cad, only where the plugin's automatic updates are on (`cad plugin update auto`
+says; the install command turns them on). They are off where cad and the plugin were installed by hand
+(`uv tool install cad`, then `cad plugin install`): there the plugin stays 0.11's, its skills and its pinned entry
+with it, until you run
+
+```bash
+cad plugin install           # the newest plugin in each agent app, its CAD app entry at cad@0.12.0
+cad plugin update auto on    # optional: the viewer keeps it up to date from now on
+```
+
+An agent session that started before keeps the entry it started with: start a new one.
+
 ## How long an earlier spelling lasts
 
 A `cad` command or option the skills used is replaced, not kept: its old spelling answers in one line with the
@@ -326,6 +380,18 @@ updates itself in the background, once nothing of it is in use:
 
 The first update from 0.11 waits on no 0.11 command or page: 0.11 holds no lock and says no `visible`.
 
+## Platforms
+
+0.12 installs only where it has a wheel: Linux x86_64 and aarch64 with glibc 2.28 or later, macOS 11 or later and
+Windows x86_64 ([A document's reader](#a-documents-reader-tier-1)). 0.11.22 was one wheel for every system, but the
+CAD kernel it fetched to build a model or open a STEP or DXF (`cadquery-ocp-novtk` 8.0, the only kernel it takes)
+has wheels for the same five systems and no source distribution, so 0.11 built nothing anywhere else either.
+Where 0.11.22 is installed on another system all the same (Linux with musl, as on Alpine; glibc older than 2.28;
+Windows on Arm), nothing tells you 0.12 cannot come: uv resolves the newest release that has a wheel there,
+0.11.22, so its update takes 0.11.22 for the newest, while the plugin, which follows the newest release, is
+0.12's and asks for `cad update`, which cannot bring 0.12. Run cad on one of the five systems (on Windows, under
+WSL, whose Linux is one of them).
+
 ## The HTTP API (tier 4)
 
 The viewer service's HTTP API is the release's own: the page, the CAD app and the viewer service ship together, and the API changes
@@ -351,3 +417,31 @@ release and reloads into its page. A program that read the viewer service's rout
 | `POST /api/v1/local/update` | `POST /api/local/update`, answered with the viewer service's facts as the `engine` event says them |
 | `GET /api/v1/look/environment` | `GET /api/look/environment` |
 | Kind `model` and every kind's reads: a kernel document's `structure`, `parts/...`, `measure`, `kinematics`, `pose`, `mesh`; a board's and a schematic's `plot`, a board's `models` and `drc` | Gone. A model's document is its `.xbf`, kind `xbf`, whoever made it, exporting what an `.xbf` exports (its own bytes as `original`). The page reads a document's files and derives what it draws itself; a board's 3D with its parts' models is `cad export BOARD board.glb`, and KiCad's design rule check `cad kicad drc BOARD` |
+
+## Going back to 0.11
+
+To go back to 0.11.22 after trying 0.12, in this order:
+
+1. **Stop 0.12 while it is still installed**: `cad stop`, which stops its viewer, every worker and every reader.
+   Do it first: 0.11's commands that find a 0.12 viewer running stop at `cad here is 0.11.22; the running server is
+   0.12.0: install cad 0.12.0`, and say no other way on. Already gone back? `uvx cad@0.12.0 stop` runs 0.12's stop
+   without installing it, or restart the computer.
+2. **Install 0.11.22, pinned**: `uv tool install --force cad==0.11.22`. A pinned cad does not update itself, so it
+   stays there until you run `uv tool install --force cad`.
+3. **The plugin cannot go back with it.** `cad plugin install`, of either release, installs the newest plugin, so
+   the agent apps keep 0.12's skills and CAD app entry: its skills spell commands 0.11 does not have and ask for
+   `cad update`, which a pinned cad answers by saying it is pinned. Leave the agent on the plugin it has only while
+   you are back on 0.11 for a short while; take the plugin out of the agent app (its own plugin command) for longer.
+
+What 0.11 comes back to:
+
+- **No Recents, no pins, no projects.** 0.12 removed 0.11's records of them as it carried them into
+  `library.json`, which 0.11 does not read ([Your data](#your-data-tier-3)). A file opened again, and each model's
+  script run again, is listed again; pins and project folders are set again by hand. `library.json` stays, and is
+  0.12's again when you return.
+- **No `.xbf` 0.12 wrote or converted opens**: 0.12 writes `xbf/10`, which 0.11 refuses
+  (`unsupported document format xbf/10; expected xbf/9`). Run the model's script again under 0.11, which builds it
+  and writes the file in `xbf/9`. An `.xbf` with no script, converted in place by 0.12, cannot go back: no release
+  writes `xbf/9` from it. Keep a copy of such a file before you upgrade if you may need it in 0.11, or, with 0.12
+  still installed, export what it holds to a format 0.11 opens (`cad export part.xbf part.step`), losing what only an
+  `.xbf` keeps.

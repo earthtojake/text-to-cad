@@ -7,6 +7,8 @@ is in ``cad`` now; releases already installed on computers start them by these n
 - ``_internal.engine_daemon``: the viewer service, as the clients of 0.10.0 to 0.11.11 start it and as this release
   does, by the name the process lists of every release know: ``cad._viewer.service``.
 - ``_internal.proxy``: what the ``cad`` command that 0.10.0 to 0.11.11 wrote runs: ``cad._compat.bridge.proxy``.
+- ``cli``: how 0.11 and earlier ran a command as a module (``python -m cad_server.cli.<type> <operation>``), which
+  runs nothing and answers in the one line ``cad`` gives the same spelling.
 
 ``cad_server.__version__`` is cad's.
 """
