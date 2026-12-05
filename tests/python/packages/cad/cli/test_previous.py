@@ -1363,6 +1363,29 @@ class RunContextTest(unittest.TestCase):
                 if not restart:
                     self.assertIn(said, report["cache"]["changed"][0], name)
 
+    def test_another_spelling_of_the_program_is_the_same_arguments_and_another_program_is_not(self) -> None:
+        # The program is the file it names: absolute, relative, from a folder below, it is one program.
+        here = os.getcwd()
+        os.chdir(self.folder)
+        self.addCleanup(os.chdir, here)
+        (self.folder / "sub").mkdir()
+        (self.folder / "driver.py").write_text("", encoding="utf-8")
+        spellings = (str(self.script), os.path.join(".", "argued.py"), os.path.join("sub", "..", "argued.py"))
+        for name, arguments in (("body", ("3",)), ("parsed", ("--depth", "6"))):
+            def build(program: str) -> dict:
+                (report,) = engine_restart.build(self.script, [name], cwd=self.folder, argv=[program, *arguments])
+                self.assertTrue(report["ok"], report)
+                return report
+
+            build("argued.py")
+            for spelling in spellings:
+                self.assertEqual(build(spelling)["cache"], {"used": True, "from": "memory"}, (name, spelling))
+            engine_restart.restart()
+            self.assertEqual(build(spellings[0])["cache"], {"used": True, "from": "xbf"}, name)
+            report = build("driver.py")
+            self.assertEqual(report["bodies"][f"argued.py::{name}"], "run", name)
+            self.assertIn("sys.argv changed", report["cache"]["changed"][0], name)
+
     def test_a_model_that_reads_no_argument_is_taken_whatever_they_are(self) -> None:
         self.build("plain")
         for arguments in (("25",), ("--depth", "9"), ()):

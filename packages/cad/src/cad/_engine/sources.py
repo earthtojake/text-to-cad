@@ -207,6 +207,17 @@ def _reads_arguments(value: Any, rest: tuple) -> bool:
     return isinstance(name, str) and name.partition(".")[0] in _ARGUMENT_READERS
 
 
+def _arguments_digest() -> str:
+    """The program's arguments as a key holds them: ``sys.argv`` as it is now (in a worker, the run's), the program
+    itself by the file it names -- its real path, where it names one -- so the same program spelled another way
+    (``m.py``, its absolute path, ``../m.py`` from a folder below) is the same arguments, and another program is
+    not; a program that names no file (``-c``) by its text."""
+    argv = [str(each) for each in sys.argv]
+    if argv and argv[0] and os.path.exists(argv[0]):
+        argv[0] = os.path.normcase(os.path.realpath(argv[0]))
+    return _hash([repr(argv)])
+
+
 def _reads_dict(node: ast.AST) -> bool:
     return isinstance(node, ast.Attribute) and node.attr == "__dict__"
 
@@ -1779,10 +1790,10 @@ class Symbols:
             fallbacks.setdefault(target, reason)
         if fallbacks:
             # A module's bytes say nothing of what its load made of the run's arguments (a parsed namespace, a
-            # table chosen by a flag): those count with it, the program's own name aside, as a binding of the
-            # body's own module.
+            # table chosen by a flag): those count with it, as a function that reads them counts them
+            # (``_arguments_digest``), as a binding of the body's own module.
             own = getattr(function, "__module__", None)
-            pair = (f"{own}:sys.argv[1:]", _hash([repr([str(each) for each in sys.argv[1:]])]))
+            pair = (f"{own}:sys.argv", _arguments_digest())
             pairs.add(pair)
             owners.setdefault(pair, own)
         self._held.append(function)
@@ -2178,8 +2189,9 @@ class Symbols:
 
     def _arguments(self, node: _Node, owner: str | None) -> None:
         """A function that reads the program's arguments is made of them: ``sys.argv`` as it is now, the
-        run's own (``build.build``'s ``argv``), counts as a binding of the module that reads it."""
-        node.add((f"{owner}:sys.argv", _hash([repr([str(each) for each in sys.argv])])), owner)
+        run's own (``build.build``'s ``argv``), the program by the file it names (``_arguments_digest``), counts as
+        a binding of the module that reads it."""
+        node.add((f"{owner}:sys.argv", _arguments_digest()), owner)
 
     def _module_value(self, module: types.ModuleType, path: str, node: _Node, where: str, info: _Code | None,
                       locals_: set[str]) -> None:

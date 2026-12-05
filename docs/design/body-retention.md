@@ -24,9 +24,11 @@ arguments -- is one coarse entry above its calls, kept in the worker's memory
   in a library folder is said on the build's log, since its edits rebuild nothing;
 - the run's arguments, where it reads them: a function that reads `sys.argv`, or names a standard parser of
   it (`argparse`, `optparse`, `getopt`), counts by `sys.argv` as it is when the key is made, which in a worker
-  is the run's (**Running a model**, `sources.py`, `Symbols._arguments`); a top-level name bound from an
-  argument counts by its value like any other; and a module that falls back to its bytes counts by the
-  arguments after the program's name too, since its bytes say nothing of what its load made of them;
+  is the run's (**Running a model**, `sources.py`, `Symbols._arguments`), the program by the file it names
+  (its real path, `_arguments_digest`): `m.py`, its absolute path and `../m.py` from a folder below are one
+  program, another file is another, and a program that names no file counts by its text; a top-level name
+  bound from an argument counts by its value like any other; and a module that falls back to its bytes counts
+  by the arguments too, counted so, since its bytes say nothing of what its load made of them;
 - what the load of each first-party module does beyond the module's own names (`sources.py`, `effects`,
   `Symbols._load`): its top-level statements that act on something else, read as a function is, by their
   instructions and what they reach, in every body the load serves, with the `if`, `for`, `while`, `with`, `try`
