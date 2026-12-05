@@ -17,9 +17,11 @@ and the verb tools, `cad_inspect`, `cad_snapshot`, `cad_export` and `cad_dfm`; e
 command's parser -- its title the command, its description the verb's summary and forms, an argument per positional
 and option with the parser's own help: the file is `source`, the file `cad export` and `cad snapshot` write `dst`,
 `--min-volume` is `min_volume`, a repeated option an array, a switch a boolean. A call runs the command with `--json`,
-in a process of its own, from the agent's folder (where any other path an option names is read from), and answers what
-it printed: its JSON as the result's structured content and as its text, and a refusal of the command's own (`{"ok":
-false, "error", "reason"}`) as an error result with that JSON. `cad_snapshot` answers beside its JSON each picture the
+in a process of its own, from the agent's folder (where any other path an option names is read from), its words handed
+on its standard input, never on its command line, which holds less than a call may give (a Quick Edit packet's ink
+passes Windows' 32,767 characters), and answers what it printed: its JSON as the result's structured content and as
+its text, and a refusal of the command's own (`{"ok": false, "error", "reason"}`) as an error result with that JSON; a
+process that cannot be started is an error result that says why. `cad_snapshot` answers beside its JSON each picture the
 command wrote, read from the file its answer names (`output`, or each of `pictures`'), as MCP image content (base64,
 `image/png`), so an agent that cannot open a file of this computer still sees it: at most 8 pictures, each at most 3
 MiB of PNG (its base64 under the 5 MB an image most hosts take, `catalog.IMAGES`); one past either, gone or no PNG is

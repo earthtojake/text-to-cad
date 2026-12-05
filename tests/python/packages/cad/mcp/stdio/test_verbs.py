@@ -14,6 +14,7 @@ from __future__ import annotations
 
 import base64
 import json
+import math
 import os
 import shutil
 import subprocess
@@ -136,6 +137,27 @@ class VerbTools(unittest.TestCase):
                     printed = self._command(call["name"], arguments)
                     self.assertEqual(printed[0], error)
                     self.assertEqual(mismatches(exchange["structuredContent"], self._out(printed[1])), [])
+
+    def test_a_packet_longer_than_a_command_line_reaches_its_command_whole(self) -> None:
+        # A Quick Edit packet carries each ink mark's points: a few strokes pass what one word of a command line holds
+        # on Linux (128 KiB) and what a whole command line holds on Windows (32,767 characters).
+        cube = self.work / "cube.stl"
+        cube.write_text(json.loads((DATA / "cad_snapshot.json").read_text(encoding="utf-8"))["files"]["cube.stl"],
+                        encoding="utf-8", newline="\n")
+        count = 12000
+        ring = [value for step in range(count) for value in (round(10 + 8 * math.cos(2 * math.pi * step / count), 4),
+                                                             round(10 + 8 * math.sin(2 * math.pi * step / count), 4), 20)]
+        packet = json.dumps({"input": str(cube), "annotation": {"units": "mm", "parts": {}, "marks": [
+            {"kind": "stroke", "points": ring, "color": "#ff0000"}]}, "jobs": [
+            {"camera": "top", "outputs": [{"path": str(self.work / "ink.png"), "width": 320, "height": 240}]}]})
+        self.assertGreater(len(packet), 200_000)
+        stdio = Stdio(self, self.env)
+        stdio.result("initialize", CODEX)
+        answered = stdio.tool("cad_snapshot", {"job": packet})
+        self.assertFalse(answered.get("isError"), answered)
+        (picture,) = answered["structuredContent"]["pictures"]
+        self.assertEqual(Path(picture["output"]), self.work / "ink.png")
+        self.assertEqual(base64.b64decode(answered["content"][1]["data"]), (self.work / "ink.png").read_bytes())
 
 
 if __name__ == "__main__":

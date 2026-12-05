@@ -170,6 +170,21 @@ class CommandRefused(ToolFailed):
         super().__init__(said, _VERB_FAILURES.get(answer["reason"], "other"), structured=answer)
 
 
+# What a verb tool's process runs (``_verb``): the ``cad`` command, handed its words -- their JSON, one line -- on its
+# standard input, never on its command line, which holds less than a call may give (one word 128 KiB on Linux, the
+# whole line 32,767 characters on Windows: a Quick Edit packet's ink passes both).
+_COMMAND = ("import json, os, sys\n"
+            "from cad._state.places import standard_input_aside\n"
+            "given, line = standard_input_aside(), b''\n"
+            "while b'\\n' not in line:\n"
+            "    read = os.read(given, 65536)\n"
+            "    if not read:\n"
+            "        break\n"
+            "    line += read\n"
+            "from cad._cli import main\n"
+            "sys.exit(main(json.loads(line)))\n")
+
+
 def _object(properties: dict[str, Any] | None = None, required: list[str] | None = None) -> dict[str, Any]:
     schema: dict[str, Any] = {"type": "object", "properties": properties or {}, "additionalProperties": False}
     if required:
@@ -993,7 +1008,9 @@ class Server:
         text, and after it, where the tool answers its pictures (``cad_snapshot``), each picture the command wrote as
         image content (``pictures``). A refusal of the command's own (``{"ok": false, "error", "reason"}``, its failure contract) is an
         error result with that JSON. The source and the file it writes are named by absolute path, as every tool of
-        this server names a model; a document id or a share's link is the command's to read."""
+        this server names a model; a document id or a share's link is the command's to read. The command's words go on
+        its standard input (``_COMMAND``), so an argument of any length reaches it whole; a process that cannot be
+        started is the call's error, in words that say why."""
         from cad._cli.errors import REASONS
         from cad._engine.ids import is_id
 
@@ -1017,8 +1034,12 @@ class Server:
         from cad._state.places import windowless
 
         folder = self.caller.start if isinstance(self.caller.start, str) and os.path.isdir(self.caller.start) else None
-        done = subprocess.run([sys.executable, "-P", "-m", "cad._cli", *words], cwd=folder, stdin=subprocess.DEVNULL,
-                              capture_output=True, check=False, **windowless())
+        try:
+            done = subprocess.run([sys.executable, "-P", "-c", _COMMAND], input=json.dumps(words).encode("ascii") + b"\n",
+                                  cwd=folder, capture_output=True, check=False, **windowless())
+        except OSError as error:  # the system started no process (no memory, no Python where it was)
+            raise ToolFailed(f"cad {words[0]} could not be started: {sys.executable}: {error.strerror or error}",
+                             "other") from error
         said = done.stdout.decode("utf-8", "replace").strip()
         try:
             answer = json.loads(said)
