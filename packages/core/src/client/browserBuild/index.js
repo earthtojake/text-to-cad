@@ -130,8 +130,9 @@ export function withBrowserBuild(client, { base = BROWSER_BUILD_BASE, eager = fa
     worker.onmessage = ({ data }) => {
       if (data?.progress) {
         status.progress = data.progress;
-        const { stage, done, total } = data.progress;
-        show(`In-browser build: ${STAGES[stage] || stage}${stage === "download" ? ` ${MB(done)} / ${MB(total)} MB` : ""}`);
+        const { stage, done, total, downloaded, cached } = data.progress;
+        show(`In-browser build: ${STAGES[stage] || stage}${stage === "download" ? ` ${MB(done)} / ${MB(total)} MB`
+          + ` (${MB(downloaded)} MB downloaded, ${MB(cached)} MB from this browser's cache)` : ""}`);
         return;
       }
       const held = waiting.get(data?.id);
@@ -144,7 +145,9 @@ export function withBrowserBuild(client, { base = BROWSER_BUILD_BASE, eager = fa
     await ask({ op: "place", files });
     status.started = { ...status.started, ...started, readyAt: performance.now() };
     status.state = "ready";
-    show(`In-browser build: ready (${MB(started.bytes)} MB fetched, started in ${(started.timings.total / 1000).toFixed(1)} s)`);
+    const { downloaded, cached, transferred } = started.bytes;
+    show(`In-browser build: ready in ${(started.timings.total / 1000).toFixed(1)} s (${cached ? `${MB(cached)} MB from this browser's cache, ` : ""}`
+      + `${MB(downloaded)} MB downloaded, ${MB(transferred)} MB over the network)`);
   })().catch((error) => { status.state = "failed"; show(`In-browser build: failed (${error.message})`); ready = null; throw error; }));
   if (eager) void start().catch(() => {});
   // The source read as the page opens, so the rows know which parameters are plain numbers.

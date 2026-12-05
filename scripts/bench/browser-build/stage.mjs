@@ -93,7 +93,9 @@ const packages = lock.packages.map((pin) => {
 const zip = sourceZip(path.join(ROOT, "packages/cad/src"));
 const cad = { file: `cad-src.${sha256(zip).slice(0, 16)}.zip`, bytes: zip.length };
 fs.writeFileSync(path.join(base, cad.file), zip);
-fs.writeFileSync(path.join(base, "kernel.json"), JSON.stringify({ pyodide: "pyodide/", pyodideBytes, packages, cad }, null, 1));
+// The kernel's version, which names the page's Cache Storage of its files: its pins and cad's source.
+const version = sha256(JSON.stringify({ core: lock.core.map((pin) => pin.sha256), packages: packages.map((entry) => entry.file), cad: cad.file })).slice(0, 16);
+fs.writeFileSync(path.join(base, "kernel.json"), JSON.stringify({ version, pyodide: "pyodide/", pyodideBytes, packages, cad }, null, 1));
 // As the share service's deploy writes them (apps/share/build.mjs), and the kernel's files kept by the browser for
 // good: each is named by its version, or by its digest (cad's source). kernel.json is not, and is asked again.
 fs.writeFileSync(path.join(out, "_headers"), "/*\n  X-Robots-Tag: noindex, nofollow\n/cad-occt/*.wasm\n  Cache-Control: public, max-age=31536000, immutable\n"

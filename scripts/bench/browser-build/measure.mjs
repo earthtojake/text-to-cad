@@ -11,7 +11,8 @@
 //               (its token in the address)
 // --engine      the page's own engine previews (no flag added)
 // --param       the parameter changed; --values the values set one after another (the first is the cold change)
-// --warm-cache  open the page twice in one browser context, measuring the second: the kernel's files from the cache
+// --warm-cache  open the page twice in one browser profile, measuring the second (a refresh): the kernel's files from
+//               the browser's caches; --no-http-cache keeps them from its HTTP cache, leaving the page's Cache Storage
 // --out         write the result as JSON there too
 // Run one at a time: a heavy model's kernel holds gigabytes.
 import fs from "node:fs";
@@ -24,7 +25,8 @@ import { fileURLToPath } from "node:url";
 const ROOT = path.resolve(path.dirname(fileURLToPath(import.meta.url)), "../../..");
 const { chromium } = createRequire(path.join(ROOT, "package.json"))("playwright");
 const { values: options } = parseArgs({ options: { url: { type: "string" }, param: { type: "string" }, values: { type: "string" },
-  engine: { type: "boolean", default: false }, "warm-cache": { type: "boolean", default: false }, out: { type: "string" },
+  engine: { type: "boolean", default: false }, "warm-cache": { type: "boolean", default: false },
+  "no-http-cache": { type: "boolean", default: false }, out: { type: "string" },
   timeout: { type: "string", default: "900" } } });
 if (!options.url || !options.param || !options.values) {
   console.error("usage: measure.mjs --url URL --param NAME --values A,B,... [--engine] [--warm-cache] [--out FILE]");
@@ -76,7 +78,10 @@ function renderers(browserPid) {
 
 // CHROMIUM: a browser of its own (the one Playwright installed, else).
 const launch = { headless: true, ...(process.env.CHROMIUM ? { executablePath: process.env.CHROMIUM } : {}),
-  args: ["--use-angle=swiftshader", "--enable-unsafe-swiftshader", "--ignore-gpu-blocklist"] };
+  args: ["--use-angle=swiftshader", "--enable-unsafe-swiftshader", "--ignore-gpu-blocklist",
+    // --no-http-cache: a browser whose HTTP cache keeps none of the kernel's files (a proxy's headers that forbid it),
+    // so a refresh finds them in the page's Cache Storage alone.
+    ...(options["no-http-cache"] ? ["--disk-cache-size=1"] : [])] };
 const sized = { viewport: { width: 1400, height: 900 }, deviceScaleFactor: 1 };
 // The browser is this process's child: its renderers are found under this process.
 const browserPid = process.pid;
