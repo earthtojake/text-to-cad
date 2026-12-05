@@ -308,7 +308,8 @@ def start(port: int | None = None, host: str | None = None) -> str:
     """This release's server running: the one function that starts a server (``cad server start``, ``cad mcp``),
     once room is made for it (``make_way``) -- started (``_spawn``; ``port``, the HTTP port it must take, ``host`` the
     address it must bind: ``cad viewer --port``, ``--host``) and waited
-    for until its door answers. Starts at the same moment end with one server, by the daemon's lock, and none of them
+    for until its door answers, a stop meanwhile waiting for it to stop the server it started (``_underway``). Starts
+    at the same moment end with one server, by the daemon's lock, and none of them
     stops the server another of them started (``make_way``): each says it ran or joined it. While cad's own update
     switches away from this release (``LEAVING``: the daemon launched stood aside for it, or this start became the
     update) it launches nothing and takes no exit of what it launched for a failure: a daemon launched then would run
@@ -337,6 +338,53 @@ def start(port: int | None = None, host: str | None = None) -> str:
         if not _refused(error):
             raise
         raise _denied(f"writing in the runtime folder: {error.strerror or error}") from None
+    held = _underway()
+    try:
+        return _launched(port, host, held)
+    finally:
+        _let_go(held)
+
+
+def _start_path() -> Path:
+    """The lock a start holds while the server it launches comes up (``_underway``), beside the server's own."""
+    return places.engine_dir() / f"{places.NAME}.starting"
+
+
+def _underway() -> Any:
+    """A start's lock (``_start_path``), taken as it launches its server and held until the start ends: a stop
+    meanwhile, which finds no door open yet nor, in the server's first moments, its lock taken, waits for the start
+    and then stops the server it started (``_coming``), never missing one about to run. None where another start holds
+    it: that start's server is the one this start ends with too. A stop looking takes it for a moment, which a few
+    tries outlast."""
+    for _ in range(5):
+        held = _lock(_start_path())
+        if held is not None:
+            return held
+        time.sleep(0.01)
+    return None
+
+
+def _let_go(held: Any) -> None:
+    """A start's lock (``_underway``) let go and its file removed -- on POSIX while still held, so the name never names
+    another start's; on Windows, which removes no open file, after. Nothing where it is None or let go already."""
+    if held is None or held.closed:
+        return
+    path = _start_path()
+    if not places.WINDOWS and places.names(held, path):
+        path.unlink(missing_ok=True)
+    held.close()
+    if places.WINDOWS:
+        try:
+            path.unlink()
+        except OSError:
+            pass  # open in another process now, a start's or a stop's: a later start removes it
+
+
+def _launched(port: int | None, host: str | None, held: Any) -> str:
+    """``start``'s server launched and waited for until its door answers: what was done, in one line. ``held``, the
+    start's lock (``_underway``), is let go once the start stands by for cad's own update (``LEAVING``): the server
+    that comes next is the update's to start, and a stop meanwhile, the update's own among them, does not wait for
+    this start."""
     process = _spawn(port, host)
     began = time.monotonic()
     deadline = began + START_SECONDS
@@ -349,6 +397,7 @@ def start(port: int | None = None, host: str | None = None) -> str:
             # release, its upgrade and its server's start may outlast a start's wait on a slow computer. Waited for
             # while it beats (``LEAVING``), a start's wait at a time.
             stood_by, deadline = True, time.monotonic() + START_SECONDS
+            _let_go(held)
         time.sleep(0.02)
         code = process.poll()
         if code is not None and _leaving():
@@ -357,6 +406,7 @@ def start(port: int | None = None, host: str | None = None) -> str:
             # second a daemon is given before another is launched begins once the switch has ended.
             stood_by = waited = True
             began = time.monotonic()
+            _let_go(held)
             continue
         if code and not waited:  # it could not take its lock or listen: said now, not after the timeout
             raise _not_started(code)
@@ -621,12 +671,17 @@ def sweep(*, stop: bool, seconds: float = 60.0, leave: str | None = None) -> dic
     noted first for the next server (``_note_pages``); a live one left running listed in ``running``. The door and
     lock files of a dead one -- nothing answers there and nobody holds its lock -- are removed (``removed``). A
     daemon starting or stopping holds its lock before it listens and until it has left, so its files are never
-    taken. ``leave``: a release whose servers, and a newer one's, are left running, never told to stop (``make_way``,
+    taken. With ``stop``, a server that does not answer yet is waited for first, ``seconds`` at most (``_coming``): a
+    start's, until that start has ended, and one that holds its lock with its door closed, until it answers or has
+    gone; so a stop stops a server that was starting, rather than find nothing and leave it to run. ``leave``: a
+    release whose servers, and a newer one's, are left running, never told to stop (``make_way``,
     this release): read from the greeting of the very connection the stop would go by, and a server of it answering
     while the one told to stop goes is that one gone, as is a door that answers no more by ``seconds``
     (``wait_gone``)."""
     found: dict[str, list[str]] = {"stopped": [], "running": [], "removed": []}
     for endpoint in places.endpoints():
+        if stop:
+            _coming(endpoint, time.monotonic() + seconds)
         if _answering(endpoint.address):
             if not stop:
                 found["running"].append(str(endpoint.address))
@@ -650,6 +705,30 @@ def sweep(*, stop: bool, seconds: float = 60.0, leave: str | None = None) -> dic
             continue
         found["removed"] += _remove_dead(endpoint)
     return found
+
+
+def _coming(endpoint: places.Endpoint, deadline: float) -> None:
+    """Waited for, until ``deadline`` at most: a start under way (its lock held, ``_underway``), which launched a server
+    that holds no lock in its first moments, until the start has ended -- its server answering, or the start failed
+    --; then, while nothing answers at ``endpoint``, a server that holds its lock there (``endpoint.lock``): one
+    starting, which takes it before its door opens, until it answers, and one stopping, which closes its door first,
+    until it has gone."""
+    while time.monotonic() < deadline:
+        if not _held(_start_path()) and (_answering(endpoint.address) or not _held(endpoint.lock)):
+            return
+        time.sleep(0.05)
+
+
+def _held(path: Path) -> bool:
+    """Whether another holds the lock at ``path``: taken here, and let go at once, where it is free; never made where
+    its file is not, nor taken in a folder another can change (``places.folder_refusal``)."""
+    if not path.exists() or places.folder_refusal(path.parent) is not None:
+        return False
+    held = _lock(path)
+    if held is None:
+        return True
+    held.close()
+    return False
 
 
 def _remove_dead(endpoint: places.Endpoint) -> list[str]:
