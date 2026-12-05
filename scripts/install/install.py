@@ -13,7 +13,9 @@ plugin install``, which carries the one table of them. It does these things alon
    --managed-python --python 3.14 cad``, PyPI's newest. One that does not start (a tool Windows left half-replaced)
    is installed again whole, ``uv tool install --force ...``, PyPI's newest: the one repair, which cad's own update
    and the skills' Setup line run too. First the ``cad`` command 0.10.0-0.11.11 wrote in uv's bin folder goes, where it is
-   provably ours (``old_launcher``); another program's ``cad`` there stops this step, in one line. On Windows a
+   provably ours (``old_launcher``); another program's ``cad`` there stops this step, in one line that names what
+   takes it away. A uv tool made under one of cad's earlier names (``uv tool install cad-server``), whose command is
+   ``cad``, is cad already: cad is installed over its command and that tool removed (``leave_earlier``). On Windows a
    ``cad.exe`` that runs is renamed out of uv's way (``set_aside``), never a reason to stop; what a run set aside and
    could not delete, a later run deletes (``tidy``). Where uv is about to install cad's environment again on Windows,
    every process that runs from it (or from uv's ``cad.exe``) is stopped first and waited for until it is gone
@@ -465,13 +467,28 @@ def launcher_folders(here: Here, folder: Path) -> List[Path]:
     return list(dict.fromkeys([folder, Path(here.environ.get("CAD_LAUNCHER_DIR") or here.home / ".local" / "bin")]))
 
 
+# The names cad was published under before, each still a package that is cad at its release and nothing else. A uv
+# tool made by one of them (``uv tool install cad-server``) whose command is uv's ``cad`` is cad under its earlier
+# name: ``install_cad`` installs cad in its place.
+EARLIER_NAMES = ("cad-server", "cad-mcp", "cadgen")
+
+
+def owner(here: Here, folder: Path, tools: Dict[str, Tool]) -> Optional[str]:
+    """The tool of uv's, other than ``cad``, that lists the ``cad`` command in uv's bin folder ``folder`` as its own
+    (uv installs no other tool's command over it: ``Executable already exists``); None where none does."""
+    command = os.path.normcase(str(folder / launcher_names(here)[0]))
+    return next((name for name, tool in tools.items() if name != "cad"
+                 and any(os.path.normcase(path) == command for path in tool.commands.values() if path)), None)
+
+
 def make_room(here: Here, folder: Path, tools: Dict[str, Tool]) -> Tuple[Optional[str], List[Tuple[Path, Path]]]:
     """The ``cad`` command of 0.10.0-0.11.11 (``old_launcher``) set aside, beside itself under a name no shell runs,
     in each of ``launcher_folders``; with it, on Windows, 0.10's cad.cmd (a cad.exe that runs can be renamed, not
     deleted), and the Python 0.11's cad.exe ran (``launcher_python``). ``settle`` deletes them once uv's cad is in, and
     puts them back where it is not; one still in use then stays for a later run (``tidy``). Why the
     install cannot go on, or None: another program's ``cad`` in ``folder``, which uv would not replace (one no tool of
-    uv's lists), or ours that cannot be moved; and what was set aside."""
+    uv's lists, or the command of another tool of uv's that is none of cad's earlier names: ``owner``), or ours that
+    cannot be moved; and what was set aside."""
     names = launcher_names(here)
     listed = {os.path.normcase(path) for tool in tools.values() for path in tool.commands.values() if path}
     found = [where / name for where in launcher_folders(here, folder) for name in names if old_launcher(where / name)]
@@ -482,6 +499,10 @@ def make_room(here: Here, folder: Path, tools: Dict[str, Tool]) -> Tuple[Optiona
                     "Run `pipx uninstall cad`, then run this again."), []
         return (f"cad: not installed: {here.shown(command)} is another program's cad command, which uv will not "
                 "replace. Move it away, then run this again."), []
+    other = owner(here, folder, tools)
+    if "cad" not in tools and other is not None and other not in EARLIER_NAMES:
+        return (f"cad: not installed: {here.shown(command)} is the cad command of {other}, another of uv's tools, "
+                f"which uv will not replace. Run `uv tool uninstall {other}`, then run this again."), []
     moved: List[Tuple[Path, Path]] = []
     for path in found:
         python = launcher_python(path)
@@ -815,7 +836,10 @@ def install_cad(here: Here) -> Cad:
     """Step 2 (see the module): the ``cad`` command, a uv tool at PyPI's newest release, only where uv has no ``cad``
     tool, or one whose command does not start (installed again); one that starts, at any release, is not installed
     again (``Cad.there``: ``update`` is what brings it up to date). A ``cad`` anything else put in uv's bin folder
-    (pipx, say) stops the step in one line (``make_room``): uv installs no second cad over it. uv's output shown as
+    (pipx, say) stops the step in one line (``make_room``): uv installs no second cad over it. One exception: where
+    the command is that of a uv tool made under one of cad's earlier names (``EARLIER_NAMES``: ``uv tool install
+    cad-server``), cad is installed over it (``--force``) and then that tool is removed (``leave_earlier``): the one
+    cad of the computer is uv's tool ``cad``, which updates itself. uv's output shown as
     it runs. On Windows a ``cad.exe`` that
     runs never stops it: each one in uv's way is renamed aside first (``set_aside``), and what is left set aside is
     deleted by a later run (``tidy``)."""
@@ -836,6 +860,10 @@ def install_cad(here: Here) -> Cad:
         print(problem, flush=True)
         return Cad(None, 1)
     again = False
+    earlier = owner(here, folder, tools) if tool is None else None  # one of ``EARLIER_NAMES``: ``make_room`` passed it
+    if earlier is not None:
+        print(f"cad is installed here under its earlier name, {earlier}: installing it as cad with uv, in that "
+              "tool's place.", flush=True)
     if tool is not None:
         tool_command = tool.commands.get("cad") or command
         ran = here.run([tool_command, "--version"], timeout=60)
@@ -848,21 +876,26 @@ def install_cad(here: Here) -> Cad:
         print(f"cad {tool.version} is installed but does not start: installing it again with uv.", flush=True)
         again = True
     # Windows: a cad.exe that runs (the typed `cad update` of 0.11.0-0.11.11 that ran this, say) is out of uv's way.
-    aside = set_aside(folder, tool) if here.windows else []
+    aside = set_aside(folder, tool if earlier is None else tools[earlier]) if here.windows else []
+    if earlier is not None and tools[earlier].env:
+        env = Path(tools[earlier].env)  # what runs from the earlier tool's environment holds the command uv replaces
     if env is not None and env.is_dir():
         # Windows: uv installs the environment again only once nothing runs from it.
         stopped, left = stop_environment(here, env, folder)
         if stopped:
             print(f"Stopped what ran from cad's environment, so uv can install it again: {', '.join(stopped)}"
                   + (f" (still there: {', '.join(map(str, left))})" if left else "") + ".", flush=True)
-    if not again:
+    if not again and earlier is None:
         print("Installing cad with uv. The first run downloads it, which takes a minute.", flush=True)
+    force = again or earlier is not None  # over a command the earlier name's tool lists, uv installs only by --force
     try:
-        code = subprocess.call([uv, "tool", "install", *(["--force"] if again else []), *UV_TOOL_ARGS, "cad"],
+        code = subprocess.call([uv, "tool", "install", *(["--force"] if force else []), *UV_TOOL_ARGS, "cad"],
                                env=here.environ, stdin=subprocess.DEVNULL)
     except OSError as error:
         code = 127
         print(f"cad: failed: {error}", flush=True)
+    if not code and earlier is not None:
+        code = leave_earlier(here, uv, earlier, Path(command))
     put_back(aside, not code)
     settle(here, moved, not code)  # the earlier command back where uv's is not in
     if code:
@@ -873,6 +906,26 @@ def install_cad(here: Here) -> Cad:
     tool = uv_tools(here, uv).get("cad")
     on_path(here, uv, folder)
     return Cad(tool.version if tool else None, 0, (tool.commands.get("cad") if tool else None) or command)
+
+
+def leave_earlier(here: Here, uv: str, earlier: str, command: Path) -> int:
+    """cad is installed as uv's tool ``cad`` by now, over the ``cad`` command the tool of its earlier name ``earlier``
+    listed: that tool removed with uv's own ``uv tool uninstall``, which also deletes the command it listed (measured,
+    uv 0.13: the one in uv's bin folder, cad's by then), so uv writes cad's command again (``uv tool install
+    --force``, nothing downloaded twice). Until this order nothing is removed before cad is in: an install that
+    fails leaves the earlier tool and its command as they were. What uv printed is shown only where it failed. 0, or
+    the exit status of the step that put no command back; a tool uv could not remove stays, said in one line, and is
+    no failure of the run."""
+    gone = here.run([uv, "tool", "uninstall", earlier], timeout=300)
+    if not gone.ok:
+        print(f"uv's tool {earlier} could not be removed ({gone.last()}): `uv tool uninstall {earlier}` removes it.",
+              flush=True)
+    if os.path.lexists(command):
+        return 0
+    back = here.run([uv, "tool", "install", "--force", *UV_TOOL_ARGS, "cad"], timeout=900)
+    if not back.ok:
+        print(back.out.rstrip(), flush=True)
+    return back.code
 
 
 def over_line(stream: Any, line: str) -> bool:

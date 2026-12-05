@@ -305,6 +305,44 @@ class InstallScriptTests(AgentApps):
         self.assertEqual(1, done.returncode)
         self.assertIn("is another program's cad command", done.stdout)
 
+    def test_cad_under_an_earlier_name_is_installed_as_cad_and_another_tool_s_cad_names_its_one_step(self) -> None:
+        """cad-server was the name of the package that carried the ``cad`` command, and stays an alias of cad: a uv
+        tool made by it lists uv's ``cad`` as its own, and uv installs no other tool's command over one (``Executable
+        already exists``). The run ends there with cad installed as uv's tool ``cad``, in three of uv's own steps,
+        in the one order that never leaves the computer without a cad: cad over the command, the earlier tool
+        removed (which deletes that command), the command written again."""
+        self.tools(**{"cad-server": "0.11.22"})
+        done = self.run_install(FAKE_PYPI="5.0.0")
+        self.assertEqual(0, done.returncode, done.stdout + done.stderr)
+        self.assertIn("cad is installed here under its earlier name, cad-server: installing it as cad with uv, in "
+                      "that tool's place.", done.stdout)
+        self.assertNotIn("run this again", done.stdout)
+        self.assertEqual([argv[1:] for argv in self.calls("uv") if argv[1:2] in (["install"], ["uninstall"])],
+                         [["install", "--force", *install.UV_TOOL_ARGS, "cad"], ["uninstall", "cad-server"],
+                          ["install", "--force", *install.UV_TOOL_ARGS, "cad"]])
+        self.assertEqual(json.loads((self.root / "uv.json").read_text(encoding="utf-8")), {"cad": "5.0.0"})
+        self.assertTrue((self.uv_bin / "cad").is_file(), "the command is there at the end")
+        self.assertEqual(self.calls("cad"), [ASKED, HANDED, AUTO_ON], "and the plugin's step is that cad's")
+        # A second run finds cad, uv's tool, and installs nothing.
+        done = self.run_install(FAKE_PYPI="5.0.0")
+        self.assertEqual((done.returncode, self.installs()), (0, []), done.stdout + done.stderr)
+        # Where uv cannot install cad, nothing was removed: the earlier tool and its command are as they were.
+        self.tools(**{"cad-server": "0.11.22"})
+        done = self.run_install(FAKE_FAIL="uv:install")
+        self.assertEqual(1, done.returncode)
+        self.assertEqual(json.loads((self.root / "uv.json").read_text(encoding="utf-8")), {"cad-server": "0.11.22"})
+        self.assertTrue((self.uv_bin / "cad").is_file())
+        self.assertEqual([argv for argv in self.calls("uv") if argv[:2] == ["tool", "uninstall"]], [])
+        # A tool that is none of cad's names and has a cad command of its own is the person's: left as it is, and
+        # the one line names uv's own command that takes it away.
+        self.tools(**{"other-cad": "2.0.0"})
+        done = self.run_install()
+        self.assertEqual(1, done.returncode, done.stdout + done.stderr)
+        self.assertIn("cad: not installed: ~/.local/bin/cad is the cad command of other-cad, another of uv's tools, "
+                      "which uv will not replace. Run `uv tool uninstall other-cad`, then run this again.", done.stdout)
+        self.assertEqual([argv[1:2] for argv in self.calls("uv") if argv[1:2] in (["install"], ["uninstall"])], [])
+        self.assertEqual(json.loads((self.root / "uv.json").read_text(encoding="utf-8")), {"other-cad": "2.0.0"})
+
     def test_the_old_cad_command_goes_and_another_program_s_stops_the_cad_step(self) -> None:
         # 0.10.0-0.11.11 wrote ~/.local/bin/cad, an sh script with our mark: set aside before uv puts its own there,
         # and put back where uv fails, so the computer keeps a cad command.

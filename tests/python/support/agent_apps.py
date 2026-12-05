@@ -45,7 +45,8 @@ THEIRS = "---\nname: {name}\ndescription: someone else's\n---\n"
 # FAKE_UV_INSTALLER there (a stand-in of uv's own installer); uv's tools are FAKE_UV_STATE's ({name: version}), their commands in
 # FAKE_UV_BIN: `uv tool list` lists them, `uv tool install` records one (`cad`, unversioned: FAKE_PYPI; at
 # FAKE_NO_COMMAND, a release with no command, it fails and takes the tool away, as uv does) and writes its command, a
-# stand-in (its receipt names an `editable` requirement where it was one); `gemini extensions uninstall
+# stand-in (its receipt names an `editable` requirement where it was one), but, as uv, not over a command another
+# tool lists unless `--force` says so, and `uv tool uninstall` deletes the command with the tool; `gemini extensions uninstall
 # <name>` removes that extension's folder, and, with FAKE_GEMINI_RECORD, `gemini extensions install <url> --ref <ref>`
 # writes its record; `copilot plugin` keeps its catalogs in ~/.copilot/settings.json and its plugins in
 # ~/.copilot/config.json as Copilot CLI does, its `marketplace add` failing for a catalog it has already, `install`
@@ -145,7 +146,10 @@ STAND_IN = textwrap.dedent('''\
             print("" if tools else "No tools installed")
         elif sys.argv[2] == "uninstall":
             tools.pop(sys.argv[-1], None)
-            command.unlink()
+            command.unlink()  # as uv: the command the tool listed goes, whichever tool's it is by now
+        elif "--force" not in sys.argv and command.exists() and [tool for tool in tools if tool != "cad"]:
+            print("error: Executable already exists: cad (use `--force` to overwrite)")  # another tool lists it
+            sys.exit(2)
         elif sys.argv[-1].partition("==")[2] == os.environ.get("FAKE_NO_COMMAND"):  # as uv: the whole tool goes
             print("No executables are provided by package `cad`; removing tool")
             tools.pop("cad", None)

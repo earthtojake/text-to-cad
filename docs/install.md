@@ -17,7 +17,11 @@ It does five things, and nothing else:
 1. Installs [uv](https://docs.astral.sh/uv/) if it is missing. Where uv is older than 0.9.0, it updates
    it, or installs a newer one beside it with uv's own installer.
 2. Installs `cad`, the command text-to-cad runs on, as a uv tool, at the newest release, where no
-   cad is installed. Where the cad there does not start, it installs it again. Where it installed
+   cad is installed. Where the cad there does not start, it installs it again. Where the `cad`
+   command is that of a uv tool installed under cad's earlier name (`uv tool install cad-server`),
+   it installs cad in that tool's place and removes the tool. Any other `cad` command in uv's folder
+   (pipx's, another uv tool's, another program's) stops this step, in one line that names what takes
+   it away. Where it installed
    cad and cad's folder is not on your PATH, it runs uv's own `uv tool update-shell`, which adds it
    for new terminals (on macOS and Linux in your shell's profile, on Windows in your user PATH).
    Setting `UV_NO_MODIFY_PATH` stops that.
