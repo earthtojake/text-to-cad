@@ -227,16 +227,16 @@ def refused(source: Any, destination: Any) -> str | None:
 
 
 def tolerance_of(tolerance: Any, destinations: Any = ()) -> float | None:
-    """An export's own tolerance checked, in millimetres, or None for the engine's: a number of at
+    """An export's own tolerance checked, in millimetres, or None for the engine's: a finite number of at
     least ``MIN_TOLERANCE``, and every destination a GLB, an STL or a 3MF, refused by name before anything
-    is written."""
+    is written. It is a ceiling: what a file says it was meshed within is what its parts were (``mesh.meshes``)."""
     if tolerance is None:
         return None
     if isinstance(tolerance, bool) or not isinstance(tolerance, (int, float)):
         raise ExportRefused(f"tolerance is a number of millimetres, not {tolerance!r}")
     value = float(tolerance)
     if not value >= MIN_TOLERANCE or value == float("inf"):
-        raise ExportRefused(f"tolerance is at least {MIN_TOLERANCE:g} mm, not {tolerance!r}")
+        raise ExportRefused(f"tolerance is a finite number of at least {MIN_TOLERANCE:g} mm, not {tolerance!r}")
     _meshed(destinations, "a tolerance")
     return value
 
@@ -738,7 +738,7 @@ class Prepared:
                 told(line)
         if told is not None and view is not None:
             for name, faces in (view.unmeshed or {}).items():
-                told(left_unmeshed(path.name, faces, name, self.tolerance, self.angle))
+                told(left_unmeshed(path.name, faces, name, view.tolerance, self.angle))
             if kind in LOOKS:  # a file of looks writes each part's scalar look, its texture maps left out
                 from cad._engine.document import untextured_said
 

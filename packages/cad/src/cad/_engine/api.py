@@ -1033,7 +1033,9 @@ def _export_source(order: dict[str, Any], source: Any, shown: Callable[[str], No
             files.append({"path": str(target), "kind": export.kind_of(target), "bytes": size,
                           "seconds": round(time.perf_counter() - clock, 4),
                           "written": before is None or target.stat().st_mtime_ns != before,
-                          **({"tolerance": tolerance} if tolerance is not None else {}),
+                          # the tolerance its parts were meshed within (``export.mesh.meshes``), at most the one asked
+                          **({"tolerance": ready.view.tolerance if ready.view is not None else tolerance}
+                             if tolerance is not None else {}),
                           **({"angle": angle} if angle is not None else {}),
                           **({"zero": zero} if zero is not None else {}),
                           **({"robot": robot[0]} if robot else {})})

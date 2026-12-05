@@ -47,6 +47,14 @@ def meshes(view: Any) -> dict[int, Any]:
             found[index] = mesh = Mesh.from_bytes(made[key])
             if mesh.unmeshed:
                 view.unmeshed = {**(view.unmeshed or {}), view.prototypes[index]["name"]: len(mesh.unmeshed)}
+        if tolerance is not None and found:
+            # A ceiling: each part meshed at the finer of it and its own deflection. What the file says it was meshed
+            # within is the coarsest deflection its parts were meshed at -- never a tolerance coarser than every
+            # part's own, which meshed nothing finer (``cad export --tolerance 1e9``). Each buffer holds its
+            # deflection as a float32: one within its rounding of the ceiling is the ceiling.
+            used = max(float(mesh.linear) for mesh in found.values())
+            if used < tolerance * (1 - 1e-6):
+                view.tolerance = min(tolerance, float(f"{used:.6g}"))
         return found
     from cad._engine.render.stills import mesh_parts
 

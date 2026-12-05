@@ -136,7 +136,10 @@ changed or new one fails in one line naming the folder and its mode.
   not load; never cached -- and says
   so: the GLB's `asset.extras.cad` holds `meshedWithin` (mm) and `angle` (degrees), each only where
   the export gave it, the STL's header ends `(meshed within 0.01 mm and 5 degrees)`, the 3MF's
-  `Description` metadata reads `Meshed to within 0.01 mm and 5 degrees`. A GLB's `asset.generator`
+  `Description` metadata reads `Meshed to within 0.01 mm and 5 degrees`. The tolerance said is the one its parts were
+  meshed at: the export's, or, where every part's own deflection is finer than it (a ceiling never makes a part
+  coarser), the coarsest of theirs, so a file never claims one it was not meshed to (`--tolerance 1e9` says the
+  parts' own). A tolerance is a finite number of at least 0.001 mm. A GLB's `asset.generator`
   is `cad`. The file holds no document id or revision: those differ by source, and a GLB is the same
   bytes from an xbf, a held document or the build's worker.
 - **DXF** (`export/dxf.py`): a planar document -- a model whose body returns a sketch, a face,

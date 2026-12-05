@@ -96,8 +96,11 @@ class ExportToleranceTest(unittest.TestCase):
         # never makes it coarser (a small part meshed coarser than its own was seen to lose faces).
         coarse, ceiling = self.folder / "viewer.stl", self.folder / "ceiling.stl"
         api.export(self.xbf, coarse, daemon=False, progress=False)
-        api.export(self.xbf, ceiling, tolerance=1.0, daemon=False, progress=False)
-        self.assertEqual(_stl(ceiling)[1].tobytes(), _stl(coarse)[1].tobytes())
+        for tolerance in (1.0, 1e300):
+            api.export(self.xbf, ceiling, tolerance=tolerance, daemon=False, progress=False)
+            self.assertEqual(_stl(ceiling)[1].tobytes(), _stl(coarse)[1].tobytes())
+            # The file says the deflection it was meshed at, the part's own, never the ceiling it never reached.
+            self.assertRegex(_stl(ceiling)[0].rstrip().decode(), r"^tube \(meshed within 0\.19\d* mm\)$")
 
     def test_a_declared_3mf_at_a_tolerance_is_meshed_to_it_and_says_so(self) -> None:
         model = zipfile.ZipFile(self.folder / "fine.3mf").read("3D/3dmodel.model").decode()
@@ -156,6 +159,8 @@ class ExportToleranceTest(unittest.TestCase):
 
     def test_a_tolerance_is_refused_by_name_before_anything_is_written(self) -> None:
         for tolerance, destination, said in ((0.0001, "a.stl", "at least 0.001 mm"), (float("nan"), "a.stl", "at least"),
+                                             (float("inf"), "a.stl", "tolerance is a finite number of at least 0.001 mm, "
+                                                                     "not inf"),
                                              ("0.01", "a.stl", "a number of millimetres"),
                                              (0.01, "a.step", "export the STEP without one")):
             with self.subTest(tolerance=tolerance, destination=destination):
