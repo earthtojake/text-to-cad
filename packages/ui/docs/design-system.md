@@ -149,8 +149,11 @@ Background) colours the picture and what belongs to it.
 
 ### The palette
 
-The tokens are shadcn's set (`styles/tokens.css`) on cool blue-greys: the chrome a pale cool grey in light and a dark
-blue-grey in dark, over a canvas a step deeper in each.
+The tokens are shadcn's set on cool blue-greys: the chrome a pale cool grey in light and a dark blue-grey in dark,
+over a canvas a step deeper in each. They are the project's one palette, `styles/palette.css`: plain CSS variables,
+light under `:root` and in a `.light` scope, dark in `.dark`, which `styles/tokens.css` imports and names for Tailwind.
+The documentation site (`apps/docs`) imports the same file, and the hosted service's pages are built from it
+(`apps/hosted/site.mjs`); none of them keeps a colour of its own. A colour changes in `palette.css`, once.
 
 | Token | Light | Dark | Used for |
 | --- | --- | --- | --- |
