@@ -371,13 +371,26 @@ jobs:
         env:
           GH_TOKEN: ${{ github.token }}
         run: |
-          if packages/libcad/scripts/wasm.sh released --releases "$GITHUB_API_URL/repos/$GITHUB_REPOSITORY/releases"; then
-            echo "an earlier release carries OCCT for WebAssembly at this key"
-          else
-            packages/libcad/scripts/wasm.sh pack "$RUNNER_TEMP/occt-wasm" "$RUNNER_TEMP/occt-archive"
-            ls -l "$RUNNER_TEMP/occt-archive"
-            echo "packed=true" >>"$GITHUB_OUTPUT"
-          fi
+          # `released` ends 0 where a release carries the archive, 1 where none does, and 2 where the releases could
+          # not be listed: asked again then, and never taken for "none", which would pack a second archive of a key.
+          for attempt in 1 2 3; do
+            status=0
+            packages/libcad/scripts/wasm.sh released --releases "$GITHUB_API_URL/repos/$GITHUB_REPOSITORY/releases" || status=$?
+            if [ "$status" -ne 2 ] || [ "$attempt" -eq 3 ]; then break; fi
+            sleep 20
+          done
+          case "$status" in
+            0) echo "an earlier release carries OCCT for WebAssembly at this key" ;;
+            1)
+              packages/libcad/scripts/wasm.sh pack "$RUNNER_TEMP/occt-wasm" "$RUNNER_TEMP/occt-archive"
+              ls -l "$RUNNER_TEMP/occt-archive"
+              echo "packed=true" >>"$GITHUB_OUTPUT"
+              ;;
+            *)
+              echo "::error::the releases could not be listed, so whether one carries OCCT for WebAssembly at this key is not known"
+              exit 1
+              ;;
+          esac
 
       - name: Hand the OCCT archive to the release
         if: steps.occt-archive.outputs.packed == 'true'

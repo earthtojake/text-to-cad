@@ -479,7 +479,8 @@ On the merge commit, in this order (the workflow's comments say why each step is
    one-line installer, `install.sh`, `install.ps1` and `install.py`, with their `SHA256SUMS`; and, where
    no earlier release carries its key (`packages/libcad/scripts/wasm-key.sh`), the OCCT for WebAssembly the
    module was linked from (`wasm.sh pack`: `occt-wasm-<key>.tar.gz`, its `.sha256`, OCCT's licence texts and
-   a note of its tag and commit), for developers. The installer files are kept for the record and install
+   a note of its tag and commit), for developers; releases that could not be listed, asked three times, stop
+   the run before anything is uploaded rather than read as none. The installer files are kept for the record and install
    no particular release: wherever they are run
    from, `install.sh` and `install.ps1` download the newest `install.py` from texttocad.dev. Then
    `Deploy Docs`, whose header names the release: it starts once that job ends, and runs where the
