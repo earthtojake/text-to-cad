@@ -95,7 +95,8 @@ upload stopped after a week; every rule of the bucket replaced by these), applie
 (pinned, through `npx`), sending none of them: `wrangler deploy` builds the machine's image with Docker and pushes it to the account's
 registry, moves the machines to it at once, and attaches the custom domains, whose DNS records and certificates
 Cloudflare makes. Then it asks both origins what a deployed service answers, the sign-in page offering GitHub and
-Google among them.
+Google among them. A staging kept private behind Cloudflare Access (both its origins answer Access's sign-in) is asked
+nothing more, and one with only one origin behind Access fails.
 
 ### Set-up, once
 

@@ -426,7 +426,8 @@ sets the files bucket's lifecycle rule; applies the migrations; and `wrangler de
 builds and pushes the machine's image and attaches the Worker's custom domains (`routes`, `custom_domain`: `cad.fun`
 and `mcp.cad.fun`, staging's `staging.cad.fun` and `mcp.staging.cad.fun`), whose DNS records and certificates
 Cloudflare makes. The Worker has no `workers.dev` address: it answers on its own origins alone. Then it asks both
-origins what a deployed service answers. The one-time set-up is `apps/hosted/README.md`'s.
+origins what a deployed service answers (a staging whose two origins are both behind Cloudflare Access is private and
+is asked no more; one behind Access on one origin only fails). The one-time set-up is `apps/hosted/README.md`'s.
 
 ## Tests
 

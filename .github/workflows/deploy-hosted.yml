@@ -243,7 +243,11 @@ jobs:
 
       # The new version reaches every location within moments, and a custom domain's first certificate within
       # minutes: each check is asked again, five seconds apart, for at most five minutes, until it answers what the
-      # deploy should.
+      # deploy should. Staging may be private, behind Cloudflare Access, which answers every request without a
+      # credential with a redirect to its sign-in on a cloudflareaccess.com host: a staging whose two origins both do
+      # is private, and is not asked the public checks, which it cannot answer. A staging with one origin behind
+      # Access is a mistake, its other origin being public, and fails. Production is never private: it is always
+      # asked the public checks, which a production behind Access fails.
       - name: Check the deployed service
         run: |
           check() {
@@ -259,6 +263,56 @@ jobs:
             echo "$label: expected '$expected', got '$got' from $method $url" >&2
             return 1
           }
+          # Whether the origin answers Cloudflare Access's sign-in: a redirect whose target's host (the authority
+          # between the scheme and the next / ? or #, without its credentials and port) ends in .cloudflareaccess.com.
+          # Asked as patiently as `check`, for as long as curl gets no HTTP answer.
+          behind_access() {
+            local url="$1" got="" code url_out authority host
+            for _ in $(seq 1 60); do
+              got="$(curl -sS -o /dev/null -w '%{http_code} %{redirect_url}' "$url" || true)"
+              code="${got%% *}"
+              [ -n "$code" ] && [ "$code" != 000 ] && break
+              sleep 5
+            done
+            case "$code" in
+              301|302|303|307) ;;
+              *) return 1 ;;
+            esac
+            url_out="${got#* }"
+            case "$url_out" in
+              https://*) ;;
+              *) return 1 ;;
+            esac
+            authority="${url_out#https://}"
+            authority="${authority%%[/?#]*}"
+            host="${authority##*@}"
+            host="${host%%:*}"
+            host="${host,,}"
+            case "$host" in
+              ?*.cloudflareaccess.com) return 0 ;;
+              *) return 1 ;;
+            esac
+          }
+          if [ "$TARGET" = staging ]; then
+            private=0
+            public=""
+            for origin in "$ORIGIN" "$MCP_ORIGIN"; do
+              if [ "$origin" = "$ORIGIN" ]; then path=/privacy; else path=/.well-known/oauth-protected-resource/mcp; fi
+              if behind_access "$origin$path"; then
+                echo "$origin: answers Cloudflare Access's sign-in, so it is private"
+                private=$((private + 1))
+              else
+                public="$origin"
+              fi
+            done
+            if [ "$private" = 2 ]; then
+              echo "Staging is private: the public checks are not asked of it."
+              exit 0
+            elif [ "$private" = 1 ]; then
+              echo "Staging is half private: Cloudflare Access does not answer for $public, which is public" >&2
+              exit 1
+            fi
+          fi
           status=0
           check "GET / leads to the project's site" "302 https://www.texttocad.dev/" "$ORIGIN/" || status=1
           check "The privacy policy" "200 " "$ORIGIN/privacy" || status=1

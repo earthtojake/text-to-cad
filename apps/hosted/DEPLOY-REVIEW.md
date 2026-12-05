@@ -126,7 +126,7 @@ OCCT native and wasm builds take 36 and 30 min when their caches are cold.
     - uploads the Worker and its assets;
     - attaches the custom domains;
     - sets the cron.
-15. **Smoke checks**, each retried every 5 s for up to 5 min to allow for the first certificate:
+15. **Smoke checks**, each retried every 5 s for up to 5 min to allow for the first certificate. First, on staging only, `$ORIGIN/privacy` and `$MCP_ORIGIN/.well-known/oauth-protected-resource/mcp` are asked whether they redirect (301/302/303/307) to a `*.cloudflareaccess.com` host: if both do, staging is private behind Cloudflare Access and the step ends successfully without the checks below; if only one does, the step fails naming the other, which is public. Otherwise (and always on production):
 
     | Check | Expect |
     |---|---|
