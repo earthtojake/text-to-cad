@@ -86,7 +86,8 @@ class LiveModels:
 
     def model(self, ident: str, parameters: bool = False) -> dict[str, Any] | None:
         """What a live worker holds of model document ``ident`` (the library's ``api.LIVE``): ``{"id", "state",
-        "builtAt", "source": {"script", "name", "xbf"}, "generation"}``; None where none does. Its state is ``failed``
+        "builtAt", "source": {"script", "name", "xbf"}, "generation", "files"}`` (``files``: the paths of the files its
+        model declares, ``previewing.Book``); None where none does. Its state is ``failed``
         where its last run failed (the document is the ``.xbf`` its previous good build wrote), else ``live``. With
         ``parameters``, also what the worker recorded of its parameters (``"parameters"``: ``parameters``'s answer,
         asked of the worker)."""
@@ -98,7 +99,7 @@ class LiveModels:
         script = (seen.entry.record() or {}).get("script")
         model = {"id": ident, "state": "failed" if row.get("failed") else "live", "builtAt": outcome.get("at"),
                  "source": {"script": script, "name": row.get("name"), "xbf": row.get("xbf")},
-                 "generation": row.get("generation")}
+                 "generation": row.get("generation"), "files": list(row.get("files") or [])}
         if parameters:
             model["parameters"] = self.parameters(ident)
         return model
