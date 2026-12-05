@@ -69,7 +69,7 @@ export function CadFunLanding({ logo, mcpUrl, routes }: CadFunPageProps) {
         tagline={
           <>
             Design physical products with AI.{" "}
-            <span className="text-brand">See every model in your browser.</span>
+            <span className="text-brand-text">See every model in your browser.</span>
           </>
         }
         actions={

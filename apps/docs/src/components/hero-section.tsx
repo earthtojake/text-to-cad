@@ -83,7 +83,7 @@ export function Hero({
             {tagline ?? (
               <>
                 Design physical products with AI.{" "}
-                <span className="text-brand">100% open source and free.</span>
+                <span className="text-brand-text">100% open source and free.</span>
               </>
             )}
           </p>

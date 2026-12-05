@@ -180,7 +180,7 @@ export function DocsSearch({ className, shortcut = false }: { className?: string
                   onMouseMove={() => setActive(index)}
                   className={cn(
                     "flex w-full cursor-pointer items-center gap-3 rounded-lg px-2.5 py-2 text-left",
-                    index === chosen && "bg-secondary",
+                    index === chosen && "bg-accent",
                   )}
                 >
                   <span className="min-w-0 flex-1">

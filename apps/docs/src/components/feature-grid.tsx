@@ -51,7 +51,7 @@ const BRACKET_SCRIPT = [
 function highlight(line: string) {
   return line.split(/(\b(?:import|from|as|def|return)\b|@xbf|\b\d+\b)/).map((part, index) => {
     if (!part) return null;
-    if (/^(import|from|as|def|return|@xbf)$/.test(part)) return <span key={index} className="text-brand">{part}</span>;
+    if (/^(import|from|as|def|return|@xbf)$/.test(part)) return <span key={index} className="text-brand-text">{part}</span>;
     if (/^\d+$/.test(part)) return <span key={index} className="text-foreground">{part}</span>;
     return part;
   });

@@ -46,7 +46,7 @@ function Sheet({ view, narrow, children }: { view: string; narrow?: boolean; chi
 
 const ink = "text-foreground/80";
 const faint = "text-muted-foreground/70";
-const accent = "text-brand";
+const accent = "text-brand-text";
 const flag = "text-destructive";
 const label = { fontSize: 9, fontFamily: "var(--font-mono)", stroke: "none", fill: "currentColor" } as const;
 

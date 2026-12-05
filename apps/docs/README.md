@@ -84,6 +84,8 @@ clip and verify playback before committing the refreshed GLB.
 src/app/         # routes; docs/ is the documentation, docs-md/ its pages as Markdown
 src/components/  # site components incl. the CAD hero renderers; docs/ is the documentation's
 src/lib/         # site utilities; docs/ is the documentation's map, sources and registry
+src/cad-fun/     # cad.fun's landing page and install guide, from this site's components; never routed
+                 # here: apps/hosted's build renders them (apps/hosted/site.mjs), and its tests hold them
 content/         # the documentation's own pages, Markdown
 public/hero/     # the hero's GLB, a plain file (never LFS)
 scripts/         # loading-icon export and verification; the install scripts' copy into public/
@@ -279,10 +281,12 @@ anchor to the hero. The unboxed
 wordmark and one prominent tagline, centred, sit above the two calls to action and the install box,
 over the turning gear. “100% open source and free.” follows
 “Design physical products with AI.” in blue, using a lighter brand shade on dark
-surfaces. The app owns
-its tokens and primitives in `src/app/globals.css` and `src/components/ui/`,
-without importing another app or the CAD UI package. Keep the palette aligned
-with `packages/ui/src/styles/tokens.css` when the viewer's base theme changes.
+surfaces. The site's
+colours are the project's one palette, the viewer's: `src/app/globals.css` imports
+`packages/ui/src/styles/palette.css` (plain CSS, no build) and declares no colour of its own,
+and its primitives in `src/components/ui/` are styled as the viewer's are (a filled button
+the primary's near-black, hovers the accent, the focus ring the brand). The Shop is a `.light`
+scope: light whatever the system says.
 
 
 ## Features
