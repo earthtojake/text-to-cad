@@ -82,12 +82,13 @@ repairs it where it fails anyway. In order (``update``):
    wanted) and ``worker``.
 No step is tried twice in a run: the schedule tries a failed release again (``auto_update.next_try``). As it runs the
 worker writes the time into the record every ``BEAT_SECONDS`` (``Beat``), by which the server tells it is underway,
-never over another attempt's record, and, as every write of the record that another process may make at the same
-moment, under the state folder's lock (``held``: done without it where it cannot be taken); where it raises, the
-attempt stays underway, marked ``helper_crash`` (``main``). Each command it runs, its exit status, how long it took and
-the end of what it printed go to the log (``Log``), which stays on the computer; neither the log nor the cause can stop
-the update. It counts nothing and runs no install command: the server that runs after it does both
-(``auto_update.report``, ``plugin_catch_up``).
+and holds the attempt's lock for its life (``auto_update.ALIVE``), by which the server tells it runs where a
+computer's sleep held the beat back; never over another attempt's record, and, as every write of the record that
+another process may make at the same moment, under the state folder's lock (``held``: done without it where it cannot
+be taken); where it raises, the attempt stays underway, marked ``helper_crash`` (``main``). Each command it runs, its
+exit status, how long it took and the end of what it printed go to the log (``Log``), which stays on the computer;
+neither the log nor the cause can stop the update. It counts nothing and runs no install command: the server that runs
+after it does both (``auto_update.report``, ``plugin_catch_up``).
 """
 
 import contextlib
@@ -1174,10 +1175,14 @@ class Beat:
     """The attempt marked as still underway every ``BEAT_SECONDS`` as the worker runs (its record's ``beat``), from a
     thread of its own, so a command that runs for minutes beats too; only while the record is this attempt's and
     underway. ``mark(phase)`` keeps the phase too, under the same lock, so a beat never writes an older one back.
-    ``stop()``: no beat after it, so the outcome is the record's last word. Never raises."""
+    From its making the attempt's lock is held too (``life_lock``), which the system lets go however the process
+    ends: no beat is written while the computer sleeps, so once it wakes the record's beat is as old as the sleep was
+    long, until the next, up to a minute later. ``stop()``: no beat after it, so the outcome is the record's last
+    word, and the lock let go and its file removed. Never raises."""
 
     def __init__(self, told, every=BEAT_SECONDS):
         self.told, self.every, self.done, self.lock = told, every, threading.Event(), threading.Lock()
+        self.life = life_lock(told)
         self.thread = threading.Thread(target=self.run, name="cad-update-beat", daemon=True)
         try:
             self.thread.start()
@@ -1206,6 +1211,38 @@ class Beat:
         self.done.set()
         if self.thread.ident is not None:
             self.thread.join(30)
+        life, self.life = self.life, None
+        if life is not None:
+            held_open, path = life
+            try:
+                held_open.close()
+                path.unlink(missing_ok=True)
+            except OSError:
+                pass  # in use by a reader's try this moment: the next attempt's claim removes it
+
+
+def life_lock(told, tries=5, pause=0.05):
+    """The attempt's lock (``auto_update.alive_lock``, in its record's folder) taken by this process and held until
+    the first of the pair returned is closed, with the lock's path: ``(held, path)``. By it a server tells the attempt
+    is underway however long its beat has been held back (``auto_update.alive``). Tried ``tries`` times, ``pause``
+    apart, never waited for: a reader's try holds it a moment. None where it cannot be taken, or ``told`` names no
+    attempt: the attempt then goes by its beat alone, as a worker of a release before this one does. Never raises."""
+    try:
+        path = auto_update.alive_lock(told["at"], Path(told["record"]).parent)
+    except Exception:  # noqa: BLE001 - no attempt to hold a lock of
+        return None
+    for _ in range(tries):
+        held_open = contextlib.ExitStack()
+        try:
+            if held_open.enter_context(file_lock.attempt(path)):
+                return held_open, path
+            held_open.close()
+        except Exception:  # noqa: BLE001 - a lock that cannot be taken: the beat alone tells
+            with contextlib.suppress(Exception):
+                held_open.close()
+            return None
+        time.sleep(pause)
+    return None
 
 
 def crashed(told, error):

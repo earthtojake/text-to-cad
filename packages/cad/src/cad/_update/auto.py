@@ -74,8 +74,9 @@ outcome, ``dismiss``, ``report``. While the
 worker switches releases (``switching``, the phase it keeps once nothing is in use) a ``cad`` command that finds no
 server waits for the next
 (``cad._engine.client.SWITCHING``), and a server of the release being left starts none in its place (``leaving``). A
-worker silent for ``LOST_SECONDS`` is taken for lost; should it wake, it writes no outcome over another attempt's
-record.
+worker silent for ``LOST_SECONDS`` is taken for lost, unless its process still holds the attempt's lock (``alive``:
+a computer's sleep holds the beat back, never the lock); should one taken for lost wake, it writes no outcome over
+another attempt's record.
 
 **Counted** (``report``), once per attempt that ended, by the server that runs after it -- one that installed a newer
 cad, by a server of that release alone -- (and by a trigger, before a new attempt takes the record's place): one ``update``
@@ -130,6 +131,14 @@ WAIT_HOURS = 24  # the longest wait between two automatic tries of one release: 
 DAILY = 4  # the most attempts begun in a day, of every release, that an automatic one may begin beside
 KEPT = 8  # how many releases' tries are kept: the newest tried
 LOST_SECONDS = 20 * 60.0  # an attempt whose worker has not beaten for this long is lost (``believed``)
+# Unless the process that works on the attempt still holds its lock (``alive``): one file an attempt, in the state
+# folder, named by its ``at`` in milliseconds, held by the trigger through uv's build (``_beating``), then by the worker
+# for its life (``auto_update_helper.Beat``). The system lets a lock go the moment its process ends, however it ends,
+# while a computer asleep holds the beat back: woken, the record's beat is as old as the sleep was long until the
+# worker's next, up to a minute later, and the attempt is underway still where its lock is held. A worker of a release
+# before this one holds none, and is judged by its beat alone.
+ALIVE = "auto-update-alive-{at}.lock"
+_ALIVE = re.compile(r"auto-update-alive-\d+\.lock")
 # Nor is one believed underway this long after it began switching (its ``switched``; one kept before it named none:
 # its begin), whatever its beat says. One that waits for nothing to be in use (``WAITING``) has no such bound: it waits
 # as long as a page is in view or a command runs, and beats meanwhile.
@@ -832,7 +841,8 @@ def _unbuilt(kept: dict[str, Any], line: list[str], uv: str,
 def _beating(record: Path, kept: dict[str, Any]) -> Any:
     """The attempt ``kept`` marked as still underway every minute while this process works on it, before any worker
     runs (uv's build of the newest cad can take minutes on a slow connection): the worker's own beat
-    (``auto_update_helper.Beat``), over the attempt's record. Its ``stop()`` ends it."""
+    (``auto_update_helper.Beat``), over the attempt's record, with the attempt's lock held as the worker holds it
+    (``alive``). Its ``stop()`` ends both, before the worker starts."""
     from cad._update import updater as helper
 
     return helper.Beat({"record": str(record), "at": kept["at"]})
@@ -911,6 +921,7 @@ def _claim(*, release: str, wanted: str, version: str, automatic: bool) -> tuple
             return NOT_YET, {}
         if before is not None and not before.get("reported"):
             counted = event(before, wait=False)
+        _unheld(folder)
         entry = book["tried"].get(wanted) or {}
         count = entry.get("tries", 0) + 1
         kept = {"release": release, "wanted": wanted, "from": version, "at": now, "tries": count, "beat": now,
@@ -1089,21 +1100,69 @@ def underway(now: float | None = None, *, strict: bool = False) -> dict[str, Any
 
 def believed(found: dict[str, Any], now: float) -> bool:
     """Whether the attempt ``found``, kept as underway, is underway still: its worker beat (``beat``, which it writes
-    every minute as it runs, ``auto_update_helper.Beat``) less than ``LOST_SECONDS`` ago, and, past its wait for
-    nothing to be in use (``WAITING``, which has no bound), it began switching (``switched``, else its begin) less than
-    ``LONGEST_SECONDS`` ago; one a release before the beat kept (no ``beat``), begun less than ``RETRY_SECONDS`` ago.
-    Past that it is ``lost``. A clock set back counts as long ago."""
+    every minute as it runs, ``auto_update_helper.Beat``) less than ``LOST_SECONDS`` ago, or, silent longer, the process
+    that works on it still holds its lock (``alive``: woken from a sleep, a worker beats again within the minute), and,
+    past its wait for nothing to be in use (``WAITING``, which has no bound), it began switching (``switched``, else its
+    begin) less than ``LONGEST_SECONDS`` ago; one a release before the beat kept (no ``beat``), begun less than
+    ``RETRY_SECONDS`` ago. Past that it is ``lost``. A clock set back counts as long ago, unless the lock is held."""
     at, beat = found.get("at"), found.get("beat")
     if not _time(at):
         return False
     if not _time(beat):
         return 0 <= now - at < RETRY_SECONDS
-    if not 0 <= now - beat < LOST_SECONDS:
+    if not 0 <= now - beat < LOST_SECONDS and not alive(found):
         return False
     if found.get("phase") == WAITING:
         return True
     began = found.get("switched") if _time(found.get("switched")) else at
     return 0 <= now - began < LONGEST_SECONDS
+
+
+def alive_lock(at: float, folder: Path | None = None) -> Path:
+    """The lock of the attempt begun at ``at`` (``ALIVE``), in ``folder``, the state folder by default."""
+    return (folder or _data()) / ALIVE.format(at=round(at * 1000))
+
+
+def alive(found: dict[str, Any], folder: Path | None = None) -> bool:
+    """Whether a process holds the lock of the attempt ``found`` (``ALIVE``, in ``folder``): its worker, or its trigger
+    through uv's build, runs, however long it has been silent. Tried, never waited for: False where there is no such
+    file (a worker of a release before this one), where it can be taken (the process that held it ended), or where it
+    cannot be told. Never raises."""
+    try:
+        at = found.get("at")
+        if not _time(at):
+            return False
+        path = alive_lock(at, folder)
+        if not path.is_file():  # tried, it would be made: a file for every attempt whose worker held none
+            return False
+        from cad._state.file_lock import attempt
+
+        with attempt(path) as taken:
+            return not taken
+    except Exception:  # noqa: BLE001 - a lock that cannot be tried is none: the beat alone tells
+        return False
+
+
+def _unheld(folder: Path) -> None:
+    """The attempts' locks (``ALIVE``) no process holds removed from ``folder``: one a worker that was killed left,
+    since its own end removes it (``auto_update_helper.Beat``). Under the state folder's lock, as an attempt is claimed
+    (``_claim``), when none is believed underway; one held (a worker taken for lost that runs on) is left. Never
+    raises."""
+    try:
+        from cad._state.file_lock import attempt
+
+        for path in folder.iterdir():
+            if not _ALIVE.fullmatch(path.name):
+                continue
+            try:
+                with attempt(path) as taken:
+                    pass
+                if taken:  # removed once closed: Windows deletes no file a process has open
+                    path.unlink()
+            except OSError:
+                continue
+    except Exception:  # noqa: BLE001 - a lock left is an empty file, never a reason for an update not to begin
+        pass
 
 
 def switching(now: float | None = None) -> bool:

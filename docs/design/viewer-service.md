@@ -274,8 +274,13 @@ first automatic try, then 2, 4, 8 and 16 hours, then a day after each (`next_try
 release starts afresh; no automatic update begins where four attempts, of any release, began in the last day; a
 person's own (`asked`) counts among them and spends no try. The attempt is kept in `auto-update.json`, begun in one step
 under the state folder's lock, so two processes begin one; its worker beats in it every minute, and one silent for 20
-minutes is `lost`. It waits in the phase `waiting` (no bound: no deadline forces it), and once it switches, six hours
-from then at most (`switched`, `LONGEST_SECONDS`). A person's ask while an automatic attempt waits joins it, marking it
+minutes is `lost`, unless the process that works on it still holds the attempt's lock (`auto-update-alive-<at>.lock`
+in the state folder: the trigger's through uv's build, then the worker's for its life, which the system lets go however
+the process ends). A computer asleep holds the beat back (woken, the record's beat is as old as the sleep was long
+until the next, up to a minute later), never the lock: an attempt whose worker runs is not taken for lost, and no
+second begins beside it. It waits in the phase
+`waiting` (no bound: no deadline forces it), and once it switches, six hours from then at most (`switched`,
+`LONGEST_SECONDS`). A person's ask while an automatic attempt waits joins it, marking it
 `asked`; the button offers the update meanwhile (`idle`), and says `working` once it is asked or switching. Every
 change of the record is of the record read under that lock, never of a copy read before (the claim, the trigger's own
 once uv has built the release, the worker's beat and outcome), so an ask that lands during the build is kept. It ends `installed`, `current` or `failed`, with `detail`, `restored`, `started` and, where it did
@@ -398,7 +403,8 @@ at its start or any tending, sends one `update` event from the record (the relea
 which step failed, where it did not install a newer cad its `cause` -- `already` where the environment held the
 release already, `none` where the record names none --, the tries, the installer, whether it was typed, and how
 the server's run of `cad plugin install` for a newer cad went) and marks the record `reported`. An attempt whose
-worker has been silent for 20 minutes (an hour, for a record of a release before the beat) is counted `lost`. An
+worker has been silent for 20 minutes, its lock let go (an hour, for a record of a release before the beat), is
+counted `lost`. An
 automatic update due that cannot begin is counted `blocked`, with its cause, once for each release the feed calls
 for (`auto-update-blocked.json` in the data folder). Never uv's words, a path or a setting's value. A failed
 update is counted by the next server of the old cad, a successful one by the new cad's (a server of any other

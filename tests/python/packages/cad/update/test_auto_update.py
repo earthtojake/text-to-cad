@@ -31,6 +31,7 @@ from cad._internal import atomic_replace
 from cad._engine.previous import version
 from cad._update import newest as updates
 from cad._update import auto as auto_update, updater as helper, check as update_check
+from cad._state import file_lock
 from cad._cli import auto_update as command, plugin as plugin_command
 from tests.python.support.agent_apps import a_home_of_its_own
 
@@ -1053,6 +1054,110 @@ class BeatTest(Case):
             self.assertTrue(auto_update.begin("0.2.0") is not None)
         self.assertEqual([(kw["outcome"], kw["cause"]) for kw in counted], [("lost", "lost")])
 
+    # A worker that runs, as a process of its own: its beat held back (none in the test's time), as a computer asleep
+    # holds it back. It says it has begun, then waits to be ended.
+    LIVING = ("import json, sys\n"
+              "from cad._update import updater\n"
+              "beat = updater.Beat(json.loads(sys.argv[1]), every=3600)\n"
+              "print('begun', flush=True)\n"
+              "sys.stdin.read()\n")
+
+    def test_an_attempt_whose_worker_runs_is_underway_however_long_a_sleep_held_its_beat_back(self) -> None:
+        """A computer asleep holds the worker's beat back: woken, the record's beat is as old as the sleep was long
+        until the next, up to a minute later, and the hourly check, due by the wall clock, may run first. The
+        attempt's lock, which the worker holds for its life (``alive``), keeps it underway: nothing counted ``lost``,
+        no second attempt begun. Once the worker's process has ended, killed, the system lets the lock go: the attempt
+        is lost, counted once, and the next begins, the lock's file removed."""
+        from tests.python.support.paths import SOURCE_PATH
+
+        counted: list[dict] = []
+        record = self.state / auto_update.RECORD
+
+        def check(at: float):  # the hourly check at ``at`` by the wall clock, which begins an update where one is due
+            return (self.feed("0.2.0"), mock.patch.object(auto_update.subprocess, "Popen"),
+                    mock.patch.object(auto_update.time, "time", return_value=at),
+                    mock.patch("cad._telemetry.recorder.update", side_effect=lambda **kw: counted.append(kw)))
+
+        feed, popen, clock, sent = check(time.time())
+        with feed, popen, clock, sent:
+            self.assertTrue(auto_update.trigger("0.2.0"))
+        first = auto_update.last()
+        worker = subprocess.Popen([sys.executable, "-c", self.LIVING, json.dumps({"record": str(record),
+                                                                                  "at": first["at"]})],
+                                  stdin=subprocess.PIPE, stdout=subprocess.PIPE, text=True,
+                                  env={**os.environ, "PYTHONPATH": SOURCE_PATH})
+        self.addCleanup(worker.wait, 60)
+        self.addCleanup(worker.kill)
+        self.addCleanup(worker.stdout.close)
+        self.addCleanup(worker.stdin.close)
+        self.assertEqual(worker.stdout.readline().strip(), "begun")
+        woken = first["beat"] + 2 * auto_update.HOUR  # two hours asleep: the beat as old, the next try due
+        feed, popen, clock, sent = check(woken)
+        with feed, popen as started, clock, sent:
+            self.assertIsNone(auto_update.trigger("0.2.0"), "underway: its worker runs")
+            self.assertIsNotNone(auto_update.underway(), "underway to every reader")
+            self.assertIsNone(auto_update.cause(auto_update.last()))
+            self.assertIsNone(auto_update.event(auto_update.last()), "not counted: it has not ended")
+        started.assert_not_called()
+        self.assertEqual((auto_update.last(), counted), (first, []), "no second attempt, nothing counted lost")
+        self.assertTrue(auto_update.alive(first), "the worker's lock held")
+        worker.kill()
+        worker.wait(60)
+        until = time.monotonic() + 30  # the system lets the lock go as the process ends: on Windows within moments
+        while auto_update.alive(first) and time.monotonic() < until:
+            time.sleep(0.05)
+        feed, popen, clock, sent = check(woken + 60)
+        with feed, popen, clock, sent:
+            self.assertEqual(auto_update.cause(auto_update.last()), "lost", "its worker ended without a word")
+            self.assertIsNotNone(auto_update.trigger("0.2.0"), "the next begins")
+        self.assertEqual([(kw["outcome"], kw["cause"]) for kw in counted], [("lost", "lost")])
+        self.assertNotEqual(auto_update.last()["at"], first["at"])
+        self.assertFalse(auto_update.alive_lock(first["at"]).exists(), "the lock its killed worker left removed")
+
+    def test_the_beat_holds_the_attempt_s_lock_for_the_worker_s_life_and_lets_it_go_as_it_stops(self) -> None:
+        record = self.tmp / "auto-update.json"
+        found = {"release": "0.2.0", "at": 5.0, "beat": 5.0, "outcome": "underway"}
+        record.write_text(json.dumps(found), encoding="utf-8")
+        told = {"record": str(record), "at": 5.0}
+        lock = auto_update.alive_lock(5.0, self.tmp)
+        self.assertEqual(lock.name, "auto-update-alive-5000.lock", "named by the attempt's begin in milliseconds")
+        self.assertFalse(auto_update.alive(found, self.tmp))
+        self.assertFalse(lock.exists(), "a reader that finds no lock makes none")
+        beat = helper.Beat(told, every=3600)
+        self.addCleanup(beat.stop)
+        # Tried from another handle, as another process tries it.
+        self.assertTrue(auto_update.alive(found, self.tmp), "held while the worker runs")
+        self.assertFalse(auto_update.alive({**found, "at": 6.0}, self.tmp), "another attempt's is not")
+        self.assertIsNone(helper.life_lock(told), "one holder at a time: a second goes by its beat alone")
+        beat.stop()
+        self.assertFalse(auto_update.alive(found, self.tmp), "let go as the beat stops, before the outcome is written")
+        self.assertFalse(lock.exists(), "its file removed")
+        self.assertIsNone(helper.life_lock({"record": str(record), "at": "soon"}), "no attempt it can name: none")
+        seen: list[bool] = []
+
+        def update(told, mark):
+            seen.append(auto_update.alive(found, self.tmp))
+            return {"outcome": "failed", "at": 5.0}
+
+        with mock.patch.object(helper, "update", side_effect=update):
+            helper.main({**told, "log": None})
+        self.assertEqual((seen, lock.exists()), ([True], False), "held through the update, and let go at its end")
+
+    def test_an_attempt_s_claim_removes_the_locks_no_process_holds(self) -> None:
+        """A worker that was killed leaves its lock's file (its own end removes it): the next attempt's claim removes
+        every one no process holds, and leaves one held (a worker taken for lost, silent past its six hours, that runs
+        on) and every other file."""
+        self.state.mkdir(parents=True, exist_ok=True)
+        left, held = (self.state / auto_update.ALIVE.format(at=at) for at in (1000, 2000))
+        other = self.state / "auto-update-alive-soon.lock"
+        for path in (left, held, other):
+            path.write_bytes(b"")
+        with file_lock.exclusive(held), self.feed("0.2.0"), mock.patch.object(auto_update.subprocess, "Popen"):
+            self.assertTrue(auto_update.trigger("0.2.0"))
+        self.assertEqual((left.exists(), held.exists(), other.exists()), (False, True, True))
+        self.assertFalse(auto_update.alive_lock(auto_update.last()["at"]).exists(),
+                         "the trigger's own let go and removed once uv's build ended")
+
 
 class StaleServerTest(Case):
     """A server older than what its own environment runs, which is the release wanted already (another update, or
@@ -1393,8 +1498,10 @@ class HelperCommandTest(Case):
 
         def slow(uv, timeout=None):
             kept = auto_update.last()
-            # Twenty-one minutes into the build, by the record: past ``LOST_SECONDS`` with no beat.
+            # Twenty-one minutes into the build, by the record: past ``LOST_SECONDS`` with no beat (a computer asleep
+            # holds it back). The trigger holds the attempt's lock through the build, as the worker does after it.
             auto_update._keep(self.state / auto_update.RECORD, {**kept, "beat": kept["at"] - 21 * 60})
+            seen["held"] = auto_update.alive(kept)
             seen["lapsed"] = auto_update.underway() is not None
             seen["beating"].mark()  # what the beat does each minute
             seen["underway"], seen["leaving"] = auto_update.underway() is not None, auto_update.leaving()
@@ -1412,10 +1519,12 @@ class HelperCommandTest(Case):
         with mock.patch.object(auto_update.subprocess, "Popen"), mock.patch.object(auto_update, "build", side_effect=slow), \
                 mock.patch.object(auto_update, "_beating", side_effect=started):
             self.assertTrue(auto_update.trigger("0.2.0"))
-        self.assertEqual((seen["lapsed"], seen["underway"], seen["leaving"], seen["phase"]),
-                         (False, True, False, "waiting"), "without a beat it would be lost; with it, it is underway")
+        self.assertEqual((seen["held"], seen["lapsed"], seen["underway"], seen["leaving"], seen["phase"]),
+                         (True, True, True, False, "waiting"),
+                         "its lock held, it is underway without a beat; beaten, it is underway by its beat too")
         seen["stop"].assert_called_once_with()
         self.assertFalse(seen["beating"].thread.is_alive(), "no beat of the trigger's once the worker has the attempt")
+        self.assertFalse(auto_update.alive(auto_update.last()), "nor its lock: the worker takes the attempt's")
 
     def test_where_uv_cannot_build_the_release_the_attempt_fails_with_uv_s_cause_and_nothing_is_touched(self) -> None:
         """Offline, PyPI down, no such release: uv cannot build the worker's environment, so no worker starts and
