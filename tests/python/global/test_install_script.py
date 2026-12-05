@@ -623,8 +623,7 @@ class InstallScriptTests(AgentApps):
                  "cad 0.11.13 is the newest 0.x release"),
                 ({"FAKE_UPDATE_EXIT": "1", "FAKE_UPDATE_SAID": "cad update: asking the cad server|error: the cad server "
                   "did not answer in 600 seconds|Run `cad update` again later."},
-                 "cad 0.11.13 was not updated now (error: the cad server did not answer in 600 seconds): it updates "
-                 "itself.")):
+                 "cad 0.11.13 was not updated now (error: the cad server did not answer in 600 seconds).")):
             with self.subTest(result=result):
                 self.tools(cad="0.11.13")
                 done = self.run_hosted(**extra)
@@ -664,16 +663,22 @@ class InstallScriptTests(AgentApps):
         self.assertEqual(install.ERROR_SAID.flags, computer.ERROR_SAID.flags)
         done = self.run_install(FAKE_UPDATE_EXIT="1")
         self.assertEqual(0, done.returncode, done.stdout + done.stderr)
-        self.assertIn("cad 0.13.0 was not updated now (cad (stand-in): update, on stderr): it updates itself.\n",
-                      done.stdout)
+        self.assertIn("cad 0.13.0 was not updated now (cad (stand-in): update, on stderr).\n", done.stdout)
         self.assertEqual(self.calls("cad"), [["--version"], ["update"], ["--version"], ASKED, HANDED, AUTO_ON])
+        # Where its updates are off, cad does not update itself: the line never says it does.
+        off = ("cad update: this cad server does not look for updates (CAD_UPDATE_CHECK=0, CI, or a development "
+               "build), so it does not update cad")
+        done = self.run_install(FAKE_UPDATE_EXIT="1", FAKE_UPDATE_SAID=off)
+        self.assertEqual(0, done.returncode, done.stdout + done.stderr)
+        self.assertIn(f"cad 0.13.0 was not updated now ({off}).\n", done.stdout)
+        self.assertNotIn("updates itself", done.stdout)
         # No answer in the time it has: stopped, said, and the run goes on.
         here = install.Here(self.environ(FAKE_UPDATE_SLEEP="30"))
         said = io.StringIO()
         with mock.patch.object(install, "UPDATE_SECONDS", 0.5), contextlib.redirect_stdout(said):
             install.update(here, install.Cad("0.13.0", 0, str(self.uv_bin / "cad"), there=True))
         self.assertEqual(said.getvalue(), "Updating cad 0.13.0 to the newest release...\ncad 0.13.0 was not updated "
-                                          "now (no answer in 0 minutes): it updates itself.\n")
+                                          "now (no answer in 0 minutes).\n")
 
     def test_cad_s_own_run_of_it_brings_no_cad_up_to_date(self) -> None:
         # What the releases that run this command set, each alone: the cad that runs it is left as it is.

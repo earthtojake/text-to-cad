@@ -29,7 +29,7 @@ It does five things, and nothing else:
    release ([Updating](#updating)), which restarts a running viewer on it
    at once; it waits for that 11 minutes at most. It says one line as it begins, and in its place one line of what
    came of it: the release cad was updated to, that it is the newest already, or why cad was not
-   updated now, which never stops the run: cad updates itself.
+   updated now, which never stops the run.
 4. Hands the agent apps to cad, by running `cad plugin install`. That installs or updates the
    plugin in each agent app it finds, with that app's own command (below), all but Kimi Code, which
    you install by hand; and removes what earlier releases of text-to-cad left in those apps. It

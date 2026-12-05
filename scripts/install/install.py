@@ -29,7 +29,7 @@ plugin install``, which carries the one table of them. It does these things alon
    status says little (0 where it updated and where nothing is newer, non-zero where the update may still be
    queued), so the release the tool runs is read again, by its ``cad --version`` (uv's listing names the
    release it installed, not a newer one cad's update installed beside it); where cad was not updated, that line
-   gives cad's own most telling line as the reason, and the run goes on: cad updates itself. Never where cad ran this
+   gives cad's own most telling line as the reason, and the run goes on. Never where cad ran this
    (``BY_CAD``), and never for a cad this run installed;
 4. hands over (``hand_over``): ``<cad> plugin install`` by that tool's own command, on this process's own output, so a
    person's terminal shows what cad draws there. cad is told who began the run (``CAD_PLUGIN_BY=script``) and where
@@ -964,7 +964,9 @@ def update(here: Here, cad: Cad) -> None:
         said = f"cad {cad.release} is up to date"
     else:
         why = f"no answer in {UPDATE_SECONDS // 60:.0f} minutes" if ran.code == 124 else ran.last()
-        said = f"cad {cad.release} was not updated now ({why}): it updates itself."
+        # No promise that cad updates itself: it does not where its updates are off (``cad update auto off``,
+        # CAD_UPDATE_CHECK=0, CI) or where it cannot (a pinned release, pip's), which this command does not know.
+        said = f"cad {cad.release} was not updated now ({why})."
     print("\r" + said.ljust(len(first)) if over else said, flush=True)
 
 
