@@ -50,7 +50,7 @@ font:16px/1.6 ui-sans-serif,system-ui,sans-serif;-webkit-font-smoothing:antialia
 ::selection{background:var(--selection);color:var(--selection-foreground)}
 .site-header :focus-visible,.site-footer :focus-visible,.site-text :focus-visible{outline:2px solid var(--ring);
 outline-offset:2px}
-.cadfun-logo{font-weight:700;letter-spacing:-.04em;white-space:nowrap}.cadfun-logo-dot{color:var(--brand-text)}
+.cadfun-logo{display:block;width:140px;height:29px;image-rendering:pixelated}
 .site-header{position:sticky;top:0;z-index:40;height:3.5rem;flex:none;border-bottom:1px solid var(--border);
 background:var(--sidebar)}
 .site-bar,.site-footer nav{display:flex;align-items:center;max-width:1200px;margin:0 auto;padding:0 1rem}
@@ -162,6 +162,10 @@ export interface PageOptions {
   cache?: string;
 }
 
+// The browser's icons for the service's pages: the mark, drawn or at a fixed size (brand/).
+const ICONS = new Html('<link rel="icon" href="/brand/favicon.svg" type="image/svg+xml">'
+  + '<link rel="icon" href="/favicon.ico" sizes="32x32"><link rel="apple-touch-icon" href="/brand/apple-touch-icon.png">');
+
 /** A whole page: never framed, never cached, sending no referrer to another site (a page's address can hold a code).
  * Its referrer policy is `same-origin`, not `no-referrer`: a browser sends `Origin: null` with a form posted from a
  * `no-referrer` page, and the session answers a change only where `Origin` is the service's own (`signedIn`). Its
@@ -169,7 +173,8 @@ export interface PageOptions {
 export function page(title: string, body: Html, options: PageOptions = {}): Response {
   const headers = new Headers(options.headers);
   headers.set("Content-Type", "text/html; charset=utf-8");
-  const style = options.stylesheet ? "style-src 'self' 'unsafe-inline'; img-src 'self'" : "style-src 'unsafe-inline'";
+  // Its pictures (the logo, the icons, the front pages' agents) are the service's own files.
+  const style = `style-src ${options.stylesheet ? "'self' " : ""}'unsafe-inline'; img-src 'self'`;
   headers.set("Content-Security-Policy", `default-src 'none'; ${style}; frame-ancestors 'none'; `
     + `base-uri 'none'${options.formsLeave ? "" : "; form-action 'self'"}`);
   headers.set("X-Frame-Options", "DENY");
@@ -179,7 +184,7 @@ export function page(title: string, body: Html, options: PageOptions = {}): Resp
   const frame = options.stylesheet ? "site-main site-wide" : "site-main site-text";
   const document = html`<!doctype html>
 <html lang="en"><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
-<title>${title} · cad.fun</title><style>${new Html(STYLE)}</style>
+<title>${title} · cad.fun</title>${ICONS}<style>${new Html(STYLE)}</style>
 ${options.stylesheet ? html`<link rel="stylesheet" href="${options.stylesheet}">` : ""}
 <body>${header(options.header ?? "plain")}
 <main class="${frame}">${body}</main>

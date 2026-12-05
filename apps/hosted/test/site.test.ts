@@ -50,7 +50,10 @@ describe("the landing page", () => {
     expect(html).not.toMatch(/<script/i);
     // The header: the logo home, the project's links, then signing in and getting started, both to the sign-in page
     // and on to the dashboard.
-    expect(html).toContain('<a class="site-home" href="/" aria-label="cad.fun home"><span class="cadfun-logo">');
+    expect(html).toContain('<a class="site-home" href="/" aria-label="cad.fun home"><img class="cadfun-logo" '
+      + 'src="/brand/cadfun-lockup.svg" width="140" height="29" alt="cad.fun"></a>');
+    // The browser's icons, the service's own files.
+    expect(html).toContain('<link rel="icon" href="/brand/favicon.svg" type="image/svg+xml">');
     expect(html).toContain(`<a class="site-icon" href="${GITHUB_URL}" aria-label="GitHub">`);
     expect(html).toContain(`<a class="site-icon" href="${DISCORD_URL}" aria-label="Discord">`);
     expect(html).toContain('<a class="site-link" href="/signin?next=%2Fhome">Sign in</a>');
@@ -112,13 +115,14 @@ describe("the install guide", () => {
 });
 
 describe("the service's own pages", () => {
-  it("share the header and footer, and keep their policy: no script, inline styles alone", async () => {
+  it("share the header and footer, and keep their policy: no script, inline styles alone, the service's pictures", async () => {
     const signin = await call("/signin");
     expect(signin.status).toBe(200);
     expect(signin.headers.get("Content-Security-Policy")).toBe("default-src 'none'; style-src 'unsafe-inline'; "
-      + "frame-ancestors 'none'; base-uri 'none'; form-action 'self'");
+      + "img-src 'self'; frame-ancestors 'none'; base-uri 'none'; form-action 'self'");
     const html = await signin.text();
-    expect(html).not.toMatch(/<script|<link/i);
+    expect(html).not.toMatch(/<script|<link rel="stylesheet"/i);
+    expect(html).toContain('<img class="cadfun-logo" src="/brand/cadfun-lockup.svg"');
     expect(html).toContain('<a class="site-home" href="/" aria-label="cad.fun home">');
     // The page's own header has no sign-in of its own: the page is one.
     expect(html).not.toContain("Get started");

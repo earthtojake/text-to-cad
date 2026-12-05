@@ -23,13 +23,18 @@ test("each page begins with its stylesheet's link, named by its content, and car
     assert.doesNotMatch(page, /<script|\son[a-z]+=|javascript:/i);
     // Every picture is the service's own file.
     for (const [, href] of page.matchAll(/<image href="([^"]+)"/g)) assert.match(href, /^\/agents\/[a-z0-9-]+\.svg$/);
+    for (const [, href] of page.matchAll(/(?:src|srcSet)="([^"]+)"/g)) assert.match(href, /^\/brand\/cadfun-[a-z-]+\.svg$/);
   }
 });
 
 test("the landing page is the homepage's hero and Features, cad.fun's, then the install guide", () => {
   const html = site.landing;
   assert.ok(html.includes('<h1 class="sr-only">cad.fun: CAD your agent builds, in your browser.</h1>'));
-  assert.ok(html.includes('<span class="cadfun-logo">cad<span class="cadfun-logo-dot">.</span>fun</span>'));
+  // The logo's art, building itself once unless the reader prefers less motion, light or dark as the system is,
+  // drawn at whole screen pixels to each of its own.
+  assert.ok(html.includes('<source media="(prefers-color-scheme: dark) and (prefers-reduced-motion: reduce)" '
+    + 'srcSet="/brand/cadfun-hero-dark.svg"/>'));
+  assert.match(html, /<img src="\/brand\/cadfun-hero-light-animated\.svg" width="152" height="41" alt="cad\.fun" class="[^"]*\[image-rendering:pixelated\]/);
   assert.match(html, /<a href="\/signin\?next=%2Fhome"[^>]*>Get started<\/a>/);
   assert.match(html, /<a href="#install"[^>]*>Connect your agent<\/a>/);
   assert.ok(html.includes("WORKS WITH THESE AGENTS"));

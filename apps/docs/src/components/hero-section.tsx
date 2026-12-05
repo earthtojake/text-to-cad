@@ -12,6 +12,7 @@ import {
   GITHUB_REPO_URL,
   normalizeDiscordUrl,
 } from "@/lib/github";
+import { cn } from "@/lib/utils";
 
 /** The homepage's hero, the whole first screen under the header: the TEXTTOCAD wordmark and the
  * tagline, the two calls to action (GitHub with its stars, Join Discord) and the one-line install
@@ -39,6 +40,9 @@ export type HeroProps = {
   install?: ReactNode | null;
   /** The turning gear behind the text, which needs the page's scripts. */
   gear?: boolean;
+  /** Whether the hero fills the screen under the header, the agents at its foot; else it is as tall as what it
+   * holds, the agents under the actions. */
+  screen?: boolean;
 };
 
 export function Hero({
@@ -49,11 +53,12 @@ export function Hero({
   actions,
   install,
   gear = true,
+  screen = true,
 }: HeroProps) {
   return (
     // The screen's height less the header's (h-14), so the agents sit above the fold on a phone
     // too: the small viewport height, which the browser's bars never cover.
-    <section className="flex min-h-[calc(100svh-3.5rem)] flex-col">
+    <section className={cn("flex flex-col", screen ? "min-h-[calc(100svh-3.5rem)]" : "pb-4")}>
       {/* The gear sits behind this part only, and fades out above the agents. */}
       <div className="relative isolate flex flex-1 flex-col">
         {gear ? <HeroGear /> : null}

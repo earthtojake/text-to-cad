@@ -4,7 +4,7 @@
 // own styles (apps/docs/src/app/globals.css, the project's one palette among them) for the classes the pages use. The
 // pages carry no script: the dark theme, which the docs site's script sets as a class, is the system's here, in CSS.
 // The service shows each page inside its header and footer (src/pages/site.ts, src/pages/page.ts), with its logo
-// (src/pages/logo.ts), which the hero shows too; that frame's colours are the same palette's, which the build writes
+// (src/pages/logo.ts); the logo's files, which the hero shows too, are brand/'s, served at /brand/. That frame's colours are the same palette's, which the build writes
 // out for it (`paletteModule`, src/pages/palette.ts).
 //
 // The docs components are compiled by TypeScript and run in Node, each import resolved as the site's build resolves
@@ -144,12 +144,10 @@ export async function renderSite() {
   const loaded = new Map();
   const { parseInstallRoutes } = load(join(DOCS_SOURCE, "cad-fun", "install-routes.ts"), loaded);
   const { CadFunLanding, CadFunInstallPage } = load(join(DOCS_SOURCE, "cad-fun", "landing.tsx"), loaded);
-  const { cadFunLogo } = load(join(here, "src", "pages", "logo.ts"), loaded);
 
   const routes = parseInstallRoutes(readFileSync(INSTALL_GUIDE, "utf8"));
-  const logo = createElement("span", { dangerouslySetInnerHTML: { __html: cadFunLogo() } });
   const pages = {
-    landing: renderToStaticMarkup(createElement(CadFunLanding, { logo, mcpUrl: MCP_URL, routes })),
+    landing: renderToStaticMarkup(createElement(CadFunLanding, { mcpUrl: MCP_URL, routes })),
     install: renderToStaticMarkup(createElement(CadFunInstallPage, { mcpUrl: MCP_URL, routes })),
   };
 
