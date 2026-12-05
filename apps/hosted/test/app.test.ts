@@ -17,6 +17,9 @@ const APP = "globalThis.__cadApp = {};\n".repeat(400);
 const WASM = new Uint8Array(2 * REPLY_BYTES + 12345);
 for (let at = 0; at < WASM.byteLength; at += 65536) crypto.getRandomValues(WASM.subarray(at, at + 65536));
 const VIEW_CORE = JSON.stringify({ module: { wasm: "libcad.0123456789abcdef.wasm", sha256: "ab".repeat(32) } });
+// A test that reads that module a reply at a time moves about 16 MB through the tool's JSON: over 3 s on a fast
+// runner and past the 5 s default on a slow one, so it has a limit of its own.
+const SLOW_MS = 30_000;
 
 /** The tests' bindings with the CAD app built into the assets (or none of it: `built` false). */
 function withApp(built = true): typeof env {
@@ -236,7 +239,7 @@ describe("cad_http", () => {
       .toBe(`bytes ${length - 10}-${length - 1}/${length}`);
     // A HEAD answers no body.
     expect(await http(token, "/app", {}, "HEAD")).toMatchObject({ status: 200, body: "" });
-  });
+  }, SLOW_MS);
 
   it("answers a HEAD with the headers the route answers, its length among them, and no body", async () => {
     const ada = await fresh();
