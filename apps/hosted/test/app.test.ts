@@ -98,7 +98,13 @@ describe("the CAD app's page", () => {
     const link = `${ORIGIN}/d/${entry.id}`;
     expect(opened.structuredContent).toEqual({ link, document: entry.id, name: "parts/bracket.xbf",
       launch: { protocol: PROTOCOL, page: "viewer", surface: "agent", model: link, browser: link, version: packageJson.version } });
-    expect((opened.content[0] as { text: string }).text).toContain(`give the person its link: ${link}`);
+    const said = (opened.content[0] as { text: string }).text;
+    expect(said).toContain(`give the person its link: ${link}`);
+    // The view it opens is launched on the document: nothing more is called to show it. A cad_show now, before the
+    // page has loaded and synced, would find no view and send the agent to cad_open again, for a second view.
+    expect(said).not.toMatch(/cad_show next/);
+    expect(said).toContain("call nothing more to show it");
+    expect((await tool(token, "cad_show", { source: "parts/bracket.xbf" })).structuredContent).toEqual({ shown: false, link });
     const share = await (await call("/v1/shares", { method: "POST", as: ada, body: { source: entry.id } })).json<{ link: string }>();
     expect((await tool(await tokenOf(await fresh(), ["cad:read"]), "cad_open", { source: share.link })).structuredContent!.launch)
       .toMatchObject({ model: share.link, browser: share.link });
@@ -215,8 +221,41 @@ describe("cad_http", () => {
     // One past the end is no part; without a range, a body longer than a reply is not sent.
     expect((await http(token, url, { range: `bytes=${WASM.byteLength}-` })).status).toBe(416);
     expect((await http(token, url)).status).toBe(502);
+    // The last bytes of the body (`bytes=-N`), clamped to the body and to one reply; none of it is no part.
+    const length = WASM.byteLength;
+    const tail = await http(token, url, { range: "bytes=-1000" });
+    expect(tail).toMatchObject({ status: 206, headers: { "content-range": `bytes ${length - 1000}-${length - 1}/${length}`, etag } });
+    expect(await bodyOf(tail)).toEqual(WASM.subarray(length - 1000));
+    const longer = await http(token, url, { range: `bytes=-${length + 1}` });
+    expect(longer).toMatchObject({ status: 206, headers: { "content-range": `bytes 0-${REPLY_BYTES - 1}/${length}` } });
+    expect(await bodyOf(longer)).toEqual(WASM.subarray(0, REPLY_BYTES));
+    expect(await http(token, url, { range: "bytes=-0" }))
+      .toMatchObject({ status: 416, headers: { "content-range": `bytes */${length}` } });
+    // The other forms, from a byte to the end and with spaces around the range, as before.
+    expect((await http(token, url, { range: ` bytes=${length - 10}- ` })).headers["content-range"])
+      .toBe(`bytes ${length - 10}-${length - 1}/${length}`);
     // A HEAD answers no body.
     expect(await http(token, "/app", {}, "HEAD")).toMatchObject({ status: 200, body: "" });
+  });
+
+  it("answers a HEAD with the headers the route answers, its length among them, and no body", async () => {
+    const ada = await fresh();
+    const { entry } = await pushed(ada, "bracket.stl", [["bracket.stl", "solid bracket"]]);
+    const share = await (await call("/v1/shares", { method: "POST", as: ada, body: { source: entry.id } })).json<{ id: string }>();
+    const token = await tokenOf(ada, ["cad:read"]);
+    const manifest = await http(token, `/v1/documents/${entry.id}/manifest`);
+    const [pack] = JSON.parse(new TextDecoder().decode(await bodyOf(manifest))).files["bracket.stl"].at[0];
+    for (const url of [`/v1/documents/${entry.id}/packs/${pack}`, `/v1/shares/${share.id}/packs/${pack}`,
+                       `/v1/documents/${entry.id}/manifest`, `/v1/shares/${share.id}`]) {
+      const got = await bodyOf(await http(token, url));
+      const head = await http(token, url, {}, "HEAD");
+      expect(head, url).toMatchObject({ status: 200, body: "", headers: { "content-length": String(got.byteLength) } });
+      expect(head.encoding, url).toBeUndefined();
+    }
+    // A body longer than one reply: its length, which the page reads it by a range at a time.
+    const wasm = await http(token, "/libcad/libcad.0123456789abcdef.wasm", {}, "HEAD");
+    expect(wasm).toMatchObject({ status: 200, body: "", headers: { "content-length": String(WASM.byteLength),
+                                                                    "content-type": "application/wasm" } });
   });
 
   it("answers nothing but the page's reads, and needs the read scope", async () => {

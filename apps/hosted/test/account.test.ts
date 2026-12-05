@@ -163,6 +163,16 @@ async function shared(token: string, source: string): Promise<{ id: string; link
   return made.json<{ id: string; link: string }>();
 }
 
+/** The forms of a page to `/account`: each one's method, its hidden fields and its button's label. */
+function formsOf(page: string): { method: string; fields: Record<string, string>; button?: string }[] {
+  return [...page.matchAll(/<form method="(get|post)" action="\/account"[^>]*>([\s\S]*?)<\/form>/g)].map(([, method, inner]) => {
+    const fields = Object.fromEntries([...inner.matchAll(/<input type="hidden" name="([^"]+)" value="([^"]*)">/g)]
+      .map(([, name, value]) => [name, value]));
+    const button = /<button>([^<]*)<\/button>/.exec(inner)?.[1];
+    return method === "get" && button !== "Cancel" ? { method, fields } : { method, fields, button };
+  });
+}
+
 describe("the account page", () => {
   it("lists the account's files, a page at a time, and its shares, and deletes each of its own", async () => {
     const { browser } = await person();
@@ -183,6 +193,7 @@ describe("the account page", () => {
     expect(later).not.toContain(`/d/${kept.id}`);
     expect(later).toContain('<a href="/account">The first files</a>');
 
+    // Posted as the signed-in home's own dialog posts it, having asked: done at once.
     const deletedShare = await browser.post("/account", { action: "delete-share", id: keptShare.id });
     expect(deletedShare.status).toBe(200);
     expect(await deletedShare.text()).toContain("The share was deleted");
@@ -211,6 +222,66 @@ describe("the account page", () => {
       .toContain("That share was already gone.");
     expect((await api("/v1/files/theirs.xbf", { token: theirs })).status).toBe(200);
     expect((await api(`/v1/shares/${theirShare.id}`)).status).toBe(200);
+  });
+
+  it("asks before a button deletes a file or a share or revokes a token: a page names it, and only its form does it",
+     async () => {
+    const { browser } = await person();
+    const token = await tokenOf(browser);
+    const { entry } = await pushed(token, "gone.xbf", "a document deleted");
+    const share = await shared(token, "gone.xbf");
+    await pushed(token, "kept.xbf", "a document kept");
+    const keptShare = await shared(token, "kept.xbf");
+    const listed = await (await browser.fetch("/v1/tokens")).json<{ tokens: { id: string; name: string }[] }>();
+    const ci = listed.tokens[0];
+
+    // The account page's buttons change nothing: each leads to its page that confirms (a GET).
+    const page = await (await browser.fetch("/account")).text();
+    for (const action of ["delete-file", "delete-share", "revoke"]) {
+      expect(page).not.toContain(`name="action" value="${action}"`);
+    }
+    expect(formsOf(page)).toEqual(expect.arrayContaining([
+      { method: "get", fields: { confirm: "delete-file", id: entry.id } },
+      { method: "get", fields: { confirm: "delete-share", id: share.id } },
+      { method: "get", fields: { confirm: "revoke", id: ci.id } },
+    ]));
+
+    // A file's: its name, every revision and its share go; "Delete" posts the change, "Cancel" leads back.
+    const asked = await browser.fetch(`/account?confirm=delete-file&id=${entry.id}`);
+    expect(asked.status).toBe(200);
+    const text = await asked.text();
+    expect(text).toContain("<h1>Delete gone.xbf?</h1>");
+    expect(text).toContain("every revision of it");
+    expect(text).toContain(share.link);
+    expect(formsOf(text)).toEqual([{ method: "post", fields: { action: "delete-file", id: entry.id }, button: "Delete" },
+                                   { method: "get", fields: {}, button: "Cancel" }]);
+    expect((await api("/v1/files/gone.xbf", { token })).status).toBe(200);
+    const deleted = await browser.post("/account", { action: "delete-file", id: entry.id });
+    expect(await deleted.text()).toContain("gone.xbf was deleted, and its share with it.");
+    expect((await api("/v1/files/gone.xbf", { token })).status).toBe(404);
+    expect((await api(`/v1/shares/${share.id}`)).status).toBe(404);
+    // Asked again, it is gone: the account page says so.
+    expect(await (await browser.fetch(`/account?confirm=delete-file&id=${entry.id}`)).text())
+      .toContain("That file was already gone.");
+
+    // A share's: its link opens nothing after; the file is kept.
+    const shareAsked = await (await browser.fetch(`/account?confirm=delete-share&id=${keptShare.id}`)).text();
+    expect(shareAsked).toContain("<h1>Delete the share of kept.xbf?</h1>");
+    expect(shareAsked).toContain(keptShare.link);
+    expect(formsOf(shareAsked)[0]).toEqual({ method: "post", fields: { action: "delete-share", id: keptShare.id }, button: "Delete" });
+    expect((await api(`/v1/shares/${keptShare.id}`)).status).toBe(200);
+    expect(await (await browser.post("/account", { action: "delete-share", id: keptShare.id })).text())
+      .toContain("The share was deleted");
+    expect((await api("/v1/files/kept.xbf", { token })).status).toBe(200);
+
+    // A token's, from a later page of files: that page is kept through both forms.
+    const tokenAsked = await (await browser.fetch(`/account?confirm=revoke&id=${ci.id}&files=b`)).text();
+    expect(tokenAsked).toContain(`<h1>Revoke the token ${ci.name}?</h1>`);
+    expect(formsOf(tokenAsked)).toEqual([{ method: "post", fields: { action: "revoke", id: ci.id, files: "b" }, button: "Revoke" },
+                                         { method: "get", fields: { files: "b" }, button: "Cancel" }]);
+    expect((await api("/v1/account", { token })).status).toBe(200);
+    await browser.post("/account", { action: "revoke", id: ci.id, files: "b" });
+    expect((await api("/v1/account", { token })).status).toBe(401);
   });
 
   it("deletes the account for its email alone, and takes no form another site posts", async () => {

@@ -498,7 +498,11 @@ and its `/d/<id>` link; its shares, each with what it pins and its `/s/<id>` lin
 personal tokens; and a way out. Its forms post to `/account`, which the session answers only from the service's own
 page (above): they delete a file as `DELETE /v1/files/<name>` does and a share as `DELETE /v1/shares/<id>` does, the
 account's own alone; make and revoke tokens; and delete the account as below, once its email is typed in, the page
-saying what goes at once and that its objects in R2 go at the next daily sweep.
+saying what goes at once and that its objects in R2 go at the next daily sweep. No button deletes or revokes at
+once: a file's, a share's or a token's leads to a page that confirms it, with no script
+(`GET /account?confirm=delete-file|delete-share|revoke&id=<id>`), which names it and says what goes with it (a file's
+every revision and its share, a share's link, a token's use), and whose Delete (Revoke) posts the change and whose
+Cancel leads back. The change posted itself is done at once, as the home's own dialog posts it, having asked.
 `DELETE /v1/account {"confirm": "<the account's email>"}` (a `session` route; any other `confirm` is `400`) is `204`
 and ends the browser's cookie: the provider's grants of the account are revoked first, so no computer or app acts for
 it again, then its `accounts` row is deleted, and with it, by the foreign keys, every identity, session, personal
@@ -538,7 +542,7 @@ hint.
 |---|---|---|
 | `cad_build` | build | `{"name", "code"?, "inputs"?}`: `POST /v1/builds`; or `{"build"}` alone, to wait for an earlier one. Its result (`BuildResult`), its text each model's line then its link; a build that failed or was cancelled is an error. `execution.taskSupport: "optional"` |
 | `cad_inspect`, `cad_snapshot`, `cad_export`, `cad_dfm` | read | Listed from the catalogue as it gives them to the hosted server (`tools.generated.json`: titles, descriptions, annotations, the arguments marked `hosted` as the input schema), each its read's route. A snapshot answers `{"report"}`, each picture an `image` content item (PNG, base64) beside it; an export `{"download", "said"}` and a `resource_link` to the download |
-| `cad_open` | read | `{"source"}`: `{"link", "document", "name", "launch"}`: the caller's own document at `<ORIGIN>/d/<id>`, a share at its `/s/<id>`; its listing mounts the CAD app's page (`_meta.ui.resourceUri`, below), which `launch` starts on; its text says a view opens where the app shows them, and gives the link for one that does not |
+| `cad_open` | read | `{"source"}`: `{"link", "document", "name", "launch"}`: the caller's own document at `<ORIGIN>/d/<id>`, a share at its `/s/<id>`; its listing mounts the CAD app's page (`_meta.ui.resourceUri`, below), which `launch` starts on; its text says a view opens on the document with the answer where the app shows them, so nothing more is called to show it (`cad_show` is for another document later: one called before the page has loaded and synced finds no view), and gives the link for an app that does not |
 | `cad_show` | read | `{"source", "view"?}`: the view named, or the one heard from last, is asked to show it: `{"shown": true, "view"}`; with none open, `{"shown": false, "link"}`, its text "no view is open: call cad_open once, or give the person this link" |
 | `cad_list` | read | `{"prefix"?, "kind"?, "cursor"?}`: `GET /v1/files` |
 | `cad_delete` | build | `{"source"}`, a file of the caller's by name, id or `/d/` link, deleted as `DELETE /v1/files/<name>` deletes it: `{"deleted": <name>, "shares": <how many went with it>}` |
@@ -569,11 +573,15 @@ page reads them by (`/v1/documents/<id>/manifest` and `/packs/<pack>`, the owner
 packs, anyone's, counted in `LIMIT_ACCOUNT` by the reading account, not in `LIMIT_PUBLIC` by an address, since every
 MCP call comes from its app's own servers; an account's reads of its own documents are not limited);
 anything else is `404`. A reply is the computer's (`cad._mcp.tunnel`): a body past 4 MiB is answered a range at a time
-as the page asks for it (`206`, `Content-Range`, the route's `ETag` or one of the body's SHA-256), one longer without
-a range `502`, and a body over 4 KiB travels gzipped (`encoding: "gzip"`) where it is JSON or that saves a tenth (a
-pack, gzip members already, never). `cad_open`, `cad_sync` and `cad_http` keep the computer's names; the computer's
-page capability (`dev.texttocad/httpToken`) has no part here, as the token is the app's and every call is the
-account's own.
+as the page asks for it (`206`, `Content-Range`, the route's `ETag` or one of the body's SHA-256):
+`bytes=<first>-<last>`, `bytes=<first>-` or the last bytes, `bytes=-<n>`, clamped to the body and to one reply, and
+`416` for one that asks for none of it (a first byte past the end, `bytes=-0`); any other `Range` is no range, as RFC
+9110 allows (the API's own routes take none, and send a file whole). One longer without a range is `502`, and a body
+over 4 KiB travels gzipped (`encoding: "gzip"`) where it is JSON or that saves a tenth (a pack, gzip members already,
+never). A `HEAD` answers the headers its `GET` carries, the body's whole length (`content-length`) among them, and no
+body, so the page can size a file and plan its ranges before it reads one. `cad_open`, `cad_sync` and `cad_http` keep
+the computer's names; the computer's page capability (`dev.texttocad/httpToken`) has no part here, as the token is the
+app's and every call is the account's own.
 
 **A file handed over** (`cad_upload`). A `tools/call` carries its arguments as JSON alone in every revision the server
 speaks: content of bytes (an image, a resource's `blob`) is a result's, never a request's. So bytes come in a call as a

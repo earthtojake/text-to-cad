@@ -16,7 +16,8 @@
  * (`GET`, `HEAD`) of `/app`, the view core's files (`/libcad/...`, the viewer's own assets), a document's manifest and
  * packs and a share's, each by the route the web viewer's page reads it by; anything else is `404`, any other method
  * `405`. A reply is `{status, headers, body (base64), encoding?}`, as the computer's: a body past 4 MiB is answered a
- * range at a time (`206`, `Content-Range`, an `ETag`), as the page asks for it, and one worth it travels gzipped.
+ * range at a time (`206`, `Content-Range`, an `ETag`), as the page asks for it, and one worth it travels gzipped. A
+ * `HEAD` answers the headers its `GET` carries, the body's whole length among them, and no body.
  */
 
 import packageJson from "../../package.json";
@@ -186,17 +187,25 @@ async function reply(answer: Response, method: string, range: string | null): Pr
   const headers: Record<string, string> = {};
   answer.headers.forEach((value, name) => { if (KEPT.has(name) || name === "allow") headers[name] = value; });
   let status = answer.status;
-  let body: Uint8Array = method === "HEAD" || status === 304 ? new Uint8Array() : new Uint8Array(await answer.arrayBuffer());
-  if (method === "HEAD") await answer.body?.cancel();
-  const asked = range ? /^bytes=(\d+)-(\d*)$/.exec(range.trim()) : null;
-  if (status === 200 && asked && body.byteLength > REPLY_BYTES) {
+  if (method === "HEAD") {
+    // The headers the route's GET would carry, its length among them (the whole body's, as the route sends it: what
+    // the page sizes a download and plans its ranges by), and no body.
+    let length = answer.headers.get("content-length");
+    if (length === null && answer.body && status !== 304) length = String((await answer.arrayBuffer()).byteLength);
+    else await answer.body?.cancel();
+    if (length !== null && status !== 304) headers["content-length"] = length;
+    return { status, headers, body: "" };
+  }
+  let body: Uint8Array = status === 304 ? new Uint8Array() : new Uint8Array(await answer.arrayBuffer());
+  const span = range && status === 200 && body.byteLength > REPLY_BYTES ? spanOf(range, body.byteLength) : null;
+  if (span) {
     const length = body.byteLength;
-    const first = Number(asked[1]);
-    const last = Math.min(asked[2] ? Number(asked[2]) : length - 1, length - 1, first + REPLY_BYTES - 1);
     headers.etag ??= `"${await sha256Hex(body)}"`;
-    if (first >= length || last < first) {
+    if (span === "unsatisfiable") {
       return { status: 416, headers: { "content-range": `bytes */${length}`, etag: headers.etag }, body: "" };
     }
+    const [first] = span;
+    const last = Math.min(span[1], first + REPLY_BYTES - 1);
     body = body.subarray(first, last + 1);
     status = 206;
     headers["content-range"] = `bytes ${first}-${last}/${length}`;
@@ -215,6 +224,23 @@ async function reply(answer: Response, method: string, range: string | null): Pr
              body: btoa(JSON.stringify({ error: "too_large", hint: "The answer is longer than one cad_http reply carries." })) };
   }
   return { status, headers, body: base64(body), ...(encoding ? { encoding } : {}) };
+}
+
+/** The bytes of a `length`-byte body one range asks for (RFC 9110, 14.1.2), its last byte clamped to the body:
+ * `bytes=<first>-<last>`, `bytes=<first>-` (to the end) or `bytes=-<n>` (the last n). `"unsatisfiable"` where it
+ * asks for none of the body (a first byte past its end, or `-0`); null where it is no single byte range, which is
+ * answered as no range. */
+function spanOf(range: string, length: number): [number, number] | "unsatisfiable" | null {
+  const asked = /^bytes=(\d*)-(\d*)$/i.exec(range.trim());
+  if (!asked || (!asked[1] && !asked[2])) return null;
+  if (!asked[1]) {
+    const suffix = Number(asked[2]);
+    return suffix === 0 || length === 0 ? "unsatisfiable" : [Math.max(0, length - suffix), length - 1];
+  }
+  const first = Number(asked[1]);
+  const last = asked[2] ? Number(asked[2]) : Infinity;
+  if (last < first) return null;
+  return first >= length ? "unsatisfiable" : [first, Math.min(last, length - 1)];
 }
 
 async function gzip(bytes: Uint8Array): Promise<Uint8Array> {
