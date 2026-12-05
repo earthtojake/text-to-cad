@@ -428,48 +428,18 @@ jobs:
           path: ${{ runner.temp }}/sourcemaps/zip/
           if-no-files-found: error
 
-      # cad's wheel for each platform, into dist: the bundle above (the page's module in it) and the platform's library
-      # laid into a staged copy of packages/cad (scripts/release/wheel_contents.py build), tagged for the platform.
-      - name: Build cad's wheel for each platform
+      # What ships, into dist, built and held by the script Test's packaging job runs on every change to what ships
+      # (scripts/release/distributions.sh), so no line of it first runs here: cad's wheel for each platform -- the
+      # bundle above (the page's module in it) and the platform's library laid into a staged copy of packages/cad,
+      # tagged for the platform -- those wheels' contents and the aliases' (check-wheel-contents.sh: package data
+      # fails quietly, and a wheel whose glob stopped matching imports fine and cannot serve the Viewer), the
+      # aliases' wheels and sdists, and dist holding exactly the five platforms' wheels and the aliases' files at
+      # the release's version, each of cad's with its built runtime.
+      - name: Build and check the distributions
+        timeout-minutes: 20
         run: |
-          for core in "$RUNNER_TEMP"/core/cad-core-*; do
-            library=$(ls "$core"/libcad.so "$core"/libcad.dylib "$core"/libcad.dll 2>/dev/null)
-            python3 scripts/release/wheel_contents.py build dist --library "$library" --platform "$(cat "$core/platform")"
-          done
-          ls -l dist
-
-      # Package data fails quietly: a glob that stops matching produces a wheel that
-      # imports fine and cannot build a DXF preview or serve the Viewer. Each platform's wheel of cad, and the
-      # aliases' built here.
-      - name: Check the wheels' contents
-        run: scripts/release/check-wheel-contents.sh dist/cad-*.whl
-
-      # The aliases, a wheel and an sdist each, into the same folder, in the order they are uploaded after cad.
-      - name: Build the aliases
-        run: |
-          for project in aliases/cad-server aliases/cad-mcp aliases/cadgen; do
-            python3 -m build --outdir dist "packages/$project"
-          done
-
-      # What ships is exactly cad's five platforms' wheels and the aliases' wheels and sdists at the release's version.
-      - name: Check the distributions are the release's
-        env:
-          VERSION: ${{ needs.gate.outputs.version }}
-        run: |
-          expected=()
-          for tag in manylinux_2_28_x86_64 manylinux_2_28_aarch64 macosx_11_0_arm64 macosx_11_0_x86_64 win_amd64; do
-            expected+=("cad-$VERSION-py3-none-$tag.whl")
-          done
-          for name in cad_server cad_mcp cadgen; do
-            expected+=("$name-$VERSION-py3-none-any.whl" "$name-$VERSION.tar.gz")
-          done
-          found="$(cd dist && ls | sort)"
-          wanted="$(printf '%s\n' "${expected[@]}" | sort)"
-          if [ "$found" != "$wanted" ]; then
-            echo "dist holds:" >&2; echo "$found" >&2
-            echo "the release is:" >&2; echo "$wanted" >&2
-            exit 1
-          fi
+          scripts/release/distributions.sh "$RUNNER_TEMP/core" dist \
+            manylinux_2_28_x86_64 manylinux_2_28_aarch64 macosx_11_0_arm64 macosx_11_0_x86_64 win_amd64
 
       # The wheels about to ship, cad's and its aliases cad-server and cad-mcp, installed together
       # into a fresh venv with no repo on the path: the front door, the viewer verb, the shim's command
@@ -485,33 +455,6 @@ jobs:
           (cd "$RUNNER_TEMP" && "$RUNNER_TEMP/install-test/bin/cad-mcp" --help >/dev/null)
           "$RUNNER_TEMP/install-test/bin/cad" doctor
           scripts/test/test-installed.sh --wheels dist
-
-      # The paranoid half of the same question check-wheel-contents.sh answers, asked of
-      # the wheel that actually ships rather than one rebuilt in scratch: the runtime is
-      # built minutes earlier by a step that could fail soft, and a wheel without it
-      # installs cleanly and then cannot serve a Viewer or the CAD app. Every platform's wheel.
-      - name: Assert the shipping cad wheels carry their built runtime
-        run: |
-          wheels="$(find dist -name 'cad-[0-9]*.whl' -type f | sort)"
-          [ -n "$wheels" ] || { echo "no cad wheel under dist" >&2; exit 1; }
-          while IFS= read -r wheel; do
-            listing="$(unzip -l "$wheel")"
-            for required in \
-              cad/_static/viewer/index.html \
-              cad/_static/viewer/THIRD_PARTY_LICENSES.txt \
-              cad/_static/mcp/shell.html \
-              cad/_static/mcp/app.js \
-              cad/_static/mcp/THIRD_PARTY_LICENSES.txt \
-              cad/_static/viewer/libcad/manifest.json \
-              cad/_libcad/licenses/LICENSE_LGPL_21.txt; do
-              if ! printf '%s\n' "$listing" | grep -qF " $required"; then
-                echo "$(basename "$wheel") does not contain $required" >&2
-                echo "scripts/bundle/bundle.sh and wheel_contents.py build produce it; [tool.setuptools.package-data] ships it." >&2
-                exit 1
-              fi
-            done
-            echo "$(basename "$wheel") carries its built runtime."
-          done <<<"$wheels"
 
       # A document each platform's wheel reads in the wheel-test job, written by this release's engine.
       - name: Build the wheels' test document
@@ -572,7 +515,8 @@ jobs:
   # Each platform's wheel of cad, on that platform, before anything is uploaded: held to the library the core job
   # linked for it (tools/wheelcheck.py wheel; auditwheel agreeing on Linux), installed into a fresh environment with
   # what it requires, and its version, the loader, the doctor and a read of a document this release's engine
-  # wrote (`cad inspect`) all answer.
+  # wrote (`cad inspect`) all answer (tools/wheelcheck.py install, which cad wheels runs on each platform's wheel
+  # too, so it has run on all five before a release does).
   wheel-test:
     name: Wheel test (${{ matrix.target }})
     needs:
@@ -649,18 +593,8 @@ jobs:
           TAG: ${{ matrix.tag }}
           VERSION: ${{ needs.gate.outputs.version }}
         run: |
-          work="$RUNNER_TEMP/wheel-test"
-          mkdir -p "$work"
-          export CAD_STATE_DIR="$work/state" CAD_CACHE_DIR="$work/cache" CAD_RUNTIME_DIR="$work/engine" CAD_UPDATE_CHECK=0
-          python -m venv "$work/venv"
-          bin="$work/venv/bin"
-          [ -d "$bin" ] || bin="$work/venv/Scripts"
-          "$bin/python" -m pip install --quiet --disable-pip-version-check "$RUNNER_TEMP/dist/cad-$VERSION-py3-none-$TAG.whl"
-          cd "$work"
-          "$bin/cad" --version
-          "$bin/python" -I -c 'import cad._libcad as core; problem = core.unavailable(load=True); assert problem is None, problem; print("libcad", core.occt_version(), "loads", core.library())'
-          "$bin/cad" doctor
-          "$bin/cad" inspect "$RUNNER_TEMP/document/solid.xbf"
+          python packages/libcad/tools/wheelcheck.py install "$RUNNER_TEMP/dist/cad-$VERSION-py3-none-$TAG.whl" \
+            --document "$RUNNER_TEMP/document/solid.xbf"
 
   # The upload alone, and the one job that may mint a token PyPI takes (id-token): it runs in the
   # `release` environment, which deploys from main only, and each of the four projects' trusted

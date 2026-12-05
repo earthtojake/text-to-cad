@@ -13,7 +13,8 @@
 #             (scripts/release/wheel_contents.py build, tagged for the target; auditwheel agreeing on Linux), checked
 #             (tools/wheelcheck.py wheel), installed into a fresh environment of the platform's Python, which runs
 #             `cad --version`, the core's unit tests on the library it installed with the Linux-made fixtures, and
-#             its answers to every fixture written (tools/smoke.py).
+#             its answers to every fixture written (tools/smoke.py); then installed with what it requires and
+#             exercised as Publish Release does each platform's before the upload (tools/wheelcheck.py install).
 #   report    every target's answers held to Linux x86_64's by the page module's bars (tools/compare.py, through
 #             tools/wheelcheck.py compare), the five wheels counted and uploaded as one artifact (cad-wheels), and the
 #             run's summary.
@@ -255,6 +256,13 @@ jobs:
             "$VENV_PYTHON" packages/libcad/tools/smoke.py --native "$library" --exports tmp/ci/out/answers/$kind \
               tmp/ci/fixtures/*.$kind
           done
+
+      # What Publish Release asks of each platform's wheel before anything is uploaded (its wheel-test job), by the
+      # same command, so it has run on every platform before a release does: the wheel installed with what it
+      # requires, from the index, and its version, the loader, the doctor and a read of a document the engine wrote.
+      - name: Install the wheel with what it requires and exercise it, as a release does
+        timeout-minutes: 10
+        run: python packages/libcad/tools/wheelcheck.py install tmp/ci/wheel/cad-*.whl --document tmp/ci/fixtures/solid.xbf
 
       - name: Hand the wheel to the report
         uses: actions/upload-artifact@v7

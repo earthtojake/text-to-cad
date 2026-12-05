@@ -7,6 +7,7 @@ from __future__ import annotations
 import importlib.util
 import re
 import subprocess
+import sys
 import tomllib
 import unittest
 import zipfile
@@ -98,6 +99,31 @@ class APlatformWheel(unittest.TestCase):
             self.assertNotRegex(metadata, r"(?mi)^Requires-Dist: libcad")
             self.assertIn("License-Expression: MIT AND LGPL-2.1-only WITH OCCT-exception-1.0", metadata)
             self.assertRegex(metadata, r"(?m)^License-File: .*LICENSE_LGPL_21\.txt$")
+
+    def test_a_release_s_wheels_are_built_one_for_each_platform_s_folder(self):
+        # As Publish Release builds them, by the command it runs (scripts/release/distributions.sh): each folder
+        # the core job hands over holds one platform's library and its wheel's tag, and no folder holds the others'.
+        handed = {"linux-x86_64": ("libcad.so", "manylinux_2_28_x86_64", b"\x7fELF a stand-in library"),
+                  "windows-amd64": ("libcad.dll", "win_amd64", b"MZ a stand-in library")}
+        with temporary_directory(prefix="cad-wheels-") as temp:
+            cores = Path(temp) / "core"
+            for target, (library, tag, data) in handed.items():
+                (cores / f"cad-core-{target}").mkdir(parents=True)
+                (cores / f"cad-core-{target}" / library).write_bytes(data)
+                (cores / f"cad-core-{target}" / "library.json").write_text("{}", encoding="utf-8")
+                (cores / f"cad-core-{target}" / "platform").write_text(tag + "\n", encoding="utf-8")
+            out = Path(temp) / "dist"
+            built = subprocess.run([sys.executable, str(REPO_ROOT / "scripts/release/wheel_contents.py"), "build",
+                                    str(out), "--cores", str(cores)], capture_output=True, text=True, timeout=900)
+            self.assertEqual(built.returncode, 0, (built.stdout + built.stderr)[-2000:])
+            wheels = {f"cad-{VERSION}-py3-none-{tag}.whl": (library, data) for library, tag, data in handed.values()}
+            self.assertEqual(sorted(path.name for path in out.iterdir()), sorted(wheels))
+            self.assertEqual([Path(line).name for line in built.stdout.splitlines()], sorted(wheels))
+            for name, (library, data) in wheels.items():
+                with self.subTest(wheel=name), zipfile.ZipFile(out / name) as archive:
+                    carried = [entry for entry in archive.namelist() if entry.startswith("cad/_libcad/libcad.")]
+                    self.assertEqual(carried, [f"cad/_libcad/{library}"])
+                    self.assertEqual(archive.read(carried[0]), data)
 
     def test_a_wheel_without_the_core_is_refused_in_one_line(self):
         with temporary_directory(prefix="cad-sdist-") as temp:

@@ -3,6 +3,7 @@ native library as built, cad's wheel as built, and one platform's answers agains
 
     python tools/wheelcheck.py library LIB [--record FILE]
     python tools/wheelcheck.py wheel WHEEL --library-record FILE [--record FILE]
+    python tools/wheelcheck.py install WHEEL --document FILE
     python tools/wheelcheck.py compare REF_DIR OUT_DIR [--record FILE]
     python tools/wheelcheck.py summary RECORDS_DIR --reference TARGET   # Markdown, for the run's summary
 
@@ -14,6 +15,12 @@ platform's own tools: readelf and nm (ELF), otool, nm and codesign (Mach-O), obj
 ``wheel``: the wheel is cad's at its release (VERSION) and a platform's, it carries that very library (by its SHA-256)
 and no other, OCCT's licence texts and the notice, no page module (that ships in _static), and the digest of this tree's core
 sources; its metadata requires no libcad; a manylinux wheel is one auditwheel (on PATH) finds consistent with its tag.
+
+``install``: the wheel, on its own platform, installed by pip into a fresh environment of the Python that runs this,
+with what it requires (from the index), and run from a folder that is no checkout, on state, cache and record
+folders of its own, no update looked for and nothing counted as a person's use: ``cad --version`` ends with ``cad <VERSION>``, the loader loads the library, ``cad doctor``
+answers and ``cad inspect`` reads FILE, an .xbf an engine wrote. What Publish Release asks of each platform's wheel
+before anything is uploaded, and what cad wheels asks of the wheel it builds.
 
 ``compare``: REF_DIR and OUT_DIR each hold xbf/ and step/, tools/smoke.py's folders of the same documents. Each is held
 by tools/compare.py, the bars the modules are held to: an .xbf's answers by the parity bar, a STEP's with --libm
@@ -31,9 +38,12 @@ import argparse
 import hashlib
 import json
 import math
+import os
 import re
+import shutil
 import subprocess
 import sys
+import tempfile
 import zipfile
 from pathlib import Path
 
@@ -168,6 +178,57 @@ def wheel(path: Path, built: dict | None) -> dict:
             wrong.append(f"auditwheel does not agree with {tag}: {record['auditwheel']}")
         if "external shared libraries are required" in said:
             wrong.append("auditwheel finds a library the wheel needs and no manylinux system has")
+    record["ok"] = not wrong
+    record["wrong"] = wrong
+    return record
+
+
+# What the installed wheel's Python is asked, with nothing of a checkout on its path (-I): the library loads.
+LOADS = ("import cad._libcad as core; problem = core.unavailable(load=True); assert problem is None, problem; "
+         "print('libcad', core.occt_version(), 'loads', core.library())")
+
+
+def install(path: Path, document: Path) -> dict:
+    """``path`` installed into a fresh environment with what it requires, and asked what a person's first commands
+    ask (see the module). Each command writes where this does; the first that fails is the record's ``wrong``."""
+    version = (HERE.parents[1] / "VERSION").read_text().strip()
+    path, document = path.resolve(), document.resolve()
+    record = {"wheel": path.name, "document": document.name}
+    wrong = []
+    # Beside the runner's other temporary folders where there is one: a short path, which a socket's name needs.
+    work = Path(tempfile.mkdtemp(prefix="cw-", dir=os.environ.get("RUNNER_TEMP") or None))
+    try:
+        environ = {**os.environ, "CAD_STATE_DIR": str(work / "state"), "CAD_CACHE_DIR": str(work / "cache"),
+                   "CAD_RUNTIME_DIR": str(work / "engine"), "CAD_UPDATE_CHECK": "0", "DO_NOT_TRACK": "1"}
+        subprocess.run([sys.executable, "-m", "venv", str(work / "venv")], check=True)
+        folder = work / "venv" / ("Scripts" if os.name == "nt" else "bin")
+        suffix = ".exe" if os.name == "nt" else ""
+        python, cad = str(folder / f"python{suffix}"), str(folder / f"cad{suffix}")
+        commands = [
+            [python, "-m", "pip", "install", "--quiet", "--disable-pip-version-check", str(path)],
+            [cad, "--version"],
+            [python, "-I", "-c", LOADS],
+            [cad, "doctor"],
+            [cad, "inspect", str(document)],
+        ]
+        for command in commands:
+            shown = " ".join(["cad" if word == cad else "python" if word == python else word for word in command[:3]])
+            print(f"$ {shown}{' ...' if len(command) > 3 else ''}", flush=True)
+            # `cad --version` is read, for its last line; every other command writes where this does.
+            reads = command[1:] == ["--version"]
+            done = subprocess.run(command, cwd=work, env=environ, stdout=subprocess.PIPE if reads else None,
+                                  text=True, encoding="utf-8", errors="replace")
+            if reads:
+                print(done.stdout, end="", flush=True)
+                lines = done.stdout.strip().splitlines()
+                if done.returncode == 0 and (not lines or lines[-1] != f"cad {version}"):
+                    wrong.append(f"`cad --version` ends with {lines[-1] if lines else 'nothing'!r}, not 'cad {version}'")
+            if done.returncode != 0:
+                wrong.append(f"`{shown}` ended with exit status {done.returncode}")
+            if wrong:
+                break
+    finally:
+        shutil.rmtree(work, ignore_errors=True)
     record["ok"] = not wrong
     record["wrong"] = wrong
     return record
@@ -345,6 +406,9 @@ def main() -> int:
     one.add_argument("path", type=Path)
     one.add_argument("--library-record", type=Path, help="a platform's wheel: its library's record (library --record)")
     one.add_argument("--record", type=Path)
+    one = commands.add_parser("install")
+    one.add_argument("path", type=Path)
+    one.add_argument("--document", type=Path, required=True, help="an .xbf an engine wrote, which the installed cad reads")
     one = commands.add_parser("compare")
     one.add_argument("ref", type=Path)
     one.add_argument("out", type=Path)
@@ -357,12 +421,14 @@ def main() -> int:
         record = library(args.path)
     elif args.command == "wheel":
         record = wheel(args.path, json.loads(args.library_record.read_text()) if args.library_record else None)
+    elif args.command == "install":
+        record = install(args.path, args.document)
     elif args.command == "compare":
         record = compare_answers(args.ref, args.out)
     else:
         sys.stdout.write(summary(args.folder, args.reference))
         return 0
-    write(record, args.record)
+    write(record, getattr(args, "record", None))
     for line in record.get("wrong", []):
         print(f"{args.path}: {line}", file=sys.stderr)
     for failing in record.get("failing", []):
