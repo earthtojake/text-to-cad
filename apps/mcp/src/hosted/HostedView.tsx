@@ -67,7 +67,6 @@ export default function HostedView({ bridge, server, address: initial, link: ini
   const [shown, setShown] = useState<{ address: HostedAddress; link: string }>({ address: initial, link: initialLink });
   const [opened, setOpened] = useState<Opened | null>(null);
   const [lost, setLost] = useState(false);
-  const [attempt, setAttempt] = useState(0);
   const current = useRef<Opened | null>(null);
   current.current = opened;
 
@@ -86,7 +85,7 @@ export default function HostedView({ bridge, server, address: initial, link: ini
       if (!controller.signal.aborted) setOpened({ ...shown, error: error instanceof Error ? error.message : String(error) });
     });
     return () => { controller.abort(); client?.dispose(); };
-  }, [shown, tunnel, store, visibility, attempt]);
+  }, [shown, tunnel, store, visibility]);
 
   // The view's sync: the agent's shows, and the revisions of the document it follows.
   const nudged = useRef<string | null>(null);
@@ -167,7 +166,6 @@ export default function HostedView({ bridge, server, address: initial, link: ini
     <div className="relative isolate min-h-0 flex-1">
       {body}
       {lost ? <Banner message={t('cad.lost.tabs', { host: hostDisplayName(bridge.hostInfo.name) ?? t('cad.lost.thisApp') })} /> : null}
-      {opened && 'error' in opened ? <button type="button" className="sr-only" onClick={() => setAttempt(value => value + 1)}>retry</button> : null}
     </div>
   </div>;
 }
