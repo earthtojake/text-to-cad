@@ -27,7 +27,9 @@ target and moved over it, and only when its bytes change (`atomic_replace.put`):
 holds them already is left as it is (`cad export` says `unchanged`). A file replaced keeps its
 mode, a read-only one too (`atomic_replace._keep_mode`); a new one has the mode the system gives.
 In a folder that takes no new file (read-only), the bytes are made aside and compared, so an
-unchanged file passes, and a changed or new one fails in one line naming the folder and its mode.
+unchanged file passes, and a changed or new one fails in one line naming the folder and its mode. A model's
+declared file there is judged so before any file of the model lands, so its refusal leaves every one as it was
+(`build._outputs`).
 
 - **Sources are documents**: an `.xbf` or a `.step` (read into a document first), or a
   document's id (its file, the model's `.xbf`, read as it is, and nothing is built); from Python, a
@@ -250,7 +252,8 @@ child whose file cannot be written fails the build. A part's bytes in the file a
 canonical form of it (`document.part_key`), whatever flags the kernel left on the shape, so a
 child's part placed in its caller's assembly is the bytes of its own build's.
 
-The xbf is saved first, then each derived file. Nothing of them is sent to a page: one serving
+The xbf is saved first, then each derived file; one that fails as it is written lets the others land,
+then fails the build. Nothing of them is sent to a page: one serving
 a declared file follows that file's bytes (**Document lifetime**).
 
 **Functions** (`api`, behind the library's verbs, `cad.export`, `cad.snapshot` and `cad.inspect`; `serve`,

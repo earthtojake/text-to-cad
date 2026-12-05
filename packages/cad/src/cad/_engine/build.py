@@ -1214,24 +1214,55 @@ def _outputs(plan: list, report: dict[str, Any], log: Callable[[str], None],
     is written again from the document, and one nobody touched keeps its bytes and its time. The
     report's ``files``: each file's kind, whether it was written, the seconds and its bytes. ``log``
     hears each file written, and each one kept too when ``kept`` (a build's; a take says only what it
-    wrote, its run line the rest)."""
+    wrote, its run line the rest).
+
+    No file lands before each folder is known to take its file: a path no file can be written at is refused first
+    (``unwritable``), and a derived file in a folder that takes no new one (read-only, ``refusing``) is made aside and
+    compared first, so one that would change there, or is new, fails the build with every file as it was. A derived
+    file that fails as it is written lets the others land, then fails the build."""
+    import tempfile
+
     from cad._engine import export
-    from cad._engine.atomic_replace import unwritable
+    from cad._engine.atomic_replace import FolderRefused, refused_folder, refusing, same_bytes, unwritable
 
     for target in plan:  # a path no file can be written at, refused before any file lands
         why = unwritable(target.path)
         if why:
             raise export.ExportRefused(why)
+    order = sorted(plan, key=lambda target: target.kind != "xbf")
+    judged: dict[str, tuple[bool, int, float]] = {}  # each file in a folder that takes no new one: its bytes there
+    for target in order:
+        if not refusing(target.path):
+            continue
+        clock = time.perf_counter()
+        if target.kind == "xbf":
+            fresh, size = save(target.path)  # compared there, never written: a changed one refused (``put``)
+        else:
+            with tempfile.TemporaryDirectory(prefix="cad-") as aside:
+                made = Path(aside) / Path(target.path).name
+                size = export.translate(source(), target.kind, made, target.tolerance, log, target.angle)
+                if not same_bytes(Path(target.path), made):
+                    raise FolderRefused(refused_folder(Path(target.path)))
+            fresh = False
+        judged[str(target.path)] = (fresh, size, time.perf_counter() - clock)
     timings = report.setdefault("timings", {})
     written: dict[str, Any] = {}
-    for target in sorted(plan, key=lambda target: target.kind != "xbf"):
+    failed: Exception | None = None
+    for target in order:
         clock = time.perf_counter()
         before = _stat(target.path)
         _say("writing", target.path)
-        if target.kind == "xbf":
+        if str(target.path) in judged:
+            fresh, size, spent = judged[str(target.path)]
+            clock -= spent
+        elif target.kind == "xbf":
             fresh, size = save(target.path)
         else:
-            size = export.translate(source(), target.kind, target.path, target.tolerance, log, target.angle)
+            try:
+                size = export.translate(source(), target.kind, target.path, target.tolerance, log, target.angle)
+            except Exception as error:  # noqa: BLE001 - its model's other files land all the same, then it fails
+                failed = failed or error
+                continue
             fresh = _stat(target.path) != before
         seconds = time.perf_counter() - clock
         timings[target.kind] = round(seconds, 4)
@@ -1240,6 +1271,8 @@ def _outputs(plan: list, report: dict[str, Any], log: Callable[[str], None],
             from cad._engine.said import size as said
 
             log(f"{'wrote' if fresh else 'kept'} {_shown(target.path, None)} ({said(size)}) in {seconds:.2f}s")
+    if failed is not None:
+        raise failed
     report["files"] = {str(target.path): written[str(target.path)] for target in plan}
 
 

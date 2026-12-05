@@ -20,7 +20,8 @@ writer of that target removes it once it is an hour old (``_sweep``).
 
 A declared or exported file is written through ``put``: moved into place only when the file there
 does not hold its bytes already, so writing the same translation twice writes it once and an
-unchanged file keeps its bytes and its time.
+unchanged file keeps its bytes and its time. A writer of several files tells a folder that takes no new
+file before any of them lands (``refusing``).
 """
 
 from __future__ import annotations
@@ -194,6 +195,26 @@ def unwritable(target: Path | str) -> str | None:
             mode = "its mode unreadable"
         return f"cannot write {target}: the folder {folder} is not writable by this user ({mode})"
     return None
+
+
+def refusing(target: Path | str) -> bool:
+    """Whether ``target``'s folder is there and takes no new file from this user (read-only): where ``put`` makes the
+    bytes aside and compares them, refusing a changed or new file (``FolderRefused``), so a writer of several files can
+    judge one there before any other lands. Asked of the system (``os.access``) where it says the folder takes one,
+    off Windows; else -- Windows says nothing of a folder's access list that way -- a staging folder is made there and
+    removed at once, as ``put``'s would be."""
+    folder = Path(os.path.abspath(target)).parent
+    if not folder.is_dir():
+        return False  # made by the write, in a folder that takes one (``unwritable``)
+    if os.name != "nt" and os.access(folder, os.W_OK | os.X_OK):
+        return False
+    try:
+        made = tempfile.mkdtemp(prefix=f".{_staged_stem(Path(target))}.", suffix=".tmp", dir=folder)
+    except OSError as error:
+        return error.errno in _REFUSED
+    with contextlib.suppress(OSError):
+        os.rmdir(made)
+    return False
 
 
 def _keep_mode(target: Path, temporary: Path) -> None:

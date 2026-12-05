@@ -594,6 +594,79 @@ class BuildFilesTest(unittest.TestCase):
         self.assertIn(f"plate.xbf changed and cannot be written: {refusal}", report["error"])
         self.assertEqual({path: path.stat().st_mtime_ns for path in out.iterdir()}, stats)
 
+    @unittest.skipIf(os.name == "nt", "a folder's mode 0555 does not make it read-only on Windows")
+    @unittest.skipIf(hasattr(os, "geteuid") and os.geteuid() == 0, "root writes into a read-only folder")
+    def test_a_declared_file_a_read_only_folder_refuses_fails_the_build_before_any_file_of_its_model_lands(self) -> None:
+        text = """
+            import build123d as bd
+            from cad._engine import step, stl, model
+
+
+            @model("plate.xbf")
+            @step("ro/plate.step")
+            @stl("plate.stl")
+            def plate():
+                return bd.Box(4, 5, {height})
+        """
+        script = self.write("plate.py", text.format(height=6))
+        [report] = engine_build.build(script, ["plate"], cwd=self.folder)
+        self.assertTrue(report["ok"], report)
+        ro = self.folder / "ro"
+        declared = [self.folder / "plate.xbf", ro / "plate.step", self.folder / "plate.stl"]
+        stats = {path: path.stat().st_mtime_ns for path in declared}
+        ro.chmod(0o555)
+        self.addCleanup(ro.chmod, 0o755)
+        engine_build._WRITTEN.clear()  # a fresh process: the files are compared, not remembered
+        engine_build._PARTS.clear()
+        [report] = engine_build.build(script, ["plate"], cwd=self.folder)
+        self.assertTrue(report["ok"], report)
+        self.assertFalse(any(row["written"] for row in report["files"].values()), report["files"])
+        self.write("plate.py", text.format(height=7))
+        [report] = engine_build.build(script, ["plate"], cwd=self.folder)
+        self.assertFalse(report["ok"])
+        self.assertEqual(report["error"],
+                         f"plate.step changed and cannot be written: its folder {ro} is read-only (mode 0555)")
+        self.assertEqual({path: path.stat().st_mtime_ns for path in declared}, stats, "every file as it was")
+        ro.chmod(0o755)  # once the folder takes it, the next run writes every file
+        [report] = engine_build.build(script, ["plate"], cwd=self.folder)
+        self.assertTrue(report["ok"], report)
+        self.assertTrue(all(row["written"] for row in report["files"].values()), report["files"])
+
+    def test_a_declared_file_that_fails_as_it_is_written_lets_the_model_s_other_files_land_then_fails(self) -> None:
+        text = """
+            import build123d as bd
+            from cad._engine import step, stl, model
+
+
+            @model("plate.xbf")
+            @step("plate.step")
+            @stl("plate.stl")
+            def plate():
+                return bd.Box(4, 5, {height})
+        """
+        script = self.write("plate.py", text.format(height=6))
+        [report] = engine_build.build(script, ["plate"], cwd=self.folder)
+        self.assertTrue(report["ok"], report)
+        import hashlib
+
+        def digest() -> str:
+            return hashlib.sha256((self.folder / "plate.stl").read_bytes()).hexdigest()
+
+        before = digest()
+        real = export.translate
+
+        def failing(document, kind, path, *args, **kwargs):
+            if kind == "step":
+                raise RuntimeError("the STEP writer failed")
+            return real(document, kind, path, *args, **kwargs)
+
+        self.write("plate.py", text.format(height=7))
+        with mock.patch.object(export, "translate", side_effect=failing):
+            [report] = engine_build.build(script, ["plate"], cwd=self.folder)
+        self.assertFalse(report["ok"])
+        self.assertEqual(report["error"], "RuntimeError: the STEP writer failed")
+        self.assertNotEqual(digest(), before, "the STL after it lands all the same")
+
     def test_a_path_no_file_can_be_written_at_is_refused_in_one_line_before_anything_is_written(self) -> None:
         # An export's, a snapshot's and a model's declared file alike: a file where a folder must be, a folder that
         # takes no new folder, and a read-only folder a new file is put in, each refused by name, nothing written.

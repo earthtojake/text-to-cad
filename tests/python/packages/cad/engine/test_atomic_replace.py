@@ -179,6 +179,21 @@ class StagingTest(unittest.TestCase):
         self.assertEqual([path.name for path in self.folder.iterdir()], [target.name], "a killed writer's swept")
         self.assertEqual(atomic_replace._staged_stem(self.folder / f"{'n' * 241}.xbf"), "n" * 241, "room: its own")
 
+    def test_a_folder_that_takes_no_new_file_is_told_before_anything_is_written_and_nothing_is_left(self) -> None:
+        import errno
+
+        target = self.folder / "part.step"
+        self.assertFalse(atomic_replace.refusing(target), "a folder this user writes")
+        self.assertFalse(atomic_replace.refusing(self.folder / "absent" / "part.step"), "a folder the write makes")
+        denied = PermissionError(errno.EACCES, "denied")
+        # Where the system says it takes none (off Windows), or always (on Windows), a staging folder answers.
+        with mock.patch.object(atomic_replace.os, "access", return_value=False), \
+                mock.patch.object(atomic_replace.tempfile, "mkdtemp", side_effect=denied):
+            self.assertTrue(atomic_replace.refusing(target))
+        with mock.patch.object(atomic_replace.os, "access", return_value=False):
+            self.assertFalse(atomic_replace.refusing(target), "a staging folder made there: it takes one")
+        self.assertEqual(list(self.folder.iterdir()), [], "nothing left behind")
+
     @unittest.skipIf(os.name == "nt", "a symbolic link another user leaves is a POSIX folder's")
     def test_writers_never_write_through_or_move_a_link_left_at_a_predictable_name(self) -> None:
         import threading
