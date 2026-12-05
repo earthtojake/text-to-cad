@@ -1,53 +1,64 @@
-# cad.fun's logos
+# cad.fun's logo
 
-Three candidates for cad.fun's logo, in whole pixels: the block logo `cad plugin install` builds in a terminal
-(`packages/cad/src/cad/_plugin/terminal.py`), with its letters, its view, its colours and its shading, and an F, a U,
-an N and a dot drawn to the letters' rules. `generate.mjs` draws every other file here; none is edited by hand.
+cad.fun's logo, in whole pixels: the block logo `cad plugin install` builds in a terminal
+(`packages/cad/src/cad/_plugin/terminal.py`), with its letters, its view, its colours and its shading, and a dot, an
+F, a U and an N drawn to the letters' rules. CAD is the terminal logo's blue; the dot and FUN are its lighter blue.
+`generate.mjs` draws every other file here; none is edited by hand.
 
 ```sh
 node apps/hosted/brand/generate.mjs           # writes every file again, the same bytes each run
-node apps/hosted/brand/generate.mjs --check   # fails where a file here is not what it draws
+node apps/hosted/brand/generate.mjs --check   # fails where a file here is not what it draws, or is not drawn
 ```
 
 It needs Node alone: no dependency, no network.
 
-## The candidates
-
-| Name | What it is |
-| --- | --- |
-| `blocks` | The terminal logo carried on through the dot and FUN: every letter extruded, in the logo's one blue, the dot in its lighter tints |
-| `sketch` | CAD built, an orange dot, and FUN still the outline the terminal logo starts from; its mark stands on the terminal's dark ground and the sketch's grid. The recommended one: the icons below are its |
-| `twotone` | CAD in the logo's blue, the dot and FUN extruded in orange; its mark is the word on two lines |
-
-Each candidate has the same six drawings:
+## The files
 
 | File | What it is |
 | --- | --- |
-| `<name>-mark.svg` | The square mark: the C and the dot, 32 pixels a side (`twotone`'s is the word, 64 a side) |
-| `<name>-mark-small.svg` | The mark for 16 and 32 px, 16 pixels a side: the C and the dot redrawn with each face one colour and the outer edge alone |
-| `<name>-lockup-light.svg`, `<name>-lockup-dark.svg` | The word CAD.FUN, 29 pixels high: a header's logo, for a light and for a dark page. Only `sketch`'s two differ (the sketch's line is darker on a light page); the others are one drawing under both names |
-| `<name>-hero-light.svg`, `<name>-hero-dark.svg` | The word on the sketch's grid, a unit of room around it, 41 pixels high: for a page's hero. The grid's dots are lighter on a light page |
-
-`sketch`'s icons and its animation:
-
-| File | What it is |
-| --- | --- |
+| `cadfun-mark.svg` | The square mark: the C in blue and the dot in the lighter blue, 32 pixels a side |
+| `cadfun-mark-small.svg` | The mark for 16 and 32 px, 16 pixels a side: the C and the dot redrawn with each face one colour and the outer edge alone |
+| `cadfun-lockup.svg` | The word CAD.FUN, 140 by 29 pixels: a header's logo, on a light page and on a dark one |
+| `cadfun-hero-light.svg`, `cadfun-hero-dark.svg` | The word on the sketch's grid, a unit of room around it, 152 by 41 pixels: for a page's hero. The two differ in the grid's dots alone, lighter for a light page |
+| `cadfun-mark-animated.svg`, `cadfun-lockup-animated.svg`, `cadfun-hero-light-animated.svg`, `cadfun-hero-dark-animated.svg` | The same drawings, building themselves once as the terminal builds its logo (below) |
 | `favicon.svg`, `favicon-16.png`, `favicon-32.png`, `favicon.ico` (16, 32 and 48 px) | The small mark, for a browser's tab |
-| `apple-touch-icon.png` (180 px), `icon-192.png`, `icon-512.png` | The mark with its ground filling the square, for a home screen |
-| `sketch-mark-animated.svg` | The mark built as the terminal builds its logo, in about a second, once: the grid, the outlines sketched round, the faces filled, the letters extruded. A reader who prefers reduced motion gets the finished mark |
+| `apple-touch-icon.png` (180 px), `icon-192.png`, `icon-512.png` | The mark on the terminal's dark ground and the sketch's grid, filling the square, for a home screen |
 
 ## Colours
 
-The terminal logo's: front faces `#39b0e9` to `#249ddd` to `#1785bf`, top faces `#94d9fa` to `#51ade1`, side faces
-`#258cc5` to `#0b5887`, edges `#123e59`, the grid's dots `#3b6e8c`. cad.fun's own: the orange dot (front `#ffb347` to
-`#ff9a2e` to `#ec7d12`, top `#ffe0a6` to `#ffc163`, side `#d96c0c` to `#9c4504`, edges `#5a2a06`), the dark ground
-`#071924`, and the grid's dots on a light page, `#a9c3d2`.
+| | Front faces | Top faces | Side faces | Edges |
+| --- | --- | --- | --- | --- |
+| Blue (CAD) | `#39b0e9` to `#249ddd` to `#1785bf` | `#94d9fa` to `#51ade1` | `#258cc5` to `#0b5887` | `#123e59` |
+| Lighter blue (the dot and FUN) | `#94d9fa` to `#51ade1` | `#d1f1ff` to `#94d9fa` | `#39b0e9` to `#1785bf` | `#123e59` |
+
+The blue is the terminal logo's. The lighter blue is a step up the same colours: its front faces are the blue's top
+faces and its side faces the blue's front faces. Both keep the blue's dark edge, a pixel wide, round every face,
+which is what holds the lighter letters on a white page: one lockup serves a light page and a dark one. The grid's
+dots are `#3b6e8c`, and `#a9c3d2` on a light page; the icons' ground is `#071924`.
 
 ## Showing one
 
 A drawing's pixel is one unit of its SVG's box, and the SVG's `width` and `height` are its size in pixels. Show it at
 that size or a whole multiple of it (the lockup at 29, 58 or 87 px high), where every pixel is as large as the next.
 At any other size `shape-rendering="crispEdges"` keeps the edges hard, and pixels differ by a screen pixel.
+
+## The animations
+
+An animated file is its drawing built in the terminal logo's steps, at its pace: the grid's dots, the front faces'
+outlines sketched round (0.45 s), the faces filled (0.15 s), the letters extruded from the front back (0.55 s) and a
+glint across them (0.47 s), 1.62 seconds in all. The mark's and the lockup's dots go as the letters rise; a hero's
+stay, as they are in its still. It is CSS alone, plays once as the file loads, and ends as the still drawing, pixel
+for pixel; to play it again, load it again.
+
+Each file turns its animation off for a reader who prefers reduced motion, but a browser may not pass that
+preference to a file it shows as an image. A page that shows one says so itself:
+
+```html
+<picture>
+  <source media="(prefers-reduced-motion: reduce)" srcset="cadfun-lockup.svg">
+  <img src="cadfun-lockup-animated.svg" width="140" height="29" alt="cad.fun">
+</picture>
+```
 
 ## Not served yet
 

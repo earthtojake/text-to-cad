@@ -1,15 +1,16 @@
 #!/usr/bin/env node
-// cad.fun's logos, drawn in pixels: the block letters of the logo `cad plugin install` builds in a terminal
+// cad.fun's logo, drawn in pixels: the block letters of the logo `cad plugin install` builds in a terminal
 // (packages/cad/src/cad/_plugin/terminal.py), traced the way it traces them, one ray a pixel, with its colours and
-// its shading, and written beside this file as SVG of whole pixels, PNG and ICO. Three candidates, each a mark, a
-// mark for small sizes, a lockup and a hero for a light and for a dark page (README.md says what each file is).
+// its shading: CAD in the logo's blue, the dot and FUN in its lighter one. It is written beside this file as SVG of
+// whole pixels, PNG and ICO: a mark, a mark for small sizes, a lockup, a hero for a light and for a dark page, each
+// of them building itself as the terminal's logo does, and the icons (README.md says what each file is).
 //
 //   node apps/hosted/brand/generate.mjs           # writes every file again, the same bytes each run
-//   node apps/hosted/brand/generate.mjs --check   # fails where a file here is not what this draws
+//   node apps/hosted/brand/generate.mjs --check   # fails where a file here is not what this draws, or is not drawn
 //
 // Node alone: no dependency, no network.
 
-import { existsSync, readFileSync, writeFileSync } from "node:fs";
+import { existsSync, readdirSync, readFileSync, writeFileSync } from "node:fs";
 import { dirname, join } from "node:path";
 import { fileURLToPath, pathToFileURL } from "node:url";
 import { deflateSync } from "node:zlib";
@@ -22,14 +23,16 @@ const palette = (front, top, side, edge) => (
 // The terminal logo's view and colours: its faces' gradients, its edges, and the sketch's grid.
 const SLANT = 0.42; // the oblique view: a depth of 2 shows 0.84 right and 0.84 up
 const DEPTH = 2;
-const SCALE = 5; // pixels to a unit: the larger of the two sizes the terminal draws, and the marks' here
-const WORD_SCALE = 6; // the words': every half unit is 3 whole pixels, and the word 29 pixels high, a header's logo
+const SCALE = 5; // pixels to a unit: the larger of the two sizes the terminal draws, and the mark's here
+const WORD_SCALE = 6; // the word's: every half unit is 3 whole pixels, and the word 29 pixels high, a header's logo
 const BLUE = palette(["#39b0e9", "#249ddd", "#1785bf"], ["#94d9fa", "#51ade1"], ["#258cc5", "#0b5887"], "#123e59");
 const GRID = rgb("#3b6e8c");
-// cad.fun's own: the blue's lighter tints for a dot that stays in the logo's colours, an orange for the one that
-// does not, the dark ground a terminal gives the logo, and the grid's dots on a light page.
-const LIGHT = palette(["#94d9fa", "#7fcbf3", "#51ade1"], ["#d1f1ff", "#94d9fa"], ["#39b0e9", "#1785bf"], "#123e59");
-const ORANGE = palette(["#ffb347", "#ff9a2e", "#ec7d12"], ["#ffe0a6", "#ffc163"], ["#d96c0c", "#9c4504"], "#5a2a06");
+// The lighter blue, a step up the same colours: its front faces are the blue's top faces, its side faces the blue's
+// front faces, its top faces run up to the highlight of the logo's own drawing, and its edges are the blue's, which
+// is what holds it on a white page.
+const LIGHT = palette(["#94d9fa", "#51ade1"], ["#d1f1ff", "#94d9fa"], ["#39b0e9", "#1785bf"], "#123e59");
+// The dark ground a terminal gives the logo, for an icon that must fill its square, and the grid's dots on a light
+// page.
 const GROUND = rgb("#071924");
 const GRID_ON_LIGHT = rgb("#a9c3d2");
 
@@ -67,7 +70,6 @@ function ramp(stops, at) {
   const index = Math.min(Math.floor(at), stops.length - 2);
   return mix(stops[index], stops[index + 1], at - index);
 }
-const ease = (at) => 1 - (1 - clamp(at)) ** 3;
 const edgesOf = (loop) => loop.map((point, at) => [point, loop[(at + 1) % loop.length]]);
 function inside(loops, x, y) {
   let hit = false;
@@ -80,13 +82,12 @@ function inside(loops, x, y) {
 }
 
 /** Letters set in a line from `x`: the shapes `trace` draws. A shape is its loops, where it stands, how deep it is
- * extruded and its colours; `dot` is what the dot differs by. */
-function line(text, { x = 0, y = 0, depth = DEPTH, colours = BLUE, dot = {} } = {}) {
+ * extruded and its colours. */
+function line(text, { x = 0, y = 0, colours = BLUE } = {}) {
   const shapes = [];
   for (const letter of text) {
-    const isDot = letter === ".";
-    shapes.push({ loops: LETTERS[letter], x, y, depth, colours, ...(isDot ? dot : {}) });
-    x += (isDot ? DOT : 3) + 0.5;
+    shapes.push({ loops: LETTERS[letter], x, y, depth: DEPTH, colours });
+    x += (letter === "." ? DOT : 3) + 0.5;
   }
   return shapes;
 }
@@ -184,12 +185,6 @@ function trace(shapes, { scale = SCALE, cols, rows, left = 0, top = 0, slant = S
 }
 
 const blank = (cols, rows) => Array.from({ length: rows }, () => Array(cols).fill(null));
-function place(canvas, pixels, left = 0, top = 0) {
-  pixels.forEach((row, py) => row.forEach((colour, px) => {
-    if (colour !== null && canvas[py + top]?.[px + left] !== undefined) canvas[py + top][px + left] = colour;
-  }));
-  return canvas;
-}
 /** The sketch's grid: a dot on every empty pixel a unit from the next, counted from the front plane's origin. */
 function dots(canvas, colour, { left, top }, step = SCALE) {
   const first = Math.ceil(top - 0.5); // the first row of pixels the plane holds
@@ -207,156 +202,105 @@ function bounds(pixels) {
   return { x0, y0, cols: x1 - x0 + 1, rows: y1 - y0 + 1 };
 }
 
-/** The shapes, `width` by `height` units, traced as tight as they and the `sketched` shapes beside them draw, with
- * `pad` clear pixels around. The front plane starts where the terminal starts it, a depth's rise from the top, so
- * the terminal's letters come out as its own pixels (but for the slits `hit` closes). `origin` is the pixel the
- * plane starts at. */
-function drawing(shapes, width, height, { pad = 0, sketched = [], ...options } = {}) {
+/** The shapes, `width` by `height` units, traced as tight as they draw, with `pad` clear pixels around. The front
+ * plane starts where the terminal starts it, a depth's rise from the top, so the terminal's letters come out as its
+ * own pixels (but for the slits `hit` closes). `origin` is the pixel the plane starts at. */
+function drawing(shapes, width, height, { pad = 0, ...options } = {}) {
   const scale = options.scale ?? SCALE;
   const lift = DEPTH * (options.slant ?? SLANT) * scale;
   const rough = { cols: Math.ceil(width * scale + lift) + 2, rows: Math.ceil(height * scale + lift) + 2 };
-  const all = [...shapes, ...sketched.map((shape) => ({ ...shape, depth: 0 }))];
-  const box = bounds(trace(all, { ...options, ...rough, top: lift }));
+  const box = bounds(trace(shapes, { ...options, ...rough, top: lift }));
   const origin = { left: pad - box.x0, top: pad + lift - box.y0 };
   const pixels = trace(shapes, { ...options, cols: box.cols + pad * 2, rows: box.rows + pad * 2, ...origin });
-  pixels.origin = origin;
-  return pixels;
+  return Object.assign(pixels, { origin, shapes, scale });
 }
 /** The same, in the middle of a square of `size` pixels. */
 function square(shapes, width, height, size, options = {}) {
   const tight = drawing(shapes, width, height, options);
-  const left = Math.floor((size - tight[0].length) / 2) + tight.origin.left;
-  const top = Math.floor((size - tight.length) / 2) + tight.origin.top;
-  const pixels = trace(shapes, { ...options, cols: size, rows: size, left, top });
-  pixels.origin = { left, top };
-  return pixels;
+  const origin = {
+    left: Math.floor((size - tight[0].length) / 2) + tight.origin.left,
+    top: Math.floor((size - tight.length) / 2) + tight.origin.top,
+  };
+  const pixels = trace(shapes, { ...options, cols: size, rows: size, ...origin });
+  return Object.assign(pixels, { origin, shapes, scale: tight.scale });
 }
-
-// The outlines of the shapes' front faces alone: the sketch the terminal logo starts from.
-function sketch(shapes, like, colour, scale) {
-  const fronts = shapes.map((shape) => ({ ...shape, depth: 0 }));
-  const flat = trace(fronts, { scale, cols: like[0].length, rows: like.length, ...like.origin });
-  return flat.map((row, py) => row.map((value, px) => (value !== null && isEdge(flat, px, py) ? colour : null)));
-}
+/** A drawing's pixels with the sketch's grid behind them. */
+const onGrid = (traced, colour) => dots(traced.map((row) => [...row]), colour, traced.origin, traced.scale);
 // Whether a pixel has nothing on one of its four sides.
 const isEdge = (pixels, px, py) => [[1, 0], [0, 1], [-1, 0], [0, -1]]
   .some(([dx, dy]) => (pixels[py + dy]?.[px + dx] ?? null) === null);
 
 // ---------------------------------------------------------------------------------------------------------------
-// The candidates. Each is { mark, small, lockup: { light, dark }, hero: { light, dark } }, a drawing a
-// { pixels, background }.
+// The logo. A drawing is { pixels, background }, its pixels traced: they carry what the animation needs.
 
-const WORD = 22.5; // CAD.FUN's width in units: six letters, the dot, and a gap of 0.5 between each
-
-function smallMark(dotColours, background = null) {
-  const shapes = [
+/** The mark, the C and the dot; the same redrawn for 16 pixels, each face one colour and the outer edge alone; the
+ * word, as tight as it draws for a header and with a unit of the sketch's grid around it for a hero; and the mark
+ * on the terminal's ground and grid, for an icon that fills its square. */
+function logo() {
+  const mark = square([...line("C"), ...line(".", { x: 3.5, colours: LIGHT })], 3.5 + DOT, 4, 32);
+  const small = square([
     { loops: SMALL.C, x: 0, y: 0, depth: 4, colours: BLUE },
-    { loops: SMALL["."], x: 10, y: 0, depth: 2, colours: dotColours, outline: false },
-  ];
-  const pixels = square(shapes, 13, 12, 16, { scale: 1, slant: 0.5, flat: true, edges: "outline" });
-  return { pixels, background };
-}
-const cDot = (dotColours) => line("C.", { dot: { colours: dotColours } });
-const C_DOT = 3 + 0.5 + DOT; // its width in units
-// A lockup and its hero for each page: the word as tight as it draws, and the same with a unit of the sketch's grid
-// around it. `drawn` are the letters left as a sketch, in the line a page gives them.
-function word(shapes, drawn = [], lines = {}) {
-  const made = { lockup: {}, hero: {} };
-  for (const [page, grid] of [["light", GRID_ON_LIGHT], ["dark", GRID]]) {
-    const tight = drawing(shapes, WORD, 4, { scale: WORD_SCALE, sketched: drawn });
-    made.lockup[page] = { pixels: place(sketch(drawn, tight, lines[page], WORD_SCALE), tight) };
-    const roomy = drawing(shapes, WORD, 4, { scale: WORD_SCALE, sketched: drawn, pad: WORD_SCALE });
-    const onGrid = place(sketch(drawn, roomy, lines[page], WORD_SCALE), roomy);
-    made.hero[page] = { pixels: dots(onGrid, grid, roomy.origin, WORD_SCALE) };
-  }
-  return made;
-}
-
-function candidates() {
-  // blocks: the terminal logo's own letters and colours, carried on through the dot and FUN.
-  const blocks = {
-    mark: { pixels: square(cDot(LIGHT), C_DOT, 4, 32) },
-    small: smallMark(LIGHT),
-    ...word(line("CAD.FUN", { dot: { colours: LIGHT } })),
+    { loops: SMALL["."], x: 10, y: 0, depth: 2, colours: LIGHT, outline: false },
+  ], 13, 12, 16, { scale: 1, slant: 0.5, flat: true, edges: "outline" });
+  const letters = [...line("CAD"), ...line(".FUN", { x: 10.5, colours: LIGHT })];
+  const width = 10.5 + DOT + 0.5 + 10; // CAD, the dot and FUN, a gap of 0.5 between each
+  const hero = drawing(letters, width, 4, { scale: WORD_SCALE, pad: WORD_SCALE });
+  return {
+    mark: { pixels: mark },
+    small: { pixels: small },
+    lockup: { pixels: drawing(letters, width, 4, { scale: WORD_SCALE }) },
+    heroLight: { pixels: hero, grid: GRID_ON_LIGHT },
+    heroDark: { pixels: hero, grid: GRID },
+    icon: { pixels: onGrid(mark, GRID), background: GROUND },
   };
-  // sketch: CAD built, an orange dot, and FUN still the sketch the terminal logo starts from; the mark stands on
-  // the terminal's dark ground and the sketch's grid.
-  const markOnGrid = square(cDot(ORANGE), C_DOT, 4, 32);
-  const built = line("CAD.", { dot: { colours: ORANGE } });
-  const drawn = line("FUN", { x: 12.5 });
-  const sketchWord = {
-    mark: {
-      pixels: dots(place(blank(32, 32), markOnGrid), GRID, markOnGrid.origin),
-      background: GROUND,
-      corner: 2,
-      traced: markOnGrid,
-    },
-    small: { ...smallMark(ORANGE, GROUND), corner: 1 },
-    ...word(built, drawn, { light: BLUE.front[2], dark: BLUE.front[0] }),
-  };
-  // twotone: CAD in the logo's blue, the dot and FUN in orange; the mark is the word on two lines.
-  const twotone = {
-    mark: {
-      pixels: square(
-        [...line("CAD"), ...line(".", { x: 10.5, colours: ORANGE }), ...line("FUN", { y: 5, colours: ORANGE })],
-        10.5 + DOT, 9, 64, { scale: 4 }),
-    },
-    small: smallMark(ORANGE),
-    ...word([...line("CAD"), ...line(".FUN", { x: 10.5, colours: ORANGE })]),
-  };
-  return { blocks, sketch: sketchWord, twotone };
 }
 
 // ---------------------------------------------------------------------------------------------------------------
 // Files.
 
-// A row's runs of one colour as rectangles, one path a colour.
-function paths(pixels) {
-  const runs = new Map();
+// The pixels' runs along each row as rectangles, by colour.
+function runs(pixels) {
+  const found = new Map();
   pixels.forEach((row, py) => {
     for (let px = 0; px < row.length;) {
       let end = px + 1;
       if (row[px] === null) { px = end; continue; }
       const fill = hex(row[px]);
       while (end < row.length && row[end] !== null && hex(row[end]) === fill) end++;
-      runs.set(fill, (runs.get(fill) ?? "") + `M${px} ${py}h${end - px}v1h-${end - px}z`);
+      found.set(fill, (found.get(fill) ?? "") + `M${px} ${py}h${end - px}v1h-${end - px}z`);
       px = end;
     }
   });
-  return [...runs].map(([fill, d]) => `<path fill="${fill}" d="${d}"/>`).join("");
+  return found;
 }
-// How far a tile's row stands in from the side: its corners are cut in steps, `corner` pixels deep.
-const inset = (row, rows, corner) => Math.max(0, corner - Math.min(row, rows - 1 - row));
-function ground(cols, rows, colour, corner = 0) {
-  if (!colour) return "";
-  const run = (row, height) => {
-    const [from, wide] = [inset(row, rows, corner), cols - 2 * inset(row, rows, corner)];
-    return `M${from} ${row}h${wide}v${height}h-${wide}z`;
-  };
-  const d = corner ? Array.from({ length: rows }, (_, row) => run(row, 1)).join("") : run(0, rows);
-  return `<path fill="${hex(colour)}" d="${d}"/>`;
-}
+const paths = (pixels) => [...runs(pixels)].map(([fill, d]) => `<path fill="${fill}" d="${d}"/>`).join("");
+const ground = (cols, rows, colour) => (
+  colour ? `<path fill="${hex(colour)}" d="M0 0h${cols}v${rows}h-${cols}z"/>` : "");
 function svgOpen(cols, rows) {
   return `<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 ${cols} ${rows}" width="${cols}" height="${rows}" `
     + 'shape-rendering="crispEdges" role="img" aria-label="cad.fun"><title>cad.fun</title>';
 }
-/** SVG of whole pixels, a pixel one unit of its box. A drawing's `background` is the tile it stands on, its corners
- * cut `corner` pixels. */
-function svg({ pixels, background = null, corner = 0 }) {
+/** SVG of whole pixels, a pixel one unit of its box: a drawing on its `grid`'s dots, if it has one. */
+function svg({ pixels, grid = null, background = null }) {
   const [cols, rows] = [pixels[0].length, pixels.length];
-  return svgOpen(cols, rows) + ground(cols, rows, background, corner) + paths(pixels) + "</svg>\n";
+  const drawn = paths(grid ? onGrid(pixels, grid) : pixels);
+  return svgOpen(cols, rows) + ground(cols, rows, background) + drawn + "</svg>\n";
 }
 
-/** The mark built as the terminal builds its logo, in about a second: the grid's dots, the front faces' outlines
- * sketched round, the faces filled, and the letters extruded from the front back. It plays once; a reader who
- * prefers reduced motion gets the mark as it ends. */
-function animated({ pixels, background, corner, traced }, shapes) {
-  const [cols, rows] = [pixels[0].length, pixels.length];
+/** A drawing that builds itself as the terminal builds its logo, at the terminal's pace, about 1.6 seconds: the
+ * grid's dots, the front faces' outlines sketched round, the faces filled, the letters extruded from the front
+ * back, and a glint across them. The dots go as the letters rise unless the drawing has a `grid` of its own. It
+ * plays once, and ends as the still drawing; where a reader prefers reduced motion and the browser tells the file
+ * so, it is the still drawing from the start (README.md has what a page does about a browser that does not). */
+function animated({ pixels: traced, grid = null }) {
+  const [cols, rows] = [traced[0].length, traced.length];
+  const { shapes, scale, hits } = traced;
   const FRAME = 1 / 30;
-  const [SKETCH, FILL, EXTRUDE] = [0.45, 0.15, 0.55]; // the terminal's seconds for each
+  const [SKETCH, FILL, EXTRUDE, GLINT] = [0.45, 0.15, 0.55, 0.45]; // the terminal's seconds for each
+  const built = SKETCH + FILL + EXTRUDE;
   const only = (keep) => traced.map((row, py) => row.map((colour, px) => {
-    const found = traced.hits[py][px];
-    return found && keep(found, px, py) ? colour : null;
+    const found = hits[py][px];
+    return found && keep(found, px, py, colour) ? colour : null;
   }));
   const front = only((found) => found.z === 0);
   // How far round its loop a point of an outline is, 0 to 1: the terminal traces every loop at once.
@@ -376,26 +320,50 @@ function animated({ pixels, background, corner, traced }, shapes) {
     }
     return best[1];
   };
-  const unease = (done) => 1 - (1 - clamp(done)) ** (1 / 3); // when `ease` reaches `done`
-  const steps = (count, when, keep) => Array.from({ length: count }, (_, step) => {
-    const at = (found) => Math.min(count - 1, Math.floor(when(found) * count));
-    const drawn = paths(only((found, px, py) => keep(found, px, py) && at(found) === step));
-    return drawn && `<g class="p" style="animation-delay:${(step * FRAME).toFixed(3)}s">${drawn}</g>`;
-  }).join("");
-  const onOutline = (found, px, py) => found.z === 0 && isEdge(front, px, py);
-  const outline = steps(Math.round(SKETCH / FRAME), (found) => unease(round(found)), onOutline)
-    .replace(/fill="#[0-9a-f]{6}"/g, `fill="${hex(BLUE.front[0])}"`);
-  const later = (_, delay) => `animation-delay:${(SKETCH + FILL + Number(delay)).toFixed(3)}s`;
-  const sides = steps(Math.round(EXTRUDE / FRAME), (found) => unease(found.z / DEPTH), (found) => found.z > 0)
-    .replace(/animation-delay:([\d.]+)s/g, later);
-  const grid = paths(dots(blank(cols, rows), GRID, traced.origin));
+  const unease = (done) => 1 - (1 - clamp(done)) ** (1 / 3); // when the terminal's easing reaches `done`
+  // The pixels `keep` holds, in the frame `when` gives each (0 to 1 of `seconds`), a group a frame.
+  const steps = (seconds, from, when, keep, recolour = (drawn) => drawn) => {
+    const count = Math.round(seconds / FRAME);
+    return Array.from({ length: count }, (_, step) => {
+      const at = (found) => Math.min(count - 1, Math.floor(when(found) * count));
+      const drawn = recolour(paths(only((found, px, py) => keep(found, px, py) && at(found) === step)));
+      return drawn && `<g class="p" style="animation-delay:${(from + step * FRAME).toFixed(3)}s">${drawn}</g>`;
+    }).join("");
+  };
+  const sketchBlue = (drawn) => drawn.replace(/fill="#[0-9a-f]{6}"/g, `fill="${hex(BLUE.front[0])}"`);
+  const outline = steps(SKETCH, 0, (found) => unease(round(found)),
+    (found, px, py) => found.z === 0 && isEdge(front, px, py), sketchBlue);
+  const sides = steps(EXTRUDE, SKETCH + FILL, (found) => unease(found.z / DEPTH), (found) => found.z > 0);
+  // The glint: a band of white 0.6 of a unit to each side, leaning as the terminal's leans, that crosses the faces
+  // (never the edges) a whole number of pixels a frame.
+  const faces = only((found, px, py, colour) => hex(colour) !== hex(shapes[found.index].colours.edge))
+    .map((row) => row.map((colour) => colour && [0, 0, 0]));
+  const [half, lean, frames] = [0.6 * scale, 0.6, Math.round(GLINT / FRAME)];
+  const band = new Map();
+  for (let row = 0; row < rows; row++) {
+    for (let px = Math.floor(-lean * row - half); px <= Math.ceil(-lean * row + half); px++) {
+      const off = Math.abs(px + 0.5 + lean * row);
+      if (off >= half) continue;
+      const strength = (0.55 * (1 - off / half)).toFixed(2);
+      band.set(strength, (band.get(strength) ?? "") + `M${px} ${row}h1v1h-1z`);
+    }
+  }
+  const stride = Math.ceil((cols + lean * rows + 2 * half) / frames);
+  const glint = `<clipPath id="faces"><path d="${[...runs(faces).values()].join("")}"/></clipPath>`
+    + `<g clip-path="url(#faces)"><g class="s" fill="#fff">`
+    + [...band].map(([strength, d]) => `<path fill-opacity="${strength}" d="${d}"/>`).join("") + "</g></g>";
+  const dotted = paths(dots(blank(cols, rows), grid ?? GRID, traced.origin, scale));
+  const percent = (seconds) => `${((seconds / built) * 100).toFixed(1)}%`;
   return svgOpen(cols, rows)
     + "<style>@keyframes on{from{opacity:0}}"
-    + `.p{animation:on ${FRAME.toFixed(3)}s linear both}.g{animation:on ${FILL}s linear both}`
-    + `.f{animation:on ${FILL}s linear ${SKETCH}s both}`
-    + "@media (prefers-reduced-motion:reduce){.p,.g,.f{animation:none}}</style>"
-    + ground(cols, rows, background, corner)
-    + `<g class="g">${grid}</g>${outline}<g class="f">${paths(front)}</g>${sides}</svg>\n`;
+    + `@keyframes off{0%{opacity:0}${percent(FILL)},${percent(SKETCH + FILL)}{opacity:1}to{opacity:0}}`
+    + `@keyframes glint{from{opacity:1;transform:translateX(${-half}px)}`
+    + `to{opacity:1;transform:translateX(${stride * frames - half}px)}}`
+    + `.p{animation:on ${FRAME.toFixed(3)}s linear both}.f{animation:on ${FILL}s linear ${SKETCH}s both}`
+    + (grid ? `.g{animation:on ${FILL}s linear both}` : `.g{opacity:0;animation:off ${built}s linear}`)
+    + `.s{opacity:0;animation:glint ${(frames * FRAME).toFixed(3)}s steps(${frames}) ${built}s}`
+    + "@media (prefers-reduced-motion:reduce){.p,.g,.f,.s{animation:none}}</style>"
+    + `<g class="g">${dotted}</g>${outline}<g class="f">${paths(front)}</g>${sides}${glint}</svg>\n`;
 }
 
 const CRC = Array.from({ length: 256 }, (_, n) => {
@@ -408,15 +376,13 @@ function crc(bytes) {
   return (value ^ 0xffffffff) >>> 0;
 }
 /** A PNG of a drawing, each of its pixels `times` across, `margin` pixels of its background around it. */
-function png({ pixels, background = null, corner = 0 }, times = 1, margin = 0) {
+function png({ pixels, background = null }, times = 1, margin = 0) {
   const cols = pixels[0].length * times + margin * 2;
   const rows = pixels.length * times + margin * 2;
   const raw = Buffer.alloc(rows * (cols * 4 + 1));
   for (let y = 0; y < rows; y++) {
     for (let x = 0; x < cols; x++) {
-      const [px, py] = [Math.floor((x - margin) / times), Math.floor((y - margin) / times)];
-      const cut = Math.min(px, pixels[0].length - 1 - px) < inset(py, pixels.length, corner);
-      const colour = pixels[py]?.[px] ?? (cut ? null : background);
+      const colour = pixels[Math.floor((y - margin) / times)]?.[Math.floor((x - margin) / times)] ?? background;
       if (colour) raw.set([...colour, 255], y * (cols * 4 + 1) + 1 + x * 4);
     }
   }
@@ -453,48 +419,50 @@ function ico(images) {
   return Buffer.concat([header, ...images.map(([, bytes]) => bytes)]);
 }
 
-/** Every file of this folder, by name: the three candidates' drawings, and the recommended one's icons. */
+/** Every file this script draws, by name. */
 export function files() {
-  const all = candidates();
-  const made = {};
-  for (const [name, { mark, small, lockup, hero }] of Object.entries(all)) {
-    made[`${name}-mark.svg`] = svg(mark);
-    made[`${name}-mark-small.svg`] = svg(small);
-    for (const page of ["light", "dark"]) {
-      made[`${name}-lockup-${page}.svg`] = svg(lockup[page]);
-      made[`${name}-hero-${page}.svg`] = svg(hero[page]);
-    }
-  }
-  // The recommended candidate's icons: its small mark for a browser's tab, its mark for a home screen, where the
-  // tile fills the square and the screen cuts the corners. A size is a whole number of a drawing's pixels, and what
-  // is left over is margin.
-  const { mark, small } = all.sketch;
-  made["sketch-mark-animated.svg"] = animated(mark, cDot(ORANGE));
-  made["favicon.svg"] = svg(small);
-  made["favicon-16.png"] = png(small);
-  made["favicon-32.png"] = png(small, 2);
-  made["favicon.ico"] = ico([[16, png(small)], [32, png(small, 2)], [48, png(small, 3)]]);
-  made["apple-touch-icon.png"] = png({ ...mark, corner: 0 }, 5, 10);
-  made["icon-192.png"] = png({ ...mark, corner: 0 }, 6);
-  made["icon-512.png"] = png({ ...mark, corner: 0 }, 16);
-  return made;
+  const { mark, small, lockup, heroLight, heroDark, icon } = logo();
+  return {
+    "cadfun-mark.svg": svg(mark),
+    "cadfun-mark-small.svg": svg(small),
+    "cadfun-lockup.svg": svg(lockup),
+    "cadfun-hero-light.svg": svg(heroLight),
+    "cadfun-hero-dark.svg": svg(heroDark),
+    "cadfun-mark-animated.svg": animated(mark),
+    "cadfun-lockup-animated.svg": animated(lockup),
+    "cadfun-hero-light-animated.svg": animated(heroLight),
+    "cadfun-hero-dark-animated.svg": animated(heroDark),
+    // The icons: the small mark for a browser's tab, and the mark on its ground for a home screen, which cuts the
+    // corners itself. A size is a whole number of a drawing's pixels, and what is left over is margin.
+    "favicon.svg": svg(small),
+    "favicon-16.png": png(small),
+    "favicon-32.png": png(small, 2),
+    "favicon.ico": ico([[16, png(small)], [32, png(small, 2)], [48, png(small, 3)]]),
+    "apple-touch-icon.png": png(icon, 5, 10),
+    "icon-192.png": png(icon, 6),
+    "icon-512.png": png(icon, 16),
+  };
 }
-/** The candidates' drawings themselves, for a page that shows them. */
-export { candidates, png };
 
 if (import.meta.url === pathToFileURL(process.argv[1] ?? "").href) {
   const here = dirname(fileURLToPath(import.meta.url));
   const check = process.argv.includes("--check");
+  const made = files();
   const stale = [];
-  for (const [name, content] of Object.entries(files())) {
+  for (const [name, content] of Object.entries(made)) {
     const path = join(here, name);
     const bytes = Buffer.from(content);
     if (!check) writeFileSync(path, bytes);
     else if (!existsSync(path) || !readFileSync(path).equals(bytes)) stale.push(name);
   }
-  if (stale.length) {
-    console.error(`Not what generate.mjs draws: ${stale.join(", ")}. Run node apps/hosted/brand/generate.mjs.`);
+  // Everything here but the script and its README is drawn: a file no longer drawn is left over.
+  const kept = new Set([...Object.keys(made), "generate.mjs", "README.md"]);
+  const left = readdirSync(here).filter((name) => !kept.has(name));
+  if (check && (stale.length || left.length)) {
+    const again = "Run node apps/hosted/brand/generate.mjs.";
+    if (stale.length) console.error(`Not what generate.mjs draws: ${stale.join(", ")}. ${again}`);
+    if (left.length) console.error(`Not drawn by generate.mjs: ${left.join(", ")}. Delete them.`);
     process.exit(1);
   }
-  console.log(check ? "Every file is what generate.mjs draws." : `Wrote the logos' files into ${here}`);
+  console.log(check ? "Every file is what generate.mjs draws." : `Wrote the logo's files into ${here}`);
 }
