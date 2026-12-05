@@ -542,10 +542,15 @@ Quick Edit's: the composer and the sidebar's chat button float at the bottom, cl
 
 `cad mcp` answers the host's JSON-RPC on stdio with the protocol core (`cad/_mcp/core.py`). A message it cannot
 read, or whose id no request can have (an object, a list, a boolean), is answered with an error of no id, and the
-messages after it as ever. Every document's
-changes come with the view's sync (what it watches), so no request of the page waits in a host call slot; there is no
-host-specific timing rule. Host-specific capability corrections live in `cad/_mcp/stdio/transport.py`. Codex's manifest
-launches `cad mcp`.
+messages after it as ever. It speaks MCP 2025-11-25, 2025-06-18, 2025-03-26 and 2024-11-05, and answers an initialize
+that asks any other revision with the newest; an initialize whose `_meta` is no object is refused as invalid params, in
+words. A session of 2025-03-26, the one revision whose servers receive JSON-RPC batches, takes them: each message of a
+batch is answered as one alone would be, and their answers go back as one array once its last request is answered
+(nothing, where none is left to answer). In a session of any other revision a batch is one invalid request.
+
+Every document's changes come with the view's sync (what it watches), so no request of the page waits in a host call
+slot; there is no host-specific timing rule. Host-specific capability corrections live in
+`cad/_mcp/stdio/transport.py`. Codex's manifest launches `cad mcp`.
 
 The viewer keeps an authenticated Streamable HTTP route at `/mcp` for earlier releases' stdio relays, answered by
 the same core, a core per session. Its door (`cad._engine.door`: a named pipe on POSIX, a localhost port and token file

@@ -85,7 +85,8 @@ class ConnectionTest(unittest.TestCase):
                 raise ValueError("kaboom")
             raise RpcError(-32601, f"no {method}")
 
-        self.connection = Connection(self.pipe, self.sink, answering(handler))
+        self.handle = answering(handler)
+        self.connection = Connection(self.pipe, self.sink, self.handle)
         self.thread = threading.Thread(target=self.connection.serve, daemon=True)
         self.thread.start()
 
@@ -156,6 +157,73 @@ class ConnectionTest(unittest.TestCase):
         self.assertEqual(self.sink.next()["id"], 6)
         self.assertTrue(self.thread.is_alive())
         self.assertTrue(self.sink.frames.empty())
+
+    def test_a_batch_where_the_session_takes_none_is_one_invalid_request(self) -> None:
+        for batch in ([{"jsonrpc": "2.0", "id": 1, "method": "fast"}], []):
+            self.pipe._lines.put(json.dumps(batch).encode() + b"\n")
+            self.assertEqual(self.sink.next(), {"jsonrpc": "2.0", "id": None, "error": {
+                "code": -32600, "message": "expected one JSON-RPC object"}})
+        self.pipe.send({"jsonrpc": "2.0", "id": 2, "method": "fast"})
+        self.assertEqual(self.sink.next()["id"], 2)
+
+    def batched(self):
+        """A connection that takes batches (as ``Core.batches`` says a 2025-03-26 session does), on the handler of
+        ``setUp``: it, what it writes, and a function that sends it a message or a batch, a line each."""
+        pipe, sink = _Pipe(), _Sink()
+        connection = Connection(pipe, sink, self.handle, batches=lambda: True)
+        thread = threading.Thread(target=connection.serve, daemon=True)
+        thread.start()
+        self.addCleanup(thread.join, 5)
+        self.addCleanup(pipe.close)
+        return connection, sink, lambda batch: pipe._lines.put(json.dumps(batch).encode() + b"\n")
+
+    def test_a_batch_is_answered_with_one_array_once_its_last_request_is(self) -> None:
+        # JSON-RPC 2.0's batch: an answer for each request in it, in any order, none for a notification or a response,
+        # an error with no id for a message that is none; all in one array, sent once the slowest is answered.
+        connection, sink, send = self.batched()
+        send([{"jsonrpc": "2.0", "id": 1, "method": "slow"}, {"jsonrpc": "2.0", "id": 2, "method": "fast"},
+              {"jsonrpc": "2.0", "method": "notifications/initialized"}, {"jsonrpc": "2.0", "id": 3, "method": "bad"},
+              7, {"jsonrpc": "2.0", "id": "x", "result": {}}, {"jsonrpc": "2.0", "id": [], "method": "fast"}])
+        with self.assertRaises(queue.Empty):
+            sink.next(timeout=0.3)  # the slow one holds the batch's answer
+        self.release.set()
+        answers = sink.next()
+        self.assertIsInstance(answers, list)
+        self.assertEqual(sorted(answers, key=json.dumps), sorted([
+            {"jsonrpc": "2.0", "id": 1, "result": {"slow": True}},
+            {"jsonrpc": "2.0", "id": 2, "result": {"fast": True, "meta": {}}},
+            {"jsonrpc": "2.0", "id": 3, "error": {"code": -32602, "message": "bad params", "data": {"field": "x"}}},
+            {"jsonrpc": "2.0", "id": None, "error": {"code": -32600, "message": "expected one JSON-RPC object"}},
+            {"jsonrpc": "2.0", "id": None, "error": {"code": -32600, "message": "a request's id is a string or a number"}},
+        ], key=json.dumps))
+        # One that is all notifications is answered with nothing; an empty one, with one invalid request.
+        send([{"jsonrpc": "2.0", "method": "notifications/initialized"}])
+        send([])
+        self.assertEqual(sink.next(), {"jsonrpc": "2.0", "id": None, "error": {
+            "code": -32600, "message": "expected one JSON-RPC object"}})
+        self.assertTrue(sink.frames.empty())
+
+    def test_a_request_of_a_batch_the_host_cancels_is_left_out_of_its_answer(self) -> None:
+        connection, sink, send = self.batched()
+        send([{"jsonrpc": "2.0", "id": 4, "method": "slow"}, {"jsonrpc": "2.0", "id": 5, "method": "fast"}])
+        send([{"jsonrpc": "2.0", "method": "notifications/cancelled", "params": {"requestId": 4}}])
+        deadline = time.monotonic() + 5
+        while not connection.is_cancelled(4):
+            self.assertLess(time.monotonic(), deadline)
+            time.sleep(0.001)
+        self.release.set()
+        self.assertEqual(sink.next(), [{"jsonrpc": "2.0", "id": 5, "result": {"fast": True, "meta": {}}}])
+        # A batch whose every request is cancelled is answered with nothing at all.
+        self.release.clear()
+        send([{"jsonrpc": "2.0", "id": 6, "method": "slow"}])
+        send({"jsonrpc": "2.0", "method": "notifications/cancelled", "params": {"requestId": 6}})
+        while not connection.is_cancelled(6):
+            self.assertLess(time.monotonic(), deadline)
+            time.sleep(0.001)
+        self.release.set()
+        send({"jsonrpc": "2.0", "id": 7, "method": "fast"})
+        self.assertEqual(sink.next()["id"], 7)
+        self.assertTrue(sink.frames.empty())
 
     def test_a_cancelled_request_gets_no_response(self) -> None:
         self.pipe.send({"jsonrpc": "2.0", "id": 7, "method": "slow"})

@@ -77,7 +77,12 @@ TITLE = "CAD"
 # for the page as data); a view makes one call a second (`cad_sync`: the agent's shows and the engine's events since
 # its cursor) and reaches the engine's routes through `cad_http`.
 PROTOCOL = 11
+# The MCP revisions this server speaks, newest first: an initialize asking one not here is answered with the newest,
+# the one MCP's version negotiation has a server offer (``_initialize``).
 _PROTOCOL_VERSIONS = ("2025-11-25", "2025-06-18", "2025-03-26", "2024-11-05")
+# The revisions whose sessions take JSON-RPC batches: 2025-03-26 alone, whose servers must receive them (2024-11-05
+# says nothing of batches, and 2025-06-18 removed them).
+BATCHED = frozenset({"2025-03-26"})
 _RESOURCE_NOT_FOUND = -32002
 # The formats every surface opens, as the agent is told them and as a host's file handler offers them: a
 # cad engine document (XBF) among them, and a KiCad board and schematic.
@@ -443,6 +448,7 @@ class Server:
         self._model: str | None = None  # what this thread last opened or showed
         self._tools: list[dict[str, Any]] | None = None
         self.tabs = False  # decided at initialize: see the module docstring
+        self.protocol: str | None = None  # the MCP revision its initialize settled (``_initialize``)
         self.text = False  # offered no tools
         # Whether this host shows CAD views (``host.presentation``): True, False, or None while nothing
         # says; and ``_contacted`` once a view called back, which only a host that draws them does.
@@ -593,10 +599,11 @@ class Server:
         self.analytics.started(client=client, presentation=presentation)
         capabilities: dict[str, Any] = {"tools": {"listChanged": False}, "resources": {"listChanged": False}}
         requested = params.get("protocolVersion")
+        self.protocol = requested if requested in _PROTOCOL_VERSIONS else _PROTOCOL_VERSIONS[0]
         instructions = NO_TOOLS_INSTRUCTIONS if self.text else INSTRUCTIONS
         lines = attention()
         return {
-            "protocolVersion": requested if requested in _PROTOCOL_VERSIONS else _PROTOCOL_VERSIONS[1],
+            "protocolVersion": self.protocol,
             "capabilities": capabilities,
             "serverInfo": {"name": NAME, "title": TITLE, "version": __version__, "icons": [ICON]},
             "instructions": instructions + ("\n\n" + _attention_block(lines) if lines else ""),

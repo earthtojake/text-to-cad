@@ -161,6 +161,13 @@ class CallsInFlightTest(Stubbed, unittest.TestCase):
                     serve.serve()
                 self.assertEqual(order, ["calls", "app"])
 
+    def test_the_connection_reads_a_batch_when_the_core_says_its_session_takes_one(self) -> None:
+        from cad._mcp import core
+
+        connection = self.stubbed(mock.Mock())
+        serve.serve()
+        self.assertIs(connection.call_args.kwargs["batches"], core.Core.return_value.batches)
+
 
 class ArgumentsTest(unittest.TestCase):
     def test_an_old_startup_timeout_is_taken_and_ignored_and_nothing_else_is(self) -> None:

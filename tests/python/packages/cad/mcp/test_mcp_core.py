@@ -19,7 +19,7 @@ from unittest import mock
 
 from cad._mcp import catalog
 from cad._mcp import server as server_module
-from cad._mcp.stdio.transport import initialize_params
+from cad._mcp.stdio.transport import Transport, initialize_params
 from cad._telemetry.recorder import Recorder
 from cad._mcp.core import INTERNAL, Core, session
 from tests.python.support.mcp_session import router
@@ -64,6 +64,7 @@ class _Core(unittest.TestCase):
         def opened(params: dict):
             return session(params, router=lambda: app, analytics=Analytics(self.tmp / "state"), launch=launch)
 
+        self.opened = opened
         self.core = Core(opened)
         self.ids = iter(range(1, 1 << 20))
 
@@ -117,6 +118,27 @@ class CoreTest(_Core):
             with self.subTest(id=ident):
                 self.assertEqual(self.core.handle({"jsonrpc": "2.0", "id": ident, "method": "ping"}),
                                  [{"jsonrpc": "2.0", "id": ident, "result": {}}])
+
+    def test_a_revision_it_does_not_speak_is_answered_with_the_newest_it_does(self) -> None:
+        for asked, answered in (("2099-01-01", "2025-11-25"), (None, "2025-11-25"), ("2025-03-26", "2025-03-26")):
+            with self.subTest(asked=asked):
+                core = Core(self.opened)
+                (answer,) = core.handle({"jsonrpc": "2.0", "id": 1, "method": "initialize",
+                                         "params": initialize_params({**CODEX, "protocolVersion": asked}, CODEX_APP)})
+                self.assertEqual(answer["result"]["protocolVersion"], answered)
+                self.assertEqual(core.batches(), answered == "2025-03-26")  # the one revision that takes batches
+
+    def test_an_initialize_whose_meta_is_no_object_is_invalid_params_in_words(self) -> None:
+        # Through the transport, which says what it knows of itself in that object, and straight to the core.
+        transport = Transport(self.core)
+        for meta in ("a string", [1], 3, None):
+            with self.subTest(meta=meta):
+                message = {"jsonrpc": "2.0", "id": 1, "method": "initialize", "params": {**CODEX, "_meta": meta}}
+                for handle in (transport.handle, self.core.handle):
+                    self.assertEqual(handle(message), [{"jsonrpc": "2.0", "id": 1, "error": {
+                        "code": -32602, "message": "initialize's _meta must be an object"}}])
+        self.assertIsNone(self.core.server, "no session opened")
+        self.assertEqual(self.initialize()["serverInfo"]["name"], "cad")
 
     def test_a_failure_of_cad_s_own_is_said_in_its_words_never_a_traceback(self) -> None:
         self.initialize()
