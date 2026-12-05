@@ -100,6 +100,9 @@ class SheetMetalRecipeTest(unittest.TestCase):
         for line in (down, up):
             self.assertAlmostEqual(line.dxf.start.x, line.dxf.end.x, places=6)
             self.assertAlmostEqual(abs(line.dxf.end.y - line.dxf.start.y), 40, places=6)
+        # Dashed, so a shop that reads line types rather than layer names does not cut them.
+        self.assertEqual({name: drawing.layers.get(name).dxf.linetype for name in layers},
+                         {"CUT": "Continuous", "BEND_UP": "DASHED", "BEND_DOWN": "DASHED"})
 
         # The cut-file check reads both layers as bends' centre lines.
         checked = cad.dfm(path, thickness=T)

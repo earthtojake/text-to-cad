@@ -9,7 +9,9 @@ entity, so a curve stays a curve.
 ``CUT``. Any other is a layer per part, named by its occurrence's name (the shape's label in the
 compound returned: ``cut.label, bend.label = "CUT", "BEND"``); parts of one name share a layer,
 and a layer of several shapes is one part of them all (``bd.Compound([a, b], label="ENGRAVE")``).
-A layer name holding a character DXF reserves is refused by name.
+A layer name holding a character DXF reserves is refused by name. A layer whose name says bend
+(``layer_intent``: ``BEND``, ``BEND_UP``, ``BEND_DOWN``) is drawn in the DASHED line type, so a
+reader that goes by line type rather than layer name takes its lines for bends, not cuts.
 
 **Planar or refused.** A document holding a solid is refused before anything is written
 (``tom.xbf is 3D``), and so is an edge with a point off z=0, by its element name: exporting either
@@ -237,14 +239,14 @@ def _pinned() -> Any:
 def _emit(layers: list[tuple[str, list[Any]]], named: str) -> tuple[bytes, Any]:
     """``ExportDXF`` of the layers, in their order: the bytes, and the ezdxf document they were
     written from."""
-    from build123d import ExportDXF, Unit
+    from build123d import ExportDXF, LineType, Unit
 
     buffer = io.BytesIO()
     with _pinned():
         exporter = ExportDXF(unit=Unit.MM)
         for name, edges in layers:
             if name != "0":
-                exporter.add_layer(name)
+                exporter.add_layer(name, line_type=LineType.DASHED if layer_intent(name) == "bend" else None)
             # ExportDXF warns of points off the plane on stdout; those are refused above.
             with contextlib.redirect_stdout(io.StringIO()):
                 exporter.add_shape(edges, layer=name)
