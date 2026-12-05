@@ -646,6 +646,17 @@ class Reads(unittest.TestCase):
                 for key, data in read["shapes"].items():
                     self.assertEqual(data, want["shapes"][key], key)
 
+    def test_a_file_that_is_no_step_or_a_step_cut_short_is_refused_with_why(self) -> None:
+        text, cut = self.folder / "text.step", self.folder / "cut.step"
+        text.write_text("hello, no STEP at all\n", encoding="ascii")
+        whole = self.steps[0].read_bytes()
+        cut.write_bytes(whole[:whole.index(b"DATA;") + 200])
+        for path, why in ((text, "it has no ISO-10303-21 header, so it is no STEP"),
+                          (cut, "it is cut short: no END-ISO-10303-21 ends it")):
+            with self.subTest(path.name), self.assertRaises(ValueError) as refused:
+                read_step(path)
+            self.assertEqual(str(refused.exception), f"cannot read {path}: {why}")
+
     def test_a_file_changed_while_it_was_read_is_refused(self) -> None:
         path = self.steps[0]
         from cad._engine.snapshot import SnapshotRefused

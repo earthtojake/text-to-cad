@@ -349,6 +349,18 @@ void read_visual_styles(STEPCAFControl_Reader& reader, const occ::handle<TDocStd
   }
 }
 
+// Why OCCT's STEP reader refused text (document.unread_step): no ISO-10303-21 header (no STEP at all), no
+// END-ISO-10303-21 in its last bytes (cut short), else damaged within.
+std::string unread_step(std::string_view text) {
+  size_t at = text.compare(0, 3, "\xef\xbb\xbf") == 0 ? 3 : 0;
+  const size_t head = std::min<size_t>(text.size(), 64);
+  while (at < head && std::isspace((unsigned char)text[at])) ++at;
+  if (text.compare(at, 13, "ISO-10303-21;") != 0) return "it has no ISO-10303-21 header, so it is no STEP";
+  const size_t from = text.size() > 256 ? text.size() - 256 : 0;
+  if (text.find("END-ISO-10303-21;", from) == std::string::npos) return "it is cut short: no END-ISO-10303-21 ends it";
+  return "the STEP reader refused it: it is damaged within";
+}
+
 }  // namespace
 
 std::unique_ptr<Document> open_step(const uint8_t* data, size_t size, const std::string& stem) {
@@ -370,7 +382,8 @@ std::unique_ptr<Document> open_step(const uint8_t* data, size_t size, const std:
     Bytes bytes(text.data(), text.size());
     std::istream stream(&bytes);
     classic(stream);
-    if (reader.ReadStream("document.step", stream) != IFSelect_RetDone) throw std::runtime_error("cannot read the STEP: the reader refused it (no STEP, or one cut short or damaged)");
+    if (reader.ReadStream("document.step", stream) != IFSelect_RetDone)
+      throw std::runtime_error("cannot read the STEP: " + unread_step(text));
     refuse_external_files(reader);
     if (!reader.Transfer(xdoc)) throw std::runtime_error("cannot read the STEP: it holds nothing to transfer");
     correct_step_densities(xdoc, text);

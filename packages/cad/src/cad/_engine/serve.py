@@ -357,8 +357,8 @@ def _unread(path: Path, error: Exception) -> ValueError:
         rest = said.removeprefix("cannot read the xbf: ")
         return NoXbf(f"{plain(path)} is no .xbf cad wrote: "
                      + (f"it is cut short or damaged ({rest})" if rest.startswith("PCDM_RS_") else rest))
-    if said.startswith("cannot read the STEP: "):
-        return ValueError(f"cannot read {plain(path)}")
+    if said.startswith("cannot read the STEP: "):  # the reason the core gave, after the file's path
+        return ValueError(f"cannot read {plain(path)}: {plain(said.removeprefix('cannot read the STEP: '))}")
     if said.startswith("the STEP names another file"):
         return ValueError(f"cannot read {plain(path.name)}: it names another file to read (an external reference); the "
                           "engine reads a STEP's own geometry only")

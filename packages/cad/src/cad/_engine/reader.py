@@ -366,9 +366,10 @@ def _parse(path: str) -> tuple[dict[str, Any], bytes]:
     reader.SetLayerMode(True)
     reader.SetMatMode(True)
     Interface_Static.SetIVal_s("read.stepcaf.subshapes.name", 1)  # the names the file gives elements
+    from cad._engine.document import correct_step_densities, forget_step_attributes, refuse_external_files, unread_step
+
     if reader.ReadFile(os.fspath(path)) != IFSelect_RetDone:
-        raise ValueError(f"cannot read the STEP file {plain(path)}")
-    from cad._engine.document import correct_step_densities, forget_step_attributes, refuse_external_files
+        raise ValueError(f"cannot read the STEP file {plain(path)}: {unread_step(path)}")
 
     refuse_external_files(reader, path)
     reader.Transfer(doc)
