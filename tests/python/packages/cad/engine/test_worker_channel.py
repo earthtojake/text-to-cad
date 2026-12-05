@@ -80,6 +80,21 @@ ENDLESS = """\
         return bd.Box(1, 1, 1)
 """
 
+# A model whose body exits, as a script may.
+EXITS = """\
+    import sys
+
+    import build123d as bd
+    from cad import xbf
+
+
+    @xbf
+    def exits():
+        print("leaving", flush=True)
+        sys.exit({code})
+        return bd.Box(1, 1, 1)
+"""
+
 CRASH = """\
     import os
 
@@ -503,6 +518,24 @@ class LeaveTest(WorkerCase):
         self.assertIn("memory ceiling", str(lost.exception))
         awaited(lambda: not alive(worker.pid), what="the worker past its ceiling gone")
         record.sweep()
+
+    def test_a_model_that_exits_ends_the_run_with_its_status_as_with_no_worker_and_its_worker_stays(self) -> None:
+        from cad._engine import api, record
+
+        for code, status in (("3", 3), ("'bye'", "bye"), ("None", None)):
+            with self.subTest(code=code):
+                script = self.script(f"exits{code.strip(chr(39))}", EXITS.format(code=code))
+                with self.assertRaises(SystemExit) as worked:
+                    api.build_script(script, progress=False)
+                self.assertEqual(worked.exception.code, status)
+                with mock.patch.dict(os.environ, {"CAD_WORKER": "0"}), self.assertRaises(SystemExit) as alone:
+                    api.build_script(script, progress=False)
+                self.assertEqual(alone.exception.code, status, "the same with no worker")
+        entries = record.entries()
+        self.assertEqual(len(entries), 3)
+        for item in entries:
+            self.assertEqual((item.state() or {}).get("state"), "idle", "each worker stays, as after an exception")
+            self.assertTrue(alive((item.record() or {}).get("pid")))
 
     def test_a_worker_that_crashes_under_a_build_is_said_with_its_last_lines(self) -> None:
         from cad._engine import api, record

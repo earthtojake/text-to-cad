@@ -1071,9 +1071,13 @@ class Serving:
             self.set(rssMb=None if resident is None else round(resident), outcome=outcome)
         except BuildError as error:
             answer = {"failed": str(error), **frames.failed_type(error)}
+        except SystemExit as error:
+            # The model's own exit, as under ``python SCRIPT``: its status carried to the run, which exits with it
+            # (``api._in_worker``), and the worker stays, as it stays after a model's exception.
+            answer = {"failed": f"the model exited ({error.code})", "exit": exit_status(error.code)}
         except BaseException as error:  # noqa: BLE001 - the worker answers every request
             answer = {"failed": "".join(traceback.format_exception(type(error), error, error.__traceback__))}
-            if isinstance(error, (KeyboardInterrupt, SystemExit)):
+            if isinstance(error, KeyboardInterrupt):
                 self.retiring.set()
         finally:
             self.busy = False
@@ -1239,6 +1243,14 @@ def goes(member: Any) -> bool:
     if now - float(member.snapshot().get("lastUsed") or now) >= member.idle and not member.held.entry.watched(now):
         return True
     return not (member.busy or getattr(member, "taking", False)) and near_ceiling(resident, member.ceiling)
+
+
+def exit_status(code: Any) -> int | str | None:
+    """A ``SystemExit``'s code as it can be carried in an answer and raised again: None (exit 0) and an int as they
+    are, anything else as its text, which Python prints and exits 1 for."""
+    if code is None or (isinstance(code, int) and not isinstance(code, bool)):
+        return code
+    return str(code)
 
 
 def last_words(text: Any) -> str:

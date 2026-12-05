@@ -214,7 +214,10 @@ holds more than three quarters of its memory ceiling, alone or not, so the next 
 (`worker.CEILING_SHARE`; the build's report says so, `retired`; idle past a preview, the same), and past the memory
 ceiling of one build (`CAD_WORKER_CEILING_MB`, read twice a second apart: its state says
 `overMemory` and it exits 70; the run says the worker passed its memory ceiling). A worker that exits under a build is said
-with the last lines it printed (`workers.WorkerLost`); a build is never asked twice.
+with the last lines it printed (`workers.WorkerLost`); a build is never asked twice. A model's own `sys.exit` is no
+worker's exit: its status is carried in the answer (`exit`) and the run exits with it, saying what `python SCRIPT`
+says (nothing for a number, the text for a text), as with no worker, and the worker stays, as after a model's
+exception.
 
 **With no worker** -- `CAD_WORKER=0`, no script file (a notebook, `-c`), a record folder the system refuses, a
 start or a door that fails (a sandbox that refuses the bind) -- the run builds in its own process and says why

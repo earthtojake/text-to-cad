@@ -545,6 +545,8 @@ def _in_worker(script: Path, functions: list[str] | None, cwd: Path, verify: boo
             _died(order["env"], failed, time.perf_counter() - began)
             raise failed from None
     _heard("worker", answer.get("worker"))
+    if "exit" in answer:  # the model's ``sys.exit``: this process exits so, as under ``python SCRIPT``
+        raise SystemExit(answer["exit"])
     if "failed" in answer:
         if answer.get("code") in (workers.OTHER_ENV, workers.RETIRING):
             workers.last_reason = str(answer["failed"])
