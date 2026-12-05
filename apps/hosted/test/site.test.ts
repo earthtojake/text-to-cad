@@ -1,0 +1,128 @@
+import { env } from "cloudflare:workers";
+import { describe, expect, it } from "vitest";
+
+import { DISCORD_URL, GITHUB_URL } from "../src/pages/page";
+import { Browser, address } from "./browser";
+import { call, refusal } from "./hosted";
+
+const CSS = "/site/cad-fun.0123456789abcdef.css";
+// What the build writes: the stylesheet's link, then the page, its MCP server's address production's.
+const LANDING = `<link rel="stylesheet" href="${CSS}">\n<section><h1>Landing</h1><code>https://mcp.cad.fun/mcp</code></section>`;
+const INSTALL = `<link rel="stylesheet" href="${CSS}">\n<section><h1>Connect your agent</h1></section>`;
+
+/** The bindings with the front pages built into the assets (or none), `origin` the MCP server's; what each asked of
+ * them kept in `asked`. */
+function withSite(asked: string[] = [], built = true, mcp = env.MCP_ORIGIN): typeof env {
+  return { ...env, MCP_ORIGIN: mcp, ASSETS: { fetch: async (request: Request) => {
+    const path = new URL(request.url).pathname;
+    asked.push(path);
+    const page = { "/site/landing.html": LANDING, "/site/install.html": INSTALL }[path];
+    return page && built ? new Response(page, { headers: { "Content-Type": "text/html" } }) : new Response("Not Found", { status: 404 });
+  } } } as unknown as typeof env;
+}
+
+/** The links of a page's footer, by their text. */
+function footer(html: string): Record<string, string> {
+  const nav = /<footer class="site-footer">([\s\S]*?)<\/footer>/.exec(html)?.[1] ?? "";
+  return Object.fromEntries([...nav.matchAll(/<a href="([^"]+)">([^<]+)<\/a>/g)].map(([, href, text]) => [text, href]));
+}
+
+const FOOTER = { Terms: "/terms", Privacy: "/privacy", "Acceptable use": "/acceptable-use", Install: "/install",
+  GitHub: GITHUB_URL, Discord: DISCORD_URL };
+
+describe("the landing page", () => {
+  it("shows a visitor the page the deploy built, in the service's header and footer, with no script", async () => {
+    const asked: string[] = [];
+    const answer = await call("/", { bindings: withSite(asked) });
+    expect(answer.status).toBe(200);
+    expect(asked).toEqual(["/site/landing.html"]);
+    expect(answer.headers.get("Content-Type")).toBe("text/html; charset=utf-8");
+    expect(answer.headers.get("Content-Security-Policy")).toBe("default-src 'none'; style-src 'self' 'unsafe-inline'; "
+      + "img-src 'self'; frame-ancestors 'none'; base-uri 'none'; form-action 'self'");
+    expect(answer.headers.get("X-Frame-Options")).toBe("DENY");
+    expect(answer.headers.get("X-Content-Type-Options")).toBe("nosniff");
+    expect(answer.headers.get("Referrer-Policy")).toBe("same-origin");
+    expect(answer.headers.get("Cache-Control")).toBe("private, no-cache");
+    const html = await answer.text();
+    // The stylesheet in the head, the page in the body, not the link the fragment began with.
+    expect(html).toContain(`<link rel="stylesheet" href="${CSS}">\n<body>`);
+    expect(html).toContain('<main class="site-main site-wide"><section><h1>Landing</h1>');
+    expect(html).not.toMatch(/<script/i);
+    // The header: the logo home, the project's links, then signing in and getting started, both to the sign-in page
+    // and on to the dashboard.
+    expect(html).toContain('<a class="site-home" href="/" aria-label="cad.fun home"><span class="cadfun-logo">');
+    expect(html).toContain(`<a class="site-icon" href="${GITHUB_URL}" aria-label="GitHub">`);
+    expect(html).toContain(`<a class="site-icon" href="${DISCORD_URL}" aria-label="Discord">`);
+    expect(html).toContain('<a class="site-link" href="/signin?next=%2Fhome">Sign in</a>');
+    expect(html).toContain('<a class="site-action" href="/signin?next=%2Fhome">Get started</a>');
+    expect(footer(html)).toEqual(FOOTER);
+  });
+
+  it("sends a browser signed in to its dashboard, asking nothing of the assets", async () => {
+    const asked: string[] = [];
+    const answer = await call("/", { headers: { "Cad-Test-Session": "adasite000000000000000" }, bindings: withSite(asked) });
+    expect(answer.status).toBe(302);
+    expect(answer.headers.get("Location")).toBe("/home");
+    expect(asked).toEqual([]);
+    // A bearer token is no browser: it gets the page.
+    expect((await call("/", { as: "adasite000000000000000", bindings: withSite() })).status).toBe(200);
+  });
+
+  it("knows the browser by the session a sign-in gave it", async () => {
+    const browser = new Browser(withSite());
+    expect((await browser.fetch("/")).status).toBe(200);
+    await browser.signInByEmail(address());
+    const home = await browser.fetch("/");
+    expect(home.status).toBe(302);
+    expect(home.headers.get("Location")).toBe("/home");
+  });
+
+  it("gives the MCP server's address as the Worker's own", async () => {
+    const html = await (await call("/", { bindings: withSite([], true, "https://mcp.staging.cad.fun") })).text();
+    expect(html).toContain("<code>https://mcp.staging.cad.fun/mcp</code>");
+    expect(html).not.toContain("https://mcp.cad.fun");
+  });
+
+  it("answers 404 where the deploy built none, and serves its built files at no other path", async () => {
+    await refusal(await call("/", { bindings: withSite([], false) }), 404, "not_found");
+    await refusal(await call("/site/landing.html", { bindings: withSite() }), 404, "not_found");
+    await refusal(await call("/", { method: "POST", bindings: withSite() }), 405, "method_not_allowed");
+  });
+});
+
+describe("the install guide", () => {
+  it("is a page of its own for anyone, its header the visitor's or the dashboard's", async () => {
+    const asked: string[] = [];
+    const visitor = await call("/install", { bindings: withSite(asked) });
+    expect(visitor.status).toBe(200);
+    expect(asked).toEqual(["/site/install.html"]);
+    const html = await visitor.text();
+    expect(html).toContain("<title>Connect your agent · cad.fun</title>");
+    expect(html).toContain("<section><h1>Connect your agent</h1></section>");
+    expect(html).toContain(">Get started</a>");
+    expect(footer(html)).toEqual(FOOTER);
+    expect(visitor.headers.get("Content-Security-Policy")).toContain("style-src 'self' 'unsafe-inline'; img-src 'self'");
+
+    const member = await (await call("/install", { headers: { "Cad-Test-Session": "adasite000000000000000" },
+      bindings: withSite() })).text();
+    expect(member).toContain('<a class="site-action" href="/home">Dashboard</a>');
+    expect(member).not.toContain("Get started");
+    await refusal(await call("/install", { bindings: withSite([], false) }), 404, "not_found");
+  });
+});
+
+describe("the service's own pages", () => {
+  it("share the header and footer, and keep their policy: no script, inline styles alone", async () => {
+    const signin = await call("/signin");
+    expect(signin.status).toBe(200);
+    expect(signin.headers.get("Content-Security-Policy")).toBe("default-src 'none'; style-src 'unsafe-inline'; "
+      + "frame-ancestors 'none'; base-uri 'none'; form-action 'self'");
+    const html = await signin.text();
+    expect(html).not.toMatch(/<script|<link/i);
+    expect(html).toContain('<a class="site-home" href="/" aria-label="cad.fun home">');
+    // The page's own header has no sign-in of its own: the page is one.
+    expect(html).not.toContain("Get started");
+    expect(html).toContain('<main class="site-main site-text"><h1>Sign in to cad.fun</h1>');
+    expect(footer(html)).toEqual(FOOTER);
+  });
+});

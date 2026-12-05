@@ -143,10 +143,10 @@ describe("the router", () => {
 });
 
 describe("the Worker", () => {
-  it("leads its own address to the project's site, and answers 404 where it has no route, asking no one", async () => {
+  it("answers its own address with the landing page the deploy built, and 404 where it has no route, asking no one", async () => {
+    // No landing page is built into the tests' Worker (site.test.ts serves one).
     const home = await exports.default.fetch("https://cad.fun/", { redirect: "manual" });
-    expect(home.status).toBe(302);
-    expect(home.headers.get("Location")).toBe("https://www.texttocad.dev/");
+    await refusal(home, 404, "not_found");
     expect(home.headers.get("X-Robots-Tag")).toBe("noindex, nofollow");
     for (const path of ["/nothing", "/v1/nothing", "/oauth/nothing", "/s/AAAAAAAAAAAAAAAAAAAAAA",
                         "/s/AAAAAAAAAAAAAAAAAAAAAA.zip", "/v1/shares/AAAAAAAAAAAAAAAAAAAAAA"]) {
