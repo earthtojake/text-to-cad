@@ -16,10 +16,12 @@ bottleneck was never component fetch — it is client-side tessellation.
 
 from __future__ import annotations
 
+import io
 import socket
 import socketserver
 import sys
 import threading
+import time
 from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 
 from . import url_norm
@@ -37,12 +39,59 @@ _ALLOWED_METHODS = ("GET", "HEAD", "POST", "PUT", "PATCH", "DELETE")
 
 # How long a closing connection waits for each piece of a body its route never read (`_linger`).
 LINGER_SECONDS = 1.0
-# How long any one read of a connection may wait -- a request's line, its headers, a piece of its
-# body, or the next request on a kept-alive connection -- before the connection is closed: a peer
-# that sends nothing, or trickles a request, holds no thread past it, before the token gate or after.
+# How long a request's line and headers may take to come in, all of them, counted from when the
+# connection waits for the request (the next one, on a kept-alive connection), and a body from when it
+# is read, beside the time its bytes take at MIN_BODY_BYTES_PER_SECOND; past it the connection is
+# closed. Each read is bounded by what is left (``_Reads``), so a peer that sends nothing, or
+# trickles a request a byte at a time, holds no thread past it, before the token gate or after.
 REQUEST_TIMEOUT_SECONDS = 30.0
+# The least rate a body is read at: each byte that arrives gives it 1/this of a second more than
+# REQUEST_TIMEOUT_SECONDS, so a body sent at least this fast is read whatever its size.
+MIN_BODY_BYTES_PER_SECOND = 64 * 1024
 # The most connections served at once; one more is closed as it is accepted, not queued behind them.
 MAX_CONNECTIONS = 256
+
+
+class _Reads(io.RawIOBase):
+    """A connection's reads, the handler's ``rfile`` under its buffer: each waits no longer than the socket's own
+    timeout nor past what is left of the time the request was given (``until``). The socket's timeout bounds one
+    read alone, and a peer that sends a byte inside it every time holds a buffered ``readline`` for as long as it
+    likes. Once the time is up, this read and every later one raise ``socket.timeout``."""
+
+    def __init__(self, connection: socket.socket) -> None:
+        super().__init__()
+        self._connection = connection
+        self._deadline: float | None = None
+        self._per_byte = 0.0
+        self._timed_out = False
+
+    def until(self, seconds: float, per_byte: float = 0.0) -> None:
+        """From now, the reads end within ``seconds``, and ``per_byte`` seconds later for each byte they bring."""
+        self._deadline = time.monotonic() + seconds
+        self._per_byte = per_byte
+
+    def readable(self) -> bool:
+        return True
+
+    def readinto(self, buffer) -> int:
+        connection = self._connection
+        wait = connection.gettimeout()  # each read's own wait, and each write's: put back as it was
+        if self._deadline is not None:
+            left = self._deadline - time.monotonic()
+            if self._timed_out or left <= 0:
+                self._timed_out = True
+                raise socket.timeout("the request did not come in in time")
+            connection.settimeout(left if wait is None else min(wait, left))
+        try:
+            count = connection.recv_into(buffer)
+        except socket.timeout:
+            self._timed_out = True
+            raise
+        finally:
+            connection.settimeout(wait)
+        if self._deadline is not None:
+            self._deadline += count * self._per_byte
+        return count
 
 
 class CadHTTPServer(ThreadingHTTPServer):
@@ -105,7 +154,16 @@ def make_handler_class(app):
         # component pays a fresh connection. Safe because every response here
         # carries an explicit content-length.
         protocol_version = "HTTP/1.1"
-        timeout = REQUEST_TIMEOUT_SECONDS  # every read of the connection (``StreamRequestHandler.setup``)
+        # Each read's wait (``StreamRequestHandler.setup``), and a request's whole time (``_Reads.until``).
+        timeout = REQUEST_TIMEOUT_SECONDS
+        seconds_per_body_byte = 1 / MIN_BODY_BYTES_PER_SECOND
+
+        def setup(self):
+            super().setup()
+            # The standard reader, replaced by one whose reads end with the request's time (``_Reads``).
+            self.rfile.close()
+            self._reads = _Reads(self.connection)
+            self.rfile = io.BufferedReader(self._reads)
 
         # No Server header is emitted anywhere: every response goes through
         # send_response_only + explicit send_header, and version_string() feeds
@@ -166,9 +224,10 @@ def make_handler_class(app):
             raw_length = self.headers.get("content-length")
             if not raw_length:
                 return b""
+            self._reads.until(self.timeout, self.seconds_per_body_byte)
             return self.rfile.read(int(raw_length))
 
-        def _drain_body(self) -> None:
+        def _drain_body(self, seconds: float | None = None) -> None:
             """Discard an unread body so the NEXT request on this connection parses.
 
             A route whose parameters ride the query string never reads its
@@ -189,6 +248,7 @@ def make_handler_class(app):
             if remaining < 0 or remaining > MAX_REQUEST_BODY_BYTES:
                 self.close_connection = True
                 return
+            self._reads.until(self.timeout if seconds is None else seconds, self.seconds_per_body_byte)
             while remaining > 0:
                 chunk = self.rfile.read(min(remaining, 64 * 1024))
                 if not chunk:
@@ -204,12 +264,12 @@ def make_handler_class(app):
             refused a body unread (a 413) loses the 413 -- on Windows even for
             a small body, and anywhere once the body is big enough that the
             client is still writing it. So what is left is read first, for as
-            long as the client keeps sending, and a client that stops is let go
-            after ``LINGER_SECONDS``: it is closing either way.
+            long as the client keeps sending at a body's least rate, and a client
+            that stops is let go after ``LINGER_SECONDS``: it is closing either way.
             """
             try:
                 self.connection.settimeout(LINGER_SECONDS)
-                self._drain_body()
+                self._drain_body(LINGER_SECONDS)
             except OSError:  # a client that stopped sending (a timeout) or went away
                 self.close_connection = True
 
@@ -312,6 +372,7 @@ def make_handler_class(app):
             # connection-exhaustion vector against an unbounded threading
             # server. This is the ONE deliberate behaviour change in the port.
             try:
+                self._reads.until(self.timeout)  # the request's line and headers, all of them
                 self.raw_requestline = self.rfile.readline(65537)
                 if len(self.raw_requestline) > 65536:
                     self.requestline = ""

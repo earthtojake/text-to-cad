@@ -1,10 +1,12 @@
-"""What a peer without the engine's token can make the listener spend: a connection waits at most
-REQUEST_TIMEOUT_SECONDS for any one read, at most MAX_CONNECTIONS are served at once (one more is
-closed as it is accepted), and a request refused at the Host or token gate neither keeps the engine
-from retiring nor counts as an active client."""
+"""What a peer without the engine's token can make the listener spend: a request's line and headers
+come in within REQUEST_TIMEOUT_SECONDS, all of them, and its body within that and the time its bytes
+take at MIN_BODY_BYTES_PER_SECOND, however it is trickled; at most MAX_CONNECTIONS are served at once
+(one more is closed as it is accepted), and a request refused at the Host or token gate neither keeps
+the engine from retiring nor counts as an active client."""
 
 from __future__ import annotations
 
+import math
 import socket
 import threading
 import time
@@ -26,6 +28,20 @@ def closed(sock: socket.socket, within: float) -> bool:
         return False
     except ConnectionResetError:
         return True
+
+
+def trickled(sock: socket.socket, data: bytes, every: float) -> float:
+    """``data`` sent a byte at a time, one each ``every`` seconds while the server keeps the connection open: the
+    seconds from the first byte until the server closed it, ``inf`` where it never did."""
+    started = time.monotonic()
+    for byte in data:
+        try:
+            sock.sendall(bytes([byte]))
+        except OSError:  # the server reset it
+            return time.monotonic() - started
+        if closed(sock, every):
+            return time.monotonic() - started
+    return math.inf
 
 
 def until(condition, within: float = 10.0) -> bool:
@@ -53,6 +69,30 @@ class ListenerBoundsTest(unittest.TestCase):
         started = time.monotonic()
         self.assertTrue(closed(sock, 10), "the half-sent request was let go")
         self.assertLess(time.monotonic() - started, 10)
+
+    def test_a_request_trickled_a_byte_at_a_time_is_closed_when_its_time_is_up(self) -> None:
+        # Each byte comes well inside the wait for one read: only a bound on the whole request ends it.
+        with mock.patch.object(handler_module, "REQUEST_TIMEOUT_SECONDS", 1.0):
+            fixture = self.fixture()
+        sock = socket.create_connection(("127.0.0.1", fixture.port), timeout=10)
+        self.addCleanup(sock.close)
+        took = trickled(sock, b"GET /api/server HTTP/1.1\r\nHost: localhost\r\n\r\n", every=0.25)
+        self.assertLess(took, 5, "a request trickled in held its connection past its time")
+
+    def test_a_body_trickled_a_byte_at_a_time_is_closed_when_its_time_is_up(self) -> None:
+        # A body its route never reads is read after the answer, so the next request on the connection parses
+        # (``_drain_body``): that read is bounded as a route's own is.
+        with mock.patch.object(handler_module, "REQUEST_TIMEOUT_SECONDS", 1.0):
+            fixture = self.fixture()
+        sock = socket.create_connection(("127.0.0.1", fixture.port), timeout=10)
+        self.addCleanup(sock.close)
+        sock.sendall(b"GET /assets/app.js HTTP/1.1\r\nHost: localhost\r\nContent-Length: 40\r\n\r\n")
+        answer = b""
+        while b"export const x = 1;\n" not in answer:
+            chunk = sock.recv(65536)
+            self.assertTrue(chunk, "the request was answered")
+            answer += chunk
+        self.assertLess(trickled(sock, b"x" * 40, every=0.25), 5, "a body trickled in held its connection past its time")
 
     def test_connections_past_the_cap_are_closed_as_they_are_accepted(self) -> None:
         with mock.patch.object(handler_module, "MAX_CONNECTIONS", 2):
