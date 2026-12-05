@@ -6,6 +6,7 @@ watches it, in the folder every process of cad finds (``places.engine_dir``, thi
   registry.lock            held for an admission, a sweep, a claim or a let-go, never longer
   workers/<key>/           one per live worker (``places.workers_dir``)
   readers/<key>/           one per live document reader (``places.readers_dir``), laid out as a worker's
+    admitted               made by an admission (``admit``), its time when; gone once its process takes its lock
     lock                   held by the worker for its whole life: alive iff held
     door, clients/         its door (``door.open_at``); on Windows ``port``, its loopback port and token
     record.json            what it is, written once (``Held.write``)
@@ -17,16 +18,17 @@ watches it, in the folder every process of cad finds (``places.engine_dir``, thi
   ids.jsonl                id -> path, one JSON line each, appended under ids.lock
 ```
 
-Every write is atomic (``write_json``: a temporary file beside the target, synced, renamed over it), and a
-reader takes a missing file or one that is no JSON object as unknown (``read_json``). Liveness is a held lock,
-never a signal: a process a sandbox cannot signal is still seen. An entry's folder is made by an admission
-(``admit``) before its process starts and is counted as starting until that process takes its lock
-(``claim``), ``STARTING_SECONDS`` at most; a folder whose lock is free after that is a dead process's, which
-``sweep`` removes. Admissions, sweeps, claims and let-gos each hold ``registry.lock`` for the moment they look
-and change, so none sees another half done. A process waits for it ``LOCK_SECONDS`` at most, once while another holds
-it so (``_exclusive``): one that holds it longer is stopped or paused as it holds it, and the wait ends in ``Locked``,
-which names that process. A change then fails; a look (``alive``, ``lives``) is made without it, which no claim meets
-while the lock is held so.
+Every write is atomic (``write_json``: a temporary file beside the target, synced, renamed over it), and a reader
+takes a missing file or one that is no JSON object as unknown (``read_json``). Liveness is a held lock, never a
+signal: a process a sandbox cannot signal is still seen. An entry's folder is made by an admission (``admit``)
+before its process starts and is counted as starting until that process takes its lock (``claim``),
+``STARTING_SECONDS`` at most from its ``admitted`` file's time; a folder whose lock is free after that, or that no
+admission marks, is a dead process's, which ``sweep`` removes -- again at each sweep while a file a process holds
+open keeps it (on Windows, the log a process the dead one started still writes to). Admissions, sweeps, claims and
+let-gos each hold ``registry.lock`` for the moment they look and change, so none sees another half done. A process
+waits for it ``LOCK_SECONDS`` at most, once while another holds it so (``_exclusive``): one that holds it longer is
+stopped or paused as it holds it, and the wait ends in ``Locked``, which names that process. A change then fails; a
+look (``alive``, ``lives``) is made without it, which no claim meets while the lock is held so.
 
 One rule decides who goes for another's sake, the count (``admit``): at the cap, the least recently used idle
 worker nobody watches is asked to retire; where there is none the cap is exceeded rather than retire one watched or
@@ -70,6 +72,7 @@ WORKERS = "workers"
 READERS = "readers"
 LOCK = "lock"
 RECORD = "record.json"
+ADMITTED = "admitted"
 STATE = "state.json"
 RETIRING = "retiring"
 CEILING = "ceiling.json"
@@ -317,14 +320,17 @@ def _registry() -> contextlib.AbstractContextManager[None]:
 
 
 def _alive(item: Entry, now: float) -> bool:
-    """Whether ``item``'s process lives: its lock is held, or it was admitted and has not had time to take it.
-    Asked under ``registry.lock`` alone, so no claim meets the lock taken here to look."""
+    """Whether ``item``'s process lives: its lock is held, or it was admitted and has not had time to take it (its
+    ``ADMITTED`` file younger than ``STARTING_SECONDS``: a folder's own time moves with every file made or removed in
+    it, and a dead entry's folder that a held file keeps is no admission). Asked under ``registry.lock`` alone, so no
+    claim meets the lock taken here to look."""
     if not (item.folder / RECORD).exists():
         try:
-            if now - os.stat(item.folder).st_mtime < STARTING_SECONDS:
+            if now - os.stat(item.folder / ADMITTED).st_mtime < STARTING_SECONDS:
                 return True
         except OSError:
-            return False
+            if not item.folder.is_dir():
+                return False  # gone: never made again by the look below
     try:
         handle = places.lock(item.folder / LOCK)
     except OSError:
@@ -348,7 +354,10 @@ def lives(item: Entry, now: float | None = None) -> bool:
 
 def _remove(item: Entry) -> None:
     """A dead entry's folder removed, its stderr.log kept beside it as ``<key>.crash.log`` where it said
-    anything."""
+    anything. Its admission goes first: what a file held open keeps of the folder is a dead entry's, which the next
+    sweep removes, never one admitted and starting."""
+    with contextlib.suppress(OSError):
+        (item.folder / ADMITTED).unlink(missing_ok=True)
     log = item.folder / STDERR
     with contextlib.suppress(OSError):
         if log.stat().st_size:
@@ -444,9 +453,9 @@ class Held:
 
 def claim(key: str, kind: str = WORKERS) -> Held | None:
     """The entry ``key`` of ``kind`` taken by this process for its life: its folder made (where an admission
-    has not made it), its lock taken, and a dead holder's record, state, retirement and passed ceiling cleared. None
-    when another process holds it -- but a holder on its way out (``_retiring``: its door is closed, so it answers no
-    one) is waited for, ``LEAVING_SECONDS`` at most, and the entry taken as it goes."""
+    has not made it), its lock taken, its admission and a dead holder's record, state, retirement and passed ceiling
+    cleared. None when another process holds it -- but a holder on its way out (``_retiring``: its door is closed, so
+    it answers no one) is waited for, ``LEAVING_SECONDS`` at most, and the entry taken as it goes."""
     item = entry(key, kind)
     deadline = time.monotonic() + LEAVING_SECONDS
     while True:
@@ -454,7 +463,7 @@ def claim(key: str, kind: str = WORKERS) -> Held | None:
             item.folder.mkdir(parents=True, exist_ok=True, mode=0o700)
             handle = places.lock(item.folder / LOCK)
             if handle is not None:
-                for name in (RECORD, STATE, RETIRING, CEILING):
+                for name in (ADMITTED, RECORD, STATE, RETIRING, CEILING):
                     with contextlib.suppress(OSError):
                         (item.folder / name).unlink(missing_ok=True)
                 return Held(item, handle)
@@ -517,7 +526,7 @@ def admit(key: str, *, cap: int | None = None, now: float | None = None, kind: s
         live = [item for item in entries(kind)
                 if item.key != key and not _retiring(item) and _alive(item, now)]
         own.folder.mkdir(parents=True, exist_ok=True, mode=0o700)
-        os.utime(own.folder)  # starting from now (``STARTING_SECONDS``)
+        (own.folder / ADMITTED).touch()  # starting from now (``STARTING_SECONDS``)
         if len(live) < cap:
             return Admit(None)
         idle = []
@@ -571,7 +580,7 @@ def room(key: str, *, cap: int | None = None, now: float | None = None, kind: st
         if len(live) >= cap:
             return False
         own.folder.mkdir(parents=True, exist_ok=True, mode=0o700)
-        os.utime(own.folder)  # starting from now (``STARTING_SECONDS``)
+        (own.folder / ADMITTED).touch()  # starting from now (``STARTING_SECONDS``)
         return True
 
 

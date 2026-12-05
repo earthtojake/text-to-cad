@@ -96,9 +96,11 @@ command waiting on a build that writes nothing for minutes is interrupted at onc
   once, says what it is -- and which process: its id and when it started, never signalled or measured by its id
   alone (**A recorded process**, [workers.md](workers.md)) --, and its `state.json` what it does now, each written whole (a temporary file synced and
   renamed over it) and read without a lock, a missing or broken one being unknown, whatever its bytes. A folder made for a worker
-  about to start counts as starting for 30 seconds (`record.STARTING_SECONDS`) until its process takes the lock
-  (`record.claim`); one whose lock is free after that is a dead process's, which `record.sweep` removes, keeping
-  what it printed (`stderr.log`) as `<key>.crash.log` for a day. A process that ends cleanly removes its own
+  about to start counts as starting for 30 seconds (`record.STARTING_SECONDS`) from the time of its `admitted` file
+  until its process takes the lock (`record.claim`); one whose lock is free after that, or that no admission marks, is
+  a dead process's, which `record.sweep` removes, keeping what it printed (`stderr.log`) as `<key>.crash.log` for a
+  day -- and removes again at each sweep while a file a process still holds keeps it (on Windows, the log a process
+  the dead one started still writes to). A process that ends cleanly removes its own
   (`Held.let_go`). Admissions, sweeps, claims and let-gos each hold `registry.lock` for that moment alone, its
   holder named in it (its id and start, after its first byte) while it does. A process waits for it 10 seconds at most
   (`record.LOCK_SECONDS`), once while another holds it longer -- stopped or paused as it held it, a Ctrl-Z, a

@@ -154,6 +154,30 @@ class Liveness(RecordCase):
         self.assertIsNotNone(again, "a later claim makes it again")
         self.addCleanup(again.handle.close)
 
+    def test_a_dead_entry_s_folder_that_a_held_file_keeps_is_swept_again_at_once_never_starting(self) -> None:
+        # On Windows nothing renames or removes a file a process holds open: the log a killed worker's child still
+        # writes to keeps its folder once the sweep has removed the rest, and the folder's own time has just moved.
+        held = self.worker("f" * 16)
+        (held.entry.folder / record.STDERR).write_text("Traceback: killed\n", encoding="utf-8")
+        held.handle.close()  # killed: nothing let it go
+
+        def refused(*_args, **_kwargs) -> None:
+            raise PermissionError("the file is held open by another process")
+
+        def held_open(path, ignore_errors: bool = False) -> None:
+            for each in Path(path).iterdir():
+                if each.name != record.STDERR:
+                    each.unlink()
+
+        with mock.patch.object(record, "replace_atomic", refused), \
+                mock.patch.object(record.shutil, "rmtree", held_open):
+            self.assertEqual(record.sweep(), ["f" * 16])
+        self.assertEqual([each.key for each in record.entries()], ["f" * 16], "the file held keeps its folder")
+        self.assertEqual(record.sweep(), ["f" * 16], "dead, and let go now: removed at once")
+        self.assertEqual(record.entries(), [])
+        log = places.workers_dir() / f"{'f' * 16}.crash.log"
+        self.assertEqual(log.read_text(encoding="utf-8"), "Traceback: killed\n", "what it said is kept all the same")
+
 
 # A process that takes the record's lock as every cad process does for a moment, and is stopped there (a Ctrl-Z, a
 # debugger): here it holds it until its input ends.
