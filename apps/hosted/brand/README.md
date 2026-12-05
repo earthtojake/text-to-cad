@@ -21,7 +21,8 @@ It needs Node alone: no dependency, no network.
 | `cadfun-mark-small.svg` | The mark for 16 and 32 px, 16 pixels a side: the C redrawn 9 by 12, each face one colour and the outer edge alone |
 | `cadfun-lockup.svg` | The word CAD.FUN, 140 by 29 pixels: a header's logo, on a light page and on a dark one |
 | `cadfun-hero-light.svg`, `cadfun-hero-dark.svg` | The word on the sketch's grid, a unit of room around it, 152 by 41 pixels: for a page's hero. The two differ in the grid's dots alone, lighter for a light page |
-| `cadfun-mark-animated.svg`, `cadfun-lockup-animated.svg`, `cadfun-hero-light-animated.svg`, `cadfun-hero-dark-animated.svg` | The same drawings, building themselves once as the terminal builds its logo (below) |
+| `cadfun-mark-animated.svg`, `cadfun-lockup-animated.svg` | The same drawings, building themselves once as the terminal builds its logo (below) |
+| `cadfun-hero-light-animated.svg`, `cadfun-hero-dark-animated.svg` | The heroes building themselves, then moving for as long as they are shown (below) |
 | `favicon.svg`, `favicon-16.png`, `favicon-32.png`, `favicon.ico` (16, 32 and 48 px) | The small mark, for a browser's tab |
 | `apple-touch-icon.png` (180 px), `icon-192.png`, `icon-512.png` | The mark on the terminal's dark ground and the sketch's grid, filling the square, for a home screen |
 
@@ -48,8 +49,16 @@ At any other size `shape-rendering="crispEdges"` keeps the edges hard, and pixel
 An animated file is its drawing built in the terminal logo's steps, at its pace: the grid's dots, the front faces'
 outlines sketched round (0.45 s), the faces filled (0.15 s), the letters extruded from the front back (0.55 s) and a
 glint across them (0.47 s), 1.62 seconds in all. The mark's and the lockup's dots go as the letters rise; a hero's
-stay, as they are in its still. It is CSS alone, plays once as the file loads, and ends as the still drawing, pixel
-for pixel; to play it again, load it again.
+stay, as they are in its still. The mark and the lockup play once as the file loads and end as the still drawing,
+pixel for pixel: a header's logo stays calm.
+
+A hero then keeps moving for as long as it is shown, in the same steps: 4.5 seconds after it loads and every 7 seconds
+after, each letter in turn sinks flat into the page and is extruded again (0.7 s a letter, the next 0.09 s behind),
+and the glint crosses them as the last one is up. Between two rounds it is the still drawing.
+
+It is CSS alone, inside the file, its classes and keyframes named `cf-`: a page may show a file as an image, or carry
+its markup as its own and so play it again (the same markup put in again builds itself again) or move its glint
+(the group `.cf-s`, a whole number of pixels along x).
 
 Each file turns its animation off for a reader who prefers reduced motion, but a browser may not pass that
 preference to a file it shows as an image. A page that shows one says so itself:

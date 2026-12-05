@@ -3,7 +3,8 @@
 // (packages/cad/src/cad/_plugin/terminal.py), traced the way it traces them, one ray a pixel, with its colours and
 // its shading: CAD in the logo's blue, the dot and FUN in its lighter one. It is written beside this file as SVG of
 // whole pixels, PNG and ICO: a mark (the C alone), a mark for small sizes, a lockup, a hero for a light and for a dark
-// page, each of them building itself as the terminal's logo does, and the icons (README.md says what each file is).
+// page, each of them building itself as the terminal's logo does, a hero's then moving for as long as it is shown,
+// and the icons (README.md says what each file is).
 //
 //   node apps/hosted/brand/generate.mjs           # writes every file again, the same bytes each run
 //   node apps/hosted/brand/generate.mjs --check   # fails where a file here is not what this draws, or is not drawn
@@ -290,14 +291,20 @@ function svg({ pixels, grid = null, background = null }) {
 /** A drawing that builds itself as the terminal builds its logo, at the terminal's pace, about 1.6 seconds: the
  * grid's dots, the front faces' outlines sketched round, the faces filled, the letters extruded from the front
  * back, and a glint across them. The dots go as the letters rise unless the drawing has a `grid` of its own. It
- * plays once, and ends as the still drawing; where a reader prefers reduced motion and the browser tells the file
- * so, it is the still drawing from the start (README.md has what a page does about a browser that does not). */
-function animated({ pixels: traced, grid = null }) {
+ * ends as the still drawing. With `loop` it then keeps moving for as long as it is shown, in the same steps: every
+ * `LOOP` seconds each letter in turn sinks into the page and is extruded again, and the glint crosses them. Where a
+ * reader prefers reduced motion and the browser tells the file so, it is the still drawing from the start (README.md
+ * has what a page does about a browser that does not). Its classes and keyframes are named `cf-`, so a page may
+ * carry the drawing in its own markup. */
+function animated({ pixels: traced, grid = null }, { loop = false } = {}) {
   const [cols, rows] = [traced[0].length, traced.length];
   const { shapes, scale, hits } = traced;
   const FRAME = 1 / 30;
   const [SKETCH, FILL, EXTRUDE, GLINT] = [0.45, 0.15, 0.55, 0.45]; // the terminal's seconds for each
   const built = SKETCH + FILL + EXTRUDE;
+  // The loop: its period, when it first runs, a letter's seconds going down, staying down and coming up, and how
+  // long after one letter the next starts.
+  const [LOOP, FIRST, SINK, FLAT, RISE, NEXT] = [7, 4.5, 0.2, 0.1, 0.4, 0.09];
   const only = (keep) => traced.map((row, py) => row.map((colour, px) => {
     const found = hits[py][px];
     return found && keep(found, px, py, colour) ? colour : null;
@@ -321,19 +328,37 @@ function animated({ pixels: traced, grid = null }) {
     return best[1];
   };
   const unease = (done) => 1 - (1 - clamp(done)) ** (1 / 3); // when the terminal's easing reaches `done`
-  // The pixels `keep` holds, in the frame `when` gives each (0 to 1 of `seconds`), a group a frame.
-  const steps = (seconds, from, when, keep, recolour = (drawn) => drawn) => {
+  // The pixels `keep` holds, in the frame `when` gives each (0 to 1 of `seconds`), a group a frame; `again`, where
+  // the group moves in the loop too, is when its loop first runs.
+  const steps = (seconds, from, when, keep, recolour = (drawn) => drawn, again = null) => {
     const count = Math.round(seconds / FRAME);
     return Array.from({ length: count }, (_, step) => {
       const at = (found) => Math.min(count - 1, Math.floor(when(found) * count));
       const drawn = recolour(paths(only((found, px, py) => keep(found, px, py) && at(found) === step)));
-      return drawn && `<g class="p" style="animation-delay:${(from + step * FRAME).toFixed(3)}s">${drawn}</g>`;
+      const delay = (from + step * FRAME).toFixed(3);
+      return drawn && (again === null ? `<g class="cf-p" style="animation-delay:${delay}s">${drawn}</g>`
+        : `<g class="cf-p cf-k${step}" style="animation-delay:${delay}s,${again.toFixed(2)}s">${drawn}</g>`);
     }).join("");
   };
   const sketchBlue = (drawn) => drawn.replace(/fill="#[0-9a-f]{6}"/g, `fill="${hex(BLUE.front[0])}"`);
   const outline = steps(SKETCH, 0, (found) => unease(round(found)),
     (found, px, py) => found.z === 0 && isEdge(front, px, py), sketchBlue);
-  const sides = steps(EXTRUDE, SKETCH + FILL, (found) => unease(found.z / DEPTH), (found) => found.z > 0);
+  const depth = (found) => unease(found.z / DEPTH);
+  const sides = loop
+    ? shapes.map((_, letter) => steps(EXTRUDE, SKETCH + FILL, depth,
+      (found) => found.z > 0 && found.index === letter, undefined, FIRST + letter * NEXT)).join("")
+    : steps(EXTRUDE, SKETCH + FILL, depth, (found) => found.z > 0);
+  // A letter's sides in the loop, a frame of the extrusion each: the deepest go first as it sinks and come last as
+  // it rises, hidden between.
+  const levels = Math.round(EXTRUDE / FRAME);
+  const share = (seconds) => `${Math.max(0, (seconds / LOOP) * 100).toFixed(2)}%`;
+  const sinking = loop ? Array.from({ length: levels }, (_, step) => {
+    const down = SINK * (1 - (step + 1) / levels);
+    const up = SINK + FLAT + RISE * ((step + 1) / levels);
+    return `@keyframes cf-k${step}{${down > 0 ? `0%{visibility:visible}${share(down)}` : "0%"}{visibility:hidden}`
+      + `${share(up)}{visibility:visible}}`
+      + `.cf-k${step}{animation:cf-on ${FRAME.toFixed(3)}s linear both,cf-k${step} ${LOOP}s step-end infinite}`;
+  }).join("") : "";
   // The glint: a band of white 0.6 of a unit to each side, leaning as the terminal's leans, that crosses the faces
   // (never the edges) a whole number of pixels a frame.
   const faces = only((found, px, py, colour) => hex(colour) !== hex(shapes[found.index].colours.edge))
@@ -349,21 +374,28 @@ function animated({ pixels: traced, grid = null }) {
     }
   }
   const stride = Math.ceil((cols + lean * rows + 2 * half) / frames);
-  const glint = `<clipPath id="faces"><path d="${[...runs(faces).values()].join("")}"/></clipPath>`
-    + `<g clip-path="url(#faces)"><g class="s" fill="#fff">`
+  const glint = `<clipPath id="cf-faces"><path d="${[...runs(faces).values()].join("")}"/></clipPath>`
+    + `<g clip-path="url(#cf-faces)"><g class="cf-s" fill="#fff">`
     + [...band].map(([strength, d]) => `<path fill-opacity="${strength}" d="${d}"/>`).join("") + "</g></g>";
+  const [from, to] = [`opacity:1;transform:translateX(${-half}px)`, `opacity:1;transform:translateX(${stride * frames - half}px)`];
+  const crossing = (frames * FRAME).toFixed(3);
+  // In the loop the glint crosses as the last letter is up again.
+  const shine = FIRST + (shapes.length - 1) * NEXT + SINK + FLAT + RISE;
   const dotted = paths(dots(blank(cols, rows), grid ?? GRID, traced.origin, scale));
   const percent = (seconds) => `${((seconds / built) * 100).toFixed(1)}%`;
   return svgOpen(cols, rows)
-    + "<style>@keyframes on{from{opacity:0}}"
-    + `@keyframes off{0%{opacity:0}${percent(FILL)},${percent(SKETCH + FILL)}{opacity:1}to{opacity:0}}`
-    + `@keyframes glint{from{opacity:1;transform:translateX(${-half}px)}`
-    + `to{opacity:1;transform:translateX(${stride * frames - half}px)}}`
-    + `.p{animation:on ${FRAME.toFixed(3)}s linear both}.f{animation:on ${FILL}s linear ${SKETCH}s both}`
-    + (grid ? `.g{animation:on ${FILL}s linear both}` : `.g{opacity:0;animation:off ${built}s linear}`)
-    + `.s{opacity:0;animation:glint ${(frames * FRAME).toFixed(3)}s steps(${frames}) ${built}s}`
-    + "@media (prefers-reduced-motion:reduce){.p,.g,.f,.s{animation:none}}</style>"
-    + `<g class="g">${dotted}</g>${outline}<g class="f">${paths(front)}</g>${sides}${glint}</svg>\n`;
+    + "<style>@keyframes cf-on{from{opacity:0}}"
+    + `@keyframes cf-off{0%{opacity:0}${percent(FILL)},${percent(SKETCH + FILL)}{opacity:1}to{opacity:0}}`
+    + `@keyframes cf-glint{from{${from}}to{${to}}}`
+    + (loop ? `@keyframes cf-shine{0%{${from};animation-timing-function:steps(${frames})}`
+      + `${share(frames * FRAME)}{${to};animation-timing-function:step-end}${share(frames * FRAME + FRAME)},to{opacity:0}}` : "")
+    + `.cf-p{animation:cf-on ${FRAME.toFixed(3)}s linear both}.cf-f{animation:cf-on ${FILL}s linear ${SKETCH}s both}`
+    + (grid ? `.cf-g{animation:cf-on ${FILL}s linear both}` : `.cf-g{opacity:0;animation:cf-off ${built}s linear}`)
+    + `.cf-s{opacity:0;animation:cf-glint ${crossing}s steps(${frames}) ${built}s`
+    + (loop ? `,cf-shine ${LOOP}s linear ${shine.toFixed(2)}s infinite}` : "}")
+    + sinking
+    + "@media (prefers-reduced-motion:reduce){.cf-p,.cf-g,.cf-f,.cf-s{animation:none!important}}</style>"
+    + `<g class="cf-g">${dotted}</g>${outline}<g class="cf-f">${paths(front)}</g>${sides}${glint}</svg>\n`;
 }
 
 const CRC = Array.from({ length: 256 }, (_, n) => {
@@ -430,8 +462,8 @@ export function files() {
     "cadfun-hero-dark.svg": svg(heroDark),
     "cadfun-mark-animated.svg": animated(mark),
     "cadfun-lockup-animated.svg": animated(lockup),
-    "cadfun-hero-light-animated.svg": animated(heroLight),
-    "cadfun-hero-dark-animated.svg": animated(heroDark),
+    "cadfun-hero-light-animated.svg": animated(heroLight, { loop: true }),
+    "cadfun-hero-dark-animated.svg": animated(heroDark, { loop: true }),
     // The icons: the small mark for a browser's tab, and the mark on its ground for a home screen, which cuts the
     // corners itself. A size is a whole number of a drawing's pixels, and what is left over is margin.
     "favicon.svg": svg(small),
