@@ -45,7 +45,7 @@ def build_parser(prog: str = DEFAULT_PROG) -> argparse.ArgumentParser:
         prog=prog,
         description=(
             "Show or change the usage stats and crash reports cad sends from its commands, CAD's apps (the CAD app "
-            "in an agent app, and the viewer) and its build daemon. By default, once a cad command has said so: a random "
+            "in an agent app, and the viewer) and its workers. By default, once a cad command has said so: a random "
             "install id, versions, the OS and agent app, which cad commands ran and the names of the options they "
             "were given (never a value, a path or a file name), counts of CAD tool calls, view activity, which of "
             "the viewer's tools and settings are used (never a value or a name), files shown by format, builds and "
