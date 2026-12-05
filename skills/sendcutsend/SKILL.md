@@ -75,7 +75,7 @@ What to measure depends on the service:
 
 - **DXF**: `$INSUNITS` and extents, layers and entity types, closed and open contours, duplicate or
   overlapping geometry, zero-area contours, text and annotation, holes and slots, and bend lines with
-  what lies near them.
+  what lies near them (cad writes a layer it reads as a bend, such as `BEND_UP` or `BEND_DOWN`, dashed).
 - **STEP**: that it reads as a solid, bounds, thickness, bend radii, and whether it is really a flat
   profile better sent as a DXF. For CNC routing: sharp inside corners, small holes and slots, thin
   walls, islands and pockets, each compared only where the specs give a rule.

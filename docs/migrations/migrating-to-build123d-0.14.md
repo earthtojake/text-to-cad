@@ -68,3 +68,29 @@ Three cases build differently from what the release notes suggest:
 | Mirrors a jointed part | The joint is mirrored in place but keeps its axis and range, so its motion is not the mirror of the original's: the build refuses it. Build the mirrored side's joints where that side stands |
 | Copies jointed parts one at a time after `attach` | A copy's joint still points at the original's partner: the build refuses it. Copy the group that holds both parts (`Pos(...) * Compound(children=[base, arm])`), which pairs each copy with its own |
 | Makes a joint inside a `Locations` context | One joint per location, labelled with its index (`hinge0`, `hinge1`), and a location given in world coordinates is moved by the context's location again. Pair the other side by the numbered label, or make the joint outside the context |
+
+## Sheet metal
+
+build123d 0.14 models sheet metal itself. `BuildSheet(thickness=, bend_radius=, k_factor=)` holds a part's
+sheet: a sketch is its base, and `flange`, `hem`, `jog`, `bend`, `corner_relief` and `bend_relief` fold and
+relieve it. `thicken(sheet, sheet_parameters=)` is its solid, and `unfold` its flat pattern, with a face map
+that gives each bend's angle, radius, direction and bend line:
+
+```python
+@dxf
+def bracket_flat():
+    with bd.BuildSheet(thickness=2, bend_radius=2, k_factor=0.42) as sheet:
+        ...
+    flat, face_map = bd.unfold(sheet.sheet, sheet.sheet_parameters, align=bd.Align.MIN)
+    bends = [face_map[face] for face in flat.faces() if face_map[face].is_bend]
+    cut = flat.clean()  # read the face map before cleaning: clean merges the bend faces
+    cut.label = "CUT"
+    up = bd.Compound([b.bend_line for b in bends if b.up], label="BEND_UP")
+    down = bd.Compound([b.bend_line for b in bends if not b.up], label="BEND_DOWN")
+    return bd.Compound(children=[cut, up, down])
+```
+
+A part modelled as a solid unfolds the same way once `sheet, _, t = bd.sheet_shells(solid)` takes it back to
+its sheet. `cad.build123d.unfold` is retired in favour of these calls: it still answers, with a warning, for
+at least one minor release. `cad dfm --process sheet` checks the part as before, given the thickness,
+bend radius and K-factor the model used (`--thickness`, `--bend-radius`, `--k-factor`).

@@ -478,6 +478,44 @@ class EmptyShapeTest(BodiesCase):
         self.assertEqual(statuses, ["run", "replayed"])
 
 
+# build123d's sheet metal: every operation sews its reference shell past build123d's own sewing helper,
+# and its unfold returns the flat pattern with a face map of records holding the bend lines.
+SHEET = """
+import build123d as bd
+from cad.engine import model
+
+
+@model
+def sheet():
+    with bd.BuildSheet(thickness=2, bend_radius=2, k_factor=0.42) as folded:
+        with bd.BuildSketch():
+            bd.Rectangle(60, 40)
+        with bd.Locations((10, 0)):
+            bd.Circle(3, mode=bd.Mode.SUBTRACT)
+        bd.flange(folded.rims().sort_by(bd.Axis.X)[-1], length=25, angle=90)
+        bd.flange(folded.rims().sort_by(bd.Axis.X)[0], length=15, angle=-60)
+        bd.hem(folded.rims().filter_by(bd.Axis.X).sort_by(bd.Axis.Y)[-1], bd.HemType.OPEN, width=8, opening=2)
+    part = bd.thicken(folded.sheet, sheet_parameters=folded.sheet_parameters)
+    flat, face_map = bd.unfold(folded.sheet, folded.sheet_parameters, align=bd.Align.MIN)
+    lines = [face_map[face].bend_line for face in flat.faces() if face_map[face].is_bend]
+    cut = flat.clean()
+    cut.label = "CUT"
+    return bd.Compound(children=[part, bd.Pos(0, 0, -50) * cut, bd.Compound(lines, label="BEND")])
+"""
+
+
+class SheetMetalTest(BodiesCase):
+    def test_a_sheet_its_solid_and_its_flat_pattern_are_keyed_and_replay(self) -> None:
+        self.write("sheet.py", SHEET)
+        statuses = []
+        for _ in range(2):
+            report = engine_build.build(self.folder / "sheet.py", ["sheet"], cwd=self.folder)[-1]
+            self.assertTrue(report["ok"], report)
+            self.assertEqual((report["memo"]["uncached"], report["retention"]["fallbacks"]), (0, {}))
+            statuses.append(report["bodies"]["sheet.py::sheet"])
+        self.assertEqual(statuses, ["run", "replayed"])
+
+
 class ReadTracingTest(unittest.TestCase):
     """A file a body reads itself is one of its inputs, by its bytes (``_audited``,
     ``_ReadInput``): the body is replayed while they stay and runs when they change or the

@@ -32,7 +32,7 @@ NAMESPACES = {
                       "posed", "animation", "memo", "paint", "GeometryError", "GeometryIssue", "ClosestPoints",
                       "MassProperties", "closest_points", "overlap_volume", "is_sound", "topology_errors",
                       "boundary_edges", "self_intersections", "mass_properties", "cnc",
-                      "sheet_metal", "molding", "printing", "unfold", "frame", "leaves", "body", "limits", "mass",
+                      "sheet_metal", "molding", "printing", "frame", "leaves", "body", "limits", "mass",
                       "point_mass", "free", "link", "materials"),
 }
 # The namespaces' public submodules, offered with their names and imported on first use.
@@ -169,7 +169,7 @@ class RootExports(unittest.TestCase):
     def test_each_namespace_is_exactly_its_declared_names(self):
         import importlib
 
-        from cad.build123d import _dfm_check, _dfm_sheet, _geometry, _leaves
+        from cad.build123d import _dfm_check, _geometry, _leaves
         from cad.engine import declarations, mechanism, model
 
         defined = {"mechanism_state": model, "configuration_sequence": model, "animation": model, "memo": model,
@@ -178,8 +178,7 @@ class RootExports(unittest.TestCase):
                    "body": declarations, "limits": declarations, "mass": declarations, "point_mass": declarations,
                    "free": declarations, "link": declarations,
                    **{name: _geometry for name in _geometry.__all__},
-                   **{name: _dfm_check for name in ("cnc", "sheet_metal", "molding", "printing")},
-                   "unfold": _dfm_sheet}
+                   **{name: _dfm_check for name in ("cnc", "sheet_metal", "molding", "printing")}}
         for namespace, names in NAMESPACES.items():
             module = importlib.import_module(namespace)
             self.assertEqual(sorted(names), sorted(module.__all__))
