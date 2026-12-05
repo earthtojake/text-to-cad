@@ -66,6 +66,6 @@ document's own retrieval driver.
 **A STEP is the file it is.** A STEP can name other files as its parts (an external document
 reference, `DOCUMENT_FILE`), which the XCAF reader's transfer would open -- beside it, above it or
 anywhere by an absolute path -- and add to the document as the STEP's own. Every STEP read
-(`step.read`'s reader process, an export's and a snapshot's, `document.refuse_external_files`; and the server's,
-libcad's in its reader process, **The readers**) checks the parsed file before it transfers it and refuses one that
+(`step.read`'s reader process, an export's and a snapshot's, `document.refuse_external_files`; and a document's reader's,
+libcad's, **The readers**) checks the parsed file before it transfers it and refuses one that
 names another file.

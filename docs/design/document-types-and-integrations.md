@@ -103,17 +103,20 @@ declares its own and a value of another kind are refused before anything is
 read, as a STEP given no process is (it keeps none). An xbf or a model given none is checked for the one
 its parts declare, its process's options refused once the document is read.
 
-**A B-rep's check is measured by its caller, from the file.** The caller (the command, or `cad.dfm` in any
-Python) resolves the options and asks `api.check`: a STEP's or an xbf's file -- a model's handle or document id is
-its `.xbf` (`api._file_of`: the handle's own, else where the process finds the id, `api.LOCATE`, which the `cad`
-command sets to its library's files) -- is measured in a process the caller starts and holds to a check's limits
-(`manufacturing._watched`, `checks.measure`): the caller's Python where it holds the kernel, else the kernel's
-environment's (`api.KERNEL`: for the `cad` command, the installation's base, made on first need). The process reads
+**A B-rep's check is measured from its file: by its reader's kernel process, else by its caller.** The caller
+(the command, or `cad.dfm` in any Python) resolves the options and asks `api.check`: a STEP's or an xbf's file -- a
+model's handle or document id is its `.xbf` (`api._file_of`: the handle's own, else where the process finds the id,
+`api.LOCATE`, which the `cad` command sets to its library's files) -- is measured by the kernel process of the
+document's reader (`api._kernel_check`, `readers.kernel`, `kernel_child`: warm, holding the file's version it last
+read, held by the reader to the check's limits the caller sends, `api.kernel_limits`); where no reader can be had,
+in a process the caller starts and holds to those limits itself (`manufacturing._watched`, `checks.measure`).
+Either runs in the caller's Python where it holds the kernel, else the kernel's environment's (`api.KERNEL`: for
+the `cad` command, the installation's base, made on first need). The process reads
 the file, takes its bytes' digest before and after, and measures in memory (`cad.build123d._dfm_check.held`) --
 nothing exported or written -- each part on a copy that shares nothing with the document read; a file rewritten
 while it was read is read again, three times at most (`superseded` past them). A handle whose document is no file
 (a shape a program holds) is exported to an xbf in a temporary folder first. The answer says the release that
-measured it and `measured_in: "caller"` (`api.IN_CALLER`); every finding's location is a ref `inspect` resolves,
+measured it and `measured_in: "caller"` (`api.IN_CALLER`, wherever it was measured); every finding's location is a ref `inspect` resolves,
 and the result equals the one the same document gets read from its file in any process.
 
 **The interference check** (`cad inspect FILE --interference`, `cad.inspect(source, interference=True)`: a model's,

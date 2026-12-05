@@ -66,7 +66,7 @@ until the token is rotated and the same text every time it is printed (its expir
 stays in the page's address, which the page gives one where it has none: `GET /api/local/link`), one name on every port of
 the host, that lasts 30 days from its last use (a page load renews it, as any request does once it
 is a day old): both are the token's signatures of an expiry, checked by signing again, so no viewer service
-keeps a session (`viewer.engine_app`: `EngineApp.link`, `sign`, `standing`). No request is answered
+keeps a session (`cad/_viewer/app.py`: `EngineApp.link`, `sign`, `standing`). No request is answered
 with CORS headers. All routes
 retain the application's Host and cross-site mutation checks. Explicit host/port
 requests must match an existing listener. Every client reaches the one viewer service of the device, in the viewer service
@@ -90,9 +90,9 @@ the viewer service takes it back and forgets the port it rolled to: `back on the
 made on 3246 no longer work` -- the one time a link changes. Who holds a port is named as the
 system says it (`service.port_holder`: `lsof` on macOS, `/proc` on Linux, `netstat` on Windows), or
 `another process` where it does not say, and another cad server, by its command line (another
-runtime folder's, 0.8's), `another cad-server (<name>, pid N)` (the words the code prints, `cad._engine.said.SERVER`).
+runtime folder's, 0.8's), `another cad server (<name>, pid N)` (the words the code prints, `service._who`).
 
-**Starting and updating.** One server a device, in one runtime folder, whatever release runs it: the layout of 0.11.11
+**Starting and updating.** One viewer service a device, in one runtime folder, whatever release runs it: the layout of 0.11.11
 and earlier, kept as it was, with one state folder and one cache folder (`cad._state.places`). Only `cad viewer`
 starts it and waits for it (`cad server start` is the earlier spelling, kept): a newer release's start replaces an
 older release's server, an older one joins a newer server that runs (`client.start`). `cad mcp` starts it too,
@@ -108,20 +108,21 @@ another release's viewer beside the device's: a viewer runs on until `cad stop`,
 The clients of 0.11.11 and earlier -- their CAD app's line, their `cad` command, the library in a person's own
 Python -- find the same door, and where none answers start the installation `<state>/installations/current` names
 (`cad._compat.bridge.installations`), by its Python, with `-m cad_server._internal.engine_daemon`: this release's
-server where the bridge pointed it there (below). Such a client's builds are refused only for another worker contract
-(`contract.refusal`).
+viewer service where the bridge pointed it there (below). Such a client's builds, exports and reads are refused, every
+one, whatever its contract, in one line naming this release and the cad pin to update (`service.OLD_OPS`,
+`service.EARLIER`).
 
 The version feed (`cad._update.newest`): read at most once an hour by the hourly check
 (`cad._update.check`), which any `cad` process outside a sandbox that finds it due starts in a process
 of its own, detached, never waited on -- a command as it begins, the server as it starts and as it tends itself --,
-the hour taken once across processes (`updates.claim`); `cad update` asks PyPI instead (`updates.pypi`), at once;
+the hour taken once across processes (`newest.claim`); `cad update` asks PyPI instead (`newest.pypi`), at once;
 nothing says a newer release to a person or an agent unasked.
 
 A global install of cad (`uv tool install cad`; `cad._update.auto.global_install`) updates itself to
 the newest release, a new major version too, in place, with the person's own uv (`base.find_uv`): when asked (`cad
 update`, the viewer's button: `Service.update`, begun at once, whatever the switch says), and, unless the person
-turned it off (`cad update auto off`), when the hourly check finds a newer release (`update_check.main`,
-`auto_update.trigger`). A server's start is never the update. A detached worker (`auto_update_helper`, the release it
+turned it off (`cad update auto off`), when the hourly check finds a newer release (`cad._update.check.main`,
+`cad._update.auto.trigger`). A server's start is never the update. A detached worker (`cad/_update/updater.py`, started as `cad_server._internal.auto_update_helper`, the release it
 updates to, run by uv from its cache and outside any Windows app package) waits, unless a person asked, until no page
 of the server is in view (its `status`'s `visible`: the browser pages' event streams open, `Watcher.pages`), then
 until no `cad` command runs (`_update/in_use.py`: the lock every command holds shared, taken exclusively for the
@@ -182,16 +183,16 @@ the note and serves pages there at once with the user's token (`service.resumed`
 browser reconnects with nobody doing anything. A port named (`--port`, `CAD_VIEWER_PORT`) comes first; where the port noted is taken,
 that server runs as one with no pages before, and its log says so. A port that
 request names (`cad viewer --port`) refuses that request alone, with the line: the viewer service runs
-on, unbound, for its other clients' builds and the next request that serves. Its own port held
+on, unbound, for its other clients and the next request that serves. Its own port held
 (`CAD_VIEWER_PORT` in the environment it started in) fails that request with the line, and the
 viewer service, which can never serve, leaves its note (`places.failure_path`) and exits 1: `port 3245 is
 held by <name> (pid N): stop it, or start the viewer with another CAD_VIEWER_PORT` (`…or pass another
 --port` for a port `--port` named).
 
 The token is made at the first viewer service's start and every start serves with it: its record,
-`engines/engine.json` in the state folder (`places.state_dir`), keeps the port it rolled to (`state.State.engine`,
-its own `state.ENGINE_SCHEMA`), and the token is the user's one file beside it, `engines/token`,
-which every release's viewer service serves with (`state.State.token`; both this user's alone, 0600), so a link
+`engines/engine.json` in the state folder (`places.state_dir`), keeps the port it rolled to (`folder.State.engine`,
+its own `folder.ENGINE_SCHEMA`), and the token is the user's one file beside it, `engines/token`,
+which every release's viewer service serves with (`folder.State.token`; both this user's alone, 0600), so a link
 outlives an update too. So a page link
 -- the `cad viewer` output, the CAD app's card -- works across `cad
 server stop`, a crash, a reboot and an update until the token is rotated, the session it left in a browser for 30 days past that

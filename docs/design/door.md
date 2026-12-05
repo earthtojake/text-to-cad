@@ -31,7 +31,8 @@ viewer service; its connections' pipes are in the `clients/` folder beside them.
   it speaks and a newline (`<id> 1\n`), far below `PIPE_BUF` (512 bytes on macOS), so hellos written
   at once never interleave. The viewer reads the door in one thread and answers each hello in a
   thread of its own: it opens the pair without blocking or following a link, refuses either end
-  unless it is a FIFO of its own user's, and greets on `down` (`ok 1\n`). The client then opens
+  unless it is a FIFO of its own user's, and greets on `down` (`ok 1 <release>\n`: the release it runs, which a `cad` command holds its own to,
+  `client.RELEASE`). The client then opens
   each pipe again for its one direction, lets the read-write ends go and unlinks the pair's names. From there the connection is the request and
   answer lines a socket carried, through the same code (`service._serve`): every verb is untouched.
   Either side leaving is the other's end of file; the viewer ignores `SIGPIPE`, so a client gone
@@ -50,8 +51,9 @@ viewer service; its connections' pipes are in the `clients/` folder beside them.
 - **Leftovers.** A client killed before its greeting leaves its pair: the viewer sweeps pairs no
   connection of its own holds once they are two minutes old, looking at their names and ages
   alone, never opening one, so a sweep never waits. A stopping viewer takes its door away first:
-  a client waiting on a greeting it will never send sees the door go and stops waiting. Once its
-  workers have stopped it removes the rest of its files -- its port file, its failure note (but a
+  a client waiting on a greeting it will never send sees the door go and stops waiting. Once it has
+  stopped the uv commands it runs, let go of its pages' leases and closed its listeners (`Service.shutdown`; it
+  holds no worker), it removes the rest of its files -- its port file, its failure note (but a
   failure's, which its client reads) and last its lock, removed while still held (`service.let_go`)
   -- whether it stopped on `stop`, a terminate, a retirement or its door gone. A viewer service killed
   leaves its files: the next to start takes its lock and makes its door anew, and `cad status` and
@@ -111,6 +113,6 @@ the client that started it says that reason at once, never after a timeout.
 (`{"op": "hold"}`: a connection the viewer answers and keeps until its client goes) for as long as the
 host runs it, and names its hold in the sessions it opens on `/mcp`, which end with it. While any hold is open, the
 viewer runs: an update's drain does not wait on a hold. This release's `cad mcp` holds nothing: it starts the viewer
-as it begins and serves the CAD app itself. A hold names the host it serves (`{"op": "hold", "host": "codex"}`, as `cad._mcp.host.family`
-names it), and `cad status --json` says how many hold it (`holders`), per host (`hosts`), and the
+as it begins and serves the CAD app itself. A hold names the host it serves (`{"op": "hold", "host": "codex"}`, as an earlier release's
+relay names it), and `cad status --json` says how many hold it (`holders`), per host (`hosts`), and the
 environment it runs in (`prefix`): the current installation's, which `cad doctor` names.

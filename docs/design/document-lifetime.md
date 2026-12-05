@@ -211,6 +211,7 @@ raises it (`api._file_of`), so `cad inspect`, `export`, `snapshot` and `viewer` 
 to bring a document back: no access, no start and no restart runs code.
 
 `cad stop` stops the viewer, whatever release runs it (`places.endpoints()`: its one door), and asks every worker
-to retire. Both `stop` and `status` remove the door and lock of a dead viewer (nothing reads the door and nobody
-holds its lock) and say so on stderr. `stop` prints `stopped the viewer at DOOR` and how many workers it asked to
-stop, or `nothing was running`; `--json` prints `{"ok": true, "stopped": [DOOR, ...], "workers": [...]}` instead.
+and every document's reader to retire. Both `stop` and `status` remove the door and lock of a dead viewer (nothing reads the door and nobody
+holds its lock) and say so on stderr. `stop` prints `stopped the viewer at DOOR` and how many workers and how many
+readers it asked to stop, or `nothing was running`; `--json` prints `{"ok": true, "stopped": [DOOR, ...], "workers": [...],
+"readers": [...]}` instead.

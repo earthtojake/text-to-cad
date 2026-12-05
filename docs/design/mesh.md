@@ -30,8 +30,8 @@ writes (`xbf/10`) follows the canonical rule: a part's bytes are the canonical f
 written in as read, each rotation and direction snapped to a grid so that no read of the kernel's moves them,
 and its mesh and facts are made of the shape read from that form. A build's live part is written once and
 given to libcad, which answers its key (`document.part_key`) and saves the document of the parts it was given
-(`document.saved_bytes`); a part read from a document (the served document, `cad export`) is written as it was
-read and its canonical form taken. So a worker, the server and an export all mesh one geometry key from the
+(`document.saved_bytes`); a part read from a document (a document's reader, `cad export`) is written as it was
+read and its canonical form taken. So a worker, a document's reader and an export all mesh one geometry key from the
 same bytes, however often the file was read and saved on the way. A document another program wrote follows the
 read-once rule: a part's bytes are the ones its shape is written in after exactly one read, which hold only
 while nothing reads them a second time. So does an `xbf/9`, which releases 0.8.1 to 0.11 wrote, as libcad reads

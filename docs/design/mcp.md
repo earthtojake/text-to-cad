@@ -41,7 +41,7 @@ What it does on its own:
   `uv tool install --managed-python --python 3.14 cad` (the Python flags are cad's own and may change with any
   release), within four minutes, never with `--force`: where uv refuses, the viewer is started by this process's
   Python and the log says why. Run from anywhere else, it starts the viewer, detached and never waited for, where none runs. The base, the
-  environment a STEP is read in, is made where it is not.
+  environment the CAD kernel runs in, is made where it is not.
 - **Serves the CAD app at its own release**, the plugin's, whatever release the viewer runs. The app is never offered
   an update: its page has no update button and its agent no update line.
 - **Asks the viewer for what only it has**: a web viewer page's link (`cad_show` in an app that shows no views), a

@@ -2,7 +2,7 @@
 
 The laws of the distribution `cad` -- the library a model imports, the `cad` command and its viewer, and the CAD
 app's server -- and the words they use. The pages beside this one hold the mechanisms the laws constrain
-([the index](../../packages/cad/README.md)); where the two disagree, those pages are right about what the code does.
+([the index](README.md)); where the two disagree, those pages are right about what the code does.
 
 ## Definitions
 
@@ -71,7 +71,7 @@ CalculiX's ccx, its results a folder of standard files); a mechanism's joint sto
 (`cad.inspect(source, ranges=True)`, each joint swept against its parts); and engineering drawings (`@eng_drawing`).
 
 **MAY DEPEND ON** — the Python ecosystem it declares (OCP/build123d lazily, never at
-`import cad`), and nothing of the server's or the shim's. Never app code, never JavaScript.
+`import cad`), and nothing of the server's. Never app code, never JavaScript.
 Its one required dependency is numpy, the meshes' arrays: what the server imports of it -- the
 document model, the protocol a client speaks, the build's words -- imports no CAD kernel. The
 kernel (OCP, build123d, bd_materials, threejs-materials, matplotlib, shapely) is its `build123d`
@@ -104,7 +104,7 @@ disagree, the design pages are right about what the code does.
 
 | Document | What it is for | Go there when |
 |---|---|---|
-| The server's README, `docs/design/viewer-service.md` | The server's shape, its commands, cad's own update and where it keeps things | changing a command, the server's folders or the update |
+| The viewer service's page, `docs/design/viewer-service.md` | The server's shape, its commands, cad's own update and where it keeps things | changing a command, the server's folders or the update |
 | The CAD app's README, `docs/design/mcp.md` | What `cad mcp` does, serving the CAD app to an agent app | changing how an agent app reaches CAD |
 | The design pages' index, `docs/design/README.md` (its first table the words), and the pages it indexes beside it | A page per mechanism: models, the workers and the viewer, the door, document lifetime, progress, the viewer and the snapshot, exports, kinematics, materials, imports, the mesh, the wire format, sharing, element names, references, the memo, the build closure and a model's parameters. Read the index, then the one page | changing anything a build, an export, a snapshot or a served document does |
 
@@ -264,16 +264,20 @@ renumbers the list and every citation in the same change.
     hanging, start the viewer, open a view, call each tool, and run a build, a snapshot and each
     integration's operation: each works, and nothing waits on a request.
 18. **Connected means warm.** *Models.* A document a page watches keeps its worker, and its file's reader
-    where one is alive, and no timer retires either; an unwatched worker exits after 20 idle minutes. Memory retires a watched one only when no other is
-    left; the worker-count cap is exceeded rather than retire one. A worker outlives the script that started
+    where one is alive, and no timer retires either; an unwatched worker exits after 20 idle minutes. The worker-count cap is exceeded rather than retire a watched
+    one. Memory is each worker's own: one that holds more than three quarters of its own memory ceiling once its
+    build is answered goes, watched or not, and the page's next build is a fresh worker's, which has room to grow;
+    no worker goes for what the others hold. A worker outlives the script that started
     it, and a page closing never stops one (the design page **The workers and the viewer**, **A script's
     worker**).
 19. **A worker per script, one viewer per computer; a tab selects a document at `/<id>`.** *Every
     document.* A script's library starts its worker or joins the one alive, and builds in its own process
     where none can run (**A script's worker**). The viewer is started, detached and never waited for, by
     `cad mcp`, `cad viewer` and the kept `cad server start`, and by no run (`cad run` is headless); a newer release's
-    start replaces an older viewer, forward only. Kernel work runs in a worker or in
-    the command that asked, never in the viewer. A document's file (an `.xbf`, a STEP) is read for a still, an
+    start replaces an older viewer, forward only. Kernel work runs in a worker, in a document's reader's kernel
+    process (the one process in the kernel's environment that reader starts, keeps warm while it is asked and holds
+    to the limits its caller sends), or in the command that asked, never in the viewer and never in a reader's own
+    process. A document's file (an `.xbf`, a STEP) is read for a still, an
     inspection or an export at the default mesh by its reader, one process per file and no kernel, else by the
     command that asked; never by a build's
     worker, which hands each `.xbf` its build wrote on to that file's reader once the run is answered, starting it where
@@ -394,7 +398,8 @@ both as data; `--query structure`, the same with nothing measured: no bounds, vo
 For an XBF file, the summary and structure include that same saved closure.
 With a reference it returns geometry facts. No form meshes a part, and a part's volume and box
 are measured once and kept by its geometry, in the reader's memory alone. `--interference` and `--ranges` need the
-kernel, and run in a process of the kernel's environment, not the reader.
+kernel, and run in the document's reader's kernel process, a process of the kernel's environment, not the reader's
+own; where no reader can be had, in one the caller starts.
 An inspection of a changed STEP waits for the new file to be read. If it changes between
 reading the structure and measuring it, inspect it again.
 `query="build"` (`--query build`) returns saved-file metadata and closure or live
@@ -566,8 +571,8 @@ and one at its end, at most 1,441; each row then says the runs of the sweep it h
 sweep's order, so its first is the first pose that collides). `fits` names the pairs meant to share volume, listed
 apart. A pair with air between its two parts is ruled out on their meshes (the kernel's own proximity test, and
 a point of each shell classified against the other's solids, so a part swallowed whole is not missed); every
-other pair is measured exactly, on the parts' own solids. The caller measures it from the file, in a process of the
-kernel's environment, and keeps each answer by the two parts' geometries and how one stands to the other: a document edited is measured again only where a part
+other pair is measured exactly, on the parts' own solids. It is measured from the file in a process of the kernel's
+environment: the document's reader's kernel process, else one the caller starts. Each answer is kept by the two parts' geometries and how one stands to the other: a document edited is measured again only where a part
 that changed is one of the two, and the same check of an unchanged document is answered at once.
 
 ```python
@@ -626,7 +631,8 @@ severity: a `not_checked` result carries an `error` finding too, the one whose c
 says why nothing was judged. The command exits 3 too for a check that did not run to its end --
 its document changed under every try of it, its environment gave no answer, it crashed -- where `--json` is the failure's document with `"status": "not_checked"` and a
 `reason`, and one line on stderr says `NOT CHECKED (<reason>)` and why; a library call raises those. Every check
-of a file runs in a process of its own its caller holds to a check's limits (`CAD_CHECK_SECONDS`, `CAD_CHECK_RSS_MB`): past one its result is `not_checked`,
+of a file runs in a process of the kernel's environment, its document's reader's kernel process, else one its caller
+starts, held to a check's limits (`CAD_CHECK_SECONDS`, `CAD_CHECK_RSS_MB`): past one its result is `not_checked`,
 `over_time` or `over_memory`. Exit 2 stays the command line's mistake (`"status": "usage"` in its `--json`
 document): an option refused by name, a file of another type or not there, an id that names no document.
 
@@ -651,8 +657,8 @@ document): an option refused by name, a file of another type or not there, an id
 
 **Facts, then verdicts.** A STEP, an xbf, a model's document or a live build123d shape is measured exactly on its
 B-rep (the `build123d` integration), each finding at a face ref that `cad inspect DOC REF` resolves (`plate/face 7`;
-a shape's, of the document cad would make of it): a document by its caller, from its file in a process of the
-kernel's environment held to a check's limits (a model's, its `.xbf`; the same check of the same bytes answered
+a shape's, of the document cad would make of it): a document from its file, by its reader's kernel process, else in a process its caller starts, held to a
+check's limits (a model's, its `.xbf`; the same check of the same bytes answered
 from the result kept on disk), a shape in the process that holds it; a mesh by the `trimesh` integration (`cad[trimesh]`),
 by its caller, each at `x, y, z` in millimetres.
 The measurements are facts and always reported (`measurements`). The verdicts are general: each process has

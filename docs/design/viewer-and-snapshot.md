@@ -275,8 +275,8 @@ asked by an earlier `cad` (`op: "draw"`) -- answers in one line that the command
   resolved for it, held by a fixture of descriptions to the payloads the engine resolved them to then, its record;
   where the stills and the page have always read a detail differently, each keeps its own (the stills' `Dialect`, its
   words for a refusal among them). The stills place the links by forward kinematics held to a golden its own code made
-  (mimic joints and four-bar linkages followed, the linkage solved as `fourBarCoupling.js` solves
-  it) where the viewer opens the robot -- every control at zero, an SRDF's `home`
+  (mimic joints and four-bar linkages followed, the linkage solved as the page's `robotDescription.js` solves
+  it, `fourBarInputAngle`) where the viewer opens the robot -- every control at zero, an SRDF's `home`
   group state over that. `--pose` names an SRDF group state (`group/name`, or a name one group
   has), or gives joint values (degrees, metres) over the opening pose; an unknown joint, a joint
   that is no control and a value past its limits are refused by name.

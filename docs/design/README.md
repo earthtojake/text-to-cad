@@ -27,8 +27,8 @@ A **document** is what a person reviews. Its kind is either a file format the vi
 person can review the subjective output of an agent, a design, and answer it through the viewer's tools:
 annotate, select, quick edit. These pages are how cad makes, holds and serves documents.
 
-The laws are the package README's (**The design laws**), and these pages restate none of them: they
-describe the mechanism the laws constrain and cite them by that README's numbers.
+The laws are [laws.md](laws.md)'s (**The design laws**), and these pages restate none of them: they
+describe the mechanism the laws constrain and cite them by its numbers.
 
 Each page is one mechanism: read the one you are changing, not the set. A name in bold in parentheses,
 such as (**Kinematics**) or (**Starting and updating**), is a page below or a named paragraph of one, and
@@ -36,12 +36,16 @@ the last column says which page holds each.
 
 | Page | What it covers | Named in it |
 | --- | --- | --- |
+| [The laws](laws.md) | The package's laws and the words they use: what each side of the distribution may depend on, and the design laws these pages cite by number | The design laws |
+| [The viewer service and the `cad` command](viewer-service.md) | The viewer service, the CAD app's MCP core, the environment the CAD kernel runs in, cad's own update and the command that runs them, and where each keeps its files |  |
+| [cad mcp](mcp.md) | What an agent app starts for cad's CAD app, and what that process does |  |
 | [Models](models.md) | What a model is and what its script declares: the file decorators and `@xbf`, the handle a call returns, `@memo`, materials, joints and mechanism states, posed copies |  |
-| [Architecture](architecture.md) | One viewer per computer and what it owns; document ids; the HTTP listener and its token; how a release starts, joins or replaces the server; the version feed and cad's own update | A link outlives its viewer service; Starting and updating |
+| [Architecture](architecture.md) | One viewer per computer and what it owns; document ids; the HTTP listener and its token; how a release starts, joins or replaces the viewer service; the version feed and cad's own update | A link outlives its viewer service; Starting and updating |
 | [Running a model](running-a-model.md) | Where a model runs: the base environment, `cad run` as `uv run` with cad pinned, the environment of each set of integrations, a script's worker, the worker contract | The base; What an environment holds; One per distinct set, never changed once made; Its releases; An integration built for one Python; What cannot be done is said in one line; A script's worker; With no worker |
-| [Layout](layout.md) | The modules of the engine, one line each |  |
+| [Layout](layout.md) | The modules of the engine, one line each, and the few of `_state` and `_cli` beside them |  |
 | [CLI](cli.md) | Every command and its arguments; help; consent for a command that destroys; the failure contract and its reasons | Help; Consent; The failure contract |
-| [Document types and integrations](document-types-and-integrations.md) | How the registry, a type's object, producers and edits work; each check and export an integration runs (manufacturing, interference, stress, KiCad, MuJoCo, convex hulls, Blender) | The registry; A type's object; Producers; Edits; The commands; The manufacturing check; A B-rep's check is measured by its caller, from the file; The interference check; A check that does not complete; The kept results; The stress study; The KiCad board's DRC, the schematic's ERC and their exports; A MuJoCo model's check; OrcaSlicer's presets (deprecated); A part's convex hulls; A GLB in Blender's scene; Running a model |
+| [Document types and integrations](document-types-and-integrations.md) | How the registry, a type's object, producers and edits work; each check and export an integration runs (manufacturing, interference, stress, KiCad, MuJoCo, convex hulls, Blender) | The registry; A type's object; Producers; Edits; The commands; The manufacturing check; A B-rep's check is measured from its file: by its reader's kernel process, else by its caller; The interference check; A check that does not complete; The kept results; The stress study; The KiCad board's DRC, the schematic's ERC and their exports; A MuJoCo model's check; OrcaSlicer's presets (deprecated); A part's convex hulls; A GLB in Blender's scene; Running a model |
+| [The manufacturing checks](dfm.md) | `cad.dfm` and `cad dfm`: whether a part can be made by a process, and what to change where it cannot |  |
 | [Profiling](profiling.md) | Function timings of a build as it ran: `build(profile=True)` |  |
 | [The workers and the viewer](workers.md) | The record of live workers, the caps on their count and memory, idle exit, the viewer's place and what it reads of the workers, telemetry, what `cad status` says | The record; The viewer; The readers |
 | [The door](door.md) | How a client reaches the viewer or a worker: named pipes on POSIX, the runtime folder, starting the viewer service, holds; how a worker is reached and the record of which live | An entry's door; Starting the viewer service; A hold |

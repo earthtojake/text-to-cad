@@ -1,6 +1,6 @@
 # The viewer service and the `cad` command
 
-The CAD server and the `cad` command, part of the `cad` distribution: the viewer service, one per computer, that
+The viewer service and the `cad` command, part of the `cad` distribution: the viewer service, one per computer, that
 serves CAD documents to pages with no kernel of its own; the CAD app's MCP core, which `cad mcp` serves over
 stdio and the viewer's `/mcp` route answers earlier releases' relays with; the
 environment the CAD kernel runs in; cad's own update; and the command that runs them all.
@@ -111,8 +111,8 @@ cad_server/              # forwarders alone: the three modules earlier releases 
   cad, it installs one first (`_update/tool_install.py`) and starts that cad's viewer
   ([its README](mcp.md)).
 - **`cad run`**: a program exactly as `uv run` runs it, with cad pinned at this release and the
-  integrations its imports use (`_envs/extras.py`, `_envs/scan.py`), in an environment the viewer service
-  makes. It starts no viewer: a run is headless, and `cad viewer` starts it.
+  integrations its imports use (`_envs/extras.py`, `_envs/scan.py`), in an environment the command makes itself,
+  offline first from uv's cache. It starts no viewer: a run is headless, and `cad viewer` starts it.
 - **`cad viewer [FILE|FOLDER ...]`** starts the viewer where none runs and opens its page: each file's, a folder as a
   project.
 - **`cad doctor`**: one read-only report: this cad's release, its Python, where it runs from (the environment,
@@ -248,12 +248,12 @@ whether the server runs `cad plugin install` once where cad is newer than the re
 off unless turned on (`cad plugin update auto`).
 
 **When** (`due`). The hourly check (`_update/check.py`): any `cad` process outside a sandbox that finds the
-last check an hour old or more (`updates.due`) starts it in a process of its own, detached, and never waits on it --
+last check an hour old or more (`newest.due`) starts it in a process of its own, detached, and never waits on it --
 a command as it begins (`cli._main`, but help, `doctor`, `mcp`, `update` and `setup`), the viewer service as it starts
 and as it tends itself, which, staying up, repeats it hourly. The hour is taken in one step across processes, under
-the state folder's lock (`updates.claim`), so one process starts it however many find it due. Inside a sandbox (no
+the state folder's lock (`newest.claim`), so one process starts it however many find it due. Inside a sandbox (no
 loopback port to listen on: `client._sandboxed`) nothing is started and nothing is said. The check reads PyPI
-(`updates.py`: its index page for cad, `pypi.org/simple/cad/` as JSON, the newest release that is not yanked: the sign
+(`newest.py`: its index page for cad, `pypi.org/simple/cad/` as JSON, the newest release that is not yanked: the sign
 that there is something to take, never what is installed) and the project's notices (`api.texttocad.dev/v1/notices`),
 kept together in `releases.json`; then, where the switch is on and an update is due, it begins it (`trigger`); with
 the switch off it does nothing more, and the button and `cad update` read what it found. A person's ask (`cad update`,
@@ -274,11 +274,11 @@ under the state folder's lock, so two processes begin one; its worker beats in i
 minutes is `lost`. It waits in the phase `waiting` (no bound: no deadline forces it), and once it switches, six hours
 from then at most (`switched`, `LONGEST_SECONDS`). A person's ask while an automatic attempt waits joins it, marking it
 `asked`; the button offers the update meanwhile (`idle`), and says `working` once it is asked or switching. It ends `installed`, `current` or `failed`, with `detail`, `restored`, `started` and, where it did
-not install what it was for, `cause`, one word of a closed list (`auto_update_helper.CAUSES`), said in plain words by
+not install what it was for, `cause`, one word of a closed list (`updater.CAUSES`), said in plain words by
 `auto_update.SAID`, and `worker`, the release whose worker ran. The release that began the attempt reads the record its
 worker writes, so the record only gains fields.
 
-**The worker** (`auto_update_helper.py`) runs from the release the update goes to, never from the environment it
+**The worker** (`cad/_update/updater.py`, whose entry is `cad_server._internal.auto_update_helper`) runs from the release the update goes to, never from the environment it
 replaces: uv builds that release in its cache first (`build`: where it cannot, the attempt fails with uv's cause and
 nothing is touched), then the worker starts from it, detached, with no window, outside any Windows app package (by
 Task Scheduler, `places.outside_package`) and out of the job of the app that ran cad where that job allows it (an app
@@ -331,9 +331,9 @@ state folder (the attempt before's, `auto-update.1.log`), which nothing sends. A
 underway, `helper_crash`. Forward only: nothing moves to an older release but step 3, at the update itself.
 
 **Notices** (`notices.py`). The version feed can carry the project's notices, one line of text and a link on
-texttocad.dev or the project's repository, for every cad older than a release (`updates.parse_notices`, which checks
+texttocad.dev or the project's repository, for every cad older than a release (`newest.parse_notices`, which checks
 each again by the feed's rules and drops one that fails; kept with the feed in `releases.json`, where releases before
-notices ignore the key). Where this cad reads the feed (`updates.checking`), whatever automatic updates are set to, a
+notices ignore the key). Where this cad reads the feed (`newest.checking`), whatever automatic updates are set to, a
 command says each that applies on stderr after its own output, at most once a day by its id (`notices.json` in the
 state folder, written before it is said), on the rules of the stayed-behind line; `cad doctor` lists each; and
 the viewer service's facts (`GET /api/server`'s `notices`, its `engine` event's) hand them to the viewer. With none, nothing says anything.
@@ -394,7 +394,7 @@ release, a second one of the old cad the update did not stop among them, leaves 
 one before it first, whatever begins it, as it stands where its `cad plugin install` run is still underway.
 
 `cad update` asks the server that runs (`{"op": "update"}`, which an agent's sandboxed shell may send with no
-permission): it asks PyPI for the newest release that is not yanked (`updates.pypi`, 5 s at
+permission): it asks PyPI for the newest release that is not yanked (`newest.pypi`, 5 s at
 most; `CAD_PYPI_URL` names a stand-in), says `cad X is the newest release` where none is newer, and
 otherwise begins the same update at once, with the switch off too and whatever the
 schedule says (it spends no automatic try, and counts among the day's four), or joins the one underway, another
@@ -429,7 +429,7 @@ with their size, and the person deletes them once no such release is left.
 
 ## Telemetry
 
-`analytics.py` describes each batch by the release that counted it and `app`, the agent app that ran it,
+`_telemetry/recorder.py` describes each batch by the release that counted it and `app`, the agent app that ran it,
 detected (the MCP handshake's client name, else the markers an app sets in its shell, else `unknown`). A
 no, wherever it is said (`cad telemetry off`, the viewer's Settings), is kept in the settings and asks the
 receiver to delete what was sent under the install id.
@@ -444,7 +444,7 @@ write nothing. A command with no parser of its own (`cad run`, `cad mcp`) names 
 as a command's counts are (`recorder.hand_over`), and a failure to count fails nothing.
 
 **A run of `cad plugin install` is counted as it ends** (`_cli/plugin.py`'s `_count`,
-`analytics.install`), where telemetry is on, as every count is. One `install` event: who began the run (a
+`recorder.install`), where telemetry is on, as every count is. One `install` event: who began the run (a
 person, the hosted install command handing over, cad's server), how it ended (`ok`: well; `failed`: every app it
 found failed; `stopped`: its deadline stopped it before it was done; `busy`: another run was going and this one
 ran nothing), what its terminal showed of the logo and in which colours, its whole seconds, how many agent apps it

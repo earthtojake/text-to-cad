@@ -227,18 +227,13 @@ the first build. A worker sends nothing: what it counts for telemetry waits as f
 `.shape` is read in the calling process from its `.xbf`; a function with file decorators alone, which writes
 none, is built there to hand its shape over. `cad.save(shape, ...)` writes its `.xbf` in the calling process.
 
-What the two meet by is **the worker contract** (`cad._engine.contract.CONTRACT`), which the library
-and the server both state: the worker protocol's number (`PROTOCOL`, bumped by any release that
-changes what a worker and the server say to each other), the document format the worker writes
-(`previous.FORMAT`) and the CAD kernel it builds with, OCP's major.minor as the library pins it
-(`KERNEL`). An order whose contract is not the server's is refused before any worker starts, in one
-line naming which package to update and to what release (`contract.refusal`): `cad here is 0.10.0,
-worker contract 1 (xbf/9, OCP 8.0); cad-server 0.10.2 speaks contract 2 (xbf/9, OCP 8.0): update the
-cad package in this environment to 0.10.2` -- the library's side, which names no installer -- or, for a
-library newer than the server, `...: update cad-server to 0.10.3` (cad's messages still name the server
-`cad-server`, its alias) -- updating the computer's cad: installing cad into a project's environment neither replaces nor
-moves the computer's cad. One contract of two releases is served. A script's builds are its own worker's, of
-its own release (**A script's worker**), so no build meets another release. A script in the base names no
+A script's builds are its own worker's, of its own release: a worker is keyed by the script, its Python, that
+Python's environment and the library's release (`workers.key`), so another release meets another worker and no
+build meets another release (**A script's worker**). An earlier release's library that asks the viewer service to
+build is refused in one line naming the release to update its cad pin to (`service.EARLIER`). What is left of
+**the worker contract** (`cad._engine.contract`) is the measuring side a kept check is served by
+(`contract.measuring`, `contract.measures_for`, **The kept results**); its order-time refusal and notice
+(`contract.refusal`, `contract.notice`, `contract.interpreter`) have no caller in cad. A script in the base names no
 Python.
 
 Every other process of cad's that loads the kernel runs the base's Python (`places.kernel`,
