@@ -267,7 +267,8 @@ its pull request. The tier holds:
   install command once, that command hands the apps to the cad it installed); then cad's own update
   in place with uv, by the hourly check once no page is in view and no command runs, by the viewer's
   button or by a typed `cad update` (PyPI reachable or not), to a new major version as to any release,
-  beside a build worker on files linked from uv's cache, never against a person's own pin, nor with
+  beside a build worker that has loaded the core's library, one file with the tool's linked from uv's
+  cache (the computers made on the cache's volume, where uv links), never against a person's own pin, nor with
   automatic updates off; back by itself from a
   release whose server does not start, and then held back; untouched by a release uv cannot install;
   through a file held open and an upgrade stopped past its `RECORD`, which the worker repairs; with `cad`
