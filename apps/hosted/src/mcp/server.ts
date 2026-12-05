@@ -22,13 +22,13 @@ import { SCOPES, type Scope } from "../auth/authenticate";
 import { authorization, mcpResource, type Props } from "../auth/provider";
 import { personalCaller, PREFIX } from "../auth/tokens";
 import type { Env } from "../env";
-import { finished, json, refuse } from "../http";
+import { finished, json, lengthOf, readAtMost, refuse } from "../http";
 import packageJson from "../../package.json";
 import { INVALID_PARAMS, INVALID_REQUEST, inputProblem, METHOD_NOT_FOUND, PARSE_ERROR, refused, RpcError,
          type McpCall, type Structured } from "./calls";
 import { listedPage, ownsUri, pageUri, readPage } from "./app";
 import { cancelTask, getTask, listTasks, taskResult } from "./tasks";
-import { listed, tools, type Tool } from "./tools";
+import { listed, MESSAGE_BYTES, tools, type Tool } from "./tools";
 
 /** The protocol revisions served, the newest first; `initialize` answers one it does not serve with `INITIALIZED`. */
 export const PROTOCOL_VERSIONS = ["2026-07-28", "2025-11-25", "2025-06-18", "2025-03-26", "2024-11-05"];
@@ -139,9 +139,18 @@ async function serve(request: Request, call: McpCall, auth: OAuthResourceAuth): 
     return json(400, rpcError(null, INVALID_REQUEST, `MCP-Protocol-Version ${version} is not served: `
       + PROTOCOL_VERSIONS.join(", ")));
   }
+  // A body past the most one message carries is refused by its Content-Length, or as the read runs past it.
+  const declared = lengthOf(request);
+  const body = declared !== null && declared > MESSAGE_BYTES ? null
+    : await readAtMost(request, declared ?? 0, MESSAGE_BYTES);
+  if (!body) {
+    return json(413, rpcError(null, INVALID_REQUEST, `A message to this server carries ${MESSAGE_BYTES / 1024 / 1024} `
+      + "MiB at most (its whole body): send a larger file by the upload link cad_upload answers when called with the "
+      + "file's name alone."));
+  }
   let message: Message;
   try {
-    message = await request.json();
+    message = JSON.parse(new TextDecoder().decode(body));
   } catch {
     return json(400, rpcError(null, PARSE_ERROR, "The body is not JSON."));
   }

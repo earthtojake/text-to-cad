@@ -7,7 +7,7 @@ import { timing } from "../src/objects/account";
 import { appToken } from "./apps";
 import { api, call as page, ORIGIN } from "./browser";
 import { person, signedInComputer } from "./computer";
-import { INLINE_BYTES } from "../src/mcp/tools";
+import { INLINE_BYTES, MESSAGE_BYTES } from "../src/mcp/tools";
 import { bytesOf, call, commit, manifestOf, packed, pushed, upload } from "./hosted";
 import { fresh, machine, resetTiming } from "./machine";
 import { read } from "./main";
@@ -103,6 +103,48 @@ describe("the protocol", () => {
     const parse = await page(MCP, { method: "POST", body: "{", headers: { ...auth, "Content-Type": "application/json" } });
     expect(parse.status).toBe(400);
     expect((await parse.json<{ error: { code: number } }>()).error.code).toBe(-32700);
+  });
+
+  it("refuses a body past the most one message carries, by its Content-Length or as it is read", async () => {
+    const token = await tokenOf(await fresh());
+    const headers = { Authorization: `Bearer ${token}`, "Content-Type": "application/json" };
+    // A ping, padded to `bytes` of JSON: one the server would answer at any length.
+    const ping = (bytes: number) => {
+      const bare = JSON.stringify({ jsonrpc: "2.0", id: 1, method: "ping", params: { pad: "" } });
+      return JSON.stringify({ jsonrpc: "2.0", id: 1, method: "ping", params: { pad: "x".repeat(bytes - bare.length) } });
+    };
+    const streamed = (text: string) => {
+      const bytes = new TextEncoder().encode(text);
+      let at = 0;
+      return new ReadableStream<Uint8Array>({ pull(controller) {
+        if (at >= bytes.byteLength) return controller.close();
+        controller.enqueue(bytes.slice(at, at += 65536));
+      } });
+    };
+    const tooLarge = async (answer: Response) => {
+      expect(answer.status).toBe(413);
+      const { error } = await answer.json<{ error: { code: number; message: string } }>();
+      expect(error).toEqual({ code: -32600, message: "A message to this server carries 8 MiB at most (its whole body): "
+        + "send a larger file by the upload link cad_upload answers when called with the file's name alone." });
+    };
+    const over = ping(MESSAGE_BYTES + 1);
+    expect(over.length).toBe(MESSAGE_BYTES + 1);
+    // Declared: refused by its Content-Length.
+    await tooLarge(await page(MCP, { method: "POST", body: over,
+                                     headers: { ...headers, "Content-Length": String(over.length) } }));
+    // Declared past the most, though shorter: refused unread.
+    const claimed = new Request(MCP, { method: "POST", body: streamed(ping(100)),
+                                       headers: { ...headers, "Content-Length": String(MESSAGE_BYTES + 1) } });
+    expect(claimed.headers.get("Content-Length")).toBe(String(MESSAGE_BYTES + 1));
+    await tooLarge(await page(MCP, claimed));
+    // Not declared: refused as the read runs past the most.
+    const unsized = new Request(MCP, { method: "POST", body: streamed(over), headers });
+    expect(unsized.headers.get("Content-Length")).toBeNull();
+    await tooLarge(await page(MCP, unsized));
+    // The most itself is a message, either way.
+    const most = ping(MESSAGE_BYTES);
+    expect((await page(MCP, { method: "POST", body: most, headers })).status).toBe(200);
+    expect((await page(MCP, { method: "POST", body: streamed(most), headers })).status).toBe(200);
   });
 
   it("lists every tool, the verb tools as the catalogue gives them to the hosted server", async () => {
@@ -236,6 +278,15 @@ describe("a file uploaded", () => {
     const stl = (await tool(token, "cad_upload", { name: "parts/mesh.stl", content })).structuredContent!;
     expect(stl).toMatchObject({ kind: "stl", bytes: mesh.byteLength, revision: 1 });
     expect(await bytesOf(await call("/v1/files/parts/mesh.stl/content", { as: ada }))).toEqual(mesh);
+
+    // The most a call carries, as base64: within the most one message carries.
+    const largest = new Uint8Array(INLINE_BYTES);
+    for (let at = 0; at < largest.byteLength; at += 65536) crypto.getRandomValues(largest.subarray(at, at + 65536));
+    let binary = "";
+    for (let at = 0; at < largest.byteLength; at += 0x8000) binary += String.fromCharCode(...largest.subarray(at, at + 0x8000));
+    const big = await tool(token, "cad_upload", { name: "parts/largest.stl", content: btoa(binary) });
+    expect(big.isError, JSON.stringify(big)).toBeUndefined();
+    expect(big.structuredContent).toMatchObject({ kind: "stl", bytes: INLINE_BYTES, revision: 1 });
 
     // A module is a file too, with no page: its answer says to build it.
     const module = await tool(token, "cad_upload", { name: "bracket.py", text: "print('bracket')" });

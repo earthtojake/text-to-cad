@@ -324,6 +324,9 @@ const DELETE: Tool = {
 
 /** The most bytes `cad_upload` takes in its call: past it, the app PUTs the file to the upload link it answers. */
 export const INLINE_BYTES = 4 * 1024 * 1024;
+/** The most bytes one message to the MCP server carries, refused unread past it (`server.ts`): room for the largest
+ * honest call, `cad_upload` with `INLINE_BYTES` as base64 (about 5.6 MiB) and its envelope. */
+export const MESSAGE_BYTES = 8 * 1024 * 1024;
 
 const UPLOAD: Tool = {
   name: "cad_upload",

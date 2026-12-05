@@ -391,7 +391,10 @@ request without a valid one, of any method, is first the `401` challenge). The s
 (`server/discover`; the revision in each request's `_meta` or `MCP-Protocol-Version`, and the server's `serverInfo` in
 each result's `_meta`) and before it 2025-11-25, 2025-06-18, 2025-03-26 and 2024-11-05 (`initialize`, which answers a
 revision it does not serve with 2025-11-25). `serverInfo` is `{"name": "cad", "title": "CAD", "version": <release>}`,
-and its instructions name the tools.
+and its instructions name the tools. A message's body is 8 MiB at most (`MESSAGE_BYTES`, beside `INLINE_BYTES` in
+`tools.ts`: room for `cad_upload`'s 4 MiB as base64 and its envelope): one past it, by its `Content-Length` or as its
+read runs past it, is refused unread and unparsed, `413` with a JSON-RPC error (`-32600`, as the transport's other
+refusals) whose message names the limit and the upload link `cad_upload` answers for a larger file.
 
 **Its host** (`server.ts`): requests to `MCP_ORIGIN`'s host go to the authorization server's protected resource,
 `<MCP_ORIGIN>/mcp`, and nothing else is there (`404`). It serves its metadata (RFC 9728: the resource, its issuer
@@ -457,7 +460,8 @@ call (`INLINE_BYTES`, the most one `cad_http` reply carries the other way, so a 
 as `text` (UTF-8: a STEP, a DXF, a module) or `content` (base64), committed at once; and for any file up to
 `MAX_BUILD_BYTES`, the upload link the API gives (`POST /v1/uploads`), PUT once within 15 minutes with no token. Both
 commit through the one path (`uploaded`, `src/api/uploads.ts`). A file past 4 MiB in the call is `too_large`, its hint
-naming the link; one given both ways is `bad_request`.
+naming the link; one given both ways is `bad_request`; a message past 8 MiB (`MESSAGE_BYTES`) is refused before the
+tool sees it, as above.
 
 **Views** (`views.ts`): the account's object keeps the CAD pages the account has open, in memory, each by the id it
 gives itself, with what it shows and when it was last heard from; one not heard from in 60 s is dropped, and 32 are kept
