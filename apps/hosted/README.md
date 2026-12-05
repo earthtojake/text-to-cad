@@ -71,6 +71,26 @@ scripts/test/test-hosted.sh              # both, then the machine's runner's tes
 No test reaches Cloudflare: every binding runs locally in workerd. `npx wrangler deploy --dry-run --outdir <dir>
 --env="" --containers-rollout=none` (or `--env=staging`) bundles the Worker and lists its bindings with no account.
 
+## Run it locally
+
+`wrangler dev` runs the Worker with every binding local, as the tests do, with Wrangler at the deploy's pin (`WRANGLER`
+in `deploy-hosted.yml`). The assets are built at the root as the deploy builds them, and the rest runs in
+`apps/hosted`:
+
+```bash
+npm run build:web && npm --prefix apps/hosted run build   # at the root: ./viewer
+npx wrangler d1 migrations apply DB --local                 # D1's tables, once, before the first run
+npx wrangler dev --infer-origin-from-routes=false           # --enable-containers too: the machine, with Docker
+```
+
+`--infer-origin-from-routes=false`, or Wrangler serves the Worker as the custom domains `routes` names. The two
+origins go in `.dev.vars` (ignored), the address `wrangler dev` listens on, each by a host of its own, since the
+Worker tells the MCP server's requests by their host: `ORIGIN` (e.g. `http://localhost:8787`) and `MCP_ORIGIN`
+(`http://127.0.0.1:8787`). Beside them, any of the five a sign-in or an export needs, each off where it is unset:
+`GITHUB_CLIENT_ID` and `GITHUB_CLIENT_SECRET`, `GOOGLE_CLIENT_ID` and `GOOGLE_CLIENT_SECRET` (an OAuth client whose
+callback is `<ORIGIN>/signin/<github|google>/callback`), and `EXPORT_KEY`. The machine's image needs cad's Linux
+x86_64 wheel in `builder/wheels/`, as the deploy puts it there.
+
 ## Deploy
 
 Deployment is the `Deploy Hosted` workflow only (`.github/workflows/deploy-hosted.yml`), on dispatch, with
