@@ -543,7 +543,10 @@ Someone who knows an address can spend its day's mail, so that its person signs 
 end a code its person already holds.
 
 **Sessions.** Signing in sets `cad_session` (HttpOnly, Secure, SameSite=Lax), 30 days from its last use, renewed at
-most hourly (D1 `sessions`). It answers for a read from anywhere, and for a change only where `Origin` is the
+most hourly (D1 `sessions`): a use that finds the last renewal older than an hour renews the row and, on its answer,
+sets the cookie again as the sign-in set it, so the browser keeps it as long as the service does. The router does
+both, for every route. An answer that sets the cookie itself (a sign-in's, a sign-out's) or that a cache may give
+again (a pack's) renews neither, and the next use does. It answers for a read from anywhere, and for a change only where `Origin` is the
 service's own; the router takes it only where a route does (above). `POST /signout` from the service's own page ends
 it and clears the cookie (on to `/signin`, with the form's `next` where it names one); posted from anywhere else it
 changes nothing, the browser's cookie included. A sign-out that ended a session also sets `cad_signed_out`
