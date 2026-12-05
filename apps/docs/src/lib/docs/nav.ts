@@ -92,6 +92,7 @@ export const docSections: DocSection[] = [
       repo("migrations/0.8-to-0.10", "docs/migrations/migrating-0.8-to-0.10.md", "0.8 to 0.10"),
       repo("migrations/0.7-to-0.8", "docs/migrations/migrating-0.7-to-0.8.md", "0.7 to 0.8"),
       repo("migrations/0.4-to-0.5", "docs/migrations/migrating-0.4-to-0.5.md", "0.4 to 0.5"),
+      repo("migrations/build123d-0.14", "docs/migrations/migrating-to-build123d-0.14.md", "build123d 0.14"),
       repo("migrations/opencascade-8", "docs/migrations/migrating-to-opencascade-8.md", "OpenCASCADE 8"),
     ],
   },
