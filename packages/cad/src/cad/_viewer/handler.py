@@ -160,10 +160,17 @@ def make_handler_class(app):
 
         def setup(self):
             super().setup()
-            # The standard reader, replaced by one whose reads end with the request's time (``_Reads``).
-            self.rfile.close()
-            self._reads = _Reads(self.connection)
-            self.rfile = io.BufferedReader(self._reads)
+            # On a socket, the standard reader is replaced by one whose reads end with the request's time
+            # (``_Reads``); a connection that is no socket (one made in process) is read the standard way.
+            self._reads = _Reads(self.connection) if isinstance(self.connection, socket.socket) else None
+            if self._reads is not None:
+                self.rfile.close()
+                self.rfile = io.BufferedReader(self._reads)
+
+        def _until(self, seconds: float, per_byte: float = 0.0) -> None:
+            """The request's time, from now (``_Reads.until``), where its reads keep one."""
+            if self._reads is not None:
+                self._reads.until(seconds, per_byte)
 
         # No Server header is emitted anywhere: every response goes through
         # send_response_only + explicit send_header, and version_string() feeds
@@ -224,7 +231,7 @@ def make_handler_class(app):
             raw_length = self.headers.get("content-length")
             if not raw_length:
                 return b""
-            self._reads.until(self.timeout, self.seconds_per_body_byte)
+            self._until(self.timeout, self.seconds_per_body_byte)
             return self.rfile.read(int(raw_length))
 
         def _drain_body(self, seconds: float | None = None) -> None:
@@ -248,7 +255,7 @@ def make_handler_class(app):
             if remaining < 0 or remaining > MAX_REQUEST_BODY_BYTES:
                 self.close_connection = True
                 return
-            self._reads.until(self.timeout if seconds is None else seconds, self.seconds_per_body_byte)
+            self._until(self.timeout if seconds is None else seconds, self.seconds_per_body_byte)
             while remaining > 0:
                 chunk = self.rfile.read(min(remaining, 64 * 1024))
                 if not chunk:
@@ -372,7 +379,7 @@ def make_handler_class(app):
             # connection-exhaustion vector against an unbounded threading
             # server. This is the ONE deliberate behaviour change in the port.
             try:
-                self._reads.until(self.timeout)  # the request's line and headers, all of them
+                self._until(self.timeout)  # the request's line and headers, all of them
                 self.raw_requestline = self.rfile.readline(65537)
                 if len(self.raw_requestline) > 65536:
                     self.requestline = ""
