@@ -42,7 +42,7 @@ import time
 import traceback
 from dataclasses import dataclass, field
 from pathlib import Path
-from typing import Any, Callable, Iterator, TypeVar, cast
+from typing import Any, Callable, Iterator, Protocol, TypeVar, cast
 
 __all__ = ["Document", "Drawn", "EngineError", "Facts", "IN_CALLER", "IN_ENGINE", "NoDaemon", "Outdated", "Report",
            "Stopped", "Unanswered", "Unreached", "Written", "check", "export", "hand_over", "observers",
@@ -785,13 +785,19 @@ def _exported(order: dict[str, Any], spec: dict[str, Any], shown: Callable[[str]
     return done
 
 
+class _Live(Protocol):
+    """``LIVE``'s shape: a document id, and whether what the worker recorded of its parameters is wanted too."""
+
+    def __call__(self, ident: str, parameters: bool = False) -> dict[str, Any] | None: ...
+
+
 #: Where the file of a document id is, in a process that knows more than the id itself: the ``cad`` command's
 #: (``cad._cli.engine_verbs``: the library's files and its projects' folders), set as it starts; None elsewhere,
 #: where a handle names its file itself (``_file_of``).
 LOCATE: Callable[[str], str | None] | None = None
 #: What a live worker holds of the model a document id names (``{"state", "builtAt", "source", "files", ...}``),
 #: where something in this process can tell; None: nothing tells, and every document is its file.
-LIVE: Callable[[str], dict[str, Any] | None] | None = None
+LIVE: _Live | None = None
 #: The Python of an environment that holds the CAD kernel, for a process whose own holds none: the ``cad``
 #: command's (``cad._cli.engine_verbs``: the installation's base, made on first need, saying so). None, or a
 #: process that holds the kernel: this interpreter.
