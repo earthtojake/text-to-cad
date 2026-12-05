@@ -107,6 +107,22 @@ class WheelContentsTests(unittest.TestCase):
             with self.assertRaisesRegex(ValueError, "two folders for one platform"):
                 wheel_contents.cores(Path(directory))
 
+    def test_the_goldens_check_looks_where_the_engine_is(self):
+        # The check that no engine test golden ships is a pattern over the wheel's listing: one that names a folder
+        # the wheel has none of matches nothing, and the check passes whatever ships.
+        import re
+
+        script = (REPO_ROOT / "scripts/release/check-wheel-contents.sh").read_text(encoding="utf-8")
+        (pattern,) = re.findall(r"shipped_goldens=\"\$\(grep -E '([^']+)' \"\$listing\"", script)
+        folder = pattern.removeprefix("^").split("/.*", 1)[0]
+        self.assertTrue((REPO_ROOT / "packages/cad/src" / folder / "__init__.py").is_file(),
+                        f"{folder} is no package of cad's wheel")
+        for name in (f"{folder}/formats_golden/stl.png", f"{folder}/kernel/golden_payload.json",
+                     f"{folder}/render/still.png"):
+            self.assertRegex(name, pattern)
+        for name in (f"{folder}/kernel/memo.py", f"{folder}/static/environment.hdr", "cad/_static/viewer/logo.png"):
+            self.assertNotRegex(name, pattern)
+
     def test_an_unbundled_source_cannot_pass_with_an_empty_wheel(self):
         with tempfile.TemporaryDirectory() as directory:
             root = Path(directory)
