@@ -40,5 +40,5 @@ Two things follow from that, for a project of several scripts:
   and each environment has a worker of its own that holds the whole model and shares
   nothing it kept with another's. The first of them to run after an edit builds the model in full,
   where a script in the model's own environment replays what the edit did not reach, and several
-  such workers of a large model pass the workers' memory limit, which retires one. Give the checks
+  such workers of a large model each hold that much memory. Give the checks
   of a project the same header (the union of what they need).
