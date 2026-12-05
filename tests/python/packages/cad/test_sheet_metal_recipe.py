@@ -192,7 +192,8 @@ class ReliefRunOrderTest(unittest.TestCase):
             here = root / seed
             here.mkdir()
             (here / "tray.py").write_text(textwrap.dedent(TRAY), encoding="utf-8")
-            env = {**os.environ, "PYTHONPATH": SOURCE_PATH, "PYTHONHASHSEED": seed, "CAD_ENGINE_DIR": str(here / "engine")}
+            env = {**os.environ, "PYTHONPATH": SOURCE_PATH, "PYTHONHASHSEED": seed, "CAD_ENGINE_DIR": str(here / "engine"),
+                   "CAD_STATE_DIR": str(here / "state"), "CAD_CACHE_DIR": str(here / "cache")}
             done = subprocess.run([sys.executable, "-B", "-c", "import tray; tray.tray.build(daemon=False); "
                                    "tray.tray_flat.build(daemon=False)"],
                                   cwd=here, env=env, capture_output=True, text=True, timeout=300)
