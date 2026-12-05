@@ -265,6 +265,9 @@ describe("a file uploaded", () => {
     refusedAs(await tool(token, "cad_upload", { text: "hi" }), "bad_request");
     expect(refusedAs(await tool(token, "cad_upload", { name: "a.step", text: "a".repeat(INLINE_BYTES + 1) }), "too_large").hint)
       .toContain("upload link");
+    // Base64 of one byte past the most, whose encoded length a check of the string alone lets through.
+    const over = btoa(String.fromCharCode(...new Uint8Array(3)).repeat(Math.ceil((INLINE_BYTES + 1) / 3)).slice(0, INLINE_BYTES + 1));
+    expect(refusedAs(await tool(token, "cad_upload", { name: "a.step", content: over }), "too_large").hint).toContain("upload link");
     expect((await tool(token, "cad_list")).structuredContent!.files).toEqual([]);
     const reader = await post(await tokenOf(ada, ["cad:read"]), { jsonrpc: "2.0", id: 1, method: "tools/call",
       params: { name: "cad_upload", arguments: { name: "a.step", text: "hi" } } });
