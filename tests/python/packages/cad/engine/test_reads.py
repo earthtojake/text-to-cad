@@ -86,7 +86,7 @@ def linkage():
     base.label, arm.label = "base", "arm"
     elbow = bd.RevoluteJoint("elbow", base, axis=bd.Axis(*ELBOW), angular_range=(-10, 120))
     bd.RigidJoint("elbow", arm, elbow.location)
-    elbow.connect_to(arm.joints["elbow"], angle=30)
+    elbow.attach(arm.joints["elbow"], angle=30)
     pins = []
     for at, name in ((-30, "pin_a"), (30, "pin_b")):
         pin = bd.Pos(at, 0, 20) * bd.Cylinder(4, 12, align=(bd.Align.CENTER, bd.Align.CENTER, bd.Align.MIN))

@@ -32,7 +32,7 @@ def hinged_box_showcase():
     hinge = bd.Axis(*HINGE)
     bd.RevoluteJoint("hinge", body, axis=hinge, angular_range=(0, 110))
     bd.RigidJoint("hinge", lid, bd.Plane(origin=hinge.position, z_dir=hinge.direction).location)
-    body.joints["hinge"].connect_to(lid.joints["hinge"], angle=0)  # as built: shut
+    body.joints["hinge"].attach(lid.joints["hinge"], angle=0)  # as built: shut
     box = bd.Compound(children=[body, lid, latch, bd.Compound(children=feet, label="feet")],
                       label="hinged_box_showcase")
     mechanism_state(box, "shut", hinge=0)
