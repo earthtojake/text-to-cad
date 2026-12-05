@@ -1497,6 +1497,65 @@ class AfterBuildTest(unittest.TestCase):
                                              443.0), None, "nothing measured: nothing said of it")
 
 
+class DefaultCeilingTest(unittest.TestCase):
+    """The default memory ceiling and a manufacturing check's default limit (``worker.memory_ceiling_mb``,
+    ``check_memory_mb``): shares of the memory the process may use -- on Linux the least of the machine's and its
+    control groups' limits, past which the system ends a process with no word --, never all of it."""
+
+    def test_a_control_group_s_limit_is_read_from_the_process_s_own_group_up(self) -> None:
+        from cad._engine import worker
+
+        with tempfile.TemporaryDirectory() as folder:
+            listed, mounted = Path(folder) / "cgroup", Path(folder) / "fs"
+
+            def limit(path: str, text: str) -> None:
+                where = mounted / path
+                where.parent.mkdir(parents=True, exist_ok=True)
+                where.write_text(text, encoding="ascii")
+
+            def read() -> float | None:
+                return worker._cgroup_mb(str(listed), str(mounted))
+
+            # v2: the least of its group's and of each group above it; "max" sets none.
+            listed.write_text("0::/system.slice/app.service\n", encoding="utf-8")
+            limit("system.slice/app.service/memory.max", "max\n")
+            self.assertIsNone(read())
+            limit("system.slice/memory.max", f"{2 * 2**30}\n")
+            self.assertEqual(read(), 2048.0)
+            limit("system.slice/app.service/memory.max", f"{3 * 2**30}\n")
+            self.assertEqual(read(), 2048.0)
+            # A container's own namespace: its group is the mount's root.
+            listed.write_text("0::/\n", encoding="utf-8")
+            limit("memory.max", f"{2**30}\n")
+            self.assertEqual(read(), 1024.0)
+            # v1, its group named outside the mount (an older container's): the memory controller's root.
+            listed.write_text("12:pids:/docker/abc\n4:memory:/docker/abc\n", encoding="utf-8")
+            limit("memory/memory.limit_in_bytes", f"{512 * 2**20}\n")
+            self.assertEqual(read(), 512.0)
+            listed.unlink()
+            self.assertIsNone(read(), "no group listed: none")
+
+    def test_the_defaults_are_shares_of_the_memory_the_process_may_use_never_all_of_it(self) -> None:
+        from cad._engine import worker
+
+        unset = {"CAD_WORKER_CEILING_MB": ""}  # set, so no earlier spelling is read: the default
+        table = [
+            # (the machine's memory, its control group's limit, the ceiling, a check's limit), in MiB
+            (16384.0, None, 8192.0, 4096.0),     # half of it, and a quarter
+            (8192.0, None, 4096.0, 2048.0),
+            (4096.0, None, 3072.0, 2048.0),      # the floors would be all of it, and half: three quarters, and half
+            (65536.0, 2048.0, 1536.0, 1024.0),   # a 2 GB container on a 64 GB machine: shares of its 2 GB
+            (65536.0, 16384.0, 8192.0, 4096.0),
+            (None, None, None, None),            # neither says
+        ]
+        for physical, limit, ceiling, check in table:
+            with self.subTest(physical=physical, limit=limit), mock.patch.dict(os.environ, unset), \
+                    mock.patch.object(worker, "_physical_mb", return_value=physical), \
+                    mock.patch.object(worker, "_cgroup_mb", return_value=limit):
+                self.assertEqual(worker.memory_ceiling_mb(), ceiling)
+                self.assertEqual(worker.check_memory_mb(), check)
+
+
 class GiveBackTest(unittest.TestCase):
     """What a worker's allocator freed, handed back once it has written what a page reads of a version
     (``Serving.wrote``): only where no build or preview runs or waits, a trim holding the allocator a build would wait

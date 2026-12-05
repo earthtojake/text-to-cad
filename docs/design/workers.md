@@ -36,8 +36,12 @@ the others hold, and two whose builds end together decide nothing about each oth
   of it its own), started as the worker's door opens and ended as it goes, its leash the worker's pipe to it, of
   the worker's process group, counted against no cap and listed nowhere (the worker's state names it,
   `watchdog`). While the worker builds or previews, its watchdog reads its memory every second; past
-  `CAD_WORKER_CEILING_MB` (default: half the machine's memory, at least 4 GiB; `0` for none) at two reads in a row,
-  it writes why in the worker's folder (`ceiling.json`), then ends it: the build fails as one out of memory, said
+  `CAD_WORKER_CEILING_MB` at two reads in a row, it writes why in the worker's folder (`ceiling.json`), then ends
+  it. The default ceiling is half the memory the worker may use -- the machine's, or on Linux its control group's
+  limit where that is less (a container's, a CI runner's, a sandbox's), past which the system would end the worker
+  with no word (`worker._usable_mb`) --, at least 4 GiB but never more than three quarters of it (a manufacturing
+  check's default limit, `CAD_CHECK_RSS_MB`, is a quarter of the same, at least 2 GiB but never more than half); `0`
+  for none. Stopped, the build fails as one out of memory, said
   once (the stop's own line goes to the worker's log alone), at what size and past which setting, and, where the
   ceiling is below what the worker holds before the model does anything (its kernel loaded, measured as the load
   ends and before the build can go on: a fresh worker's first build begins while it loads, and one passed then is

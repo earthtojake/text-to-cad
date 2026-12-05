@@ -72,7 +72,9 @@ Where the viewer carried them, `cad status` says what it did in one line while i
   it has been idle 20 minutes or a start at the cap on workers (`CAD_WORKERS`) needs its place. No worker goes for
   what the others hold, and a build's report no longer says `retired: the workers held more than their ... cap
   together`. A manufacturing check's memory limit, which that variable set where `CAD_CHECK_RSS_MB` did not, is
-  `CAD_CHECK_RSS_MB` alone (default unchanged: a quarter of the machine's memory, at least 2 GiB).
+  `CAD_CHECK_RSS_MB` alone (default: a quarter of the memory the process may use, at least 2 GiB but at most half
+  of it). It and the worker's default ceiling (half, at least 4 GiB but at most three quarters) are shares of a Linux
+  control group's memory limit -- a container's -- where that is less than the machine's memory.
 - **`cad status`** (`cad server status` runs it) lists the viewer, each script's worker with what it is doing, and
   each document's reader; nothing running is a line, never a failure. With `--json` it is `{"viewer", "workers",
   "cap", "readers", "readerCap", "account", "sharing"}`, where `viewer` is the viewer's own answer (its `identity`

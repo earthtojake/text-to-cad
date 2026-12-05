@@ -114,6 +114,49 @@ def _physical_mb() -> float | None:
         return None
 
 
+def _usable_mb() -> float | None:
+    """The memory this process may use, in MiB: the machine's, or on Linux its control group's limit where that is
+    less (``_cgroup_mb``: a container's, a CI runner's, a sandbox's), past which the system ends a process with no
+    word. None where neither says."""
+    known = [held for held in (_physical_mb(), _cgroup_mb()) if held is not None]
+    return min(known) if known else None
+
+
+def _cgroup_mb(listed: str = "/proc/self/cgroup", mounted: str = "/sys/fs/cgroup") -> float | None:
+    """The least memory limit set on this process's control group or on any group above it, in MiB (Linux: v2's
+    ``memory.max``, v1's ``memory.limit_in_bytes``, where they are mounted), or None where none is set or the system
+    has none (no ``/proc``: macOS, Windows). A group named outside the mount's namespace is read from the mount's
+    root, which is the namespace's own group."""
+    try:
+        with open(listed, encoding="utf-8") as handle:
+            lines = handle.read().splitlines()
+    except OSError:
+        return None
+    limits: list[int] = []
+    for line in lines:
+        _number, _, rest = line.partition(":")
+        controllers, _, group = rest.partition(":")
+        if not controllers:
+            root, name = Path(mounted), "memory.max"
+        elif "memory" in controllers.split(","):
+            root, name = Path(mounted) / "memory", "memory.limit_in_bytes"
+        else:
+            continue
+        parts = [part for part in group.split("/") if part]
+        folder = root.joinpath(*parts) if ".." not in parts else root
+        while True:
+            try:
+                text = (folder / name).read_text(encoding="ascii").strip()
+                if text != "max":
+                    limits.append(int(text))
+            except (OSError, ValueError):
+                pass
+            if folder == root:
+                break
+            folder = folder.parent
+    return min(limits) / 2**20 if limits else None
+
+
 def _memory_status() -> Any:
     """Windows' ``GlobalMemoryStatusEx``: its ``MEMORYSTATUSEX`` (the machine's physical memory, and
     the system's commit limit and what is left of it, ``ullTotalPageFile`` and ``ullAvailPageFile``),
@@ -136,10 +179,11 @@ def _memory_status() -> Any:
 
 
 def check_memory_mb() -> float | None:
-    """The resident memory one manufacturing check may reach by default (``check_limits``): a quarter of the
-    machine's memory, at least 2 GiB. None where the machine will not say."""
-    physical = _physical_mb()
-    return None if physical is None else max(physical / 4, 2048.0)
+    """The resident memory one manufacturing check may reach by default (``check_limits``): a quarter of the memory
+    this process may use (``_usable_mb``), at least 2 GiB but never more than half of it. None where the machine will
+    not say."""
+    usable = _usable_mb()
+    return None if usable is None else min(max(usable / 4, 2048.0), usable / 2)
 
 
 # After a build a worker holding more than this share of its memory ceiling goes (``near_ceiling``), and so does an
@@ -156,8 +200,9 @@ def near_ceiling(resident: float | None, ceiling: float | None) -> bool:
 def memory_ceiling_mb() -> float | None:
     """The memory one busy worker may reach before its watchdog ends it (``watchdog``, ``Serving.watch_ceiling``): a
     build runs in native code, which nothing of its own interrupts, and left alone one that runs away takes the
-    machine. ``CAD_WORKER_CEILING_MB`` (``0`` for none), else half the machine's memory, at least 4 GiB. None: no
-    ceiling."""
+    machine. ``CAD_WORKER_CEILING_MB`` (``0`` for none), else half the memory this process may use (``_usable_mb``:
+    a container's limit where it is less than the machine's, which the system would end the worker at with no word),
+    at least 4 GiB but never more than three quarters of it. None: no ceiling."""
     from cad._compat import env
 
     given = (env.get("CAD_WORKER_CEILING_MB") or "").strip()
@@ -168,8 +213,8 @@ def memory_ceiling_mb() -> float | None:
             value = -1.0
         if value >= 0:
             return value or None
-    physical = _physical_mb()
-    return None if physical is None else max(physical / 2, 4096.0)
+    usable = _usable_mb()
+    return None if usable is None else min(max(usable / 2, 4096.0), usable * 0.75)
 
 
 # --- a manufacturing check's limits ---------------------------------------------------------------
@@ -185,8 +230,8 @@ def check_limits(cap: Callable[[], float | None] = check_memory_mb) -> tuple[
     (``cad._internal.manufacturing``) stops it: the seconds it may measure (None: no limit),
     ``CAD_CHECK_SECONDS``, by default ``CHECK_SECONDS``; its process's resident memory in MiB, asked each
     time it is looked at (None: no limit), ``CAD_CHECK_RSS_MB``, by default ``cap()`` (``check_memory_mb``: a
-    quarter of the machine's memory); ``0`` for no limit; and what is said of a setting that is no number of zero
-    or more, for which the default holds."""
+    quarter of the memory this process may use); ``0`` for no limit; and what is said of a setting that is no
+    number of zero or more, for which the default holds."""
     from cad._compat import env
 
     notes: list[str] = []
