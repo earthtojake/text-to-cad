@@ -185,6 +185,7 @@ from OCP.TopAbs import TopAbs_COMPOUND, TopAbs_EDGE, TopAbs_FACE, TopAbs_VERTEX
 from OCP.TopExp import TopExp
 from OCP.collections import IndexedMap_TopoDS_Shape_TopTools_ShapeMapHasher
 
+from cad.engine.build import BuildError
 from cad.engine.kernel.bounds import box_limits
 
 from cad.engine.kernel import history as kernel_history
@@ -200,10 +201,10 @@ __all__ = ["BUILD123D", "CAPACITY", "RUNS_KEPT", "UnsupportedBuild123d", "clear"
 BUILD123D = (0, 13)
 
 
-class UnsupportedBuild123d(RuntimeError):
+class UnsupportedBuild123d(BuildError):
     """The environment a model runs in holds a build123d of another line than ``BUILD123D``: one installed
     beside cad by hand, which its pin did not decide. Its message says which, and the command that puts
-    the pinned one back."""
+    the pinned one back: a build that cannot run, answered in that line by its type (``worker.main``)."""
 
 # What a build keeps: every entry and key the last RUNS_KEPT outermost runs used, so an
 # edit, its revert and a second edit in between all find the first run's steps. The

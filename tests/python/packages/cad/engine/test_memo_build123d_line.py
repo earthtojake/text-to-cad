@@ -12,6 +12,7 @@ from unittest import mock
 
 import build123d
 
+from cad.engine.build import BuildError
 from cad.engine.kernel import memo
 from tests.python.support.paths import LIBRARY
 
@@ -25,6 +26,7 @@ class Build123dLineTest(unittest.TestCase):
             with self.assertRaises(memo.UnsupportedBuild123d) as said:
                 memo.install()
         message = str(said.exception)
+        self.assertIsInstance(said.exception, BuildError, "a build that cannot run: its worker answers the line alone")
         self.assertNotIn("\n", message)
         self.assertIn(f"build123d {major}.{minor + 1}.0 is installed", message)
         self.assertIn(f'"build123d>={major}.{minor},<{major}.{minor + 1}"', message)
