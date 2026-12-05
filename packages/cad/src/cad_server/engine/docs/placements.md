@@ -3,12 +3,12 @@
 A page of [the engine's documentation](../README.md). A name in bold in parentheses, such as (**Kinematics**), is another page or a named paragraph of one: the index says which.
 
 A part used ten times is one prototype placed ten times, in the worker's memory as in the
-document, as FreeCAD's `App::Link` places one. build123d places a shape by deep-copying it
--- `moved`, `located`, `copy.copy`, and the transforms, which deep-copy before they replace
-the copy's geometry -- and its deep copy runs `BRepBuilderAPI_Copy` on every node, so each
-placement of a vendor assembly was a whole new B-rep. Under the memo a deep copy makes new
+document, as FreeCAD's `App::Link` places one. build123d places a shape without copying its
+B-rep: `moved`, `located` and `copy.copy` make new objects on the same `TShape`
+(`Shape._placed`), which the memo notes as placed (`kernel/memo.py`, `_noting_placement`). Its
+deep copy runs `BRepBuilderAPI_Copy` on every leaf; under the memo a deep copy makes new
 objects of the same classes, each with its own label, colour, material, paints, joints and
-children, and each a new handle on the SAME `TShape` (`kernel/memo.py`, `_sharing`); so
+children, and each a new handle on the SAME `TShape`, as a placement does (`_sharing`); so
 does `copy.deepcopy(shape)` in a model. A model that wants a B-rep of its own copies it
 with `BRepBuilderAPI_Copy`.
 

@@ -5,7 +5,7 @@ A page of [the engine's documentation](../README.md). A name in bold in parenthe
 A model runs where the CAD kernel is. The server (`cad_server`, in the `cad` distribution: the engine's daemon, the `cad`
 command, the viewer's server, and the numpy they read meshes with) depends on the library (`cad`) without its kernel, and the CAD kernel (OCP,
 build123d and the rest) is the library's `build123d` extra. The library's layer over it (the model
-API, `kernel/`'s memo, naming and determinism settings) is the build123d integration, named for its
+API, `kernel/`'s memo and naming) is the build123d integration, named for its
 technology as its extra is; each of cad's integrations is an extra, listed with the modules, the
 distributions and the decorators that are it in one table (`cad._internal.integrations`). So the
 cad the install command installs (a uv tool) runs no

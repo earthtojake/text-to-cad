@@ -135,7 +135,7 @@ the device decides it. A person who runs models with a Python of their own gives
 server's release (`cad requirement build123d` prints it: `cad[build123d]==<release>`): a script run
 with that Python is built by a worker of that Python, the environment's own packages importable
 there. The library's layer over that kernel -- the
-model API and the engine's `kernel/` (the memo, element naming, the determinism settings) -- is the
+model API and the engine's `kernel/` (the memo and element naming) -- is the
 build123d integration: a
 third-party technology and the application layer over it are an integration, named for the
 technology, and its extra carries the same name.

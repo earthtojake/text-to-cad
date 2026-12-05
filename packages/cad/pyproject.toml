@@ -58,11 +58,10 @@ build123d = [
   "bd_materials>=0.2.5,<0.3",
   "threejs-materials>=1.2.5,<1.3",
   # Bounded above on purpose. The library does not merely CALL build123d, it reaches into it: the
-  # engine's determinism settings shadow `set` in its topology modules and replace
-  # `Vertex.__hash__`, and its memo wraps the kernel's constructors and reads their arguments BY
-  # POSITION. A minor release is free to reorder those signatures or rename those choke points, and
-  # the failure mode is silent: a patch that no longer matches simply stops applying. Raise the
-  # ceiling deliberately, after re-running the suite against the new minor.
+  # engine's memo wraps the kernel's constructors and reads their arguments BY POSITION. A minor
+  # release is free to reorder those signatures or rename those choke points, and the failure mode
+  # is silent: a patch that no longer matches simply stops applying. Raise the ceiling
+  # deliberately, after re-running the suite against the new minor.
   "build123d>=0.14.0,<0.15",
   # The library imports OCP directly for STEP/XCAF, topology and BREP work. Match build123d's
   # non-VTK provider: the library does not import VTK or cadquery, and this keeps the optional
