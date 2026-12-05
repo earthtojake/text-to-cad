@@ -420,8 +420,15 @@ describe("signing in with GitHub", () => {
     expect(signed.headers.get("Location")).toBe("/device");
     expect(browser.cookies.has("cad_signin")).toBe(false);
     const trade = asked.find((request) => request.url.startsWith("https://github.com/login/oauth/access_token"))!;
-    expect(Object.fromEntries(new URLSearchParams(await trade.text()))).toMatchObject({ client_id: "test-github-client",
-      client_secret: "test-github-secret", code: "the-code" });
+    const traded = Object.fromEntries(new URLSearchParams(await trade.text()));
+    expect(traded).toMatchObject({ client_id: "test-github-client", client_secret: "test-github-secret", code: "the-code" });
+    // PKCE: the verifier traded is the one the challenge sent to GitHub was made of, and the browser never holds it.
+    expect(trip.to.searchParams.get("code_challenge_method")).toBe("S256");
+    expect(traded.code_verifier).toMatch(/^[A-Za-z0-9_-]{43}$/);
+    const digest = new Uint8Array(await crypto.subtle.digest("SHA-256", new TextEncoder().encode(traded.code_verifier)));
+    expect(btoa(String.fromCharCode(...digest)).replace(/=+$/, "").replace(/\+/g, "-").replace(/\//g, "_"))
+      .toBe(trip.to.searchParams.get("code_challenge"));
+    expect(trip.to.href).not.toContain(traded.code_verifier);
     const account = await (await browser.fetch("/v1/account")).json<Record<string, unknown>>();
     expect(account).toMatchObject({ email: "ada-gh@example.com", name: "Ada Lovelace", identities: ["github"] });
     expect(await env.DB.prepare("SELECT account FROM identities WHERE identity = 'github:4242'").first("account")).toBe(account.id);
@@ -430,13 +437,48 @@ describe("signing in with GitHub", () => {
     expect((await trip.back({ code: "the-code", state })).status).toBe(400);
   });
 
-  it("refuses an account whose primary address GitHub has not verified", async () => {
-    github({ id: 4343, login: "bob", name: null }, [{ email: "bob@example.com", primary: true, verified: false }]);
+  it("goes on by an email code where GitHub has verified no primary address, the one it named filled in", async () => {
+    const email = address("bob");
+    github({ id: 4343, login: "bob", name: null }, [{ email: email.toUpperCase(), primary: true, verified: false }]);
     const browser = new Browser();
-    const trip = await roundTrip(browser, "github");
+    const trip = await roundTrip(browser, "github", "/device?code=BCDF-GHJK");
     const answer = await trip.back({ code: "c", state: trip.to.searchParams.get("state")! });
-    expect(answer.status).toBe(403);
-    expect(await answer.text()).toContain("no verified primary email");
+    expect(answer.status).toBe(200);
+    expect(browser.cookies.has("cad_session")).toBe(false);
+    const page = await answer.text();
+    expect(page).toContain("<h1>Sign in</h1>");
+    expect(page).toContain('<p class="notice">GitHub has no verified email address for this account. Enter yours and confirm it with a code.</p>');
+    expect(page).toContain(`placeholder="you@example.com" value="${email}">`);
+    expect(page).toContain('<input type="hidden" name="next" value="/device?code=BCDF-GHJK">');
+    // The email step alone, its button the page's one filled one, and a way back to all the ways.
+    expect(page).not.toContain('href="/signin/github');
+    expect(page).not.toContain('href="/signin/google');
+    expect(page).toContain('<button class="btn wide primary">Email me a code</button>');
+    expect(page).toContain('<a href="/signin?next=%2Fdevice%3Fcode%3DBCDF-GHJK">Sign in another way</a>');
+    // The code confirms the address, and the sign-in is the email's: GitHub vouched for nothing.
+    expect((await browser.post("/signin/email", { email, next: "/device?code=BCDF-GHJK" })).status).toBe(200);
+    const signed = await browser.post("/signin/email/verify", { code: await mailedCode(email), next: "/device?code=BCDF-GHJK" });
+    expect(signed.status).toBe(302);
+    expect(signed.headers.get("Location")).toBe("/device?code=BCDF-GHJK");
+    expect(await (await browser.fetch("/v1/account")).json()).toMatchObject({ email, identities: ["email"] });
+    expect(await env.DB.prepare("SELECT count(*) AS n FROM identities WHERE identity = 'github:4343'").first("n")).toBe(0);
+  });
+
+  it("asks for an address where GitHub names none, or none that could be one", async () => {
+    for (const emails of [[], [{ email: "second@example.com", primary: false, verified: true }],
+                          [{ email: '"><script>alert(1)</script>', primary: true, verified: false }]]) {
+      github({ id: 4344, login: "eve", name: null }, emails);
+      const browser = new Browser();
+      const trip = await roundTrip(browser, "github");
+      const answer = await trip.back({ code: "c", state: trip.to.searchParams.get("state")! });
+      expect(answer.status).toBe(200);
+      const page = await answer.text();
+      expect(page).toContain("GitHub has no verified email address for this account.");
+      expect(page).toContain('placeholder="you@example.com" value="">');
+      expect(page).not.toContain("<script");
+      expect(browser.cookies.has("cad_session")).toBe(false);
+      vi.restoreAllMocks();
+    }
   });
 
   it("joins the account an email code made for the same address", async () => {
@@ -492,7 +534,7 @@ describe("signing in with Google", () => {
       email: "mallory@example.com", email_verified: true, nonce: said, exp: Math.floor(Date.now() / 1000) + 600,
       ...claims }), nonce);
     for (const [wrong, status] of [[{ aud: "another-client" }, 502], [{ nonce: "replayed" }, 502],
-                                   [{ exp: 1 }, 502], [{ email_verified: false }, 403]] as const) {
+                                   [{ exp: 1 }, 502], [{ email_verified: false }, 200]] as const) {
       claims = wrong;
       const browser = new Browser();
       const trip = await roundTrip(browser, "google");
@@ -500,7 +542,18 @@ describe("signing in with Google", () => {
       const answer = await trip.back({ code: "c", state: trip.to.searchParams.get("state")! });
       expect(answer.status, JSON.stringify(wrong)).toBe(status);
       expect(browser.cookies.has("cad_session")).toBe(false);
+      // An address Google has not verified signs no one in: the email step, with that address, confirms it.
+      const text = await answer.text();
+      if (status === 200) {
+        expect(text).toContain('<p class="notice">Google has no verified email address for this account. Enter yours and confirm it with a code.</p>');
+        expect(text).toContain('placeholder="you@example.com" value="mallory@example.com">');
+        expect(text).toContain('<input type="hidden" name="next" value="/account">');
+        expect(text).not.toContain('href="/signin/google');
+      } else {
+        expect(text).toContain("<h1>Not signed in</h1>");
+      }
     }
+    expect(await env.DB.prepare("SELECT count(*) AS n FROM accounts WHERE email = 'mallory@example.com'").first("n")).toBe(0);
   });
 });
 

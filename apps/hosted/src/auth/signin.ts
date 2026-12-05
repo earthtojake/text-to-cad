@@ -18,7 +18,7 @@ import { signinFailed, signinPage } from "../pages/signin";
 import { suspensionOf } from "../abuse";
 import { clientAddress } from "../http";
 import type { Context } from "../worker";
-import { signIn, type Identity } from "./accounts";
+import { normalEmail, plausibleEmail, signIn, type Identity } from "./accounts";
 import { cookie, endSession, sameOrigin, sessionCookie, signedIn, startSession } from "./sessions";
 import { secret, sha256 } from "./secrets";
 
@@ -59,6 +59,15 @@ export async function finish(env: Env, identity: Identity, next: string, headers
   const answer = new Headers(headers);
   answer.append("Set-Cookie", sessionCookie(token));
   return redirect(next, answer);
+}
+
+/** Where a provider signed someone in but vouches for no address of theirs: the sign-in page's email step alone,
+ * saying why, with the address the provider named (unverified) filled in where it named one, and on to `next` once a
+ * code confirms it. The sign-in is then the email code's: nothing of the provider's answer is kept. */
+export function emailStep(provider: string, named: string, next: string): Response {
+  const email = normalEmail(named);
+  return signinPage({ next, github: false, google: false, emailOnly: true, email: plausibleEmail(email) ? email : "",
+    note: `${provider} has no verified email address for this account. Enter yours and confirm it with a code.` });
 }
 
 /** GET /signin: the ways to sign in, or straight on where a session is already signed in. */

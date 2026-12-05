@@ -1,6 +1,7 @@
 /**
  * Signing in with Google: OpenID Connect's code flow, scope `openid email profile`, with PKCE and a nonce. The
- * identity is `google:<sub>`, and its address the ID token's `email`, which `email_verified` must vouch for.
+ * identity is `google:<sub>`, and its address the ID token's `email`, which `email_verified` must vouch for; an
+ * account whose address it does not goes on by an email code (`emailStep`).
  *
  * The ID token comes straight from Google's token endpoint over TLS, so its claims are read without checking its
  * signature (OpenID Connect Core 3.1.3.7); its issuer, audience, expiry and nonce are checked.
@@ -11,7 +12,7 @@ import { nextPath, redirect } from "../pages/page";
 import { signinFailed } from "../pages/signin";
 import type { Context } from "../worker";
 import { challenge, secret } from "./secrets";
-import { beginTrip, END_TRIP, finish, resumeTrip, SIGNED_IN, type Trip } from "./signin";
+import { beginTrip, emailStep, END_TRIP, finish, resumeTrip, SIGNED_IN, type Trip } from "./signin";
 
 const AUTHORIZE = "https://accounts.google.com/o/oauth2/v2/auth";
 const TOKEN = "https://oauth2.googleapis.com/token";
@@ -84,8 +85,6 @@ async function signedInWithGoogle(env: Env, url: URL, trip: Trip): Promise<Respo
       || typeof said.sub !== "string" || typeof said.email !== "string") {
     return signinFailed("Google did not say who you are.", trip.next, 502);
   }
-  if (said.email_verified !== true && said.email_verified !== "true") {
-    return signinFailed("Google has not verified this account's email address.", trip.next, 403);
-  }
+  if (said.email_verified !== true && said.email_verified !== "true") return emailStep("Google", said.email, trip.next);
   return finish(env, { provider: "google", subject: said.sub, email: said.email, name: said.name ?? "" }, trip.next);
 }

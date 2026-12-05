@@ -1,13 +1,15 @@
 /**
- * Signing in with GitHub: its OAuth app's web flow, scope `read:user user:email`. The identity is `github:<numeric
- * id>`, and its address the account's primary one, which GitHub must have verified.
+ * Signing in with GitHub: its OAuth app's web flow with PKCE, scope `read:user user:email`. The identity is
+ * `github:<numeric id>`, and its address the account's primary one, which GitHub must have verified; an account with
+ * none goes on by an email code (`emailStep`).
  */
 
 import type { Env } from "../env";
 import { nextPath, redirect } from "../pages/page";
 import { signinFailed } from "../pages/signin";
 import type { Context } from "../worker";
-import { beginTrip, END_TRIP, finish, resumeTrip, SIGNED_IN, type Trip } from "./signin";
+import { challenge, secret } from "./secrets";
+import { beginTrip, emailStep, END_TRIP, finish, resumeTrip, SIGNED_IN, type Trip } from "./signin";
 
 const AUTHORIZE = "https://github.com/login/oauth/authorize";
 const TOKEN = "https://github.com/login/oauth/access_token";
@@ -21,10 +23,12 @@ function callback(origin: string): string {
 export async function githubStart({ env, url }: Context): Promise<Response> {
   const next = nextPath(url.searchParams.get("next"), SIGNED_IN);
   if (!env.GITHUB_CLIENT_ID) return signinFailed("Signing in with GitHub is not set up here.", next, 404);
-  const { state, cookie } = await beginTrip(env, { provider: "github", next });
+  const verifier = secret();
+  const { state, cookie } = await beginTrip(env, { provider: "github", next, verifier });
   const to = new URL(AUTHORIZE);
   to.search = new URLSearchParams({ client_id: env.GITHUB_CLIENT_ID, redirect_uri: callback(env.ORIGIN),
-    scope: "read:user user:email", state, allow_signup: "true" }).toString();
+    scope: "read:user user:email", state, code_challenge: await challenge(verifier), code_challenge_method: "S256",
+    allow_signup: "true" }).toString();
   return redirect(to.toString(), { "Set-Cookie": cookie });
 }
 
@@ -55,7 +59,7 @@ async function signedInWithGithub(env: Env, url: URL, trip: Trip): Promise<Respo
   const traded = await fetch(TOKEN, { method: "POST", headers: { Accept: "application/json",
     "Content-Type": "application/x-www-form-urlencoded" }, body: new URLSearchParams({
     client_id: env.GITHUB_CLIENT_ID ?? "", client_secret: env.GITHUB_CLIENT_SECRET ?? "", code,
-    redirect_uri: callback(env.ORIGIN) }) });
+    redirect_uri: callback(env.ORIGIN), code_verifier: trip.verifier ?? "" }) });
   const token = traded.ok ? (await traded.json<{ access_token?: string }>()).access_token : undefined;
   if (!token) return signinFailed("GitHub did not sign you in.", trip.next, 502);
   const user = await api<{ id: number; login: string; name: string | null }>("/user", token);
@@ -64,7 +68,7 @@ async function signedInWithGithub(env: Env, url: URL, trip: Trip): Promise<Respo
     return signinFailed("GitHub did not say who you are.", trip.next, 502);
   }
   const primary = emails.find((entry) => entry.primary && entry.verified);
-  if (!primary) return signinFailed("Your GitHub account has no verified primary email address.", trip.next, 403);
+  if (!primary) return emailStep("GitHub", emails.find((entry) => entry.primary)?.email ?? "", trip.next);
   return finish(env, { provider: "github", subject: String(user.id), email: primary.email,
     name: user.name || user.login }, trip.next);
 }
