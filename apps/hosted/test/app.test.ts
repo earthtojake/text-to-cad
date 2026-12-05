@@ -5,7 +5,7 @@ import packageJson from "../package.json";
 import { APP_ASSET, MIME, PROTOCOL, REPLY_BYTES, RESOURCE_META, SHELL_ASSET } from "../src/mcp/app";
 import { sha256Hex } from "../src/ids";
 import { ORIGIN } from "./browser";
-import { call, pushed } from "./hosted";
+import { call, pushed, refusal } from "./hosted";
 import { fresh } from "./machine";
 import { post, rpc, rpcError, tool, tokenOf, type Result } from "./mcp";
 
@@ -140,26 +140,55 @@ describe("cad_http", () => {
     expect((await http(token, `/v1/shares/${"A".repeat(22)}`)).status).toBe(404);
   });
 
-  it("counts a share's reads in LIMIT_PUBLIC by the reading account, and refuses them past it", async () => {
+  it("counts a share's reads in LIMIT_ACCOUNT by the reading account, not in LIMIT_PUBLIC, and refuses them past it", async () => {
     const ada = await fresh();
     const { entry } = await pushed(ada, "bracket.stl", [["bracket.stl", "solid bracket"]]);
     const share = await (await call("/v1/shares", { method: "POST", as: ada, body: { source: entry.id } })).json<{ id: string }>();
     const reader = await fresh();
     const token = await tokenOf(reader, ["cad:read"]);
-    const keys: string[] = [];
+    const asked: string[] = [];
     let open = true;
-    const bindings = { ...withApp(), LIMIT_PUBLIC: { limit: async ({ key }: { key: string }) => {
-      keys.push(key);
-      return { success: open };
-    } } } as unknown as typeof env;
+    const limiter = (name: string) => ({ limit: async ({ key }: { key: string }) => {
+      asked.push(`${name} ${key}`);
+      return { success: name === "LIMIT_ACCOUNT" ? open : true };
+    } });
+    const bindings = { ...withApp(), LIMIT_ACCOUNT: limiter("LIMIT_ACCOUNT"), LIMIT_PUBLIC: limiter("LIMIT_PUBLIC") } as unknown as typeof env;
     const read = await http(token, `/v1/shares/${share.id}`, {}, "GET", bindings);
     expect(read.status).toBe(200);
     const [pack] = JSON.parse(new TextDecoder().decode(await bodyOf(read))).files["bracket.stl"].at[0];
     expect((await http(token, `/v1/shares/${share.id}/packs/${pack}`, {}, "GET", bindings)).status).toBe(200);
-    expect(keys).toEqual([`account:${reader}`, `account:${reader}`]);
+    // The manifest and the pack, each once, by the account: LIMIT_PUBLIC is not asked.
+    expect(asked).toEqual([`LIMIT_ACCOUNT ${reader}`, `LIMIT_ACCOUNT ${reader}`]);
     open = false;
-    expect((await http(token, `/v1/shares/${share.id}`, {}, "GET", bindings)).status).toBe(429);
-    expect((await http(token, `/v1/shares/${share.id}/packs/${pack}`, {}, "GET", bindings)).status).toBe(429);
+    for (const url of [`/v1/shares/${share.id}`, `/v1/shares/${share.id}/packs/${pack}`]) {
+      const refused = await http(token, url, {}, "GET", bindings);
+      expect(refused.status).toBe(429);
+      expect(JSON.parse(new TextDecoder().decode(await bodyOf(refused))))
+        .toMatchObject({ error: "rate_limited", hint: "Too many reads of shares from this account. Wait a minute." });
+    }
+    expect(asked.every((each) => each.startsWith("LIMIT_ACCOUNT "))).toBe(true);
+  });
+
+  it("leaves a share's reads over HTTP, signed in or not, counted in LIMIT_PUBLIC by the client's address", async () => {
+    const ada = await fresh();
+    const { entry } = await pushed(ada, "bracket.stl", [["bracket.stl", "solid bracket"]]);
+    const share = await (await call("/v1/shares", { method: "POST", as: ada, body: { source: entry.id } })).json<{ id: string }>();
+    const asked: string[] = [];
+    let open = true;
+    const limiter = (name: string) => ({ limit: async ({ key }: { key: string }) => {
+      asked.push(`${name} ${key}`);
+      return { success: name === "LIMIT_PUBLIC" ? open : true };
+    } });
+    const bindings = { ...withApp(), LIMIT_ACCOUNT: limiter("LIMIT_ACCOUNT"), LIMIT_PUBLIC: limiter("LIMIT_PUBLIC") } as unknown as typeof env;
+    const from = { "CF-Connecting-IP": "203.0.113.7" };
+    const read = await call(`/v1/shares/${share.id}`, { headers: from, bindings });
+    expect(read.status).toBe(200);
+    const [pack] = (await read.json<any>()).files["bracket.stl"].at[0];
+    expect((await call(`/v1/shares/${share.id}/packs/${pack}`, { headers: from, bindings, as: ada })).status).toBe(200);
+    expect(asked).toEqual(["LIMIT_PUBLIC 203.0.113.7", "LIMIT_PUBLIC 203.0.113.7"]);
+    open = false;
+    expect((await refusal(await call(`/v1/shares/${share.id}`, { headers: from, bindings }), 429, "rate_limited")).hint)
+      .toBe("Too many reads of shares from this address. Wait a minute.");
   });
 
   it("answers the app and the view core's files, a long body a range at a time and gzipped where it is worth it", async () => {

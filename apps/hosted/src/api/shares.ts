@@ -98,6 +98,16 @@ async function pinned(storage: HostedStorage, share: ShareRow): Promise<Manifest
   return read.manifest;
 }
 
+/** Whether a read of a share may go on, asked here for every one. A read the MCP server's `cad_http` makes for the
+ * page carries the token's account as its caller (the router gives a share's public routes none), and counts in
+ * LIMIT_ACCOUNT by that account, so a signed-in person viewing shares is held to an account's limit, not to the
+ * public one; any other read counts in LIMIT_PUBLIC by the client's address. */
+function readLimited(context: Context): Promise<Response | null> {
+  const reader = context.caller?.account;
+  return reader ? limited(context.env.LIMIT_ACCOUNT, context.request, "reads of shares", reader)
+                : limited(context.env.LIMIT_PUBLIC, context.request, "reads of shares");
+}
+
 function noShare(): Response {
   return refuse("not_found", "No share has this id: it was deleted, or never existed.");
 }
@@ -105,8 +115,8 @@ function noShare(): Response {
 /** `GET /v1/shares/<id>` (public): the pinned revision's manifest. */
 export async function readShare(context: Context): Promise<Response> {
   const share = await shareOf(context, context.params.id);
-  if (!share) return legacyManifest(context.request, context.env, context.params.id);
-  const slow = await limited(context.env.LIMIT_PUBLIC, context.request, "reads of shares");
+  if (!share) return legacyManifest(context.request, context.env, context.params.id, () => readLimited(context));
+  const slow = await readLimited(context);
   if (slow) return slow;
   const manifest = await pinned(storageOf(context), share);
   if (!manifest) return noShare();
@@ -117,9 +127,9 @@ export async function readShare(context: Context): Promise<Response> {
 export async function readSharePack(context: Context): Promise<Response> {
   const { id, pack } = context.params;
   const share = await shareOf(context, id);
-  if (!share) return legacyPack(context.request, context.env, id, pack);
+  if (!share) return legacyPack(context.request, context.env, id, pack, () => readLimited(context));
   if (!HEX_SHA256.test(pack)) return refuse("bad_request", "A pack id is the lowercase hex SHA-256 of the pack's bytes.");
-  const slow = await limited(context.env.LIMIT_PUBLIC, context.request, "reads of shares");
+  const slow = await readLimited(context);
   if (slow) return slow;
   const storage = storageOf(context);
   const manifest = await pinned(storage, share);
@@ -137,7 +147,7 @@ export async function shareZip(context: Context): Promise<Response> {
 }
 
 async function zipOfShare(context: Context, share: ShareRow): Promise<Response> {
-  const slow = await limited(context.env.LIMIT_PUBLIC, context.request, "reads of shares");
+  const slow = await readLimited(context);
   if (slow) return slow;
   const storage = storageOf(context);
   const manifest = await pinned(storage, share);

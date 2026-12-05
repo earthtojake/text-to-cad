@@ -81,9 +81,10 @@ export function clientAddress(request: Request): string {
   return request.headers.get("CF-Connecting-IP") || "unknown";
 }
 
-/** Whether `limiter` lets the client's address through; a refusal says to wait a minute. */
-export async function limited(limiter: RateLimit, request: Request, what: string): Promise<Response | null> {
-  const { success } = await limiter.limit({ key: clientAddress(request) });
-  return success ? null : refuse("rate_limited", `Too many ${what} from this address. Wait a minute.`, {},
-                                 { "Retry-After": "60" });
+/** Whether `limiter` lets the client through: by its address, or by `account` where a signed-in account is counted
+ * instead. A refusal names what was limited, and whose, and says to wait a minute. */
+export async function limited(limiter: RateLimit, request: Request, what: string, account?: string): Promise<Response | null> {
+  const { success } = await limiter.limit({ key: account ?? clientAddress(request) });
+  return success ? null : refuse("rate_limited", `Too many ${what} from this ${account ? "account" : "address"}. Wait a minute.`,
+                                 {}, { "Retry-After": "60" });
 }

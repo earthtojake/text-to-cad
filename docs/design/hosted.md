@@ -129,7 +129,9 @@ share's revision is kept as long as it pins it.
 | `GET /v1/shares/<id>/packs/<pack>` | public | A pack the pinned manifest names (its source's only with the source), immutable; any other `404` |
 | `GET /s/<id>.zip`, `GET /v1/shares/<id>/zip` | public | The pinned revision's files (and source) as a zip |
 
-Public reads count in `LIMIT_PUBLIC`, by the client's address (`CF-Connecting-IP`), `429` past it.
+Public reads count in `LIMIT_PUBLIC`, by the client's address (`CF-Connecting-IP`), `429` past it. A share's reads
+through the MCP server's `cad_http` (below) count in `LIMIT_ACCOUNT` instead, by the reading account, and not in
+`LIMIT_PUBLIC`: the share routes choose by the caller such a read carries (`readLimited`, `src/api/shares.ts`).
 
 **A share cloned** (`src/api/clone.ts`): `POST /v1/clone {"link": "<origin>/s/<id>", "folder"?}` (build) copies the
 share's revision into the caller's account under `folder` (the manifest's name by default): its document at its
@@ -438,7 +440,8 @@ app holds: no cookie, no CORS and no credential is in the frame, and each reques
 scopes (`cad:read`). `cad_http` answers reads alone (`GET`, `HEAD`; any other method `405`) of `/app`, the view core's
 files (`/libcad/<file>`, the viewer's own assets), and a document's or share's reads by the routes the web viewer's
 page reads them by (`/v1/documents/<id>/manifest` and `/packs/<pack>`, the owner's alone; `/v1/shares/<id>` and its
-packs, anyone's, counted in `LIMIT_PUBLIC` as the account's, since every MCP call comes from its app's own servers);
+packs, anyone's, counted in `LIMIT_ACCOUNT` by the reading account, not in `LIMIT_PUBLIC` by an address, since every
+MCP call comes from its app's own servers; an account's reads of its own documents are not limited);
 anything else is `404`. A reply is the computer's (`cad._mcp.tunnel`): a body past 4 MiB is answered a range at a time
 as the page asks for it (`206`, `Content-Range`, the route's `ETag` or one of the body's SHA-256), one longer without
 a range `502`, and a body over 4 KiB travels gzipped (`encoding: "gzip"`) where it is JSON or that saves a tenth (a
@@ -487,7 +490,7 @@ environment (`cad-fun-staging`), each its own, by name and never by id; staging'
 | `OAUTH_KV` | KV `cad-fun-oauth`: the provider's clients, grants and tokens; device flows, email codes, sign-in round trips, used refresh tokens' marks; upload tokens |
 | `FILES`, `SHARES` | R2 `cad-fun` (packs, manifests, exports; its lifecycle rule, `files-lifecycle.json`, deletes `x/` a day after it is written) and `cad-shares` (the share service's, read and deleted from only: where the account holds none, the deploy makes it empty, and every earlier link answers `404`) |
 | `MAIL` | `send_email`, from `login@cad.fun`: sign-in codes |
-| `LIMIT_ACCOUNT`, `LIMIT_BUILDS`, `LIMIT_SIGNIN`, `LIMIT_PUBLIC` | 600 requests a minute an account, 30 builds a minute an account, 10 sign-ins a minute an address, 120 public reads a minute an address |
+| `LIMIT_ACCOUNT`, `LIMIT_BUILDS`, `LIMIT_SIGNIN`, `LIMIT_PUBLIC` | 600 reads of shares a minute an account through `cad_http`, 30 builds a minute an account, 10 sign-ins a minute an address, 120 public reads a minute an address |
 | `ASSETS` | The viewer's built client, the privacy policy (`privacy.html`), and the CAD app's page (`mcp/shell.html`, `mcp/app.js`) |
 
 Variables: `ORIGIN` and `MCP_ORIGIN` (`https://cad.fun`, `https://mcp.cad.fun`; staging's own), and the free

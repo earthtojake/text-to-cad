@@ -160,9 +160,9 @@ async function routed(call: McpCall, method: string, path: string, asked: Record
       break;
     }
     const url = new URL(`${env.ORIGIN}${path}`);
-    // A share's reads count in LIMIT_PUBLIC by the client's address: here, as the account's, since every call the
-    // MCP server takes comes from its app's own servers, whichever person they serve.
-    const headers: Record<string, string> = { "CF-Connecting-IP": `account:${call.caller.account}` };
+    // The caller is the token's account: a share's reads count in LIMIT_ACCOUNT by it (`readLimited`), not by an
+    // address, since every call the MCP server takes comes from its app's own servers, whichever person they serve.
+    const headers: Record<string, string> = {};
     if (asked["if-none-match"]) headers["If-None-Match"] = asked["if-none-match"];
     const request = new Request(url, { method, headers });
     const context: Context = { request, env, ctx: call.ctx, url, params, caller: call.caller, who: async () => call.caller };

@@ -25,6 +25,9 @@ const STRICT_UTF8 = new TextDecoder("utf-8", { fatal: true, ignoreBOM: false });
 const MANIFEST_AAD = `${FORMAT} manifest`;
 const packAad = (pack: string) => `${FORMAT} pack ${pack}`;
 
+/** Whether a read may go on, as the share routes ask it (`readLimited` in `src/api/shares.ts`): null, or the refusal. */
+export type Limit = () => Promise<Response | null>;
+
 /** The answer to an upload of the earlier service's: its writes are over. */
 export function uploadsGone(): Response {
   return refuse("gone", "Sharing needs a cad.fun account now: update cad (cad update), then cad login and cad run "
@@ -32,9 +35,9 @@ export function uploadsGone(): Response {
 }
 
 /** `GET`/`HEAD /v1/shares/<id>`: the sealed manifest, while the share lives. */
-export async function legacyManifest(request: Request, env: Env, id: string, now = Date.now()): Promise<Response> {
+export async function legacyManifest(request: Request, env: Env, id: string, limit: Limit, now = Date.now()): Promise<Response> {
   if (!ID.test(id)) return badId();
-  const slow = await limited(env.LIMIT_PUBLIC, request, "reads of shares");
+  const slow = await limit();
   if (slow) return slow;
   const place = await placeOf(id);
   const object = request.method === "HEAD" ? await env.SHARES.head(place.manifest) : await env.SHARES.get(place.manifest);
@@ -57,10 +60,11 @@ export async function legacyManifest(request: Request, env: Env, id: string, now
 }
 
 /** `GET`/`HEAD /v1/shares/<id>/packs/<pack id>`: a sealed pack, beside a live manifest. */
-export async function legacyPack(request: Request, env: Env, id: string, pack: string, now = Date.now()): Promise<Response> {
+export async function legacyPack(request: Request, env: Env, id: string, pack: string, limit: Limit,
+                                 now = Date.now()): Promise<Response> {
   if (!ID.test(id)) return badId();
   if (!HEX_SHA256.test(pack)) return refuse("bad_pack_id", "A pack id is the lowercase hex SHA-256 of the pack's bytes.");
-  const slow = await limited(env.LIMIT_PUBLIC, request, "reads of shares");
+  const slow = await limit();
   if (slow) return slow;
   const place = await placeOf(id);
   const key = `${place.packs}${pack}`;

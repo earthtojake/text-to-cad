@@ -88,8 +88,8 @@
   "send_email": [
     { "name": "MAIL", "allowed_sender_addresses": ["login@cad.fun"] }
   ],
-  // An account's requests, 600 a minute; its builds, 30 a minute; sign-ins, 10 a minute an address; reads of shares
-  // and of the earlier service's links, 120 a minute an address.
+  // An account's reads of shares through the MCP server's cad_http, 600 a minute; its builds, 30 a minute; sign-ins,
+  // 10 a minute an address; other reads of shares and of the earlier service's links, 120 a minute an address.
   "ratelimits": [
     { "name": "LIMIT_ACCOUNT", "namespace_id": "47301", "simple": { "limit": 600, "period": 60 } },
     { "name": "LIMIT_BUILDS", "namespace_id": "47302", "simple": { "limit": 30, "period": 60 } },
