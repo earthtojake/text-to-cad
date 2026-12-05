@@ -8,7 +8,7 @@ document by path, `/<uuid>`: a model's id, or a file's id once a launcher (or th
 from the file's canonical path. `/` is the home, and each place on it has its own address: `/` Recents,
 `/?view=pinned` Starred, `/?project=<id>` a project's page. Python scripts are never documents. The same client also
 shows a shared document with no engine behind it, from the share service that serves it ([A shared
-document](#a-shared-document)), and a hosted service's document or share ([A hosted document](#a-hosted-document)): its
+document](#a-shared-document)), and a hosted service's home, document or share ([A hosted document](#a-hosted-document)): its
 files read in the page, a model's, an `.xbf`'s or a STEP's file by the view core.
 
 This app is the browser host of `@cad/ui/file-viewer`, not the owner of
@@ -36,10 +36,11 @@ this app. The Python wheel consumes only the production build.
 ```text
 src/
   App.tsx               the CadViewer's browser host: URL, history, addresses, title, appearance, the file menu and the library
-  BundleApp.tsx         the host of a share or a hosted document: its document alone, read from its files, with no engine
+  BundleApp.tsx         the host of a share: its document alone, read from its files, with no engine
+  HostedApp.tsx         a hosted service's pages of an account's own: its home (/home) and a document (/d/<id>)
   SharePage.tsx         a share's pages that are no view: why it did not open, and its delete page
   main.tsx              host/client bootstrap and cleanup, and the choice between the engine's page, a hosted
-                        service's (`/d/<id>`, `/s/<id>`) and a share's (`/<share>`)
+                        service's (`/home`, `/d/<id>`, `/s/<id>`) and a share's (`/<share>`)
   StartingView.tsx      the page while it asks its server what it is: the app's own frame, inert
   host/                 browser clipboard, prompt delivery, Settings' links, reload under a new server
   persistence/          the tab record in sessionStorage
@@ -239,7 +240,7 @@ of one revision, for anyone), with `<base href="/">` added so the build's relati
 own origin alone (`src/host/hosted.js`): a document's manifest at `/v1/documents/<id>/manifest` and its packs at
 `.../packs/<pack id>` with the session's cookie, a share's at `/v1/shares/<id>` and its packs with none; the manifest
 never from a cache, a pack as the browser's cache keeps it. `openHosted` reads it as a share's is read, through the
-page's memory of files, and the page is `BundleApp` as a share's, with its prompts naming the model by the page's
+page's memory of files, and the page is a share's (`BundleApp` for a share, `HostedApp` for a document), with its prompts naming the model by the page's
 link (`hostedPromptSubject`, which `cad clone` takes) and a file document's ⋯ offering its zip (`/s/<id>.zip`, a
 document's `/v1/documents/<id>/zip`). A document's page follows its revisions: while it is seen, it asks for the
 manifest every 3 s with the revision it holds (`If-None-Match`, a 304 while it is current), and once as soon as it is
@@ -247,6 +248,17 @@ seen again, and draws a new revision once it is read, as the engine's page draws
 revision it pins and asks nothing again. A 404 says a share was deleted, or that a file is not in the account (deleted,
 or the browser is signed in to another); a 401 sends the browser to sign in again; the rest says what the share's page
 says (`SharePage.tsx`'s `ShareFailed`, its words by `words`).
+
+The service's `/home`, which it serves only to a browser signed in and marks (`<meta name="cad-page"
+content="home">`, which `isHostedHome` reads, as this client serves its own page at any path of one segment), is
+`HostedApp` with no document: the viewer's own home over the account (`src/host/hostedHome.js`'s `hostedWorkspace`:
+`GET /v1/documents` with the session's cookie, the newest first, one flat place, Models, asked again every 30 s while
+the page is seen), each document opening at its own page by a page load, its ⋯ copying a share's link, stopping a
+share and deleting the document (each asked first, and posted as the service's account page posts its forms:
+`hostedChanges`), and with nothing in it, how to connect an agent. On the home and on a document's page the panel's
+foot has the account beside Settings (`readAccount`, `signOut`); a share's page has none. A POST from the page sets
+the referrer policy `same-origin`: the page's own policy sends no referrer, under which a browser says `Origin: null`,
+which the service does not take for a change.
 
 ## Behaviours worth knowing before concluding something is broken
 

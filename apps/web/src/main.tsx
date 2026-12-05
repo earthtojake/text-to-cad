@@ -11,8 +11,10 @@ import { reloadOnStaleBuild } from './host/staleBuild.js';
 import { browserLanguage } from './host/browserLanguage.js';
 import App from './App';
 import BundleApp from './BundleApp';
+import HostedApp from './HostedApp';
 import { ShareDelete, ShareFailed } from './SharePage';
 import { hostedFilesUrl, hostedPromptSubject, hostedService, signinUrl, SIGNED_OUT } from './host/hosted.js';
+import { isHostedHome } from './host/hostedHome.js';
 import { lookEnvironment } from './host/look.js';
 import { shareFilesUrl, sharePromptSubject, shareService } from './host/share.js';
 import { StartingView } from './StartingView';
@@ -39,11 +41,13 @@ const stopStaleBuild = reloadOnStaleBuild();
 // every page this build serves (`host/look.js`): no engine is asked for it.
 provideXbfLookEnvironment(lookEnvironment);
 
-// The page is the engine's, a hosted service's document or share (`/d/<id>`, `/s/<id>`), or a share service's
-// share (`/<id>`, or its delete page, `/<id>#delete=<secret>`): chosen here, once.
-const hosted = readHostedAddress(window.location.href);
-const share = hosted ? null : readShareAddress(window.location.href);
-if (hosted) startHosted(element, hosted);
+// The page is the engine's, a hosted service's home, document or share (`/home`, `/d/<id>`, `/s/<id>`), or a share
+// service's share (`/<id>`, or its delete page, `/<id>#delete=<secret>`): chosen here, once.
+const home = isHostedHome();
+const hosted = home ? null : readHostedAddress(window.location.href);
+const share = home || hosted ? null : readShareAddress(window.location.href);
+if (home) startHostedHome(element);
+else if (hosted) startHosted(element, hosted);
 else if (share) startShare(element, share);
 else startEngine(element);
 
@@ -143,8 +147,9 @@ function startShare(element: HTMLElement, address: NonNullable<ReturnType<typeof
  * A hosted service's page: `/d/<id>`, a file of the account the browser is signed in to, or `/s/<id>`, a share. The
  * view reads the revision's manifest and the packs of the document's files from this page's own origin
  * (`hostedService`: a document's with the session's cookie, a share's with none), opens them (`openHosted`) and shows
- * the document (`BundleApp`), its prompts naming it by its page's link (`hostedPromptSubject`), its ⋯ offering a file
- * document's files (`hostedFilesUrl`). A document's page follows its revisions while it is seen (a build or a push
+ * the document, its prompts naming it by its page's link (`hostedPromptSubject`), its ⋯ offering a file document's
+ * files (`hostedFilesUrl`): a document's in the account's own frame (`HostedApp`: the home a click away, the account in
+ * the sidebar's foot), a share's alone (`BundleApp`), as anyone may open it. A document's page follows its revisions while it is seen (a build or a push
  * moves it on); a share's shows the revision it pins. A document's page a browser not signed in opens goes to the
  * sign-in page, which comes back to it (the service sends it there first; this is for a session that ended since).
  * Until the document opens the page is the bar `index.html` drew.
@@ -174,9 +179,30 @@ function startHosted(element: HTMLElement, address: HostedAddress) {
         return;
       }
       if (controller.signal.aborted) { client.dispose(); return; }
-      root.render(<StrictMode><BundleApp client={client} tabStore={tabStore} language={language} promptSubject={subject}
-        sharedFiles={sharedFiles} /></StrictMode>);
+      if (address.kind === 'share') {
+        root.render(<StrictMode><BundleApp client={client} tabStore={tabStore} language={language} promptSubject={subject}
+          sharedFiles={sharedFiles} /></StrictMode>);
+      } else {
+        root.render(<StrictMode><HostedApp client={client} tabStore={tabStore} language={language} promptSubject={subject}
+          sharedFiles={sharedFiles} /></StrictMode>);
+      }
     };
     void open();
+  });
+}
+
+/**
+ * A hosted service's home (`/home`, which the service serves only to a browser signed in, and marks): the account's
+ * documents in the viewer's own home, read from this page's origin with the session's cookie (`HostedApp` with no
+ * document); a session that ended since goes to sign in, and back.
+ */
+function startHostedHome(element: HTMLElement) {
+  const root = createRoot(element, { onCaughtError: (error, info) => { console.error(error, info.componentStack); } });
+  function dispose() { stopStaleBuild(); root.unmount(); window.removeEventListener('pagehide', onPageHide); }
+  function onPageHide(event: PageTransitionEvent) { if (!event.persisted) dispose(); }
+  window.addEventListener('pagehide', onPageHide);
+  if (import.meta.hot) import.meta.hot.dispose(dispose);
+  void Promise.resolve(browserLanguage().read()).then(language => {
+    root.render(<StrictMode><HostedApp client={null} tabStore={tabStore} language={language} /></StrictMode>);
   });
 }
