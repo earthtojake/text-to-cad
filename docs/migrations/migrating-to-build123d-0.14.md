@@ -58,5 +58,12 @@ They still work. A build that calls one warns, naming the model's line; the new 
 ## Joints
 
 A part's `joints` is a `JointDict` now: assigning a joint into it binds the joint to that part, and a
-joint follows its part through `mirror`, `scale` and booleans. cad's mechanism reads joints as
-before: by `attach` (or `connect_to`) where the model joined them, by label everywhere else.
+joint is carried along when its part is moved, copied, scaled, mirrored or cut. cad's mechanism reads
+joints as before: by `attach` (or `connect_to`) where the model joined them, by label everywhere else.
+Three cases build differently from what the release notes suggest:
+
+| Model does | What cad does |
+| --- | --- |
+| Mirrors a jointed part | The joint is mirrored in place but keeps its axis and range, so its motion is not the mirror of the original's: the build refuses it. Build the mirrored side's joints where that side stands |
+| Copies jointed parts one at a time after `attach` | A copy's joint still points at the original's partner: the build refuses it. Copy the group that holds both parts (`Pos(...) * Compound(children=[base, arm])`), which pairs each copy with its own |
+| Makes a joint inside a `Locations` context | One joint per location, labelled with its index (`hinge0`, `hinge1`), and a location given in world coordinates is moved by the context's location again. Pair the other side by the numbered label, or make the joint outside the context |
