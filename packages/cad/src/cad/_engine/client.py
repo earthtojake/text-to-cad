@@ -583,7 +583,8 @@ def _notice(notice: str | None) -> None:
     lines = (notice or "").splitlines()
     if not lines:
         return
-    sys.stdout.flush()
+    if sys.stdout is not None:  # None: a command started with it closed
+        sys.stdout.flush()
     for said in lines:
         print(f"cad: {said}", file=sys.stderr)
     sys.stderr.flush()

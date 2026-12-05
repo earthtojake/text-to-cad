@@ -240,6 +240,27 @@ class RunLineTest(unittest.TestCase):
             said.reported([report], 0.1, None, False)
         self.assertTrue(pipe.flushed.endswith("  id: an-id\n"), pipe.flushed)
 
+    def test_a_run_s_report_is_said_where_its_process_has_no_standard_output(self) -> None:
+        # A program started with its standard output closed (as some schedulers start one): Python's is None, what
+        # goes there goes nowhere, and what failed is said on stderr all the same.
+        import io
+        from types import SimpleNamespace
+        from unittest import mock
+
+        from cad._engine import said
+
+        built = {"ok": True, "model": "m.py::m", "memo": {"bodies_loaded": 1}, "timings": {}, "bodies": {},
+                 "cache": {"from": "memory"}, "id": "an-id"}
+        failed = {"ok": False, "model": "m.py::n", "error": "n failed: no shape", "timings": {}}
+        row = SimpleNamespace(written=True, path=Path("arm.urdf"), bytes=2048, seconds=0.01, robot={"links": 2})
+        err = io.StringIO()
+        with mock.patch("sys.stdout", None), mock.patch("sys.stderr", err), \
+                mock.patch.object(said, "robot", return_value=["arm: 2 links"]):
+            self.assertEqual(said.reported([built, failed], 0.1, None, False), 1)
+            said.written([row], ())
+        self.assertIn("n failed: no shape", err.getvalue())
+        self.assertIn("arm: 2 links", err.getvalue())
+
     def test_a_stopped_run_names_unbuilt_models_only_where_its_code_calls_one_after(self) -> None:
         from types import SimpleNamespace
 

@@ -230,6 +230,23 @@ class LockTest(unittest.TestCase):
         self.assertEqual(lines[2], first, "the same process, run again")
         self.assertEqual(command.end(), (0, ""))
 
+    @unittest.skipIf(os.name == "nt", "Windows has no exec: the switch stops a command waiting with the rest")
+    def test_a_command_started_with_its_standard_output_closed_runs_again_after_the_switch_all_the_same(self) -> None:
+        # As some schedulers and service wrappers start a command: Python's standard output is None.
+        import cad._cli as cli
+
+        held = mock.Mock()
+
+        def hold(*, waiting=None):
+            if waiting is not None:
+                waiting()  # the switch held the lock: this command waited for it
+            return held
+
+        with mock.patch.object(in_use, "hold", hold), mock.patch.object(sys, "stdout", None), \
+                mock.patch.object(cli.os, "execv", side_effect=OSError("no exec here")) as execv:
+            self.assertIs(cli._in_use("status", whole=True), held)
+        execv.assert_called_once()
+
     @unittest.skipIf(os.name == "nt", "Windows has no exec: `cad run` holds it while its program runs")
     def test_a_program_cad_run_execs_holds_nothing_of_it(self) -> None:
         """``cad run`` replaces itself with its program on macOS and Linux (``execv``): the lock's file, opened as

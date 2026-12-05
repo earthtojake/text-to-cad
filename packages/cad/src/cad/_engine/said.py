@@ -210,7 +210,8 @@ def reported(reports: list[dict[str, Any]], wall: float, fresh: bool | None, as_
         elif not report.get("ok"):
             # The model's frames, once, then the line that names what failed: nothing else.
             failed = True
-            sys.stdout.flush()
+            if sys.stdout is not None:  # None: a process started with it closed
+                sys.stdout.flush()
             print(report.get("error", ""), file=sys.stderr)
             print(describe(report, wall, fresh), file=sys.stderr)
             continue
@@ -227,8 +228,9 @@ def reported(reports: list[dict[str, Any]], wall: float, fresh: bool | None, as_
             print(report.get("error", ""), file=sys.stderr)
     # The call's answer is read now: a pipe (an agent's shell)
     # would hold it until the script exits, after whatever the script does next -- a self-check that
-    # loads the CAD kernel here takes seconds.
-    sys.stdout.flush()
+    # loads the CAD kernel here takes seconds. A process started with its standard output closed has none (None).
+    if sys.stdout is not None:
+        sys.stdout.flush()
     return 1 if failed else 0
 
 
@@ -255,7 +257,8 @@ def written(rows: Any, typed: Any) -> None:
         else:
             print(f"unchanged {given(row.path, typed)} ({size(row.bytes)}): it holds these bytes already")
         if getattr(row, "robot", None):
-            sys.stdout.flush()
+            if sys.stdout is not None:  # None: a process started with it closed
+                sys.stdout.flush()
             for line in robot(row.robot):
                 print(line, file=sys.stderr)
 

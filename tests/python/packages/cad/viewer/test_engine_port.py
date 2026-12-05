@@ -518,6 +518,17 @@ class BuildBoundNoticeTest(unittest.TestCase):
             "structure: 270 parts", "cad: the engine serves on port 3247 and keeps it for its links: 3245 is in use by another cad-server",
             "  Base_SO101"])
 
+    def test_the_notice_is_said_where_the_command_has_no_standard_output(self) -> None:
+        # A command started with its standard output closed (as some schedulers start one): Python's is None.
+        import io
+
+        from cad._engine import client
+
+        err = io.StringIO()
+        with mock.patch.object(sys, "stdout", None), mock.patch.object(sys, "stderr", err):
+            client._notice("the engine serves on port 3247 and keeps it for its links")
+        self.assertEqual(err.getvalue(), "cad: the engine serves on port 3247 and keeps it for its links\n")
+
 
 class PortHolderTest(unittest.TestCase):
     def test_windows_console_tools_are_read_in_the_oem_code_page_and_a_failed_read_is_unknown(self) -> None:
