@@ -1311,6 +1311,42 @@ class LockedRecordTest(WorkerCase):
             lock.rmdir()
         self.assertEqual(sorted(record.sweep()), ["e" * 16, "f" * 16], "swept once the lock is had")
 
+    def test_a_record_file_of_any_bytes_is_a_member_named_by_its_key_and_cad_stop_stops_the_rest(self) -> None:
+        import json
+
+        from cad._cli import engine_verbs
+        from cad._engine import record, workers
+
+        broken = self.started(MEMBER, "a" * 16, str(self.scripts / "arm.py"), first="held\n")
+        odd = self.started(MEMBER, "b" * 16, str(self.scripts / "leg.py"), first="held\n")
+        whole = self.started(MEMBER, "c" * 16, str(self.scripts / "hip.py"), first="held\n")
+        (record.entry("a" * 16).folder / record.RECORD).write_bytes(bytes(range(256)) * 4)
+        (record.entry("a" * 16).folder / record.STATE).write_bytes(bytes(range(256)) * 4)
+        (record.entry("b" * 16).folder / record.STATE).write_text(json.dumps(
+            {"state": "building", "lastUsed": "yesterday", "busySince": -1e308, "rssMb": "big", "documents": 7,
+             "handing": [1], "progress": "p", "outcome": 3}), encoding="utf-8")
+        code, printed = self.said(engine_verbs._status, json=False)
+        self.assertEqual(code, 0, printed)
+        lines = printed.splitlines()
+        self.assertIn("workers   3 of", printed)
+        self.assertTrue(any(line.startswith(f"  {'a' * 16} (its record cannot be read)") for line in lines), printed)
+        [leg] = [line for line in lines if line.startswith("  leg.py")]
+        self.assertRegex(leg, rf"leg\.py\s+{odd.pid}\s+building\s+(-|\d+\.\d GB)\s+idle 0s$", "nothing of its own")
+        with mock.patch.object(workers, "STOP_GRACE_SECONDS", 0.2):
+            code, printed = self.said(engine_verbs._stop, workers=True, json=False)
+        self.assertEqual(code, 1, printed)
+        self.assertIn(f"could not end the worker of {'a' * 16} (pid unknown), which did not answer: its record cannot "
+                      f"be read, so nothing says which process it is, and cad signals none; end the process whose "
+                      f"command names {'a' * 16} yourself", printed)
+        for member, name in ((odd, "leg.py"), (whole, "hip.py")):
+            self.assertRegex(printed, rf"ended the worker of {name} \(pid {member.pid}\) by force")
+            member.wait(60)
+        self.assertIsNone(broken.poll(), "nothing says which process it is: nothing signalled")
+        broken.kill()
+        broken.wait(60)
+        awaited(lambda: record.sweep() == ["a" * 16] or not record.entries(), what="the broken entry swept once dead")
+        self.assertEqual(record.entries(), [])
+
 
 if __name__ == "__main__":
     unittest.main()

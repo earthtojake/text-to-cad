@@ -17,7 +17,10 @@ was last used, the progress of a build under way, how its last build ended and t
 id, each with its `.xbf`, name and generation, what failed of one its last run failed, and the versions it hands on
 to their files' readers), and the leases of whoever watches it (`watch/<holder>.lease`,
 renewed by the file's time, `LEASE_SECONDS`). Every write is atomic, and a reader takes a missing or broken file as
-unknown. The lock, the door and each connection's pipes are the member's alone (`cad._engine.forked`): a child it
+unknown, whatever bytes it holds (`record.read_json`), and a value of the wrong kind in one as none: a member whose
+`record.json` cannot be read is listed by its key, said to be all that is known of it, and `cad stop` asks it to
+retire at its door like any other, signals nothing where it does not answer (nothing says which process it is) and
+says how to find it, the process whose command names its key; dead, it is swept like any other. The lock, the door and each connection's pipes are the member's alone (`cad._engine.forked`): a child it
 forks -- a model's process pool started by fork, its `os.fork()` -- finds the null device where each was, and a
 process it starts otherwise inherits none, so a worker that dies with a child left behind is dead in the record and
 its run reads the end of its answer at once (**A model's own processes**, [running-a-model.md](running-a-model.md)). A dead worker's folder is removed by the next sweep, its last log kept beside the entries for a day. Every

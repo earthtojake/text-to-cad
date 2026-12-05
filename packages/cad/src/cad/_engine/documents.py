@@ -38,7 +38,8 @@ def holding(ident: str) -> tuple[record.Seen, dict[str, Any]] | None:
     for seen in record.alive():
         if seen.state.get("state") == record.RETIRING:
             continue
-        row = (seen.state.get("documents") or {}).get(ident)
+        held = seen.state.get("documents")
+        row = held.get(ident) if isinstance(held, dict) else None
         if isinstance(row, dict) and isinstance(row.get("xbf"), str) and written(row):
             return seen, row
     return None

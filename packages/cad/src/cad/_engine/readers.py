@@ -323,10 +323,11 @@ def listed() -> list[dict[str, Any]]:
     for seen in record.alive(now, record.READERS):
         made = seen.entry.record() or {}
         pid, mark = workers.identity(made)
+        used = record._number(seen.state.get("lastUsed"))  # a time, or nothing to count from
         found.append({"key": seen.entry.key, "pid": pid, workers.MARK: mark, "path": made.get("path"),
                       "python": made.get("python"), "release": made.get("release"), "state": seen.state.get("state"),
                       "rssMb": seen.state.get("rssMb"), "kernelMb": seen.state.get("kernelMb"), "watched": seen.watched,
-                      "idle": round(max(0.0, now - float(seen.state.get("lastUsed") or now)), 1),
+                      "idle": round(max(0.0, now - used), 1) if used > 0 else 0.0,
                       "version": seen.state.get("version"), "parts": seen.state.get("parts"),
                       "requests": seen.state.get("requests")})
     return found

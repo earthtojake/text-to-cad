@@ -53,6 +53,19 @@ class Files(RecordCase):
             self.assertIsNone(record.read_json(path), text)
         self.assertIsNone(record.read_json(self.root / "missing.json"))
 
+    def test_a_record_file_of_any_bytes_is_read_as_unknown_never_an_error(self) -> None:
+        path = self.root / "state.json"
+        for data in (bytes(range(256)) * 4, b'{"state": "\xff"}', b"\xef\xbb\xbf{}", b"[" * 100_000, b"\x00"):
+            path.write_bytes(data)
+            self.assertIsNone(record.read_json(path), data[:20])
+        path.unlink()
+        path.mkdir()
+        self.assertIsNone(record.read_json(path), "a folder in its place")
+        with open(self.root / record.IDS, "wb") as file:
+            file.write(b'{"id": "abc", "path": "/models/arm.xbf"}\n' + bytes(range(128, 256)) + b"\n" + b"[" * 100_000
+                       + b"\n")
+        self.assertEqual(record.ids_lookup("abc"), "/models/arm.xbf", "each line that is no id's skipped")
+
     def test_a_write_that_fails_leaves_the_file_as_it_was_and_nothing_beside_it(self) -> None:
         path = self.root / "record.json"
         record.write_json(path, {"pid": 1})

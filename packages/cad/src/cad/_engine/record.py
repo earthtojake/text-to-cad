@@ -179,11 +179,12 @@ def write_json(path: Path, value: Any) -> None:
 
 
 def read_json(path: Path) -> dict[str, Any] | None:
-    """The JSON object at ``path``, or None for a file that is not there or holds no JSON object. Windows refuses
-    a reader while the file is renamed over (EACCES): that waits out the writer's ladder first."""
+    """The JSON object at ``path``, or None for a file that is not there or holds no JSON object, whatever bytes it
+    holds (``_parsed``). Windows refuses a reader while the file is renamed over (EACCES): that waits out the
+    writer's ladder first."""
     for delay in (*RETRY_DELAYS_SECONDS, None):
         try:
-            text = path.read_text(encoding="utf-8")
+            data = path.read_bytes()
             break
         except PermissionError:
             if delay is None or not places.WINDOWS:
@@ -191,11 +192,17 @@ def read_json(path: Path) -> dict[str, Any] | None:
             time.sleep(delay)
         except OSError:
             return None
-    try:
-        value = json.loads(text)
-    except ValueError:
-        return None
+    value = _parsed(data)
     return value if isinstance(value, dict) else None
+
+
+def _parsed(data: bytes) -> Any:
+    """The JSON value ``data`` holds, as UTF-8; None for any bytes that are not one -- not UTF-8, cut short, nested past
+    what the parser takes: a file of the record is written by another process, or by none of cad's."""
+    try:
+        return json.loads(data.decode("utf-8"))
+    except (ValueError, RecursionError):
+        return None
 
 
 class Locked(OSError):
@@ -610,10 +617,7 @@ def _ids() -> Iterator[dict[str, Any]]:
     except OSError:
         return
     for line in lines:
-        try:
-            found = json.loads(line)
-        except ValueError:
-            continue  # a line cut short by a writer killed mid-append
+        found = _parsed(line)  # None for a line cut short by a writer killed mid-append
         if isinstance(found, dict) and isinstance(found.get("id"), str) and isinstance(found.get("path"), str):
             yield found
 

@@ -703,7 +703,7 @@ class Loopback:
         try:
             if self.path.read_text(encoding="utf-8") == self.text:
                 self.path.unlink()
-        except OSError:
+        except (OSError, ValueError):  # gone, or no text of this door's: not its own
             pass
         try:
             self.listener.shutdown(socket.SHUT_RDWR)  # wakes the accept on Linux; Windows' close does

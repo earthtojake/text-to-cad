@@ -93,7 +93,7 @@ ends with its process, which alone holds it.
   a forked child the same way); its `record.json`, written
   once, says what it is -- and which process: its id and when it started, never signalled or measured by its id
   alone (**A recorded process**, [workers.md](workers.md)) --, and its `state.json` what it does now, each written whole (a temporary file synced and
-  renamed over it) and read without a lock, a missing or broken one being unknown. A folder made for a worker
+  renamed over it) and read without a lock, a missing or broken one being unknown, whatever its bytes. A folder made for a worker
   about to start counts as starting for 30 seconds (`record.STARTING_SECONDS`) until its process takes the lock
   (`record.claim`); one whose lock is free after that is a dead process's, which `record.sweep` removes, keeping
   what it printed (`stderr.log`) as `<key>.crash.log` for a day. A process that ends cleanly removes its own

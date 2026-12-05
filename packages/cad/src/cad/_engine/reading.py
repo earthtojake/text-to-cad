@@ -469,7 +469,8 @@ class Reading:
         seconds: its state's ``handing`` names it, for this reader's key, with when it said so (``giving.promised``:
         ``since``, 0 where it says no time), and its lock is held (``record.alive``). None where none says so."""
         for seen in record.alive(kind=record.WORKERS):
-            for said in (seen.state.get("handing") or {}).values():
+            handing = seen.state.get("handing")
+            for said in (handing.values() if isinstance(handing, dict) else ()):
                 if isinstance(said, dict) and said.get("version") == version and said.get("reader") == self.key:
                     since = said.get("since")
                     if not isinstance(since, (int, float)) or isinstance(since, bool):

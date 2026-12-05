@@ -1058,6 +1058,9 @@ def stop_line(noun: str, row: dict[str, Any]) -> str:
     if row.get("left"):
         pid = row.get("pid")
         said = f"could not end the {noun} of {name} (pid {pid or 'unknown'}), which {why}"
+        if row.get("why") == "unknown" and not pid:
+            return (f"{said}: its record cannot be read, so nothing says which process it is, and cad signals none; "
+                    f"end the process whose command names {row.get('key')} yourself")
         if row.get("why") == "unknown" and pid:
             return (f"{said}: its record does not say when its process started, so nothing says process {pid} is "
                     f"still it, and cad signals no process by its number alone; look at process {pid} and end it "
@@ -1087,7 +1090,18 @@ def _span(seconds: Any) -> str:
 
 
 def _gb(megabytes: Any) -> str:
-    return "-" if megabytes is None else f"{float(megabytes) / 1024:.1f} GB"
+    """Megabytes as gigabytes, ``-`` for none: a member's state says what it will (``record.read_json``)."""
+    if not isinstance(megabytes, (int, float)) or isinstance(megabytes, bool):
+        return "-"
+    return f"{float(megabytes) / 1024:.1f} GB"
+
+
+def _named(path: Any, key: Any) -> str:
+    """A member as ``cad status`` names it: its script's or its file's name, as its record says; else its key, said
+    to be all that is known of it (``record.read_json``: a record that cannot be read is no record)."""
+    if isinstance(path, str) and path:
+        return Path(path).name
+    return f"{key} (its record cannot be read)"
 
 
 def _port(serving: dict[str, Any]) -> str:
@@ -1147,27 +1161,27 @@ def status_text(viewer: dict[str, Any] | None, workers: list[dict[str, Any]], ca
     lines.append(workers_text(workers, cap))
     if refused:
         lines.append(f"  no worker can start, so each run builds in its own process ({refused})")
-    names = [Path(str(worker.get("script"))).name for worker in workers]
+    names = [_named(worker.get("script"), worker.get("key")) for worker in workers]
     width = max((len(name) for name in names), default=0)
     for worker, name in zip(workers, names):
         doing = str(worker.get("state") or "")
         frame = worker.get("progress")
-        if doing == "building" and frame:
+        if doing == "building" and isinstance(frame, dict) and frame:
             from cad._engine.progress import describe
 
             doing = f"building {describe(frame)}"
         # A build or preview under way: how long it has run, never "idle".
         since = f"for {_span(worker['busy'])}" if worker.get("busy") is not None else f"idle {_span(worker.get('idle'))}"
-        lines.append(f"  {name:<{width}}  {str(worker.get('pid')):>6}  {doing}  {_gb(worker.get('rssMb')):>7}  "
+        lines.append(f"  {name:<{width}}  {str(worker.get('pid') or '-'):>6}  {doing}  {_gb(worker.get('rssMb')):>7}  "
                      f"{since}" + ("  watched" if worker.get("watched") else ""))
     if readers:
         lines.append(f"readers   {len(readers)} of {reader_cap}")
-        names = [Path(str(reader.get("path"))).name for reader in readers]
+        names = [_named(reader.get("path"), reader.get("key")) for reader in readers]
         width = max((len(name) for name in names), default=0)
         for reader, name in zip(readers, names):
             # A read under way began when it was last used: how long it has run, never "idle".
             since = "for" if reader.get("state") in ("reading", "awaiting") else "idle"
-            lines.append(f"  {name:<{width}}  {str(reader.get('pid')):>6}  {reader.get('state') or ''}  "
+            lines.append(f"  {name:<{width}}  {str(reader.get('pid') or '-'):>6}  {reader.get('state') or ''}  "
                          f"{_gb(reader.get('rssMb')):>7}  {since} {_span(reader.get('idle'))}"
                          + ("  watched" if reader.get("watched") else ""))
     return "\n".join(lines)
