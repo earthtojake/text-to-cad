@@ -160,6 +160,20 @@ class Dispatch(unittest.TestCase):
         self.assertRegex(lines[2], r"^  tube\.py +8 +idle .*watched$")
         self.assertTrue(status_text(None, [], 4).startswith("viewer    not running"))
 
+    def test_status_says_how_long_a_build_has_run_never_idle_and_the_memory_read_from_outside(self):
+        import os
+
+        from cad._cli.engine_verbs import _measured, status_text
+
+        building = {"script": "/w/arm.py", "pid": os.getpid(), "state": "building", "rssMb": None, "idle": 75,
+                    "busy": 75, "progress": None, "watched": False}
+        reading = {"path": "/w/arm.xbf", "pid": os.getpid(), "state": "reading", "rssMb": None, "idle": 3}
+        _measured([building], [reading])
+        self.assertIsInstance(building["rssMb"], int, "read from outside, where the state says none")
+        lines = status_text(None, [building], 4, [reading], 4).splitlines()
+        self.assertRegex(lines[2], r"^  arm\.py +\d+ +building +\d+\.\d GB +for 1m$")
+        self.assertRegex(lines[4], r"^  arm\.xbf +\d+ +reading +\d+\.\d GB +for 3s$")
+
     def test_unknown_command_exits_two_and_names_it_on_stderr(self):
         # Named, with where the commands are listed: never the whole usage.
         code, out, err = self._run(["nope"])

@@ -910,6 +910,7 @@ def _status(args: argparse.Namespace, _prog: str) -> int:
 
     readers = listed()
     _not_answering(workers, readers)
+    _measured(workers, readers)
     from cad._account.client import summary
     from cad._cli.status import account_text
 
@@ -950,6 +951,19 @@ def _not_answering(workers: list[dict[str, Any]], readers: list[dict[str, Any]])
     for (row, _item), answered in zip(rows, said):
         if not answered:
             row["state"] = NOT_ANSWERING
+
+
+def _measured(*listed: list[dict[str, Any]]) -> None:
+    """Each member's memory read from outside it now (``worker.resident_of``), where the system says it: its state's
+    is what it wrote when it was last idle, none during a first build, stale while it builds or retires."""
+    from cad._engine.worker import resident_of
+
+    for rows in listed:
+        for row in rows:
+            pid = row.get("pid")
+            found = resident_of(pid) if isinstance(pid, int) and not isinstance(pid, bool) else None
+            if found is not None:
+                row["rssMb"] = round(found)
 
 
 def _told_swept(swept: dict[str, list[str]]) -> None:
@@ -1096,15 +1110,19 @@ def status_text(viewer: dict[str, Any] | None, workers: list[dict[str, Any]], ca
             from cad._engine.progress import describe
 
             doing = f"building {describe(frame)}"
+        # A build or preview under way: how long it has run, never "idle".
+        since = f"for {_span(worker['busy'])}" if worker.get("busy") is not None else f"idle {_span(worker.get('idle'))}"
         lines.append(f"  {name:<{width}}  {str(worker.get('pid')):>6}  {doing}  {_gb(worker.get('rssMb')):>7}  "
-                     f"idle {_span(worker.get('idle'))}" + ("  watched" if worker.get("watched") else ""))
+                     f"{since}" + ("  watched" if worker.get("watched") else ""))
     if readers:
         lines.append(f"readers   {len(readers)} of {reader_cap}")
         names = [Path(str(reader.get("path"))).name for reader in readers]
         width = max((len(name) for name in names), default=0)
         for reader, name in zip(readers, names):
+            # A read under way began when it was last used: how long it has run, never "idle".
+            since = "for" if reader.get("state") in ("reading", "awaiting") else "idle"
             lines.append(f"  {name:<{width}}  {str(reader.get('pid')):>6}  {reader.get('state') or ''}  "
-                         f"{_gb(reader.get('rssMb')):>7}  idle {_span(reader.get('idle'))}"
+                         f"{_gb(reader.get('rssMb')):>7}  {since} {_span(reader.get('idle'))}"
                          + ("  watched" if reader.get("watched") else ""))
     return "\n".join(lines)
 

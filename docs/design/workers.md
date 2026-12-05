@@ -176,14 +176,17 @@ data):
 viewer  http://127.0.0.1:3245/  pid 98307  cad 0.13.0  up 2h10m  held by 1 app server
   port 3245
 workers   2 of 10
-  tom.py         98310  building Building geometry · 3/7 arm   3.6 GB  idle 0s  watched
+  tom.py         98310  building Building geometry · 3/7 arm   3.6 GB  for 12s  watched
   motorbike.py   98410  idle   0.6 GB  idle 4m
 readers   1 of 10
   tom.xbf        98502  idle   0.0 GB  idle 12s
 ```
 
 A worker's line is its script, its process, its state (a build's last progress frame while it builds,
-**Progress**), its memory, how long since it was used and whether a page watches it. A member whose state says
+**Progress**), its memory, how long since it was used -- or, while a build or preview runs, how long it has run
+(`for 1m`, from its state's `busySince`), never `idle` -- and whether a page watches it. The memory is read from
+outside each process as status runs (`worker.resident_of`), where the system says it, the state's own figure
+(written when the member was last idle) otherwise. A member whose state says
 `idle` is dialled first, all at once: one that does not greet within a second is said `not answering`, never
 `idle` (`cad stop` ends it). With nothing running it says
 `viewer    not running` and `workers   0 of N`. A reader's line is its file, its process, its state, its memory and
