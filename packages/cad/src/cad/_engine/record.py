@@ -22,7 +22,10 @@ never a signal: a process a sandbox cannot signal is still seen. An entry's fold
 (``admit``) before its process starts and is counted as starting until that process takes its lock
 (``claim``), ``STARTING_SECONDS`` at most; a folder whose lock is free after that is a dead process's, which
 ``sweep`` removes. Admissions, sweeps, claims and let-gos each hold ``registry.lock`` for the moment they look
-and change, so none sees another half done.
+and change, so none sees another half done. A process waits for it ``LOCK_SECONDS`` at most, once while another holds
+it so (``_exclusive``): one that holds it longer is stopped or paused as it holds it, and the wait ends in ``Locked``,
+which names that process. A change then fails; a look (``alive``, ``lives``) is made without it, which no claim meets
+while the lock is held so.
 
 One rule decides who goes for another's sake, the count (``admit``): at the cap, the least recently used idle
 worker nobody watches is asked to retire; where there is none the cap is exceeded rather than retire one watched or
@@ -53,11 +56,12 @@ from typing import Any, Iterator
 from cad._state import places
 from cad._engine import forked
 from cad._engine.atomic_replace import RETRY_DELAYS_SECONDS, replace_atomic
-from cad._engine.file_lock import exclusive
+from cad._engine.file_lock import Busy, exclusive
 
-__all__ = ["LEASE_SECONDS", "LEAVING_SECONDS", "READERS", "STARTING_SECONDS", "WORKERS", "Admit", "Entry", "Held",
-           "Lease", "Seen", "admit", "alive", "claim", "entries", "entry", "ids_append", "ids_lookup", "ids_said",
-           "lives", "read_json", "reader_cap", "sweep", "trim", "worker_cap", "write_json"]
+__all__ = ["LEASE_SECONDS", "LEAVING_SECONDS", "LOCK_SECONDS", "READERS", "STARTING_SECONDS", "WORKERS", "Admit",
+           "Entry", "Held", "Lease", "Locked", "Seen", "admit", "alive", "claim", "entries", "entry", "ids_append",
+           "ids_lookup", "ids_said", "lives", "read_json", "reader_cap", "refusal", "sweep", "trim", "worker_cap",
+           "write_json"]
 
 # The kinds of member the record keeps, each in its own folder (``_members``).
 WORKERS = "workers"
@@ -78,6 +82,10 @@ STARTING_SECONDS = 30.0
 # How long a start waits for its entry's holder to go, once that holder is retiring (``claim``): as long as a caller
 # waits for a start (``workers.START_SECONDS``).
 LEAVING_SECONDS = 10.0
+# How long a process waits for one of the record's locks (``registry.lock``, ``ids.lock``), which every holder holds
+# for a moment only (``_exclusive``): one that holds it longer is stopped or paused as it holds it (a Ctrl-Z, a
+# debugger), and is said (``Locked``). As long as a caller waits for a start.
+LOCK_SECONDS = 10.0
 # How long a dead entry's stderr.log is kept beside the entries, for a listing of the workers to show.
 CRASH_LOG_SECONDS = 24 * 3600.0
 # What a worker's state says when it may be asked to go: neither starting, building, previewing nor retiring.
@@ -190,14 +198,75 @@ def read_json(path: Path) -> dict[str, Any] | None:
     return value if isinstance(value, dict) else None
 
 
+class Locked(OSError):
+    """One of the record's locks not to be had (``_exclusive``): held by another process past ``LOCK_SECONDS`` --
+    ``holder``, its id, where the lock's file names a process that still runs --, or a file that cannot be opened.
+    Its words say which, and what to do."""
+
+    def __init__(self, words: str, holder: int | None = None) -> None:
+        super().__init__(words)
+        self.holder = holder
+
+
+# Since when this process has waited for one of the record's locks without having it, by its file (``_exclusive``):
+# a wait for it ends ``LOCK_SECONDS`` after that, so a command that asks the record many times while another process
+# holds the lock waits that long once. Gone once the lock is had.
+_WAITING: dict[Path, float] = {}
+# This process as the record's locks name their holder (``workers.own``), by its id: a child it forks is another.
+_OWN: dict[int, bytes] = {}
+
+
+def _holder() -> bytes:
+    pid = os.getpid()
+    if pid not in _OWN:
+        from cad._engine import workers  # the caller's side of a member: a process, known by its id and start
+
+        _OWN.clear()
+        _OWN[pid] = json.dumps(workers.own(), separators=(",", ":")).encode("utf-8")
+    return _OWN[pid]
+
+
+def _held(path: Path, said: str | None) -> Locked:
+    """``path`` held by another process past ``LOCK_SECONDS``, said: that process named where its file names one that
+    still runs (``workers.runs``), else "another process": an earlier release's holder names none, and leaves the
+    name of one gone there."""
+    from cad._engine import workers
+
+    try:
+        named = json.loads(said) if said else None
+    except ValueError:
+        named = None
+    pid, mark = workers.identity(named if isinstance(named, dict) else None)
+    if pid is not None and workers.runs(pid, mark) is False:
+        pid = None
+    who, it = (f"process {pid}", f"process {pid}") if pid is not None else ("another process", "it")
+    return Locked(f"the record's lock {path} is held by {who}, which has not let it go in {LOCK_SECONDS:g} s: "
+                  f"stopped or paused as it held it (a Ctrl-Z, a debugger); continue {it} or end it", pid)
+
+
 @contextlib.contextmanager
 def _exclusive(path: Path) -> Iterator[None]:
-    """``path`` locked for this process alone, waited for: held for a moment only, by whoever holds it."""
+    """``path`` locked for this process alone, this process named in it while it holds it (``workers.own``), waited
+    for ``LOCK_SECONDS`` at most, counted from the first of this process's waits that has not had it since
+    (``_WAITING``): held for a moment only, by whoever holds it. ``Locked`` past that wait, which names its holder,
+    and where its file cannot be opened; ``PermissionError`` where the record folder is refused."""
     folder = places.make_engine_dir()
     refusal = places.folder_refusal(folder)
     if refusal is not None:
         raise PermissionError(refusal)
-    with exclusive(path):
+    now, began = time.monotonic(), _WAITING.get(path)
+    seconds = LOCK_SECONDS if began is None else max(0.0, began + LOCK_SECONDS - now)
+    holding = contextlib.ExitStack()
+    try:
+        holding.enter_context(exclusive(path, seconds=seconds, holder=_holder(),
+                                        waiting=lambda: _WAITING.setdefault(path, now)))
+    except Busy as busy:
+        raise _held(path, busy.said) from None
+    except OSError as error:
+        raise Locked(f"the record's lock {path} cannot be opened ({error.strerror or error}): no process can take "
+                     "it; remove it, and cad makes it again") from None
+    _WAITING.pop(path, None)
+    with holding:
         yield
 
 
@@ -229,9 +298,12 @@ def _alive(item: Entry, now: float) -> bool:
 
 def lives(item: Entry, now: float | None = None) -> bool:
     """Whether ``item``'s process lives now (``_alive``: its lock held, or admitted and starting), its folder there,
-    asked under ``registry.lock``."""
+    asked under ``registry.lock``; where that cannot be had (``Locked``), asked without it, as ``alive`` reads."""
     now = time.time() if now is None else now
-    with _registry():
+    try:
+        with _registry():
+            return item.folder.is_dir() and _alive(item, now)
+    except Locked:
         return item.folder.is_dir() and _alive(item, now)
 
 
@@ -302,14 +374,21 @@ class Held:
     def let_go(self) -> None:
         """Its folder removed and its lock let go: a clean exit, which leaves nothing. On POSIX the folder goes
         while the lock is held (a lock file gone names no lock, ``places.names``); Windows removes no open
-        file, so there the lock goes first."""
-        with _registry():
-            if not places.WINDOWS:
-                shutil.rmtree(self.entry.folder, ignore_errors=True)
-            forked.shared(self.handle.fileno())
-            self.handle.close()
-            if places.WINDOWS:
-                shutil.rmtree(self.entry.folder, ignore_errors=True)
+        file, so there the lock goes first. Where ``registry.lock`` cannot be had (``Locked``), its lock alone is let
+        go: its folder is a dead entry's, which the next sweep removes."""
+        try:
+            with _registry():
+                if not places.WINDOWS:
+                    shutil.rmtree(self.entry.folder, ignore_errors=True)
+                forked.shared(self.handle.fileno())
+                self.handle.close()
+                if places.WINDOWS:
+                    shutil.rmtree(self.entry.folder, ignore_errors=True)
+                return
+        except Locked:
+            pass
+        forked.shared(self.handle.fileno())
+        self.handle.close()
 
 
 def claim(key: str, kind: str = WORKERS) -> Held | None:
@@ -459,17 +538,41 @@ class Seen:
 
 def alive(now: float | None = None, kind: str = WORKERS) -> list[Seen]:
     """Every entry whose process lives now (its lock held, or admitted and starting), each with its state and whether
-    a lease watches it: what another process reads to find the documents a worker holds. Empty where the record
-    cannot be read."""
+    a lease watches it: what another process reads to find the documents a worker holds. Read under
+    ``registry.lock``; where that cannot be had (``Locked``: held by another process past ``LOCK_SECONDS``, or a file
+    that cannot be opened), read without it -- no claim takes an entry while it cannot be had, so none meets the locks
+    taken here to look (``_alive``) --, never taken for none (``refusal`` says why). Empty where the record folder is
+    refused (``workers.record_refusal``)."""
     now = time.time() if now is None else now
     if not _members(kind).is_dir():
         return []  # none ever started here: nothing to read, and no registry made to read it
+
+    def living() -> list[Entry]:
+        return [item for item in entries(kind) if (item.folder / RECORD).exists() and _alive(item, now)]
+
     try:
         with _registry():
-            found = [item for item in entries(kind) if (item.folder / RECORD).exists() and _alive(item, now)]
+            found = living()
+    except Locked:
+        found = living()
     except OSError:
         return []
     return [Seen(item, item.state() or {}, item.watched(now)) for item in found]
+
+
+def refusal() -> str | None:
+    """Why the record's lock cannot be had now (``Locked``'s words: which process holds it, or why its file cannot be
+    opened), waited for as every change waits (``_exclusive``); None where it can, or where no member was ever
+    recorded here (nothing to lock, and nothing is made). ``cad status`` and ``cad stop`` say it."""
+    if not (_members(WORKERS).is_dir() or _members(READERS).is_dir()):
+        return None
+    try:
+        with _registry():
+            return None
+    except Locked as error:
+        return str(error)
+    except OSError:
+        return None  # a record folder refused: ``workers.record_refusal`` says it
 
 
 def _number(value: Any) -> float:

@@ -212,7 +212,10 @@ started still holds its entry is said `process gone` (`cad stop` ends what holds
 `idle` (`cad stop` ends it). A worker is named by its script's one spelling, the real path its key is made of
 (`record.json`'s `script`), whichever spelling -- a link -- its first run used. Where the record folder cannot be used
 (a file where it would be, one not this user's alone), a line under the count says so: no worker can start, and each
-run builds in its own process (`--json`: `record`). With nothing running it says
+run builds in its own process (`--json`: `record`). So where its lock cannot be had: another process has held
+`registry.lock` past `record.LOCK_SECONDS` (10 s; the line names it, and says to continue or end it), or the lock's
+file cannot be opened; status waits for it that long once and reads the record without it ([door.md](door.md), **The
+record**). With nothing running it says
 `viewer    not running` and `workers   0 of N`. A reader's line is its file, its process, its state, its memory and
 how long since it was used; with none running there is no `readers` line (`--json` lists `readers` and `readerCap`
 always).
@@ -228,7 +231,10 @@ and a line for each it ended by force: which, its process, why (still building, 
 and what ends it, and the command fails then (exit 1; `--json`: `ok` false, the lines as its `error`, the members
 under `left`, each with its `why`): something of cad's still runs. Whether a member is still there is asked of its
 own process, and of its entry only while the entry's record still names that process: an entry a run started
-meanwhile has taken, or a folder that could not be removed, is not the member that was stopped. A run that meets its script's worker in a build it did not ask for (an interrupted run's,
+meanwhile has taken, or a folder that could not be removed, is not the member that was stopped. Where the record's
+lock cannot be had (held by another process past `record.LOCK_SECONDS`, or a file that cannot be opened), `cad stop`
+finds each member and stops it without it, by the process its record names, then says which process holds the lock
+(or why it cannot be opened) and fails: no run reaches a worker until it is had. A run that meets its script's worker in a build it did not ask for (an interrupted run's,
 another run's) says so in one line, with how to end it, and waits its turn; one that meets it retiring with a build
 still under way (its door closed) builds in its own process at once, saying the same.
 

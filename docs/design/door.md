@@ -97,7 +97,13 @@ ends with its process, which alone holds it.
   about to start counts as starting for 30 seconds (`record.STARTING_SECONDS`) until its process takes the lock
   (`record.claim`); one whose lock is free after that is a dead process's, which `record.sweep` removes, keeping
   what it printed (`stderr.log`) as `<key>.crash.log` for a day. A process that ends cleanly removes its own
-  (`Held.let_go`). Admissions, sweeps, claims and let-gos each hold `registry.lock` for that moment alone.
+  (`Held.let_go`). Admissions, sweeps, claims and let-gos each hold `registry.lock` for that moment alone, its
+  holder named in it (its id and start, after its first byte) while it does. A process waits for it 10 seconds at most
+  (`record.LOCK_SECONDS`), once while another holds it longer -- stopped or paused as it held it, a Ctrl-Z, a
+  debugger -- and is then told which process holds it (`record.Locked`); where its file cannot be opened, it is told
+  so at once. A change fails then: a run builds in its own process, saying why. A look (`record.alive`, `record.lives`) is made
+  without it, which no claim meets while it cannot be had, so `cad status` lists what runs and `cad stop` stops it,
+  each saying why (`record.refusal`); a member that leaves lets go of its own lock alone, its folder swept later.
 - **Who goes.** At the cap on workers (`CAD_WORKERS`, else the cores), an admission (`record.admit`)
   marks the least recently used idle worker nobody watches to retire (its `retiring` file), and with none it
   exceeds the cap rather than retire a watched or busy one. A holder watches an entry by a lease,

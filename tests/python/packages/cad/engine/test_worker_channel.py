@@ -1212,5 +1212,105 @@ class AloneTest(WorkerCase):
                          ["workers   0 of 4", f"  no worker can start, so each run builds in its own process ({refused})"])
 
 
+# A member of the record that answers at no door: it holds its entry, its record naming its process, and sleeps.
+MEMBER = """\
+import sys, time
+from cad._engine import record, workers
+held = record.claim(sys.argv[1])
+held.write(record.RECORD, {"format": "cad worker/1", "script": sys.argv[2], **workers.own()})
+held.write(record.STATE, {"state": "idle", "lastUsed": time.time()})
+print("held", flush=True)
+time.sleep(600)
+"""
+# A process that takes the record's lock as every cad process does for a moment, and is stopped there (a Ctrl-Z, a
+# debugger): here it holds it until its input ends.
+HOLDER = """\
+import sys
+from cad._engine import record
+with record._registry():
+    print("holding", flush=True)
+    sys.stdin.read()
+"""
+
+
+class LockedRecordTest(WorkerCase):
+    """``cad status`` and ``cad stop`` where the record's lock cannot be had -- another process holds it, or its file
+    cannot be opened --: each waits for it once, a bounded time, reads the record without it and says why, and
+    ``cad stop`` stops what runs all the same, and fails."""
+
+    def started(self, program: str, *args: str, first: str) -> subprocess.Popen:
+        """A process running ``program``, in a session of its own where the system has them, once it says ``first``."""
+        how = {"start_new_session": True} if os.name != "nt" else {}
+        child = subprocess.Popen([sys.executable, "-c", program, *args], stdin=subprocess.PIPE, stdout=subprocess.PIPE,
+                                 env=os.environ.copy(), text=True, **how)
+
+        def ended() -> None:
+            if child.poll() is None:
+                child.kill()
+            child.wait(60)
+            child.stdin.close()
+            child.stdout.close()
+
+        self.addCleanup(ended)
+        self.assertEqual(child.stdout.readline(), first)
+        return child
+
+    def said(self, verb, **args) -> tuple[int, str]:
+        """``cad status`` or ``cad stop`` (``verb``) in this process: its exit code and what it printed."""
+        import argparse
+        import contextlib
+
+        printed = io.StringIO()
+        with mock.patch("cad._engine.client.request", return_value=None), \
+                mock.patch("cad._account.client.summary", return_value=({"signedIn": False}, None)), \
+                contextlib.redirect_stdout(printed):
+            code = verb(argparse.Namespace(**args), "cad")
+        return code, printed.getvalue()
+
+    def test_status_and_stop_do_without_the_record_s_lock_where_it_cannot_be_had_and_say_why(self) -> None:
+        import json
+
+        from cad._cli import engine_verbs
+        from cad._engine import record, workers
+        from cad._state import places
+
+        ended = r"ended the worker of arm\.py \(pid {}\) by force, which did not answer: (terminated|killed)"
+        member = self.started(MEMBER, "e" * 16, str(self.scripts / "arm.py"), first="held\n")
+        holder = self.started(HOLDER, first="holding\n")
+        with mock.patch.object(record, "LOCK_SECONDS", 0.5), mock.patch.object(workers, "STOP_GRACE_SECONDS", 0.2):
+            code, printed = self.said(engine_verbs._status, json=True)
+            answer = json.loads(printed)
+            self.assertEqual(code, 0)
+            self.assertEqual([(row["key"], row["pid"]) for row in answer["workers"]], [("e" * 16, member.pid)],
+                             "read without it: never none")
+            self.assertIn(f"is held by process {holder.pid}, which has not let it go in 0.5 s", answer["record"])
+            code, printed = self.said(engine_verbs._stop, workers=True, json=False)
+            lines = printed.splitlines()
+            self.assertEqual(code, 1, printed)
+            self.assertRegex(lines[0], ended.format(member.pid))
+            self.assertIn(f"is held by process {holder.pid}", lines[-1])
+            self.assertNotIn("nothing was running", lines)
+            member.wait(60)
+            holder.stdin.close()
+            holder.wait(60)
+            # The lock's file a folder: no process can take it.
+            member = self.started(MEMBER, "f" * 16, str(self.scripts / "arm.py"), first="held\n")
+            lock = places.engine_dir() / record.REGISTRY_LOCK
+            lock.unlink()
+            lock.mkdir()
+            self.addCleanup(lambda: lock.is_dir() and lock.rmdir())
+            code, printed = self.said(engine_verbs._status, json=True)
+            answer = json.loads(printed)
+            self.assertEqual([row["key"] for row in answer["workers"]], ["f" * 16])
+            self.assertIn(f"{record.REGISTRY_LOCK} cannot be opened (", answer["record"])
+            code, printed = self.said(engine_verbs._stop, workers=True, json=True)
+            answer = json.loads(printed)
+            self.assertEqual((code, answer["ok"], [row["key"] for row in answer["ended"]]), (1, False, ["f" * 16]))
+            self.assertIn("cannot be opened (", answer["error"])
+            member.wait(60)
+            lock.rmdir()
+        self.assertEqual(sorted(record.sweep()), ["e" * 16, "f" * 16], "swept once the lock is had")
+
+
 if __name__ == "__main__":
     unittest.main()

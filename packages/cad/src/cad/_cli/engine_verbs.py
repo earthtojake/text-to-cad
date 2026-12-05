@@ -888,7 +888,9 @@ def _status(args: argparse.Namespace, _prog: str) -> int:
     was used, whether a page watches it), and each document's reader (``readers.listed``: its file, the same). Read
     from the record and the viewer's door; nothing is started, and nothing running is a line, never a failure. Then
     the remote's account (``cad._account.client.summary``), its usage asked within 2 seconds at most, and whether
-    sharing is on here and agreed to (``cad._share.sharing.settings``: the share setting, the first share's yes)."""
+    sharing is on here and agreed to (``cad._share.sharing.settings``: the share setting, the first share's yes).
+    Where the record's lock cannot be had (``record.refusal``: another process holds it, or its file cannot be
+    opened), the record is read without it and the line under the workers' count says why, as for a refused folder."""
     from cad._engine import record
     from cad._engine.client import request, sweep
     from cad._viewer.live import LiveModels
@@ -896,6 +898,7 @@ def _status(args: argparse.Namespace, _prog: str) -> int:
     from cad._state import places
 
     _told_swept(sweep(stop=False))
+    locked = record.refusal()  # waited for once: what follows reads without it where it cannot be had
     for kind, folder in ((record.WORKERS, places.workers_dir()), (record.READERS, places.readers_dir())):
         if folder.is_dir():  # a record to read: its dead entries removed first; none, nothing made
             try:
@@ -921,7 +924,7 @@ def _status(args: argparse.Namespace, _prog: str) -> int:
     shared = settings()
     from cad._engine.workers import record_refusal
 
-    refused = record_refusal()  # no worker or reader can start: said beside the count
+    refused = record_refusal() or locked  # no worker or reader can start: said beside the count
     if args.json:
         print(json.dumps({"viewer": viewer, "workers": workers, "cap": record.worker_cap(), "readers": readers,
                           "readerCap": record.reader_cap(), "record": refused, "account": account,
@@ -994,10 +997,13 @@ def _stop(args: argparse.Namespace, prog: str) -> int:
     doing, then exits), each one still there after the grace period (``workers.STOP_GRACE_SECONDS``) or that does not
     answer ended, with its children (``workers.stop_all``), and the viewer stopped, whatever release runs it;
     ``--workers``, the workers and the readers alone. What was ended by force is said, a line each, and so is each
-    one it could not end, which is the command's failure (exit 1): something of cad's still runs."""
-    from cad._engine import readers, workers
+    one it could not end, which is the command's failure (exit 1): something of cad's still runs. Where the record's
+    lock cannot be had (``record.refusal``: another process holds it, or its file cannot be opened), each member is
+    found and stopped without it, and why is said: a failure too, since no run reaches a worker until it is had."""
+    from cad._engine import readers, record, workers
     from cad._engine.client import sweep
 
+    locked = record.refusal()  # waited for once: what follows does without it where it cannot be had
     stopped = workers.stop_all()
     read = readers.stop_all()
     swept: dict[str, list[str]] = {"stopped": [], "removed": []}
@@ -1009,6 +1015,8 @@ def _stop(args: argparse.Namespace, prog: str) -> int:
         _told_swept(swept)
     left = [stop_line(noun, row) for noun, found in (("worker", stopped), ("document reader", read))
             for row in found if row["left"]]
+    if locked:
+        left.append(locked)
     if args.json:
         rows = [{"kind": kind, **{name: row[name] for name in ("key", "pid", "name", "state", "answered", "ended",
                                                                 "left")},
@@ -1030,6 +1038,8 @@ def _stop(args: argparse.Namespace, prog: str) -> int:
                 print(stop_line(noun, row))
     if not swept["stopped"] and not stopped and not read:
         print("nothing was running")
+    if locked:
+        print(left[-1])
     return 1 if left else 0
 
 

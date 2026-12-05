@@ -116,6 +116,95 @@ class Liveness(RecordCase):
         self.addCleanup(again.handle.close)
 
 
+# A process that takes the record's lock as every cad process does for a moment, and is stopped there (a Ctrl-Z, a
+# debugger): here it holds it until its input ends.
+HOLDER = """\
+import sys
+from cad._engine import record
+with record._registry():
+    print("holding", flush=True)
+    sys.stdin.read()
+"""
+
+
+class Locks(RecordCase):
+    """The record's lock, which every holder holds for a moment: waited for ``LOCK_SECONDS`` at most, once while another
+    process holds it longer, which is then named; a change fails, a look is made without it, never taken for none."""
+
+    def holder(self) -> subprocess.Popen:
+        """A process holding the record's lock until its input is closed."""
+        child = subprocess.Popen([sys.executable, "-c", HOLDER], stdin=subprocess.PIPE, stdout=subprocess.PIPE,
+                                 env=os.environ.copy(), text=True)
+
+        def let_go() -> None:
+            child.stdin.close()
+            child.wait(60)
+            child.stdout.close()
+
+        self.addCleanup(let_go)
+        self.assertEqual(child.stdout.readline(), "holding\n")
+        return child
+
+    def test_a_lock_held_past_its_bound_names_its_holder_is_waited_for_once_and_a_look_does_without_it(self) -> None:
+        held = self.worker("a" * 16)
+        child = self.holder()
+        waits: list[float] = []
+        real = record.exclusive
+
+        def exclusive(path, **how):
+            waits.append(how["seconds"])
+            return real(path, **how)
+
+        with mock.patch.object(record, "LOCK_SECONDS", 0.5), mock.patch.object(record, "exclusive", exclusive):
+            with self.assertRaises(record.Locked) as said:
+                record.sweep()
+            self.assertEqual(said.exception.holder, child.pid)
+            self.assertIn(f"{record.REGISTRY_LOCK} is held by process {child.pid}, which has not let it go in 0.5 s",
+                          str(said.exception))
+            self.assertIn(f"continue process {child.pid} or end it", str(said.exception))
+            self.assertEqual(record.refusal(), str(said.exception))
+            with self.assertRaises(record.Locked):
+                record.admit("b" * 16)
+            self.assertEqual([each.entry.key for each in record.alive()], ["a" * 16], "read without it, never none")
+            self.assertTrue(record.lives(held.entry))
+            self.assertEqual(waits, [0.5, 0.0, 0.0, 0.0, 0.0], "waited for once; after that, looked at")
+            child.stdin.close()
+            child.wait(60)
+            self.assertEqual(record.sweep(), [], "had again as it is let go")
+            self.assertIsNone(record.refusal())
+            self.assertEqual(waits[-1], 0.5, "and waited for whole again")
+        self.assertEqual(record.alive()[0].entry.key, "a" * 16)
+
+    def test_a_lock_file_that_cannot_be_opened_is_said_and_the_record_is_read_and_let_go_without_it(self) -> None:
+        held = self.worker("c" * 16)
+        lock = places.engine_dir() / record.REGISTRY_LOCK
+        lock.unlink()
+        lock.mkdir()  # a folder where the lock's file would be
+        with self.assertRaises(record.Locked) as said:
+            record.sweep()
+        self.assertIsNone(said.exception.holder)
+        self.assertIn(f"{record.REGISTRY_LOCK} cannot be opened (", str(said.exception))
+        self.assertIn("remove it, and cad makes it again", str(said.exception))
+        self.assertEqual(record.refusal(), str(said.exception))
+        self.assertEqual([each.entry.key for each in record.alive()], ["c" * 16], "read without it, never none")
+        self.assertTrue(record.lives(held.entry))
+        held.let_go()
+        self.assertFalse(record.lives(held.entry), "its lock let go")
+        self.assertTrue(held.entry.folder.is_dir(), "its folder a dead entry's, for the next sweep")
+        lock.rmdir()
+        self.assertEqual(record.sweep(), ["c" * 16])
+        self.assertIsNone(record.refusal())
+
+    def test_the_holder_of_the_record_s_lock_is_named_in_its_file_while_it_holds_it_alone(self) -> None:
+        from cad._engine import workers
+
+        lock = places.engine_dir() / record.REGISTRY_LOCK
+        with record._registry():
+            said = json.loads(lock.read_bytes()[1:])
+        self.assertEqual(said, workers.own())
+        self.assertEqual(lock.read_bytes()[1:], b"", "let go: it names none")
+
+
 class Count(RecordCase):
     def test_below_the_cap_a_worker_is_admitted_and_nothing_retires(self) -> None:
         self.worker("1" * 16)
