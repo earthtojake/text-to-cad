@@ -1,0 +1,119 @@
+"""A part modelled with build123d's sheet metal, as a model declares it: its solid as a STEP (the sheet
+thickened) and its flat pattern as a DXF (the sheet unfolded, each bend's record read from the face map before
+the pattern is cleaned into one outline, the bend lines on a layer for the way each folds). The files are what
+a cutting and bending shop gets, and the checks read them: the blank and its bend lines where the bend
+allowances put them, the drawing checks clean, and the sheet check passing with the sheet's own thickness,
+bend radius and K-factor."""
+
+from __future__ import annotations
+
+import math
+import textwrap
+import unittest
+from pathlib import Path
+
+import build123d as bd
+import ezdxf
+
+import cad
+from cad.build123d import sheet_metal
+from cad.engine import api
+from cad.engine.export.dxf import validate_dxf_file
+from tests.python.support.tmp_root import temporary_directory
+
+T, R, K = 2.0, 2.0, 0.42
+
+BRACKET = f"""
+import build123d as bd
+from cad import dxf, step
+
+T, R, K = {T}, {R}, {K}
+
+
+def folded():
+    with bd.BuildSheet(thickness=T, bend_radius=R, k_factor=K) as sheet:
+        with bd.BuildSketch():
+            bd.Rectangle(60, 40)
+            with bd.Locations((10, 0)):
+                bd.Circle(3, mode=bd.Mode.SUBTRACT)
+        bd.flange(sheet.rims().sort_by(bd.Axis.X)[-1], length=25, angle=90)
+        bd.flange(sheet.rims().sort_by(bd.Axis.X)[0], length=15, angle=-60)
+    return sheet.sheet, sheet.sheet_parameters
+
+
+@step
+def bracket():
+    shell, parameters = folded()
+    return bd.thicken(shell, sheet_parameters=parameters)
+
+
+@dxf
+def bracket_flat():
+    shell, parameters = folded()
+    flat, face_map = bd.unfold(shell, parameters, align=bd.Align.MIN)
+    bends = [face_map[face] for face in flat.faces() if face_map[face].is_bend]
+    cut = flat.clean()
+    cut.label = "CUT"
+    up = bd.Compound([bend.bend_line for bend in bends if bend.up], label="BEND_UP")
+    down = bd.Compound([bend.bend_line for bend in bends if not bend.up], label="BEND_DOWN")
+    return bd.Compound(children=[cut, up, down])
+"""
+
+
+def allowance(angle: float) -> float:
+    return math.radians(angle) * (R + K * T)
+
+
+class SheetMetalRecipeTest(unittest.TestCase):
+    @classmethod
+    def setUpClass(cls) -> None:
+        folder = temporary_directory(prefix="sheet-recipe-")
+        cls.addClassCleanup(folder.cleanup)
+        cls.folder = Path(folder.name)
+        (cls.folder / "bracket.py").write_text(textwrap.dedent(BRACKET), encoding="utf-8")
+        report = api.build_script(cls.folder / "bracket.py", daemon=False)
+        for built in report.models:
+            assert built["ok"], built
+
+    def test_the_flat_pattern_is_the_blank_with_its_bend_lines_on_a_layer_for_each_way(self) -> None:
+        path = self.folder / "bracket_flat.dxf"
+        self.assertEqual([finding.render() for finding in validate_dxf_file(path)], [])
+        drawing = ezdxf.readfile(path)
+        layers: dict[str, list] = {}
+        for entity in drawing.modelspace():
+            layers.setdefault(entity.dxf.layer, []).append(entity)
+        self.assertEqual(sorted(layers), ["BEND_DOWN", "BEND_UP", "CUT"])
+        # Laid from x = 0: the 15 mm flange, the 60 degree bend's strip, the 60 mm base, the 90 degree bend's,
+        # and the 25 mm flange.
+        points = [point for line in layers["CUT"] if line.dxftype() == "LINE" for point in (line.dxf.start, line.dxf.end)]
+        xs, ys = [point.x for point in points], [point.y for point in points]
+        self.assertAlmostEqual(max(xs) - min(xs), 15 + allowance(60) + 60 + allowance(90) + 25, places=3)
+        self.assertAlmostEqual(max(ys) - min(ys), 40, places=6)
+        self.assertEqual([circle.dxf.radius for circle in layers["CUT"] if circle.dxftype() == "CIRCLE"], [3.0])
+        (down,), (up,) = layers["BEND_DOWN"], layers["BEND_UP"]
+        self.assertAlmostEqual(down.dxf.start.x, 15 + allowance(60) / 2, places=3)
+        self.assertAlmostEqual(up.dxf.start.x, 15 + allowance(60) + 60 + allowance(90) / 2, places=3)
+        for line in (down, up):
+            self.assertAlmostEqual(line.dxf.start.x, line.dxf.end.x, places=6)
+            self.assertAlmostEqual(abs(line.dxf.end.y - line.dxf.start.y), 40, places=6)
+
+        # The cut-file check reads both layers as bends' centre lines.
+        checked = cad.dfm(path, thickness=T)
+        self.assertEqual(checked.status, "ok", checked.human_lines())
+        read = [finding for finding in checked.findings if finding.code == "sheet.bend_lines_read"]
+        self.assertEqual(len(read), 1)
+        self.assertIn("2 bend line(s)", read[0].message)
+
+    def test_the_solid_passes_the_sheet_check_with_the_sheet_s_own_parameters(self) -> None:
+        part = bd.import_step(self.folder / "bracket.step")
+        checked = sheet_metal(part, thickness=T, bend_radius=R, k_factor=K)
+        self.assertEqual(checked.status, "ok", checked.human_lines())
+        bends = sorted(checked.measurements["bends"]["items"], key=lambda bend: bend["angle_deg"])
+        self.assertEqual([(bend["angle_deg"], bend["inside_radius_mm"], bend["k_factor"]) for bend in bends],
+                         [(60.0, R, K), (90.0, R, K)])
+        self.assertEqual([bend["bend_allowance_mm"] for bend in bends],
+                         [round(allowance(60), 4), round(allowance(90), 4)])
+
+
+if __name__ == "__main__":
+    unittest.main()

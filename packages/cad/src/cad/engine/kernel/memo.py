@@ -6,7 +6,8 @@ patches every kernel construction build123d's topology modules offer -- primitiv
 booleans, fillets and chamfers, sweeps and lofts, faces and wires, copies and moves,
 ``clean``, ``split``, ``project_faces``, the constructors that build a
 face from wires, a wire from edges, a shell from faces, a solid from a shell and a
-compound from shapes, and the file importers -- so that every call made from a
+compound from shapes, a sheet metal reference shell sewn or cut and its unfold (the flat
+pattern and its face map, ``_Unfolding``), and the file importers -- so that every call made from a
 model's own code inside a run (``run()``) is seen once, at the boundary.
 Builder-mode wrappers are not patched: their inner topology calls are the ones seen.
 Each call seen is a **feature** for naming (``trace``), whatever the memo does with
@@ -299,6 +300,9 @@ _INSTANCE_TARGETS = (
     ("Edge", "project_to_shape", "project_to_shape"),
     ("Edge", "reversed", "reversed"),
     ("Edge", "close", "close"),
+    # A sheet's: a reference shell trimmed by cutters, and developed into its flat pattern (``_Unfolding``).
+    ("Shell", "_cut_sheet", "cut_sheet"),
+    ("Shell", "unfold", "unfold"),
 )
 _CLASSMETHOD_TARGETS = tuple(
     (cls, name, name)
@@ -317,6 +321,10 @@ _CLASSMETHOD_TARGETS = tuple(
         ("Compound", ("extrude", "make_text", "make_triad")),
     )
     for name in names
+) + (
+    # Where every sheet operation (``flange``, ``hem``, ``bend``, a ``BuildSheet``'s material) sews its faces
+    # into the reference shell, past build123d's own sewing helper.
+    ("Shell", "_make_sheet", "make_sheet"),
 )
 # A constructor and the kernel helper it calls for the shape it builds: on a
 # hit the helper hands back the first run's TopoDS instead of building one.
@@ -3753,6 +3761,10 @@ def _normalize(value: Any, state: _Run) -> Any:
                                     for row in (1, 2, 3) for column in (1, 2, 3, 4)))
         if type_name == "BoundBox":
             return ("BoundBox", _normalize(tuple(value.min), state), _normalize(tuple(value.max), state))
+        if type_name == "SheetMetalParameters":
+            # A sheet's material (thickness, bend radius, K-factor, reference surface), a frozen value: by its fields.
+            return (type_name, tuple((name, _normalize(getattr(value, name), state))
+                                     for name in value.__dataclass_fields__))
         # Vector, Location, Rotation, Color: their components, in order.
         if hasattr(value, "__iter__"):
             return (type_name, _normalize(tuple(value), state))
@@ -4393,6 +4405,8 @@ def _result_shapes(result: Any) -> list:
             pending.extend(reversed(value.__dict__.get("_NodeMixin__children") or ()))
         elif isinstance(value, (list, tuple)):
             pending.extend(reversed(value))
+        elif _is_unfolding(value):
+            pending.extend(reversed(_bend_lines(value)))
     return found
 
 
@@ -4582,6 +4596,60 @@ class _Literal:
         return self.value
 
 
+def _is_unfolding(value: Any) -> bool:
+    """Whether a result is what ``Shell.unfold`` returns (build123d's ``UnfoldOutput``), or the face map
+    inside it, by its class's name and module: no import of build123d's sheet module to ask."""
+    kind = type(value)
+    return kind.__name__ in ("UnfoldOutput", "FaceMap") and str(kind.__module__).startswith("build123d")
+
+
+def _bend_lines(value: Any) -> list:
+    """The bend lines an unfold made, a bend's record each (an ``UnfoldOutput``'s, or its face map's): the
+    shapes it holds that it made. The sheet faces its records name are its input's, keyed by the shell they
+    are faces of."""
+    face_map = value.face_map if type(value).__name__ == "UnfoldOutput" else value
+    return [record.bend_line for record in dict.values(face_map) if record.bend_line is not None]
+
+
+class _Unfolding:
+    """``Shell.unfold``'s result, ``(flat, face_map)``: the flat pattern as any result is kept, and its face map,
+    a dict keyed by the hash of each of the pattern's faces (their TShapes, which a hit hands back unchanged),
+    whose records hold the folded sheet's face each developed from and a bend's line. A hit hands back the
+    same map holding the same records, each of their shapes restored."""
+
+    __slots__ = ("container", "flat", "face_map", "records")
+
+    def __init__(self, value: Any) -> None:
+        self.container = type(value)
+        self.flat = _ShapeState(value.flat)
+        self.face_map = value.face_map
+        self.records = [(key, record, _ShapeState(record.sheet_face),
+                         None if record.bend_line is None else _ShapeState(record.bend_line))
+                        for key, record in dict.items(value.face_map)]
+
+    def restore(self) -> Any:
+        flat = self.flat.restore()
+        for _key, _record, face, line in self.records:
+            face.restore()
+            if line is not None:
+                line.restore()
+        dict.clear(self.face_map)
+        dict.update(self.face_map, ((key, record) for key, record, _face, _line in self.records))
+        return self.container(flat, self.face_map)
+
+    def fresh(self, memo: dict | None = None) -> Any:
+        import dataclasses
+
+        memo = {} if memo is None else memo
+        flat = self.flat.fresh(memo)
+        face_map = type(self.face_map)()
+        # The keys stay: a fresh face is a new handle on the same TShape.
+        dict.update(face_map, ((key, dataclasses.replace(record, sheet_face=face.fresh(memo),
+                                                         bend_line=None if line is None else line.fresh(memo)))
+                               for key, record, face, line in self.records))
+        return self.container(flat, face_map)
+
+
 class _Adopt:
     """A constructor's result: the TopoDS it built, for the next construction
     of the same thing to wrap."""
@@ -4601,6 +4669,8 @@ class _Adopt:
 def _snapshot(value: Any) -> Any:
     if isinstance(value, _build123d().Shape):
         return _ShapeState(value)
+    if _is_unfolding(value):
+        return _Unfolding(value)
     if isinstance(value, (list, tuple)):
         return _Sequence(type(value), [_snapshot(item) for item in value])
     if type(value) is dict:
