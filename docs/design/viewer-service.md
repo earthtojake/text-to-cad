@@ -255,8 +255,9 @@ a command as it begins (`cli._main`, but help, `doctor`, `mcp`, `update` and `se
 and as it tends itself, which, staying up, repeats it hourly. The hour is taken in one step across processes, under
 the state folder's lock (`newest.claim`), so one process starts it however many find it due. Inside a sandbox (no
 loopback port to listen on: `client._sandboxed`) nothing is started and nothing is said. The check reads PyPI
-(`newest.py`: its index page for cad, `pypi.org/simple/cad/` as JSON, the newest release that is not yanked: the sign
-that there is something to take, never what is installed) and the project's notices (`api.texttocad.dev/v1/notices`),
+(`newest.py`: its index page for cad, `pypi.org/simple/cad/` as JSON, the newest release with a file not yanked that
+this computer can take, so a release whose wheel for this system is not uploaded yet is not named: the sign that there
+is something to take, never what is installed) and the project's notices (`api.texttocad.dev/v1/notices`),
 kept together in `releases.json`; then, where the switch is on and an update is due, it begins it (`trigger`); with
 the switch off it does nothing more, and the button and `cad update` read what it found. A person's ask (`cad update`,
 and the viewer's button, which is `cad update`'s) updates at once. A viewer's start is never an update. Holding a

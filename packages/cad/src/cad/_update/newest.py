@@ -10,8 +10,12 @@ taken by ``claim``, once across processes, then read by ``feed``):
 
   It is PyPI's index, the standard every package index answers by (PEP 691) and the very page uv resolves ``cad``
   from, so what cad reads and what uv installs are told by one document: each file of the project by name, with
-  ``yanked``. ``latest`` is the newest plain ``X.Y.Z`` that has a file not yanked. It is the sign that a newer release is out, never what is installed: uv finds the newest itself as the update
-  begins (``auto_update.build``). A release is held back from every computer by yanking it on PyPI, and nothing else:
+  ``yanked``. ``latest`` is the newest plain ``X.Y.Z`` that has a file not yanked that this computer can take (a
+  wheel for any system or for its own system and machine, or a source archive: ``takes``), so while a release's
+  wheels, one a system, are uploaded one after another, or where an upload stopped partway, a computer whose wheel
+  is not there yet is not told of the release (uv could not take it, and its update would fail on it). It is the
+  sign that a newer release is out, never what is installed: uv finds the newest itself as the update begins
+  (``auto_update.build``). A release is held back from every computer by yanking it on PyPI, and nothing else:
   no hour's wait, no list of held releases. The ``cad`` project also lists another owner's releases of 2020 (0.8 to
   1.1.2), every one of them yanked, so none is ever read.
 - **The notices** (``GET /v1/notices``, ``cad/_state/services.py``: ``{"notices": [...]}``), the project's words
@@ -41,6 +45,7 @@ import json
 import logging
 import os
 import re
+import sys
 import threading
 import time
 from pathlib import Path
@@ -235,6 +240,51 @@ PYPI_MAX_BYTES = 16 * 1024 * 1024  # the index page lists every file of every re
 INDEX_JSON = "application/vnd.pypi.simple.v1+json"
 # A file of the project by its name on the index: a wheel's or an sdist's, and its version.
 _FILE = re.compile(r"cad-([^-]+?)(?:-.+\.whl|\.tar\.gz|\.zip)")
+# A wheel's platform tag as the system and the machine it is for (``takes``): Linux's (glibc's and musl's), macOS's
+# and Windows' own forms. A machine by one name for all three systems (``here``).
+_LINUX_TAG = re.compile(r"(?:(?:many|musl)linux_\d+_\d+|manylinux1|manylinux2010|manylinux2014|linux)_(.+)")
+_MAC_TAG = re.compile(r"macosx_\d+_\d+_(arm64|x86_64|universal2)")
+_WINDOWS_TAGS = {"win_amd64": "x86_64", "win_arm64": "arm64", "win32": "x86"}
+_MACHINES = {"amd64": "x86_64", "x64": "x86_64", "x86_64": "x86_64", "aarch64": "arm64", "arm64": "arm64",
+             "i386": "x86", "i686": "x86", "x86": "x86"}
+_ASK = object()  # ``pypi``'s computer: this one (``here``)
+
+
+def here() -> tuple[str, str] | None:
+    """This computer as a wheel's platform tag names one: its system (``linux``, ``darwin``, ``windows``) and its
+    machine (``x86_64``, ``arm64``, ``x86``); None for another system, or a machine of another name (every file is
+    then taken for one it can take, ``takes``). Never raises."""
+    try:
+        import platform
+
+        machine = _MACHINES.get(platform.machine().lower())
+    except Exception:  # noqa: BLE001 - a machine that cannot be told is no reason to name no release
+        return None
+    system = ("windows" if sys.platform == "win32" else "darwin" if sys.platform == "darwin"
+              else "linux" if sys.platform.startswith("linux") else None)
+    return (system, machine) if system and machine else None
+
+
+def takes(filename: str, computer: tuple[str, str] | None) -> bool:
+    """Whether ``computer`` (``here``) can take the project's file ``filename``: a source archive, a wheel for any
+    system, or one with a platform tag of its system and machine. A tag of another form is taken for one it can take,
+    and so is every file where the computer is not known: a release is left out only where each of its files is
+    for another system or machine, never by a minimum version of a system (uv judges that as it installs)."""
+    if computer is None or not filename.endswith(".whl"):
+        return True
+    for tag in filename[:-len(".whl")].rsplit("-", 1)[-1].split("."):
+        linux, mac = _LINUX_TAG.fullmatch(tag), _MAC_TAG.fullmatch(tag)
+        if linux:
+            found = "linux", {_MACHINES.get(linux[1], linux[1])}
+        elif mac:
+            found = "darwin", {"arm64", "x86_64"} if mac[1] == "universal2" else {mac[1]}
+        elif tag in _WINDOWS_TAGS:
+            found = "windows", {_WINDOWS_TAGS[tag]}
+        else:
+            return True  # ``any``, or a tag of a form not read here
+        if found[0] == computer[0] and computer[1] in found[1]:
+            return True
+    return False
 
 
 def pypi_url() -> str:
@@ -267,20 +317,22 @@ def _get_within(url: str, seconds: float, accept: str = "application/json") -> A
     return found[0] if found else None
 
 
-def pypi(*, get: Callable[[str], Any] | None = None) -> dict[str, Any] | None:
+def pypi(*, get: Callable[[str], Any] | None = None, computer: Any = _ASK) -> dict[str, Any] | None:
     """cad's newest release on PyPI's index (``<CAD_PYPI_URL>/cad/``), ``{"latest"}`` (see the module): the newest
-    plain ``X.Y.Z`` with a file that is not yanked (``yanked`` false or absent: true, or the reason, is a yank). None
-    where PyPI could not be asked or named no such release. Asked once, ``TIMEOUT_SECONDS`` at most."""
+    plain ``X.Y.Z`` with a file that is not yanked (``yanked`` false or absent: true, or the reason, is a yank) and that
+    this computer can take (``takes``; ``computer``: ``here``'s). None where PyPI could not be asked or named no such
+    release. Asked once, ``TIMEOUT_SECONDS`` at most."""
     found = (get or (lambda url: _get_within(url, TIMEOUT_SECONDS, INDEX_JSON)))(f"{pypi_url()}/cad/")
     files = found.get("files") if isinstance(found, dict) else None
     if not isinstance(files, list):
         return None
+    computer = here() if computer is _ASK else computer
     out = []
     for file in files:
         name = file.get("filename") if isinstance(file, dict) else None
         named = _FILE.fullmatch(name) if isinstance(name, str) else None
         numbers = parse_release(named[1]) if named else None
-        if numbers is not None and not file.get("yanked"):
+        if numbers is not None and not file.get("yanked") and takes(name, computer):
             out.append(numbers)
     return {"latest": ".".join(map(str, max(out)))} if out else None
 

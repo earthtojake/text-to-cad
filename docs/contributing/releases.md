@@ -552,6 +552,11 @@ gh workflow run release-publish.yml --ref main            # or -f publish=false 
   the resume. A fix anywhere else in the tree ships with a new bump, since the resume builds the
   release commit as it was.
 - The PyPI upload is idempotent, and a push of the install branches that changes nothing is a no-op.
+  Resume an upload that stopped partway at once: `cad`'s five wheels, one for each system, are one
+  upload. While only some of them are on PyPI, 0.11.19 to 0.11.22 see the release on every computer,
+  and where that computer's wheel is not there their update fails ("the release has no build for this
+  computer") and tries again an hour later, then 2, 4, 8 and 16 hours later. From 0.12 on, a computer
+  is told of a release only once its own wheel is there.
 - A failed docs deploy is redeployed on its own
   ([Redeploying the docs site](#redeploying-the-docs-site)).
 - A run that pushed the tag and failed before the GitHub Release is not resumed this way, since the

@@ -391,10 +391,13 @@ Windows x86_64 ([A document's reader](#a-documents-reader-tier-1)). 0.11.22 was 
 CAD kernel it fetched to build a model or open a STEP or DXF (`cadquery-ocp-novtk` 8.0, the only kernel it takes)
 has wheels for the same five systems and no source distribution, so 0.11 built nothing anywhere else either.
 Where 0.11.22 is installed on another system all the same (Linux with musl, as on Alpine; glibc older than 2.28;
-Windows on Arm), nothing tells you 0.12 cannot come: uv resolves the newest release that has a wheel there,
-0.11.22, so its update takes 0.11.22 for the newest, while the plugin, which follows the newest release, is
-0.12's and asks for `cad update`, which cannot bring 0.12. Run cad on one of the five systems (on Windows, under
-WSL, whose Linux is one of them).
+Windows on Arm), its update finds 0.12 on PyPI and asks uv for it, and uv has no wheel of it for that system: the
+attempt fails and changes nothing, "the release has no build for this computer", with "nothing to do: this computer
+cannot take the release, and cad tries each newer one by itself". 0.11.22 tries again by itself an hour later, then
+2, 4, 8 and 16 hours later, then once a day, each try one run of uv that restarts nothing; `cad update` and
+`cad doctor` say the same, and after three days a `cad` command says it once a day. The plugin, which follows the
+newest release, is 0.12's and asks for `cad update`, which cannot bring 0.12. Run cad on one of the five systems (on
+Windows, under WSL, whose Linux is one of them).
 
 ## The HTTP API (tier 4)
 
