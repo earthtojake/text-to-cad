@@ -83,8 +83,8 @@ class PlacementTest(MemoCase):
             self.assertEqual([node.label for node in nodes], [node.label for node in sources])
             for node, source in zip(nodes, sources):
                 self.assertIsNot(node, source)
-                if node.children and hasattr(bd.Shape, "_placed"):
-                    # build123d 0.14 rebuilds a placed assembly's compound from its children.
+                if node.children:
+                    # build123d rebuilds a placed assembly's compound from its children.
                     self.assertTrue(_held(node) == [child.wrapped.TShape() for child in node.children], node.label)
                 else:
                     self.assertTrue(node.wrapped.TShape() == source.wrapped.TShape(), node.label)
@@ -103,6 +103,28 @@ class PlacementTest(MemoCase):
         moved.children[1].color = bd.Color(0, 0, 1)
         self.assertEqual(outer.children[1].label, "ball")
         self.assertIsNone(outer.children[1]._color)
+
+
+    def test_a_deep_copy_is_build123d_s_own_on_the_same_tshapes(self) -> None:
+        import build123d as bd
+
+        with memo.run(None):
+            arm, hand = bd.Box(1, 1, 1), bd.Pos(5, 0, 0) * bd.Cylinder(1, 2)
+            arm.label, hand.label = "arm", "hand"
+            bd.RigidJoint("wrist", arm, bd.Location((0, 0, 1)))
+            bd.RigidJoint("wrist", hand, bd.Location((0, 0, -1)))
+            arm.joints["wrist"].attach(hand.joints["wrist"])
+            kit = bd.Compound(children=[arm, hand], label="kit")
+            copied, lone = copy.deepcopy(kit), copy.deepcopy(arm)
+        # As build123d copies: the copy's joints are its own and connected within it, and a copied
+        # child stands outside the assembly it came from -- each leaf on the source's TShape.
+        self.assertIs(copied.children[0].joints["wrist"].parent, copied.children[0])
+        self.assertIs(copied.children[0].joints["wrist"].connected_to, copied.children[1].joints["wrist"])
+        self.assertEqual(_held(copied), [child.wrapped.TShape() for child in copied.children])
+        self.assertIsNone(lone.parent)
+        self.assertIs(arm.parent, kit)
+        for placed, source in ((copied.children[0], arm), (copied.children[1], hand), (lone, arm)):
+            self.assertTrue(placed.wrapped.TShape() == source.wrapped.TShape(), placed.label)
 
 
 class CopyOnWriteTest(MemoCase):

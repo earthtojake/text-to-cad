@@ -77,6 +77,18 @@ class HitTest(MemoCase):
         self.assertTrue(rounded2.wrapped.TShape() == rounded.wrapped.TShape())
         self.assertEqual(run.tally["misses"], cold["misses"])
 
+    def test_a_loft_is_a_hit(self) -> None:
+        def model():
+            import build123d as bd
+
+            return bd.loft([bd.Rectangle(4, 4).face(), bd.Pos(0, 0, 5) * bd.Circle(1).face()])
+
+        cold_loft, cold, _ = _run(model)
+        hot_loft, hot, _ = _run(model)
+        self.assertEqual((cold["hits"], hot["misses"]), (0, 0))
+        # build123d's loft() wraps what the hit hands back: the same geometry.
+        self.assertTrue(hot_loft.wrapped.TShape() == cold_loft.wrapped.TShape())
+
     def test_every_miss_makes_its_downstream_miss(self) -> None:
         (_box, cut, rounded), _, _ = _run(self._model)
         (box2, cut2, rounded2), hot, _ = _run(self._model, 1.2)
