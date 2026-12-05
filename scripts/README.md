@@ -255,13 +255,21 @@ where those files ship, so these scripts are what produces them.
   texts in `licenses/` and the tree's sources' digest; that the page's module its build's manifest names is this
   tree's build of it, loaded as the page loads it, with the notice and texts beside it, and the wheel's one copy;
   that it requires no `libcad` and its licence says what it carries; and that a wheel built from cad's source
-  alone (an sdist's) is refused in one line. `CAD_KEEP_WHEEL=1` keeps the wheels in `CAD_WHEEL_OUT_DIR`. Called by `test.yml` and `release-publish.yml`.
+  alone (an sdist's) is refused in one line. `CAD_KEEP_WHEEL=1` keeps the wheels in `CAD_WHEEL_OUT_DIR`. Called by `distributions.sh` and the install rehearsals' workflows.
+- `distributions.sh CORES OUT TAG...` — what a release uploads to PyPI, built and held, into `OUT` (which must
+  be empty): cad's wheel for each platform `CORES` holds a library for (`cad-core-<target>` folders, as `Publish
+  Release`'s `core` job hands them over), those wheels and the aliases checked (`check-wheel-contents.sh`), the
+  aliases' wheels and sdists built beside them, `OUT` holding exactly cad's wheels for the `TAG`s named and the
+  aliases' files at `VERSION`, and each `cad` wheel's listing holding the built runtime. After `bundle.sh`. Called
+  by `release-publish.yml` with the five platforms and by `test.yml` (`packaging`) with the one its run links, so
+  that no line of it first runs at a release.
 - `wheel_contents.py build OUT [--library FILE] [--platform TAG]` — cad's wheel for one platform, into `OUT`:
   `packages/cad` staged, and into the copy's `src/cad/_libcad/` libcad's native library (`FILE`, else the one
   `packages/libcad/dist` holds for this system), OCCT's licence texts and the sources' digest, then built and
-  tagged `py3-none-TAG` (else this machine's platform); prints the wheel.
-  `stage` and `verify` are `check-wheel-contents.sh`'s. Called by `check-wheel-contents.sh`, `test-installed.sh`,
-  `test.yml`, `wheels.yml`, the install rehearsals and `release-publish.yml`.
+  tagged `py3-none-TAG` (else this machine's platform); prints the wheel. `build OUT --cores DIR` builds one for
+  each `cad-core-<target>` folder of `DIR`, from its library and the tag its `platform` file holds.
+  `stage` and `verify` are `check-wheel-contents.sh`'s. Called by `check-wheel-contents.sh`, `distributions.sh`,
+  `test-installed.sh`, `test.yml`, `wheels.yml` and the install rehearsals.
 - `plugin_zip.py --out PATH | --check` — builds the plugin ZIP OpenAI's plugin
   submission portal takes (the archive's root holding `.codex-plugin/`, `skills/`,
   `LICENSE` and every file the manifest names, with the MCP config as the root

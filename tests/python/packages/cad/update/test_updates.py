@@ -128,6 +128,8 @@ class UpdatesTest(unittest.TestCase):
                  file("cad-1.1.2.tar.gz", "This project changed hands"), file("cad-1.0.zip", True),
                  file("cadgen-9.9.9-py3-none-any.whl"), file("cad_server-9.9.9.tar.gz"), {"filename": 7}, "words",
                  {"filename": "cad-0.12.3-cp314-cp314-win_amd64.whl"}]  # no `yanked`: not yanked
+        # On a computer that takes a Windows x86_64 wheel (``here``; elsewhere the next test).
+        self.enterContext(mock.patch.object(updates, "here", return_value=("windows", "x86_64")))
         self.assertEqual(updates.pypi(get=answer({"meta": {"api-version": "1.4"}, "name": "cad", "files": files})),
                          {"latest": "0.12.3"})
         self.assertEqual(asked, ["https://pypi.org/simple/cad/"])
@@ -143,6 +145,52 @@ class UpdatesTest(unittest.TestCase):
         updates.pypi(get=answer(None))
         self.assertEqual(asked[-1], "http://127.0.0.1:9/pypi/cad/", "a test's stand-in")
         self.assertFalse((self.tmp / updates.FILE).exists(), "the kept file untouched")
+
+    def test_a_release_is_named_where_it_has_a_file_this_computer_can_take(self) -> None:
+        """A release's wheels, one a system, reach PyPI one after another: until this computer's is there, or where
+        the upload stopped before it, the release is not named here, where uv could not take it. A wheel for any
+        system and a source archive are anyone's; a tag of a form not read here is taken for one this computer can
+        take, and so is every file where the computer is not known."""
+        file = lambda name: {"filename": name, "yanked": False}  # noqa: E731
+        files = [file("cad-0.11.22-py3-none-any.whl"), file("cad-0.12.0-py3-none-macosx_11_0_arm64.whl"),
+                 file("cad-0.12.0-py3-none-macosx_11_0_x86_64.whl"),
+                 file("cad-0.12.0-py3-none-manylinux_2_28_aarch64.whl")]
+        answer = lambda url: {"files": files}  # noqa: E731
+        for computer, latest in ((("darwin", "arm64"), "0.12.0"), (("darwin", "x86_64"), "0.12.0"),
+                                 (("linux", "arm64"), "0.12.0"), (("linux", "x86_64"), "0.11.22"),
+                                 (("windows", "x86_64"), "0.11.22"), (None, "0.12.0")):
+            with self.subTest(computer=computer):
+                self.assertEqual(updates.pypi(get=answer, computer=computer), {"latest": latest})
+        files.append(file("cad-0.12.0-py3-none-win_amd64.whl"))
+        self.assertEqual(updates.pypi(get=answer, computer=("windows", "x86_64")), {"latest": "0.12.0"},
+                         "its own wheel there")
+        with mock.patch.object(updates, "here", return_value=("linux", "x86_64")):
+            self.assertEqual(updates.pypi(get=answer), {"latest": "0.11.22"}, "this computer's, by default")
+        for name, computer, taken in (
+                ("cad-1.0.0.tar.gz", ("linux", "x86_64"), True),
+                ("cad-1.0.0-py3-none-any.whl", ("windows", "arm64"), True),
+                ("cad-1.0.0-py3-none-manylinux_2_28_x86_64.whl", ("linux", "x86_64"), True),
+                ("cad-1.0.0-py3-none-musllinux_1_2_x86_64.whl", ("linux", "x86_64"), True),
+                ("cad-1.0.0-py3-none-manylinux2014_aarch64.manylinux_2_17_aarch64.whl", ("linux", "arm64"), True),
+                ("cad-1.0.0-py3-none-manylinux_2_28_x86_64.whl", ("linux", "arm64"), False),
+                ("cad-1.0.0-py3-none-manylinux_2_28_x86_64.whl", ("darwin", "x86_64"), False),
+                ("cad-1.0.0-py3-none-macosx_11_0_universal2.whl", ("darwin", "arm64"), True),
+                ("cad-1.0.0-py3-none-macosx_11_0_arm64.whl", ("darwin", "x86_64"), False),
+                ("cad-1.0.0-py3-none-win_amd64.whl", ("windows", "x86_64"), True),
+                ("cad-1.0.0-py3-none-win_amd64.whl", ("windows", "arm64"), False),
+                ("cad-1.0.0-py3-none-win32.whl", ("windows", "x86"), True),
+                ("cad-1.0.0-py3-none-freebsd_14_0_amd64.whl", ("linux", "x86_64"), True),  # a form not read here
+                ("cad-1.0.0-py3-none-win_amd64.whl", None, True)):
+            with self.subTest(name=name, computer=computer):
+                self.assertEqual(updates.takes(name, computer), taken)
+        for system, machine, found in (
+                ("linux", "x86_64", ("linux", "x86_64")), ("linux", "aarch64", ("linux", "arm64")),
+                ("darwin", "arm64", ("darwin", "arm64")), ("darwin", "x86_64", ("darwin", "x86_64")),
+                ("win32", "AMD64", ("windows", "x86_64")), ("win32", "ARM64", ("windows", "arm64")),
+                ("linux", "riscv64", None), ("freebsd14", "amd64", None)):
+            with self.subTest(system=system, machine=machine), mock.patch.object(updates.sys, "platform", system), \
+                    mock.patch("platform.machine", return_value=machine):
+                self.assertEqual(updates.here(), found)
 
     def test_pypi_is_read_from_a_stand_in_as_the_index_s_json_and_never_waited_on_past_its_bound(self) -> None:
         import http.server

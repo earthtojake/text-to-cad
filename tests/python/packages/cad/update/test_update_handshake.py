@@ -29,8 +29,11 @@ that module taking one JSON argument, and keeps writing that record. The two sid
   (``outcomes``), ``beat``, ``phase`` and ``from``; the others it reads where they are there.
 - While B runs, A goes by its own clock and rules: how long without a beat before a server of the release being left
   starts again, and before the attempt is lost (``silent_seconds``); the variable B sets for every command it runs,
-  so the server it starts on the way back is let through (``worker_env``); and the lock both hold for the record
-  (``lock``).
+  so the server it starts on the way back is let through (``worker_env``); the lock both hold for the record
+  (``lock``); and the lock B holds for its life (``alive``), by which A, from the release that added it, takes an
+  attempt silent past ``lost`` (a computer asleep holds the beat back) for underway while it is held. A B that holds
+  none is judged by its beat alone, as every A before that release judges every B: the lock only keeps an attempt
+  underway, never ends one.
 - ``told`` is written by the older release and read by the newer: here, what this release sends. A worker may use
   any key that every release still updating this way sends, and needs none of them (it can find each itself). A
   later release may stop sending a key where the workers after it do without. What can never be done is the
@@ -194,11 +197,13 @@ def surface() -> dict:
         "phases": ["repairing", "switching"],
         # What A reads of B's run beside the record's keys: the outcomes it knows, the variable B sets for every
         # command it runs (A's server, started by B on the way back, does not stand aside for it), the lock both hold
-        # for the record, and how long A goes without a beat before a server of the release being left starts again
-        # (``leaving``) and before it takes the attempt for lost.
+        # for the record, the lock B holds for its life (``alive``: its name by the attempt's ``at`` in
+        # milliseconds), and how long A goes without a beat before a server of the release being left starts again
+        # (``leaving``) and before it takes the attempt for lost, its life lock let go.
         "outcomes": sorted({"underway", *auto_update.ENDED}),
         "worker_env": auto_update.WORKER_ENV,
         "lock": file_lock.STATE_LOCK,
+        "alive": auto_update.ALIVE,
         "silent_seconds": {"leaving": auto_update.LEAVING_SECONDS, "lost": auto_update.LOST_SECONDS},
         "notices": updates.ADDRESS,  # under the service's base: what ``apps/api`` keeps answering for A
     }

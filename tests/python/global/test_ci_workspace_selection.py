@@ -704,6 +704,7 @@ class ChangesRunWhatCanBreak(unittest.TestCase):
             "scripts/test/test-js.sh": jobs_on("core_js", "web_ui", "web_client", "mcp"),
             "scripts/test/test-floor.sh": jobs_on("floor"),
             "scripts/test/test-installed.sh": jobs_on("packaging"),
+            "scripts/release/distributions.sh": jobs_on("packaging"),
             # The fea skill's own suite needs the kernel.
             "skills/fea/SKILL.md": jobs_on("skills"),
         }

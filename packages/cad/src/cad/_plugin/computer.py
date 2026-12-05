@@ -14,6 +14,7 @@ The standard library alone.
 
 from __future__ import annotations
 
+import errno
 import json
 import os
 import re
@@ -43,7 +44,7 @@ HOMEBREW = ("/opt/homebrew/bin", "/usr/local/bin", "/home/linuxbrew/.linuxbrew/b
 # How a step failed, in a word chosen where it failed: a command did not answer in time and was stopped; a command
 # ended with a non-zero exit status (or could not start); GitHub could not be reached (by us, or by a command that
 # said so: ``NETWORK_SAID``); an error no row foresaw; or anything else (a copy that is not ours in the way, a file
-# that cannot be edited safely).
+# that cannot be edited safely, a folder the system will not let it write: ``unwritable``).
 TIMEOUT, COMMAND, NETWORK, EXCEPTION, OTHER = "timeout", "command", "network", "exception", "other"
 REASONS = (TIMEOUT, COMMAND, NETWORK, EXCEPTION, OTHER)
 # The exit status of a command stopped because it did not answer in time, as ``timeout(1)`` says one.
@@ -53,6 +54,12 @@ STOPPED = 124
 NETWORK_SAID = re.compile(r"could not resolve host|failed to connect|unable to access|connection refused"
                           r"|connection timed out|network is unreachable|\bssl|econnrefused|enotfound|etimedout"
                           r"|getaddrinfo", re.IGNORECASE)
+# The system's errors where it will not let a step write (``unwritable``). ``NOT_A_FOLDER``: something that is not a
+# folder where one must be (a file in the way of a folder, or of a folder above it). ``CANNOT_WRITE``: no permission
+# (on Windows, also a file another program holds), a folder where a file must be, a disk read-only or full.
+NOT_A_FOLDER = (errno.EEXIST, errno.ENOTDIR)
+CANNOT_WRITE = (errno.EACCES, errno.EPERM, errno.EISDIR, errno.EROFS, errno.ENOSPC,
+                getattr(errno, "EDQUOT", errno.ENOSPC))
 # The words of a line that says what went wrong (``Ran.last``): an app's command often ends with advice after it.
 ERROR_SAID = re.compile(r"\b(?:error|failed|fatal|unable|could not|denied|not found)", re.IGNORECASE)
 # How much of that line a reason keeps.
@@ -93,12 +100,44 @@ class Ran:
         return line[:LAST_CHARACTERS] if line else f"exit status {self.code}"
 
 
+def named(argv: Sequence[Any]) -> str:
+    """A command by its name, as a failure says it: its program (without Windows' ``.exe``, ``.cmd`` or ``.bat``) and
+    the first two words after it that name what it does, never an option, a value or a path: ``git fetch`` for
+    ``git -C <folder> fetch --quiet ...``, ``git clone`` for ``git clone --quiet ...``, ``claude plugin marketplace``
+    for ``claude plugin marketplace add <repo>``."""
+    program = Path(str(argv[0]))
+    words = [program.stem if program.suffix.lower() in (".exe", ".cmd", ".bat") else program.name]
+    for word in (str(part) for part in argv[1:]):
+        if re.fullmatch(r"[a-z][a-z0-9-]*", word):
+            words.append(word)
+            if len(words) == 3:
+                break
+        elif len(words) > 1:
+            break
+    return " ".join(words)
+
+
 class Failed(Exception):
     """One app's step failed: the message says why, in a few words, and ``reason`` in one (``REASONS``)."""
 
     def __init__(self, message: str, reason: str = OTHER) -> None:
         super().__init__(message)
         self.reason = reason
+
+
+def unwritable(here: Here, error: BaseException) -> Optional[Failed]:
+    """The failure ``error`` is where the system would not let a step write a file or folder (``NOT_A_FOLDER``,
+    ``CANNOT_WRITE``): the computer's state, which the person can change, never a mistake of cad's own (``OTHER``).
+    It names the nearest place that is there (a folder that could not be made, by the folder it was to be made in)
+    and gives the system's words for why. None for any other error."""
+    if not isinstance(error, OSError) or not error.filename or error.errno not in (*NOT_A_FOLDER, *CANNOT_WRITE):
+        return None
+    place = Path(os.fsdecode(error.filename))
+    while not (place.exists() or place.is_symlink()) and place.parent != place:
+        place = place.parent
+    if error.errno in NOT_A_FOLDER and not place.is_dir():
+        return Failed(f"{here.shown(place)} is not a folder: left alone (move it away, then run this again)")
+    return Failed(f"{here.shown(place)} cannot be written ({error.strerror or error})")
 
 
 class Here:
@@ -180,9 +219,11 @@ class Here:
         return Ran(process.returncode, (out or b"").decode("utf-8", "replace"))
 
     def must(self, argv: Sequence[Any], **options: Any) -> Ran:
+        """``run``, and ``Failed`` where the command failed: the command by its name (``named``), and its most
+        telling line (``Ran.last``)."""
         ran = self.run(argv, **options)
         if not ran.ok:
-            raise Failed(f"`{' '.join(str(word) for word in argv[1:3])}` said: {ran.last()}", ran.reason)
+            raise Failed(f"`{named(argv)}` said: {ran.last()}", ran.reason)
         return ran
 
     # Where cad keeps its state (cad's own `state_dir`, and Windows 0.10.0's): a plugin folder an earlier installer
@@ -267,6 +308,12 @@ def table(value: Any) -> Dict[str, Any]:
 
 # --- removing, never half ---------------------------------------------------------------------------
 
+# The hidden folders a run makes beside what it changes, on the same disk, and deletes as it goes: a copy being made
+# (``copy_tree``, Cursor's clone), the one it replaces (``swap``), one being deleted (``discard``). A run ended where it
+# stood (a server's run past its hard stop, a kill, the computer turned off) runs no ``finally`` and leaves them: the
+# next run deletes them as it comes to that folder (``tidy``).
+STAGED, HELD, TRASH = ".text-to-cad-new-", ".text-to-cad-old-", ".text-to-cad-trash-"
+
 
 def _rmtree(path: Path) -> None:
     """A folder deleted, read-only files too (Windows will not delete a read-only file, and git marks its packs
@@ -290,14 +337,14 @@ def discard(path: Path) -> None:
     """A link unlinked (never what it points at), a file deleted, a folder moved out of its place in one rename
     and then deleted: never half a folder left where an app reads it. The folder is moved into a hidden folder
     beside it, one level down, where no app looks for a plugin or a skill; if deleting it there fails, what is
-    left is out of the way."""
+    left is out of the way, and a later run deletes it (``tidy``)."""
     path = Path(path)
     if path.is_symlink() or path.is_file():
         path.unlink()
         return
     if not path.exists():
         return
-    trash = Path(tempfile.mkdtemp(prefix=".text-to-cad-trash-", dir=str(path.parent)))
+    trash = Path(tempfile.mkdtemp(prefix=TRASH, dir=str(path.parent)))
     rename(str(path), str(trash / path.name))
     try:
         _rmtree(trash)
@@ -311,7 +358,7 @@ def copy_tree(source: Path, target: Path) -> bool:
     once the new one is whole, and comes back if the swap fails. Whether there was an old one."""
     target = Path(target)
     target.parent.mkdir(parents=True, exist_ok=True)
-    staging = Path(tempfile.mkdtemp(prefix=".text-to-cad-new-", dir=str(target.parent)))
+    staging = Path(tempfile.mkdtemp(prefix=STAGED, dir=str(target.parent)))
     try:
         staged = staging / target.name
         shutil.copytree(str(source), str(staged), symlinks=False,
@@ -328,7 +375,7 @@ def swap(staged: Path, target: Path) -> bool:
     if not (target.exists() or target.is_symlink()):
         rename(str(staged), str(target))
         return False
-    held = Path(tempfile.mkdtemp(prefix=".text-to-cad-old-", dir=str(target.parent)))
+    held = Path(tempfile.mkdtemp(prefix=HELD, dir=str(target.parent)))
     try:
         rename(str(target), str(held / target.name))
         try:
@@ -343,6 +390,26 @@ def swap(staged: Path, target: Path) -> bool:
         except OSError:
             pass
     return True
+
+
+def tidy(folder: Path) -> None:
+    """What a run ended where it stood left in ``folder`` (the folders ``STAGED``, ``HELD`` and ``TRASH`` name, each of
+    ours: half a copy, the copy it replaced, one on its way out), deleted where it can be, quietly; one that cannot be
+    (a file another program holds, on Windows) stays for a later run. One run at a time changes the apps' folders
+    (``plugin_catch_up.run_lock``), so none of them is another run's work under way. A row calls it on each folder it
+    changes, before it changes it, and the loose cleanup on each folder it reads."""
+    try:
+        found = [path for path in Path(folder).iterdir() if path.name.startswith((STAGED, HELD, TRASH))]
+    except OSError:
+        return  # no such folder, or one this run may not read: nothing of ours to find there
+    for path in found:
+        try:
+            if path.is_dir() and not path.is_symlink():
+                _rmtree(path)
+            else:
+                path.unlink()
+        except OSError:
+            pass
 
 
 def same_path(one: Any, other: Any) -> bool:

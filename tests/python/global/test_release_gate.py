@@ -20,7 +20,17 @@ from tests.python.support.paths import REPO_ROOT
 
 WORKFLOW = (REPO_ROOT / ".github/workflows/release-publish.yml").read_text(encoding="utf-8")
 PREPARE_WORKFLOW = (REPO_ROOT / ".github/workflows/release-prepare.yml").read_text(encoding="utf-8")
-JOBS = dict(re.findall(r"^  ([a-z][\w-]*):\n(.*?)(?=^  [a-z][\w-]*:\n|\Z)", WORKFLOW.split("\njobs:\n", 1)[1], re.M | re.S))
+TEST_WORKFLOW = (REPO_ROOT / ".github/workflows/test.yml").read_text(encoding="utf-8")
+WHEELS_WORKFLOW = (REPO_ROOT / ".github/workflows/wheels.yml").read_text(encoding="utf-8")
+
+
+def jobs_of(workflow: str) -> dict[str, str]:
+    return dict(re.findall(r"^  ([a-z][\w-]*):\n(.*?)(?=^  [a-z][\w-]*:\n|\Z)", workflow.split("\njobs:\n", 1)[1],
+                           re.M | re.S))
+
+
+JOBS = jobs_of(WORKFLOW)
+PLATFORMS = ["manylinux_2_28_x86_64", "manylinux_2_28_aarch64", "macosx_11_0_arm64", "macosx_11_0_x86_64", "win_amd64"]
 
 def load(name: str, path: str):
     spec = importlib.util.spec_from_file_location(name, REPO_ROOT / path)
@@ -148,16 +158,29 @@ class PublishGate(unittest.TestCase):
 
     def test_every_platform_s_library_is_linked_its_wheel_tested_before_pypi(self):
         core = JOBS["core"]
-        self.assertEqual(re.findall(r"tag: (\S+)", core), ["manylinux_2_28_x86_64", "manylinux_2_28_aarch64",
-                                                           "macosx_11_0_arm64", "macosx_11_0_x86_64", "win_amd64"])
+        self.assertEqual(re.findall(r"tag: (\S+)", core), PLATFORMS)
         self.assertIn("uses: ./.github/actions/libcad-native", core)
         self.assertIn("name: cad-core-${{ matrix.target }}", core)
         self.assertEqual(condition("core"), condition("publish").replace(" && needs.core.result == 'success'", ""))
         wheel_test = JOBS["wheel-test"]
         self.assertEqual(re.findall(r"tag: (\S+)", wheel_test), re.findall(r"tag: (\S+)", core))
         self.assertIn("packages/libcad/tools/wheelcheck.py wheel", wheel_test)
-        self.assertIn('"$bin/cad" inspect', wheel_test)
+        # Installed with what it requires, and asked for its version, the loader, the doctor and a read of the
+        # document the publish job's engine wrote: one command, which cad wheels runs on each platform's wheel
+        # too, so it has run on all five platforms before a release runs it.
+        asked = 'packages/libcad/tools/wheelcheck.py install "$RUNNER_TEMP/dist/cad-$VERSION-py3-none-$TAG.whl"'
+        self.assertIn(asked, wheel_test)
+        self.assertIn('--document "$RUNNER_TEMP/document/solid.xbf"', wheel_test)
         self.assertNotIn("--no-deps", wheel_test)
+        rehearsed = jobs_of(WHEELS_WORKFLOW)["wheel"]
+        self.assertEqual(re.findall(r"tag: (\S+)", rehearsed), PLATFORMS)
+        self.assertIn("python packages/libcad/tools/wheelcheck.py install tmp/ci/wheel/cad-*.whl "
+                      "--document tmp/ci/fixtures/solid.xbf", rehearsed)
+        check = (REPO_ROOT / "packages/libcad/tools/wheelcheck.py").read_text(encoding="utf-8")
+        install = re.search(r"^def install\(.*?(?=^def |^# )", check, re.M | re.S)[0]
+        for word in ('"pip", "install"', '"--version"', "LOADS", '"doctor"', '"inspect"'):
+            self.assertIn(word, install)
+        self.assertNotIn("--no-deps", install)
         self.assertIn("- wheel-test", JOBS["pypi"])
 
     def test_the_release_bundles_the_viewer_and_the_cad_app_as_the_release(self):
@@ -180,26 +203,105 @@ class PublishGate(unittest.TestCase):
 
     def test_the_release_builds_the_four_projects_and_installs_its_three_wheels_together(self):
         publish = JOBS["publish"]
-        # cad's wheel for each platform the core job linked a library for, then the aliases' wheels and sdists.
-        self.assertIn("python3 scripts/release/wheel_contents.py build dist --library", publish)
-        self.assertIn("for project in aliases/cad-server aliases/cad-mcp aliases/cadgen; do\n"
-                      "            python3 -m build --outdir dist \"packages/$project\"", publish)
-        self.assertIn("scripts/release/check-wheel-contents.sh dist/cad-*.whl", publish)
-        # Exactly cad's five platforms' wheels and the aliases' wheels and sdists at the release, nothing else.
-        check = publish.split("- name: Check the distributions are the release's\n", 1)[1].split("\n      - name: ", 1)[0]
-        tags = re.search(r"for tag in ([\w ]+); do", check)[1].split()
-        self.assertEqual(tags, ["manylinux_2_28_x86_64", "manylinux_2_28_aarch64", "macosx_11_0_arm64",
-                                "macosx_11_0_x86_64", "win_amd64"])
-        self.assertIn('expected+=("cad-$VERSION-py3-none-$tag.whl")', check)
-        self.assertEqual({project.replace("-", "_") for project in pypi_release.PROJECTS},
-                         {"cad", *re.search(r"for name in ([\w ]+); do", check)[1].split()})
-        self.assertNotIn("cad-$VERSION.tar.gz", check)
+        # cad's wheel for each platform the core job linked a library for, then the aliases' wheels and sdists,
+        # built and held by one script, for the five platforms and no other.
+        step = publish.split("- name: Build and check the distributions\n", 1)[1].split("\n      - name: ", 1)[0]
+        ran = re.search(r'scripts/release/distributions\.sh "\$RUNNER_TEMP/core" dist((?: \\\n\s+| \w+)+)\n', step)
+        self.assertEqual(ran[1].replace("\\", " ").split(), PLATFORMS)
+        script = (REPO_ROOT / "scripts/release/distributions.sh").read_text(encoding="utf-8")
+        self.assertIn('"$SCRIPT_DIR/wheel_contents.py" build "$OUT" --cores "$CORES"', script)
+        self.assertIn('"$SCRIPT_DIR/check-wheel-contents.sh" "$OUT"/cad-*.whl', script)
+        self.assertRegex(script, r'for project in cad-server cad-mcp cadgen; do\n(?:.*\n){1,2}'
+                                 r'\s+"\$PYTHON_BIN" -m build --outdir "\$OUT" "\$SCRATCH/\$project"')
+        # Exactly cad's wheels for the platforms named and the aliases' wheels and sdists at the release, nothing else.
+        self.assertIn('for tag in "${TAGS[@]}"; do\n  expected+=("cad-$VERSION-py3-none-$tag.whl")', script)
+        # Each alias by its project's name, its files' by that name with its hyphens as underscores.
+        named = re.findall(r"for project in ([\w -]+); do", script)
+        self.assertEqual([set(found.split()) for found in named], [set(pypi_release.PROJECTS) - {"cad"}] * 2)
+        self.assertIn('  name="${project//-/_}"', script)
+        self.assertIn('expected+=("$name-$VERSION-py3-none-any.whl" "$name-$VERSION.tar.gz")', script)
+        self.assertNotIn("cad-$VERSION.tar.gz", script)
+        self.assertIn('if [ "$found" != "$wanted" ]; then', script)
+        # Each wheel that ships carries the runtime the bundle built, by its own listing.
+        for path in ("cad/_static/viewer/index.html", "cad/_static/mcp/shell.html", "cad/_static/mcp/app.js",
+                     "cad/_static/viewer/libcad/manifest.json", "cad/_libcad/licenses/LICENSE_LGPL_21.txt"):
+            self.assertIn(f'"{path}",', script.split("== the runtime in each of cad's wheels", 1)[1])
         install = publish.split("- name: Install the built wheels and exercise them\n", 1)[1].split("\n      - name: ", 1)[0]
         self.assertIn("dist/cad-[0-9]*-manylinux_2_28_x86_64.whl", install)
         self.assertIn("dist/cad_server-*.whl dist/cad_mcp-*.whl", install)
         self.assertIn("scripts/test/test-installed.sh --wheels dist", install)
         self.assertIn('"$RUNNER_TEMP/install-test/bin/cad-mcp" --help', install)
-        self.assertIn("find dist -name 'cad-[0-9]*.whl'", publish)
+
+    def test_what_builds_the_release_s_distributions_runs_on_every_change_to_what_ships(self):
+        # A step that only a release runs is first run on the day of the release, with nothing left to do about a
+        # mistake in it but to fix it and release again. So the release builds nothing by lines of its own: the
+        # publish job runs the script Test's packaging job runs, from a library laid out as the core job hands
+        # one over, and that job then installs what the script built.
+        publish, packaging = JOBS["publish"], jobs_of(TEST_WORKFLOW)["packaging"]
+        self.assertNotIn("wheel_contents.py", publish)
+        self.assertNotIn("check-wheel-contents.sh ", publish)
+        self.assertNotIn("-m build", publish)
+        step = packaging.split("- name: Build and check the distributions as a release does\n", 1)[1]
+        step = step.split("\n      - name: ", 1)[0]
+        self.assertIn('core="$RUNNER_TEMP/core/cad-core-$TARGET"', step)
+        self.assertIn('cp packages/libcad/dist/libcad.so packages/libcad/dist/library.json "$core/"', step)
+        self.assertIn("printf '%s\\n' \"$TAG\" >\"$core/platform\"", step)
+        self.assertIn('scripts/release/distributions.sh "$RUNNER_TEMP/core" "$RUNNER_TEMP/distributions" "$TAG"', step)
+        self.assertIn("TAG: ${{ steps.library.outputs.platform }}", step)
+        self.assertIn('scripts/test/test-installed.sh --wheels "$RUNNER_TEMP/distributions"', packaging)
+        # The core job hands the same three files over, under the same names.
+        handed = JOBS["core"].split("- name: Hand the library to the publish job\n", 1)[1]
+        for name in ("${{ matrix.library }}", "library.json", "platform"):
+            self.assertIn(f"packages/libcad/dist/{name}\n", handed)
+        self.assertIn("printf '%s\\n' \"$TAG\" >packages/libcad/dist/platform", JOBS["core"])
+
+    def test_a_script_the_release_runs_is_one_a_pull_request_runs_or_a_test_holds(self):
+        # Every script the publish and wheel-test jobs run or hand on, by its path: a Test or cad wheels job runs it,
+        # or a policy test names it (builds with it, loads it or runs it against a stand-in), or it is the one that
+        # acts at a release alone, named here with what rehearses it. A script added to those jobs that nothing
+        # else runs fails here, before a release finds out.
+        release_only = {
+            # The tag and the GitHub Release: `--dry-run` in a rehearsal, the rest on main alone.
+            "scripts/release/publish-github-release.sh": "a rehearsal on build-test",
+        }
+        named = set(re.findall(r"(?<![\w./-])((?:scripts|packages/libcad/(?:scripts|tools))/[\w./-]+\.(?:sh|py|mjs))",
+                               JOBS["publish"] + JOBS["wheel-test"]))
+        self.assertGreater(len(named), 8)
+        policy = "".join(path.read_text(encoding="utf-8") for path in sorted((REPO_ROOT / "tests/python/global").glob("test_*.py"))
+                         if path.name != "test_release_gate.py")
+        unproven = sorted(path for path in named - set(release_only)
+                          if path not in TEST_WORKFLOW and path not in WHEELS_WORKFLOW and path not in policy)
+        self.assertEqual(unproven, [])
+        self.assertEqual(sorted(set(release_only) - named), [], "no longer run by the release: take it out")
+
+    def test_the_publish_job_s_own_lines_are_few_and_each_is_known(self):
+        # A step's lines written in the workflow run nowhere else. The publish job keeps six such steps, each of
+        # one or two commands or a loop over files; anything longer belongs in a script a Test job runs. A new one
+        # is added here on purpose, with what proves it before the release that first runs it.
+        inline = re.findall(r"^      - name: (.+)\n(?:(?!      - name: )(?!        run: ).*\n)*        run: \|\n",
+                            JOBS["publish"], re.M)
+        self.assertEqual(inline, [
+            "Hold the shipped view core to the engine",  # test.yml's libcad job, the same two commands
+            "Archive OCCT for WebAssembly where no release carries its key",
+            "Collect the pages' source maps",
+            "Build and check the distributions",
+            "Install the built wheels and exercise them",
+            "Rehearsal summary (build-test)",
+        ])
+
+    def test_a_failed_listing_of_releases_is_never_taken_for_no_release(self):
+        # `wasm.sh released` ends 1 where no release carries OCCT's archive and 2 where the releases could not be
+        # listed: only the first packs one, and the second stops the release rather than attach a duplicate.
+        step = JOBS["publish"].split("- name: Archive OCCT for WebAssembly where no release carries its key\n", 1)[1]
+        step = step.split("\n      - name: ", 1)[0]
+        script = (REPO_ROOT / "packages/libcad/scripts/wasm.sh").read_text(encoding="utf-8")
+        self.assertIn("# Exit 1: no release does; exit 2: the releases could not be listed", script)
+        self.assertNotRegex(step, r"if packages/libcad/scripts/wasm\.sh released")
+        self.assertIn("wasm.sh released --releases \"$GITHUB_API_URL/repos/$GITHUB_REPOSITORY/releases\" || status=$?", step)
+        packs = step.split('case "$status" in', 1)[1]
+        self.assertRegex(packs, r"(?s)\n\s+1\)\n\s+packages/libcad/scripts/wasm\.sh pack .*?packed=true")
+        self.assertRegex(packs, r"(?s)\n\s+\*\)\n\s+echo \"::error::.*?\n\s+exit 1\n")
+        self.assertEqual(packs.count("wasm.sh pack"), 1)
 
     def test_installers_get_the_version_only_once_pypi_serves_it(self):
         # The library uploaded and listed by PyPI's index -- what uv resolves a pin through -- before the others,

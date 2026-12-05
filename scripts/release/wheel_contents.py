@@ -10,6 +10,11 @@
         else `uv build --wheel`, else `pip wheel`) and tagged py3-none-TAG (a manylinux tag the library's build holds
         to, say), else this machine's platform. The page's module goes in with the page's build (_static/viewer/libcad,
         scripts/bundle/bundle.sh). The source tree is never written. Prints the wheel.
+    wheel_contents.py build OUT --cores DIR
+        cad's wheel for each platform a release ships, into OUT: one for each folder DIR holds, as Publish Release's
+        core job hands a platform's over (cad-core-<target>: that platform's native library, and `platform`, a
+        file holding its wheel's tag). A folder with no library, or more than one, or no tag, builds nothing.
+        Prints each wheel.
 """
 
 from __future__ import annotations
@@ -18,6 +23,7 @@ import argparse
 import importlib.util
 from collections import Counter
 from pathlib import Path
+import re
 import shutil
 import subprocess
 import sys
@@ -118,6 +124,29 @@ def build(out: Path, library: Path | None, platform: str | None, dist: Path = LI
     return wanted[0]
 
 
+def cores(folder: Path) -> list[tuple[Path, str]]:
+    """What each platform's folder of ``folder`` holds, as Publish Release's core job hands it over
+    (``cad-core-<target>``): its native library and its wheel's platform tag, the text of its ``platform`` file. In
+    the folders' order by name; a folder that holds no library, more than one, or no tag is refused, and so is a
+    ``folder`` that holds none, or two for one tag."""
+    found = []
+    for core in sorted(path for path in folder.glob("cad-core-*") if path.is_dir()):
+        libraries = [core / name for name in sorted(set(NATIVE.values())) if (core / name).is_file()]
+        if len(libraries) != 1:
+            raise ValueError(f"{core} holds {', '.join(path.name for path in libraries) or 'no native library'}, "
+                             f"not one of {', '.join(sorted(set(NATIVE.values())))}")
+        tag = (core / "platform").read_text(encoding="utf-8").strip() if (core / "platform").is_file() else ""
+        if not re.fullmatch(r"[A-Za-z0-9_]+", tag):
+            raise ValueError(f"{core / 'platform'} names no platform tag of a wheel ({tag!r})")
+        found.append((libraries[0], tag))
+    if not found:
+        raise ValueError(f"{folder} holds no cad-core-<target> folder")
+    tags = [tag for _, tag in found]
+    if len(set(tags)) != len(tags):
+        raise ValueError(f"{folder} holds two folders for one platform: {', '.join(tags)}")
+    return found
+
+
 if __name__ == "__main__":
     usage = __doc__.split("\n\n", 1)[1]
     if len(sys.argv) >= 2 and sys.argv[1] == "build":
@@ -125,9 +154,16 @@ if __name__ == "__main__":
         parser.add_argument("out", type=Path)
         parser.add_argument("--library", type=Path)
         parser.add_argument("--platform")
+        parser.add_argument("--cores", type=Path)
         args = parser.parse_args(sys.argv[2:])
+        if args.cores and (args.library or args.platform):
+            parser.error("--cores names each platform's library and tag: no --library or --platform beside it")
         try:
-            print(build(args.out.resolve(), args.library and args.library.resolve(), args.platform))
+            if args.cores:
+                for library, platform in cores(args.cores.resolve()):
+                    print(build(args.out.resolve(), library, platform), flush=True)
+            else:
+                print(build(args.out.resolve(), args.library and args.library.resolve(), args.platform))
         except ValueError as error:
             raise SystemExit(str(error)) from error
         raise SystemExit(0)

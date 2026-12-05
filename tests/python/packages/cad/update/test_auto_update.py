@@ -31,6 +31,7 @@ from cad._internal import atomic_replace
 from cad._engine.previous import version
 from cad._update import newest as updates
 from cad._update import auto as auto_update, updater as helper, check as update_check
+from cad._state import file_lock
 from cad._cli import auto_update as command, plugin as plugin_command
 from tests.python.support.agent_apps import a_home_of_its_own
 
@@ -1053,6 +1054,110 @@ class BeatTest(Case):
             self.assertTrue(auto_update.begin("0.2.0") is not None)
         self.assertEqual([(kw["outcome"], kw["cause"]) for kw in counted], [("lost", "lost")])
 
+    # A worker that runs, as a process of its own: its beat held back (none in the test's time), as a computer asleep
+    # holds it back. It says it has begun, then waits to be ended.
+    LIVING = ("import json, sys\n"
+              "from cad._update import updater\n"
+              "beat = updater.Beat(json.loads(sys.argv[1]), every=3600)\n"
+              "print('begun', flush=True)\n"
+              "sys.stdin.read()\n")
+
+    def test_an_attempt_whose_worker_runs_is_underway_however_long_a_sleep_held_its_beat_back(self) -> None:
+        """A computer asleep holds the worker's beat back: woken, the record's beat is as old as the sleep was long
+        until the next, up to a minute later, and the hourly check, due by the wall clock, may run first. The
+        attempt's lock, which the worker holds for its life (``alive``), keeps it underway: nothing counted ``lost``,
+        no second attempt begun. Once the worker's process has ended, killed, the system lets the lock go: the attempt
+        is lost, counted once, and the next begins, the lock's file removed."""
+        from tests.python.support.paths import SOURCE_PATH
+
+        counted: list[dict] = []
+        record = self.state / auto_update.RECORD
+
+        def check(at: float):  # the hourly check at ``at`` by the wall clock, which begins an update where one is due
+            return (self.feed("0.2.0"), mock.patch.object(auto_update.subprocess, "Popen"),
+                    mock.patch.object(auto_update.time, "time", return_value=at),
+                    mock.patch("cad._telemetry.recorder.update", side_effect=lambda **kw: counted.append(kw)))
+
+        feed, popen, clock, sent = check(time.time())
+        with feed, popen, clock, sent:
+            self.assertTrue(auto_update.trigger("0.2.0"))
+        first = auto_update.last()
+        worker = subprocess.Popen([sys.executable, "-c", self.LIVING, json.dumps({"record": str(record),
+                                                                                  "at": first["at"]})],
+                                  stdin=subprocess.PIPE, stdout=subprocess.PIPE, text=True,
+                                  env={**os.environ, "PYTHONPATH": SOURCE_PATH})
+        self.addCleanup(worker.wait, 60)
+        self.addCleanup(worker.kill)
+        self.addCleanup(worker.stdout.close)
+        self.addCleanup(worker.stdin.close)
+        self.assertEqual(worker.stdout.readline().strip(), "begun")
+        woken = first["beat"] + 2 * auto_update.HOUR  # two hours asleep: the beat as old, the next try due
+        feed, popen, clock, sent = check(woken)
+        with feed, popen as started, clock, sent:
+            self.assertIsNone(auto_update.trigger("0.2.0"), "underway: its worker runs")
+            self.assertIsNotNone(auto_update.underway(), "underway to every reader")
+            self.assertIsNone(auto_update.cause(auto_update.last()))
+            self.assertIsNone(auto_update.event(auto_update.last()), "not counted: it has not ended")
+        started.assert_not_called()
+        self.assertEqual((auto_update.last(), counted), (first, []), "no second attempt, nothing counted lost")
+        self.assertTrue(auto_update.alive(first), "the worker's lock held")
+        worker.kill()
+        worker.wait(60)
+        until = time.monotonic() + 30  # the system lets the lock go as the process ends: on Windows within moments
+        while auto_update.alive(first) and time.monotonic() < until:
+            time.sleep(0.05)
+        feed, popen, clock, sent = check(woken + 60)
+        with feed, popen, clock, sent:
+            self.assertEqual(auto_update.cause(auto_update.last()), "lost", "its worker ended without a word")
+            self.assertIsNotNone(auto_update.trigger("0.2.0"), "the next begins")
+        self.assertEqual([(kw["outcome"], kw["cause"]) for kw in counted], [("lost", "lost")])
+        self.assertNotEqual(auto_update.last()["at"], first["at"])
+        self.assertFalse(auto_update.alive_lock(first["at"]).exists(), "the lock its killed worker left removed")
+
+    def test_the_beat_holds_the_attempt_s_lock_for_the_worker_s_life_and_lets_it_go_as_it_stops(self) -> None:
+        record = self.tmp / "auto-update.json"
+        found = {"release": "0.2.0", "at": 5.0, "beat": 5.0, "outcome": "underway"}
+        record.write_text(json.dumps(found), encoding="utf-8")
+        told = {"record": str(record), "at": 5.0}
+        lock = auto_update.alive_lock(5.0, self.tmp)
+        self.assertEqual(lock.name, "auto-update-alive-5000.lock", "named by the attempt's begin in milliseconds")
+        self.assertFalse(auto_update.alive(found, self.tmp))
+        self.assertFalse(lock.exists(), "a reader that finds no lock makes none")
+        beat = helper.Beat(told, every=3600)
+        self.addCleanup(beat.stop)
+        # Tried from another handle, as another process tries it.
+        self.assertTrue(auto_update.alive(found, self.tmp), "held while the worker runs")
+        self.assertFalse(auto_update.alive({**found, "at": 6.0}, self.tmp), "another attempt's is not")
+        self.assertIsNone(helper.life_lock(told), "one holder at a time: a second goes by its beat alone")
+        beat.stop()
+        self.assertFalse(auto_update.alive(found, self.tmp), "let go as the beat stops, before the outcome is written")
+        self.assertFalse(lock.exists(), "its file removed")
+        self.assertIsNone(helper.life_lock({"record": str(record), "at": "soon"}), "no attempt it can name: none")
+        seen: list[bool] = []
+
+        def update(told, mark):
+            seen.append(auto_update.alive(found, self.tmp))
+            return {"outcome": "failed", "at": 5.0}
+
+        with mock.patch.object(helper, "update", side_effect=update):
+            helper.main({**told, "log": None})
+        self.assertEqual((seen, lock.exists()), ([True], False), "held through the update, and let go at its end")
+
+    def test_an_attempt_s_claim_removes_the_locks_no_process_holds(self) -> None:
+        """A worker that was killed leaves its lock's file (its own end removes it): the next attempt's claim removes
+        every one no process holds, and leaves one held (a worker taken for lost, silent past its six hours, that runs
+        on) and every other file."""
+        self.state.mkdir(parents=True, exist_ok=True)
+        left, held = (self.state / auto_update.ALIVE.format(at=at) for at in (1000, 2000))
+        other = self.state / "auto-update-alive-soon.lock"
+        for path in (left, held, other):
+            path.write_bytes(b"")
+        with file_lock.exclusive(held), self.feed("0.2.0"), mock.patch.object(auto_update.subprocess, "Popen"):
+            self.assertTrue(auto_update.trigger("0.2.0"))
+        self.assertEqual((left.exists(), held.exists(), other.exists()), (False, True, True))
+        self.assertFalse(auto_update.alive_lock(auto_update.last()["at"]).exists(),
+                         "the trigger's own let go and removed once uv's build ended")
+
 
 class StaleServerTest(Case):
     """A server older than what its own environment runs, which is the release wanted already (another update, or
@@ -1297,6 +1402,55 @@ class HelperCommandTest(Case):
         self.assertEqual((found["release"], found["asked"], told["target"], told["start"]),
                          ("0.2.1", True, "0.2.1", True))
 
+    def test_a_person_s_ask_during_the_build_stays_in_the_record_and_reaches_the_worker(self) -> None:
+        # uv's build of the newest cad takes seconds or minutes, and the viewer's button first shows during it: a
+        # person's ask then joins the attempt (``_claim`` marks its record ``asked``). What the trigger writes after
+        # the build is the record as it is by then, never the copy its own claim returned.
+        record = self.state / auto_update.RECORD
+
+        def joined(named, code=0):
+            def build(uv, timeout=None):
+                said, found = auto_update._claim(release="0.2.0", wanted="0.2.0", version="0.1.0", automatic=False)
+                self.assertEqual((said, found["asked"]), (auto_update.UNDERWAY, True))
+                return named, code, f"cad {named}\n" if named else "error: no network\n"
+            return mock.patch.object(auto_update, "build", side_effect=build)
+
+        with joined("0.2.0"), mock.patch.object(auto_update.subprocess, "Popen") as popen:
+            kept = auto_update.trigger("0.2.0")
+        told = json.loads(popen.call_args.args[0][-1])
+        self.assertEqual((kept["asked"], auto_update.last()["asked"], told["asked"]), (True, True, True),
+                         "the ask is in the record and in what the worker is told: it waits for no page")
+        self.assertEqual((auto_update.last()["release"], auto_update.last()["outcome"], auto_update.last()["phase"]),
+                         ("0.2.0", "underway", "waiting"))
+        # The same where the attempt ends in the trigger: nothing newer built, no build at all, no worker started.
+        for name, build, popen, ended in (
+                ("current", joined("0.1.0"), mock.patch.object(auto_update.subprocess, "Popen"), "current"),
+                ("unbuilt", joined(None, 2), mock.patch.object(auto_update.subprocess, "Popen"), "failed"),
+                ("no worker", joined("0.2.0"),
+                 mock.patch.object(auto_update.subprocess, "Popen", side_effect=OSError("no such file")), "failed")):
+            with self.subTest(name=name):
+                record.unlink()
+                (self.state / auto_update.TRIED).unlink()  # no try of the release behind it: one is due
+                with build, popen:
+                    auto_update.trigger("0.2.0")
+                self.assertEqual((auto_update.last()["outcome"], auto_update.last()["asked"]), (ended, True),
+                                 "counted, and answered to the person who waits on it, as asked for")
+
+    def test_an_attempt_taken_for_lost_during_the_build_writes_nothing_over_the_one_begun_since(self) -> None:
+        # A build that outlasts ``LOST_SECONDS`` without a beat (a computer asleep) is taken for lost by another
+        # process, which begins an attempt of its own: the record is that one's, and so is the worker.
+        record = self.state / auto_update.RECORD
+
+        def build(uv, timeout=None):
+            auto_update._keep(record, {**auto_update.last(), "at": auto_update.last()["at"] + 1500.0, "tries": 2})
+            return "0.2.0", 0, "cad 0.2.0\n"
+
+        with mock.patch.object(auto_update, "build", side_effect=build), \
+                mock.patch.object(auto_update.subprocess, "Popen") as popen:
+            self.assertIsNone(auto_update.trigger("0.2.0"))
+        popen.assert_not_called()
+        self.assertEqual((auto_update.last()["tries"], auto_update.last()["outcome"]), (2, "underway"))
+
     def test_the_worker_is_told_whether_a_server_is_wanted_after_it(self) -> None:
         self.assertTrue(json.loads(self.triggered()[0][-1])["start"], "a server ran: it starts again")
         self.assertFalse(json.loads(self.triggered(automatic=False, start=False)[0][-1])["start"])
@@ -1344,8 +1498,10 @@ class HelperCommandTest(Case):
 
         def slow(uv, timeout=None):
             kept = auto_update.last()
-            # Twenty-one minutes into the build, by the record: past ``LOST_SECONDS`` with no beat.
+            # Twenty-one minutes into the build, by the record: past ``LOST_SECONDS`` with no beat (a computer asleep
+            # holds it back). The trigger holds the attempt's lock through the build, as the worker does after it.
             auto_update._keep(self.state / auto_update.RECORD, {**kept, "beat": kept["at"] - 21 * 60})
+            seen["held"] = auto_update.alive(kept)
             seen["lapsed"] = auto_update.underway() is not None
             seen["beating"].mark()  # what the beat does each minute
             seen["underway"], seen["leaving"] = auto_update.underway() is not None, auto_update.leaving()
@@ -1363,10 +1519,12 @@ class HelperCommandTest(Case):
         with mock.patch.object(auto_update.subprocess, "Popen"), mock.patch.object(auto_update, "build", side_effect=slow), \
                 mock.patch.object(auto_update, "_beating", side_effect=started):
             self.assertTrue(auto_update.trigger("0.2.0"))
-        self.assertEqual((seen["lapsed"], seen["underway"], seen["leaving"], seen["phase"]),
-                         (False, True, False, "waiting"), "without a beat it would be lost; with it, it is underway")
+        self.assertEqual((seen["held"], seen["lapsed"], seen["underway"], seen["leaving"], seen["phase"]),
+                         (True, True, True, False, "waiting"),
+                         "its lock held, it is underway without a beat; beaten, it is underway by its beat too")
         seen["stop"].assert_called_once_with()
         self.assertFalse(seen["beating"].thread.is_alive(), "no beat of the trigger's once the worker has the attempt")
+        self.assertFalse(auto_update.alive(auto_update.last()), "nor its lock: the worker takes the attempt's")
 
     def test_where_uv_cannot_build_the_release_the_attempt_fails_with_uv_s_cause_and_nothing_is_touched(self) -> None:
         """Offline, PyPI down, no such release: uv cannot build the worker's environment, so no worker starts and
@@ -1543,6 +1701,10 @@ class WorkerTest(unittest.TestCase):
                          (["tool upgrade cad", "server start"], "current", "0.1.0"))
         self.assertEqual(found["detail"], "cad 0.1.0 is the newest release this install takes, though uv built cad "
                                           "0.2.0: a range in uv's record of the install, or its Python, holds it back")
+        # Held back from that release (``held``): said so, and not tried again by itself.
+        self.assertEqual((found["cause"], auto_update.cause(found), auto_update.event(found)["cause"]),
+                         ("held", "held", "held"))
+        self.assertNotIn("cause", self.update(target=None), "nothing newer built: no cause")
 
     def test_a_failed_download_leaves_cad_as_it_was_and_says_why_from_uv_s_words(self) -> None:
         """uv downloads and prepares a release before it changes the environment: where that fails, nothing changed,
@@ -2120,11 +2282,24 @@ class WorkerTest(unittest.TestCase):
             with self.subTest(kept=written):
                 receipt.write_text(f"[tool]\nrequirements = {written}\n", encoding="utf-8")
                 self.assertFalse(auto_update.capped(self.prefix))
+        # The person's range that leaves the release out is read from the record before anything is stopped: the
+        # viewer runs on, nothing is upgraded, and the attempt holds the release back (``held``).
         receipt.write_text('[tool]\nrequirements = [{ name = "cad", specifier = "<0.13" }]\n', encoding="utf-8")
+        self.installed, self.serving = "0.1.0", "0.1.0"
+        self.ran.clear(), self.calls.clear(), self.phases.clear()
+        found = helper.update(told, run=run, mark=self.phases.append)
+        self.assertEqual((found["outcome"], found["cause"], found["release"], self.commands(), self.calls,
+                          self.serving), ("current", "held", "0.1.0", [], [], "0.1.0"), found)
+        self.assertEqual(found["detail"], "cad 0.1.0 is the newest release this install takes: uv's record of it asks "
+                                          "for cad<0.13, which leaves cad 1.0.0 out, and nothing was changed")
+        self.assertNotIn("switching", self.phases)
+        # A range it cannot read (a pre-release in it) is the upgrade's to find out: held all the same, after it.
+        receipt.write_text('[tool]\nrequirements = [{ name = "cad", specifier = "<0.13.0rc1" }]\n', encoding="utf-8")
         self.installed, self.serving = "0.1.0", "0.1.0"
         self.ran.clear()
         found = helper.update(told, run=run, mark=self.phases.append)
-        self.assertEqual((found["outcome"], self.commands()), ("current", ["tool upgrade cad", "server start"]), found)
+        self.assertEqual((found["outcome"], found["cause"], self.commands()),
+                         ("current", "held", ["tool upgrade cad", "server start"]), found)
         self.assertIn("a range in uv's record of the install, or its Python, holds it back", found["detail"])
         # Nothing newer was built: a cap changes nothing.
         capped = '[tool]\nrequirements = [{ name = "cad", specifier = "<1" }]\n'
@@ -2897,8 +3072,15 @@ class UpdateCommandTest(Case):
     def typed(self, answer=None, *, raises: Exception | None = None, looks=(), argv=()):
         from cad._cli import update as typed
 
+        def alive(running, record, waiting, told):
+            """A look whose attempt underway is one whose worker beats: begun and beaten just now, by the clock the
+            wait judges it by (one whose beat a test names is left as the test wrote it)."""
+            if isinstance(record, dict) and record.get("outcome") == "underway" and "beat" not in record:
+                record = {**record, "at": time.time(), "beat": time.time()}
+            return running, record, waiting, told
+
         out, err = io.StringIO(), io.StringIO()
-        looks = iter(looks)
+        looks = iter(alive(*look) for look in looks)
         with mock.patch.object(client, "request", return_value=answer, side_effect=raises) as request, \
                 mock.patch.object(typed, "look", side_effect=lambda *_a: next(looks)), \
                 mock.patch.object(typed.time, "sleep"), redirect_stdout(out), redirect_stderr(err):
@@ -3060,6 +3242,23 @@ class UpdateCommandTest(Case):
                          "cad update: could not update cad 0.1.0 to 0.2.0, as the disk is full: free room on the disk, "
                          "then cad tries again by itself; `cad update` tries now\n", "no log: none named")
 
+    def test_a_release_uv_s_record_of_the_install_keeps_out_is_said_with_what_to_do_never_as_the_newest(self) -> None:
+        # The newest release this install takes is not the newest release: the line says why the newer one did not
+        # come and the one command that takes it, and ends 1.
+        from cad._cli import update as typed
+
+        answer = {"ok": True, "updating": "0.2.0", "from": "0.1.0", "since": 5.0}
+        held = {"release": "0.1.0", "wanted": "0.2.0", "at": 5.0, "outcome": "current", "cause": "held",
+                "start": False, "detail": "cad 0.1.0 is the newest release this install takes: x"}
+        line = (f"as {auto_update.in_words('held')}: install cad again, which takes the newest release and keeps no "
+                "range: `uv tool install --force cad`")
+        self.assertEqual(self.typed(answer, looks=[("0.1.0", held, None, True)])[:3],
+                         (1, "", f"cad update: could not update cad 0.1.0 to 0.2.0, {line}\n"))
+        lines = []
+        self.assertEqual(typed.ended({**held, "wanted": None}, "0.1.0", "0.1.0", lambda said: lines.append(said) or 1),
+                         1, "PyPI not asked: no release named")
+        self.assertEqual(lines, [f"could not update cad 0.1.0 to the newest release, {line}"])
+
     def test_the_update_is_said_once_as_it_switches(self) -> None:
         answer = {"ok": True, "updating": "0.2.0", "from": "0.1.0", "since": 5.0}
         switching = {"release": "0.2.0", "at": 5.0, "outcome": "underway", "phase": "switching"}
@@ -3078,11 +3277,35 @@ class UpdateCommandTest(Case):
 
         said: list[str] = []
         clock = iter(range(0, 10_000, 100))
-        code = typed.wait(lambda: (None, {"release": "0.2.0", "at": 5.0, "outcome": "underway"}, None, False), "0.1.0",
+        # An attempt that is alive all the while: its worker beats (the time the record's times are judged by is
+        # the test's own, a moment after its begin).
+        underway = {"release": "0.2.0", "at": 5.0, "beat": 5.0, "phase": "waiting", "outcome": "underway"}
+        code = typed.wait(lambda: (None, underway, None, False), "0.1.0",
                           5.0, said=lambda words: said.append(words) or 1, clock=lambda: float(next(clock)),
-                          sleep=lambda _s: None)
+                          sleep=lambda _s: None, now=lambda: 6.0)
         self.assertEqual((code, said), (1, ["the update of cad 0.1.0 is still underway after 30 minutes: run "
                                             "`cad --version` later to see where it ended"]))
+
+    def test_it_ends_on_an_attempt_whose_worker_died_and_says_so(self) -> None:
+        # A worker that was killed writes nothing more: its record stays underway for good. The wait ends once the
+        # attempt is no longer believed (no beat for ``LOST_SECONDS``), with the cause in words and what to do, never
+        # after half an hour with "still underway"; and at once where the worker itself said it crashed.
+        from cad._cli import update as typed
+
+        underway = {"release": "0.2.0", "at": 5.0, "beat": 65.0, "phase": "waiting", "outcome": "underway"}
+        for record, wall, looks in (
+                (underway, [70.0, 600.0, 65.0 + auto_update.LOST_SECONDS], 3),
+                ({**underway, "cause": "helper_crash", "detail": "ValueError: x"}, [70.0], 1)):
+            with self.subTest(cause=record.get("cause", "lost")):
+                said: list[str] = []
+                times, seen = iter(wall), []
+                code = typed.wait(lambda: seen.append(1) or ("0.1.0", record, None, True), "0.1.0", 5.0,
+                                  said=lambda words: said.append(words) or 1, clock=lambda: 0.0,
+                                  sleep=lambda _s: None, now=lambda: next(times))
+                word = record.get("cause", "lost")
+                self.assertEqual((code, len(seen)), (1, looks))
+                self.assertEqual(said, [f"could not update cad 0.1.0 to 0.2.0, as {auto_update.in_words(word)}: "
+                                        f"{auto_update.advice(word)}"])
 
     def test_an_install_again_whole_is_said_once_and_waited_for_but_on_windows_the_command_ends(self) -> None:
         """The worker installs cad again whole (``repairing``). ``cad update`` says so once and waits for how it ends,
@@ -3098,7 +3321,7 @@ class UpdateCommandTest(Case):
             out, err, looked, said = io.StringIO(), io.StringIO(), iter(looks), []
             with redirect_stdout(out), redirect_stderr(err):
                 code = typed.wait(lambda: next(looked), "0.1.0", 5.0, said=lambda words: said.append(words) or 1,
-                                  sleep=lambda _s: None, windows=windows)
+                                  sleep=lambda _s: None, windows=windows, now=lambda: 6.0)  # a moment after its begin
             return code, out.getvalue(), err.getvalue().splitlines(), said
 
         installed = {"release": "0.2.0", "at": 5.0, "outcome": "installed", "started": "started"}
@@ -3268,6 +3491,15 @@ class DoctorTest(Case):
         status, said, more = doctor._attempt()
         self.assertIn("is held back", said)
         self.assertEqual(more, [auto_update.advice("start_failed")])
+        # Held back by uv's record of the install, which keeps cad from the release: said so, and the reinstall under.
+        auto_update._keep(self.state / auto_update.RECORD, {
+            "release": "0.1.0", "wanted": "0.2.0", "from": "0.1.0", "at": time.time() + 2, "tries": 1,
+            "installer": "uv", "outcome": "current", "cause": "held", "start": False, "detail": "cad 0.1.0 is it"})
+        status, said, more = doctor._attempt()
+        self.assertEqual(status, doctor.WARNING)
+        self.assertIn("is held back: uv's record of this install keeps cad from it, so cad waits for the next release",
+                      said)
+        self.assertEqual(more, [auto_update.advice("held")])
 
     def test_the_fix_check_is_there_only_where_something_is_wrong_and_says_the_one_thing_to_do(self) -> None:
         from cad._cli import doctor
@@ -4108,6 +4340,28 @@ class StartFailedRuleTest(Case):
             self.assertEqual(auto_update.due(now=time.time() + 2 * auto_update.DAY), "0.2.1",
                              "the next release is tried by itself")
 
+    def test_a_release_uv_s_record_of_the_install_keeps_out_is_held_back_as_one_whose_server_did_not_start(self):
+        """``held``: the upgrade keeps to uv's record of the install, which leaves the release out, so a try of it
+        again by itself would take nothing (and stop the viewer for it where the record could not tell first);
+        ``cad update`` still tries it, and the next release is tried by itself."""
+        now = 1_000_000.0
+        held = {"release": "0.1.0", "wanted": "0.2.0", "from": "0.1.0", "at": now, "tries": 1, "outcome": "current",
+                "cause": "held", "start": False, "reported": True}
+        with self.feed("0.2.0", {"0": "0.2.0"}), mock.patch.object(auto_update.subprocess, "Popen"):
+            for asked in (False, True):
+                with self.subTest(asked=asked):
+                    (self.state / auto_update.TRIED).unlink(missing_ok=True)
+                    auto_update._keep(self.state / auto_update.RECORD, {**held, "asked": asked})
+                    book = auto_update.tries(now + 2)
+                    self.assertEqual((book["tried"]["0.2.0"]["tries"], book["tried"]["0.2.0"]["cause"]),
+                                     (0 if asked else 1, "held"))
+                    self.assertTrue(auto_update.given_up("0.2.0", book))
+                    self.assertIsNone(auto_update.due(now=now + 2 * auto_update.DAY), "not days later either")
+            self.assertEqual(auto_update.begin("0.2.0")["outcome"], "underway", "`cad update` tries it")
+        with self.feed("0.2.1", {"0": "0.2.1"}):
+            self.assertEqual(auto_update.due(now=time.time() + 2 * auto_update.DAY), "0.2.1",
+                             "the next release is tried by itself")
+
     def test_a_person_s_own_update_that_ended_so_holds_the_release_back_as_an_automatic_try_does(self) -> None:
         """A typed update spends no try, and what it showed stands all the same: the server restored a moment ago is
         not stopped again for the same release."""
@@ -4177,6 +4431,17 @@ class NoticeTest(Case):
         with self.feed("0.2.0", {"0": "0.2.0"}):
             self.assertIsNone(self.notice(7 * day), "a release behind starts afresh")
             self.assertIsNone(self.notice(9 * day), "a healthy computer: a release out two days, nothing said")
+
+    def test_commands_that_end_at_the_same_moment_say_it_once_between_them(self) -> None:
+        # Two commands read the note before either wrote that the line was said: the one that takes the state
+        # folder's lock second judges by the file as it is then, and says nothing.
+        later = self.T0 + 3 * auto_update.DAY
+        seen = {"from": "0.1.0", "behind": "0.2.0", "since": self.T0}
+        auto_update._keep(self.state / auto_update.NOTICE, {**seen, "said": later})  # the other command, just now
+        with self.feed("0.2.0", {"0": "0.2.0"}), \
+                mock.patch.object(auto_update, "_lag", return_value=("0.1.0", "0.2.0", seen)):  # read before that
+            self.assertIsNone(auto_update.notice(now=later + 1.0))
+        self.assertEqual(self.kept(), {**seen, "said": later})
 
     def test_a_cad_updated_since_starts_afresh(self) -> None:
         with self.feed("0.3.0", {"0": "0.3.0"}):
@@ -4593,6 +4858,44 @@ class TheServerStopsTest(unittest.TestCase):
                         found.close()
                         self.assertEqual(len(client.sweep(stop=True, seconds=60.0)["stopped"]), 1)
                     self.assertIsNone(client._connect())
+
+
+class HoldsBackTest(unittest.TestCase):
+    """The requirement in uv's receipt that keeps cad from a release (``auto_update.holds_back``), read by the rules of
+    Python's version specifiers for plain release numbers: the worker knows from it, before it stops anything, that
+    the upgrade would take nothing. None where it lets the release in, is cad's own cap of a major, or cannot be read."""
+
+    def test_a_range_or_pin_that_leaves_the_release_out_is_named_and_nothing_else_is(self) -> None:
+        with tempfile.TemporaryDirectory() as root:
+            receipt = Path(root) / "uv-receipt.toml"
+            for specifier, target, held in (
+                    ("<0.12", "0.12.0", "cad<0.12"), ("<0.12", "0.11.23", None), ("<=0.12", "0.12.0", None),
+                    ("<=0.12", "0.12.1", "cad<=0.12"), (">=0.11, <0.12", "0.12.0", "cad>=0.11,<0.12"),
+                    ("~=0.11.0", "0.11.30", None), ("~=0.11.0", "0.12.0", "cad~=0.11.0"), ("~=0.11", "0.12.0", None),
+                    ("~=0.11", "1.0.0", "cad~=0.11"), ("==0.11.*", "0.11.9", None),
+                    ("==0.11.*", "0.12.0", "cad==0.11.*"), ("!=0.12.0", "0.12.0", "cad!=0.12.0"),
+                    ("!=0.12.0", "0.12.1", None), ("!=0.12.*", "0.12.3", "cad!=0.12.*"),
+                    ("==0.11.18", "0.12.0", "cad==0.11.18"), ("==0.12", "0.12.0", None), (">0.12", "0.12.0", "cad>0.12"),
+                    # What it cannot read is the upgrade's to find out.
+                    ("<0.13.0rc1", "0.13.0", None), ("===0.11.18", "0.12.0", None), ("<=0.12.*", "0.13.0", None),
+                    ("~=1", "2.0.0", None), ("", "0.12.0", None)):
+                with self.subTest(specifier=specifier, target=target):
+                    receipt.write_text(f'[tool]\nrequirements = [{{ name = "cad", specifier = "{specifier}" }}]\n',
+                                       encoding="utf-8")
+                    self.assertEqual(auto_update.holds_back(root, target), held)
+            # cad's own cap of a major is the worker's to replace; another package, no range, a requirement uv kept as
+            # a string, a receipt that is not TOML: none.
+            for written in ('[{ name = "cad", specifier = "<1" }]', '[{ name = "cad", specifier = ">=0.11.12,<1" }]',
+                            '[{ name = "other", specifier = "<1" }]', '[{ name = "cad" }]', '["cad<0.12"]',
+                            "not toml ["):
+                with self.subTest(written=written):
+                    receipt.write_text(f"[tool]\nrequirements = {written}\n", encoding="utf-8")
+                    self.assertIsNone(auto_update.holds_back(root, "1.0.0"))
+            receipt.write_text('[tool]\nrequirements = [{ name = "cad", specifier = "<0.12" }]\n', encoding="utf-8")
+            for target in (None, "latest", "0.12"):
+                self.assertIsNone(auto_update.holds_back(root, target), "no release named")
+            receipt.unlink()
+            self.assertIsNone(auto_update.holds_back(root, "1.0.0"), "no receipt")
 
 
 def _end(pid: int) -> None:

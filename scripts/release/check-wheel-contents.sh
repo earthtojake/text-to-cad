@@ -257,7 +257,7 @@ with zipfile.ZipFile(sys.argv[1]) as zf:
   # The engine's test goldens (pictures and payloads its tests compare against) are the tests'
   # own and never ship: a wheel that carries one carries a fixture a user never reads.
   local shipped_goldens
-  shipped_goldens="$(grep -E '^cad(_server)?/engine/.*(golden|\.png$)' "$listing" || true)"
+  shipped_goldens="$(grep -E '^cad/_engine/.*(golden|\.png$)' "$listing" || true)"
   if [ -n "$shipped_goldens" ]; then
     echo "The $project wheel ships engine test goldens:" >&2
     printf '%s\n' "$shipped_goldens" >&2

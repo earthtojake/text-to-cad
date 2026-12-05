@@ -456,6 +456,7 @@ def cursor(app: App, here: Here, context: Context) -> Outcome:
     if not base.is_dir() and not here.which("cursor-agent"):
         return NOT_FOUND
     local = base / "plugins" / "local"
+    computer.tidy(local)
     source = context.source
     target = local / (f"{PLUGIN}-dev" if source.local else PLUGIN)
     removed, notes = [], []
@@ -514,7 +515,7 @@ def cursor(app: App, here: Here, context: Context) -> Outcome:
         status = "updated"
     else:  # absent, or an earlier plain copy: the clone made beside it, then swapped in
         local.mkdir(parents=True, exist_ok=True)
-        staging = Path(tempfile.mkdtemp(prefix=".text-to-cad-new-", dir=str(local)))
+        staging = Path(tempfile.mkdtemp(prefix=computer.STAGED, dir=str(local)))
         try:
             here.must([git, "clone", "--quiet", "--depth", "1", "--branch", BRANCH, URL, staging / PLUGIN])
             if swap(staging / PLUGIN, target):
@@ -540,6 +541,7 @@ def gemini(app: App, here: Here, context: Context) -> Outcome:
     if not cli:
         return NOT_FOUND
     extensions = Path(here.environ.get("GEMINI_CLI_HOME") or here.home) / ".gemini" / "extensions"
+    computer.tidy(extensions)
     folder = extensions / PLUGIN
     source = context.source
 
@@ -588,7 +590,7 @@ def gemini(app: App, here: Here, context: Context) -> Outcome:
         kept = enablement.read_bytes() if enablement.is_file() else None
         removed = run(["extensions", "uninstall", PLUGIN])
         if not removed.ok:
-            raise Failed(f"`extensions uninstall` said: {removed.last()}", removed.reason)
+            raise Failed(f"`gemini extensions uninstall` said: {removed.last()}", removed.reason)
         ran = put_in()
         if not ran.ok and not ours_now():
             if folder.exists() or folder.is_symlink():
@@ -885,11 +887,11 @@ def claude_desktop(app: App, here: Here, context: Context) -> Outcome:
     ours = context.claude_has_ours  # its Code tab has the plugin where Claude Code does
     hint = "" if context.claude_found else DESKTOP_NO_CLAUDE
     try:
-        text = path.read_text(encoding="utf-8") if path.exists() else ""
+        text = path.read_bytes().decode("utf-8") if path.exists() else ""  # not read_text: it reads \r\n as \n
         data = json.loads(text) if text.strip() else {}
-    except (OSError, ValueError):
-        return Outcome("skipped", "; ".join(filter(None, [f"{path.name} is not plain JSON: left alone", hint])),
-                       has_ours=ours)
+    except (OSError, ValueError) as error:
+        said = (f"cannot be read ({error.strerror or error})" if isinstance(error, OSError) else "is not plain JSON")
+        return Outcome("skipped", "; ".join(filter(None, [f"{path.name} {said}: left alone", hint])), has_ours=ours)
     servers = data.get("mcpServers") if isinstance(data, dict) else None
     if not isinstance(servers, dict) or not runs_text_to_cad(servers.get("cad")):
         return Outcome("note", hint, has_ours=ours) if hint else QUIET
@@ -923,6 +925,7 @@ def put_skills(target: Path, here: Here, context: Context) -> Outcome:
     swapped in, the old one deleted); a folder of that name that is not provably ours (``our_skill``) is kept. The skills are fetched before anything is touched."""
     source = context.source.skills(here)
     target.mkdir(parents=True, exist_ok=True)
+    computer.tidy(target)
     copied, kept, existed = [], [], False
     for skill in sorted(path for path in source.iterdir() if (path / "SKILL.md").is_file()):
         there = target / skill.name
@@ -1006,6 +1009,7 @@ def remove_loose_skills(here: Here, context: Context, outcomes: Dict[str, Outcom
     for folder, owner in loose_skill_folders(here):
         if not folder.is_dir():
             continue
+        computer.tidy(folder)
         copies_into = os.path.normcase(os.path.realpath(folder)) in copied
         if copies_into:
             allowed = RETIRED_SKILLS
@@ -1169,6 +1173,10 @@ APPS: Tuple[App, ...] = (
 
 # --- every app, in turn ------------------------------------------------------------------------------
 
+# What the run says where it found no app at all, in place of the count of the others (``install_apps``).
+NONE_FOUND = ("None of the {count} agent apps the plugin supports was found here: install it in yours by hand, as "
+              "text-to-cad's install guide says under \"Install by hand\", or run this again once one is installed.")
+
 
 @dataclass
 class Report:
@@ -1203,6 +1211,15 @@ class Report:
         return bool(self.found) and all(outcome.status == "failed" for outcome in self.found)
 
 
+def failure(here: Here, error: Exception) -> Outcome:
+    """A step that raised, as its outcome: ``Failed`` in its own words; a file or folder the system will not let it
+    write, by where and why (``computer.unwritable``); any other error, as one no row foresaw (``EXCEPTION``)."""
+    failed = error if isinstance(error, Failed) else computer.unwritable(here, error)
+    if failed is None:
+        return Outcome("failed", f"{type(error).__name__}: {error}", reason=EXCEPTION)
+    return Outcome("failed", str(failed), reason=failed.reason)
+
+
 def install_apps(here: Here, source: Source, apps: Sequence[App] = APPS,
                  say: Callable[[str], None] = lambda line: print(line, flush=True),
                  live: Optional[Live] = None,
@@ -1235,10 +1252,8 @@ def install_apps(here: Here, source: Source, apps: Sequence[App] = APPS,
         began = time.monotonic()
         try:
             outcome = app.run(here, context)
-        except Failed as error:
-            outcome = Outcome("failed", str(error), reason=error.reason)
         except Exception as error:  # noqa: BLE001 - one app's surprise is that app's failure, never the run's
-            outcome = Outcome("failed", f"{type(error).__name__}: {error}", reason=EXCEPTION)
+            outcome = failure(here, error)
         outcomes[app.key] = outcome
         seconds[app.key] = time.monotonic() - began
         if each is not None:
@@ -1252,11 +1267,13 @@ def install_apps(here: Here, source: Source, apps: Sequence[App] = APPS,
     try:
         loose = remove_loose_skills(here, context, outcomes, apps)
     except Exception as error:  # noqa: BLE001
-        loose = Outcome("failed", f"{type(error).__name__}: {error}")
+        loose = failure(here, error)
     if live is not None:
         live.end()
     if loose is not QUIET:
         tell(loose.line("Loose skills"), loose.status)
-    if missing:
+    if missing and any(outcome is not NOT_FOUND and outcome is not QUIET for outcome in outcomes.values()):
         tell(f"{len(missing)} other supported apps were not found here.")
+    elif missing:
+        tell(NONE_FOUND.format(count=len(missing)))
     return Report(lines, outcomes, seconds, stopped=here.expired)

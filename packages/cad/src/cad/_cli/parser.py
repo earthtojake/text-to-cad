@@ -3,9 +3,10 @@ speaks the failure contract (``cli_errors``).
 
 - **No abbreviation.** Only an option's full name and the aliases it declares are read (``allow_abbrev``
   off): adding an option can never change what a prefix of it meant, and ``--p`` is no ``--prune``.
-- **One suggestion.** A choice it does not take gets the closest one (``suggest_on_error``; said here, in
-  argparse's words, on a Python before 3.14, whose argparse names none and, on 3.12, lists the choices
-  bare), and an option it does not take the closest of its own (``unrecognized``), never more than one, and nothing is run on a guess.
+- **One suggestion.** A choice it does not take gets the closest one (said here, in the words of Python 3.14's
+  argparse, on every Python: argparse names none before 3.14 and, on 3.12, lists the choices bare), and an option
+  it does not take the closest of its own (``unrecognized``), never more than one, never the word's opposite
+  (``suggest``: ``uninstall`` is no typo of ``install``), and nothing is run on a guess.
 - **Its usage errors are the contract's.** A command line it cannot read (``error``) is a ``usage``
   failure, exit 2: under ``--json`` -- when the parser takes ``--json``, or the subcommand the command line
   names does (``cad cache prune --json``), and the command line gives it -- its one JSON document on stdout and
@@ -38,8 +39,9 @@ from cad._cli.errors import Failure, wants_json, write
 
 __all__ = ["Parser", "given", "long_name", "note", "noted", "parser", "suggest", "unrecognized"]
 
-# argparse names the closest choice itself from Python 3.14 (``suggest_on_error``); the packages' floor is 3.11.
-_SUGGESTS = sys.version_info >= (3, 14)
+# What makes a word its opposite: a name that is the word with one of these put on or taken off is never suggested
+# for it (``suggest``): ``cad plugin uninstall`` is not a typo of ``install``, nor ``--source`` of ``--no-source``.
+_NEGATIONS = ("un", "de", "dis", "no-", "no")
 
 
 class _Noted:
@@ -123,25 +125,23 @@ class Parser(argparse.ArgumentParser):
     def __init__(self, *args: Any, checks: Iterable[Callable[[argparse.Namespace], None]] = (),
                  screens: Iterable[Callable[[list[str]], None]] = (), **kwargs: Any) -> None:
         kwargs.setdefault("allow_abbrev", False)
-        if _SUGGESTS:
-            kwargs.setdefault("suggest_on_error", True)
         super().__init__(*args, **kwargs)
         self.checks = list(checks)
         self.screens = list(screens)
         self._tokens: list[str] = []
 
-    if not _SUGGESTS:
-        def _check_value(self, action: argparse.Action, value: Any) -> None:
-            """A choice refused in Python 3.14's words, on an older Python too: the choices quoted (3.12 lists
-            them bare) and the closest one named (argparse names none before 3.14)."""
-            choices = action.choices
-            if choices is None or value in (iter(choices) if isinstance(choices, str) else choices):
-                return
-            listed = ", ".join(repr(str(choice)) for choice in choices)
-            close = (difflib.get_close_matches(value, list(choices), 1)
-                     if isinstance(value, str) and all(isinstance(choice, str) for choice in choices) else [])
-            maybe = f", maybe you meant {close[0]!r}?" if close else ""
-            raise argparse.ArgumentError(action, f"invalid choice: {str(value)!r}{maybe} (choose from {listed})")
+    def _check_value(self, action: argparse.Action, value: Any) -> None:
+        """A choice refused in Python 3.14's words, on every Python: the choices quoted (3.12 lists them bare) and
+        the closest one named by ``suggest`` (argparse names none before 3.14, and from 3.14 names the closest even
+        where it is the word's opposite)."""
+        choices = action.choices
+        if choices is None or value in (iter(choices) if isinstance(choices, str) else choices):
+            return
+        listed = ", ".join(repr(str(choice)) for choice in choices)
+        close = (suggest(value, choices)
+                 if isinstance(value, str) and all(isinstance(choice, str) for choice in choices) else None)
+        maybe = f", maybe you meant {close!r}?" if close else ""
+        raise argparse.ArgumentError(action, f"invalid choice: {str(value)!r}{maybe} (choose from {listed})")
 
     def parse_known_args(self, args: Sequence[str] | None = None, namespace: Any = None) -> Any:  # type: ignore[override]
         self._tokens = list(sys.argv[1:] if args is None else args)
@@ -220,10 +220,14 @@ def parser(prog: str | None = None, **options: Any) -> Parser:
 
 
 def suggest(word: str, names: Iterable[str]) -> str | None:
-    """The one of ``names`` closest to ``word`` (``difflib``), or None when none is close: a suggestion,
-    never run."""
+    """The one of ``names`` closest to ``word`` (``difflib``), or None when none is close or the closest is
+    ``word``'s opposite (``_NEGATIONS``, an option's dashes aside): a suggestion, never run."""
     close = difflib.get_close_matches(word, sorted(set(names)), n=1)
-    return close[0] if close else None
+    if not close:
+        return None
+    bare, name = word.lstrip("-"), close[0].lstrip("-")
+    opposite = any(bare == negation + name or name == negation + bare for negation in _NEGATIONS)
+    return None if opposite else close[0]
 
 
 def unrecognized(found: argparse.ArgumentParser, extras: Sequence[str]) -> str:

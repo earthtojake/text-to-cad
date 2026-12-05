@@ -17,7 +17,11 @@ It does five things, and nothing else:
 1. Installs [uv](https://docs.astral.sh/uv/) if it is missing. Where uv is older than 0.9.0, it updates
    it, or installs a newer one beside it with uv's own installer.
 2. Installs `cad`, the command text-to-cad runs on, as a uv tool, at the newest release, where no
-   cad is installed. Where the cad there does not start, it installs it again. Where it installed
+   cad is installed. Where the cad there does not start, it installs it again. Where the `cad`
+   command is that of a uv tool installed under cad's earlier name (`uv tool install cad-server`),
+   it installs cad in that tool's place and removes the tool. Any other `cad` command in uv's folder
+   (pipx's, another uv tool's, another program's) stops this step, in one line that names what takes
+   it away. Where it installed
    cad and cad's folder is not on your PATH, it runs uv's own `uv tool update-shell`, which adds it
    for new terminals (on macOS and Linux in your shell's profile, on Windows in your user PATH).
    Setting `UV_NO_MODIFY_PATH` stops that.
@@ -25,11 +29,12 @@ It does five things, and nothing else:
    release ([Updating](#updating)), which restarts a running viewer on it
    at once; it waits for that 11 minutes at most. It says one line as it begins, and in its place one line of what
    came of it: the release cad was updated to, that it is the newest already, or why cad was not
-   updated now, which never stops the run: cad updates itself.
+   updated now, which never stops the run.
 4. Hands the agent apps to cad, by running `cad plugin install`. That installs or updates the
    plugin in each agent app it finds, with that app's own command (below), all but Kimi Code, which
    you install by hand; and removes what earlier releases of text-to-cad left in those apps. It
-   prints one line per app.
+   prints one line per app. Where it finds none, it says so, and that the plugin can be installed
+   by hand ([Install by hand](#install-by-hand)).
 5. Turns on the plugin's automatic updates, with cad's own `cad plugin update auto on`
    ([Updating](#updating)).
 
@@ -61,10 +66,16 @@ runs `cad plugin install` again later where the plugin's automatic updates are o
 
 It removes only what is ours: a skill counts as ours only where its `SKILL.md` says it comes from
 text-to-cad's repository, so a skill of yours with the same name is left as it is. A copy from a
-plugin store (Codex's or Claude's) is never touched.
+plugin store (Codex's or Claude's) is never touched. A run cut short (killed, or the computer turned
+off) can leave a hidden folder of its own beside an app's skills or plugin, named
+`.text-to-cad-new-…`, `.text-to-cad-old-…` or `.text-to-cad-trash-…`; the next run deletes it.
 
 Your agent shows each model it makes in a viewer. In the Codex app that is a **CAD** tab beside the
 thread; every other app opens it in its own browser, or gives you a link to open in yours.
+
+On macOS and Linux, run it as yourself, not with `sudo`: as root it would install text-to-cad for
+root, not for you, or leave files in your home that only root can change, so run with `sudo` it stops
+before it does anything. A root login of its own, as in a container, installs it for root.
 
 On Windows, run it in Windows Terminal or PowerShell, not in a Windows Store app's shell such as
 the Claude desktop app's: Windows can keep what such an app's commands write inside that app, where no

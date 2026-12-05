@@ -36,7 +36,7 @@ from collections.abc import Callable
 from pathlib import Path
 from typing import Any
 
-from cad._internal.atomic_replace import write_bytes_atomic
+from cad._internal.atomic_replace import read_text_atomic, write_bytes_atomic
 from cad._state.file_lock import state
 
 FILE = "settings.json"
@@ -52,9 +52,12 @@ def settings_path() -> Path:
 def _load(path: Path) -> dict[str, Any]:
     """The settings in ``path``: ``{}`` when there is no file yet, or a broken one (the next write
     mends it). Raises ``OSError`` when the file is there but cannot be read now: a caller must not
-    take that for "no settings", or what it writes next would wipe the person's answers."""
+    take that for "no settings", or what it writes next would wipe the person's answers. Read as
+    every file written by rename is (``read_text_atomic``): on Windows a read that meets another
+    process replacing the file is refused for that moment, and is made again rather than taken for
+    a file that cannot be read."""
     try:
-        text = path.read_text(encoding="utf-8")
+        text = read_text_atomic(path)
     except FileNotFoundError:
         return {}
     try:

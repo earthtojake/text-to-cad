@@ -23,6 +23,31 @@ class SettingsTest(unittest.TestCase):
         write_section("analytics", {"choice": "on"}, path=path)
         self.assertEqual(read_section("analytics", path=path), {"choice": "on"})
 
+    def test_a_read_that_meets_another_process_replacing_the_file_is_made_again(self) -> None:
+        # On Windows a read of the file while another process renames over it is refused for that moment
+        # (``PermissionError``). The settings are replaced by rename, so a read refused is read again, and the
+        # person's answers are never taken for none.
+        from unittest import mock
+
+        from cad._internal import atomic_replace
+
+        tmp = Path(tempfile.mkdtemp())
+        self.addCleanup(shutil.rmtree, tmp, ignore_errors=True)
+        path = tmp / "settings.json"
+        write_section("share", {"agreed": "2026-01-01T00:00:00Z", "on": False}, path=path)
+        real, reads = Path.read_text, []
+
+        def refused_twice(self_, *args, **kwargs):
+            if self_ == path:
+                reads.append(self_)
+                if len(reads) <= 2:
+                    raise PermissionError(13, "file is being used by another process")
+            return real(self_, *args, **kwargs)
+
+        with mock.patch.object(Path, "read_text", refused_twice), mock.patch.object(atomic_replace.time, "sleep"):
+            self.assertEqual(read_section("share", path=path), {"agreed": "2026-01-01T00:00:00Z", "on": False})
+        self.assertEqual(len(reads), 3)
+
 
 class StateFolderTest(unittest.TestCase):
     """The state folder's small files hold what is read of them, and every change of one holds the

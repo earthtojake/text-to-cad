@@ -69,7 +69,10 @@ server), which starts only when asked (`cad viewer`, or the CAD app an agent app
 uv's cache (`uvx ... cad@<VERSION> mcp`); where the computer has no global cad, that cad installs one
 and uses its server, so no server runs from the cache. Its data lives in one folder per user. No
 command a skill runs names a version. `cad-server`, `cad-mcp` and `cadgen` stay on PyPI as empty
-aliases of `cad`, so older installs that name them keep working.
+aliases of `cad`, so older installs that name them keep working. A uv tool made under one of them
+(`uv tool install cad-server`) holds the `cad` command and does not update itself: the install command
+installs cad over it and then removes that tool, in that order, so no step leaves the computer without
+a cad.
 
 **Why.** Releases a person chooses between, with every command pinned to its release, need a
 launcher and version machinery of our own and data copied between versions, and show people two

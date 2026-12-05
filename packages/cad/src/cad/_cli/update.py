@@ -150,12 +150,16 @@ def look(client: Any, auto_update: Any) -> tuple[str | None, Any, Any, bool]:
 def wait(looked: Callable[[], tuple[str | None, Any, Any, bool]], was: str, since: float, *,
          said: Callable[[str], int], seconds: float = WAIT_SECONDS, every: float = LOOK_SECONDS,
          clock: Callable[[], float] | None = None, sleep: Callable[[float], None] | None = None,
-         server: bool = True, windows: bool = os.name == "nt") -> int:
+         server: bool = True, windows: bool = os.name == "nt", now: Callable[[], float] = time.time) -> int:
     """The update that began at ``since`` (by the server's clock: an attempt begun then or later serves it) waited for
     until its record says it ended, each step said once on stderr as it begins (``step``; ``server``: one was running,
     and is restarted), and the end said in one line. Where cad is being installed again whole, that is said once
     (``AGAIN``) and the wait goes on; on Windows (``windows``) the command ends at once instead (``REPAIRING``), since
-    it holds the environment. Its exit status."""
+    it holds the environment. An attempt whose worker died leaves its record underway for good: the wait ends on it
+    once it is no longer believed (``auto_update.cause``: ``lost``, by the time ``now``; or the worker's own
+    ``helper_crash``), said as any failure with a cause is (``ended``). Its exit status."""
+    from cad._update import auto as auto_update
+
     clock, sleep = clock or time.monotonic, sleep or time.sleep
     deadline = clock() + seconds
     told_of: set[str] = set()
@@ -172,6 +176,9 @@ def wait(looked: Callable[[], tuple[str | None, Any, Any, bool]], was: str, sinc
                     print(AGAIN, file=sys.stderr, flush=True)
             step(attempt, was, told_of, server=server)
         if attempt is not None and attempt.get("outcome") not in (None, "underway"):
+            return ended(attempt, was, running, said)
+        if attempt is not None and attempt.get("outcome") == "underway" \
+                and auto_update.cause(attempt, now()) in ("lost", "helper_crash"):
             return ended(attempt, was, running, said)
         if told and attempt is None and not waiting:
             return said(f"the update could not begin, so cad {was} stays as it is")
@@ -211,13 +218,15 @@ def ended(attempt: dict[str, Any], was: str, running: str | None, said: Callable
     """An attempt that ended, said in one line: its exit status. The release it names is the one installed, where it
     ended well (an update begun without PyPI's answer finds out only then). One that failed for a cause it names says
     it in plain words (``auto_update.in_words``), then what to do (``auto_update.advice``, by who made the global
-    install), then where the worker's log is; one whose new server did not start, that cad went back and runs the
+    install), then where the worker's log is, and so does one that installed nothing newer because uv's record of the
+    install keeps the newer release out (``held``); one whose new server did not start, that cad went back and runs the
     release before still. One that names no cause says uv's last words (its ``detail``) and the server, of which
     nothing is said for an attempt that was to start none (``"start": false``: none ran when it began)."""
     from cad._update import auto as auto_update
 
     target = attempt.get("release")
-    if attempt.get("outcome") in ("installed", "current"):
+    word = auto_update.cause(attempt)
+    if attempt.get("outcome") in ("installed", "current") and word != "held":
         done = (f"cad {target} is the newest release" if target == was
                 else f"cad {was} updated to {target}")
         if str(attempt.get("started", "")).startswith("not started"):
@@ -225,7 +234,9 @@ def ended(attempt: dict[str, Any], was: str, running: str | None, said: Callable
         print(done)
         return 0
     newest = "the newest release" if target == "latest" else target
-    word = auto_update.cause(attempt)
+    if word == "held":  # it names the release that stays: the one it was for is the one PyPI named, where it was asked
+        wanted = attempt.get("wanted")
+        newest = wanted if isinstance(wanted, str) and wanted != was else "the newest release"
     if word is not None:
         why, what = auto_update.in_words(word), auto_update.advice(word)
         if word == "start_failed":  # the release before named: it is the one that runs

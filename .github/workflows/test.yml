@@ -433,7 +433,7 @@ jobs:
   # link could fail: neither waited for nor stopped, cad healthy, the route says whether the worker repaired); back by itself from a release whose server cannot start, then held back; untouched by one uv
   # cannot install; through a source file held open and an upgrade stopped past its RECORD (the repair); while three
   # callers run `cad` every 50 ms; never against a person's own pin, never across a major; after its worker was stopped
-  # midway; from 0.11.17's own update in place; and the install command repairing a cad that does not start while a
+  # midway; from 0.11.22's own update in place and 0.11.18's; and the install command repairing a cad that does not start while a
   # process runs from its environment. And the bridge from the real shipped releases on PyPI (`bridge`: 0.11.11's update button and automatic
   # update into this build, through its server's run of the install command in install mode to the uv tool's server,
   # and the same where that run fails; a computer with no receipt of our
@@ -484,7 +484,7 @@ jobs:
         with:
           from: run
 
-      - name: cad updating itself in place (by the hourly check once no page is in view and no command runs, by the button, typed, never with updates off, beside a build worker on linked files, back from a server that cannot start, uninstallable, held open and repaired, called all along, pinned, inside its major, stopped midway, from 0.11.17; the install command's repair)
+      - name: cad updating itself in place (by the hourly check once no page is in view and no command runs, by the button, typed, never with updates off, beside a build worker on linked files, back from a server that cannot start, uninstallable, held open and repaired, called all along, pinned, inside its major, stopped midway, from 0.11.22 and from 0.11.18; the install command's repair)
         if: matrix.shard == '1/2'
         timeout-minutes: 30
         run: python scripts/test/rehearse-update.py self --uv-cache "${{ runner.temp }}/uv"
@@ -1099,6 +1099,7 @@ jobs:
 
       # cad's engine reads every .xbf and STEP through libcad's native library: this run's, for this system.
       - name: Take libcad's library
+        id: library
         timeout-minutes: 15
         uses: ./.github/actions/libcad-native
         with:
@@ -1117,22 +1118,30 @@ jobs:
       - name: Check production bundle layout
         run: scripts/github-workflows/check-builds.sh --skip-bundle-check
 
-      # The server ships the JS it executes as package data. A package-data glob that stops
-      # matching produces a wheel that imports fine and fails on a user's machine, so the
-      # wheels (cad's for this system, with libcad's library and module in it, and its aliases') are built and
-      # inspected here rather than trusted.
-      - name: Check the wheels' contents
+      # What a release uploads, built and held by the script Publish Release builds it with
+      # (scripts/release/distributions.sh), from this run's library laid out as that workflow's core job hands a
+      # platform's over (cad-core-<target>: the library, its record and the wheel's tag): cad's wheel for this
+      # system, with libcad's library and module in it, the aliases' wheels and sdists, and their contents. The
+      # server ships the JS it executes as package data, and a package-data glob that stops matching produces a
+      # wheel that imports fine and fails on a user's machine: so they are built and inspected here rather than
+      # trusted, and the release's own steps run here first, on every change to what ships.
+      - name: Build and check the distributions as a release does
         timeout-minutes: 10
         env:
-          CAD_KEEP_WHEEL: "1"
-          CAD_WHEEL_OUT_DIR: ${{ runner.temp }}/cadgen-wheel-check
-        run: scripts/release/check-wheel-contents.sh
+          TARGET: ${{ steps.library.outputs.target }}
+          TAG: ${{ steps.library.outputs.platform }}
+        run: |
+          core="$RUNNER_TEMP/core/cad-core-$TARGET"
+          mkdir -p "$core"
+          cp packages/libcad/dist/libcad.so packages/libcad/dist/library.json "$core/"
+          printf '%s\n' "$TAG" >"$core/platform"
+          scripts/release/distributions.sh "$RUNNER_TEMP/core" "$RUNNER_TEMP/distributions" "$TAG"
 
       # The CLIs the way a user gets them -- the three wheels pip-installed together, from a
       # directory that is not this repo -- which is the only place a missing package-data glob or
       # an accidental repo-relative path shows up.
       - name: Run installed-mode checks against the verified wheels
-        run: scripts/test/test-installed.sh --wheels "$RUNNER_TEMP/cadgen-wheel-check"
+        run: scripts/test/test-installed.sh --wheels "$RUNNER_TEMP/distributions"
 
   # The client the wheel ships, served by the real backend and drawn in Chromium: the launch
   # smoke test, then the format, camera and prompt gates. The bundle is built here, not passed from

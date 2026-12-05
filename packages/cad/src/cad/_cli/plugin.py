@@ -72,8 +72,9 @@ DEFAULT_PROG = "cad plugin"
 def build_parser(prog: str = DEFAULT_PROG) -> argparse.ArgumentParser:
     from cad._cli.parser import parser as command_parser
 
-    parser = command_parser(prog, description="The plugin in your agent apps: install or update it in every app found "
-                                              "on this computer, or say whether cad's own updates update it too.")
+    parser = command_parser(prog, description="The plugin in your agent apps: `cad plugin install` installs or updates "
+                                              "it in every app found on this computer, and `cad plugin update auto` "
+                                              "shows or changes whether cad's own updates update it too.")
     parser.add_argument("--refresh", action="store_true", help=argparse.SUPPRESS)
     commands = parser.add_subparsers(dest="command", metavar="{install}")
     commands.add_parser("install", help="install the plugin in every agent app found on this computer, or update it "

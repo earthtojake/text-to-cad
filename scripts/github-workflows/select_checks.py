@@ -311,7 +311,7 @@ RULES: tuple[Rule, ...] = (
     Rule((
         "scripts/test/test-installed.sh", "scripts/release/sync-version.mjs",
         "scripts/release/check-wheel-contents.sh", "scripts/release/wheel_contents.py",
-        "scripts/github-workflows/check-builds.sh",
+        "scripts/release/distributions.sh", "scripts/github-workflows/check-builds.sh",
     ), select(flags=["packaging"])),
 
     # Read by the light contracts alone, which every change runs -- or by nothing a test runs: the

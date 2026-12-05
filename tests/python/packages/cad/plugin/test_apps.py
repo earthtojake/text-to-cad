@@ -368,6 +368,38 @@ class AppTableTests(PluginRuns):
         self.assertIn("Loose skills: removed: 3 old copies of our skills", done.stdout)
         self.assertIn("removed old copies: text-to-cad@text-to-cad, cad@earthtojake", done.stdout)
 
+    def test_what_a_run_ended_where_it_stood_left_beside_an_app_s_folders_goes_with_the_next_run(self) -> None:
+        # A run ended where it stood (a server's run past its hard stop, a kill, the computer turned off) runs no
+        # `finally`: the hidden folders it makes beside what it changes stay, holding half a copy, the copy it was
+        # replacing, or one on its way out. The next run that comes to that folder deletes them, and nothing else,
+        # whatever it does there: Kiro's skills copied, Cursor's clone updated in place, Gemini's extension
+        # installed, a loose skills folder read. Named as every release since 0.11.12 names them.
+        self.programs("gemini")
+        (self.home / ".kiro").mkdir()
+        self.write(".cursor/plugins/local/text-to-cad/.git/config", f'[remote "origin"]\n\turl = {source.URL}.git\n')
+        left = [(".kiro/skills", ".text-to-cad-new-x1y2z3", "cad/SKILL.md"),
+                (".kiro/skills", ".text-to-cad-old-a4b5c6", "pcb/SKILL.md"),
+                (".cursor/plugins/local", ".text-to-cad-new-d7e8f9", "text-to-cad/.git/config"),
+                (".gemini/extensions", ".text-to-cad-trash-g0h1i2", "text-to-cad/gemini-extension.json"),
+                (".agents/skills", ".text-to-cad-trash-j3k4l5", "dxf/SKILL.md")]
+        for folder, name, inside in left:
+            self.write(f"{folder}/{name}/{inside}", OURS.format(name="cad"))
+        # The person's own beside them: a skill, and hidden folders whose names only begin as ours do, or are not ours.
+        theirs = [".kiro/skills/notes/SKILL.md", ".kiro/skills/.text-to-cad-notes/notes.md", ".agents/skills/.cache/x"]
+        for relative in theirs:
+            self.write(relative, "mine\n")
+        done = self.run_install()
+        self.assertEqual(0, done.returncode, done.stdout + done.stderr)
+        for folder, name, _inside in left:
+            self.assertFalse(os.path.lexists(self.home / folder / name), f"{folder}/{name}")
+        for relative in theirs:
+            self.assertEqual((self.home / relative).read_text(encoding="utf-8"), "mine\n", relative)
+        self.assertEqual(sorted(path.name for path in (self.home / ".kiro/skills").iterdir()),
+                         [".text-to-cad-notes", "cad", "notes", "pcb"])
+        self.assertEqual([path.name for path in (self.home / ".cursor/plugins/local").iterdir()], ["text-to-cad"])
+        for line in ("Kiro CLI: installed: 2 skills in ~/.kiro/skills\n", "Cursor: updated\n", "Gemini CLI: installed\n"):
+            self.assertIn(line, done.stdout)
+
     def desktop(self) -> str:
         """Claude Desktop's config, where the table looks for it on this platform, relative to the home."""
         return str(apps.desktop_config(computer.Here(self.environ())).relative_to(self.home))
@@ -394,6 +426,21 @@ class AppTableTests(PluginRuns):
         kept = [path for path in dotfiles.parent.iterdir() if path.name.endswith(".bak")]
         self.assertEqual([path.read_text(encoding="utf-8") for path in kept], [before])
         self.assertIn(f"Claude Desktop: removed: the old cad server in its settings ({kept[0].name} keeps", done.stdout)
+
+    def test_claude_desktop_s_config_with_windows_line_endings_keeps_them(self) -> None:
+        self.programs("claude")
+        config = self.home / self.desktop()
+        config.parent.mkdir(parents=True)
+        before = ('{\r\n  "mcpServers": {\r\n    "cad": {"command": "uvx", "args": ["--from", "cad-mcp==0.11.10", '
+                  '"cad-mcp"]},\r\n    "notes": {"command": "notes-server"}\r\n  },\r\n  "theme": "dark"\r\n}\r\n')
+        config.write_bytes(before.encode("utf-8"))
+        done = self.run_install()
+        self.assertEqual(0, done.returncode, done.stderr)
+        # Only our member gone: every \r\n of the rest is still one.
+        self.assertEqual(config.read_bytes(), b'{\r\n  "mcpServers": {\r\n    "notes": {"command": "notes-server"}\r\n'
+                                              b'  },\r\n  "theme": "dark"\r\n}\r\n')
+        kept = [path for path in config.parent.iterdir() if path.name.endswith(".bak")]
+        self.assertEqual([path.read_bytes() for path in kept], [before.encode("utf-8")])
 
     def test_claude_desktop_without_the_claude_command_says_what_to_do_and_runs_nothing(self) -> None:
         self.write(self.desktop(), "{}")
@@ -457,6 +504,48 @@ class AppTableTests(PluginRuns):
                              apps.Context(source.Source()))
         self.assertEqual(outcome.status, "installed")
 
+    def test_a_file_in_an_app_s_folder_s_place_is_said_by_where_it_is(self) -> None:
+        # A file where Kiro CLI's skills folder goes; one where Cline's own folder is, the skills folder's above it.
+        self.write(".kiro/skills", "notes\n")
+        self.write(".cline", "notes\n")
+        self.write("../skills/cad/SKILL.md", OURS.format(name="cad"))
+        said = []
+        report = apps.install_apps(computer.Here(self.environ()), source.Source(skills_dir=self.root / "skills"),
+                                   [app for app in apps.APPS if app.key in ("cline", "kiro")], say=said.append)
+        self.assertEqual(said, ["Cline: failed: ~/.cline is not a folder: left alone (move it away, then run this again)",
+                                "Kiro CLI: failed: ~/.kiro/skills is not a folder: left alone (move it away, then run "
+                                "this again)"])
+        # The computer's state, which the person can change: never counted as a mistake of cad's own.
+        self.assertEqual({key: outcome.reason for key, outcome in report.outcomes.items()},
+                         {"cline": "other", "kiro": "other"})
+        self.assertEqual((self.home / ".kiro/skills").read_text(encoding="utf-8"), "notes\n")
+
+    @unittest.skipIf(hasattr(os, "geteuid") and os.geteuid() == 0, "root writes into a read-only folder")
+    def test_a_folder_the_system_will_not_let_a_run_write_is_said_by_where_and_why(self) -> None:
+        (self.home / ".cline").mkdir()
+        config = self.write(self.desktop(), {"mcpServers": {"cad": {"command": "uvx", "args": [
+            "--from", "cad-mcp==0.11.10", "cad-mcp"]}}})
+        for folder in (self.home / ".cline", config.parent):
+            folder.chmod(0o555)
+            self.addCleanup(folder.chmod, 0o755)
+        self.write("../skills/cad/SKILL.md", OURS.format(name="cad"))
+        said = []
+        rows = [app for app in apps.APPS if app.key in ("claude-desktop", "cline")]
+        here = computer.Here(self.environ())
+        report = apps.install_apps(here, source.Source(skills_dir=self.root / "skills"), rows, say=said.append)
+        self.assertEqual(said, [f"Claude Desktop: failed: {here.shown(config.parent)} cannot be written (Permission "
+                                "denied)", "Cline: failed: ~/.cline cannot be written (Permission denied)"])
+        self.assertEqual({key: outcome.reason for key, outcome in report.outcomes.items()},
+                         {"claude-desktop": "other", "cline": "other"})
+        # A config that cannot be read is said so, not taken for one that is not plain JSON.
+        config.parent.chmod(0o755)
+        config.chmod(0o000)
+        self.addCleanup(config.chmod, 0o644)
+        said.clear()
+        apps.install_apps(here, source.Source(skills_dir=self.root / "skills"), rows[:1], say=said.append)
+        self.assertEqual(said, [f"Claude Desktop: skipped: {config.name} cannot be read (Permission denied): left "
+                                f"alone; {apps.DESKTOP_NO_CLAUDE}"])
+
     def test_a_failure_carries_a_word_for_why_chosen_where_it_failed(self) -> None:
         """``Outcome.reason``: a command that ended badly, one stopped because it did not answer, GitHub out of reach,
         an error no row foresaw, and anything else; never a part of its message. Nothing but a failure has one."""
@@ -509,6 +598,29 @@ class AppTableTests(PluginRuns):
             here.must([sys.executable, "-c", f"import sys; sys.stdout.write({claude!r}); sys.exit(1)"])
         self.assertIn("said: Failed to update marketplace(s): ", str(caught.exception))
         self.assertEqual(caught.exception.reason, "network")
+
+    def test_a_failed_command_is_named_by_its_program_and_what_it_does(self) -> None:
+        """``computer.named``: never an option, its value or a path, which are not the command."""
+        self.programs("pi")
+        self.write(".cursor/plugins/local/text-to-cad/.git/config",
+                   '[remote "origin"]\n\turl = https://github.com/earthtojake/text-to-cad.git\n')
+        cursor = [app for app in apps.APPS if app.key == "cursor"]
+        for failing, said in (("git:fetch", "Cursor: failed: `git fetch` said: git: something went wrong"),
+                              ("git:clone", "Cursor: failed: `git clone` said: git: something went wrong")):
+            with self.subTest(failing=failing):
+                if failing == "git:clone":  # no clone there yet: one is made
+                    computer.discard(self.home / ".cursor/plugins/local/text-to-cad")
+                lines = []
+                apps.install_apps(computer.Here(self.environ(FAKE_FAIL=failing)), source.Source(), cursor,
+                                  say=lines.append)
+                self.assertEqual(lines[:1], [said])
+        here = computer.Here(self.environ(FAKE_FAIL="pi"))
+        with self.assertRaises(computer.Failed) as caught:  # a checkout's folder, as a development install gives it
+            here.must([self.bin / "pi", "install", self.root / "checkout"])
+        self.assertEqual(str(caught.exception), "`pi install` said: pi: something went wrong")
+        # An npm command on Windows is a .cmd file, its case as PATHEXT spells it.
+        self.assertEqual(computer.named([self.bin / "codex.CMD", "plugin", "marketplace", "add", "earthtojake/x"]),
+                         "codex plugin marketplace")
 
     def test_a_command_the_network_failed_is_counted_as_network(self) -> None:
         """``Ran.reason``: ``network`` where what a command printed says the network failed it (git's, curl's and
@@ -618,8 +730,23 @@ class AppTableTests(PluginRuns):
         self.programs("codex", "gemini")
         done = self.run_install(FAKE_FAIL="codex")
         self.assertEqual(0, done.returncode, done.stderr)
-        self.assertIn("Codex: failed: `plugin marketplace` said: codex: something went wrong", done.stdout)
+        self.assertIn("Codex: failed: `codex plugin marketplace` said: codex: something went wrong", done.stdout)
         self.assertIn("Gemini CLI: installed", done.stdout)
+
+    def test_a_computer_with_no_app_is_told_where_to_install_the_plugin_by_hand(self) -> None:
+        # Every row but Claude Desktop's, which has no line where it has nothing of ours, is an app not found.
+        rows = len(apps.APPS) - 1
+        done = self.run_install()
+        self.assertEqual((done.returncode, done.stderr), (0, ""))  # none found is no failure
+        self.assertEqual(done.stdout, "Setting up the plugin in each agent app found here:\n"
+                                      f"None of the {rows} agent apps the plugin supports was found here: install it "
+                                      "in yours by hand, as text-to-cad's install guide says under \"Install by "
+                                      "hand\", or run this again once one is installed.\n\n")
+        # With one found, the others are counted as before.
+        self.programs("codex")
+        done = self.run_install()
+        self.assertIn(f"\n{rows - 1} other supported apps were not found here.\n", done.stdout)
+        self.assertNotIn("None of the", done.stdout)
 
 
 if __name__ == "__main__":

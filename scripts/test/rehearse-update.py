@@ -55,10 +55,11 @@ pin written), ``cad --version`` saying it and, where a server runs, the server a
   (``Scripts\\cad.exe`` on Windows), as the MCP transport runs it, with no server running: the switch waits for that
   command to end, and the update installs and starts the next release's server.
 - ``self-linked``: the update while a build worker of the release before runs from an environment of its own whose
-  files uv linked from the same cache as the tool's (hard links: one file under two names): the switch neither waits
-  for nor stops it; replacing the tool's files does not fail on the other environment's open ones, or the worker
-  repairs, which the route says; the build worker runs on and ends 0. The case for Windows, where a mapped file may
-  refuse the delete of another of its names.
+  files uv linked from the same cache as the tool's (hard links: one file under two names), the core's native library
+  loaded, and so mapped, among them: the switch neither waits for nor stops it; replacing the tool's files does not
+  fail on the other environment's open ones, or the worker repairs, which the route says; the build worker runs on and
+  ends 0. The case for Windows, where a mapped file may refuse the delete of another of its names; the route fails
+  where the worker's library is not the tool's own file (on macOS uv clones it: a file of its own, said).
 - ``self-button``: the viewer's button, PyPI out of reach (the stand-in answering 503): 202, the update a person's, the
   server restarted on the next release; then PyPI reachable, the button again, to the release after; an open page's
   port and token reach the last.
@@ -101,9 +102,13 @@ pin written), ``cad --version`` saying it and, where a server runs, the server a
   and the worker both), before it reaches uv's upgrade: the record left underway, cad as it was; twenty minutes
   pass with no beat (its last beat set back) and the attempt is lost; the next check begins nothing (the schedule waits an hour after a try); a typed ``cad update``
   installs the release, the automatic try before kept as lost.
-- ``self-hop``: the shipped ``SHIPPED`` (0.11.18, the release most computers update from) installed from PyPI as a
-  uv tool, its server running: its own ``cad
+- ``self-hop``: the shipped ``SHIPPED`` (0.11.22, the release most computers update from) installed from PyPI as a
+  uv tool, as ``uv tool install cad`` left it while it was the newest (installed by its number, the number then
+  taken out of uv's receipt: that release leaves a pinned cad alone), its server running: its own ``cad
   update`` upgrades uv's tool in place into this tree, and this tree's ``cad update`` takes it on, in place.
+- ``self-hop-earlier``: the same from ``EARLIER`` (0.11.18, the last release whose own update reads the version feed
+  and carries a uv of its own), installed by its number, which its update takes on: the uv it carried is gone from
+  the environment once this tree is in.
 - ``self-forced``: the repair, where no upgrade can bring cad back: uv's receipt one uv cannot read (every ``uv tool
   upgrade`` fails on it) and a cad that does not start; the button: the worker's upgrade fails, and the worker itself,
   which runs from uv's cache, makes it anew in one step (``uv tool install --force cad``): healthy at the next
@@ -174,12 +179,13 @@ Usage::
 
     scripts/test/rehearse-update.py [ROUTE ...] [--old RELEASE] [--wheels DIR] [--uv-cache DIR]
 
-``all`` (the default) is every route; ``self`` the fifteen of cad updating itself and of its repair; ``bridge`` the ten from a shipped
+``all`` (the default) is every route; ``self`` the eighteen of cad updating itself and of its repair; ``bridge`` the ten from a shipped
 release; ``plugin-update`` is of neither group, and runs with ``all`` or by its name. ``--wheels``: this tree's wheels as ``scripts/release/check-wheel-contents.sh`` keeps them; without it they
 are built from the source (``tests/python/support/machine.py``, no packaged runtime: no route opens a page).
 ``--uv-cache``: one folder for uv's cache and Pythons, shared by every computer of the run (default: a new one of the
 run's in the system's temporary folder, removed at its end; never one of the person's own folders of uv, cad or the
-agent apps, ``real_computer.uv_refused``). A server's feed stamp is set back only while it is stopped (it writes that
+agent apps, ``real_computer.uv_refused``); the run's computers are then made beside it, on its volume (``beside``). A
+server's feed stamp is set back only while it is stopped (it writes that
 file itself), and telemetry is off as each computer's kept choice too (``real_computer.quiet``). It needs uv and the network (PyPI: the shipped releases and what every release depends
 on). Before and after every route it reads the modification times of the files a person's apps and cad keep on this
 machine (``real_computer.Sentinels``), and fails where one moved. Exit 0 when every route held; 1, with what the
@@ -213,12 +219,20 @@ import real_computer as rc  # noqa: E402 - beside it
 
 REPO_ROOT = rc.REPO_ROOT
 WINDOWS = rc.WINDOWS
+# uv installs a package's files from its cache by hard links on Windows and Linux, by clones on macOS (its default).
+CLONES = sys.platform == "darwin"
 OLD = "0.11.11"
 # The newer of the two releases whose own `cad plugin update` runs the install command (0.11.12, 0.11.13): what
 # ``plugin-update`` starts on.
 RUNS_IT = "0.11.13"
-# The newest shipped release whose own update upgrades uv's tool in place: what ``self-hop`` starts on.
-SHIPPED = "0.11.18"
+# The newest shipped release, the one most computers are on the day this tree ships: what ``self-hop`` starts on.
+# And the last release of the updater before it (0.11.12 to 0.11.18: it reads the version feed, carries a uv of its
+# own and updates a cad installed by its number), for the computers still there: what ``self-hop-earlier`` starts on.
+# Each is installed by its exact number, as every shipped release here is: PyPI never takes a file's name twice, so
+# the number names fixed files, which uv checks against the hashes PyPI lists (a hash of our own could only be given
+# to uv as a constraint, which its receipt keeps and the update then reads); what each depends on resolves as on a
+# computer that installs it.
+SHIPPED, EARLIER = "0.11.22", "0.11.18"
 _BASE = 9000 + os.getpid() % 800
 # This tree as releases no index holds: the one installed first, the next, one whose server cannot start by the
 # shipped switch (the bridge's ``rollback``), one whose server cannot start by its own command, the one after them,
@@ -350,14 +364,15 @@ class PyPI(rc.Loopback):
 class Box:
     """One private computer of a route (see the module). ``links``: where uv finds this tree's releases, a folder of
     its own holding only the releases that are out (``out``): an install or an upgrade installs the newest there. With
-    ``counted``, the install command cad starts counts its runs (``runs``)."""
+    ``counted``, the install command cad starts counts its runs (``runs``). The computer is made in ``place`` (the
+    system's temporary folder where None): the run's, beside uv's cache (``beside``)."""
 
     def __init__(self, label: str, feed: rc.Feed, wheels: Path, shared: Path, *, named_state: bool = True,
-                 pypi: PyPI | None = None, counted: bool = False) -> None:
+                 pypi: PyPI | None = None, counted: bool = False, place: Path | None = None) -> None:
         self.label, self.feed, self.wheels, self.pypi = label, feed, wheels, pypi
         self.released: list[str] = []  # the releases out on this computer's index, the feed and PyPI (``out``)
         # Short: Windows' paths stay well under its old limit.
-        work = Path(tempfile.mkdtemp(prefix=f"cr{label[:3]}.")).resolve()
+        work = Path(tempfile.mkdtemp(prefix=f"cr{label[:3]}.", dir=place)).resolve()
         self.links = work / "links"
         self.links.mkdir(exist_ok=True)
         self.computer = rc.Computer(work, {}, feed=feed, shared=shared, wheels=self.links, helpers=("uv", "uvx"))
@@ -1437,11 +1452,32 @@ def self_waits(box: Box) -> None:
     pages(box, NEXT)
 
 
-# A script's build worker, as it holds cad: the release's own ``cad``, its command's, and numpy's compiled modules
-# loaded from an environment of its own, which uv linked from the same cache as uv's tool (on Windows and Linux by hard
-# links: one file under two names). ``loaded`` once they are, and it ends at a line on its stdin.
-LOADED = "import sys\nimport cad, cad._cli, numpy\nprint('loaded', cad.__version__, flush=True)\n" \
-         "sys.stdin.readline()\n"
+# A script's build worker, as it holds cad: the release's own ``cad``, its command's, and its one compiled file, the
+# core's native library (``cad/_libcad``), loaded and so mapped for the worker's life, from an environment of its
+# own, which uv linked from the same cache as uv's tool (on Windows and Linux by hard links: one file under two
+# names). The library is the file of cad's that an update replaces while a worker holds it; numpy's compiled
+# modules, loaded too, are of a release the update leaves as it is. ``loaded``, the release and the library's name
+# once they are (it ends with the loader's reason where the library does not load), and it ends at a line on its
+# stdin.
+LOADED = "import sys\nimport cad, cad._cli, numpy\nimport cad._libcad as core\n" \
+         "why = core.unavailable(load=True)\nif why:\n    sys.exit(why)\n" \
+         "print('loaded', cad.__version__, core.library().name, flush=True)\nsys.stdin.readline()\n"
+
+
+def held_library(label: str, tool: Path, worker: Path, clones: bool = CLONES) -> str:
+    """How the build worker's core library, ``worker``, is the tool's, ``tool``, in a line: the same file under
+    another name, where uv links (Windows, Linux), or a clone of it, where uv clones (macOS: a file of its own, which
+    no update of the tool's touches). ``Failed`` where uv links but copied it: its cache on another volume than the
+    computer (``beside``), the route would replace no file the worker holds, so it would pass asking nothing."""
+    if not tool.is_file():
+        raise Failed(f"{label}: the tool's environment has no {tool.name}, the library the build worker loaded")
+    if os.path.samefile(tool, worker):
+        return f"{tool.name} loaded: the tool's own, one file under two names"
+    if clones:
+        return f"{tool.name} loaded: a clone of the tool's, as uv makes it on this system, a file of its own"
+    raise Failed(f"{label}: the build worker's {tool.name} is a copy of the tool's, where uv links them: uv's cache is "
+                 f"on another volume than the computer ({tool.parent}), so the update would replace no file the "
+                 "worker holds")
 
 
 def self_linked(box: Box) -> None:
@@ -1449,7 +1485,10 @@ def self_linked(box: Box) -> None:
     from uv's cache with the tool's (as a script's environment is made): the switch neither waits for that worker nor
     stops it, and replacing the tool's files, the same files under other names, does not fail on them, or, where it
     does (on Windows a mapped file under another link may refuse its delete), the worker repairs: cad installed and
-    healthy either way, which the route says. The worker runs on, on the release it loaded, until it ends."""
+    healthy either way, which the route says. The file that puts the question is the core's native library, cad's
+    one compiled file, which the build worker has loaded (``LOADED``) from its environment: the route fails where it
+    has not, or where that file is not the tool's own under another name on a system where uv links (``held_library``).
+    The worker runs on, on the release it loaded, until it ends."""
     box.set_up("on")
     before = Tool(box)
     other = box.work / "worker-env"
@@ -1461,9 +1500,12 @@ def self_linked(box: Box) -> None:
                               stdout=subprocess.PIPE, stderr=subprocess.PIPE, text=True)
     try:
         said = worker.stdout.readline().split()
-        if said != ["loaded", NEW]:
-            raise Failed(f"{box.label}: the build worker of {NEW} did not load cad: {said}\n{worker.stderr.read()}")
-        shared = sum(1 for path in (site_packages(before.env) / "cad").glob("*.py")
+        if said[:2] != ["loaded", NEW] or len(said) != 3:
+            raise Failed(f"{box.label}: the build worker of {NEW} did not load cad and its core's library: {said}\n"
+                         f"{worker.stderr.read()}")
+        library = site_packages(before.env) / "cad" / "_libcad" / said[2]
+        held = held_library(box.label, library, site_packages(other) / "cad" / "_libcad" / said[2])
+        shared = sum(1 for path in (*(site_packages(before.env) / "cad").glob("*.py"), library)
                      if path.stat().st_nlink > 1)
         box.out(NEXT)
         record, line = checks_update(box, before, NEW, NEXT, repaired=None)
@@ -1479,7 +1521,7 @@ def self_linked(box: Box) -> None:
     if worker.returncode != 0:
         raise Failed(f"{box.label}: the build worker ended {worker.returncode}: {worker.stderr.read()}")
     say(f"        a build worker of {NEW} running from an environment linked from uv's cache ({shared} of cad's "
-        f"files linked more than once in the tool's): {line}; replacing them "
+        f"files linked more than once in the tool's; {held}): {line}; replacing them "
         + ("failed on them, and the worker repaired" if repaired else "did not fail on them")
         + f"; the build worker ran on, untouched, and ended 0 (tries {record['tries']})")
 
@@ -1841,35 +1883,55 @@ def _keep(path: Path, record: dict) -> None:
     os.replace(staged, path)
 
 
-def self_hop(box: Box) -> None:
-    """``SHIPPED``, installed from PyPI as uv's tool, updates itself the way it does (its worker upgrades uv's tool in
-    place) into this tree, and from there this tree's update takes over."""
-    box.out(SHIPPED)  # out on PyPI, whose own file it is
-    box.run(["uv", "tool", "install", "--managed-python", "--python", "3.14", f"cad=={SHIPPED}"], timeout=1500)
-    box.is_tool(SHIPPED)
+def hop(box: Box, shipped: str, *, unpin: bool) -> None:
+    """``shipped``, a release on PyPI, installed from it as uv's tool, updates itself the way it does (its worker
+    upgrades uv's tool in place) into this tree, and from there this tree's update takes over. ``unpin``: the install
+    is the one ``uv tool install cad`` made while ``shipped`` was PyPI's newest: made here by its number, which is
+    then taken out of uv's receipt, since a bare ``cad`` stops meaning ``shipped`` the day a later release is out,
+    and 0.11.19 and later update no cad a person pinned."""
+    box.out(shipped)  # out on PyPI, whose own file it is
+    box.run(["uv", "tool", "install", "--managed-python", "--python", "3.14", f"cad=={shipped}"], timeout=1500)
+    box.is_tool(shipped)
+    if unpin:
+        receipt = Tool(box).env / "uv-receipt.toml"
+        pinned = receipt.read_bytes()  # its bytes as uv wrote them: no line ending changed
+        unpinned = pinned.replace(f'{{ name = "cad", specifier = "=={shipped}" }}'.encode(), b'{ name = "cad" }')
+        if unpinned == pinned:
+            raise Failed(f"{box.label}: uv's receipt names no cad=={shipped} to unpin:\n{pinned.decode(errors='replace')}")
+        receipt.write_bytes(unpinned)
     started = box.run([box.cad(), "server", "start"]).stdout
-    if f"cad {SHIPPED}" not in started:
-        raise Failed(f"{box.label}: {SHIPPED}'s cad server start said {started!r}")
+    if f"cad {shipped}" not in started:
+        raise Failed(f"{box.label}: {shipped}'s cad server start said {started!r}")
     box.out(NEW)
     done = box.run([box.cad(), "update"], check=False, timeout=SECONDS + 300)
-    if done.returncode != 0 or f"cad {SHIPPED} updated to {NEW}" not in done.stdout:
-        raise Failed(f"{box.label}: {SHIPPED}'s cad update exited {done.returncode}:\n{done.stdout}\n{done.stderr}\n"
+    if done.returncode != 0 or f"cad {shipped} updated to {NEW}" not in done.stdout:
+        raise Failed(f"{box.label}: {shipped}'s cad update exited {done.returncode}:\n{done.stdout}\n{done.stderr}\n"
                      f"{box.said()}")
     box.is_tool(NEW)
     before = Tool(box)
     serves(box, before.env, NEW)
-    # The shipped release carried a uv of its own (the ``uv`` package, a dependency of 0.10.0 to 0.11.18); this tree
-    # uses the person's uv alone and depends on none, so uv's upgrade takes the carried one out of the environment.
+    # 0.10.0 to 0.11.18 carried a uv of their own (the ``uv`` package, a dependency); this tree uses the person's uv
+    # alone and depends on none, so uv's upgrade takes the carried one out of the environment.
     carried = lambda: sorted(path.name for path in site_packages(before.env).glob("uv-*.dist-info"))  # noqa: E731
     after_hop = carried()
-    say(f"        {SHIPPED}'s own `cad update` upgraded uv's tool in place to {NEW}, whose server answers; the uv it "
-        f"carried: {'still in the environment (' + ', '.join(after_hop) + ')' if after_hop else 'gone from the environment'}")
+    say(f"        {shipped}'s own `cad update` upgraded uv's tool in place to {NEW}, whose server answers; a uv of "
+        f"cad's own: {'still in the environment (' + ', '.join(after_hop) + ')' if after_hop else 'none in the environment'}")
     box.out(NEXT)
     typed_update(box, NEW, NEXT)
     in_place(box, before, NEXT)
     if carried():
         raise Failed(f"{box.label}: the environment still holds the uv an earlier release carried: {carried()}")
     say(f"        then this tree's `cad update`: {NEW} -> {NEXT} in place; no uv of cad's own in the environment")
+
+
+def self_hop(box: Box) -> None:
+    """The hop nearly every computer makes the day this tree ships: ``SHIPPED``'s own update into it (``hop``)."""
+    hop(box, SHIPPED, unpin=True)
+
+
+def self_hop_earlier(box: Box) -> None:
+    """The hop of a computer still on ``EARLIER``, by that release's own update (``hop``)."""
+    hop(box, EARLIER, unpin=False)
 
 
 def self_forced(box: Box) -> None:
@@ -2448,7 +2510,8 @@ def plugin_update(box: Box) -> None:
 SELF = {"self-checked": self_checked, "self-own-command": self_own_command, "self-linked": self_linked, "self-button": self_button, "self-typed": self_typed, "self-waits": self_waits,
         "self-rollback": self_rollback, "self-uninstallable": self_uninstallable, "self-held": self_held,
         "self-called": self_called, "self-pinned": self_pinned, "self-major": self_major,
-        "self-stopped-midway": self_stopped_midway, "self-hop": self_hop, "self-forced": self_forced,
+        "self-stopped-midway": self_stopped_midway, "self-hop": self_hop, "self-hop-earlier": self_hop_earlier,
+        "self-forced": self_forced,
         "self-pipx": self_pipx, "install-repair": install_repair}
 BRIDGE = {"updater": updater, "automatic": automatic, "updater-fallback": updater_fallback, "store-only": store_only,
           "rollback": rollback, "install-command": install_command, "typed": typed, "store-typed": store_typed,
@@ -2476,6 +2539,19 @@ def publish_all(source: Path | None, out: Path) -> None:
     rc.publish(base, UNBUILDABLE, out, requires=[MISSING])
 
 
+def beside(cache: Path | None) -> Path | None:
+    """Where the run makes its folder and its computers: beside uv's cache where the run names one (``--uv-cache``),
+    and so on its volume, as a person's tools are on their cache's: uv links an environment's files from its cache
+    only there, and copies them across volumes (CI keeps the cache on another drive than the temporary folder on
+    Windows), where ``self-linked`` would hold no file under two names. Else the system's temporary folder (None),
+    where the run's own cache is too."""
+    if cache is None:
+        return None
+    place = cache.resolve().parent
+    place.mkdir(parents=True, exist_ok=True)
+    return place
+
+
 def main(argv: list[str] | None = None) -> int:
     routes = {**SELF, **BRIDGE, **RELEASED}
     parser = argparse.ArgumentParser(description=__doc__.split("\n\n")[0])
@@ -2498,7 +2574,8 @@ def main(argv: list[str] | None = None) -> int:
         chosen += list(routes) if name == "all" else list(SELF) if name == "self" else \
             list(BRIDGE) if name == "bridge" else [name]
     chosen = list(dict.fromkeys(chosen))
-    run = Path(tempfile.mkdtemp(prefix="crr.")).resolve()
+    place = beside(args.uv_cache)
+    run = Path(tempfile.mkdtemp(prefix="crr.", dir=place)).resolve()
     shared = args.uv_cache.resolve() if args.uv_cache else run / "uv"
     wheels = run / "wheels"
     publish_all(args.wheels.resolve() if args.wheels else None, wheels)
@@ -2514,7 +2591,7 @@ def main(argv: list[str] | None = None) -> int:
             before = rc.Sentinels.here()
             alone = WINDOWS and args.old == "0.10.0" and name in BRIDGE
             feed.reads.clear()
-            box = Box(name, feed, wheels, shared, named_state=not alone, pypi=pypi, counted=True)
+            box = Box(name, feed, wheels, shared, named_state=not alone, pypi=pypi, counted=True, place=place)
             say(f"-- {name}: a computer in {box.work}")
             came = f", from {args.old}" if name in BRIDGE else f", from {RUNS_IT}" if name in RELEASED else ""
             began = time.monotonic()

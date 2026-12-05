@@ -273,27 +273,36 @@ a command as it begins (`_cli._main`, but help, `doctor`, `mcp`, `update` and `s
 and as it tends itself, which, staying up, repeats it hourly. The hour is taken in one step across processes, under
 the state folder's lock (`newest.claim`), so one process starts it however many find it due. Inside a sandbox (no
 loopback port to listen on: `client._sandboxed`) nothing is started and nothing is said. The check reads PyPI
-(`newest.py`: its index page for cad, `pypi.org/simple/cad/` as JSON, the newest release that is not yanked: the sign
-that there is something to take, never what is installed) and the project's notices (`api.texttocad.dev/v1/notices`),
+(`newest.py`: its index page for cad, `pypi.org/simple/cad/` as JSON, the newest release with a file not yanked that
+this computer can take, so a release whose wheel for this system is not uploaded yet is not named: the sign that there
+is something to take, never what is installed) and the project's notices (`api.texttocad.dev/v1/notices`),
 kept together in `releases.json`; then, where the switch is on and an update is due, it begins it (`trigger`); with
 the switch off it does nothing more, and the button and `cad update` read what it found. A person's ask (`cad update`,
 and the viewer's button, which is `cad update`'s) updates at once. A viewer's start is never an update. Holding a
 release back is yanking it on PyPI. Not due where the environment holds that release already under this older
 viewer service (`stale`: `cad server start` replaces it), nor for a release whose last try ended `start_failed`
-(`given_up`; `cad update` still tries it), nor while an attempt is underway. One due that cannot begin (`blocked`:
+or `held` (`given_up`; `cad update` still tries it), nor while an attempt is underway. One due that cannot begin (`blocked`:
 `pinned`, `no_installer`) is counted once for its release. `CAD_UPDATE_CHECK=0` turns the check off for a process.
 A global install behind a release for three days, the switch on, says so at most once a day on stderr
 after a command's output (`auto_update.notice`; not after `cad update`, `cad doctor`, `cad run`, `cad plugin`, `cad telemetry`,
-`cad requirement`, `cad mcp`, `cad setup`, `cad server`, help or `--json`), with what to do (`advice`, the line `cad doctor` and a failed `cad update` give).
+`cad requirement`, `cad mcp`, `cad setup`, `cad server`, help or `--json`; commands that end at the same moment say it
+once between them), with what to do (`advice`, the line `cad doctor` and a failed `cad update` give).
 
 **The schedule and the record.** A release that does not install is tried again by a later check: an hour after its
 first automatic try, then 2, 4, 8 and 16 hours, then a day after each (`next_try`), counted for that release, so a newer
 release starts afresh; no automatic update begins where four attempts, of any release, began in the last day; a
 person's own (`asked`) counts among them and spends no try. The attempt is kept in `auto-update.json`, begun in one step
 under the state folder's lock, so two processes begin one; its update helper beats in it every minute, and one silent for 20
-minutes is `lost`. It waits in the phase `waiting` (no bound: no deadline forces it), and once it switches, six hours
-from then at most (`switched`, `LONGEST_SECONDS`). A person's ask while an automatic attempt waits joins it, marking it
-`asked`; the button offers the update meanwhile (`idle`), and says `working` once it is asked or switching. It ends `installed`, `current` or `failed`, with `detail`, `restored`, `started` and, where it did
+minutes is `lost`, unless the process that works on it still holds the attempt's lock (`auto-update-alive-<at>.lock`
+in the state folder: the trigger's through uv's build, then the update helper's for its life, which the system lets go
+however the process ends). A computer asleep holds the beat back (woken, the record's beat is as old as the sleep was
+long until the next, up to a minute later), never the lock: an attempt whose update helper runs is not taken for lost,
+and no second begins beside it. It waits in the phase
+`waiting` (no bound: no deadline forces it), and once it switches, six hours from then at most (`switched`,
+`LONGEST_SECONDS`). A person's ask while an automatic attempt waits joins it, marking it
+`asked`; the button offers the update meanwhile (`idle`), and says `working` once it is asked or switching. Every
+change of the record is of the record read under that lock, never of a copy read before (the claim, the trigger's own
+once uv has built the release, the update helper's beat and outcome), so an ask that lands during the build is kept. It ends `installed`, `current` or `failed`, with `detail`, `restored`, `started` and, where it did
 not install what it was for, `cause`, one word of a closed list (`updater.CAUSES`), said in plain words by
 `auto_update.SAID`, and `worker`, the release whose update helper ran. The release that began the attempt reads the record its
 update helper writes, so the record only gains fields. Each file is replaced whole, and every process, the update helper too,
@@ -317,7 +326,10 @@ where it fails anyway. uv prepares the release before it changes anything, so a 
 was. In order:
 
 1. **Quiet** (the record's `phase` is `waiting`, and `quiet` says what for: `pages`, then `commands`; `quiet`). On
-   Windows inside an app package: refused, cause `packaged`. Unless a person asked, it waits, however long, until no
+   Windows inside an app package: refused, cause `packaged`. Where uv's record of the install asks for a range
+   that leaves the release uv built out (`cad<0.12`; `holds_back`), which `uv tool upgrade cad` keeps to: nothing
+   stopped or upgraded, outcome `current`, cause `held`, and so where the upgrade below leaves the release before
+   though uv built a newer one (a range it could not read, or the environment's Python). Unless a person asked, it waits, however long, until no
    page of the viewer is in view (its `status`'s `visible`: the browser pages' event streams open on it, which a page
    closes while hidden; a dropped connection counts as closed; a viewer of a release that does not say counts as
    none). Then it takes, exclusively, the lock every `cad` command holds shared while it runs (`_update/in_use.py`,
@@ -410,7 +422,8 @@ at its start or any tending, sends one `update` event from the record (the relea
 which step failed, where it did not install a newer cad its `cause` -- `already` where the environment held the
 release already, `none` where the record names none --, the tries, the installer, whether it was typed, and how
 the viewer service's run of `cad plugin install` for a newer cad went) and marks the record `reported`. An attempt whose
-update helper has been silent for 20 minutes (an hour, for a record of a release before the beat) is counted `lost`. An
+update helper has been silent for 20 minutes, its lock let go (an hour, for a record of a release before the beat), is
+counted `lost`. An
 automatic update due that cannot begin is counted `blocked`, with its cause, once for each release the feed calls
 for (`auto-update-blocked.json` in the data folder). Never uv's words, a path or a setting's value. A failed
 update is counted by the next viewer service of the old cad, a successful one by the new cad's (a viewer service of
@@ -425,7 +438,8 @@ schedule says (it spends no automatic try, and counts among the day's four), or 
 process's too. Where PyPI cannot be reached it updates
 all the same, to the newest release uv finds. It waits for the end, up
 to 30 minutes, saying once on stderr `cad: updating cad Y to X` (with `, then restarting the cad server` where one runs), then
-restarting the viewer service where one ran. It never runs
+restarting the viewer service where one ran; an attempt whose update helper died (`lost`, or its own `helper_crash`) ends
+the wait with that cause and what to do. It never runs
 `cad plugin`. Where no viewer service runs, the command judges and begins the update itself, and its update helper
 starts no viewer service: an update typed with none running leaves none running. In a shell whose
 sandbox cannot start the viewer service, it says so and updates nothing.
