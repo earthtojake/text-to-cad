@@ -39,6 +39,8 @@ export type AppRoute = {
 export type InstallRoutes = {
   /** The command that installs cad by hand, which the plugin's skills and `cad login` run on. */
   cad: string;
+  /** The one command that installs text-to-cad in every agent app, the guide's first: for a shell, and for PowerShell. */
+  everywhere: { sh: string; powershell: string };
   apps: AppRoute[];
 };
 
@@ -103,13 +105,21 @@ const id = (name: string) => name.toLowerCase().replace(/[^a-z0-9]+/g, "-").repl
 /** The routes `markdown` (the text of docs/install.md) gives. */
 export function parseInstallRoutes(markdown: string): InstallRoutes {
   const root = parser.parse(markdown) as Root;
+  // The one-line install, the guide's first commands, before its first section.
+  const opening = root.children.slice(0, root.children.findIndex((node) => node.type === "heading" && node.depth === 2));
+  const first = (language: string) => {
+    const found = opening.find((node) => node.type === "code" && node.lang === language);
+    if (!found || found.type !== "code") throw new Error(`docs/install.md opens with no ${language} command that installs text-to-cad.`);
+    return found.value;
+  };
+  const everywhere = { sh: first("bash"), powershell: first("powershell") };
   const start = root.children.findIndex((node) => node.type === "heading" && node.depth === 2 && toString(node) === "Install by hand");
   if (start === -1) throw new Error('docs/install.md has no "Install by hand" section.');
   const end = root.children.findIndex((node, at) => at > start && node.type === "heading" && node.depth <= 2);
   const section = root.children.slice(start + 1, end === -1 ? undefined : end);
 
-  const first = section.findIndex((node) => node.type === "heading" && node.depth === 3);
-  const cad = section.slice(0, first).find((node) => node.type === "code");
+  const firstApp = section.findIndex((node) => node.type === "heading" && node.depth === 3);
+  const cad = section.slice(0, firstApp).find((node) => node.type === "code");
   if (!cad || cad.type !== "code") throw new Error('docs/install.md\'s "Install by hand" installs cad with no command.');
 
   const apps: AppRoute[] = [];
@@ -120,7 +130,7 @@ export function parseInstallRoutes(markdown: string): InstallRoutes {
     if (!blocks.some((block) => block.kind === "code")) throw new Error(`docs/install.md gives ${current.name} no command.`);
     apps.push({ name: current.name, id: id(current.name), blocks });
   };
-  for (const node of section.slice(first)) {
+  for (const node of section.slice(firstApp)) {
     if (node.type === "heading" && node.depth === 3) {
       close();
       current = { name: toString(node), nodes: [], done: false };
@@ -136,5 +146,5 @@ export function parseInstallRoutes(markdown: string): InstallRoutes {
   }
   close();
   if (apps.length === 0) throw new Error('docs/install.md\'s "Install by hand" names no app.');
-  return { cad: cad.value, apps };
+  return { cad: cad.value, everywhere, apps };
 }
