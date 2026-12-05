@@ -30,7 +30,9 @@ repairs it where it fails anyway. In order (``update``):
    release being left starts none, ``auto_update.leaving``):
 
    a. Refused, nothing touched: on Windows inside an app package (``places.packaged``), cause ``packaged``; run from
-      the environment it would replace, cause ``helper_start``.
+      the environment it would replace, cause ``helper_start``. And held, nothing touched: where uv's record of the
+      install asks for a range that leaves ``target`` out (``auto_update.holds_back``), which the upgrade keeps to,
+      outcome ``current``, cause ``held``.
    b. The server that answers stopped at once, as ``cad server stop`` stops it (``stop``), and every document's reader
       asked to go and waited for (``stop_readers``): a reader runs cad's own code from the environment, as the server
       does, and the next read starts one of the release that runs.
@@ -74,7 +76,8 @@ repairs it where it fails anyway. In order (``update``):
    not install what it was for (one of ``CAUSES``: the installer's first error where the upgrade failed, ``why`` and
    ``cause_of``, never a later rollback's; ``cad_running`` where a process of cad's the sweep could not stop held a
    file; ``start_failed`` where the release did not start and the one before runs again; ``broken`` where neither
-   runs),
+   runs; ``held``, of a ``current`` one, where the upgrade left ``from`` though uv built a newer release: what uv's
+   record of the install keeps to, a range or its Python, leaves that release out),
    ``restored`` (whether the release before runs again), ``started`` (``"start": false`` where no server was
    wanted) and ``worker``.
 No step is tried twice in a run: the schedule tries a failed release again (``auto_update.next_try``). As it runs the
@@ -301,6 +304,15 @@ def switch(told, run, log, system=None, mark=unmarked):
     if same(sys.prefix, prefix):
         return {**named_, "outcome": "failed", "cause": "helper_start", "start": False,
                 "detail": "refused: this worker runs from the environment it would replace, and nothing was changed"}
+    holding = auto_update.holds_back(prefix, target)
+    if holding is not None:
+        # The upgrade keeps to uv's record of the install, which leaves the release out: it would take nothing, and
+        # the viewer would be stopped and started again for it.
+        log.write(f"uv's record of the install asks for {holding}, which leaves cad {target} out: nothing is "
+                  "stopped or upgraded")
+        return {"release": told["from"], "outcome": "current", "cause": "held", "start": False,
+                "detail": f"cad {told['from']} is the newest release this install takes: uv's record of it asks for "
+                          f"{holding}, which leaves cad {target} out, and nothing was changed"}
     command = tool_command(told, run)
     with quiet(told, log, mark) as ready:
         if not ready:  # another attempt took this one's place in the record while it waited: it is that one's now
@@ -346,10 +358,12 @@ def _switch(told, run, log, system, mark, command):
         clear(got, log)
         ok, said = runs(told, run, got, wanted)
         if ok and got == told["from"]:
-            held = (f"cad {got} is the newest release this install takes, though uv built cad {target}: a range in "
-                    f"{by(told)}'s record of the install, or its Python, holds it back"
-                    if auto_update.newer(target, got) else f"cad {got} is the newest release it may take")
-            return {**named_, "outcome": "current", "detail": held, **started(wanted, True, said)}
+            if auto_update.newer(target, got):  # what the upgrade keeps to left it out: held back from it
+                return {**named_, "outcome": "current", "cause": "held", **started(wanted, True, said),
+                        "detail": f"cad {got} is the newest release this install takes, though uv built cad {target}: "
+                                  f"a range in {by(told)}'s record of the install, or its Python, holds it back"}
+            return {**named_, "outcome": "current", "detail": f"cad {got} is the newest release it may take",
+                    **started(wanted, True, said)}
         if ok:
             return {**named_, "outcome": "installed", "detail": f"cad {got} runs, upgraded in place by {by(told)}",
                     **started(wanted, True, said)}
@@ -885,13 +899,14 @@ class Windows:
 # upgrade failed (``cause_of``; ``cad_running`` where a file was in use or refused and a process of the environment the
 # switch could not stop still ran, ``stop_environment``), ``start_failed`` where the release did not start and the one
 # before runs again, ``broken`` where neither runs, ``packaged`` where it ran inside a Windows app package, ``helper_start`` where it ran
-# from the environment it would replace; ``helper_start`` is the trigger's too (its worker could not start), and so are
+# from the environment it would replace, ``held`` (outcome ``current``) where uv's record of the install keeps cad from
+# the release uv built; ``helper_start`` is the trigger's too (its worker could not start), and so are
 # uv's words where it could not build the worker's environment (``auto_update.build``); ``lost`` a reader's (an
 # attempt still underway and silent), ``no_installer`` and ``pinned`` the reasons none begins (``auto_update.blocked``),
 # and ``no_switch`` one an earlier release kept. Each word is said in plain words by ``auto_update.SAID``.
 CAUSES = ("timeout", "no_program", "in_use", "denied", "disk_full", "network", "offline", "no_release", "python",
           "platform", "config_exclude", "config_index", "config_tls", "cad_running", "broken", "start_failed", "helper_start",
-          "helper_crash", "lost", "no_installer", "no_switch", "packaged", "pinned", "unknown")
+          "helper_crash", "lost", "no_installer", "no_switch", "packaged", "pinned", "held", "unknown")
 
 # What uv's output says, tried in order, the first match winning: uv's own words, and the system's for an error of the
 # file system (``os error N`` is uv's spelling, ``[Errno N]`` and ``[WinError N]`` Python's). Read with each run of

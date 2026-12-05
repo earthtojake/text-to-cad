@@ -34,7 +34,8 @@ this one. PyPI's word is the sign that there is something to take, never what is
 WAIT_HOURS)`` hours, and no automatic attempt begins where ``DAILY`` began in the last day, of any release. The tries
 are kept by release (``tries``, ``TRIED``), so a newer release starts afresh and a server of another release never
 sets them back. One exception: a release an attempt at which ended ``start_failed`` (its server did not start, and
-the release before runs again), automatic or a person's own, is not tried again by itself (``given_up``): a viewer
+the release before runs again) or ``held`` (uv's record of the install keeps cad from it: a range on cad there, or
+its Python; ``holds_back``), automatic or a person's own, is not tried again by itself (``given_up``): a viewer
 restarting for nothing once a day is worse than waiting for the next release; ``cad update`` still tries it. Not due
 either where the environment already holds ``wanted`` or newer while this older process runs (``stale``).
 Where an update is due and none can begin (``blocked``: no uv), the check counts it once for that release
@@ -465,9 +466,9 @@ def _counted(book: dict[str, Any], found: dict[str, Any] | None, now: float) -> 
     """``book`` (``tries``) with the attempt ``found`` (the record) counted in where it is not yet (its ``at`` is not
     ``seen``): its begin among the ``recent``, and, where it was automatic, its release's tries -- one more than kept,
     or the record's own count where that is more (a release before kept them there alone) --; the record's cause the
-    last try's where it is that try, and ``start_failed`` that release's whoever asked (a person's own update that
-    ended so holds the release back from the automatic one as an automatic try does: ``given_up``); then the
-    ``recent`` of the last ``DAY`` alone (a clock set back counts as long ago)."""
+    last try's where it is that try, and one that holds the release back (``HELD_BACK``) that release's whoever asked
+    (a person's own update that ended so holds the release back from the automatic one as an automatic try does:
+    ``given_up``); then the ``recent`` of the last ``DAY`` alone (a clock set back counts as long ago)."""
     wanted = _wanted(found) if found is not None else None
     if found is not None and isinstance(wanted, str):
         at, entry = found["at"], book["tried"].get(wanted)
@@ -483,9 +484,10 @@ def _counted(book: dict[str, Any], found: dict[str, Any] | None, now: float) -> 
             word = cause(found, now)
             if word is not None:
                 entry["cause"] = word
-        elif found.get("cause") == "start_failed":
-            # A person's own update, which spends no try, showed it too: the release's server does not start here.
-            book["tried"][wanted] = {**(entry or {"tries": 0, "first": at, "at": at}), "cause": "start_failed"}
+        elif found.get("cause") in HELD_BACK:
+            # A person's own update, which spends no try, showed it too: the release's server does not start here, or
+            # this install does not take it.
+            book["tried"][wanted] = {**(entry or {"tries": 0, "first": at, "at": at}), "cause": found["cause"]}
     book["recent"] = sorted(at for at in book["recent"] if 0 <= now - at < DAY)
     return book
 
@@ -543,11 +545,16 @@ def due(*, fetch: bool = False, now: float | None = None) -> str | None:
         return None
 
 
+# The causes that hold a release back from the automatic update (``given_up``): its server did not start, and the
+# release before runs again; uv's record of the install keeps cad from it (``holds_back``).
+HELD_BACK = ("start_failed", "held")
+
+
 def given_up(wanted: str, book: dict[str, Any]) -> bool:
     """Whether an attempt at ``wanted`` (``book``: ``tries``), its last automatic try or a person's own update since,
-    ended with its server not starting (``start_failed``): it is not tried again by itself, only by ``cad update``
+    ended with a cause that holds it back (``HELD_BACK``): it is not tried again by itself, only by ``cad update``
     (see the module)."""
-    return (book["tried"].get(wanted) or {}).get("cause") == "start_failed"
+    return (book["tried"].get(wanted) or {}).get("cause") in HELD_BACK
 
 
 def _blocked(found: Global, wanted: str, word: str, now: float) -> None:
@@ -682,6 +689,60 @@ def capped(prefix: str | os.PathLike[str] | None = None) -> bool:
         return False
     clauses = sorted("".join(str(specifier).split()).split(","), reverse=True)  # ``>=`` before ``<``
     return str(name).lower() == "cad" and _CAP.fullmatch(",".join(clauses)) is not None
+
+
+# One clause of a version specifier on plain release numbers (``holds_back``): its operator, the release, and ``.*``.
+_CLAUSE = re.compile(r"(~=|==|!=|<=|>=|<|>)(\d+(?:\.\d+)*)(\.\*)?")
+
+
+def _admits(clause: str, target: tuple[int, ...]) -> bool | None:
+    """Whether the specifier clause ``clause`` lets release ``target`` in, by the rules of Python's version specifiers
+    for plain release numbers; None for a clause of any other form (a pre-release, a local version, ``===``)."""
+    found = _CLAUSE.fullmatch(clause)
+    if found is None:
+        return None
+    op, wild = found[1], found[3] is not None
+    named = tuple(int(part) for part in found[2].split("."))
+    if wild and op not in ("==", "!="):
+        return None
+    if wild:
+        prefix = (target + (0,) * len(named))[:len(named)]
+        return (prefix == named) == (op == "==")
+    if op == "~=":
+        if len(named) < 2:
+            return None
+        return _admits(f">={found[2]}", target) and target[:len(named) - 1] == named[:-1]
+    width = max(len(named), len(target))
+    mine, theirs = target + (0,) * (width - len(target)), named + (0,) * (width - len(named))
+    return {"==": mine == theirs, "!=": mine != theirs, "<": mine < theirs, "<=": mine <= theirs,
+            ">": mine > theirs, ">=": mine >= theirs}[op]
+
+
+def holds_back(prefix: str | os.PathLike[str] | None, target: str | None) -> str | None:
+    """The requirement in uv's receipt of the global install at ``prefix`` that keeps cad from release ``target``, as
+    uv's record of the install names it (``cad<0.12``, a range a person set; ``cad==0.11.18``, a pin an earlier
+    release's update did not refuse): ``uv tool upgrade cad`` keeps to it, so it would take nothing, and the worker
+    knows that before it stops anything. None where the requirement lets ``target`` in, where it is cad's own cap of a
+    major (``capped``: the worker replaces it), where it cannot be read here (a clause past plain release numbers, or
+    no receipt: the upgrade finds out), or ``target`` is no release. Never raises."""
+    import tomllib
+
+    want = release(target)
+    if want is None or capped(prefix):
+        return None
+    try:
+        first = tomllib.loads((Path(prefix or sys.prefix) / "uv-receipt.toml").read_text(
+            encoding="utf-8"))["tool"]["requirements"][0]
+        name, specifier = first["name"], first.get("specifier", "")
+    except (OSError, ValueError, KeyError, IndexError, TypeError, AttributeError):
+        return None
+    if not isinstance(name, str) or name.lower() != "cad" or not isinstance(specifier, str) or not specifier.strip():
+        return None
+    clauses = "".join(specifier.split()).split(",")
+    admitted = [_admits(clause, want) for clause in clauses]
+    if None in admitted or all(admitted):
+        return None
+    return f"cad{','.join(clauses)}"
 
 
 def helper_command(target: str | None, *, now: float, version: str, record: str, install: Global, tries: int = 1,
@@ -1113,6 +1174,7 @@ SAID = {
     "lost": "the update's worker ended without saying how",
     "no_installer": "uv cannot be found, so no update can begin",
     "pinned": "cad is pinned to its release in uv's tool receipt (a `uv tool install cad==X`), so it does not update",
+    "held": "uv's record of this install keeps cad from the release (a range set on cad there, or its Python)",
     # Said of records an earlier release kept: no update says it now.
     "no_switch": "this cad's own install is damaged, so an update would change nothing",
     "packaged": ("cad's update ran inside a Windows app's package, where it would hide cad's new files from every "
@@ -1147,6 +1209,7 @@ ADVICE = {
     "packaged": "run `cad update` in a terminal (PowerShell opened from the Start menu)",
     **dict.fromkeys(("no_installer", "no_program"), f"install uv: `{UV_INSTALL}`"),
     "pinned": "to have cad update itself again, install it unpinned: `uv tool install --force cad`",
+    "held": "install cad again, which takes the newest release and keeps no range: `{reinstall}`",
 }
 def cause(found: dict[str, Any], now: float | None = None) -> str | None:
     """Why the attempt ``found`` (a record) did not install what it was for: its ``cause``, where it is one of
@@ -1177,7 +1240,7 @@ def waiting(known: Any = None, version: str | None = None,
             now: float | None = None) -> tuple[str, dict[str, Any], float | None] | None:
     """The release PyPI as last read (``known``) calls for from release ``version`` (this one's), where it
     has been tried by itself: ``(that release, its tries, when the next may begin by the schedule or None: at the next
-    check)``; else None. A release held back (``given_up``: its tries' ``cause`` is ``start_failed``) has no next try
+    check)``; else None. A release held back (``given_up``: its tries' ``cause`` is one of ``HELD_BACK``) has no next try
     by itself, whatever the schedule says: its reader says it is held back. ``cad update`` tries it now whatever the
     schedule says."""
     from cad._update import newest as updates

@@ -218,13 +218,15 @@ def ended(attempt: dict[str, Any], was: str, running: str | None, said: Callable
     """An attempt that ended, said in one line: its exit status. The release it names is the one installed, where it
     ended well (an update begun without PyPI's answer finds out only then). One that failed for a cause it names says
     it in plain words (``auto_update.in_words``), then what to do (``auto_update.advice``, by who made the global
-    install), then where the worker's log is; one whose new server did not start, that cad went back and runs the
+    install), then where the worker's log is, and so does one that installed nothing newer because uv's record of the
+    install keeps the newer release out (``held``); one whose new server did not start, that cad went back and runs the
     release before still. One that names no cause says uv's last words (its ``detail``) and the server, of which
     nothing is said for an attempt that was to start none (``"start": false``: none ran when it began)."""
     from cad._update import auto as auto_update
 
     target = attempt.get("release")
-    if attempt.get("outcome") in ("installed", "current"):
+    word = auto_update.cause(attempt)
+    if attempt.get("outcome") in ("installed", "current") and word != "held":
         done = (f"cad {target} is the newest release" if target == was
                 else f"cad {was} updated to {target}")
         if str(attempt.get("started", "")).startswith("not started"):
@@ -232,7 +234,9 @@ def ended(attempt: dict[str, Any], was: str, running: str | None, said: Callable
         print(done)
         return 0
     newest = "the newest release" if target == "latest" else target
-    word = auto_update.cause(attempt)
+    if word == "held":  # it names the release that stays: the one it was for is the one PyPI named, where it was asked
+        wanted = attempt.get("wanted")
+        newest = wanted if isinstance(wanted, str) and wanted != was else "the newest release"
     if word is not None:
         why, what = auto_update.in_words(word), auto_update.advice(word)
         if word == "start_failed":  # the release before named: it is the one that runs

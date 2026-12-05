@@ -1592,6 +1592,10 @@ class WorkerTest(unittest.TestCase):
                          (["tool upgrade cad", "server start"], "current", "0.1.0"))
         self.assertEqual(found["detail"], "cad 0.1.0 is the newest release this install takes, though uv built cad "
                                           "0.2.0: a range in uv's record of the install, or its Python, holds it back")
+        # Held back from that release (``held``): said so, and not tried again by itself.
+        self.assertEqual((found["cause"], auto_update.cause(found), auto_update.event(found)["cause"]),
+                         ("held", "held", "held"))
+        self.assertNotIn("cause", self.update(target=None), "nothing newer built: no cause")
 
     def test_a_failed_download_leaves_cad_as_it_was_and_says_why_from_uv_s_words(self) -> None:
         """uv downloads and prepares a release before it changes the environment: where that fails, nothing changed,
@@ -2169,11 +2173,24 @@ class WorkerTest(unittest.TestCase):
             with self.subTest(kept=written):
                 receipt.write_text(f"[tool]\nrequirements = {written}\n", encoding="utf-8")
                 self.assertFalse(auto_update.capped(self.prefix))
+        # The person's range that leaves the release out is read from the record before anything is stopped: the
+        # viewer runs on, nothing is upgraded, and the attempt holds the release back (``held``).
         receipt.write_text('[tool]\nrequirements = [{ name = "cad", specifier = "<0.13" }]\n', encoding="utf-8")
+        self.installed, self.serving = "0.1.0", "0.1.0"
+        self.ran.clear(), self.calls.clear(), self.phases.clear()
+        found = helper.update(told, run=run, mark=self.phases.append)
+        self.assertEqual((found["outcome"], found["cause"], found["release"], self.commands(), self.calls,
+                          self.serving), ("current", "held", "0.1.0", [], [], "0.1.0"), found)
+        self.assertEqual(found["detail"], "cad 0.1.0 is the newest release this install takes: uv's record of it asks "
+                                          "for cad<0.13, which leaves cad 1.0.0 out, and nothing was changed")
+        self.assertNotIn("switching", self.phases)
+        # A range it cannot read (a pre-release in it) is the upgrade's to find out: held all the same, after it.
+        receipt.write_text('[tool]\nrequirements = [{ name = "cad", specifier = "<0.13.0rc1" }]\n', encoding="utf-8")
         self.installed, self.serving = "0.1.0", "0.1.0"
         self.ran.clear()
         found = helper.update(told, run=run, mark=self.phases.append)
-        self.assertEqual((found["outcome"], self.commands()), ("current", ["tool upgrade cad", "server start"]), found)
+        self.assertEqual((found["outcome"], found["cause"], self.commands()),
+                         ("current", "held", ["tool upgrade cad", "server start"]), found)
         self.assertIn("a range in uv's record of the install, or its Python, holds it back", found["detail"])
         # Nothing newer was built: a cap changes nothing.
         capped = '[tool]\nrequirements = [{ name = "cad", specifier = "<1" }]\n'
@@ -3116,6 +3133,23 @@ class UpdateCommandTest(Case):
                          "cad update: could not update cad 0.1.0 to 0.2.0, as the disk is full: free room on the disk, "
                          "then cad tries again by itself; `cad update` tries now\n", "no log: none named")
 
+    def test_a_release_uv_s_record_of_the_install_keeps_out_is_said_with_what_to_do_never_as_the_newest(self) -> None:
+        # The newest release this install takes is not the newest release: the line says why the newer one did not
+        # come and the one command that takes it, and ends 1.
+        from cad._cli import update as typed
+
+        answer = {"ok": True, "updating": "0.2.0", "from": "0.1.0", "since": 5.0}
+        held = {"release": "0.1.0", "wanted": "0.2.0", "at": 5.0, "outcome": "current", "cause": "held",
+                "start": False, "detail": "cad 0.1.0 is the newest release this install takes: x"}
+        line = (f"as {auto_update.in_words('held')}: install cad again, which takes the newest release and keeps no "
+                "range: `uv tool install --force cad`")
+        self.assertEqual(self.typed(answer, looks=[("0.1.0", held, None, True)])[:3],
+                         (1, "", f"cad update: could not update cad 0.1.0 to 0.2.0, {line}\n"))
+        lines = []
+        self.assertEqual(typed.ended({**held, "wanted": None}, "0.1.0", "0.1.0", lambda said: lines.append(said) or 1),
+                         1, "PyPI not asked: no release named")
+        self.assertEqual(lines, [f"could not update cad 0.1.0 to the newest release, {line}"])
+
     def test_the_update_is_said_once_as_it_switches(self) -> None:
         answer = {"ok": True, "updating": "0.2.0", "from": "0.1.0", "since": 5.0}
         switching = {"release": "0.2.0", "at": 5.0, "outcome": "underway", "phase": "switching"}
@@ -3348,6 +3382,15 @@ class DoctorTest(Case):
         status, said, more = doctor._attempt()
         self.assertIn("is held back", said)
         self.assertEqual(more, [auto_update.advice("start_failed")])
+        # Held back by uv's record of the install, which keeps cad from the release: said so, and the reinstall under.
+        auto_update._keep(self.state / auto_update.RECORD, {
+            "release": "0.1.0", "wanted": "0.2.0", "from": "0.1.0", "at": time.time() + 2, "tries": 1,
+            "installer": "uv", "outcome": "current", "cause": "held", "start": False, "detail": "cad 0.1.0 is it"})
+        status, said, more = doctor._attempt()
+        self.assertEqual(status, doctor.WARNING)
+        self.assertIn("is held back: uv's record of this install keeps cad from it, so cad waits for the next release",
+                      said)
+        self.assertEqual(more, [auto_update.advice("held")])
 
     def test_the_fix_check_is_there_only_where_something_is_wrong_and_says_the_one_thing_to_do(self) -> None:
         from cad._cli import doctor
@@ -4188,6 +4231,28 @@ class StartFailedRuleTest(Case):
             self.assertEqual(auto_update.due(now=time.time() + 2 * auto_update.DAY), "0.2.1",
                              "the next release is tried by itself")
 
+    def test_a_release_uv_s_record_of_the_install_keeps_out_is_held_back_as_one_whose_server_did_not_start(self):
+        """``held``: the upgrade keeps to uv's record of the install, which leaves the release out, so a try of it
+        again by itself would take nothing (and stop the viewer for it where the record could not tell first);
+        ``cad update`` still tries it, and the next release is tried by itself."""
+        now = 1_000_000.0
+        held = {"release": "0.1.0", "wanted": "0.2.0", "from": "0.1.0", "at": now, "tries": 1, "outcome": "current",
+                "cause": "held", "start": False, "reported": True}
+        with self.feed("0.2.0", {"0": "0.2.0"}), mock.patch.object(auto_update.subprocess, "Popen"):
+            for asked in (False, True):
+                with self.subTest(asked=asked):
+                    (self.state / auto_update.TRIED).unlink(missing_ok=True)
+                    auto_update._keep(self.state / auto_update.RECORD, {**held, "asked": asked})
+                    book = auto_update.tries(now + 2)
+                    self.assertEqual((book["tried"]["0.2.0"]["tries"], book["tried"]["0.2.0"]["cause"]),
+                                     (0 if asked else 1, "held"))
+                    self.assertTrue(auto_update.given_up("0.2.0", book))
+                    self.assertIsNone(auto_update.due(now=now + 2 * auto_update.DAY), "not days later either")
+            self.assertEqual(auto_update.begin("0.2.0")["outcome"], "underway", "`cad update` tries it")
+        with self.feed("0.2.1", {"0": "0.2.1"}):
+            self.assertEqual(auto_update.due(now=time.time() + 2 * auto_update.DAY), "0.2.1",
+                             "the next release is tried by itself")
+
     def test_a_person_s_own_update_that_ended_so_holds_the_release_back_as_an_automatic_try_does(self) -> None:
         """A typed update spends no try, and what it showed stands all the same: the server restored a moment ago is
         not stopped again for the same release."""
@@ -4684,6 +4749,44 @@ class TheServerStopsTest(unittest.TestCase):
                         found.close()
                         self.assertEqual(len(client.sweep(stop=True, seconds=60.0)["stopped"]), 1)
                     self.assertIsNone(client._connect())
+
+
+class HoldsBackTest(unittest.TestCase):
+    """The requirement in uv's receipt that keeps cad from a release (``auto_update.holds_back``), read by the rules of
+    Python's version specifiers for plain release numbers: the worker knows from it, before it stops anything, that
+    the upgrade would take nothing. None where it lets the release in, is cad's own cap of a major, or cannot be read."""
+
+    def test_a_range_or_pin_that_leaves_the_release_out_is_named_and_nothing_else_is(self) -> None:
+        with tempfile.TemporaryDirectory() as root:
+            receipt = Path(root) / "uv-receipt.toml"
+            for specifier, target, held in (
+                    ("<0.12", "0.12.0", "cad<0.12"), ("<0.12", "0.11.23", None), ("<=0.12", "0.12.0", None),
+                    ("<=0.12", "0.12.1", "cad<=0.12"), (">=0.11, <0.12", "0.12.0", "cad>=0.11,<0.12"),
+                    ("~=0.11.0", "0.11.30", None), ("~=0.11.0", "0.12.0", "cad~=0.11.0"), ("~=0.11", "0.12.0", None),
+                    ("~=0.11", "1.0.0", "cad~=0.11"), ("==0.11.*", "0.11.9", None),
+                    ("==0.11.*", "0.12.0", "cad==0.11.*"), ("!=0.12.0", "0.12.0", "cad!=0.12.0"),
+                    ("!=0.12.0", "0.12.1", None), ("!=0.12.*", "0.12.3", "cad!=0.12.*"),
+                    ("==0.11.18", "0.12.0", "cad==0.11.18"), ("==0.12", "0.12.0", None), (">0.12", "0.12.0", "cad>0.12"),
+                    # What it cannot read is the upgrade's to find out.
+                    ("<0.13.0rc1", "0.13.0", None), ("===0.11.18", "0.12.0", None), ("<=0.12.*", "0.13.0", None),
+                    ("~=1", "2.0.0", None), ("", "0.12.0", None)):
+                with self.subTest(specifier=specifier, target=target):
+                    receipt.write_text(f'[tool]\nrequirements = [{{ name = "cad", specifier = "{specifier}" }}]\n',
+                                       encoding="utf-8")
+                    self.assertEqual(auto_update.holds_back(root, target), held)
+            # cad's own cap of a major is the worker's to replace; another package, no range, a requirement uv kept as
+            # a string, a receipt that is not TOML: none.
+            for written in ('[{ name = "cad", specifier = "<1" }]', '[{ name = "cad", specifier = ">=0.11.12,<1" }]',
+                            '[{ name = "other", specifier = "<1" }]', '[{ name = "cad" }]', '["cad<0.12"]',
+                            "not toml ["):
+                with self.subTest(written=written):
+                    receipt.write_text(f"[tool]\nrequirements = {written}\n", encoding="utf-8")
+                    self.assertIsNone(auto_update.holds_back(root, "1.0.0"))
+            receipt.write_text('[tool]\nrequirements = [{ name = "cad", specifier = "<0.12" }]\n', encoding="utf-8")
+            for target in (None, "latest", "0.12"):
+                self.assertIsNone(auto_update.holds_back(root, target), "no release named")
+            receipt.unlink()
+            self.assertIsNone(auto_update.holds_back(root, "1.0.0"), "no receipt")
 
 
 def _end(pid: int) -> None:

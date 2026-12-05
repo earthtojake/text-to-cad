@@ -262,7 +262,7 @@ the switch off it does nothing more, and the button and `cad update` read what i
 and the viewer's button, which is `cad update`'s) updates at once. A viewer's start is never an update. Holding a
 release back is yanking it on PyPI. Not due where the environment holds that release already under this older
 server (`stale`: `cad server start` replaces the server), nor for a release whose last try ended `start_failed`
-(`given_up`; `cad update` still tries it), nor while an attempt is underway. One due that cannot begin (`blocked`:
+or `held` (`given_up`; `cad update` still tries it), nor while an attempt is underway. One due that cannot begin (`blocked`:
 `pinned`, `no_installer`) is counted once for its release. `CAD_UPDATE_CHECK=0` turns the check off for a process.
 A global install behind a release for three days, the switch on, says so at most once a day on stderr
 after a command's output (`auto_update.notice`; not after `cad update`, `cad doctor`, `cad run`, `cad plugin`, the
@@ -301,7 +301,10 @@ where it fails anyway. uv prepares the release before it changes anything, so a 
 was. In order:
 
 1. **Quiet** (the record's `phase` is `waiting`, and `quiet` says what for: `pages`, then `commands`; `quiet`). On
-   Windows inside an app package: refused, cause `packaged`. Unless a person asked, it waits, however long, until no
+   Windows inside an app package: refused, cause `packaged`. Where uv's record of the install asks for a range
+   that leaves the release uv built out (`cad<0.12`; `holds_back`), which `uv tool upgrade cad` keeps to: nothing
+   stopped or upgraded, outcome `current`, cause `held`, and so where the upgrade below leaves the release before
+   though uv built a newer one (a range it could not read, or the environment's Python). Unless a person asked, it waits, however long, until no
    page of the viewer is in view (its `status`'s `visible`: the browser pages' event streams open on it, which a page
    closes while hidden; a dropped connection counts as closed; a viewer of a release that does not say counts as
    none). Then it takes, exclusively, the lock every `cad` command holds shared while it runs (`_update/in_use.py`,

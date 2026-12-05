@@ -254,7 +254,8 @@ def _attempt() -> tuple:
     whatever the outcome), and, where it did not install what it was for, why in plain words (``auto_update.cause``,
     ``auto_update.in_words``) and whether the release before runs again (``restored``); where the release the feed
     calls for has been tried by itself (``auto_update.waiting``), how many times and when it is tried next, or that it
-    is held back (``auto_update.given_up``: its server did not start, and cad waits for the next release); then where
+    is held back (``auto_update.given_up``: its server did not start, or uv's record of the install keeps cad from it,
+    and cad waits for the next release); then where
     the worker's log of it is (``auto_update.LOG``), where there is one. A WARNING where an attempt of this
     release failed, did not install what it was for, or was lost, where that release has been tried more than once, or
     is held back; then, under it, the one line that says what to do (``auto_update.advice``, by who made the global
@@ -286,8 +287,10 @@ def _attempt() -> tuple:
             count = entry["tries"]
             said += f"; cad {wanted} has been tried {count} {'time' if count == 1 else 'times'} by itself, and is "
             if auto.given_up(wanted, auto.tries()):
-                said += "held back: its server did not start, so cad waits for the next release"
-                warn, word = True, "start_failed"
+                word = "held" if entry.get("cause") == "held" else "start_failed"
+                said += ("held back: uv's record of this install keeps cad from it" if word == "held" else
+                         "held back: its server did not start") + ", so cad waits for the next release"
+                warn = True
             else:
                 said += ((f"tried again from {time.strftime('%Y-%m-%d %H:%M', time.localtime(at))}" if at else
                           "tried again at the next check") + ": `cad update` tries it now")
