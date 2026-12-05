@@ -175,8 +175,9 @@ const OPEN: Tool = {
     const shown = await shownOf(call, String(args.source));
     if ("refusal" in shown) return shown.refusal;
     return answered({ link: shown.link, document: shown.document, name: shown.name, launch: launchOf(shown.link) },
-                    `Where this app shows CAD views, ${shown.name} opens in one with this answer: use cad_show next, `
-                    + `which says whether a view took it. Elsewhere, give the person its link: ${shown.link}`);
+                    `Where this app shows CAD views, ${shown.name} opens in one with this answer, which follows its `
+                    + "rebuilds: call nothing more to show it, and do not call cad_open again for it. To show another "
+                    + `document in that view later, call cad_show. Elsewhere, give the person its link: ${shown.link}`);
   },
 };
 

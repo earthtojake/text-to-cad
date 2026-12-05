@@ -98,7 +98,13 @@ describe("the CAD app's page", () => {
     const link = `${ORIGIN}/d/${entry.id}`;
     expect(opened.structuredContent).toEqual({ link, document: entry.id, name: "parts/bracket.xbf",
       launch: { protocol: PROTOCOL, page: "viewer", surface: "agent", model: link, browser: link, version: packageJson.version } });
-    expect((opened.content[0] as { text: string }).text).toContain(`give the person its link: ${link}`);
+    const said = (opened.content[0] as { text: string }).text;
+    expect(said).toContain(`give the person its link: ${link}`);
+    // The view it opens is launched on the document: nothing more is called to show it. A cad_show now, before the
+    // page has loaded and synced, would find no view and send the agent to cad_open again, for a second view.
+    expect(said).not.toMatch(/cad_show next/);
+    expect(said).toContain("call nothing more to show it");
+    expect((await tool(token, "cad_show", { source: "parts/bracket.xbf" })).structuredContent).toEqual({ shown: false, link });
     const share = await (await call("/v1/shares", { method: "POST", as: ada, body: { source: entry.id } })).json<{ link: string }>();
     expect((await tool(await tokenOf(await fresh(), ["cad:read"]), "cad_open", { source: share.link })).structuredContent!.launch)
       .toMatchObject({ model: share.link, browser: share.link });
