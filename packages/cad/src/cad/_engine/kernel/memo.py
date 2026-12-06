@@ -7,7 +7,9 @@ booleans, fillets and chamfers, sweeps and lofts, faces and wires, copies and mo
 ``clean``, ``split``, ``project_faces``, the constructors that build a
 face from wires, a wire from edges, a shell from faces, a solid from a shell and a
 compound from shapes, a sheet metal reference shell sewn or cut and its unfold (the flat
-pattern and its face map, ``_Unfolding``), and the file importers -- so that every call made from a
+pattern and its face map, ``_Unfolding``), a bend's strip of the blank rolled onto its cylinder
+(``_FUNCTION_TARGETS``), a face's development and a flat shape written onto a surface through a
+flat frame (``uv_face``, ``UVFrame``), and the file importers -- so that every call made from a
 model's own code inside a run (``run()``) is seen once, at the boundary.
 Builder-mode wrappers are not patched: their inner topology calls are the ones seen.
 Each call seen is a **feature** for naming (``trace``), whatever the memo does with
@@ -288,6 +290,8 @@ _INSTANCE_TARGETS = (
     ("Face", "chamfer_2d", "chamfer_2d"),
     ("Face", "fillet_2d", "fillet_2d"),
     ("Face", "make_holes", "make_holes"),
+    ("Face", "offset_2d", "offset_2d"),
+    ("Face", "uv_face", "uv_face"),  # a property: the face's outline in its surface's parameters, a planar face
     ("Face", "project_to_shape", "project_to_shape"),
     ("Face", "without_holes", "without_holes"),
     ("Mixin1D", "offset_2d", "offset_2d"),
@@ -307,6 +311,13 @@ _INSTANCE_TARGETS = (
     # A sheet's: a reference shell trimmed by cutters, and developed into its flat pattern (``_Unfolding``).
     ("Shell", "_cut_sheet", "cut_sheet"),
     ("Shell", "unfold", "unfold"),
+    # A flat face written onto a face's surface through a flat frame (``UVFrame``: a miter's or a relief's cut
+    # put back on a bend), keyed by the frame's face, its map and tolerance (``_normalize``).
+    ("UVFrame", "write_face", "write_face"),
+    ("UVFrame", "write_wire", "write_wire"),
+    ("UVFrame", "write_edge", "write_edge"),
+    ("UVFrame", "punch", "punch"),
+    ("UVFrame", "lift", "lift"),
 )
 _CLASSMETHOD_TARGETS = tuple(
     (cls, name, name)
@@ -316,7 +327,7 @@ _CLASSMETHOD_TARGETS = tuple(
                    "make_sphere", "make_torus", "make_wedge", "revolve", "sweep", "sweep_multi", "thicken")),
         ("Face", ("extrude", "make_bezier_surface", "make_gordon_surface", "make_rect",
                   "make_surface", "make_surface_from_array_of_points", "make_surface_from_curves",
-                  "make_surface_patch", "revolve", "sweep")),
+                  "make_surface_patch", "revolve", "sew_faces", "sweep")),
         ("Shell", ("extrude", "loft", "make_loft", "revolve", "sweep")),
         ("Wire", ("combine", "extrude", "make_circle", "make_convex_hull", "make_ellipse", "make_polygon", "make_rect")),
         ("Edge", ("extrude", "make_bezier", "make_circle", "make_ellipse", "make_helix", "make_hyperbola",
@@ -345,6 +356,10 @@ _HELPER_TARGETS = (
     ("two_d", "_make_topods_face_on_surface", "face"),
 )
 _HELPER_CLASSMETHODS = (("Wire", "_make_wire", "wire"), ("Solid", "_make_solid", "solid"))
+# Functions of build123d's operations that make a shape from no topology call, patched in their modules: a
+# bend's strip of the blank rolled onto the bend's cylinder, a surface built in OCCT (``bend``, ``jog``, and a
+# ``flange`` set back from its edge), keyed by the strip and every value that places and sizes the roll.
+_FUNCTION_TARGETS = (("build123d.operations_sheet", "_wrap_strip", "wrap_strip"),)
 _IMPORTER_TARGETS = ("import_step", "import_brep", "import_stl")
 # Operations whose first argument is a file, keyed by the file's bytes: the importers,
 # and the engine's own readers (``wrap_function``: ``read_step``, ``read_xbf``, ``read_mesh``).
@@ -421,6 +436,11 @@ def install() -> bool:
             static = inspect.getattr_static(cls, attr)
             if not getattr(static.__func__, "__kernel_memo__", False):
                 setattr(cls, attr, classmethod(_helper(slot, static.__func__)))
+        for module_name, attr, label in _FUNCTION_TARGETS:
+            module = importlib.import_module(module_name)
+            function = getattr(module, attr)
+            if not getattr(function, "__kernel_memo__", False):
+                setattr(module, attr, _wrap(label, function, "function"))
         for name in _IMPORTER_TARGETS:
             original = getattr(importers, name)
             if getattr(original, "__kernel_memo__", False):
@@ -1742,6 +1762,11 @@ def uninstall() -> bool:
             function = getattr(module, attr)
             if getattr(function, "__kernel_memo__", False):
                 setattr(module, attr, function.__wrapped__)
+        for module_name, attr, _label in _FUNCTION_TARGETS:
+            module = importlib.import_module(module_name)
+            function = getattr(module, attr)
+            if getattr(function, "__kernel_memo__", False):
+                setattr(module, attr, function.__wrapped__)
         for name in _IMPORTER_TARGETS:
             wrapped = getattr(importers, name)
             if getattr(wrapped, "__kernel_memo__", False):
@@ -2448,6 +2473,10 @@ def _patch(cls: type, attr: str, label: str, kind: str) -> None:
         function = static.__func__
         if not getattr(function, "__kernel_memo__", False):
             setattr(cls, attr, classmethod(_wrap(label, function, kind)))
+    elif isinstance(static, property):
+        # An operation read as an attribute (``Face.uv_face``): its getter is the call.
+        if not getattr(static.fget, "__kernel_memo__", False):
+            setattr(cls, attr, property(_wrap(label, static.fget, kind), static.fset, static.fdel))
     else:
         if not inspect.isfunction(static):
             raise TypeError(f"{cls.__name__}.{attr} is not a plain method")
@@ -4776,6 +4805,11 @@ def _normalize(value: Any, state: _Run) -> Any:
                                     for row in (1, 2, 3) for column in (1, 2, 3, 4)))
         if type_name == "BoundBox":
             return ("BoundBox", _normalize(tuple(value.min), state), _normalize(tuple(value.max), state))
+        if type_name == "UVFrame":
+            # A flat frame laid on a face: the face (one of the call's shapes, ``_shape_args``), the map from flat
+            # to the face's parameters -- a ``Matrix``; a map that is a function has no key -- and its tolerance.
+            return ("UVFrame", _normalize(value.face, state), _normalize(value.mapping, state),
+                    _normalize(value.tolerance, state))
         if type_name == "SheetMetalParameters":
             # A sheet's material (thickness, bend radius, K-factor, reference surface), a frozen value: by its fields.
             return (type_name, tuple((name, _normalize(getattr(value, name), state))
@@ -4824,7 +4858,8 @@ def _build123d() -> Any:
 
 def _shape_args(args: tuple, kwargs: dict) -> list:
     """The shapes a call was given, in call order, lists and tuples opened; an empty shape
-    holds no geometry and is none of them (``_normalize`` keys it by its class)."""
+    holds no geometry and is none of them (``_normalize`` keys it by its class); a flat frame (``UVFrame``) is
+    the face it lies on."""
     shape = _build123d().Shape
     found: list = []
     pending = [value for _name, value in sorted(kwargs.items(), reverse=True)] if kwargs else []
@@ -4836,6 +4871,8 @@ def _shape_args(args: tuple, kwargs: dict) -> list:
                 found.append(value)
         elif isinstance(value, (list, tuple)):
             pending.extend(reversed(value))
+        elif type(value).__name__ == "UVFrame":
+            pending.append(value.face)
     return found
 
 
@@ -5205,6 +5242,13 @@ class _Made:
             # as a run that extracted it from this parent alone would register it.
             index = _sub_map(parent_wrapped, self.kind).FindIndex(_wrapped(shape))
             if index == 0:
+                return ("held", *_held_head(self.tshape, self.kind), applied)
+            try:
+                return ("sub", _placed_key(parent, state), self.kind, index, applied)
+            except _Unkeyable:
+                # Extracted from a container no operation made -- the shell ``Face.sew_faces`` reads its groups
+                # out of, which keeps the faces it was given where it found nothing to sew --: the root holding
+                # its TShape names it, as it names a shape cast afresh out of a compound.
                 return ("held", *_held_head(self.tshape, self.kind), applied)
         return ("sub", _placed_key(parent, state), self.kind, index, applied)
 

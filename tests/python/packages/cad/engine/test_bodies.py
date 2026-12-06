@@ -663,16 +663,51 @@ def sheet():
 """
 
 
+# What rolls a strip of the blank onto a bend's cylinder (a jog, a bend, a flange set back from its edge), a
+# relief cut in a face's development and written back onto its surface, a solid taken back to its sheet, and a
+# curved face offset within its surface.
+FOLDS = """
+import build123d as bd
+from cad._engine import model
+
+
+@model
+def folds():
+    with bd.BuildSheet(thickness=1, bend_radius=1, k_factor=0.42) as folded:
+        with bd.BuildSketch():
+            bd.Rectangle(60, 40)
+        bd.flange(folded.rims().filter_by(bd.Axis.Y).sort_by(bd.Axis.X)[-1], length=20)
+        bd.flange(folded.rims().filter_by(bd.Axis.X).sort_by(bd.Axis.Y)[-1], length=20,
+                  position=bd.BendPosition.CENTER)
+        base = folded.flats().sort_by(bd.Axis.Z)[0]
+        bd.corner_relief(base.vertices().sort_by(lambda v: v.X + v.Y)[-1], bd.ReliefType.ROUND, radius=3)
+        bd.jog(folded.rims().filter_by(bd.Axis.Y).sort_by(bd.Axis.X)[0], offset=5, length=10)
+    part = bd.thicken(folded.sheet, sheet_parameters=folded.sheet_parameters)
+    halves = bd.Shell([bd.Pos(-15, 0) * bd.Rectangle(30, 40).face(), bd.Pos(15, 0) * bd.Rectangle(30, 40).face()])
+    bent = bd.bend(halves.faces().sort_by(bd.Axis.X)[0].fold_lines()[0], angle=90,
+                   sheet_parameters=folded.sheet_parameters)
+    sheet, _, _ = bd.sheet_shells(part)
+    rim = bd.offset(bd.Cylinder(10, 20).faces().filter_by(bd.GeomType.CYLINDER)[0], -1)
+    return bd.Compound(children=[part, bd.Pos(0, 0, 50) * bent, bd.Pos(0, 0, 100) * sheet, bd.Pos(0, 0, 150) * rim])
+"""
+
+
 class SheetMetalTest(BodiesCase):
-    def test_a_sheet_its_solid_and_its_flat_pattern_are_keyed_and_replay(self) -> None:
-        self.write("sheet.py", SHEET)
+    def assert_keyed_and_replayed(self, name: str, source: str) -> None:
+        self.write(f"{name}.py", source)
         statuses = []
         for _ in range(2):
-            report = engine_build.build(self.folder / "sheet.py", ["sheet"], cwd=self.folder)[-1]
+            report = engine_build.build(self.folder / f"{name}.py", [name], cwd=self.folder)[-1]
             self.assertTrue(report["ok"], report)
             self.assertEqual((report["memo"]["uncached"], report["retention"]["fallbacks"]), (0, {}))
-            statuses.append(report["bodies"]["sheet.py::sheet"])
+            statuses.append(report["bodies"][f"{name}.py::{name}"])
         self.assertEqual(statuses, ["run", "replayed"])
+
+    def test_a_sheet_its_solid_and_its_flat_pattern_are_keyed_and_replay(self) -> None:
+        self.assert_keyed_and_replayed("sheet", SHEET)
+
+    def test_a_jog_a_bend_a_relief_a_sheet_taken_back_and_a_curved_offset_are_keyed_and_replay(self) -> None:
+        self.assert_keyed_and_replayed("folds", FOLDS)
 
 
 class ReadTracingTest(unittest.TestCase):

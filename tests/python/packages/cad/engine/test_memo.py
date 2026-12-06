@@ -154,6 +154,56 @@ class UnfoldTest(MemoCase):
         self.assertGreater(flat3.bounding_box().size.X, flat.bounding_box().size.X)
 
 
+class FoldTest(MemoCase):
+    """What a jog, a bend and a curved face's offset make is kept, and a build that changes one of their inputs
+    makes what a build with nothing kept makes."""
+
+    @staticmethod
+    def _jog(offset=5.0, angle=90.0):
+        import build123d as bd
+
+        with bd.BuildSheet(thickness=1, bend_radius=1, k_factor=0.42) as sheet:
+            with bd.BuildSketch():
+                bd.Rectangle(60, 40)
+            bd.jog(sheet.rims().filter_by(bd.Axis.Y).sort_by(bd.Axis.X)[-1], offset=offset, angle=angle, length=10)
+        return bd.thicken(sheet.sheet, sheet_parameters=sheet.sheet_parameters)
+
+    @staticmethod
+    def _bend(angle=90.0, position="BEND_OUTSIDE"):
+        import build123d as bd
+
+        parameters = bd.SheetMetalParameters(thickness=1, bend_radius=1, k_factor=0.42)
+        halves = bd.Shell([bd.Pos(-15, 0) * bd.Rectangle(30, 40).face(), bd.Pos(15, 0) * bd.Rectangle(30, 40).face()])
+        line = halves.faces().sort_by(bd.Axis.X)[0].fold_lines()[0]
+        bent = bd.bend(line, angle=angle, position=bd.BendPosition[position], sheet_parameters=parameters)
+        return bd.thicken(bent, sheet_parameters=parameters)
+
+    @staticmethod
+    def _offset(amount=-1.0):
+        import build123d as bd
+
+        return bd.Compound(bd.offset(bd.Cylinder(10, 20).faces().filter_by(bd.GeomType.CYLINDER)[0], amount).faces())
+
+    def test_a_fold_and_a_curved_offset_are_kept_and_one_input_changed_is_built_anew(self) -> None:
+        for model, changes in ((self._jog, ({"offset": 7.0}, {"angle": 60.0})),
+                               (self._bend, ({"angle": 60.0}, {"position": "CENTER"})),
+                               (self._offset, ({"amount": -2.0},))):
+            for change in changes:
+                with self.subTest(model=model.__name__, change=change):
+                    memo.clear()
+                    first, cold, _ = _run(model)
+                    self.assertEqual((cold["unkeyable"], cold["errors"]), (0, 0))
+                    again, hot, _ = _run(model)
+                    self.assertEqual(hot["misses"], 0)
+                    # build123d's operation wraps what the hit hands back: the same geometry.
+                    self.assertTrue(again.wrapped.TShape() == first.wrapped.TShape())
+                    warm, _, _ = _run(lambda: model(**change))
+                    memo.clear()
+                    cold_result, _, _ = _run(lambda: model(**change))
+                    self.assertEqual(_bytes(warm.wrapped), _bytes(cold_result.wrapped))
+                    self.assertNotEqual(_bytes(warm.wrapped), _bytes(first.wrapped))
+
+
 class BooleanTest(MemoCase):
     def test_a_boolean_leaves_its_inputs_and_writes_its_own_pcurves(self) -> None:
         from build123d import Location, Polygon, Rectangle, extrude
