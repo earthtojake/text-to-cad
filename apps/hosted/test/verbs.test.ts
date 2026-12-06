@@ -31,12 +31,15 @@ describe("a read", () => {
     expect(sent.request.argv).toEqual(["inspect", "parts/bracket.xbf", "#p1", "--pose", "open", "--sweep", "elbow", "15",
                                        "30", "--verbose", "--json"]);
     expect(sent.files).toEqual({ "parts/bracket.xbf": "the bracket's model" });
-    // By its id, or its link, the same.
-    await verb(ada, "dfm", { source: id, process: "cnc" });
-    await verb(ada, "dfm", { source: `${ORIGIN}/p/${id}` });
-    const [, byId, byLink] = await machine(ada).requests();
-    expect(byId.request.argv).toEqual(["dfm", "parts/bracket.xbf", "--process", "cnc", "--json"]);
+    // By its link, the same; by a bare id, nothing: it is no path and no link, and nothing runs.
+    await verb(ada, "dfm", { source: `${ORIGIN}/p/${id}`, process: "cnc" });
+    const [, byLink] = await machine(ada).requests();
+    expect(byLink.request.argv).toEqual(["dfm", "parts/bracket.xbf", "--process", "cnc", "--json"]);
     expect(byLink.files).toEqual(sent.files);
+    expect(await refusal(await verb(ada, "dfm", { source: id }), 404, "not_found")).toMatchObject({
+      hint: `You have no document ${JSON.stringify(id)}: name it by its path in your account (parts/bracket.xbf) or a `
+        + "link (https://cad.fun/p/<id>)." });
+    expect(await machine(ada).requests()).toHaveLength(2);
   });
 
   it("reads a share's revision for anyone signed in, placed at its base name", async () => {

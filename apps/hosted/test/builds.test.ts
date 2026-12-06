@@ -25,12 +25,13 @@ describe("a build", () => {
     expect(answer.status).toBe(200);
     const result = await answer.json<Record<string, any>>();
     expect(result).toMatchObject({ state: "done", name: "bracket.py", revision: 1, exit: 0, error: null });
-    expect(result.files).toEqual([{ name: "bracket.xbf", kind: "xbf", id: expect.any(String), revision: 1,
-                                    link: `${ORIGIN}/p/${result.files[0].id}` }]);
+    // Each file and each model's document named by its path and its link: no bare id.
+    expect(result.files).toEqual([{ name: "bracket.xbf", kind: "xbf", revision: 1,
+                                    link: expect.stringMatching(new RegExp(`^${ORIGIN}/p/[A-Za-z0-9_-]{22}$`)) }]);
+    const id = result.files[0].link.split("/p/")[1];
     expect(result.models).toEqual([{ model: "bracket", ok: true, state: "built", line: "bracket: built",
                                      summary: { parts: 1 }, delta: null, error: null,
-                                     document: { id: result.files[0].id, name: "bracket.xbf", revision: 1,
-                                                 link: result.files[0].link } }]);
+                                     document: { name: "bracket.xbf", revision: 1, link: result.files[0].link } }]);
 
     const [sent] = await machine(ada).requests();
     expect(sent.path).toBe("/run");
@@ -38,7 +39,7 @@ describe("a build", () => {
     expect(sent.files).toEqual({ "bracket.py": "print('bracket')", "plate.step": "ISO-10303-21; plate" });
 
     // The model's document names its source: the module and the input its build read.
-    const manifest = await (await call(`/v1/documents/${result.files[0].id}/manifest`, { as: ada })).json<any>();
+    const manifest = await (await call(`/v1/documents/${id}/manifest`, { as: ada })).json<any>();
     expect(Object.keys(manifest.source).sort()).toEqual(["bracket.py", "plate.step"]);
     const file = await (await call("/v1/files/bracket.xbf", { as: ada })).json<any>();
     expect(file.made_by).toMatchObject({ module: "bracket.py", build: result.build });

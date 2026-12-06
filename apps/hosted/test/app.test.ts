@@ -99,7 +99,7 @@ describe("the CAD app's page", () => {
     const token = await tokenOf(ada);
     const opened = await tool(token, "cad_open", { source: "parts/bracket.xbf" });
     const link = `${ORIGIN}/p/${entry.id}`;
-    expect(opened.structuredContent).toEqual({ link, document: entry.id, name: "parts/bracket.xbf",
+    expect(opened.structuredContent).toEqual({ link, name: "parts/bracket.xbf",
       launch: { protocol: PROTOCOL, page: "viewer", surface: "agent", model: link, kind: "document", browser: link,
                 version: packageJson.version } });
     const said = (opened.content[0] as { text: string }).text;

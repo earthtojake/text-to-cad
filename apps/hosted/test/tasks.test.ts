@@ -35,7 +35,8 @@ describe("cad_build", () => {
     expect(built.isError).toBeUndefined();
     const result = built.structuredContent!;
     expect(result).toMatchObject({ state: "done", name: "bracket.py", revision: 1, error: null });
-    const link = `${ORIGIN}/p/${result.files[0].id}`;
+    const link = result.files[0].link;
+    expect(link).toMatch(new RegExp(`^${ORIGIN}/p/[A-Za-z0-9_-]{22}$`));
     expect(result.models[0].document.link).toBe(link);
     expect(text(built)).toBe(`${MODEL.line}\n  ${link}`);
     const [sent] = await machine(ada).requests();

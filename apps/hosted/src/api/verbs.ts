@@ -6,7 +6,7 @@
 import { shareDown, shareGone } from "../abuse";
 import catalogue from "../mcp/tools.generated.json";
 import { json, readAtMost, refuse } from "../http";
-import { ID, newId } from "../ids";
+import { newId } from "../ids";
 import { machineLimits } from "../objects/account";
 import type { ReadJob, ReadResult } from "../objects/runs";
 import type { FileRow, HostedStorage } from "../storage";
@@ -74,15 +74,19 @@ export interface Placed {
 /** A page's link of this service's form: `<origin>/p/<id>`, a share's or a document's (only the id says which). */
 const PAGE_LINK = /^https?:\/\/[^/]+\/p\/([A-Za-z0-9_-]{22})$/;
 
-/** The caller's own file `source` names: by its name, its id, or its page's link (`<origin>/p/<id>`); null for none. */
+/** How a caller names a document: its path in the account, or a link; what a refusal says. */
+export const NAMED_BY = "its path in your account (parts/bracket.xbf) or a link (https://cad.fun/p/<id>)";
+
+/** The caller's own file `source` names: by its path in the account (its `name`) or its page's link
+ * (`<origin>/p/<id>`); null for none. */
 export async function ownFile(storage: HostedStorage, account: string, source: string): Promise<FileRow | null> {
-  const id = PAGE_LINK.exec(source)?.[1] ?? (ID.test(source) ? source : null);
-  return id !== null ? storage.fileById(account, id)
+  const id = PAGE_LINK.exec(source)?.[1];
+  return id !== undefined ? storage.fileById(account, id)
     : "problem" in named(source) ? null : storage.file(account, source);
 }
 
 /** The document a read places: a share's revision by its link (anyone's, for any signed-in caller), or the caller's
- * own file by its link, name or id (`ownFile`). */
+ * own file by its link or its path (`ownFile`). */
 export async function documentOf(context: Context, source: string): Promise<Placed | Response> {
   const share = PAGE_LINK.exec(source)?.[1];
   if (share) {
@@ -93,7 +97,7 @@ export async function documentOf(context: Context, source: string): Promise<Plac
     if (row) return { owner: row.account, file: row.file, revision: row.revision, as: row.name.split("/").at(-1)!, share };
   }
   const row = await ownFile(storageOf(context), accountOf(context), source);
-  if (!row) return refuse("not_found", `You have no document ${JSON.stringify(source)}.`);
+  if (!row) return refuse("not_found", `You have no document ${JSON.stringify(source)}: name it by ${NAMED_BY}.`);
   if (row.kind === "py") return refuse("bad_request", `${row.name} is a module: read a document it builds.`);
   return { owner: accountOf(context), file: row.id, revision: row.revision, as: row.name, share: null };
 }
@@ -170,7 +174,7 @@ function verb(command: "inspect" | "snapshot" | "dfm" | "export") {
     const given = input as Record<string, unknown>;
     let place: ReadJob["place"] = null;
     if (given.source !== undefined) {
-      if (typeof given.source !== "string") return refuse("bad_request", "source is a file's name, its id or a link.");
+      if (typeof given.source !== "string") return refuse("bad_request", `source is ${NAMED_BY}.`);
       const found = await documentOf(context, given.source);
       if (found instanceof Response) return found;
       place = { owner: found.owner, file: found.file, revision: found.revision, as: found.as };

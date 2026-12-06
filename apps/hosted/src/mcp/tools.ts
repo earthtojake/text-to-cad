@@ -17,7 +17,7 @@ import { accountOf, storageOf } from "../api/common";
 import { listFiles } from "../api/files";
 import { KINDS, named } from "../api/names";
 import { newUpload, uploaded } from "../api/uploads";
-import { dfmRoute, documentOf, exportRoute, inspectRoute, ownFile, snapshotRoute } from "../api/verbs";
+import { NAMED_BY, dfmRoute, documentOf, exportRoute, inspectRoute, ownFile, snapshotRoute } from "../api/verbs";
 import type { Scope } from "../auth/scopes";
 import { limitsOf } from "../storage";
 import type { Handler } from "../worker";
@@ -50,8 +50,8 @@ const READ_ONLY = { readOnlyHint: true, destructiveHint: false, idempotentHint: 
 /** The arguments a document is named by. */
 const SOURCE = {
   type: "string",
-  description: "The document: a file of your account by its name (parts/bracket.xbf) or its id, or a link to one "
-    + "(https://cad.fun/p/<id>: your own document's or a share's).",
+  description: "The document: its path in your account (parts/bracket.xbf) or a link (https://cad.fun/p/<id>: your "
+    + "own document's or a share's).",
 };
 
 function object(properties: Record<string, Structured>, required: string[] = []): Structured {
@@ -164,8 +164,8 @@ const OPEN: Tool = {
     + "which shows it in a browser signed in to cad.fun. Call it once; to show another document "
     + "in a view already open, call cad_show, which says whether a view took it.",
   inputSchema: object({ source: SOURCE }, ["source"]),
-  outputSchema: object({ link: { type: "string" }, document: { type: "string" }, name: { type: "string" },
-                         launch: { type: "object" } }, ["link", "document", "name"]),
+  outputSchema: object({ link: { type: "string" }, name: { type: "string" }, launch: { type: "object" } },
+                       ["link", "name"]),
   annotations: READ_ONLY,
   mounts: true,
   scope: "cad:read",
@@ -173,7 +173,7 @@ const OPEN: Tool = {
   async run(call, args) {
     const shown = await shownOf(call, String(args.source));
     if ("refusal" in shown) return shown.refusal;
-    return answered({ link: shown.link, document: shown.document, name: shown.name, launch: launchOf(shown.link, shown.kind) },
+    return answered({ link: shown.link, name: shown.name, launch: launchOf(shown.link, shown.kind) },
                     `Where this app shows CAD views, ${shown.name} opens in one with this answer, which follows its `
                     + "rebuilds: call nothing more to show it, and do not call cad_open again for it. To show another "
                     + `document in that view later, call cad_show. Elsewhere, give the person its link: ${shown.link}`);
@@ -272,14 +272,20 @@ async function shownOf(call: McpCall, source: string): Promise<Shown | { refusal
 
 // ---- the account's files -----------------------------------------------------------------------------------------
 
-const ENTRY = { type: "object", properties: { id: { type: "string" }, name: { type: "string" }, kind: { type: "string" },
+const ENTRY = { type: "object", properties: { name: { type: "string" }, kind: { type: "string" },
   link: { type: ["string", "null"] } } };
+
+/** A file as a tool answers it: by its path in the account (`name`) and its link, never its bare id. */
+function entryOf(file: Record<string, unknown>): Record<string, unknown> {
+  const { id: _id, ...said } = file;
+  return said;
+}
 
 const LIST: Tool = {
   name: "cad_list",
   title: "List files",
   description: "List your account's files by name, 200 at a time: documents (.xbf, .step, .stl, .3mf, .glb, .dxf) "
-    + "and modules (.py), each with its id, revision, link and share. Pass next as cursor for the page after.",
+    + "and modules (.py), each with its revision, link and share. Pass next as cursor for the page after.",
   inputSchema: object({
     prefix: { type: "string", description: "Only names that start with it: parts/." },
     kind: { type: "string", enum: Object.keys(KINDS), description: "Only files of this kind." },
@@ -293,17 +299,19 @@ const LIST: Tool = {
     const query = new URLSearchParams();
     for (const name of ["prefix", "kind", "cursor"]) if (typeof args[name] === "string") query.set(name, args[name] as string);
     const got = await outcome(await routed(call, listFiles, "GET", `/v1/files?${query}`));
-    return "refusal" in got ? got.refusal : answered(got.body);
+    if ("refusal" in got) return got.refusal;
+    const listed = got.body as { files: Record<string, unknown>[] };
+    return answered({ ...listed, files: listed.files.map(entryOf) });
   },
 };
 
 const DELETE: Tool = {
   name: "cad_delete",
   title: "Delete a file",
-  description: "Delete a file of your account, by its name or id: every revision of it, and its share, whose link "
-    + "stops working. It cannot be undone.",
-  inputSchema: object({ source: { type: "string", description: "A file of your account: its name (parts/bracket.xbf), "
-    + "its id, or its link (https://cad.fun/p/<id>)." } }, ["source"]),
+  description: "Delete a file of your account, by its path or its link: every revision of it, and its share, whose "
+    + "link stops working. It cannot be undone.",
+  inputSchema: object({ source: { type: "string", description: "A file of your account: its path in your account "
+    + "(parts/bracket.xbf) or its link (https://cad.fun/p/<id>)." } }, ["source"]),
   outputSchema: object({ deleted: { type: "string" }, shares: { type: "integer" } }, ["deleted", "shares"]),
   annotations: { readOnlyHint: false, destructiveHint: true, idempotentHint: true, openWorldHint: false },
   scope: "cad:build",
@@ -314,7 +322,8 @@ const DELETE: Tool = {
     const account = accountOf(context);
     const source = String(args.source);
     const row = await ownFile(storage, account, source);
-    if (!row) return refused({ error: "not_found", hint: `This account has no file ${JSON.stringify(source)}.` });
+    if (!row) return refused({ error: "not_found", hint: `This account has no file ${JSON.stringify(source)}: name it by `
+      + `${NAMED_BY}.` });
     const shares = await storage.deleteFile(account, row.id);
     return answered({ deleted: row.name, shares }, `deleted ${row.name}${shares ? ` and its share` : ""}`);
   },
@@ -331,8 +340,8 @@ const UPLOAD: Tool = {
   title: "Upload a file",
   description: "Put a file in your account at a name, as cad push does: a document (.xbf, .step or .stp, .stl, .3mf, "
     + ".glb, .dxf) or a module (.py); a name taken gets its next revision. Send its bytes in the call, 4 MiB at most: "
-    + "as text for a text file (a STEP, a DXF, a module), else as content, base64. Answers its id and link "
-    + "(https://cad.fun/p/<id>). With neither, or for a larger file, answers an upload link instead: PUT the file's raw "
+    + "as text for a text file (a STEP, a DXF, a module), else as content, base64. Answers its path and link "
+    + "(https://cad.fun/p/<id>; a module has none). With neither, or for a larger file, answers an upload link instead: PUT the file's raw "
     + "bytes to it once, within 15 minutes (curl -T FILE URL), and that answers the same.",
   inputSchema: object({
     name: { type: "string", description: "Its name in your account, with its kind's suffix: parts/motor.step." },
@@ -361,7 +370,7 @@ const UPLOAD: Tool = {
       if ("refusal" in got) return got.refusal;
       const upload = got.body as { url: string; expires: string; max_bytes: number };
       return answered({ name: given.name, upload }, `PUT the bytes of ${given.name} to ${upload.url} once, before `
-        + `${upload.expires} (curl -T FILE '${upload.url}'): it answers the file's id and link.`);
+        + `${upload.expires} (curl -T FILE '${upload.url}'): it answers the file's path and link.`);
     }
     const most = limitsOf(call.env).commitBytes;
     const inline = Math.min(INLINE_BYTES, most);
@@ -386,10 +395,10 @@ const UPLOAD: Tool = {
     const got = await outcome(await uploaded(storageOf(context), accountOf(context), given.name,
                                              new Blob([bytes]).stream(), bytes.byteLength, most));
     if ("refusal" in got) return got.refusal;
-    const entry = got.body as { name: string; id: string; revision: number; link: string | null };
-    return answered(got.body, entry.link
+    const entry = got.body as { name: string; revision: number; link: string | null };
+    return answered(entryOf(got.body as Record<string, unknown>), entry.link
       ? `${entry.name} is in your account, revision ${entry.revision}: ${entry.link}`
-      : `${entry.name} is in your account, revision ${entry.revision} (id ${entry.id}): build it with cad_build.`);
+      : `${entry.name} is in your account, revision ${entry.revision}: build it with cad_build.`);
   },
 };
 
@@ -413,7 +422,9 @@ const CLONE: Tool = {
   checked: true,
   async run(call, args) {
     const got = await outcome(await routed(call, cloneRoute, "POST", "/v1/clone", args));
-    return "refusal" in got ? got.refusal : answered(got.body);
+    if ("refusal" in got) return got.refusal;
+    const cloned = got.body as { files: Record<string, unknown>[] };
+    return answered({ ...cloned, files: cloned.files.map(entryOf) });
   },
 };
 

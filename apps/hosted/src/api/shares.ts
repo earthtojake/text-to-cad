@@ -52,7 +52,8 @@ export async function makeShare(context: Context): Promise<Response> {
   }
   const storage = storageOf(context);
   const account = accountOf(context);
-  const row = await ownFile(storage, account, source);
+  // A bare id too, as `cad push` sends the file its push answered.
+  const row = ID.test(source) ? await storage.fileById(account, source) : await ownFile(storage, account, source);
   if (!row) return refuse("not_found", `You have no document ${JSON.stringify(source)}.`);
   if (row.kind === "py") return refuse("bad_request", "A module is not shared: share a document it builds.");
   if (await takenDown(storage, row.account, row.id, row.revision)) {
