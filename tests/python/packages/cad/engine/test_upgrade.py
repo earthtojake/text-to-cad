@@ -50,6 +50,8 @@ def materials():
     return bd.Compound(children=[left, inner], label="materials")
 """
 
+# The plate's rounded corners are lines and arcs, which build123d 0.13 and 0.14 build alike: 0.14 builds a 2-D
+# fillet's arcs (``RectangleRounded``) the other way round, another shape, which is another key.
 PLATE = """
 import build123d as bd
 
@@ -59,7 +61,16 @@ from cad import xbf
 @xbf("{xbf}")
 def xbf9_plate():
     with bd.BuildSketch() as cut:
-        bd.RectangleRounded(80, 50, 8)
+        with bd.BuildLine():
+            bd.Line((-32, -25), (32, -25))
+            bd.CenterArc((32, -17), 8, 270, 90)
+            bd.Line((40, -17), (40, 17))
+            bd.CenterArc((32, 17), 8, 0, 90)
+            bd.Line((32, 25), (-32, 25))
+            bd.CenterArc((-32, 17), 8, 90, 90)
+            bd.Line((-40, 17), (-40, -17))
+            bd.CenterArc((-32, -17), 8, 180, 90)
+        bd.make_face()
         with bd.GridLocations(60, 30, 2, 2):
             bd.Circle(3, mode=bd.Mode.SUBTRACT)
     mark = bd.Pos(0, 5) * bd.Rot(0, 0, 30) * bd.Rectangle(12, 4).face()

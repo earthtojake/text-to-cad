@@ -2139,9 +2139,11 @@ from cad._engine import model
 
 import built_brackets
 import built_helpers
+import built_sheets
 
 BASE = built_helpers.make(2)
 BRACKET = built_brackets.Bracket(2)
+FOLDED = built_sheets.fold(4)
 
 
 @model("XBF/based.xbf")
@@ -2152,6 +2154,11 @@ def based():
 @model("XBF/bracketed.xbf")
 def bracketed():
     return BRACKET
+
+
+@model("XBF/folded.xbf")
+def folded():
+    return FOLDED
 
 
 @model("XBF/plain.xbf")
@@ -2178,14 +2185,28 @@ class Bracket(bd.BasePartObject):
         super().__init__(part=bd.Box(size + {widen}, 1, 1), mode=mode)
 """
 
+# A sheet in builder mode: build123d's sheet operations, made for what they do, add to the sheet they fold.
+BUILT_SHEETS = """
+import build123d as bd
+
+
+def fold(height):
+    with bd.BuildSheet(thickness=1, bend_radius=1) as sheet:
+        with bd.BuildSketch():
+            bd.Rectangle(20 + {lengthen}, 10)
+        bd.flange(sheet.rims().filter_by(bd.Axis.Y).sort_by(bd.Axis.X)[-1], length=height)
+        bd.jog(sheet.rims().filter_by(bd.Axis.Y).sort_by(bd.Axis.X)[0], offset=-4, length=2)
+    return bd.thicken(sheet.sheet, sheet_parameters=sheet.sheet_parameters)
+"""
+
 
 class BuilderEffectsTest(unittest.TestCase):
     """What build123d builds is no effect of a module's load: a helper in builder mode whose part a top-level name
-    is bound to (``BASE = make(2)``), and a build123d object of the model's own, made through ``super().__init__``,
-    make that name's value alone. An edit to either builds what reads the name, takes the rest, and the worker
-    builds on."""
+    is bound to (``BASE = make(2)``), a sheet one (``FOLDED = fold(4)``), and a build123d object of the model's own,
+    made through ``super().__init__``, make that name's value alone. An edit to any of them builds what reads the
+    name, takes the rest, and the worker builds on."""
 
-    MODELS = ("based", "bracketed", "plain")
+    MODELS = ("based", "bracketed", "folded", "plain")
 
     def setUp(self) -> None:
         import sys
@@ -2195,11 +2216,11 @@ class BuilderEffectsTest(unittest.TestCase):
         self.folder = Path(tempfile.mkdtemp(prefix="engine-built-")).resolve()
         self.addCleanup(shutil.rmtree, self.folder, ignore_errors=True)
         self.script = self.folder / "built.py"
-        self.values = {"grow": 0, "widen": 0}
+        self.values = {"grow": 0, "widen": 0, "lengthen": 0}
         self.write()
         sys.path.insert(0, str(self.folder))
         self.addCleanup(sys.path.remove, str(self.folder))
-        for name in ("built_helpers", "built_brackets"):
+        for name in ("built_helpers", "built_brackets", "built_sheets"):
             self.addCleanup(sys.modules.pop, name, None)
         engine_restart.restart()
         self.addCleanup(engine_restart.restart)
@@ -2212,6 +2233,8 @@ class BuilderEffectsTest(unittest.TestCase):
                                                       encoding="utf-8")
         (self.folder / "built_brackets.py").write_text(textwrap.dedent(BUILT_BRACKETS.format(**self.values)),
                                                        encoding="utf-8")
+        (self.folder / "built_sheets.py").write_text(textwrap.dedent(BUILT_SHEETS.format(**self.values)),
+                                                     encoding="utf-8")
 
     def taken(self) -> dict[str, Any]:
         reports = engine_restart.build(self.script, list(self.MODELS), cwd=self.folder)
@@ -2221,14 +2244,16 @@ class BuilderEffectsTest(unittest.TestCase):
                 else report["facts"]["bounds"][0] for report in reports}
 
     def test_an_edit_to_what_build123d_builds_at_the_load_builds_what_reads_it(self) -> None:
-        self.assertEqual(self.taken(), {"based": 2.0, "bracketed": 2.0, "plain": 1.0})
+        self.assertEqual(self.taken(), {"based": 2.0, "bracketed": 2.0, "folded": 27.0, "plain": 1.0})
         self.assertEqual(set(self.taken().values()), {"memory"})
         # A shape has no canonical form: a body that reads one is held to the bytes of the script, which holds it,
         # and of the modules it imports.
         self.write(grow=1)  # the helper in builder mode
-        self.assertEqual(self.taken(), {"based": 3.0, "bracketed": 2.0, "plain": "memory"})
+        self.assertEqual(self.taken(), {"based": 3.0, "bracketed": 2.0, "folded": 27.0, "plain": "memory"})
         self.write(widen=1)  # the object of the model's own
-        self.assertEqual(self.taken(), {"based": 3.0, "bracketed": 3.0, "plain": "memory"})
+        self.assertEqual(self.taken(), {"based": 3.0, "bracketed": 3.0, "folded": 27.0, "plain": "memory"})
+        self.write(lengthen=1)  # the sheet in builder mode
+        self.assertEqual(self.taken(), {"based": 3.0, "bracketed": 3.0, "folded": 28.0, "plain": "memory"})
         engine_restart.restart()  # a fresh worker takes what the warm one built
         self.assertEqual(set(self.taken().values()), {"xbf"})
 

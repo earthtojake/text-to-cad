@@ -18,7 +18,9 @@ hold both on the bytes the release before this format wrote, which this checkout
 write. Tests read a copy of it in a temporary folder, never the tracked file, and never
 regenerate it.
 
-`xbf9_plate.xbf` is an 11.4 KiB BinXCAF file the same release wrote, with the same
-libraries, in `xbf/9`: a flat plate with four holes and a turned mark
-(`test_upgrade.py`'s `PLATE`), the document a DXF is drawn from. Tests read a copy of
-it, as of `xbf9_materials.xbf`, and never regenerate it.
+`xbf9_plate.xbf` is an 11.2 KiB BinXCAF file the same release wrote, with the same
+libraries, in `xbf/9`: a flat plate with rounded corners, four holes and a turned mark
+(`test_upgrade.py`'s `PLATE`), the document a DXF is drawn from. Its corners are lines
+and arcs, which build123d 0.13 and 0.14 build into the same shape, so its parts' keys
+are the ones a build today gives. Tests read a copy of it, as of `xbf9_materials.xbf`,
+and never regenerate it.

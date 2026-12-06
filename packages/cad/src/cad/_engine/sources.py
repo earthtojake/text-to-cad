@@ -1600,10 +1600,12 @@ def _made_by(maker: tuple[str, ...], name: str, context: tuple[dict, dict, Any])
 
 
 # What build123d makes as it builds: its objects (a ``Box``, a ``Circle``, a ``Line``) and its operations (``extrude``,
-# ``fillet``, ``add``), each of which, made for what it does, adds what it makes to the builder that is active where
-# it is made (``_builds``) -- and not ``Text``, which registers fonts with OCCT's font manager, for the process.
+# ``fillet``, ``add``, a sheet's ``flange`` or ``jog``), each of which, made for what it does, adds what it makes to the
+# builder that is active where it is made (``_builds``) -- and not ``Text``, which registers fonts with OCCT's font
+# manager, for the process.
 _BUILDING = frozenset({"build123d.objects_part", "build123d.objects_sketch", "build123d.objects_curve",
-                       "build123d.operations_generic", "build123d.operations_part", "build123d.operations_sketch"})
+                       "build123d.operations_generic", "build123d.operations_part", "build123d.operations_sketch",
+                       "build123d.operations_sheet"})
 _NOT_BUILDING = frozenset({("build123d.objects_sketch", "Text")})
 _TYPE_QUALNAME = type.__dict__["__qualname__"]
 

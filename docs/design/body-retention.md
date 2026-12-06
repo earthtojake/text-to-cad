@@ -57,7 +57,7 @@ arguments -- is one coarse entry above its calls, kept in the worker's memory
   a body counts by value where it reads it, and what changes nothing a build reads: a binding whose calls only
   make its value -- a library's (`HERE = Path(__file__).parent`, `PROFILE = bd.Box(...)`) or a function's whose
   body only computes, stores in what it made and checks (`ROWS = table(3)`, `check_spec()`); one of build123d's
-  objects or operations made for what it does (`bd.Box(...)`, `bd.extrude(...)`, `bd.fillet(...)`, as a helper
+  objects or operations made for what it does (`bd.Box(...)`, `bd.extrude(...)`, `bd.flange(...)`, as a helper
   in builder mode makes them: `BASE = make(2)`), which adds what it makes to the builder active where it is made,
   one a `with` of the load made, whose value a body counts where it reads it -- but `bd.Text`, which registers
   fonts for the process, and the rest of build123d (an exporter, a method called on a shape, a class's
