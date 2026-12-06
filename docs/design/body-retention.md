@@ -50,7 +50,10 @@ arguments -- is one coarse entry above its calls, kept in the worker's memory
   level is, its locals its own names, and its first parameter's object its own
   where it is a method called on that object, its caller's where it is not (`sources._acts`); a method
   `super()` reaches in one is the first that the classes after the method's own, in that object's method
-  resolution order, define, called on the same object (`super().__init__(...)`, `sources._above`). Left out is what
+  resolution order, define, called on the same object (`super().__init__(...)`, `sources._above`); and a method
+  called on a local bound only to what a class made (`generator = Generator()`, then `generator.reseed()`) is
+  that class's, called on that object (`sources._made_by`), while a method of one bound to what a function
+  returned (`generator = make()`) is followed nowhere, the code's own object's: the author's, as below. Left out is what
   a body counts by value where it reads it, and what changes nothing a build reads: a binding whose calls only
   make its value -- a library's (`HERE = Path(__file__).parent`, `PROFILE = bd.Box(...)`) or a function's whose
   body only computes, stores in what it made and checks (`ROWS = table(3)`, `check_spec()`); one of build123d's

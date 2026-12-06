@@ -2337,6 +2337,37 @@ class Configuring:
 
 class ConfiguredLater(Configured, Configuring):
     pass
+
+
+class Generator:
+    def reseed(self):
+        random.seed(9)
+
+
+class Counter:
+    def count(self):
+        self.total = 1
+        return self.total
+
+
+def local_seeded():
+    generator = Generator()
+    generator.reseed()
+    return True
+
+
+def local_seeded_for_its_value():
+    generator = Generator()
+    done = generator.reseed()
+    return done
+
+
+def local_quiet():
+    counter = Counter()
+    counter.count()
+    box = bd.Box(1, 1, 1)
+    box.move(bd.Location((1, 0, 0)))
+    return box
 """
 
 
@@ -2421,6 +2452,13 @@ class StatementsThatActTest(unittest.TestCase):
                        "import random\nif __name__ == '__main__':\n    random.seed(2)\n"):
             with self.subTest(source=source):
                 self.assertFalse(self.acts(source))
+
+    def test_a_method_called_on_an_object_a_function_made_acts_where_its_class_has_it_act(self) -> None:
+        for source in ("from acts_helpers import local_seeded\nREADY = local_seeded()\n",
+                       "from acts_helpers import local_seeded_for_its_value\nREADY = local_seeded_for_its_value()\n"):
+            with self.subTest(source=source):
+                self.assertTrue(self.acts(source))
+        self.assertFalse(self.acts("from acts_helpers import local_quiet\nBOX = local_quiet()\n"))
 
     def test_what_build123d_builds_and_an_initializer_reached_through_super_are_none(self) -> None:
         # Made for what they do, build123d's objects and operations add what they make to the builder active where

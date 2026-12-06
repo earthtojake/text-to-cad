@@ -762,6 +762,9 @@ _FIRST = "<first>"
 # A method a function reaches through ``super()`` on its first parameter's object (``(_SUPER, "__init__")``): found
 # in the classes of that object's method resolution order after the class the function is defined in (``_above``).
 _SUPER = "<super>"
+# A method called on a function's local bound only to what calls through one chain of names made
+# (``(_MADE_BY, ("Gen",), "reseed")``): where the chain names a class, that class's, called on the object (``_made_by``).
+_MADE_BY = "<made by>"
 # What code does beyond its own names, as ``_doing`` reads it: True where it acts whatever its names are bound to,
 # else the calls whose callees decide, each ``(chain, deed)`` -- the names the call is made through (``("setup",)``,
 # ``("helpers", "setup")``, ``(_FIRST, "configure")``) and whether it is made for what it does (an expression
@@ -937,25 +940,29 @@ class _Scope:
     them; ``objects``: names bound only to what a call made there; ``first``: a function's first parameter;
     ``defs``: names bound only to a function or a class defined there, whose body counts where it is defined;
     ``outermost``: a function's defined at a module's or a class's level, in no other function, whose ``super()``
-    is its first parameter's object's as the walk follows it (``_above``)."""
+    is its first parameter's object's as the walk follows it (``_above``); ``makers``: of a function's ``objects``,
+    those every call that binds them is made through one chain of names (``g = Gen()``: ``("Gen",)``), by it."""
 
-    __slots__ = ("names", "made", "objects", "first", "defs", "outermost")
+    __slots__ = ("names", "made", "objects", "first", "defs", "outermost", "makers")
 
     def __init__(self, names: frozenset[str] | None, made: frozenset[str], objects: frozenset[str],
-                 first: str | None = None, defs: frozenset[str] = frozenset(), outermost: bool = False) -> None:
+                 first: str | None = None, defs: frozenset[str] = frozenset(), outermost: bool = False,
+                 makers: dict[str, tuple[str, ...]] | None = None) -> None:
         self.names, self.made, self.objects, self.first, self.defs = names, made, objects, first, defs
-        self.outermost = outermost
+        self.outermost, self.makers = outermost, {} if makers is None else makers
 
     def local(self, name: str) -> bool:
         return self.names is not None and name in self.names
 
 
-def _locals(node: ast.FunctionDef | ast.AsyncFunctionDef | ast.Lambda) -> tuple[frozenset[str], ...]:
+def _locals(node: ast.FunctionDef | ast.AsyncFunctionDef | ast.Lambda) -> tuple[Any, ...]:
     """A function's own names -- its parameters and each name its body binds, but one it declares ``global`` --
     and of them those bound only to a list, dict or set it makes, those bound only to what a call made, and those
-    bound only by a ``def`` or a ``class`` in it."""
+    bound only by a ``def`` or a ``class`` in it; and of those bound only to what a call made, the ones every such
+    call is made through one chain of names, by it (``_Scope.makers``)."""
     parameters = _parameters(node.args)
     kinds: dict[str, set[str]] = {}
+    chains: dict[str, set[tuple[str, ...] | None]] = {}
     declared: set[str] = set()
 
     def bind(target: ast.AST | None, value: ast.AST | None) -> None:
@@ -965,6 +972,8 @@ def _locals(node: ast.FunctionDef | ast.AsyncFunctionDef | ast.Lambda) -> tuple[
             if isinstance(target, ast.Name):
                 kinds.setdefault(target.id, set()).add(
                     "made" if isinstance(value, _MADE) else "call" if isinstance(value, ast.Call) else "other")
+                if isinstance(value, ast.Call):
+                    chains.setdefault(target.id, set()).add(_chain(value.func))
             elif isinstance(target, ast.Starred):
                 pending.append((target.value, None))
             elif isinstance(target, (ast.Tuple, ast.List)):
@@ -1015,16 +1024,19 @@ def _locals(node: ast.FunctionDef | ast.AsyncFunctionDef | ast.Lambda) -> tuple[
     def only(kind: str) -> frozenset[str]:
         return frozenset(name for name, found in kinds.items() if found == {kind}) - parameters - declared
 
-    return names, only("made"), only("call"), only("def")
+    objects = only("call")
+    makers = {name: next(iter(chains[name])) for name in objects if len(chains[name]) == 1 and None not in chains[name]}
+    return names, only("made"), objects, only("def"), makers
 
 
 def _inner(node: ast.FunctionDef | ast.AsyncFunctionDef | ast.Lambda, outer: _Scope) -> _Scope:
     """The scope of a function's body (``_locals``): its own names over those of the scope it is defined in."""
-    names, made, objects, defs = _locals(node)
+    names, made, objects, defs, makers = _locals(node)
     first = [*node.args.posonlyargs, *node.args.args]
     return _Scope(names if outer.names is None else names | outer.names, made | (outer.made - names),
                   objects | (outer.objects - names), first[0].arg if first else None, defs | (outer.defs - names),
-                  outer.names is None)
+                  outer.names is None, {**{name: chain for name, chain in outer.makers.items() if name not in names},
+                                        **makers})
 
 
 def _value(node: ast.AST | None, scope: _Scope, deed: bool = False, shadow: frozenset[str] = frozenset()) -> Any:
@@ -1066,7 +1078,9 @@ def _value(node: ast.AST | None, scope: _Scope, deed: bool = False, shadow: froz
 def _call(node: ast.Call, scope: _Scope, deed: bool, shadow: frozenset[str] = frozenset()) -> Any:
     """What a call does beyond its value -- its arguments aside --, made for its value or, ``deed``, for what it
     does: nothing, where it is made on what the code made (``ITEMS.append(...)``, ``parser.add_argument(...)``, a
-    method of what ``self`` holds) or through a function or a class it defines, whose body counts where it is
+    method of what ``self`` holds) -- but a method of a local every call that binds it makes through one chain of
+    names, which ``_made_by`` follows where the chain names a class -- or through a function or a class it defines,
+    whose body counts where it is
     defined; its callee's (``(chain, deed)``), where it is made through a name the code does not bind (``setup()``,
     ``random.seed(1)``, ``helpers.setup()``) or a method of an object the module made, which ``_Resolver`` follows;
     and where the code cannot name its callee (a method of what a call returned, a function it was handed),
@@ -1103,6 +1117,9 @@ def _call(node: ast.Call, scope: _Scope, deed: bool, shadow: frozenset[str] = fr
         return _NOTHING
     if name in scope.objects:
         if scope.local(name):
+            maker = scope.makers.get(name)
+            if method and maker is not None and not scope.local(maker[0]) and maker[0] != scope.first:
+                return frozenset({((_MADE_BY, maker, func.attr), deed)})  # a method of what a class it names made
             return _NOTHING if func is not root else unnamed
         if func is root or method:
             return frozenset({((name,) if func is root else (name, func.attr), deed if func is root else False)})
@@ -1508,6 +1525,8 @@ def _callees(chain: tuple[str, ...], deed: bool, context: tuple[dict, dict, Any]
     head = chain[0]
     if head == _SUPER:
         return _above(chain[1], deed, context)
+    if head == _MADE_BY:
+        return _made_by(chain[1], chain[2], context)
     if head == _FIRST:
         if owner is None:
             return [True] if deed else []
@@ -1554,6 +1573,30 @@ def _above(name: str, deed: bool, context: tuple[dict, dict, Any]) -> list[Any]:
     if issubclass(type(found), (classmethod, types.FunctionType)):
         return _classified(getattr(found, "__func__", found), deed, True, owner)
     return _classified(found, deed, False, None)
+
+
+def _made_by(maker: tuple[str, ...], name: str, context: tuple[dict, dict, Any]) -> list[Any]:
+    """What ``obj.name(...)`` runs on a function's local object bound only to what calls through ``maker`` made: where
+    ``maker`` names a class (as ``context`` binds its names), ``name`` as the class finds it for an instance, called on
+    that object, its own (``_classified``, made for its value); else nothing, the code's own object. Not where a
+    first-party ``__new__`` or metaclass makes the class's objects, which may be another's."""
+    from cad._engine.kernel.trace import first_party_file
+
+    namespace, cells, _owner = context
+    klass = cells.get(maker[0], namespace.get(maker[0], vars(builtins).get(maker[0], _MISSING)))
+    for part in maker[1:]:
+        if klass is _MISSING:
+            return []
+        klass = _attribute(klass, part, False)[0]
+    if not issubclass(type(klass), type) or _first_party_class(type(klass)):
+        return []
+    new = _mro(klass, "__new__")
+    if issubclass(type(new), staticmethod):
+        new = new.__func__
+    if issubclass(type(new), types.FunctionType) and first_party_file(new.__code__.co_filename):
+        return []
+    found, selfish, where = _attribute(klass, name, True)
+    return [] if found is _MISSING else _classified(found, False, selfish, where)
 
 
 # What build123d makes as it builds: its objects (a ``Box``, a ``Circle``, a ``Line``) and its operations (``extrude``,

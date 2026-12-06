@@ -32,7 +32,10 @@ One limit of a model's key is known and accepted: what a module's load does is r
 followed by the names it is made through (**Body retention**). A call no name reaches -- a method of what a call
 returned (`make().apply()`), a function handed to a library (`map(setup, ITEMS)`) or as an argument to one that
 calls it for its value -- is taken to make its value alone where it is made for one, and so is a library's call
-made for its value: `X = random.random()` moves the generator too, and counts by `X` where a body reads it. A load
+made for its value: `X = random.random()` moves the generator too, and counts by `X` where a body reads it. In a
+function, a method called on what a function returned (`generator = make()`, then `generator.reseed()`) is taken
+to do nothing beyond its object, whatever it is made for; on what a class made (`generator = Generator()`), it is
+followed. A load
 that acts so, and is edited, can leave a body taken that a fresh build would make otherwise. The remedy is the
 author's, and one line: the same call made for what it does (`random.seed(1)`, `setup()`, `_ = setup()`), which
 every body counts, and whose edit makes the worker that ran it give way.
