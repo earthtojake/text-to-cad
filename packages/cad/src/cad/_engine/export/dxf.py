@@ -494,6 +494,9 @@ def _signature(entity: Any) -> tuple | None:
     if kind == "ARC":
         return (kind, layer, _point(entity.dxf.center), _rounded(entity.dxf.radius), _rounded(entity.dxf.start_angle),
                 _rounded(entity.dxf.end_angle))
+    if kind == "ELLIPSE":
+        return (kind, layer, _point(entity.dxf.center), _point(entity.dxf.major_axis), _rounded(entity.dxf.ratio),
+                _rounded(entity.dxf.start_param), _rounded(entity.dxf.end_param))
     if kind == "LWPOLYLINE":
         return (kind, layer, bool(entity.closed), tuple(_point(p) for p in _polyline_points(entity)))
     return None

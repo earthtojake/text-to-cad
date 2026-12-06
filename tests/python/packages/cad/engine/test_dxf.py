@@ -353,6 +353,16 @@ class DrawingChecksTest(unittest.TestCase):
         self.assertEqual(self.codes(document), {"units_not_set", "zero_length_entity", "duplicate_entity"})
         self.assertEqual(self.codes(self.document()), {"empty_drawing"})
 
+    def test_an_ellipse_drawn_twice_is_a_duplicate_and_another_is_not(self) -> None:
+        document = self.document()
+        modelspace = document.modelspace()
+        modelspace.add_ellipse((5, 5), (4, 2), 0.5, 0.0, 3.0, dxfattribs={"layer": "ENGRAVE"})
+        modelspace.add_ellipse((5, 5), (4, 2), 0.5, 3.0, 6.0, dxfattribs={"layer": "ENGRAVE"})
+        modelspace.add_ellipse((5, 5), (4, 2), 0.4, 0.0, 3.0, dxfattribs={"layer": "ENGRAVE"})
+        self.assertEqual(self.codes(document), set())
+        modelspace.add_ellipse((5, 5), (4, 2), 0.5, 0.0, 3.0, dxfattribs={"layer": "ENGRAVE"})
+        self.assertEqual(self.codes(document), {"duplicate_entity"})
+
     def test_a_file_that_says_it_is_a_drawing_needs_no_closed_cuts(self) -> None:
         document = self.document()
         modelspace = document.modelspace()
