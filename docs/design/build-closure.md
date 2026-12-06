@@ -39,8 +39,11 @@ Every path is relative to the xbf's folder. `modules` lists each first-party mod
 script's load imported or the model reaches, with a digest of what the model reaches in it: its
 functions' code objects with no line tables or docstrings, its classes, the values its bindings
 hold (a path value inside the script's folder relative to it), the top-level statements of each module the
-load imported that act beyond the module's own names (a seed set, a value stored on a library: **Body
-retention**), and, for a module that falls back to its bytes, each file of its import closure by its bytes.
+load imported that act beyond the module's own names, with what they reach (a seed set, a value stored on a
+library, and a call whose callee's body does so, a binding's `READY = setup()` too, the callee found by the
+names the call is made through; not a call that only makes its value, a library's `Path(__file__).parent` or
+`bd.Box(...)`, a function's that only computes: **Body retention**, its limits **Known and accepted**), and,
+for a module that falls back to its bytes, each file of its import closure by its bytes.
 A comment or a blank line changes no digest; a module the model loads and does not reach holds the empty one.
 Beside it each module, and the script (`source.sha256`), has the SHA-256 of its bytes, which any
 edit changes: a tree of source is checked against the record by its bytes, with nothing run. They are the bytes the
@@ -55,8 +58,16 @@ readers leaves the key null (**Body retention**). Code a body loaded when it ran
 source spells, is a `read` too: each file of it, with every first-party module that was in memory,
 by the bytes its code was compiled from, and each file the script's load read where a body holds a
 value made of one that the key cannot take by what it is; code run from bytes nobody read leaves
-the key null (**Body retention**). Where a body, or the load a body is held to, named a file by a path
-relative to the working folder, `["folder", ".."]` holds that folder, relative to the document's: from
+the key null (**Body retention**). A folder a body listed (`glob`, `os.listdir`, `os.walk`), or the load a body
+is held to did, is a `list`: `["list", "../parts", "5e0d..."]`, the SHA-256 of its names, each with what it names
+(a `null` digest for one it found missing); a file added there, removed or renamed builds the model and says so
+(`the folder ../parts changed`). A body that started a program or connected to another process (`subprocess`,
+`os.system`, a `multiprocessing` pool, a socket), or the load a body is held to that did, took in what no input
+holds: the key is null, and the model builds on every run (**Body retention**). So did a body whose thread (a
+`ThreadPoolExecutor`, `threading`) read a file, listed a folder or started a program, and one held to a load whose
+thread did: no input can say which body's result that went to. Where a body, or the load a body is held to, named a file by a path
+relative to the working folder, or read that folder to make one absolute (`Path("cfg.json").resolve()`),
+`["folder", ".."]` holds that folder, relative to the document's: from
 another folder the same name is another file, so a run there builds and says so (`the working folder its
 relative paths resolve in is ../other, not ..`); a model that names its files by their own paths
 (`Path(__file__).parent / "in.step"`) holds no folder and is taken from any. `dependencies` lists the files that say what the
@@ -110,8 +121,8 @@ libcad's canonical key, which no read moves (**Mesh**), libcad saves the file of
 description and parts, and the build's file ends in the seal of its bytes. The closure's schema moves
 apart from the format where what the record holds changes and the documents read alike: `closure/3`
 added the byte SHA-256s and the dependencies, and took the names out; `closure/4`, the inputs hold
-the code a body loads when it runs and the files the script's load read, and a file counts by its
-bytes whatever its size and times say. The schema is keyed, so every
+the code a body loads when it runs, the files the script's load read and the folders a body or the load
+listed, and a file counts by its bytes whatever its size and times say. The schema is keyed, so every
 model builds once, cleanly, and writes the new record (`rebuilt: what a model's key covers changed
 (closure/3 to closure/4)`).
 

@@ -387,7 +387,8 @@ def load_script(script: Path) -> Any:
 # ``python model.py`` calling its models one after another sends one request per call, each loading
 # the script again. Within one run (``run``: the calling process's token, ``api._run``) the worker
 # serves the later calls from the load it kept, as the calling process itself loaded the script
-# once: only a load that made no kernel call (its module holds no shape a run made), and only after
+# once: only a load that made no kernel call (its module holds no shape a run made) and started no
+# program, connected to no process (what it took from one may be other at the next call), and only after
 # a build that ran nothing (each model taken from its key: no body ran, so the module is as its
 # import left it), while every file the load read -- each first-party module and its folder, and
 # each file or folder the import opened or listed -- stands as the load found it, and the call comes
@@ -415,6 +416,8 @@ class _Load:
     others: dict | None = None
     opened: dict | None = None
     opened_in: str | None = None
+    listed: dict | None = None
+    started: list | None = None
 
 
 _LOAD: list[_Load] = []  # the one kept, if any
@@ -445,7 +448,7 @@ def _heard(event: str, args: tuple) -> None:
 
                 if memo._model_asked():  # the script's own read, not the engine's of its sources
                     _OPENED[0].append(heard[-1])
-                    if not os.path.isabs(os.fsdecode(path)):
+                    if not memo._anchored(os.fsdecode(path)):
                         memo.load_relative()
         except (TypeError, ValueError):
             pass
@@ -725,7 +728,8 @@ def _build(script: Path, functions: list[str] | None = None, *, log: Callable[[s
             context.loaded, context.symbols = kept.loaded, kept.symbols
             context.resolved, context.others = kept.resolved, kept.others
             context.declared, context.opened = kept.declared, kept.opened or {}
-            context.opened_in = kept.opened_in
+            context.opened_in, context.listed = kept.opened_in, kept.listed or {}
+            context.started = kept.started or []
         else:
             _LOAD.clear()  # this load replaces the modules any kept one held
             made, heard = _made(run), []
@@ -758,21 +762,22 @@ def _build(script: Path, functions: list[str] | None = None, *, log: Callable[[s
             if take:
                 from cad._engine import sources
 
-                files = [getattr(sys.modules.get(name), "__file__", None) for name in sorted(context.loaded)]
-                left = sources.unsettled(script, [file for file in files if file])
+                left = sources.unsettled(script, sorted(context.loaded))
                 if left is not None:
                     raise Unsettled(f"its worker ran top-level statements of {Path(left).name} that this load does "
                                     "not run as they were, and what they did may remain there: the next run starts "
                                     "a fresh one")
-            context.opened, context.opened_in = _opened(run), run.loaded_in
-            if run_token and not verify and _made(run) == made:
+            context.opened, context.opened_in, context.listed = _opened(run), run.loaded_in, dict(run.listing)
+            context.started = list(run.starting)
+            if run_token and not verify and _made(run) == made and not context.started:
                 stats = {path: _stands(path) for path in _loaded_files(script, heard)}
                 sources = [getattr(sys.modules.get(name), "__file__", None) for name in context.loaded]
                 # A module edited while it loaded: the file is no longer the bytes the load compiled, so the
                 # load is not kept.
                 if all(stats.get(file) == ("file", previous.built_digest(file)) for file in sources if file):
                     fresh = _Load(load_key, stats, environment, module, dict(_MODELS), context.loaded,
-                                  context.declared, opened=context.opened, opened_in=context.opened_in)
+                                  context.declared, opened=context.opened, opened_in=context.opened_in,
+                                  listed=context.listed, started=context.started)
         loaded = time.perf_counter()
         context.base = script.parent
         context.script = script
@@ -811,6 +816,7 @@ def _build(script: Path, functions: list[str] | None = None, *, log: Callable[[s
             run.reads.clear()
             run.unread.clear()
             run.unsourced.clear()
+            run.started.clear()
             run.bypassed.clear()
             try:
                 if verify:
@@ -868,6 +874,12 @@ def _build(script: Path, functions: list[str] | None = None, *, log: Callable[[s
                 retention["fallbacks"].setdefault(f"{Path(body_script).name}::{function}", []).extend(
                     f"runs code of {_shown(Path(path), Path(body_script).parent)}, compiled from bytes that were "
                     "not read as it ran: it has no key, and runs on every build" for path in paths)
+            # A process a body, or the load it is held to, started or connected to (``memo._start_heard``), or what a
+            # thread it started took in (``memo._took``): no key holds it. Each is said with why.
+            for body_name, said in run.started.items():
+                body_script, _, function = body_name.rpartition("::")
+                retention["fallbacks"].setdefault(f"{Path(body_script).name}::{function}", []).extend(
+                    f"{what}, so it runs on every build" for what in said)
             # A file read past the engine's readers (``memo._bypassed``): the call, which keeps
             # the body running, and the reader that would key it.
             for body_name, reads in run.bypassed.items():

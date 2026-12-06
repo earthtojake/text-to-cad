@@ -5,8 +5,10 @@ file and the caller's own calls are what they would be had it run."""
 from __future__ import annotations
 
 import json
+import multiprocessing
 import os
 import shutil
+import sys
 import tempfile
 import textwrap
 import time
@@ -376,6 +378,163 @@ class SymbolsTest(SymbolsCase):
         self.assertEqual(self.assemble(), (2, 1), "bracket reaches it and the assembly holds bracket")
 
 
+DISPATCH = """
+import contextlib
+import functools
+
+
+@functools.singledispatch
+def width(value):
+    return 1.0
+
+
+@width.register
+def _(value: int):
+    return {width}
+
+
+@contextlib.contextmanager
+def held():
+    yield {held}
+
+
+class Gauge:
+    @functools.singledispatchmethod
+    def depth(self, value):
+        return 1.0
+
+    @depth.register
+    def _(self, value: int):
+        return {depth}
+
+    @functools.singledispatchmethod
+    @classmethod
+    def rated(cls, value):
+        return 1.0
+
+    @rated.register
+    @classmethod
+    def _(cls, value: int):
+        return {rated}
+
+    @rated.register
+    @classmethod
+    def _(cls, value: str):
+        return 1.0
+"""
+
+ELSEWHERE = """
+from dispatch import Gauge, width
+
+
+@width.register
+def _(value: float):
+    return {width}
+
+
+@Gauge.depth.register
+def _(self, value: float):
+    return {depth}
+"""
+
+DISPATCHED = """
+import build123d as bd
+from cad._engine import model
+from dispatch import Gauge, held, width
+
+import elsewhere  # what a float runs
+
+
+@model("XBF/by_int.xbf")
+def by_int():
+    return bd.Box(width(1), 1, 1)
+
+
+@model("XBF/by_float.xbf")
+def by_float():
+    return bd.Box(width(1.0), 1, 1)
+
+
+@model("XBF/managed.xbf")
+def managed():
+    with held() as size:
+        return bd.Box(size, 1, 1)
+
+
+@model("XBF/gauged.xbf")
+def gauged():
+    return bd.Box(Gauge().depth(1), 1, 1)
+
+
+@model("XBF/gauged_float.xbf")
+def gauged_float():
+    return bd.Box(Gauge().depth(1.0), 1, 1)
+
+
+@model("XBF/rated.xbf")
+def rated():
+    return bd.Box(Gauge.rated(1), 1, 1)
+"""
+
+
+class WrapperTest(BodiesCase):
+    """A library's function that wraps one of the model's -- a ``contextlib.contextmanager``'s, a
+    ``functools.singledispatch`` dispatcher's -- counts by what it wraps, and a dispatcher made of the model's
+    function, a method's (``functools.singledispatchmethod``) among them, by every function it holds, wherever it
+    was registered: an edit of any of them runs the bodies that reach it."""
+
+    def setUp(self) -> None:
+        super().setUp()
+        self.dispatch()
+        self.elsewhere()
+        self.write("dispatched.py", DISPATCHED)
+        self.fallbacks: dict = {}
+
+    def dispatch(self, width: float = 3.0, held: float = 2.0, depth: float = 4.0, rated: float = 7.0) -> None:
+        self.write("dispatch.py", DISPATCH.format(width=width, held=held, depth=depth, rated=rated))
+
+    def elsewhere(self, width: float = 5.0, depth: float = 6.0) -> None:
+        self.write("elsewhere.py", ELSEWHERE.format(width=width, depth=depth))
+
+    def built(self, name: str) -> tuple[tuple[int, int], float]:
+        report = engine_build.build(self.folder / "dispatched.py", [name], cwd=self.folder)[-1]
+        self.assertTrue(report["ok"], report)
+        self.fallbacks.update(report["retention"]["fallbacks"])
+        return _counts(report), round(report["facts"]["bounds"][0], 3)
+
+    def test_a_function_a_dispatcher_runs_counts_wherever_it_was_registered(self) -> None:
+        self.assertEqual((self.built("by_int"), self.built("by_float")), (((1, 0), 3.0), ((1, 0), 5.0)))
+        self.assertEqual((self.built("by_int"), self.built("by_float")), (((0, 1), 3.0), ((0, 1), 5.0)))
+        self.dispatch(width=3.5)
+        self.assertEqual(self.built("by_int"), ((1, 0), 3.5))
+        self.elsewhere(width=5.5)
+        self.assertEqual(self.built("by_float"), ((1, 0), 5.5))
+        self.assertEqual(self.fallbacks, {}, "each is followed: no module counts by its bytes")
+
+    def test_a_context_manager_counts_by_its_function(self) -> None:
+        self.assertEqual(self.built("managed"), ((1, 0), 2.0))
+        self.assertEqual(self.built("managed"), ((0, 1), 2.0))
+        self.dispatch(held=2.5)
+        self.assertEqual(self.built("managed"), ((1, 0), 2.5))
+        self.assertEqual(self.fallbacks, {})
+
+    def test_a_method_that_dispatches_counts_by_every_function_it_holds(self) -> None:
+        self.assertEqual((self.built("gauged"), self.built("gauged_float")), (((1, 0), 4.0), ((1, 0), 6.0)))
+        self.assertEqual((self.built("gauged"), self.built("gauged_float")), (((0, 1), 4.0), ((0, 1), 6.0)))
+        self.dispatch(depth=4.5)
+        self.assertEqual(self.built("gauged"), ((1, 0), 4.5))
+        self.elsewhere(depth=6.5)
+        self.assertEqual(self.built("gauged_float"), ((1, 0), 6.5))
+        self.assertEqual(self.fallbacks, {}, "the method's dispatcher is followed, not its module by its bytes")
+
+    def test_a_class_method_that_dispatches_counts_by_a_function_no_name_holds_any_more(self) -> None:
+        self.assertEqual(self.built("rated"), ((1, 0), 7.0))
+        self.assertEqual(self.built("rated"), ((0, 1), 7.0))
+        self.dispatch(rated=7.5)
+        self.assertEqual(self.built("rated"), ((1, 0), 7.5), "the class's `_` is the function registered last")
+        self.assertEqual(self.fallbacks, {})
+
+
 READER = """
 import json
 import os
@@ -584,6 +743,648 @@ class ReadTracingTest(unittest.TestCase):
         self.assertEqual(again["retention"]["reads"], {})
         self.assertEqual(again["retention"]["fallbacks"],
                          {"reader.py::piped": ["reads pipe, not a regular file: it runs on every build"]})
+
+
+LISTER = """
+import importlib
+import importlib.metadata
+import json
+import os
+from pathlib import Path
+
+import build123d as bd
+from cad._engine import model
+
+HERE = Path(__file__).parent
+# Shapes the load made of the files it listed: a value the key takes by no canonical form.
+MADE = [bd.Pos(0, 3 * i, 0) * bd.Box(json.loads(p.read_text())["w"], 1, 1)
+        for i, p in enumerate(sorted((HERE / "made").glob("*.json")))]
+
+
+def widths(folder):
+    return [json.loads((folder / name).read_text())["w"] for name in sorted(os.listdir(folder))]
+
+
+@model("XBF/globbed.xbf")
+def globbed():
+    return bd.Box(sum(json.loads(p.read_text())["w"] for p in sorted((HERE / "parts").glob("*.json"))), 1, 1)
+
+
+@model("XBF/listed.xbf")
+def listed():
+    return bd.Box(sum(widths(HERE / "parts")), 1, 1)
+
+
+@model("XBF/holder.xbf")
+def holder():  # lists nothing itself: the body it calls does
+    return bd.Compound(children=[globbed().shape, bd.Pos(40, 0, 0) * bd.Box(1, 1, 1)])
+
+
+@model("XBF/kinds.xbf")
+def kinds():  # the files among what it lists: a name that names a folder is none
+    return bd.Box(1 + sum(entry.is_file() for entry in os.scandir(HERE / "kinds")), 1, 1)
+
+
+@model("XBF/made.xbf")
+def made():
+    return bd.Compound(children=MADE)
+
+
+@model("XBF/importing.xbf")
+def importing():  # what is installed, and a module by its name: the import system lists folders, the body does not
+    importlib.invalidate_caches()
+    installed = {found.name for found in importlib.metadata.distributions()}
+    return bd.Box(importlib.import_module("late").W + ("build123d" in installed), 1, 1)
+"""
+
+
+class ListingTest(unittest.TestCase):
+    """A folder a body lists itself (``glob``, ``os.listdir``, ``os.scandir``) is one of its inputs, by what a listing
+    of it shows (``_listing_heard``, ``_ListInput``): a file added, removed or renamed in it, or a name that came to
+    name a folder, runs the body, and every body that holds it; so does one the script's load listed where the body is
+    held to what the load read. The import system's listing, finding a module, is none."""
+
+    def setUp(self) -> None:
+        memo.clear()
+        self.addCleanup(memo.clear)
+        _replays_unchanged(self)
+        self.folder = Path(tempfile.mkdtemp(prefix="engine-lists-")).resolve()
+        self.addCleanup(shutil.rmtree, self.folder, ignore_errors=True)
+        self.script = self.folder / "lister.py"
+        self.script.write_text(textwrap.dedent(LISTER), encoding="utf-8")
+        for folder in ("parts", "kinds/sub", "made"):
+            (self.folder / folder).mkdir(parents=True)
+        self.put("parts/a.json", 1)
+        self.put("parts/b.json", 2)
+        self.put("kinds/a.json", 1)
+        self.put("made/a.json", 3)
+        (self.folder / "late.py").write_text("W = 2\n", encoding="utf-8")
+
+    def put(self, name: str, width: float) -> None:
+        (self.folder / name).write_text(json.dumps({"w": width}), encoding="utf-8")
+
+    def build(self, model: str) -> dict:
+        report = engine_build.build(self.script, [model], cwd=self.folder)[-1]
+        self.assertTrue(report["ok"], report)
+        return report
+
+    def width(self, model: str) -> float:
+        from OCP.Bnd import Bnd_Box
+        from OCP.BRepBndLib import BRepBndLib
+
+        bounds = Bnd_Box()
+        BRepBndLib.Add_s(document.load(self.folder / f"XBF/{model}.xbf").prototypes[0].shape, bounds)
+        return bounds.CornerMax().X() - bounds.CornerMin().X()
+
+    def test_a_file_added_removed_or_renamed_in_a_folder_a_body_lists_runs_it(self) -> None:
+        for model in ("globbed", "listed"):
+            with self.subTest(model=model):
+                self.put("parts/a.json", 1)
+                self.put("parts/b.json", 2)
+                for name in ("c.json", "d.json"):
+                    (self.folder / "parts" / name).unlink(missing_ok=True)
+                self.build(model)
+                self.assertEqual(_counts(self.build(model)), (0, 1), "nothing changed: replayed")
+                self.put("parts/c.json", 4)
+                self.assertEqual(_counts(self.build(model)), (1, 0), "a file added")
+                self.assertAlmostEqual(self.width(model), 7.0, places=3)
+                self.assertEqual(_counts(self.build(model)), (0, 1))
+                (self.folder / "parts/a.json").unlink()
+                self.assertEqual(_counts(self.build(model)), (1, 0), "a file removed")
+                self.assertAlmostEqual(self.width(model), 6.0, places=3)
+                (self.folder / "parts/c.json").rename(self.folder / "parts/d.json")
+                self.assertEqual(_counts(self.build(model)), (1, 0), "a file renamed")
+                self.assertEqual(_counts(self.build(model)), (0, 1))
+
+    def test_a_body_holding_one_that_lists_a_folder_runs_with_it(self) -> None:
+        self.build("holder")
+        self.assertEqual(_counts(self.build("holder")), (0, 2))
+        self.put("parts/c.json", 4)
+        self.assertEqual(_counts(self.build("holder")), (2, 0), "the lister runs, and its holder")
+        self.assertEqual(_counts(self.build("holder")), (0, 2))
+
+    def test_a_name_that_comes_to_name_a_folder_runs_the_body(self) -> None:
+        self.build("kinds")
+        self.assertAlmostEqual(self.width("kinds"), 2.0, places=3)
+        self.assertEqual(_counts(self.build("kinds")), (0, 1))
+        (self.folder / "kinds/sub").rmdir()
+        (self.folder / "kinds/sub").write_text("", encoding="utf-8")  # the same names: one is a file now
+        self.assertEqual(_counts(self.build("kinds")), (1, 0))
+        self.assertAlmostEqual(self.width("kinds"), 3.0, places=3)
+
+    def test_a_folder_the_load_listed_holds_a_body_made_of_what_it_listed(self) -> None:
+        self.build("made")
+        self.assertEqual(_counts(self.build("made")), (0, 1))
+        self.put("made/b.json", 5)
+        report = self.build("made")
+        self.assertEqual(_counts(report), (1, 0), "the load made another shape of the file added")
+        self.assertAlmostEqual(report["facts"]["bounds"][0], 5.0, places=3)
+        self.assertEqual(_counts(self.build("made")), (0, 1))
+
+    def test_the_import_system_s_listing_is_no_input(self) -> None:
+        report = self.build("importing")
+        self.assertNotIn(["list", str(self.folder)], [row[:2] for row in report["closure"]["inputs"]],
+                         "the script's folder, on the module search path, was listed to find what it asked")
+        self.assertIn(["list", str(self.folder / "made")], [row[:2] for row in report["closure"]["inputs"]],
+                      "a folder the load listed is held, the load's own listing")
+
+
+PROGRAMS = """
+import multiprocessing
+import os
+import subprocess
+import sys
+from pathlib import Path
+
+import build123d as bd
+from cad._engine import model, read_step
+
+HERE = Path(__file__).parent
+ASK = [sys.executable, "-c", "import json, sys; print(json.load(open(sys.argv[1]))['w'])", str(HERE / "cfg.json")]
+
+
+@model("XBF/ran.xbf")
+def ran():  # what the program read, as it said it
+    return bd.Box(float(subprocess.run(ASK, capture_output=True, text=True, check=True).stdout), 1, 1)
+
+
+@model("XBF/holder.xbf")
+def holder():  # starts nothing itself: the body it calls does
+    return bd.Compound(children=[ran().shape, bd.Pos(40, 0, 0) * bd.Box(1, 1, 1)])
+
+
+@model("XBF/system.xbf")
+def system():
+    return bd.Box(3 + os.system("exit 0"), 1, 1)
+
+
+@model("XBF/spawned.xbf")
+def spawned():  # a pool's process, started by its executable
+    with multiprocessing.get_context("spawn").Pool(1) as pool:
+        return bd.Box(pool.apply(abs, (-3,)), 1, 1)
+
+
+@model("XBF/served.xbf")
+def served():  # a pool's process, forked by the fork server it asks: started once, connected to on every build
+    with multiprocessing.get_context("forkserver").Pool(1) as pool:
+        return bd.Box(pool.apply(abs, (-3,)), 1, 1)
+
+
+@model("XBF/stocked.xbf")
+def stocked():  # parsed in the engine's own reader process: keyed by the file
+    return read_step(HERE / "stock.step")
+"""
+
+LOADED = """
+import subprocess
+import sys
+from pathlib import Path
+
+import build123d as bd
+from cad._engine import model
+
+HERE = Path(__file__).parent
+SAID = float(subprocess.run([sys.executable, "-c", "import json, sys; print(json.load(open(sys.argv[1]))['w'])",
+                             str(HERE / "cfg.json")], capture_output=True, text=True, check=True).stdout)
+MADE = bd.Box(SAID, 1, 1)  # a value the key takes by no canonical form
+
+
+@model("XBF/made.xbf")
+def made():
+    return bd.Compound(children=[MADE])
+
+
+@model("XBF/valued.xbf")
+def valued():  # a number: keyed by what it is
+    return bd.Box(SAID, 1, 1)
+"""
+
+_GIVEN = ": what another process gives it is in no file its key holds, so it runs on every build"
+
+
+class ProgramTest(unittest.TestCase):
+    """A body that starts a program, or connects to another process, takes in what no file it reads holds -- what the
+    program read, what it said (``_start_heard``): it is neither retained nor keyed, runs on every build, and the
+    report says why; so does a body that holds it, and one held to a load that started a program. A number the load
+    took from a program is keyed by what it is, and the engine's own reader process is no program of the model's."""
+
+    def setUp(self) -> None:
+        memo.clear()
+        self.addCleanup(memo.clear)
+        _replays_unchanged(self)
+        self.folder = Path(tempfile.mkdtemp(prefix="engine-programs-")).resolve()
+        self.addCleanup(shutil.rmtree, self.folder, ignore_errors=True)
+        (self.folder / "programs.py").write_text(textwrap.dedent(PROGRAMS), encoding="utf-8")
+        (self.folder / "loaded.py").write_text(textwrap.dedent(LOADED), encoding="utf-8")
+        bd.export_step(bd.Box(3, 1, 1), str(self.folder / "stock.step"))
+        self.put(3)
+
+    def put(self, width: float) -> None:
+        (self.folder / "cfg.json").write_text(json.dumps({"w": width}), encoding="utf-8")
+
+    def build(self, model: str, script: str = "programs.py") -> dict:
+        report = engine_build.build(self.folder / script, [model], cwd=self.folder)[-1]
+        self.assertTrue(report["ok"], report)
+        return report
+
+    def always_runs(self, model: str, script: str = "programs.py") -> list[str]:
+        """``model`` built twice, nothing changed between, running both times: what the second said of the
+        processes it started."""
+        self.build(model, script)
+        again = self.build(model, script)
+        self.assertEqual(_counts(again), (1, 0), f"{model} runs again")
+        self.assertIsNone(again["closure"]["key"])
+        said = [reason for reason in again["retention"]["fallbacks"].get(f"{script}::{model}", [])
+                if reason.endswith(_GIVEN)]
+        self.assertTrue(said, again["retention"]["fallbacks"])
+        return said
+
+    def test_a_body_that_starts_a_program_runs_on_every_build_and_says_which(self) -> None:
+        program = os.path.basename(sys.executable)
+        self.assertEqual(self.always_runs("ran"), [f"starts {program}{_GIVEN}"])
+        self.assertEqual(self.always_runs("system"), [f"starts exit{_GIVEN}"])
+        self.always_runs("spawned")
+        self.put(5)
+        report = self.build("ran")
+        self.assertEqual(_counts(report), (1, 0))
+        self.assertAlmostEqual(report["facts"]["bounds"][0], 5.0, places=3)
+
+    @unittest.skipUnless("forkserver" in multiprocessing.get_all_start_methods(), "no fork server on this platform")
+    def test_a_body_that_asks_a_fork_server_for_a_process_runs_on_every_build(self) -> None:
+        self.build("served")  # the fork server starts
+        said = self.always_runs("served")  # and is only connected to
+        self.assertTrue(any(reason.startswith("connects to ") for reason in said), said)
+
+    def test_a_body_holding_one_that_starts_a_program_runs_with_it(self) -> None:
+        self.build("holder")
+        self.assertEqual(_counts(self.build("holder")), (2, 0), "the starter runs, and its holder")
+
+    def test_a_body_held_to_a_load_that_started_a_program_runs_on_every_build(self) -> None:
+        self.assertEqual(self.always_runs("made", "loaded.py"),
+                         [f"is held to its script's load, which starts {os.path.basename(sys.executable)}{_GIVEN}"])
+        self.put(5)
+        report = self.build("made", "loaded.py")
+        self.assertAlmostEqual(report["facts"]["bounds"][0], 5.0, places=3)
+        self.build("valued", "loaded.py")
+        self.assertEqual(_counts(self.build("valued", "loaded.py")), (0, 1), "a number is keyed by what it is")
+        self.put(6)
+        report = self.build("valued", "loaded.py")
+        self.assertEqual(_counts(report), (1, 0))
+        self.assertAlmostEqual(report["facts"]["bounds"][0], 6.0, places=3)
+
+    def test_the_engine_s_own_reader_process_is_no_program_of_the_model_s(self) -> None:
+        first = self.build("stocked")
+        self.assertEqual(first["retention"]["fallbacks"].get("programs.py::stocked"), None)
+        self.assertEqual(_counts(self.build("stocked")), (0, 1), "replayed: the reader's process is the engine's")
+
+
+THREADS = """
+import _thread
+import json
+import os
+import threading
+import time
+from concurrent.futures import ThreadPoolExecutor
+from pathlib import Path
+
+import build123d as bd
+from cad._engine import model, read_step
+
+HERE = Path(__file__).parent
+
+
+def width():
+    return json.loads((HERE / "cfg.json").read_text())["w"]
+
+
+@model("XBF/pooled.xbf")
+def pooled():  # read on a pool's thread
+    with ThreadPoolExecutor(2) as pool:
+        return bd.Box(list(pool.map(lambda _: width(), [0]))[0], 1, 1)
+
+
+@model("XBF/threaded.xbf")
+def threaded():  # read on a thread a thread of its own started
+    got = []
+
+    def outer():
+        inner = threading.Thread(target=lambda: got.append(width()))
+        inner.start()
+        inner.join()
+
+    thread = threading.Thread(target=outer)
+    thread.start()
+    thread.join()
+    return bd.Box(got[0], 1, 1)
+
+
+@model("XBF/raw.xbf")
+def raw():  # a thread past threading, which no name finds again
+    got, done = [], threading.Event()
+    _thread.start_new_thread(lambda: (got.append(3), done.set()), ())
+    done.wait()
+    return bd.Box(got[0], 1, 1)
+
+
+@model("XBF/holder.xbf")
+def holder():  # reads nothing itself: the body it calls does
+    return bd.Compound(children=[pooled().shape, bd.Pos(40, 0, 0) * bd.Box(1, 1, 1)])
+
+
+@model("XBF/listed.xbf")
+def listed():  # a library's function handed to a pool
+    with ThreadPoolExecutor(1) as pool:
+        return bd.Box(len(pool.submit(os.listdir, HERE / "parts").result()), 1, 1)
+
+
+@model("XBF/stocked.xbf")
+def stocked():  # the engine's reader, which runs plain on a pool's thread
+    with ThreadPoolExecutor(1) as pool:
+        return pool.submit(read_step, HERE / "stock.step").result()
+
+
+@model("XBF/computed.xbf")
+def computed():  # a pool that only computes
+    with ThreadPoolExecutor(2) as pool:
+        return bd.Box(sum(pool.map(abs, [-1, -2])), 1, 1)
+
+
+@model("XBF/waited.xbf")
+def waited():  # reads nothing, however long another thread reads beside it
+    time.sleep(0.3)
+    return bd.Box(3, 1, 1)
+"""
+
+THREADED_LOAD = """
+import json
+from concurrent.futures import ThreadPoolExecutor
+from pathlib import Path
+
+import build123d as bd
+from cad._engine import model
+
+HERE = Path(__file__).parent
+with ThreadPoolExecutor(1) as POOL:
+    SAID = float(POOL.submit(lambda: json.loads((HERE / "cfg.json").read_text())["w"]).result())
+MADE = bd.Box(SAID, 1, 1)  # a value the key takes by no canonical form
+
+
+@model("XBF/made.xbf")
+def made():
+    return bd.Compound(children=[MADE])
+
+
+@model("XBF/valued.xbf")
+def valued():  # a number: keyed by what it is
+    return bd.Box(SAID, 1, 1)
+"""
+
+_PAST_GIVEN = ": no key holds what another thread takes in, so it runs on every build"
+_THREAD_GIVEN = " on another thread" + _PAST_GIVEN
+
+
+class ThreadTest(unittest.TestCase):
+    """A body whose code starts a thread that reads a file, lists a folder or reads through a reader takes in what no
+    body's key can hold (``_thread_took``): the engine cannot tell whose result it went to. It is neither retained nor
+    keyed, runs on every build, and the report says why; so does a body that holds it, and one held to a load whose
+    thread read. A number the load's thread read is keyed by what it is, a pool that only computes keeps the key, and
+    a thread the model's code did not start -- the engine's own -- is none of its bodies'."""
+
+    def setUp(self) -> None:
+        memo.clear()
+        self.addCleanup(memo.clear)
+        _replays_unchanged(self)
+        self.folder = Path(tempfile.mkdtemp(prefix="engine-threads-")).resolve()
+        self.addCleanup(shutil.rmtree, self.folder, ignore_errors=True)
+        (self.folder / "threads.py").write_text(textwrap.dedent(THREADS), encoding="utf-8")
+        (self.folder / "loaded.py").write_text(textwrap.dedent(THREADED_LOAD), encoding="utf-8")
+        (self.folder / "parts").mkdir()
+        (self.folder / "parts" / "a.txt").write_text("a", encoding="utf-8")
+        bd.export_step(bd.Box(3, 1, 1), str(self.folder / "stock.step"))
+        self.put(3)
+
+    def put(self, width: float) -> None:
+        (self.folder / "cfg.json").write_text(json.dumps({"w": width}), encoding="utf-8")
+
+    def build(self, model: str, script: str = "threads.py") -> dict:
+        report = engine_build.build(self.folder / script, [model], cwd=self.folder)[-1]
+        self.assertTrue(report["ok"], report)
+        return report
+
+    def always_runs(self, model: str, script: str = "threads.py", given: str = _THREAD_GIVEN) -> list[str]:
+        """``model`` built twice, nothing changed between, running both times: what the second said its threads
+        took in."""
+        self.build(model, script)
+        again = self.build(model, script)
+        self.assertEqual(_counts(again), (1, 0), f"{model} runs again")
+        self.assertIsNone(again["closure"]["key"])
+        return [reason for reason in again["retention"]["fallbacks"].get(f"{script}::{model}", [])
+                if reason.endswith(given)]
+
+    def test_a_body_that_reads_on_a_thread_it_started_runs_on_every_build_and_says_what(self) -> None:
+        self.assertEqual(self.always_runs("pooled"), [f"reads cfg.json{_THREAD_GIVEN}"])
+        self.assertEqual(self.always_runs("threaded"), [f"reads cfg.json{_THREAD_GIVEN}"])
+        self.assertEqual(self.always_runs("listed"), [f"lists parts{_THREAD_GIVEN}"])
+        self.assertEqual(self.always_runs("stocked"), [f"reads stock.step{_THREAD_GIVEN}"])
+        self.assertEqual(self.always_runs("raw", given=_PAST_GIVEN), [f"starts a thread past threading{_PAST_GIVEN}"])
+        self.put(5)
+        report = self.build("pooled")
+        self.assertEqual(_counts(report), (1, 0))
+        self.assertAlmostEqual(report["facts"]["bounds"][0], 5.0, places=3)
+
+    def test_a_body_holding_one_that_reads_on_a_thread_runs_with_it(self) -> None:
+        self.build("holder")
+        self.assertEqual(_counts(self.build("holder")), (2, 0), "the reader runs, and its holder")
+
+    def test_a_body_held_to_a_load_whose_thread_read_runs_on_every_build(self) -> None:
+        self.assertEqual(self.always_runs("made", "loaded.py"),
+                         [f"is held to its script's load, which reads cfg.json{_THREAD_GIVEN}"])
+        self.put(5)
+        self.assertAlmostEqual(self.build("made", "loaded.py")["facts"]["bounds"][0], 5.0, places=3)
+        self.build("valued", "loaded.py")
+        self.assertEqual(_counts(self.build("valued", "loaded.py")), (0, 1), "a number is keyed by what it is")
+        self.put(6)
+        report = self.build("valued", "loaded.py")
+        self.assertEqual(_counts(report), (1, 0))
+        self.assertAlmostEqual(report["facts"]["bounds"][0], 6.0, places=3)
+
+    def test_a_pool_that_only_computes_keeps_the_body_s_key(self) -> None:
+        first = self.build("computed")
+        self.assertEqual(first["retention"]["fallbacks"].get("threads.py::computed"), None)
+        self.assertEqual(_counts(self.build("computed")), (0, 1), "replayed")
+
+    def test_a_thread_the_model_did_not_start_is_none_of_its_bodies(self) -> None:
+        import threading
+
+        stop, reads = threading.Event(), []
+
+        def read() -> None:  # the engine's threads, and any other, read as they will while a body runs
+            while not stop.is_set():
+                reads.append((self.folder / "cfg.json").read_bytes())
+                time.sleep(0.001)
+
+        reader = threading.Thread(target=read, daemon=True)
+        reader.start()
+        try:
+            first = self.build("waited")
+            again = self.build("waited")
+        finally:
+            stop.set()
+            reader.join()
+        self.assertGreater(len(reads), 10)
+        self.assertEqual(first["retention"]["fallbacks"].get("threads.py::waited"), None)
+        self.assertEqual(_counts(again), (0, 1), "replayed: no thread of the model's read")
+
+
+FANNED = """
+import os
+from pathlib import Path
+
+import build123d as bd
+from cad._engine import model
+
+HERE = Path(__file__).parent
+GAP = {gap}
+
+
+def size():
+    return len((HERE / "data.bin").read_bytes())
+
+
+@model("XBF/one.xbf")
+def one():
+    return bd.Box(size(), 1, 1)
+
+
+@model("XBF/two.xbf")
+def two():
+    return bd.Box(1, size(), 1)
+
+
+@model("XBF/three.xbf")
+def three():
+    return bd.Box(1, 1, size())
+
+
+@model("XBF/fan.xbf")
+def fan():
+    return bd.Compound(children=[one().shape, bd.Pos(GAP, 0, 0) * two().shape, bd.Pos(0, GAP, 0) * three().shape])
+
+
+@model("XBF/rewriter.xbf")
+def rewriter():
+    data = HERE / "data.bin"
+    before = data.stat()
+    found = data.read_bytes()
+    data.write_bytes(found[::-1])
+    os.utime(data, ns=(before.st_atime_ns, before.st_mtime_ns))
+    return bd.Box(len(found), 1, 1)
+"""
+
+
+class DigestOnceTest(unittest.TestCase):
+    """A file is hashed at most once a build (``memo._digest``): every check of it in the build -- each body's at its
+    open and its return, a replay's, its callers' -- answers that digest while the file is what it was when hashed and
+    nothing in the process opened it to write; and a body's checks hold each file once."""
+
+    def setUp(self) -> None:
+        memo.clear()
+        self.addCleanup(memo.clear)
+        _replays_unchanged(self)
+        self.folder = Path(tempfile.mkdtemp(prefix="engine-digests-")).resolve()
+        self.addCleanup(shutil.rmtree, self.folder, ignore_errors=True)
+        self.script = self.folder / "fanned.py"
+        self.data = self.folder / "data.bin"
+        self.data.write_bytes(b"abc")
+        past = time.time_ns() - 60 * 10**9
+        os.utime(self.data, ns=(past, past))
+        # A file changed within the grain of its hash is hashed on every ask: these files are not.
+        grain = mock.patch.object(memo, "_GRAIN_NS", 0)
+        grain.start()
+        self.addCleanup(grain.stop)
+
+    def build(self, gap: int = 10, model: str = "fan") -> tuple[dict, int]:
+        text = textwrap.dedent(FANNED.format(gap=gap))
+        if not self.script.exists() or self.script.read_text(encoding="utf-8") != text:
+            self.script.write_text(text, encoding="utf-8")
+        with mock.patch.object(memo, "_read_digest", wraps=memo._read_digest) as hashed:
+            report = engine_build.build(self.script, [model], cwd=self.folder)[-1]
+        self.assertTrue(report["ok"], report)
+        return report, sum(1 for call in hashed.call_args_list if os.path.abspath(call.args[0]) == str(self.data))
+
+    def test_a_file_three_bodies_read_is_hashed_once_a_build(self) -> None:
+        report, hashed = self.build()
+        self.assertEqual((_counts(report), hashed), ((4, 0), 1), "each body's open and return, one hash")
+        report, hashed = self.build(gap=12)
+        self.assertEqual((_counts(report), hashed), ((1, 3), 1), "three replays' checks, one hash")
+        report, hashed = self.build(gap=12)
+        self.assertEqual((_counts(report), hashed), ((0, 4), 1), "the root's checks, its callees' among them")
+
+    def test_a_body_s_checks_hold_each_file_once(self) -> None:
+        self.build()
+        (record,) = [record for name, record in memo._BODIES.items() if name.endswith("::fan")]
+        held = [memo.recipe(check) for check, _ in record.log.checks]
+        self.assertEqual(held.count(("read", str(self.data))), 1, held)
+
+    def test_a_file_changed_while_its_body_runs_keeps_it_from_being_retained(self) -> None:
+        # The body rewrites the file it read, its size and time as they were, on a file system that would show
+        # nothing else of it either: the write is heard, and its check at the return hashes the file again.
+        with mock.patch.object(memo, "_identity", return_value=("unchanged",)):
+            report, _ = self.build(model="rewriter")
+        self.assertEqual(_counts(report), (1, 0))
+        self.assertEqual([name for name in memo._BODIES if name.endswith("::rewriter")], [], "not retained")
+
+    def test_a_digest_stands_while_the_file_is_what_it_was_and_within_its_build(self) -> None:
+        name = str(self.data)
+        handle = open(self.data, "r+b")  # noqa: SIM115 - opened before the build, so the build hears no open of it
+        self.addCleanup(handle.close)
+        with mock.patch.object(memo, "_read_digest", wraps=memo._read_digest) as hashed:
+            with memo.run():
+                first = memo._digest(name)
+                self.assertEqual((memo._digest(name), hashed.call_count), (first, 1))
+                with memo.run():
+                    self.assertEqual((memo._digest(name), hashed.call_count), (first, 1), "a run inside the build")
+                # Rewritten through that handle: its times move, and it is hashed again.
+                handle.write(b"xyz")
+                handle.close()
+                self.assertNotEqual(memo._digest(name), first)
+                self.assertEqual(hashed.call_count, 2)
+            with memo.run():
+                memo._digest(name)
+            self.assertEqual(hashed.call_count, 3, "a new build hashes it again")
+            memo._digest(name)
+            self.assertEqual(hashed.call_count, 4, "and no build keeps what is hashed outside one")
+
+    def test_a_file_opened_to_write_is_hashed_at_every_ask_of_the_build(self) -> None:
+        # On a file system that would show nothing of the writes: the opens are heard.
+        name = str(self.data)
+        with mock.patch.object(memo, "_read_digest", wraps=memo._read_digest) as hashed, \
+                mock.patch.object(memo, "_identity", return_value=("unchanged",)):
+            with memo.run():
+                first = memo._digest(name)
+                with open(name, "rb"):
+                    pass
+                self.assertEqual((memo._digest(name), hashed.call_count), (first, 1), "a read leaves its digest")
+                self.data.write_bytes(b"xyz")
+                self.assertNotEqual(memo._digest(name), first)
+                memo._digest(name)
+                self.assertEqual(hashed.call_count, 3, "a handle open to write may write it with nothing heard")
+            with memo.run():
+                memo._digest(name)
+                memo._digest(name)
+                descriptor = os.open(name, os.O_WRONLY)
+                os.close(descriptor)
+                memo._digest(name)
+            self.assertEqual(hashed.call_count, 5, "an os.open to write, heard by its flags")
+
+    def test_a_file_changed_within_the_grain_of_its_hash_is_hashed_on_every_ask(self) -> None:
+        self.data.write_bytes(b"xyz")
+        name = str(self.data)
+        with mock.patch.object(memo, "_GRAIN_NS", 2 * 10**9), \
+                mock.patch.object(memo, "_read_digest", wraps=memo._read_digest) as hashed, memo.run():
+            memo._digest(name)
+            memo._digest(name)
+        self.assertEqual(hashed.call_count, 2)
 
 
 if __name__ == "__main__":

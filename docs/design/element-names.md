@@ -23,7 +23,8 @@ same statement made on the way are `<function>.<target>_<operation><n>`
 names it as it is; a later one -- a reassignment, `plate = plate - hole` -- is identified
 by its statement's skeleton, its syntax tree with every literal (number, string)
 masked: it is `<target>_<tag>`, the tag six letters of that skeleton
-(`plate_cfjpgj`), counted only among the statements of the same skeleton in the
+(`plate_cfjpgj`; of a statement nested past 250 levels, a sum of hundreds of terms, its
+nodes in order, `sources._statement_tag`), counted only among the statements of the same skeleton in the
 function (`plate_cfjpgj2` for the second, or for a loop's second run). So inserting a
 step of another shape renames none of the steps around it, and a dimension edit -- a
 literal -- keeps every name. Two statements of one skeleton still count in order:

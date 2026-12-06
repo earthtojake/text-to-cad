@@ -870,12 +870,19 @@ class BuildContext:
         self.declared: list = []
         # The files the script's load opened to read, its modules aside, each with the SHA-256 of its bytes
         # then (``build`` sets it): what a body that reaches code by a computed name may hold (``loads``); and the
-        # working folder a relative path it named one by resolved against, None where it named none.
+        # working folder a relative path it named one by resolved against, None where it named none; the folders
+        # its code listed, each by what a listing of it showed then (``memo._listing_heard``); and the processes it
+        # started or connected to, and what threads it started took in, as the build says each (``memo._start_heard``,
+        # ``memo._took``).
         self.opened: dict[str, str | None] = {}
         self.opened_in: str | None = None
+        self.listed: dict[str, str | None] = {}
+        self.started: list[str] = []
         # A preview's values (``build.preview``), as text: a body whose key falls back to a module's bytes
         # (which a preview leaves as they are) is keyed by them too, so it never replays another value's run.
         self.preview: str | None = None
+        # Per path a body's closing named, its real path (``loads``): worked out once a build.
+        self.reals: dict[str, str] = {}
 
     def source(self, model: Model) -> str:
         """What a model's body is made of: the symbols its function reaches, a module's
@@ -899,7 +906,7 @@ class BuildContext:
             self.key_seconds += time.perf_counter() - started
         return found
 
-    def loads(self, marked: Any, heard: list[str]) -> list[tuple[str, str | None]]:
+    def loads(self, marked: Any, heard: list[str]) -> list[tuple[Any, str | None]]:
         """What a body that just ran is made of beyond what its key says (``memo.body``'s ``closing``):
         ``heard`` names the first-party files whose code it loaded while it ran. Nothing, for a body whose
         code names all it reaches -- no reference the walk cannot follow by value
@@ -910,44 +917,61 @@ class BuildContext:
         own -- each by the bytes it was compiled from (``previous.compiled``), and to each file whose code it
         loaded. A file whose code ran from bytes nobody read (``None``) leaves it with no key. And a body
         whose reach holds a module the load imported that counts by its bytes is held to each file the
-        script's load read (``opened``), and, where the load named one by a relative path, to the working folder
-        that path resolved against (``opened_in``: a row with no path)."""
+        script's load read (``opened``) and each folder it listed (``listed``: a row of its ``memo.ListInput``), and,
+        where the load named one by a relative path, to the working folder that path resolved against (``opened_in``:
+        a row with no path); and a process the load started or connected to, or what a thread it started took in
+        (``started``: a row of its ``memo.LoadStarted``), leaves it with no key, since no file holds what the load took
+        from it."""
         import os
         import sys
 
         from cad._engine import previous
+        from cad._engine.kernel import memo
         from cad._engine.kernel.trace import first_party_file
 
         self.source(marked)
         dynamic, covered = self.symbols.dynamic(marked.function)
+        reals = self.reals
 
         def real(path: str) -> str:
-            return os.path.normcase(os.path.realpath(path))
+            # Its real path, resolved once a build: each body that returns asks it of every module in memory.
+            found = reals.get(path)
+            if found is None:
+                found = reals[path] = os.path.realpath(path)
+            return found
 
-        loaded = {real(path) for path in heard}
-        unnamed = [path for path in heard if real(path) not in covered]
+        def same(path: str) -> str:
+            return os.path.normcase(real(path))
+
+        loaded = {same(path) for path in heard}
+        unnamed = [path for path in heard if same(path) not in covered]
         rows: dict[str, tuple[str, str | None]] = {}
+        listed: list[tuple[Any, str | None]] = []
         if dynamic is not None or unnamed:
             for name, module in list(sys.modules.items()):
                 file = getattr(module, "__file__", None)
                 if name != "__main__" and file and first_party_file(file):
-                    rows.setdefault(real(file), (os.path.abspath(file), previous.compiled(file)))
+                    rows.setdefault(same(file), (os.path.abspath(file), previous.compiled(file, real(file))))
             for path in heard:
-                rows.setdefault(real(path), (path, previous.compiled(path)))
+                rows.setdefault(same(path), (path, previous.compiled(path, real(path))))
         if rows or covered - loaded:
             # A value the walk cannot key by what it is (a shape made as the script loads, a table) is keyed by
-            # the bytes of the module that holds it: and by each file the load read, which it may be made of.
+            # the bytes of the module that holds it: and by each file the load read, which it may be made of, and
+            # each folder it listed, which says what files it read; one made of what another process gave the load,
+            # or a thread it started took in, is keyed by nothing.
             for path, digest in self.opened.items():
-                rows.setdefault(real(path), (path, digest))
-            if self.opened and self.opened_in is not None:
+                rows.setdefault(same(path), (path, digest))
+            if (self.opened or self.listed) and self.opened_in is not None:
                 rows[""] = (None, self.opened_in)  # read by a relative name: that folder's file (``memo._hold_code``)
+            listed = [(memo.ListInput(path), digest) for path, digest in self.listed.items()]
+            listed += [(memo.LoadStarted(said), None) for said in dict.fromkeys(self.started)]
         if dynamic is None and unnamed:
             reason = (f"loads {', '.join(os.path.basename(path) for path in unnamed[:3])} when it runs, by no import "
                       "statement of its code: every module in memory counts by its bytes")
             reasons = self.fallbacks.setdefault(marked.identity, [])
             if reason not in reasons:
                 reasons.append(reason)
-        return [row for path, row in rows.items() if path not in covered]
+        return [row for path, row in rows.items() if path not in covered] + listed
 
     def bound(self, marked: Any) -> dict[str, str]:
         """What this load bound the top-level names of its own module that a model's code reads to, the plain ones

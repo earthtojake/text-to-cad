@@ -18,39 +18,63 @@ arguments -- is one coarse entry above its calls, kept in the worker's memory
   code reads counts as what it is bound to, by the module that holds it, so
   rebinding a name is an edit. The walk stops at what is not first-party (the
   standard library, build123d, OCP, numpy): the engine's own code covers those.
+  A library's function that wraps another (`functools.wraps`: the one
+  `contextlib.contextmanager` or a decorator of a library's returns) counts by
+  what it wraps, and a dispatcher made of a function of the model's own
+  (`functools.singledispatch`, a method's `functools.singledispatchmethod`) by
+  every function it holds for a type, wherever each was registered
+  (`Symbols._wrapper`, `_dispatched`).
   Library code is what lies in the interpreter's library folders
   (`trace._library_roots`), never its whole prefix: a project inside its own
   virtual environment's folder is first-party, and a model script that does lie
   in a library folder is said on the build's log, since its edits rebuild nothing;
 - the run's arguments, where it reads them: a function that reads `sys.argv`, or names a standard parser of
   it (`argparse`, `optparse`, `getopt`), counts by `sys.argv` as it is when the key is made, which in a worker
-  is the run's (**Running a model**, `sources.py`, `Symbols._arguments`); a top-level name bound from an
-  argument counts by its value like any other; and a module that falls back to its bytes counts by the
-  arguments after the program's name too, since its bytes say nothing of what its load made of them;
+  is the run's (**Running a model**, `sources.py`, `Symbols._arguments`), the program by the file it names
+  (its real path, `_arguments_digest`): `m.py`, its absolute path and `../m.py` from a folder below are one
+  program, another file is another, and a program that names no file counts by its text; a top-level name
+  bound from an argument counts by its value like any other; and a module that falls back to its bytes counts
+  by the arguments too, counted so, since its bytes say nothing of what its load made of them;
 - what the load of each first-party module does beyond the module's own names (`sources.py`, `effects`,
-  `Symbols._load`): its top-level statements that act on something else -- a call made for what it does
-  (`random.seed(2)`, `sys.path.insert(...)`, a function of the module's own called as it loads), a value stored
-  on what the module did not make (`bd.LEAK = 7`, `os.environ["UNITS"] = "mm"`), a `del` of one, and the `if`,
-  `for`, `while`, `with`, `try` or `match` around one -- read as a function is, by their instructions and what
-  they reach, in every body the load serves. Left out is what a body counts by value where it reads it, and
-  what changes nothing a build reads: a binding of the module's names, whatever its right side calls; an item
-  stored in, deleted from, or a method called on a list, dict or set the module made, and a method called on
-  what a call at its top level made and it binds one name to alone (`parser.add_argument(...)`); a call of a
-  function of its own whose body only reads and checks (`check_spec()`: no store of an item or an attribute, no
-  `global`, no import, no call but of such functions, of arithmetic builtins or of `math`), and a `print`; a
-  `def`, a `class`, an import, a docstring, an `assert`, a `raise`; and the block under `if __name__ ==
-  "__main__":`, the program's, which no build's load runs (**Running a model**). A statement that acts on a
-  value with no canonical form holds every body to the module's bytes, as a body that reads one is held.
-  So a seed changed builds every model of the
-  script, and a comment, a check or a constant only what reads it (`rebuilt: model.py: its top-level
-  statements changed`). They are read of the bytes the load compiled (`build._source_code`), never of the
-  file as it is later. A worker whose earlier load of the script ran statements of this kind that this
-  load does not run as they were -- edited, removed, or of a module no longer imported -- builds and takes
-  nothing (`sources.unsettled`, `build.Unsettled`): what they did may remain in it, where a fresh process
-  would not find it. It retires, the run builds in its own process, and the next run starts a fresh
-  worker, which takes what that build wrote. A statement run again as it was is taken to do again what it
-  did, so one that adds to a library's state each time it runs (an item appended to a library's list) adds
-  again at each load in a worker, where a fresh process adds once: the author's, as below;
+  `Symbols._load`): its top-level statements that act on something else, read as a function is, by their
+  instructions and what they reach, in every body the load serves, with the `if`, `for`, `while`, `with`, `try`
+  or `match` around one. A statement acts where it stores on what the module did not make (`bd.LEAK = 7`,
+  `os.environ["UNITS"] = "mm"`, a `del` of one), or makes a call that acts: one made for what it does -- an
+  expression statement's, or one whose value is thrown away (`_ = random.seed(1)`) -- through a library
+  (`random.seed(2)`, `sys.path.insert(...)`); and one made for its value too -- a binding's (`READY = setup()`),
+  a comprehension's, a test's, a `with`'s, a default's, a decorator's, a class body's -- whose callee's body
+  acts by these same rules. The callee is what the module's namespace binds the call's names to once its load
+  ran, through an import, a module's attribute, a method, a class's `__new__`, `__init__` and `__post_init__`
+  (a dataclass's default factories), a decorator's wrapper (`__wrapped__`), each function a dispatcher made of
+  one holds (`functools.singledispatch`), a `functools.partial`, a closure's cells; its body is read as a top
+  level is, its locals its own names, and its first parameter's object its own
+  where it is a method called on that object, its caller's where it is not (`sources._acts`). Left out is what
+  a body counts by value where it reads it, and what changes nothing a build reads: a binding whose calls only
+  make its value -- a library's (`HERE = Path(__file__).parent`, `PROFILE = bd.Box(...)`) or a function's whose
+  body only computes, stores in what it made and checks (`ROWS = table(3)`, `check_spec()`); an item stored in,
+  deleted from, or a method called on a list, dict or set the module made, and a method called on what a call
+  at its top level made and it binds one name to alone (`parser.add_argument(...)`); a builtin that computes or
+  checks, `math`, and a `print` to the terminal; a `def` and a `class` whose decorators, defaults, bases and
+  body call nothing that acts; an import, a docstring, a `raise`; and the block under `if __name__ ==
+  "__main__":`, the program's, which no build's load runs (**Running a model**). A call no name reaches -- a
+  method of what a call returned, a function handed to a library (`map(setup, ITEMS)`) or as an argument -- is
+  taken to act where it is made for what it does and to make its value alone where it is made for one, and so
+  is a library's call made for its value (`X = random.random()`, which moves the generator too, counts by `X`
+  where a body reads it): the author's, as below, and **Known and accepted**. A statement that acts on a value
+  with no canonical form holds every body to the module's bytes, as a body that reads one is held, and so does a
+  module whose statements nest past what a parse or a compile reaches here, read whole, never one by one
+  (`sources.BYTES`): the same answer for the same bytes, however deep a statement nests. So a seed
+  changed builds every model of the script, and a comment, a check or a constant only what reads it (`rebuilt:
+  model.py: its top-level statements changed`). They are read of the bytes the load compiled
+  (`build._source_code`), never of the file as it is later. A worker whose earlier load of the script ran
+  statements of this kind that this load does not run as they were -- edited, a function they call edited, a
+  value they read changed, removed, or of a module no longer imported: what they reach, as a body's key holds
+  it (`sources.Symbols.ran`) -- builds and takes nothing (`sources.unsettled`, `build.Unsettled`): what they
+  did may remain in it, where a fresh process would not find it. It retires, the run builds in its own
+  process, and the next run starts a fresh worker, which takes what that build wrote. A statement run again as
+  it was is taken to do again what it did, so one that adds to a library's state each time it runs (an item
+  appended to a library's list) adds again at each load in a worker, where a fresh process adds once: the
+  author's, as below;
 - every file it reads through the engine, by its bytes: `step.read`, `xbf.read`, `stl.read`,
   and build123d's importers (`import_step`, `import_brep`, `import_stl`), which the memo keys
   as it keys the engine's readers;
@@ -62,21 +86,64 @@ arguments -- is one coarse entry above its calls, kept in the worker's memory
   as missing, and held to that when the body returns (a file whose bytes moved
   while the body ran keeps it from being retained). On the next build the file
   is hashed again: the same bytes keep the body; other bytes, or a file gone or
-  come, run it. Its size and times decide nothing, here and in the closure
+  come, run it. Its size and times decide nothing from one build to the next, here and in the closure
   alike (**Build closure**): two saves of one length inside one tick of a
   coarse filesystem clock, or a copy that keeps its times, are another file all
-  the same. So is a file read through the engine, hashed on every ask (a font's
-  once a build), and a kept load's files (`build._stands`). A
-  file opened only for writing is an output, not an input. A pipe, a socket or a
+  the same. So is a file read through the engine (a text's font among them), and a kept load's files
+  (`build._stands`). Within a build a file is hashed once (`kernel/memo.py`, `_digest`): each later ask of it --
+  a body's at its open and at its return, a replay's check, its callers', an importer's key -- answers that
+  digest while the file is still what it was (its device, inode, size and times); one changed within two seconds
+  of its hash (the coarsest grain a file system keeps its times to), or that anything in the process opened to
+  write while the build runs, is hashed at every ask. A body's checks hold each file once, its callees' among
+  them. A file opened only for writing is an output, not an input. A pipe, a socket or a
   device has no bytes to hold: the body runs on every build, and the report's
   `retention.fallbacks` names the file. `retention.reads` lists, per body, the
   files it read;
+- every folder it lists itself, observed, by its names: the same hook hears `os.listdir` and `os.scandir`, which
+  `glob`, `Path.glob`, `Path.iterdir`, `os.walk` and `pkgutil.iter_modules` list through (`kernel/memo.py`,
+  `_listing_heard`). Each folder is noted by what a listing of it shows -- its names, sorted, each with what it
+  names: a folder, a file or anything else, through a link or not, since `os.walk`, a glob's `**` and
+  `is_file` tell them apart -- as missing, or as refused (a file listed), and held to that when the body returns
+  (a folder whose names moved while the body ran keeps it from being retained): a file added, removed or renamed
+  there, or a name that comes to name a folder, runs the body. The whole folder, whatever the pattern that listed
+  it, since the engine cannot tell what the body made of its names: a body that lists the folder its build writes
+  its files into (the script's own) builds once more after the build that first adds them. A library's own
+  folder (one in the library folders) is none, and neither is the import system's listing as it finds a module
+  or what is installed (`_listed_by_model`). A folder the script's load lists is held as one of the load's files
+  is (below);
 - the working folder it began in, where it named a file by a relative path -- opened, read through
-  the engine or past it, or a text's font -- (`kernel/memo.py`, `_relative_named`): from another
-  folder the same name is another file, so a run in another working folder runs it, and its closure
-  holds the folder (**Build closure**). The same holds a body to the folder the script's load
-  resolved its relative paths in, where the body is held to the files the load read (below);
+  the engine or past it, or a text's font -- or read the working folder to make a name absolute
+  (`Path("cfg.json").resolve()`, `Path.cwd() / "cfg.json"`, `os.path.abspath("cfg.json")`: `os.getcwd` is heard
+  as its code or a library's asks it, the engine's own asking aside; `kernel/memo.py`, `_relative_named`,
+  `_cwd_read`): from another folder the same name is another file, so a run in another working folder runs
+  it, and its closure holds the folder (**Build closure**). On Windows a path with a root and no drive (`\x`)
+  is relative too, a file on the working folder's drive. The same holds a body to the folder the script's
+  load resolved its relative paths in, or read, where the body is held to the files the load read (below);
 - the engine's own code.
+
+A body that starts a program, or connects to another process, takes in what no file it reads holds -- what
+the program read, what it answered, a file it wrote --, so it has no key: the same hook hears `subprocess`
+(`os.popen` with it), `os.system`, `os.posix_spawn`, `os.spawn*`, a fork, `multiprocessing`'s spawn and fork
+server (`_posixsubprocess.fork_exec`, which Python says from 3.14 and the engine's own wrapper of it before),
+Windows' `CreateProcess` and `os.startfile`, and `socket.connect` (a server, or the fork server a pool asks for
+each process once it runs) -- from its code or a library's it called, the engine's own aside, such as the
+process its STEP reader parses a file in (`kernel/memo.py`, `_start_heard`). It is neither retained nor keyed: it
+runs on every build, after a restart too (its closure holds no key), and so does every body that calls it, and
+`retention.fallbacks` says which: `starts python: what another process gives it is in no file its key holds,
+so it runs on every build`. A program the script's load starts leaves a body that holds what the load made with
+no key (below).
+
+A thread the model's code starts -- `threading`, a `ThreadPoolExecutor`, `asyncio.to_thread`, and any thread such a
+thread starts -- is heard as well (`kernel/memo.py`, `_thread_heard`): each file it opens to read, folder it lists,
+file it reads through a reader (the engine's, build123d's importers and those on the list below run plain on it) and
+program it starts or process it connects to. The engine cannot tell which body's result what a thread took in went
+to, so no key holds it: the body running as the thread took it in has no key, runs on every build, and so does every
+body that calls it, `retention.fallbacks` saying which: `reads cfg.json on another thread: no key holds what another
+thread takes in, so it runs on every build`; as the script loads, a body that holds what the load made has none
+(below). Code a thread runs is that body's code, and the working folder a thread reads holds that body, as its own
+would. A pool that only computes takes in nothing and keeps the key, and the engine's own threads are none of the
+model's. A thread started past `threading` (`_thread.start_new_thread` called itself) is known by no name to hear it
+by: the body that starts it has no key.
 
 A model's inputs are its code, what it reads through the engine, and every file
 its body reads, observed, by their bytes. A file read past the engine's readers is read
@@ -94,15 +161,17 @@ inputs all the same, held to its bytes (a read of what is no regular file leaves
 key): a build with nothing changed takes its document, after a restart too, and one after the file
 changed builds it. What the engine
 cannot see is the author's: the clock, environment variables, randomness, a file only
-tested for (`Path.exists`, `os.stat`: an open is heard, a lookup is not), a folder listed
-(`glob`, `os.listdir`, `pkgutil.iter_modules`: a file added to it, a new plug-in among them, is not
-heard), a file a C library opens for
+tested for (`Path.exists`, `os.stat`, a glob of a name with no wildcard: an open or a listing is heard, a
+lookup is not), a file a C library opens for
 a reader not on that list, code a library reaches in a module already in memory by a name it was
 handed (no reference in the model's code says so, and nothing loads), a compiled extension module of
-the project's own, and what another thread of the body's loads or reads. The engine hears Python's `open`, its own readers and the calls on
-that list, and none of the rest: no interposer on the C library's `open` hears every open by
-any code (an OCCT reader of any name, a C extension's own reader, FreeType loading a font
-outside a text), every folder listing, environment variable or program a model's code used.
+the project's own, what a thread the model started takes in once the script has loaded while no body of its
+build runs, and what a module's load does through a call no name reaches or a library's call made for its value
+(above). The engine hears Python's `open`, `os.listdir`, `os.scandir` and `os.getcwd`, the programs Python starts,
+the sockets it connects and the threads it starts, its own readers and the calls on that list, and none of the rest:
+no interposer on the C library's `open` hears every open by any code (an OCCT reader of any name, a C extension's
+own reader, FreeType loading a font outside a text), every folder a C library lists or program or thread it starts,
+or every environment variable a model's code used.
 
 A module falls back to its bytes, and those of every first-party module it
 imports, wherever the walk cannot follow a reference by its value: a `getattr`,
@@ -147,8 +216,14 @@ import, a table object filled from a JSON) is keyed by the bytes of the module t
 which say nothing of the file it was made of. So a body whose reach holds a module the load
 imported that counts by its bytes is held as well to every file the load read: those the script's
 own code opened, and those it read through the engine or build123d's importers (`build.py`,
-`_opened`). A value with a canonical form (a parsed JSON, a number read from a file) is keyed
-by what it is.
+`_opened`); and to every folder the load's code listed, by its names, as a body's own listing is (a
+shape made of each file a glob found holds the folder the glob listed: a file added there makes another).
+Where the load started a program or connected to another process, or a thread it started took something in, such
+a body has no key, as one that did itself has not (above): a shape made of what a program said is made of no file.
+A value with a canonical form (a parsed JSON, a number read from a file, a list of the paths a glob found,
+a number a program said) is keyed by what it is. A load that started a program runs again for every build, a
+program's later calls of its models among them (`build._Load` keeps none for them), so that number is what the
+program says then.
 
 When the key is what it was in the body's last run in this worker, the body is
 not called. That run is replayed instead: each entry it hit or made is bound to
