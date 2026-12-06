@@ -74,18 +74,19 @@ async function rowOf(call: McpCall, params: Structured): Promise<BuildRow> {
 
 // ---- cad_build ---------------------------------------------------------------------------------------------------
 
-/** The lines a build's result says: each model's line, then its document's link; each other file it wrote, its
- * link; what it left out; and why it failed. */
+/** The lines a build's result says: each model's line, then its document's link or why its file is not kept; each
+ * other file it wrote, its link; what it left out; and why it failed. */
 function lines(result: BuildResult): string {
   const said: string[] = [];
   const shown = new Set<string>();
   for (const model of result.models as { line?: string; document?: { name: string; link: string } | null;
-                                          error?: { message?: string } | null }[]) {
+                                          notice?: string | null; error?: { message?: string } | null }[]) {
     if (model.line) said.push(model.line);
     if (model.document) {
       said.push(`  ${model.document.link}`);
       shown.add(model.document.name);
     }
+    if (model.notice) said.push(`  ${model.notice}`);
     if (model.error?.message && !model.line?.includes(model.error.message)) said.push(`  ${model.error.message}`);
   }
   for (const file of result.files) if (!shown.has(file.name)) said.push(`wrote ${file.name}: ${file.link}`);

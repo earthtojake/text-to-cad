@@ -406,7 +406,7 @@ answer a tar, `report.json` first, then each file it keeps at `out/<name>`.
 | Route | Request | Answer |
 |---|---|---|
 | `GET /health` | | `{"ok": true, "busy"}` |
-| `POST /run` | `{"module", "seconds", "max_bytes"}` and the files | The module run as `cad run <name>` runs it, in the image's one environment (`python -P -m cad._internal.program <name>`), in the working folder emptied and holding the files placed alone. `report.json`: `exit`, `seconds`, `warm`, each model's report (`model`, `ok`, `state` `built`, `cached` or `failed`, its run `line`, `summary`, `delta`, `xbf`, the `files` it wrote, the `sources` its build record names and its `error`: message, type, frames and the kernel's call), the `outputs` (each file of a document's kind the run wrote or changed, by digest against what was placed), `left_out` (any other file, by name), the last 20,000 characters of `stdout` and `stderr`, `error` (`timeout`, `cancelled`, `failed`, `too_large`) and the files a failed run's words name that were not placed (`missing`) |
+| `POST /run` | `{"module", "seconds", "max_bytes"}` and the files | The module run as `cad run <name>` runs it, in the image's one environment (`python -P -m cad._internal.program <name>`), in the working folder emptied and holding the files placed alone. `report.json`: `exit`, `seconds`, `warm`, each model's report (`model`, `ok`, `state` `built`, `cached` or `failed`, its run `line`, `summary`, `delta`, `xbf`, the `files` it wrote, the `sources` its build record names, its `notice`, the one line saying its file was written outside the working folder (an absolute path, or one that climbs out with `..`) and is not kept, and its `error`: message, type, frames and the kernel's call), the `outputs` (each file of a document's kind the run wrote or changed, by digest against what was placed), `left_out` (any other file, by name), the last 20,000 characters of `stdout` and `stderr`, `error` (`timeout`, `cancelled`, `failed`, `too_large`) and the files a failed run's words name that were not placed (`missing`) |
 | `POST /verb` | `{"argv", "seconds", "max_bytes"}` and the files | `cad ARGV` (`inspect`, `snapshot`, `dfm` or `export` alone) in the working folder: `exit`, `seconds`, `stdout`, `stderr`, its `json`, `outputs` (every file it wrote or changed), `error` |
 | `POST /stop` | | The run going stopped: `{"stopped"}` |
 
@@ -470,7 +470,8 @@ A build places the module, its inputs and every document the module's last build
 the module. Each document it wrote or changed is committed as its file's next revision, made by the build: a
 model's `.xbf` with its `source`, the module and each placed file its build record names. A module that raised
 keeps what it wrote before; a run stopped (`timeout`, `cancelled`) or past its bytes (`too_large`) keeps nothing,
-nor one past the account's stored bytes (`quota_exceeded`). A file whose name is not a name is in `left_out`. A
+nor one past the account's stored bytes (`quota_exceeded`). A file whose name is not a name is in `left_out`; a
+model whose file was written outside the project has no `document`, and its `notice` says so. A
 failed run's words that name a file of the account not given as an input say to name it in `inputs`. The result is
 `{"build", "state", "name", "revision", "seconds", "warm", "exit", "models", "files", "left_out", "stdout",
 "stderr", "error"}`, each file (`name`, `kind`, `revision`, `link`) and each model's report with its `document`

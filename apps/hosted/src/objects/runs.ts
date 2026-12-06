@@ -141,6 +141,8 @@ interface ModelReport {
   xbf: string | null;
   files: string[];
   sources: string[];
+  /** The one line a model's report adds: its file was written outside the project, and not kept. */
+  notice: string | null;
   error: unknown;
 }
 
