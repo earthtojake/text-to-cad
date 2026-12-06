@@ -15,7 +15,7 @@ import { keyboardPlatform, useSystemScheme } from './App';
 
 /**
  * The viewer's page over one document read from its files, a share's (`main.tsx`'s `/<id>`, or a hosted service's
- * `/s/<id>`; a hosted document of the account's own is `HostedApp`'s): that document and nothing else, read from its files alone with no engine behind the page. It is the shared
+ * `/p/<id>`; a hosted document of the account's own is `HostedApp`'s): that document and nothing else, read from its files alone with no engine behind the page. It is the shared
  * viewer with no library (no home, no Recents, no explorer, no link to another file) and only the host's
  * ports that need no engine: the browser's own clipboard (Quick Edit's Copy, a picture's copy), this build's links, the tab's appearance and
  * the person's language, kept in this browser (`host/browserLanguage.js`); Display's person-wide rows (the Background,

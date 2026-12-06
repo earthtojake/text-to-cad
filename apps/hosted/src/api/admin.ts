@@ -118,7 +118,7 @@ async function shareView(context: Context, id: string) {
   return {
     id,
     kind: row ? "share" : (await legacyHeld(env, id)) ? "earlier" : takedown ? "gone" : null,
-    link: row ? `${context.url.origin}/s/${id}` : `${context.url.origin}/${id}`,
+    link: row ? `${context.url.origin}/p/${id}` : `${context.url.origin}/${id}`,
     account: owner ? { id: owner.id, email: owner.email, suspended: owner.suspended } : (takedown?.account ?? null),
     document: row ? { id: row.file, name: row.name, revision: row.revision, with_source: !!row.with_source } : null,
     taken_down: takedown ?? null,

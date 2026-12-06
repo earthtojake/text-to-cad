@@ -1,7 +1,7 @@
 /**
  * The viewer's pages: the built client's `index.html` (`ASSETS`), which opens what its address names. `/home` is the
  * home of the account the browser is signed in to, its documents, and `/d/<id>` one of them, each read with its
- * session (a browser signed in to none is sent to sign in first, and back); `/s/<id>` a share, for anyone; the earlier share service's `/<id>` (`legacy/share.ts`)
+ * session (a browser signed in to none is sent to sign in first, and back); `/p/<id>` a share, for anyone; the earlier share service's `/<id>` (`legacy/share.ts`)
  * the same page under that service's policy. The build's asset URLs are relative (`./assets/...`): a page two
  * segments deep is given `<base href="/">`, so they resolve from the root as they do from `/<id>`. Each page runs under
  * one content security policy: the viewer fetches from its own origin only, each inline script of the HTML allowed by
@@ -68,7 +68,7 @@ const REPORT_STYLE = ".cad-report{position:fixed;right:8px;bottom:8px;z-index:1;
   + "@media (max-width:719.98px){:root{--cad-viewport-corner-top:30px}.cad-report{bottom:auto;top:48px}}"
   + "@media (max-width:599.98px){.cad-report{top:56px}}";
 
-/** The link to report what a page shows, `reported` its path (`/s/<id>`, `/<id>`): over the viewer, in a corner of the
+/** The link to report what a page shows, `reported` its path (`/p/<id>`, `/<id>`): over the viewer, in a corner of the
  * view nothing else holds (`REPORT_STYLE`), styled by an inline stylesheet (the page's policy takes inline styles). */
 export function reportLink(reported: string): string {
   return `<style>${REPORT_STYLE}</style><a class="cad-report" href="/report?share=${escape(encodeURIComponent(reported))}" `
@@ -137,9 +137,9 @@ export async function homePage(context: Context): Promise<Response> {
   return viewerPage(context.request, context.env, { base: true, home: true });
 }
 
-/** `GET /s/<id>`: the viewer on a share, for anyone, with the link to report it; `410` for a share that is down. */
+/** `GET /p/<id>`: the viewer on a share, for anyone, with the link to report it; `410` for a share that is down. */
 export async function sharePage(context: Context): Promise<Response> {
   const id = context.params.file;
   if (await shareDown(context.env, id)) return sharePageGone();
-  return viewerPage(context.request, context.env, { base: true, report: `/s/${id}` });
+  return viewerPage(context.request, context.env, { base: true, report: `/p/${id}` });
 }

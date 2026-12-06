@@ -15,7 +15,7 @@ describe('the hosted launch', () => {
   it('names a document or a share by its page, and is never the computer\'s', () => {
     const launch = { protocol: HOSTED_PROTOCOL, page: 'viewer', surface: 'agent', model: LINK, browser: LINK, version: '1.0.0' };
     expect(readHostedLaunch({ structuredContent: { launch } } as ToolResult)).toEqual({ launch, address: { kind: 'document', id: ID } });
-    expect(readHostedLaunch({ structuredContent: { launch: { ...launch, model: `https://cad.fun/s/${ID}` } } } as ToolResult)?.address)
+    expect(readHostedLaunch({ structuredContent: { launch: { ...launch, model: `https://cad.fun/p/${ID}` } } } as ToolResult)?.address)
       .toEqual({ kind: 'share', id: ID });
     // The computer's launch (protocol 11, a path), or a page that names no document, is not this page's.
     expect(readHostedLaunch({ structuredContent: { launch: { ...launch, protocol: 11, model: '/work/model.xbf' } } } as ToolResult)).toBeNull();

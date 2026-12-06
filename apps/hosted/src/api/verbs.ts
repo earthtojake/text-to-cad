@@ -70,12 +70,12 @@ export interface Placed {
   share: string | null;
 }
 
-/** The document a read places: the caller's own file by name, id or `/d/` link, or a share's revision by its `/s/`
+/** The document a read places: the caller's own file by name, id or `/d/` link, or a share's revision by its `/p/`
  * link (anyone's, for any signed-in caller). */
 export async function documentOf(context: Context, source: string): Promise<Placed | Response> {
   const storage = storageOf(context);
   const account = accountOf(context);
-  const share = /^https?:\/\/[^/]+\/s\/([A-Za-z0-9_-]{22})$/.exec(source)?.[1];
+  const share = /^https?:\/\/[^/]+\/p\/([A-Za-z0-9_-]{22})$/.exec(source)?.[1];
   if (share) {
     if (await shareDown(context.env, share)) return shareGone();
     const row = await context.env.DB.prepare(

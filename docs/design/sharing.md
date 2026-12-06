@@ -18,7 +18,7 @@ cad push arm.xbf --share --yes       # and its link; the first share on a comput
 cad push arm.xbf --share --no-source # its .xbf alone, none of the code that made it
 cad push bracket.step --name parts/bracket.step
 cad run --share arm.py               # the run, then each .xbf it made pushed and shared, a line each with its link
-cad clone https://cad.fun/s/<id> arm # its files and source written into ./arm, its file the library's; it runs nothing
+cad clone https://cad.fun/p/<id> arm # its files and source written into ./arm, its file the library's; it runs nothing
 cad clone https://cad.fun/d/<id>     # a document of the signed-in account's: a push of it commits to it again
 ```
 
@@ -49,7 +49,7 @@ by -- a hidden or empty segment, a `..`, a suffix not of its kind -- is refused 
   only what changed travels. With no sign-in the command fails `signin_required` (exit 2, `next` `cad login`), before
   anything is uploaded: it never starts a sign-in itself, which only `cad login` does.
 - **Who.** The account alone, signed in (its private link, `<origin>/d/<id>`). With `--share`, anyone with the
-  share's link, `<origin>/s/<id>`: no account, no sign-in. They download its files and its source (unless
+  share's link, `<origin>/p/<id>`: no account, no sign-in. They download its files and its source (unless
   `--no-source`) from the files' link, `<share link>.zip`, and a model's, an `.xbf`'s or a STEP's file from its
   page's exports too, which write the file as it is.
 - **Which revision.** A share pins one revision of one file, a file at most one share. A later push changes nothing
@@ -281,10 +281,10 @@ runs again.
 
 ## Cloning
 
-`cad clone LINK [FOLDER] [--json]`, `cad push`'s match: LINK a share's link (`<origin>/s/<id>`) or its files' link
-(`<origin>/s/<id>.zip`), a document's link of the signed-in account's (`<origin>/d/<id>`), or an earlier share
+`cad clone LINK [FOLDER] [--json]`, `cad push`'s match: LINK a share's link (`<origin>/p/<id>`) or its files' link
+(`<origin>/p/<id>.zip`), a document's link of the signed-in account's (`<origin>/d/<id>`), or an earlier share
 service's link (`<origin>/<id>`, `<origin>/<id>.zip`) while that share lives; a bare id is no link. The command
-downloads the link's zip in its own process, as `cad push` uploads -- a share's `<origin>/s/<id>.zip` and an earlier
+downloads the link's zip in its own process, as `cad push` uploads -- a share's `<origin>/p/<id>.zip` and an earlier
 link's `<origin>/<id>.zip`, public, and a document's `<origin>/v1/documents/<id>/zip` with the account's token (with
 none, `signin_required`, naming `cad login`) -- and writes its files and its source into FOLDER, by default `./<name>`, the folder the zip holds, as
 one tree, each at its path in the share. The account's token goes to the origin it belongs to alone
@@ -350,7 +350,7 @@ wrote), `file` (the shared file's path in the folder), `source` (null, or `count
 **A share this computer pushed.** A share's link this computer's library holds (**What is kept**: that remote's
 origin and that share's id), whose file is still where it was pushed from, is downloaded by no one: the command writes
 nothing, FOLDER included (said where one is given), and says where its file is, which is where to work on it:
-`https://cad.fun/s/<id> was pushed from this computer: it is /home/me/arm/XBF/arm.xbf. Nothing was downloaded; work
+`https://cad.fun/p/<id> was pushed from this computer: it is /home/me/arm/XBF/arm.xbf. Nothing was downloaded; work
 there.` `--json`: `local` (true), `link`, `file`, `ignored` (the FOLDER given, or null) and `next` (`cad viewer <file>`: the file is this
 computer's own). A share of another remote, one deleted, or one whose file moved or went is no such share: its link
 is downloaded as any other.
@@ -359,7 +359,7 @@ is downloaded as any other.
 
 Wherever cad takes a document -- the source of every verb (`cad snapshot`, `cad inspect`, `cad export`, a
 check), a Quick Edit packet's `input` (and a job's), a ref's FILE, `cad viewer`'s FILEs and `cad push`'s -- a link of
-the remote `CAD_REMOTE_URL` names or of `https://cad.fun` (a share's `<origin>/s/<id>`, a document's `<origin>/d/<id>`
+the remote `CAD_REMOTE_URL` names or of `https://cad.fun` (a share's `<origin>/p/<id>`, a document's `<origin>/d/<id>`
 or an earlier share's `<origin>/<id>`) names this computer's copy of what it is of, so that a shared page's prompt
 reads here as a local page's does:
 
@@ -373,7 +373,7 @@ reads here as a local page's does:
   has no copy of: run `cad clone <link>`.`` (`not_found`, exit 2, with `next`).
 
 A selector after the link, `<link>#<selector>`, is the same in the copy as in the share: `cad inspect
-'https://cad.fun/s/<id>#head_shell/f:...'`. A link of another origin, or a files' link (`.zip`), is no document's
+'https://cad.fun/p/<id>#head_shell/f:...'`. A link of another origin, or a files' link (`.zip`), is no document's
 name. Nothing of it goes through the viewer service's knowledge of a model: the library's entries are this computer's
 own.
 
@@ -390,7 +390,7 @@ the revision last pushed, and, once shared, its share's id and link:
 ```json
 {"path": "/home/me/arm/XBF/arm.xbf", "created": 1764000000.0, "opened": 1764000100.0,
  "remote": {"https://cad.fun": {"id": "<document id>", "name": "arm/XBF/arm.xbf", "revision": 3,
-                                "share": {"id": "<share id>", "link": "https://cad.fun/s/<share id>"}}}}
+                                "share": {"id": "<share id>", "link": "https://cad.fun/p/<share id>"}}}}
 ```
 
 The next push of the file goes to that `name`, and a share made again keeps its `share` until another is answered.
@@ -431,7 +431,7 @@ is not a design file of it inside the project ...`, `Left out, not a file but a 
 a model none of whose source goes, why (`Its source does not go: ...`) or what of it was left out (`Of its source,
 left out, outside the project: ...`, `Of its source, left out, changed since the run that made the model ...; `cad run
 .../arm.py` makes the model again from them`); and the line of its code changed since its last run. Shared, `Shared:
-<origin>/s/<id>      Files: <origin>/s/<id>.zip`; and last `Your copy: <origin>/d/<id>   (only you, signed in)`.
+<origin>/p/<id>      Files: <origin>/p/<id>.zip`; and last `Your copy: <origin>/d/<id>   (only you, signed in)`.
 
 `--json` is one object, `{"ok": true, "remote", "files": [...]}`, a row a file: `path`, `name`, `id`, `revision`,
 `link` (the account's own, `/d/<id>`), `made` (whether this push made the file), `share` (null, or `link` and `zip`),
@@ -498,13 +498,13 @@ meanwhile): the files in them are packed and uploaded again, then the commit mad
 with the manifest.
 
 **`POST /v1/shares`** `{"source": <the document's id>, "with_source": <not --no-source>}`, with `--share`: `201`
-made or `200` moved to the current revision, `{"id", "link": "<origin>/s/<id>", "zip": "<origin>/s/<id>.zip",
+made or `200` moved to the current revision, `{"id", "link": "<origin>/p/<id>", "zip": "<origin>/p/<id>.zip",
 "document", "revision"}`.
 
 **`GET /v1/files?limit=200[&cursor=...]`** and **`GET /v1/shares`**, a clone's: whether the signed-in account owns
 the link's document, and its name there.
 
-**The zips**, a clone's: `GET /s/<id>.zip` (a share's, public), `GET /v1/documents/<id>/zip` (a document's, its
+**The zips**, a clone's: `GET /p/<id>.zip` (a share's, public), `GET /v1/documents/<id>/zip` (a document's, its
 owner's bearer) and `GET /<id>.zip` (an earlier share's, public): its files and its source, as a zip of one folder
 named for the manifest's `name`, each at its path in it, with `Cad-Share-Document`, the path of the file it is of
 among them (percent-encoded UTF-8). `404` for a share or a document the remote holds no more, or never did.

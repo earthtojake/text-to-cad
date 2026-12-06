@@ -4,7 +4,7 @@ import type { ToolResult } from '../host/bridge';
 /**
  * The launch/view protocol of the page the hosted service's MCP server serves (`apps/hosted`, `src/mcp/app.ts`): its
  * `cad_open` answers `{launch: {protocol, page: "viewer", surface: "agent", model, browser, version}}`, `model` and
- * `browser` both the document's page (`<origin>/d/<id>`, a share's `<origin>/s/<id>`); its `cad_sync` takes `{view,
+ * `browser` both the document's page (`<origin>/d/<id>`, a share's `<origin>/p/<id>`); its `cad_sync` takes `{view,
  * document, watch}` and answers `{show, revisions}`; its `cad_http` reaches the documents' and shares' reads. A launch
  * of another protocol (the computer's `cad mcp`, whose shell loads its own app) is never this page's.
  */
@@ -15,7 +15,7 @@ export interface HostedLaunch {
   protocol: number;
   page: 'viewer';
   surface?: string;
-  /** The document's page: `<origin>/d/<id>`, or a share's `<origin>/s/<id>`. */
+  /** The document's page: `<origin>/d/<id>`, or a share's `<origin>/p/<id>`. */
   model: string;
   browser?: string;
   version?: string;

@@ -24,7 +24,7 @@ export interface Cloned {
   left_out: { name: string; reason: string }[];
 }
 
-/** `POST /v1/clone {"link": "<origin>/s/<id>", "folder"?}`: `201` the files made, and each module's text. */
+/** `POST /v1/clone {"link": "<origin>/p/<id>", "folder"?}`: `201` the files made, and each module's text. */
 export async function cloneRoute(context: Context): Promise<Response> {
   const raw = await readAtMost(context.request, 8192, 8192);
   let body: { link?: unknown; folder?: unknown } | null = null;
@@ -33,10 +33,10 @@ export async function cloneRoute(context: Context): Promise<Response> {
   } catch {
     body = null;
   }
-  const shape = 'The body is {"link": "<a share\'s link, https://cad.fun/s/<id>>", "folder"?: "<where it goes>"}.';
+  const shape = 'The body is {"link": "<a share\'s link, https://cad.fun/p/<id>>", "folder"?: "<where it goes>"}.';
   if (!body || typeof body !== "object" || typeof body.link !== "string") return refuse("bad_request", shape);
   if (body.folder !== undefined && typeof body.folder !== "string") return refuse("bad_request", shape);
-  const share = /^https?:\/\/[^/]+\/s\/([A-Za-z0-9_-]{22})$/.exec(body.link)?.[1];
+  const share = /^https?:\/\/[^/]+\/p\/([A-Za-z0-9_-]{22})$/.exec(body.link)?.[1];
   if (!share) {
     if (/^https?:\/\/[^/]+\/([A-Za-z0-9_-]{22})(#.*)?$/.exec(body.link) || ID.test(body.link)) {
       return refuse("bad_request", "An earlier share link is cloned on a computer: cad clone LINK.");

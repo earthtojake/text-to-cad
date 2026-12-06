@@ -408,14 +408,14 @@ class PushTest(unittest.TestCase):
         lines = done.stdout.splitlines()
         (share,) = self.remote.shares.values()
         row = self.remote.files[self.name]
-        self.assertEqual(lines[2:], [f"Shared: {self.remote.url}/s/{share['id']}      Files: {self.remote.url}/s/"
+        self.assertEqual(lines[2:], [f"Shared: {self.remote.url}/p/{share['id']}      Files: {self.remote.url}/p/"
                                      f"{share['id']}.zip",
                                      f"Your copy: {self.remote.url}/d/{row['id']}   (only you, signed in)"])
         self.assertEqual((share["file"], share["revision"], share["with_source"]), (row["id"], 1, True))
         self.assertEqual(self.entry(self.base / "tetra.stl")["remote"][self.remote.url]["share"],
-                         {"id": share["id"], "link": f"{self.remote.url}/s/{share['id']}"})
+                         {"id": share["id"], "link": f"{self.remote.url}/p/{share['id']}"})
         # Its files, as anyone downloads them by the link: a zip of one folder, named as the file is.
-        with zipfile.ZipFile(io.BytesIO(_fetched(f"{self.remote.url}/s/{share['id']}.zip"))) as opened:
+        with zipfile.ZipFile(io.BytesIO(_fetched(f"{self.remote.url}/p/{share['id']}.zip"))) as opened:
             self.assertEqual(opened.namelist(), ["tetra.stl/", "tetra.stl/tetra.stl"])
             self.assertEqual(opened.read("tetra.stl/tetra.stl"), STL.encode())
         # Agreed once: another file needs no --yes. Shared again, the same link, moved to the revision pushed; a push
@@ -425,7 +425,7 @@ class PushTest(unittest.TestCase):
         self.assertEqual(len(self.remote.shares), 2)
         moved = self.push("--share")
         self.assertEqual((moved["share"]["link"], moved["revision"], share["revision"]),
-                         (f"{self.remote.url}/s/{share['id']}", 2, 2))
+                         (f"{self.remote.url}/p/{share['id']}", 2, 2))
         self.push()
         self.assertEqual((self.remote.files[self.name]["revision"], share["revision"]), (3, 2))
 
@@ -659,13 +659,13 @@ class PushTest(unittest.TestCase):
         self.assertEqual(done.returncode, 0, done.stdout + done.stderr)
         (share,) = self.remote.shares.values()
         self.assertEqual(done.stdout.splitlines()[-1], f"Shared plate.xbf as plate/plate.xbf (revision 1): "
-                                                       f"{self.remote.url}/s/{share['id']}")
+                                                       f"{self.remote.url}/p/{share['id']}")
         self.assertIn("plate.py", self.remote.manifest("plate/plate.xbf")["source"])
         # Run again: the model kept whole (nothing to build), its .xbf the run's still, and shared at its next revision.
         again = self.run_model(project, "--share", "--no-source")
         self.assertEqual(again.returncode, 0, again.stdout + again.stderr)
         self.assertEqual(again.stdout.splitlines()[-1], f"Shared plate.xbf as plate/plate.xbf (revision 2): "
-                                                        f"{self.remote.url}/s/{share['id']}")
+                                                        f"{self.remote.url}/p/{share['id']}")
         self.assertNotIn("source", self.remote.manifest("plate/plate.xbf"))
         # A run that fails, though its model was built: nothing shared, its exit code the command's.
         commits = len(self.remote.puts("commit"))
@@ -933,7 +933,7 @@ class PushProtocolTest(unittest.TestCase):
         remote = sharing.Remote(self.remote.url)
         shared = remote.share(sent.entry["id"], True)
         self.assertEqual((shared["link"], shared["zip"], shared["document"]),
-                         (f"{self.remote.url}/s/{shared['id']}", f"{self.remote.url}/s/{shared['id']}.zip",
+                         (f"{self.remote.url}/p/{shared['id']}", f"{self.remote.url}/p/{shared['id']}.zip",
                           sent.entry["id"]))
         for link in (sharing.link_of(shared["link"]), sharing.link_of(sent.entry["link"])):
             with self.subTest(link=link.kind), tempfile.TemporaryFile() as archive:
@@ -1363,7 +1363,7 @@ class CloneTest(unittest.TestCase):
         library = json.loads((self.state / "library.json").read_text(encoding="utf-8"))
         self.assertEqual((library["projects"], len(library["files"])), ({}, 1))
         self.assertEqual(list(self.here.rglob("__pycache__")), [])
-        self.assertEqual(self.downloads(), [f"/s/{self.share['id']}.zip"])
+        self.assertEqual(self.downloads(), [f"/p/{self.share['id']}.zip"])
         # By its files' link, into a folder named: the same file, and --json's one object.
         named = self.clone(self.zip, str(self.here / "zipped"), "--json")
         self.assertEqual(named.returncode, 0, named.stdout + named.stderr)
@@ -1397,7 +1397,7 @@ class CloneTest(unittest.TestCase):
         ident = "C" * 22
         other.zips[ident] = _zipped("plate", [("plate.xbf", gzip.compress(self.files["plate.xbf"].encode(), mtime=0))])
         other.documents[ident] = "plate.xbf"
-        elsewhere = f"{other.url}/s/{ident}"
+        elsewhere = f"{other.url}/p/{ident}"
         # A sign-in kept for the configured remote, as ``cad login`` keeps it where no keychain answers.
         self.state.mkdir(parents=True, exist_ok=True)
         (self.state / "account.json").write_text(json.dumps({self.remote.url: {
@@ -1417,7 +1417,7 @@ class CloneTest(unittest.TestCase):
                                  f"sign in to {other.url.split('//')[1]} first: cad login")
                 self.assertFalse((self.here / f"document {name}").exists())
                 self.assertEqual([(method, path) for method, path, _headers, _when in other.seen],
-                                 [("GET", f"/s/{ident}.zip")])
+                                 [("GET", f"/p/{ident}.zip")])
                 self.assertEqual([headers for _method, _path, headers, _when in other.seen
                                   if "authorization" in {key.lower() for key in headers}], [])
         # The configured remote is asked as the account, by CAD_TOKEN.
@@ -1466,9 +1466,9 @@ class CloneTest(unittest.TestCase):
             with self.assertRaises(sharing.NoCopy) as none:
                 sharing.local(f"{link}#plate")
             self.assertEqual((str(none.exception), none.exception.next), refusal)
-            for named in (f"https://elsewhere.example/s/{self.share['id']}", self.zip, "plate.step#plate", DOCUMENT):
+            for named in (f"https://elsewhere.example/p/{self.share['id']}", self.zip, "plate.step#plate", DOCUMENT):
                 self.assertEqual(sharing.local(named), named)
-            self.assertEqual(sharing.document_link(f"https://cad.fun/s/{self.share['id']}#plate/face 1"),
+            self.assertEqual(sharing.document_link(f"https://cad.fun/p/{self.share['id']}#plate/face 1"),
                              (sharing.Link("https://cad.fun", "share", self.share["id"]), "plate/face 1"))
 
             # Pushed from here: the file it pushed, by its path; a ref's file JSON-quoted where its path holds a '#'.
@@ -1528,11 +1528,13 @@ class CloneTest(unittest.TestCase):
         (self.here / "empty").mkdir()
         self.assertEqual(self.clone(self.link, "empty").returncode, 0)
         self.assert_written(self.here / "empty")
-        gone = self.clone(f"{self.remote.url}/s/{'A' * 22}", "--json")
+        gone = self.clone(f"{self.remote.url}/p/{'A' * 22}", "--json")
         self.assertEqual(gone.returncode, 2, gone.stdout + gone.stderr)
         self.assertEqual(json.loads(gone.stdout), {"ok": False, "error": "This shared model has expired or was "
                                                                          "deleted.", "reason": "not_found"})
-        for link in ("https://cad.fun/nope", "not a link", self.share["id"], f"{self.remote.url}/s/{'A' * 22}?x=1"):
+        # A share's link is <origin>/p/<id>, and no other path of its id.
+        for link in ("https://cad.fun/nope", "not a link", self.share["id"], f"{self.remote.url}/p/{'A' * 22}?x=1",
+                     f"{self.remote.url}/s/{self.share['id']}"):
             self.assertEqual(json.loads(self.clone(link, "--json").stdout)["reason"], "invalid_argument")
 
     def test_an_entry_that_would_land_outside_its_folder_is_refused_and_nothing_is_left(self) -> None:

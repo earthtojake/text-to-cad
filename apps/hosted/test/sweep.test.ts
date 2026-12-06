@@ -40,7 +40,7 @@ describe("the sweep", () => {
     // What is kept still reads: the share's revision and the current one.
     expect((await call(`/v1/files/s.xbf/content`, { as: owner })).status).toBe(200);
     const share = await (await call("/v1/shares", { as: owner })).json<{ shares: { id: string }[] }>();
-    expect((await call(`/s/${share.shares[0].id}.zip`)).status).toBe(200);
+    expect((await call(`/p/${share.shares[0].id}.zip`)).status).toBe(200);
 
     // Shared again, revision 1 is no longer pinned, and goes with its pack.
     expect((await call("/v1/shares", { method: "POST", as: owner, body: { source: "s.xbf" } })).status).toBe(200);

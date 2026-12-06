@@ -191,7 +191,7 @@ ${what}
   if (action === "delete-file") {
     const row = await storageOf(context).fileById(account, id);
     if (!row) return gone("file");
-    const share = row.share_id === null ? null : `${url.origin}/s/${row.share_id}`;
+    const share = row.share_id === null ? null : `${url.origin}/p/${row.share_id}`;
     return confirm(`Delete ${row.name}?`, html`<p>This deletes ${row.name} with every revision of it${share
       ? html`, and its share: its link, <a href="${share}">${share}</a>, opens nothing after` : ""}. It cannot be
 undone.</p>`, "Delete");

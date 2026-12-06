@@ -2,7 +2,7 @@
  * second. The account's object keeps them (in memory: a view that is not heard from again is gone, and one that is
  * comes back at its next sync), for `cad_show`, which switches one to a document; and `cad_open`, `cad_show` and
  * `cad_sync` as the MCP server answers them. Everywhere else the document's link is the view: `<origin>/d/<id>`, a
- * share's `<origin>/s/<id>`, which open in a browser signed in to the service. */
+ * share's `<origin>/p/<id>`, which open in a browser signed in to the service. */
 
 import { ID } from "../ids";
 import type { Context } from "../worker";

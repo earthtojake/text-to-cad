@@ -40,7 +40,7 @@ src/
   HostedApp.tsx         a hosted service's pages of an account's own: its home (/home) and a document (/d/<id>)
   SharePage.tsx         a share's pages that are no view: why it did not open, and its delete page
   main.tsx              host/client bootstrap and cleanup, and the choice between the engine's page, a hosted
-                        service's (`/home`, `/d/<id>`, `/s/<id>`) and a share's (`/<share>`)
+                        service's (`/home`, `/d/<id>`, `/p/<id>`) and a share's (`/<share>`)
   StartingView.tsx      the page while it asks its server what it is: the app's own frame, inert
   host/                 browser clipboard, prompt delivery, Settings' links, reload under a new server
   persistence/          the tab record in sessionStorage
@@ -236,14 +236,14 @@ ids): they change with the build, so the service computes them from the `index.h
 
 The hosted service keeps an account's files as revisions, each a manifest of the share's form, not sealed
 (`cad-file/1`), and the packs it names, and serves this same built client at `/d/<id>` (a file of the account the
-browser is signed in to; a browser signed in to none is sent to the service's sign-in first) and `/s/<id>` (a share
+browser is signed in to; a browser signed in to none is sent to the service's sign-in first) and `/p/<id>` (a share
 of one revision, for anyone), with `<base href="/">` added so the build's relative asset URLs resolve from the root.
 `main.tsx` reads the address first (`readHostedAddress`, `@cad/core/client`), and the page reads the revision from its
 own origin alone (`src/host/hosted.js`): a document's manifest at `/v1/documents/<id>/manifest` and its packs at
 `.../packs/<pack id>` with the session's cookie, a share's at `/v1/shares/<id>` and its packs with none; the manifest
 never from a cache, a pack as the browser's cache keeps it. `openHosted` reads it as a share's is read, through the
 page's memory of files, and the page is a share's (`BundleApp` for a share, `HostedApp` for a document), with its prompts naming the model by the page's
-link (`hostedPromptSubject`, which `cad clone` takes) and a file document's ⋯ offering its zip (`/s/<id>.zip`, a
+link (`hostedPromptSubject`, which `cad clone` takes) and a file document's ⋯ offering its zip (`/p/<id>.zip`, a
 document's `/v1/documents/<id>/zip`). A document's page follows its revisions: while it is seen, it asks for the
 manifest every 3 s with the revision it holds (`If-None-Match`, a 304 while it is current), and once as soon as it is
 seen again, and draws a new revision once it is read, as the engine's page draws a rebuild; a share's shows the
@@ -692,7 +692,7 @@ Appearance (System, Light, Dark) is Settings' Theme row, the person's choice, ke
 engine (`colorScheme`, over a file and on the home; the tab's record keeps a copy for the first paint: see
 [docs/storage.md](docs/storage.md)); the page has no light/dark button of its own. Loading states are the UI package's one
 indicator, a step line over a thin bar, with no mark. The C and CAD marks are the UI package's; the favicons are this
-app's, exported alongside the docs brand assets. A hosted service's pages (`/home`, `/d/<id>`, `/s/<id>`) wear the
+app's, exported alongside the docs brand assets. A hosted service's pages (`/home`, `/d/<id>`, `/p/<id>`) wear the
 service's own: its small mark as the navbar's logo (the host's `mark`) and its icon, files it serves under `/brand/`
 (`host/hosted.js`). See
 [the brand recipe](../../scripts/brand/README.md).

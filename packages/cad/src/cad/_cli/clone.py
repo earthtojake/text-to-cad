@@ -2,10 +2,10 @@
 of this computer's, and the file added to its library with the link it came from (``cad._share.sharing``; the
 engine's **Sharing**): ``cad push``'s match.
 
-LINK is a share's link (``<origin>/s/<id>``, or its files' ``<origin>/s/<id>.zip``), a document's of the signed-in
+LINK is a share's link (``<origin>/p/<id>``, or its files' ``<origin>/p/<id>.zip``), a document's of the signed-in
 account's (``<origin>/d/<id>``: a sign-in, else ``signin_required`` naming ``cad login``), or an earlier share
 service's link (``<origin>/<id>``) while it lives. This process downloads the link's zip (``sharing.download``:
-``<origin>/s/<id>.zip``, ``<origin>/v1/documents/<id>/zip`` with the account's token, ``<origin>/<id>.zip``), as
+``<origin>/p/<id>.zip``, ``<origin>/v1/documents/<id>/zip`` with the account's token, ``<origin>/<id>.zip``), as
 ``cad push`` uploads, so an agent app's sandbox sees the connection and its network rules apply; the server is never
 asked. The account's token goes only to the origin it belongs to (``cad._account.client``: ``CAD_TOKEN`` to the
 configured remote alone, a sign-in to the origin it was made with, over https or to this computer itself), so a link
@@ -63,7 +63,7 @@ DESCRIPTION = (
     "settings or instructions, a file Python or a loader runs unread) is refused whole and nothing is written. A "
     "source is its author's code: any command run in that folder runs it, and its matching the record proves only "
     "that it is what the record, also its author's, names; read it before running anything there. LINK is a share's "
-    "link (https://cad.fun/s/<id>), its files' link (<link>.zip), your own document's (https://cad.fun/d/<id>, "
+    "link (https://cad.fun/p/<id>), its files' link (<link>.zip), your own document's (https://cad.fun/d/<id>, "
     "signed in), or an earlier share link (https://cad.fun/<id>) while it lives. It runs nothing: it says what it "
     "wrote, the command that shows it and, of a model with its source, the one that builds it again. It adds the "
     "file to the library with the link it came from, so it is among the viewer's Recents and the link names it here "
@@ -160,7 +160,7 @@ def _owner(link: Any, waiting: Any) -> tuple[str, str] | None:
             cursor = page.get("next")
             if not isinstance(cursor, str) or not cursor:
                 raise Failure(f"{link.view} is no document of this account's: a document's link is its owner's "
-                              "alone, signed in; a share's link (/s/<id>) is anyone's", "not_found")
+                              "alone, signed in; a share's link (/p/<id>) is anyone's", "not_found")
     if link.kind != "share" or not client.signed_in(link.origin):
         return None
     try:
@@ -183,8 +183,8 @@ def _clone(given_link: str, given: str | None, *, as_json: bool, prog: str) -> i
     link = sharing.link_of(given_link)
     if link is None:
         # Not said back: a mistyped link may still hold a share's id.
-        raise Failure("that is no link cad clone takes: a share's link is <origin>/s/<id>, its files' "
-                      "<origin>/s/<id>.zip, your own document's <origin>/d/<id>, and an earlier share's "
+        raise Failure("that is no link cad clone takes: a share's link is <origin>/p/<id>, its files' "
+                      "<origin>/p/<id>.zip, your own document's <origin>/d/<id>, and an earlier share's "
                       "<origin>/<id>", "invalid_argument")
     mine = sharing.made_here(link)
     if mine is not None:

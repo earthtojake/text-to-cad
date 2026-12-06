@@ -1,4 +1,4 @@
-/** Shares: a document's one public, read-only link, pinned to a revision (`/v1/shares`, `/s/<id>.zip`). A later commit
+/** Shares: a document's one public, read-only link, pinned to a revision (`/v1/shares`, `/p/<id>.zip`). A later commit
  * changes nothing anyone sees until the owner shares again, which moves the link to the current revision; reading a
  * share never changes it. Under `/v1/shares/<id>`, an id D1 holds is a share; any other goes to the earlier share
  * service's links, which `src/legacy/share.ts` reads and deletes. A share that is down (taken down by an operator, or
@@ -33,7 +33,7 @@ interface ShareRow {
 }
 
 function linksOf(origin: string, id: string) {
-  return { link: `${origin}/s/${id}`, zip: `${origin}/s/${id}.zip` };
+  return { link: `${origin}/p/${id}`, zip: `${origin}/p/${id}.zip` };
 }
 
 /** `POST /v1/shares {"source": <name, id or /d/ link>, "with_source": true}`: the document's share made (`201`), or moved to its
@@ -157,7 +157,7 @@ export async function readSharePack(context: Context): Promise<Response> {
   return packAnswer(context.request, object, "private, max-age=31536000, immutable");
 }
 
-/** `GET /v1/shares/<id>/zip` and `GET /s/<id>.zip` (public): the pinned revision's files and source as a zip. */
+/** `GET /v1/shares/<id>/zip` and `GET /p/<id>.zip` (public): the pinned revision's files and source as a zip. */
 export async function shareZip(context: Context): Promise<Response> {
   if (await shareDown(context.env, context.params.id)) return shareGone();
   const share = await shareOf(context, context.params.id);
@@ -174,7 +174,7 @@ async function zipOfShare(context: Context, share: ShareRow): Promise<Response> 
   return zipAnswer(context.request, manifest, storage.packReader(share.account));
 }
 
-/** `GET /s/<id>.zip`: the share's zip. (`/s/<id>`, the share's page, is the viewer's.) */
+/** `GET /p/<id>.zip`: the share's zip. (`/p/<id>`, the share's page, is the viewer's.) */
 export async function shareZipPage(context: Context): Promise<Response> {
   const zip = ZIP.exec(context.params.file);
   if (zip && await shareDown(context.env, zip[1])) return shareGone();

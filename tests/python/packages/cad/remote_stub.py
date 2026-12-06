@@ -5,7 +5,7 @@ speak, each answered as ``apps/hosted/src/api`` answers it: ``POST /v1/packs/mis
 pack named by its bytes' SHA-256), ``PUT /v1/files/<name>`` (a ``cad-file/1`` manifest of the name's kind: ``201`` a
 new file, ``200`` its next revision, ``409 missing_packs`` naming the packs the account lacks, ``409 conflict``),
 ``GET /v1/files`` (a page at a time, its cursor the last name's base64url), ``POST`` and ``GET /v1/shares``, a share's
-zip (``/s/<id>.zip``, ``/v1/shares/<id>/zip``: its pinned revision, its source only where it was shared with it), a
+zip (``/p/<id>.zip``, ``/v1/shares/<id>/zip``: its pinned revision, its source only where it was shared with it), a
 document's (``/v1/documents/<id>/zip``, its owner's) and an earlier share service's (``/<id>.zip``, ``legacy``), each
 a zip of one folder made from the stored gzip members, naming its document's file in ``Cad-Share-Document``. Every
 ``/v1`` route but the account's own takes the account's bearer token alone. In memory, on a port of its own.
@@ -247,7 +247,7 @@ class Remote:
         return {"id": row["id"], "name": row["name"], "kind": row["kind"], "bytes": row["bytes"],
                 "revision": row["revision"], "created": row["created"], "updated": row["updated"],
                 "link": f"{self.url}/d/{row['id']}",
-                "share": None if share is None else {"id": share["id"], "link": f"{self.url}/s/{share['id']}",
+                "share": None if share is None else {"id": share["id"], "link": f"{self.url}/p/{share['id']}",
                                                      "revision": share["revision"]},
                 "made_by": None}
 
@@ -300,7 +300,7 @@ class Remote:
     def _storage(self, method: str, address: str, bearer: str | None, data: bytes) -> tuple[int, Any, dict]:
         parts = urlsplit(address)
         path, query = parts.path, {key: values[0] for key, values in parse_qs(parts.query).items()}
-        public = re.fullmatch(r"/s/([A-Za-z0-9_-]{22})\.zip|/v1/shares/([A-Za-z0-9_-]{22})/zip", path)
+        public = re.fullmatch(r"/p/([A-Za-z0-9_-]{22})\.zip|/v1/shares/([A-Za-z0-9_-]{22})/zip", path)
         if public and method == "GET":
             ident = public.group(1) or public.group(2)
             share = self.shares.get(ident)
@@ -377,11 +377,11 @@ class Remote:
                 share = {"id": _new_id(), "file": row["id"], "created": time.time()}
                 self.shares[share["id"]] = share
             share.update(revision=row["revision"], with_source=with_source, updated=time.time())
-            return 201 if made else 200, {"id": share["id"], "link": f"{self.url}/s/{share['id']}",
-                                          "zip": f"{self.url}/s/{share['id']}.zip", "document": row["id"],
+            return 201 if made else 200, {"id": share["id"], "link": f"{self.url}/p/{share['id']}",
+                                          "zip": f"{self.url}/p/{share['id']}.zip", "document": row["id"],
                                           "revision": share["revision"]}, {}
         if (method, path) == ("GET", "/v1/shares"):
-            return 200, {"shares": [{"id": share["id"], "link": f"{self.url}/s/{share['id']}", "document": share["file"],
+            return 200, {"shares": [{"id": share["id"], "link": f"{self.url}/p/{share['id']}", "document": share["file"],
                                      "name": self.file_of(share["file"])["name"], "revision": share["revision"],
                                      "created": share["created"], "updated": share["updated"]}
                                     for share in sorted(self.shares.values(), key=lambda share: -share["updated"])]}, {}

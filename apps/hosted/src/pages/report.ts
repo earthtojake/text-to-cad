@@ -1,6 +1,6 @@
 /**
  * `/report`: the form anyone uses to report a share, no sign-in needed (docs/design/hosted.md, "Reports and
- * takedowns"). Every page of a share links here with the share's path (`/report?share=/s/<id>`), which the form shows
+ * takedowns"). Every page of a share links here with the share's path (`/report?share=/p/<id>`), which the form shows
  * as its link. A report keeps the share's id, a reason of `REASONS`, the reporter's words, an address to answer where
  * one is given, and the time: never the address it came from. It is taken only from the form itself (its `Origin` is
  * the service's own), counts in `LIMIT_PUBLIC` by the client's address, and is refused past `PER_SHARE_DAY` reports
@@ -44,15 +44,15 @@ interface Given {
   contact?: string;
 }
 
-/** The share a link names: `<origin>/s/<id>` (or its zip), the earlier service's `<origin>/<id>`, either path alone,
+/** The share a link names: `<origin>/p/<id>` (or its zip), the earlier service's `<origin>/<id>`, either path alone,
  * or a bare id (this service's). Its id, and the path its page is at. */
 export function reportedShare(text: string): { id: string; path: string } | null {
   const given = text.trim();
-  const ours = /^(?:https?:\/\/[^/\s]+)?\/s\/([A-Za-z0-9_-]{22})(?:\.zip)?\/?(?:[?#]\S*)?$/.exec(given);
-  if (ours) return { id: ours[1], path: `/s/${ours[1]}` };
+  const ours = /^(?:https?:\/\/[^/\s]+)?\/p\/([A-Za-z0-9_-]{22})(?:\.zip)?\/?(?:[?#]\S*)?$/.exec(given);
+  if (ours) return { id: ours[1], path: `/p/${ours[1]}` };
   const earlier = /^(?:https?:\/\/[^/\s]+)?\/([A-Za-z0-9_-]{22})(?:\.zip)?\/?(?:[?#]\S*)?$/.exec(given);
   if (earlier) return { id: earlier[1], path: `/${earlier[1]}` };
-  return /^[A-Za-z0-9_-]{22}$/.test(given) ? { id: given, path: `/s/${given}` } : null;
+  return /^[A-Za-z0-9_-]{22}$/.test(given) ? { id: given, path: `/p/${given}` } : null;
 }
 
 /** The form, filled with `given`; with a refusal above it, and its status. */
@@ -107,7 +107,7 @@ export async function reportRoute(context: Context): Promise<Response> {
     return refused("Too many requests from this address. Wait a minute, then send it again.", 429);
   }
   const share = reportedShare(given.share!);
-  if (!share) return refused("That is not a share's link: it looks like https://cad.fun/s/<id>.");
+  if (!share) return refused("That is not a share's link: it looks like https://cad.fun/p/<id>.");
   if (!Object.hasOwn(REASONS, given.reason!)) return refused("Choose why you report it.");
   if (!given.details) return refused("Say what is wrong with it.");
   if (given.details.length > MOST_DETAILS) return refused(`Say it in ${MOST_DETAILS} characters at most.`);

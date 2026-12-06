@@ -35,7 +35,7 @@ client, ``cad._account.client``, which is too):
 - **the routes** (``Remote``, ``push``, ``download``): ``POST /v1/packs/missing``, ``PUT /v1/packs/<pack id>``,
   ``UPLOADS`` at a time, of the packs the account lacks, then the commit of the file's manifest (``FORMAT``, unsealed),
   ``PUT /v1/files/<name>``, and ``POST /v1/shares``, each as the signed-in account; and ``GET`` of a link's zip
-  (``Link.zip``: a share's ``<origin>/s/<id>.zip``, an own document's ``/v1/documents/<id>/zip`` with the account's
+  (``Link.zip``: a share's ``<origin>/p/<id>.zip``, an own document's ``/v1/documents/<id>/zip`` with the account's
   token, an earlier share's ``<origin>/<id>.zip``), its files and its source, and the document among them
   (``Cad-Share-Document``). With ``urllib``, in the calling process, so an agent app's sandbox sees the connection and
   its network rules apply; proxies as ``urllib`` takes them from the environment. A 429 waits for its
@@ -227,7 +227,7 @@ ANSWER_BYTES = 1024 * 1024
 
 _ID = re.compile(r"[A-Za-z0-9_-]{22}")
 # What comes before a link's id, by what it is of (``Link``).
-PLACES = {"share": "s/", "document": "d/", "legacy": ""}
+PLACES = {"share": "p/", "document": "d/", "legacy": ""}
 # The kinds of document the remote keeps, by their types' ids, each with the suffixes of its files there: a robot
 # description and a KiCad file stay on this computer.
 KINDS = {"xbf": (".xbf",), "step": (".step", ".stp"), "stl": (".stl",), "threemf": (".3mf",), "glb": (".glb",),
@@ -1641,7 +1641,7 @@ def push(remote: Remote, name: str, sources: Sources, source: Sources | None = N
 @dataclass(frozen=True)
 class Link:
     """A link ``cad clone`` takes, read (``link_of``): its ``origin``, what it is of (``kind``: ``share``, a share's
-    ``<origin>/s/<id>``; ``document``, an account's own ``<origin>/d/<id>``; ``legacy``, a share of the earlier share
+    ``<origin>/p/<id>``; ``document``, an account's own ``<origin>/d/<id>``; ``legacy``, a share of the earlier share
     service's, ``<origin>/<id>``) and its ``id``."""
 
     origin: str
@@ -1661,7 +1661,7 @@ class Link:
 
 
 def link_of(text: str) -> Link | None:
-    """``text`` as a link of a share (``<origin>/s/<id>``, or its files' ``<origin>/s/<id>.zip``), of a document of
+    """``text`` as a link of a share (``<origin>/p/<id>``, or its files' ``<origin>/p/<id>.zip``), of a document of
     the account's (``<origin>/d/<id>``), or of the earlier share service (``<origin>/<id>``, ``<origin>/<id>.zip``),
     whatever its fragment; None for anything else."""
     from urllib.parse import urlsplit
@@ -1674,7 +1674,7 @@ def link_of(text: str) -> Link | None:
         return None
     origin = f"{parts.scheme}://{parts.netloc}"
     path = parts.path.strip("/")
-    for prefix, kind, files in (("s/", "share", True), ("d/", "document", False), ("", "legacy", True)):
+    for prefix, kind, files in (("p/", "share", True), ("d/", "document", False), ("", "legacy", True)):
         if not path.startswith(prefix):
             continue
         ident = path[len(prefix):]
@@ -2013,7 +2013,7 @@ class NoCopy(LookupError):
 
 
 def document_link(text: object) -> tuple[Link, str | None] | None:
-    """A link where cad takes a document -- a share's (``<origin>/s/<id>``), a document's of the account's
+    """A link where cad takes a document -- a share's (``<origin>/p/<id>``), a document's of the account's
     (``<origin>/d/<id>``) or an earlier share's (``<origin>/<id>``), of the remote this computer uses
     (``remote_url``) or of cad.fun -- and the ``#<selector>`` after it where a ref is taken, as ``(link, selector)``,
     the selector None where it has none; None for any other text: a path, a document's id, a link of another origin

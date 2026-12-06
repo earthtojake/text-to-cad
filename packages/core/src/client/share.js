@@ -22,7 +22,7 @@
 // a time, so a whole model arrives at full speed while each read takes what has come. Then the document opens from its
 // files as files in hand do (`openLocalDocument`). No pack only the source names is ever fetched.
 //
-// A hosted service's document (`/d/<id>`, an account's own) and share (`/s/<id>`) are the same files under a manifest
+// A hosted service's document (`/d/<id>`, an account's own) and share (`/p/<id>`) are the same files under a manifest
 // that is not sealed (`cad-file/1`: the share's, plain JSON, its packs stored as they are), a revision at a time: read
 // by the same reader, through the page's one memory of files, and a document's page follows its revisions
 // (`openHosted`).
@@ -554,11 +554,11 @@ export async function openShare(id, service, { signal, viewCore = null, DOMParse
 
 // ---- the hosted service's pages ------------------------------------------------------------------------------------
 
-const HOSTED_PATH = /^\/([ds])\/([A-Za-z0-9_-]{22})$/;
+const HOSTED_PATH = /^\/([dp])\/([A-Za-z0-9_-]{22})$/;
 
 /**
  * What a page's address says of a hosted service's document, or null where it names none: `/d/<id>`, a document of
- * the account the browser is signed in to (`document`), or `/s/<id>`, a share (`share`); `<id>` 22 base64url
+ * the account the browser is signed in to (`document`), or `/p/<id>`, a share (`share`); `<id>` 22 base64url
  * characters. Its query and fragment are passed over.
  * @param {string | URL} href
  * @returns {import('./types.js').HostedAddress | null}
@@ -584,7 +584,7 @@ function pageVisibility() {
 const FINAL = new Set([SHARE_DAMAGED, SHARE_UNSUPPORTED, SHARE_TOO_LARGE]);
 
 /**
- * Open a hosted service's document (`/d/<id>`) or share (`/s/<id>`) as the viewer's service over it. A revision is a
+ * Open a hosted service's document (`/d/<id>`) or share (`/p/<id>`) as the viewer's service over it. A revision is a
  * manifest (`cad-file/1`: a share's, plain JSON, `service.manifest`, with the revision it is) and the packs it names,
  * each as it is stored (`service.pack`); it is believed and read as a share's is (`readShareManifest`, the same pack
  * reader) and opened as files in hand are (`openFilesDocument`), its files read through the page's one memory of

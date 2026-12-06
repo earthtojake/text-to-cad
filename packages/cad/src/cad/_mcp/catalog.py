@@ -58,7 +58,7 @@ _LOCAL_ONLY = {"inspect": frozenset({"--packages", "--urdf", "--strict"}), "snap
 # What a source is to each server, said after (locally) or in place of (hosted) the parser's own words.
 _LOCAL_SOURCE = "A path is absolute."
 _HOSTED_SOURCE = ("The document: a file of the account's by its name (parts/bracket.xbf) or its id, or a link to one "
-                  "(https://cad.fun/d/<id>, or a share's, https://cad.fun/s/<id>).")
+                  "(https://cad.fun/d/<id>, or a share's, https://cad.fun/p/<id>).")
 _LOCAL_DST = "An absolute path."
 _HOSTED_FORMAT = "The format to export to; the answer says where to download the file."
 # What each tool does to the computer it runs on, by server: locally an export and a snapshot write the file their

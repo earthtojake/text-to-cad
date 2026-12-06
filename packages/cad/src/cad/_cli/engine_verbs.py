@@ -150,7 +150,7 @@ def _inspect_arguments(parser: argparse.ArgumentParser, document_type: str | Non
 
 
 # Wherever a verb takes a document, a share's link names this computer's copy of it (``linked``).
-_LINKED = ("; or a share's link (https://cad.fun/<id>): this computer's copy of it, the file it shared or the copy "
+_LINKED = ("; or a share's link (https://cad.fun/p/<id>): this computer's copy of it, the file it shared or the copy "
            "in the folder cad clone wrote it into")
 
 

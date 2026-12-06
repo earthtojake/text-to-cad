@@ -7,7 +7,7 @@ const ORIGIN = "https://cad.example";
 const ENTRY = { id: "AbCdEfGhIjKlMnOpQrSt_-", name: "parts/bracket.step", kind: "step", revision: 3, bytes: 2048,
   updated: "2026-03-01T00:00:00Z", link: `${ORIGIN}/d/AbCdEfGhIjKlMnOpQrSt_-`, share: null };
 const SHARED = { ...ENTRY, id: "ZyXwVuTsRqPoNmLkJiHg_-", name: "lid.stl", kind: "stl", revision: 1,
-  share: { id: "SHARE0000000000000000_", link: `${ORIGIN}/s/SHARE0000000000000000_` } };
+  share: { id: "SHARE0000000000000000_", link: `${ORIGIN}/p/SHARE0000000000000000_` } };
 
 /** A stand-in for the service: what it was asked, and its answers in turn (the last one again after). */
 function service(...answers) {

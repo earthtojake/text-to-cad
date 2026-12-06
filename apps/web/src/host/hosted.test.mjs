@@ -21,14 +21,14 @@ function service(status, body = null, headers = {}) {
 
 test("a hosted page's links: its own, its API, its files' zip, and the sign-in that comes back to it", () => {
   assert.equal(hostedLink(DOCUMENT, ORIGIN), `${ORIGIN}/d/${ID}`);
-  assert.equal(hostedLink(SHARE, ORIGIN), `${ORIGIN}/s/${ID}`);
+  assert.equal(hostedLink(SHARE, ORIGIN), `${ORIGIN}/p/${ID}`);
   assert.equal(hostedApiUrl(DOCUMENT, ORIGIN), `${ORIGIN}/v1/documents/${ID}`);
   assert.equal(hostedApiUrl(SHARE, ORIGIN), `${ORIGIN}/v1/shares/${ID}`);
   assert.equal(hostedFilesUrl(DOCUMENT, ORIGIN), `${ORIGIN}/v1/documents/${ID}/zip`);
-  assert.equal(hostedFilesUrl(SHARE, ORIGIN), `${ORIGIN}/s/${ID}.zip`);
+  assert.equal(hostedFilesUrl(SHARE, ORIGIN), `${ORIGIN}/p/${ID}.zip`);
   assert.equal(signinUrl(DOCUMENT, ORIGIN), `${ORIGIN}/signin?next=%2Fd%2F${ID}`);
   // A prompt names the model by the page's link, which cad clone takes.
-  assert.deepEqual(hostedPromptSubject(SHARE, ORIGIN), { resource: { kind: "url", url: `${ORIGIN}/s/${ID}` } });
+  assert.deepEqual(hostedPromptSubject(SHARE, ORIGIN), { resource: { kind: "url", url: `${ORIGIN}/p/${ID}` } });
   assert.deepEqual(hostedPromptSubject(DOCUMENT, "http://127.0.0.1:8787"), { resource: { kind: "url", url: `http://127.0.0.1:8787/d/${ID}` } });
 });
 

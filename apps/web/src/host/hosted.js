@@ -1,6 +1,6 @@
 /**
  * The hosted service this page was served by, at its page `/d/<id>` (a document of the account the browser is signed
- * in to) or `/s/<id>` (a share), read at its API on the page's own origin and nowhere else: what `@cad/core/client`'s
+ * in to) or `/p/<id>` (a share), read at its API on the page's own origin and nowhere else: what `@cad/core/client`'s
  * `openHosted` reads a revision with (`hostedService`). A document's reads carry the browser's session cookie, the
  * only credential the page has (`/v1/documents/<id>/manifest` and its packs); a share's carry none
  * (`/v1/shares/<id>` and its packs). A manifest is asked for never from a cache and, where the page holds a revision,
@@ -18,9 +18,9 @@ export const HOSTED_ICON = "/brand/favicon.svg";
 /** A document's read the service refused for want of a session (401): the browser is not signed in, or no longer. */
 export const SIGNED_OUT = "hosted-signed-out";
 
-const PAGE = { document: "d", share: "s" };
+const PAGE = { document: "d", share: "p" };
 
-/** The page of `address` (`{ kind, id }`) on `origin` (the page's own): `<origin>/d/<id>` or `<origin>/s/<id>`. */
+/** The page of `address` (`{ kind, id }`) on `origin` (the page's own): `<origin>/d/<id>` or `<origin>/p/<id>`. */
 export function hostedLink({ kind, id }, origin = window.location.origin) {
   return new URL(`/${PAGE[kind]}/${encodeURIComponent(id)}`, origin).href;
 }
@@ -30,10 +30,10 @@ export function hostedApiUrl({ kind, id }, origin = window.location.origin) {
   return new URL(`/v1/${kind === "share" ? "shares" : "documents"}/${encodeURIComponent(id)}`, origin).href;
 }
 
-/** The files' zip of `address` on `origin`: a share's `/s/<id>.zip`, a document's `/v1/documents/<id>/zip` (its
+/** The files' zip of `address` on `origin`: a share's `/p/<id>.zip`, a document's `/v1/documents/<id>/zip` (its
  * current revision's, read with the session). */
 export function hostedFilesUrl({ kind, id }, origin = window.location.origin) {
-  return kind === "share" ? new URL(`/s/${encodeURIComponent(id)}.zip`, origin).href : `${hostedApiUrl({ kind, id }, origin)}/zip`;
+  return kind === "share" ? new URL(`/p/${encodeURIComponent(id)}.zip`, origin).href : `${hostedApiUrl({ kind, id }, origin)}/zip`;
 }
 
 /** Where a document's page sends a browser not signed in: the sign-in page, which comes back to it. */

@@ -94,7 +94,7 @@ describe("the zip", () => {
     const { id } = await made.json<{ id: string }>();
     const share = await (await call("/v1/shares", { method: "POST", as: ADA, body: { source: id } })).json<{ id: string }>();
 
-    for (const [path, as] of [[`/v1/documents/${id}/zip`, ADA], [`/s/${share.id}.zip`, undefined],
+    for (const [path, as] of [[`/v1/documents/${id}/zip`, ADA], [`/p/${share.id}.zip`, undefined],
                               [`/v1/shares/${share.id}/zip`, undefined], [`/${legacy.id}.zip`, undefined]] as const) {
       const ours = await call(path, { as });
       expect(ours.status, path).toBe(200);
