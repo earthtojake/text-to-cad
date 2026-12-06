@@ -264,7 +264,7 @@ export async function runBuild(env: Env, machine: Machine, job: BuildJob, answer
     let document = null;
     if (model.xbf) {
       const found = committed.get(model.xbf) ?? await storage.file(job.account, model.xbf).then(
-        (row) => row && { id: row.id, revision: row.revision, link: `${job.origin}/d/${row.id}`, kind: row.kind });
+        (row) => row && { id: row.id, revision: row.revision, link: `${job.origin}/p/${row.id}`, kind: row.kind });
       if (found) document = { id: found.id, name: model.xbf, revision: found.revision, link: found.link };
     }
     const { xbf: _xbf, files: _files, sources: _sources, ...said } = model;

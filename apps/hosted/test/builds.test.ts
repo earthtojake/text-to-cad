@@ -26,7 +26,7 @@ describe("a build", () => {
     const result = await answer.json<Record<string, any>>();
     expect(result).toMatchObject({ state: "done", name: "bracket.py", revision: 1, exit: 0, error: null });
     expect(result.files).toEqual([{ name: "bracket.xbf", kind: "xbf", id: expect.any(String), revision: 1,
-                                    link: `${ORIGIN}/d/${result.files[0].id}` }]);
+                                    link: `${ORIGIN}/p/${result.files[0].id}` }]);
     expect(result.models).toEqual([{ model: "bracket", ok: true, state: "built", line: "bracket: built",
                                      summary: { parts: 1 }, delta: null, error: null,
                                      document: { id: result.files[0].id, name: "bracket.xbf", revision: 1,

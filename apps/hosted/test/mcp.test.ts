@@ -238,7 +238,7 @@ describe("the account's files", () => {
     await pushed(ada, "bracket.py", [["bracket.py", "print()"]]);
     const all = await tool(token, "cad_list");
     expect(all.structuredContent!.files.map((file: { name: string }) => file.name)).toEqual(["bracket.py", "parts/bracket.xbf"]);
-    expect(all.structuredContent!.files[1].link).toMatch(new RegExp(`^${ORIGIN}/d/`));
+    expect(all.structuredContent!.files[1].link).toMatch(new RegExp(`^${ORIGIN}/p/`));
     expect((await tool(token, "cad_list", { prefix: "parts/" })).structuredContent!.files.length).toBe(1);
     expect((await tool(token, "cad_list", { kind: "py" })).structuredContent!.files[0].name).toBe("bracket.py");
     refusedAs(await tool(token, "cad_list", { kind: "txt" }), "bad_request");
@@ -248,7 +248,7 @@ describe("the account's files", () => {
   it("are deleted by name, id or link, with their share, by a token that may build", async () => {
     const { ada, id, token } = await withModel();
     await call("/v1/shares", { method: "POST", as: ada, body: { source: "parts/bracket.xbf" } });
-    expect((await tool(token, "cad_delete", { source: `${ORIGIN}/d/${id}` })).structuredContent)
+    expect((await tool(token, "cad_delete", { source: `${ORIGIN}/p/${id}` })).structuredContent)
       .toEqual({ deleted: "parts/bracket.xbf", shares: 1 });
     refusedAs(await tool(token, "cad_delete", { source: "parts/bracket.xbf" }), "not_found");
     await pushed(ada, "a.step", [["a.step", "step"]]);
@@ -266,8 +266,8 @@ describe("a file uploaded", () => {
     expect(first.isError).toBeUndefined();
     const entry = first.structuredContent!;
     expect(entry).toMatchObject({ name: "fixtures/motor.step", kind: "step", bytes: step.length, revision: 1,
-                                  link: `${ORIGIN}/d/${entry.id}`, share: null });
-    expect(text(first)).toBe(`fixtures/motor.step is in your account, revision 1: ${ORIGIN}/d/${entry.id}`);
+                                  link: `${ORIGIN}/p/${entry.id}`, share: null });
+    expect(text(first)).toBe(`fixtures/motor.step is in your account, revision 1: ${ORIGIN}/p/${entry.id}`);
     expect(new TextDecoder().decode(await bytesOf(await call("/v1/files/fixtures/motor.step/content", { as: ada })))).toBe(step);
     expect((await tool(token, "cad_upload", { name: "fixtures/motor.step", text: "ISO" })).structuredContent)
       .toMatchObject({ id: entry.id, revision: 2, bytes: 3 });
@@ -353,14 +353,14 @@ describe("a document shown", () => {
   it("opens at its link: the caller's own at its page, a share at its own", async () => {
     const { ada, id, token } = await withModel();
     const opened = await tool(token, "cad_open", { source: "parts/bracket.xbf" });
-    expect(opened.structuredContent).toEqual({ link: `${ORIGIN}/d/${id}`, document: id, name: "parts/bracket.xbf",
-                                               launch: expect.objectContaining({ model: `${ORIGIN}/d/${id}` }) });
-    expect(text(opened)).toContain(`give the person its link: ${ORIGIN}/d/${id}`);
+    expect(opened.structuredContent).toEqual({ link: `${ORIGIN}/p/${id}`, document: id, name: "parts/bracket.xbf",
+                                               launch: expect.objectContaining({ model: `${ORIGIN}/p/${id}`, kind: "document" }) });
+    expect(text(opened)).toContain(`give the person its link: ${ORIGIN}/p/${id}`);
     const share = await (await call("/v1/shares", { method: "POST", as: ada, body: { source: id } })).json<{ id: string; link: string }>();
     const other = await tokenOf(await fresh(), ["cad:read"]);
     expect((await tool(other, "cad_open", { source: share.link })).structuredContent)
-      .toMatchObject({ link: share.link, document: share.id, name: "bracket.xbf" });
-    refusedAs(await tool(other, "cad_open", { source: `${ORIGIN}/d/${id}` }), "not_found");
+      .toMatchObject({ link: share.link, document: share.id, name: "bracket.xbf", launch: expect.objectContaining({ kind: "share" }) });
+    refusedAs(await tool(other, "cad_open", { source: `${ORIGIN}/p/${id}` }), "not_found");
     await pushed(ada, "bracket.py", [["bracket.py", "print()"]]);
     refusedAs(await tool(token, "cad_open", { source: "bracket.py" }), "bad_request");
   });
@@ -368,7 +368,7 @@ describe("a document shown", () => {
   it("switches the view heard from last, which takes it at its next sync; with none open, answers the link", async () => {
     const { ada, id, token } = await withModel();
     const alone = await tool(token, "cad_show", { source: id });
-    expect(alone.structuredContent).toEqual({ shown: false, link: `${ORIGIN}/d/${id}` });
+    expect(alone.structuredContent).toEqual({ shown: false, link: `${ORIGIN}/p/${id}` });
     expect(text(alone)).toContain("no view is open: call cad_open once");
 
     expect((await tool(token, "cad_sync", { view: "one", watch: [id] })).structuredContent)
@@ -377,7 +377,7 @@ describe("a document shown", () => {
     expect((await tool(token, "cad_show", { source: "parts/bracket.xbf" })).structuredContent).toEqual({ shown: true, view: "two" });
     expect((await tool(token, "cad_show", { source: "parts/bracket.xbf", view: "one" })).structuredContent)
       .toEqual({ shown: true, view: "one" });
-    const shown = { document: id, name: "parts/bracket.xbf", link: `${ORIGIN}/d/${id}` };
+    const shown = { document: id, name: "parts/bracket.xbf", link: `${ORIGIN}/p/${id}`, kind: "document" };
     expect((await tool(token, "cad_sync", { view: "two" })).structuredContent!.show).toEqual(shown);
     expect((await tool(token, "cad_sync", { view: "two" })).structuredContent!.show).toBeNull();
     expect((await tool(token, "cad_sync", { view: "one" })).structuredContent!.show).toEqual(shown);

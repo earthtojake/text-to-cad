@@ -64,7 +64,7 @@ describe("the home", () => {
     const all = await listed({ session: ADA });
     expect(all.documents.map((entry) => entry.id)).toEqual(order);
     expect(all.next).toBeNull();
-    expect(all.documents[0]).toMatchObject({ name: "new.step", kind: "step", link: `https://cad.fun/d/${made["new.step"]}`, share: null });
+    expect(all.documents[0]).toMatchObject({ name: "new.step", kind: "step", link: `https://cad.fun/p/${made["new.step"]}`, share: null });
     // A page at a time, each going on from the last one's `next`, ties and all.
     const seen: string[] = [];
     let query = "?limit=2";

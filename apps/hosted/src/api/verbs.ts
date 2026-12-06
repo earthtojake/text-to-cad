@@ -9,6 +9,7 @@ import { json, readAtMost, refuse } from "../http";
 import { ID, newId } from "../ids";
 import { machineLimits } from "../objects/account";
 import type { ReadJob, ReadResult } from "../objects/runs";
+import type { FileRow, HostedStorage } from "../storage";
 import type { Context } from "../worker";
 import { accountObject, once, refusedAnswer } from "./builds";
 import { accountOf, storageOf } from "./common";
@@ -70,26 +71,31 @@ export interface Placed {
   share: string | null;
 }
 
-/** The document a read places: the caller's own file by name, id or `/d/` link, or a share's revision by its `/p/`
- * link (anyone's, for any signed-in caller). */
+/** A page's link of this service's form: `<origin>/p/<id>`, a share's or a document's (only the id says which). */
+const PAGE_LINK = /^https?:\/\/[^/]+\/p\/([A-Za-z0-9_-]{22})$/;
+
+/** The caller's own file `source` names: by its name, its id, or its page's link (`<origin>/p/<id>`); null for none. */
+export async function ownFile(storage: HostedStorage, account: string, source: string): Promise<FileRow | null> {
+  const id = PAGE_LINK.exec(source)?.[1] ?? (ID.test(source) ? source : null);
+  return id !== null ? storage.fileById(account, id)
+    : "problem" in named(source) ? null : storage.file(account, source);
+}
+
+/** The document a read places: a share's revision by its link (anyone's, for any signed-in caller), or the caller's
+ * own file by its link, name or id (`ownFile`). */
 export async function documentOf(context: Context, source: string): Promise<Placed | Response> {
-  const storage = storageOf(context);
-  const account = accountOf(context);
-  const share = /^https?:\/\/[^/]+\/p\/([A-Za-z0-9_-]{22})$/.exec(source)?.[1];
+  const share = PAGE_LINK.exec(source)?.[1];
   if (share) {
     if (await shareDown(context.env, share)) return shareGone();
     const row = await context.env.DB.prepare(
       "SELECT s.account, s.file, s.revision, f.name FROM shares s JOIN files f ON f.id = s.file WHERE s.id = ?1",
     ).bind(share).first<{ account: string; file: string; revision: number; name: string }>();
-    if (!row) return refuse("not_found", "No share has this link: it was deleted, or never existed.");
-    return { owner: row.account, file: row.file, revision: row.revision, as: row.name.split("/").at(-1)!, share };
+    if (row) return { owner: row.account, file: row.file, revision: row.revision, as: row.name.split("/").at(-1)!, share };
   }
-  const id = /^https?:\/\/[^/]+\/d\/([A-Za-z0-9_-]{22})$/.exec(source)?.[1] ?? (ID.test(source) ? source : null);
-  const row = id !== null ? await storage.fileById(account, id)
-    : "problem" in named(source) ? null : await storage.file(account, source);
+  const row = await ownFile(storageOf(context), accountOf(context), source);
   if (!row) return refuse("not_found", `You have no document ${JSON.stringify(source)}.`);
   if (row.kind === "py") return refuse("bad_request", `${row.name} is a module: read a document it builds.`);
-  return { owner: account, file: row.id, revision: row.revision, as: row.name, share: null };
+  return { owner: accountOf(context), file: row.id, revision: row.revision, as: row.name, share: null };
 }
 
 /** The command's words for a read of `command` with `input`, its document placed at `placed`; or why the input is

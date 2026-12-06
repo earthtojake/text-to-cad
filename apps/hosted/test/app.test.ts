@@ -98,9 +98,10 @@ describe("the CAD app's page", () => {
     const { entry } = await pushed(ada, "parts/bracket.xbf", [["parts/bracket.xbf", "the bracket's model"]]);
     const token = await tokenOf(ada);
     const opened = await tool(token, "cad_open", { source: "parts/bracket.xbf" });
-    const link = `${ORIGIN}/d/${entry.id}`;
+    const link = `${ORIGIN}/p/${entry.id}`;
     expect(opened.structuredContent).toEqual({ link, document: entry.id, name: "parts/bracket.xbf",
-      launch: { protocol: PROTOCOL, page: "viewer", surface: "agent", model: link, browser: link, version: packageJson.version } });
+      launch: { protocol: PROTOCOL, page: "viewer", surface: "agent", model: link, kind: "document", browser: link,
+                version: packageJson.version } });
     const said = (opened.content[0] as { text: string }).text;
     expect(said).toContain(`give the person its link: ${link}`);
     // The view it opens is launched on the document: nothing more is called to show it. A cad_show now, before the
@@ -110,7 +111,7 @@ describe("the CAD app's page", () => {
     expect((await tool(token, "cad_show", { source: "parts/bracket.xbf" })).structuredContent).toEqual({ shown: false, link });
     const share = await (await call("/v1/shares", { method: "POST", as: ada, body: { source: entry.id } })).json<{ link: string }>();
     expect((await tool(await tokenOf(await fresh(), ["cad:read"]), "cad_open", { source: share.link })).structuredContent!.launch)
-      .toMatchObject({ model: share.link, browser: share.link });
+      .toMatchObject({ model: share.link, kind: "share", browser: share.link });
   });
 });
 

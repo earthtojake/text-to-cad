@@ -58,8 +58,8 @@ src/legal/                  # the Terms of Use (terms.ts, /terms) and the Privac
                             # (privacy.ts, /privacy), filled in from facts.ts, whose null is a fact not settled yet;
                             # markdown.ts renders them
 src/pages/                  # the sign-in, consent, device, account, legal, report and acceptable use pages: plain
-                            # HTML, no script; and viewer.ts, the viewer's pages of the account's home (/home), a document
-                            # (/d/<id>) and a share (/p/<id>), a share's with its Report link
+                            # HTML, no script; and viewer.ts, the viewer's pages of the account's home (/home) and of a
+                            # document or a share (both /p/<id>, by what the id is), a share's with its Report link
 src/pages/page.ts           # every page's frame: its policy, its header (the mark, GitHub, Discord, signing in) and
                             # footer, and its style in the palette's colours
 src/pages/site.ts           # GET / (the landing page; a signed-in visitor goes to /home) and GET /install, the

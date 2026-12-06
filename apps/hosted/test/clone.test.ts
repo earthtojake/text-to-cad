@@ -35,7 +35,7 @@ describe("a share cloned", () => {
     expect(cloned.folder).toBe("bracket");
     expect(cloned.files.map((file) => [file.name, file.kind])).toEqual([
       ["bracket/parts/bracket.xbf", "xbf"], ["bracket/parts/bracket.py", "py"], ["bracket/parts/plate.step", "step"]]);
-    expect(cloned.files[0].link).toBe(`${ORIGIN}/d/${cloned.files[0].id}`);
+    expect(cloned.files[0].link).toBe(`${ORIGIN}/p/${cloned.files[0].id}`);
     expect(cloned.modules).toEqual([{ name: "bracket/parts/bracket.py", code: "print('bracket')" }]);
     expect(cloned.left_out).toEqual([]);
 
@@ -73,7 +73,7 @@ describe("a share cloned", () => {
     const bob = await fresh();
     await refusal(await clone(bob, {}), 400, "bad_request");
     await refusal(await clone(bob, { link: 7 }), 400, "bad_request");
-    await refusal(await clone(bob, { link: `${ORIGIN}/d/${newId()}` }), 400, "bad_request");
+    await refusal(await clone(bob, { link: `${ORIGIN}/x/${newId()}` }), 400, "bad_request");
     expect((await refusal(await clone(bob, { link: `${ORIGIN}/${newId()}#key` }), 400, "bad_request")).hint)
       .toContain("cad clone");
     await refusal(await clone(bob, { link: `${ORIGIN}/p/${newId()}` }), 404, "not_found");

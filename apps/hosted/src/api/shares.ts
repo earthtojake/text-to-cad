@@ -15,7 +15,7 @@ import type { Context } from "../worker";
 import { accountOf, storageOf } from "./common";
 import { packAnswer } from "./documents";
 import { packsOf } from "./manifest";
-import { named } from "./names";
+import { ownFile } from "./verbs";
 import { zipAnswer } from "./zip";
 
 const HEX_SHA256 = /^[0-9a-f]{64}$/;
@@ -36,7 +36,7 @@ function linksOf(origin: string, id: string) {
   return { link: `${origin}/p/${id}`, zip: `${origin}/p/${id}.zip` };
 }
 
-/** `POST /v1/shares {"source": <name, id or /d/ link>, "with_source": true}`: the document's share made (`201`), or moved to its
+/** `POST /v1/shares {"source": <name, id or link>, "with_source": true}`: the document's share made (`201`), or moved to its
  * current revision (`200`). A document has one share at most. */
 export async function makeShare(context: Context): Promise<Response> {
   let body: { source?: unknown; with_source?: unknown } | null = null;
@@ -52,10 +52,7 @@ export async function makeShare(context: Context): Promise<Response> {
   }
   const storage = storageOf(context);
   const account = accountOf(context);
-  // A name, an id, or the document's own link.
-  const id = /^https?:\/\/[^/]+\/d\/([A-Za-z0-9_-]{22})$/.exec(source)?.[1] ?? (ID.test(source) ? source : null);
-  const row = id !== null ? await storage.fileById(account, id)
-    : "problem" in named(source) ? null : await storage.file(account, source);
+  const row = await ownFile(storage, account, source);
   if (!row) return refuse("not_found", `You have no document ${JSON.stringify(source)}.`);
   if (row.kind === "py") return refuse("bad_request", "A module is not shared: share a document it builds.");
   if (await takenDown(storage, row.account, row.id, row.revision)) {
@@ -100,7 +97,7 @@ export async function sharesOf(env: Env, origin: string, account: string) {
 }
 
 /** The share of an id, from D1; null for an id it does not hold. */
-async function shareOf(context: Context, id: string): Promise<ShareRow | null> {
+export async function shareOf(context: Context, id: string): Promise<ShareRow | null> {
   if (!ID.test(id)) return null;
   return context.env.DB.prepare("SELECT s.*, f.name FROM shares s JOIN files f ON f.id = s.file WHERE s.id = ?1")
     .bind(id).first<ShareRow>();

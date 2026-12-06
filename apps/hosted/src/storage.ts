@@ -139,7 +139,7 @@ export class HostedStorage implements Storage {
       revision: row.revision,
       created: row.created,
       updated: row.updated,
-      link: row.kind === "py" ? null : `${this.origin}/d/${row.id}`,
+      link: row.kind === "py" ? null : `${this.origin}/p/${row.id}`,
       share: row.share_id === null ? null
         : { id: row.share_id, link: `${this.origin}/p/${row.share_id}`, revision: row.share_revision! },
       made_by: row.made_by_build === null ? null : { build: row.made_by_build, module: row.made_by_module ?? "" },
