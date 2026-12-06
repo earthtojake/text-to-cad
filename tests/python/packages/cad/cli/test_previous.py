@@ -2056,11 +2056,113 @@ class BoundEffectsTest(unittest.TestCase):
         self.assertEqual(set(self.taken(self.build()).values()), {"xbf"})
 
 
+BUILT = """
+import build123d as bd
+from cad._engine import model
+
+import built_brackets
+import built_helpers
+
+BASE = built_helpers.make(2)
+BRACKET = built_brackets.Bracket(2)
+
+
+@model("XBF/based.xbf")
+def based():
+    return BASE
+
+
+@model("XBF/bracketed.xbf")
+def bracketed():
+    return BRACKET
+
+
+@model("XBF/plain.xbf")
+def plain():
+    return bd.Box(1, 1, 1)
+"""
+
+BUILT_HELPERS = """
+import build123d as bd
+
+
+def make(size):
+    with bd.BuildPart() as part:
+        bd.Box(size + {grow}, 1, 1)
+    return part.part
+"""
+
+BUILT_BRACKETS = """
+import build123d as bd
+
+
+class Bracket(bd.BasePartObject):
+    def __init__(self, size, mode=bd.Mode.ADD):
+        super().__init__(part=bd.Box(size + {widen}, 1, 1), mode=mode)
+"""
+
+
+class BuilderEffectsTest(unittest.TestCase):
+    """What build123d builds is no effect of a module's load: a helper in builder mode whose part a top-level name
+    is bound to (``BASE = make(2)``), and a build123d object of the model's own, made through ``super().__init__``,
+    make that name's value alone. An edit to either builds what reads the name, takes the rest, and the worker
+    builds on."""
+
+    MODELS = ("based", "bracketed", "plain")
+
+    def setUp(self) -> None:
+        import sys
+
+        from cad._engine.kernel import memo
+
+        self.folder = Path(tempfile.mkdtemp(prefix="engine-built-")).resolve()
+        self.addCleanup(shutil.rmtree, self.folder, ignore_errors=True)
+        self.script = self.folder / "built.py"
+        self.values = {"grow": 0, "widen": 0}
+        self.write()
+        sys.path.insert(0, str(self.folder))
+        self.addCleanup(sys.path.remove, str(self.folder))
+        for name in ("built_helpers", "built_brackets"):
+            self.addCleanup(sys.modules.pop, name, None)
+        engine_restart.restart()
+        self.addCleanup(engine_restart.restart)
+        memo.install()
+
+    def write(self, **values: Any) -> None:
+        self.values.update(values)
+        self.script.write_text(textwrap.dedent(BUILT), encoding="utf-8")
+        (self.folder / "built_helpers.py").write_text(textwrap.dedent(BUILT_HELPERS.format(**self.values)),
+                                                      encoding="utf-8")
+        (self.folder / "built_brackets.py").write_text(textwrap.dedent(BUILT_BRACKETS.format(**self.values)),
+                                                       encoding="utf-8")
+
+    def taken(self) -> dict[str, Any]:
+        reports = engine_restart.build(self.script, list(self.MODELS), cwd=self.folder)
+        for report in reports:
+            self.assertTrue(report["ok"], report)
+        return {report["model"].rpartition("::")[2]: report["cache"]["from"] if report["cache"]["used"]
+                else report["facts"]["bounds"][0] for report in reports}
+
+    def test_an_edit_to_what_build123d_builds_at_the_load_builds_what_reads_it(self) -> None:
+        self.assertEqual(self.taken(), {"based": 2.0, "bracketed": 2.0, "plain": 1.0})
+        self.assertEqual(set(self.taken().values()), {"memory"})
+        # A shape has no canonical form: a body that reads one is held to the bytes of the script, which holds it,
+        # and of the modules it imports.
+        self.write(grow=1)  # the helper in builder mode
+        self.assertEqual(self.taken(), {"based": 3.0, "bracketed": 2.0, "plain": "memory"})
+        self.write(widen=1)  # the object of the model's own
+        self.assertEqual(self.taken(), {"based": 3.0, "bracketed": 3.0, "plain": "memory"})
+        engine_restart.restart()  # a fresh worker takes what the warm one built
+        self.assertEqual(set(self.taken().values()), {"xbf"})
+
+
 ACTS = """
 import contextlib
 import dataclasses
 import functools
 import random
+
+import build123d as bd
 
 
 def setup():
@@ -2169,6 +2271,72 @@ class SeededSpec:
 
     def __post_init__(self):
         random.seed(5)
+
+
+REGISTERED = []
+
+
+def plate(width):
+    with bd.BuildPart() as part:
+        bd.Box(width, 2, 1)
+        bd.fillet(part.edges().group_by(bd.Axis.Z)[-1], 0.1)
+    return part.part
+
+
+def ribs():
+    bd.Box(1, 1, 3)
+
+
+def seeded_plate(width):
+    with bd.BuildPart() as part:
+        bd.Box(width, 2, 1)
+    random.seed(6)
+    return part.part
+
+
+def lettered():
+    with bd.BuildSketch() as sketch:
+        bd.Text("a", 1)
+    return sketch.sketch
+
+
+class Holder(dict):
+    def __init__(self, width):
+        super().__init__(width=width)
+
+
+class Bracket(bd.BasePartObject):
+    def __init__(self, width, mode=bd.Mode.ADD):
+        super().__init__(part=bd.Box(width, 1, 1), mode=mode)
+        REGISTERED.append(self)
+
+
+class SeededBase:
+    def __init__(self):
+        random.seed(7)
+
+
+class SeededChild(SeededBase):
+    def __init__(self):
+        super().__init__()
+
+
+class SeededGrandchild(SeededChild):
+    pass
+
+
+class Configured:
+    def __init__(self):
+        super().configure()
+
+
+class Configuring:
+    def configure(self):
+        random.seed(8)
+
+
+class ConfiguredLater(Configured, Configuring):
+    pass
 """
 
 
@@ -2253,6 +2421,40 @@ class StatementsThatActTest(unittest.TestCase):
                        "import random\nif __name__ == '__main__':\n    random.seed(2)\n"):
             with self.subTest(source=source):
                 self.assertFalse(self.acts(source))
+
+    def test_what_build123d_builds_and_an_initializer_reached_through_super_are_none(self) -> None:
+        # Made for what they do, build123d's objects and operations add what they make to the builder active where
+        # they are made, which a ``with`` of the load made: a value a body counts where it reads it.
+        for source in ("from acts_helpers import plate\nPLATE = plate(3)\n",
+                       "import build123d as bd\nfrom acts_helpers import ribs\nwith bd.BuildPart() as PART:\n    ribs()\n",
+                       "import build123d as bd\nbd.Box(1, 2, 3)\n_ = bd.Box(1, 2, 3)\n",
+                       "from acts_helpers import Holder\nHOLDER = Holder(3)\n",
+                       "from acts_helpers import Bracket\nBRACKET = Bracket(3)\n",
+                       "import build123d as bd\nfrom acts_helpers import Bracket\nwith bd.BuildPart() as PART:\n"
+                       "    Bracket(2)\n"):
+            with self.subTest(source=source):
+                self.assertFalse(self.acts(source))
+
+    def test_build123d_beyond_what_it_builds_and_what_super_reaches_act_where_they_act(self) -> None:
+        for source in ("from acts_helpers import seeded_plate\nPLATE = seeded_plate(3)\n",
+                       "from acts_helpers import lettered\nLETTERED = lettered()\n",
+                       "import build123d as bd\nfrom pathlib import Path\nwith bd.BuildPart() as PART:\n"
+                       "    bd.Box(1, 1, 1)\nbd.export_brep(PART.part, str(Path(__file__).with_suffix('.brep')))\n",
+                       "import build123d as bd\nBOX = bd.Box(1, 1, 1)\nbd.Box.move(BOX, bd.Location((1, 0, 0)))\n",
+                       "from OCP.Interface import Interface_Static\nInterface_Static.IVal_s('write.precision.mode')\n",
+                       "import build123d as bd\nfrom acts_helpers import labelled\nPART = labelled(bd.Box(1, 1, 1))\n",
+                       "from acts_helpers import SeededChild\nCHILD = SeededChild()\n",
+                       "from acts_helpers import SeededGrandchild\nGRANDCHILD = SeededGrandchild()\n",
+                       "from acts_helpers import ConfiguredLater\nCONFIGURED = ConfiguredLater()\n",
+                       "import build123d as bd\nimport acts_helpers\nclass Listed(bd.BasePartObject):\n"
+                       "    def __init__(self):\n        super().__init__(part=bd.Box(1, 1, 1))\n"
+                       "        acts_helpers.REGISTERED.append(self)\nLISTED = Listed()\n",
+                       "class Holder(dict):\n    def __init__(self):\n        def inner(other):\n"
+                       "            super().__init__()\n        inner(self)\nHOLDER = Holder()\n",
+                       "class Holder(dict):\n    def __init__(self):\n        super(Holder, self).__init__()\n"
+                       "HOLDER = Holder()\n"):
+            with self.subTest(source=source):
+                self.assertTrue(self.acts(source))
 
 
 class EnvironmentTest(unittest.TestCase):
