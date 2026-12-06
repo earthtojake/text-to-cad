@@ -701,6 +701,8 @@ def _audited(event: str, args: tuple) -> None:
         return
     if event == "socket.connect" and _paired():
         return
+    if event == "_winapi.CreateProcess" and _popened():
+        return
     if (event in _THREAD_HEARD and (_THREADS or _BUILDING) and getattr(_LOCAL, "run", None) is None
             and getattr(_LOCAL, "sampling", None) is None and not getattr(_LOCAL, "hashing", False)):
         _borrowed(event, args)
@@ -926,6 +928,19 @@ def _paired() -> bool:
         return False
 
 
+def _popened() -> bool:
+    """Whether the ``_winapi.CreateProcess`` being heard is ``subprocess``'s own call (Windows), whose
+    ``subprocess.Popen`` said the program first, and by its name: one start, said once. Any other caller's
+    (``multiprocessing``'s) is said by this event alone (``_start_said``)."""
+    try:
+        frame = sys._getframe(1)
+        while frame is not None and frame.f_globals.get("__name__") == __name__:  # past the hearing
+            frame = frame.f_back
+        return frame is not None and frame.f_globals.get("__name__") == "subprocess"
+    except Exception:  # noqa: BLE001 - an audit hook never fails what it hears
+        return False
+
+
 def _started_by_model(otherwise: bool = False) -> bool:
     """Whether what is being heard -- a process started or connected to, a thread started, a file read through a
     reader -- is the model's doing: the innermost frame of first-party code or the engine's (``_whose``) is
@@ -943,7 +958,9 @@ def _started_by_model(otherwise: bool = False) -> bool:
 
 
 def _start_said(event: str, args: tuple) -> str:
-    """A start (``_STARTS``) as the build says it (``build``): the program by its name, or what was connected to."""
+    """A start (``_STARTS``) as the build says it (``build``): the program by its name, or what was connected to.
+    ``_winapi.CreateProcess`` by its application alone: the Pythons released so far hand its event the command
+    line's object where its text is expected, which reads as no program's name."""
     if event == "socket.connect":
         address = args[1]
         if isinstance(address, tuple):  # (host, port, ...)
@@ -951,10 +968,12 @@ def _start_said(event: str, args: tuple) -> str:
         return f"connects to {os.fsdecode(address) if isinstance(address, bytes) else address}"
     if event in ("os.fork", "os.forkpty"):
         return "forks its process"
-    if event == "os.system" or (event in ("subprocess.Popen", "_winapi.CreateProcess") and not args[0]
+    if event == "os.system" or (event == "subprocess.Popen" and not args[0]
                                 and isinstance(args[1], (str, bytes))):  # a command line
         line = os.fsdecode(args[0] if event == "os.system" else args[1]).strip()
         program = line[1:].partition('"')[0] if line.startswith('"') else line.partition(" ")[0]
+    elif event == "_winapi.CreateProcess":
+        program = args[0] or ""
     else:
         program = args[1] if event == "os.spawn" else args[0] or args[1]
         if isinstance(program, (list, tuple)):

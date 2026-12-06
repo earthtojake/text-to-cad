@@ -1025,6 +1025,17 @@ class ProgramTest(unittest.TestCase):
         self.assertEqual(_counts(report), (1, 0))
         self.assertAlmostEqual(report["facts"]["bounds"][0], 5.0, places=3)
 
+    def test_a_program_subprocess_starts_on_windows_is_said_once_and_by_its_name(self) -> None:
+        # Windows' own event of a start follows ``subprocess``'s, which named the program: it is not said again.
+        namespace = {"__name__": "subprocess", "heard": memo._popened}
+        exec("def start():\n    return heard()\n", namespace)
+        self.assertTrue(namespace["start"]())
+        self.assertFalse(memo._popened(), "any other caller's is said by that event")
+        # Its command line is no text on the Pythons released so far: the application alone names the program.
+        tool = os.path.join("tools", "mesher.exe")
+        self.assertEqual(memo._start_said("_winapi.CreateProcess", (tool, "\x01", None)), "starts mesher.exe")
+        self.assertEqual(memo._start_said("_winapi.CreateProcess", (None, "\x01", None)), "starts a program")
+
     @unittest.skipUnless("forkserver" in multiprocessing.get_all_start_methods(), "no fork server on this platform")
     def test_a_body_that_asks_a_fork_server_for_a_process_runs_on_every_build(self) -> None:
         self.build("served")  # the fork server starts
