@@ -181,7 +181,10 @@ class DrawingTest(unittest.TestCase):
                           if layer.dxf.name in {"CUT", "ENGRAVE", "BEND"}},
                          {"CUT": "Continuous", "ENGRAVE": "Continuous", "BEND": "DASHED"})
         self.assertIn("DASHED", document.linetypes)
-        self.assertEqual(engine_dxf.layer_table_intents(document).get("BEND", "bend"), "bend")
+        # The file's own layer table says so, by the line type, whatever a reader makes of the name.
+        intents = engine_dxf.layer_table_intents(document)
+        self.assertEqual({name: intents.get(name) for name in ("CUT", "ENGRAVE", "BEND")},
+                         {"CUT": None, "ENGRAVE": None, "BEND": "bend"})
 
     def test_the_order_of_layers_and_edges_is_the_content_s(self) -> None:
         self.assertTrue(self.reports["forward"]["ok"] and self.reports["backward"]["ok"], self.reports)
@@ -361,7 +364,9 @@ class DrawingChecksTest(unittest.TestCase):
         # A layer the file does not plot, or draws dashed, is construction, not a cut path.
         layered = self.document()
         layered.layers.add("KORPUS").dxf.plot = 0
+        layered.layers.add("KANTE", linetype="DASHED")
         layered.modelspace().add_line((0, 0), (10, 0), dxfattribs={"layer": "KORPUS"})
+        layered.modelspace().add_line((0, 5), (10, 5), dxfattribs={"layer": "KANTE"})
         self.assertEqual(self.codes(layered), set())
 
 

@@ -341,10 +341,11 @@ _ANNOTATION_TYPES = frozenset({"TEXT", "MTEXT", "DIMENSION", "LEADER", "MULTILEA
 _TOLERANCE = 1e-6
 # What a dimensioned drawing has and a cut layout never does.
 _APPARATUS_TYPES = frozenset({"DIMENSION", "LEADER", "MULTILEADER", "ARC_DIMENSION"})
-# Standard line types with an ISO 128 / ASME Y14.2 meaning other than "cut here".
-_ANNOTATION_LINETYPES = frozenset({"hidden", "hidden2", "hiddenx2", "center", "center2", "centerx2", "centre",
-                                   "phantom", "phantom2", "phantomx2", "dashdot", "dashdot2", "dashdotx2", "divide",
-                                   "dot"})
+# Standard line types with an ISO 128 / ASME Y14.2 meaning other than "cut here". DASHED is ISO 128's
+# dashed line, the one a hidden edge or a bend line is drawn in.
+_ANNOTATION_LINETYPES = frozenset({"hidden", "hidden2", "hiddenx2", "dashed", "dashed2", "dashedx2", "center",
+                                   "center2", "centerx2", "centre", "phantom", "phantom2", "phantomx2", "dashdot",
+                                   "dashdot2", "dashdotx2", "divide", "dot"})
 
 
 @dataclass(frozen=True)
