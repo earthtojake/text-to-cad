@@ -538,7 +538,9 @@ def _hear_working_folder() -> None:
     """Hear the working folder read (``_cwd_read``), which no audit event says: ``os.getcwd`` and ``os.getcwdb``, and
     on Windows the call ``os.path.abspath`` makes a relative path absolute by, each called through a function that
     says so first. ``os.path.abspath`` and ``realpath``, and ``pathlib``'s ``cwd``, ``absolute`` and ``resolve``, ask
-    them as they run, and only of a relative path."""
+    them as they run, of a relative path; on Windows before Python 3.13 ``realpath`` (and so ``resolve``) asks
+    ``os.getcwd`` first, whatever the path, which is no reading of the folder where the path is anchored
+    (``_path_asked``)."""
     def heard(ask: Callable[..., Any]) -> Callable[..., Any]:
         @functools.wraps(ask)
         def asked() -> Any:
@@ -613,6 +615,8 @@ def _cwd_read() -> None:
     _LOCAL.cwd = True
     try:
         frame = sys._getframe(2)  # what asked: past this function and the one it was asked through
+        if _path_asked(frame):
+            return
         while frame is not None:
             whose = _whose(frame.f_code.co_filename)
             if whose == "engine":
@@ -637,6 +641,20 @@ def _cwd_read() -> None:
         return
     finally:
         _LOCAL.cwd = False
+
+
+def _path_asked(frame: Any) -> bool:
+    """Whether the working folder was asked by a function of ``os.path`` on its way to a path it was given that the
+    folder does not change: its ``path``, as it stands, anchored (``_anchored``). Those functions ask it to make that
+    path absolute, mostly only where it is relative; Windows' ``realpath`` before Python 3.13 asks first, whatever
+    the path, so ``Path(__file__).resolve()`` reads no folder."""
+    if frame.f_globals.get("__name__") not in ("ntpath", "posixpath"):
+        return False
+    path = frame.f_locals.get("path")
+    try:
+        return path is not None and _anchored(os.fsdecode(path))
+    except (TypeError, ValueError):
+        return False
 
 
 # The bits of an ``os.open`` flag that say how it opens its file: ``O_ACCMODE`` where the system names it (POSIX),

@@ -18,6 +18,7 @@ import time
 import unittest
 from pathlib import Path
 from typing import Any
+from unittest import mock
 
 from cad._engine import build as engine_build
 from cad._engine import document, previous
@@ -1080,6 +1081,22 @@ class WorkingFolderTest(unittest.TestCase):
         engine_restart.restart()
         self.assertEqual(self.build("beside", self.other)["cache"], {"used": True, "from": "xbf"})
         self.assertNotIn("folder", [row[0] for row in previous.of(self.folder / "beside.xbf")["inputs"]])
+
+    def test_a_path_resolved_where_realpath_asks_the_working_folder_first_reads_it_only_when_relative(self) -> None:
+        # Windows' os.path.realpath before Python 3.13 asks os.getcwd() first, whatever the path, and Path.resolve
+        # with it: run here as that one does, on every system.
+        import ntpath
+
+        names = {"__name__": "ntpath", "os": os, "normpath": os.path.normpath, "_realpath": os.path.realpath}
+        exec(compile(textwrap.dedent("""
+            def realpath(path, *, strict=False):
+                path = normpath(path)
+                cwd = os.getcwd()  # first, whatever the path
+                return _realpath(path, strict=strict)
+        """), ntpath.__file__, "exec"), names)
+        with mock.patch.object(os.path, "realpath", names["realpath"]):
+            self.test_a_model_that_names_its_files_by_their_own_paths_is_taken_from_any_folder()
+            self.held_to_the_folder("resolved", self.absolute)
 
 
 # Models made of what a folder holds: a body that globs it, one that walks it and its folders, and one made of the

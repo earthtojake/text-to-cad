@@ -114,8 +114,9 @@ arguments -- is one coarse entry above its calls, kept in the worker's memory
 - the working folder it began in, where it named a file by a relative path -- opened, read through
   the engine or past it, or a text's font -- or read the working folder to make a name absolute
   (`Path("cfg.json").resolve()`, `Path.cwd() / "cfg.json"`, `os.path.abspath("cfg.json")`: `os.getcwd` is heard
-  as its code or a library's asks it, the engine's own asking aside; `kernel/memo.py`, `_relative_named`,
-  `_cwd_read`): from another folder the same name is another file, so a run in another working folder runs
+  as its code or a library's asks it, the engine's own asking aside, and an `os.path` function's on its way to an
+  anchored path, as Windows' `realpath` (and `Path.resolve`) before Python 3.13 asks it first, whatever the path;
+  `kernel/memo.py`, `_relative_named`, `_cwd_read`): from another folder the same name is another file, so a run in another working folder runs
   it, and its closure holds the folder (**Build closure**). On Windows a path with a root and no drive (`\x`)
   is relative too, a file on the working folder's drive. The same holds a body to the folder the script's
   load resolved its relative paths in, or read, where the body is held to the files the load read (below);
