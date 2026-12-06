@@ -586,18 +586,21 @@ def _cwd_read() -> None:
     (``Path("cfg.json").resolve()``, ``Path.cwd() / "cfg.json"``, ``os.path.abspath("cfg.json")``) names that
     folder's file as the relative name does. The engine's own reading is not the model's: the innermost frame of
     first-party code or the engine's (``_whose``) says whose it is. On a thread the model's code started, it is read
-    for what the thread works for (``_lent_log``): the body running in its run, or its load."""
+    for what the thread works for (``_working_for``): the body running in its run, or its load; on any other while
+    something builds, where the model's code asked (``_borrowed``), for whatever builds."""
     if getattr(_LOCAL, "hashing", False) or getattr(_LOCAL, "cwd", False):
         return
     log = getattr(_LOCAL, "sampling", None)
     state = getattr(_LOCAL, "run", None)
+    held: list | None = None  # what a thread other than a build's own works for
+    own = True  # whether a library's code asking is the model's: not on a thread no model code started
     if log is None and state is None:
         lent = _lent() if _THREADS else None
-        log = _lent_log(lent)
-        if log is None:
-            state = lent() if isinstance(lent, weakref.ref) else None
-            if state is None or state.loaded_in is not None:
-                return
+        if lent is None:
+            lent, own = _ANY_BUILD, False
+        held = _working_for(lent)
+        if not held:
+            return
     elif log is None:
         if state is None or state.depth:
             return
@@ -617,7 +620,16 @@ def _cwd_read() -> None:
             if whose == "model":
                 break
             frame = frame.f_back
-        if log is None:
+        if frame is None and not own:
+            return
+        if held is not None:
+            for found in held:
+                body = _innermost(found)
+                if body is not None:
+                    _relative_named(body)
+                elif isinstance(found, _Run):
+                    _load_relative(found)
+        elif log is None:
             _load_relative(state)
         else:
             _relative_named(log)
@@ -655,19 +667,18 @@ def _audited(event: str, args: tuple) -> None:
     A file named by a relative path holds the body to the working folder it began in as well
     (``_relative_named``): run from another folder, the same name is another file.
 
-    A thread the model's code started (``_thread_heard``) is heard too: what it takes in leaves the body it works for,
-    or the load, with no key (``_thread_took``).
+    A thread the model's code started (``_thread_heard``) is heard too, and the model's code on any other thread while
+    something builds (``_borrowed``): what it takes in leaves the body it works for, or the load, with no key
+    (``_thread_took``).
 
     A file opened to write, by whatever code, while a build runs: the build hashes it at every ask from then on
     (``_unhold``)."""
     if event in _THREAD_STARTS:
         _thread_heard(args)
         return
-    if (event in _THREAD_HEARD and _THREADS and getattr(_LOCAL, "run", None) is None
+    if (event in _THREAD_HEARD and (_THREADS or _BUILDING) and getattr(_LOCAL, "run", None) is None
             and getattr(_LOCAL, "sampling", None) is None and not getattr(_LOCAL, "hashing", False)):
-        lent = _lent()
-        if lent is not None:
-            _thread_took(lent, event, args)
+        _borrowed(event, args)
     if event == "exec":
         _exec_heard(args)
         return
@@ -802,7 +813,9 @@ def _listed_by_model(otherwise: bool = False) -> bool:
     module search path to find a module, when they choose to, and ``importlib.metadata`` lists them for what is
     installed: a module a body imports is code it loads (``_BodyLog.code``), never a folder it read. With no such
     frame, ``otherwise``: on a thread the model started, its own (``_thread_took``)."""
-    frame = sys._getframe(3)  # what listed: past this function, ``_listing_heard`` and ``_audited``
+    frame = sys._getframe(1)
+    while frame is not None and frame.f_globals.get("__name__") == __name__:  # what listed: past the hearing
+        frame = frame.f_back
     while frame is not None:
         if str(frame.f_globals.get("__name__", "")).partition(".")[0] in ("importlib", "zipimport"):
             return False
@@ -932,9 +945,15 @@ def _start_told(event: str, args: tuple) -> str:
 _THREAD_STARTS = frozenset({"_thread.start_new_thread", "_thread.start_joinable_thread"})
 # What a thread the model started is heard taking in (``_thread_took``).
 _THREAD_HEARD = frozenset({"open", "exec", "os.listdir", "os.scandir"}) | _STARTS
-# The threads the model's code started (``_thread_heard``), each with what it works for: the run it was started in, by a
-# weak reference (a pool's threads may outlive it), or the log of the motion's function being sampled.
+# The threads the model's code started (``_thread_heard``), each with what it was started for: the run it was started
+# in, by a weak reference (a pool's threads may outlive it), the log of the motion's function being sampled, or
+# ``_ANY_BUILD`` (started while nothing built). What it works for as it takes something in: ``_working_for``.
 _THREADS: "weakref.WeakKeyDictionary[threading.Thread, Any]" = weakref.WeakKeyDictionary()
+# What builds in this process now, by id: each run (``run``), nested ones too, and each motion's function being
+# sampled (``listened``).
+_BUILDING: dict[int, Any] = {}
+# What a thread started while nothing built works for: whatever builds as it takes something in (``_working_for``).
+_ANY_BUILD = object()
 
 
 def _hear_threads() -> None:
@@ -963,11 +982,12 @@ def _hear_threads() -> None:
 
 def _thread_heard(args: tuple) -> None:
     """A thread started (``_THREAD_STARTS``), heard. By the model's code, or a library's it called
-    (``_started_by_model``) -- while a body runs, as the script loads, as a motion's function is sampled, or on a
-    thread the model started --, the thread works for that run, or that sampling (``_THREADS``), and what it takes in
-    is heard (``_thread_took``). The engine's own threads are no model's: what they read is never a body's input. A
-    thread started past ``threading``, by ``_thread.start_new_thread`` itself, is known by no name to hear it by: the
-    body that started it, or the load, has no key."""
+    (``_started_by_model``) -- while a body runs, as the script loads, as a motion's function is sampled, on a thread
+    the model started, or while nothing builds (a program's own code, between its builds) --, the thread is the
+    model's (``_THREADS``), and what it takes in is heard (``_thread_took``) for what it works for then
+    (``_working_for``). The engine's own threads are no model's: what they read is never a body's input. A thread
+    started past ``threading``, by ``_thread.start_new_thread`` itself, is known by no name to hear it by: the body
+    that started it, or the load, has no key."""
     if getattr(_LOCAL, "hashing", False):
         return
     lent: Any = getattr(_LOCAL, "sampling", None)
@@ -978,10 +998,10 @@ def _thread_heard(args: tuple) -> None:
             if state.depth:
                 return
             lent = weakref.ref(state)
-        elif not _THREADS or (lent := _lent()) is None:
-            return
-        else:
+        elif (lent := _lent()) is not None:
             borrowed = True
+        else:
+            lent = _ANY_BUILD
     try:
         if not _started_by_model(otherwise=borrowed):
             return
@@ -998,57 +1018,104 @@ def _thread_heard(args: tuple) -> None:
 
 
 def _lent() -> Any:
-    """What this thread works for (``_THREADS``), where the model's code started it; None for any other thread."""
+    """What this thread was started for (``_THREADS``), where the model's code started it; None for any other
+    thread."""
     try:
         return _THREADS.get(threading.current_thread())
     except Exception:  # noqa: BLE001 - asked as an audit hook hears, which never fails what it hears
         return None
 
 
-def _lent_log(lent: Any) -> "_BodyLog | None":
-    """The log of what a thread the model started works for, now: the innermost body running in its run, or the
-    motion's function being sampled; None while no body runs, as the script loads."""
-    if not isinstance(lent, weakref.ref):
-        return lent
-    state = lent()
+def _working_for(lent: Any) -> list:
+    """What a thread the model's code started (``lent``, what it was started for: ``_THREADS``), or the model's code
+    on any other thread (``_ANY_BUILD``: ``_borrowed``), works for as it takes something in: the run, or the motion's
+    function being sampled, it was started in while that still builds, with the runs nested in it; else everything
+    building in the process now (``_BUILDING``). A thread a library keeps -- a pool its module made once, which a
+    worker keeps with the module from one build to the next -- outlives the build that started it, and the next build
+    hands it its work; one build runs at a time in a worker, but a nested run, or a program's builds on threads of
+    their own, build beside it, and each is held. While nothing builds, nothing: what such a thread takes in then
+    is no body's (**Body retention**)."""
+    found = lent() if isinstance(lent, weakref.ref) else lent
+    building = list(_BUILDING.values())
+    if found is None or _BUILDING.get(id(found)) is not found:
+        return building
+    held = []
+    for each in building:
+        outer = each
+        while outer is not None and outer is not found:
+            outer = getattr(outer, "previous", None)
+        if outer is found:
+            held.append(each)
+    return held
+
+
+def _innermost(found: Any) -> "_BodyLog | None":
+    """The log a thread working for ``found`` (``_working_for``) takes in for: the motion's function being sampled, or
+    the innermost body running in the run; None while no body runs, as the script loads."""
+    if not isinstance(found, _Run):
+        return found
     try:
-        return None if state is None else state.bodies[-1]
+        return found.bodies[-1]
     except IndexError:
         return None
 
 
 def _took(lent: Any, took: str) -> None:
     """What a thread the model started took in (``took``, as the build says it), which no key holds: the engine cannot
-    tell which body's result it went to. The body running innermost in the thread's run as it took it in has no key,
-    and its callers with it; while no body runs, as the script loads, the load (``_Run.starting``), which leaves a body
-    held to it no key (``_hold_code``); or the motion's function being sampled."""
-    log = _lent_log(lent)
-    if log is None:
-        state = lent() if isinstance(lent, weakref.ref) else None
-        if state is not None and took not in state.starting:
-            state.starting.append(took)
+    tell which body's result it went to. For each it works for (``_working_for``): the body running innermost as it
+    took it in has no key, and its callers with it; while no body runs, as the script loads, the load
+    (``_Run.starting``), which leaves a body held to it no key (``_hold_code``); or the motion's function being
+    sampled."""
+    for found in _working_for(lent):
+        log = _innermost(found)
+        if log is None:
+            if took not in found.starting:
+                found.starting.append(took)
+            continue
+        log.retainable = log.keyed = False
+        if took not in log.started:  # a thread may read one file many times
+            log.started.append(took)
+
+
+def _borrowed(event: str, args: tuple) -> None:
+    """What a thread other than a build's own took in (``_audited``): on a thread the model's code started, heard
+    (``_thread_took``); on any other while something builds, where the model's code asked for it (``_started_by_model``:
+    a body's own function handed to a library's pool whose thread no model code started), heard for whatever builds
+    now. A library's own code on such a thread is none of the model's: the engine cannot tell it from a thread of its
+    own, or of a library's, that reads for itself (**Body retention**)."""
+    lent = _lent()
+    if lent is not None:
+        _thread_took(lent, event, args)
         return
-    log.retainable = log.keyed = False
-    if took not in log.started:  # a thread may read one file many times
-        log.started.append(took)
+    if not _BUILDING:
+        return
+    try:
+        if not _started_by_model():
+            return
+    except Exception:  # noqa: BLE001 - an audit hook never fails what it hears
+        return
+    _thread_took(_ANY_BUILD, event, args, otherwise=False)
 
 
-def _thread_took(lent: Any, event: str, args: tuple) -> None:
+def _thread_took(lent: Any, event: str, args: tuple, otherwise: bool = True) -> None:
     """What a thread the model's code started took in (``_THREADS``), heard as a body's own taking would be
     (``_audited``): a file it opened to read -- not Python's own, not a library's --, a folder it listed -- not the
     import system's, nor the engine's (``_listed_by_model``) --, a program it started or a process it connected to,
-    each leaves what the thread works for with no key (``_took``); code of a first-party file it ran is code that body
-    loads (``_BodyLog.code``), as a body's own is. Within a patched call too, which runs plain on such a thread."""
+    each leaves what the thread works for (``_working_for``) with no key (``_took``); code of a first-party file it ran
+    is code that body loads (``_BodyLog.code``), as a body's own is. Within a patched call too, which runs plain on
+    such a thread. ``otherwise``: whether a library's code on it is the model's, as on a thread the model started
+    (``_borrowed``)."""
     try:
         if event == "exec":
             code = args[0]
-            log = _lent_log(lent)
-            if log is not None and isinstance(code, types.CodeType) and kernel_trace.first_party_file(
-                    code.co_filename):
-                log.code[os.path.abspath(code.co_filename)] = None
+            if isinstance(code, types.CodeType) and kernel_trace.first_party_file(code.co_filename):
+                for found in _working_for(lent):
+                    log = _innermost(found)
+                    if log is not None:
+                        log.code[os.path.abspath(code.co_filename)] = None
             return
         if event in _STARTS:
-            if _started_by_model(otherwise=True):
+            if _started_by_model(otherwise=otherwise):
                 _took(lent, _start_told(event, args))
             return
         path = "." if not args or args[0] is None else args[0]
@@ -1056,7 +1123,7 @@ def _thread_took(lent: Any, event: str, args: tuple) -> None:
             return
         name = os.fsdecode(path)
         if event != "open":
-            if _listed_by_model(otherwise=True) and not _library_file(name):
+            if _listed_by_model(otherwise=otherwise) and not _library_file(name):
                 _took(lent, f"lists {os.path.basename(os.path.abspath(name))}" + _ON_A_THREAD)
             return
         mode = args[1]
@@ -1069,9 +1136,11 @@ def _thread_took(lent: Any, event: str, args: tuple) -> None:
         if name.endswith(".pyc") or _library_file(name):
             return
         if name.endswith(".py"):
-            log = _lent_log(lent)
-            if log is not None and _model_asked(otherwise=True):
-                log.code[os.path.abspath(name)] = None
+            if _model_asked(otherwise=otherwise):
+                for found in _working_for(lent):
+                    log = _innermost(found)
+                    if log is not None:
+                        log.code[os.path.abspath(name)] = None
             return
         _took(lent, f"reads {os.path.basename(name)}" + _ON_A_THREAD)
     except Exception:  # noqa: BLE001 - an audit hook never fails what it hears
@@ -1080,13 +1149,16 @@ def _thread_took(lent: Any, event: str, args: tuple) -> None:
 
 def _thread_read(values: tuple, kwargs: dict) -> None:
     """A file read through a reader given ``values`` and ``kwargs`` -- the engine's, build123d's importers, one past
-    them (``_READER_TARGETS``) -- by the model's code on a thread it started, where the reader runs plain: no key holds
-    it (``_took``)."""
+    them (``_READER_TARGETS``) -- on a thread the model's code started, or by the model's code on any other while
+    something builds (``_borrowed``), where the reader runs plain: no key holds it (``_took``)."""
     lent = _lent()
+    otherwise = lent is not None
     if lent is None:
-        return
+        if not _BUILDING:
+            return
+        lent = _ANY_BUILD
     try:
-        if not _started_by_model(otherwise=True):
+        if not _started_by_model(otherwise=otherwise):
             return
         path = _named_path(values, kwargs)
     except Exception:  # noqa: BLE001 - a reader never fails for what it is heard as
@@ -1541,7 +1613,7 @@ def _reader(call: str, original: Any, static: bool) -> Any:
             sampling.bypassed.append((call, _path_argument(args if static else args[1:], kwargs)))
             return original(*args, **kwargs)
         state = getattr(_LOCAL, "run", None)
-        if state is None and _THREADS:  # a thread the model started reads a file
+        if state is None and (_THREADS or _BUILDING):  # a thread the model started reads a file
             _thread_read(args if static else args[1:], kwargs)
         elif state is not None and not state.depth:
             named = _named_path(args if static else args[1:], kwargs)
@@ -2316,7 +2388,7 @@ def _wrap(label: str, function: Any, kind: str) -> Any:
             _non_destructive(args, kwargs)
         state = getattr(_LOCAL, "run", None)
         if state is None or state.depth:
-            if state is None and _THREADS and label in _FILE_OPS:  # a thread the model started reads a file
+            if state is None and (_THREADS or _BUILDING) and label in _FILE_OPS:  # read on another thread
                 _thread_read(args, kwargs)
             return function(*args, **kwargs)
         return _call(state, label, kind, function, args, kwargs)
@@ -2650,11 +2722,12 @@ def run(script_path: Path | None = None, *, program: str | None = None, model: A
     if outermost:
         _mark(program, model)
         _LOCAL.digests = _DIGESTS[id(digests)] = digests
-    _LOCAL.run = state
+    _LOCAL.run = _BUILDING[id(state)] = state
     try:
         yield state
     finally:
         _LOCAL.run = previous
+        _BUILDING.pop(id(state), None)
         state.trace.release()
         if outermost:
             _LOCAL.digests = None
@@ -3051,11 +3124,12 @@ def listened(sample: Callable[[], list]) -> list:
         return sample()
     log = _BodyLog()
     previous = getattr(_LOCAL, "sampling", None)
-    _LOCAL.sampling = log
+    _LOCAL.sampling = _BUILDING[id(log)] = log
     try:
         keys = sample()
     finally:
         _LOCAL.sampling = previous
+        _BUILDING.pop(id(log), None)
     if log.reads or log.listed:
         _hold_reads(log, None)
     _hold(held_by, log.checks)

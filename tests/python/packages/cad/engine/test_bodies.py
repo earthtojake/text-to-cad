@@ -1142,6 +1142,79 @@ def valued():  # a number: keyed by what it is
 _PAST_GIVEN = ": no key holds what another thread takes in, so it runs on every build"
 _THREAD_GIVEN = " on another thread" + _PAST_GIVEN
 
+# A library whose module keeps its pools: a worker keeps a library's modules from one build to the next, so a thread
+# one build started is there for the next one's work.
+KEEPS = """
+import json
+from concurrent.futures import ThreadPoolExecutor
+
+LAZY = None
+POOL = ThreadPoolExecutor(1)
+
+
+def read_json(path):  # on a pool made at the first call, and kept
+    global LAZY
+    if LAZY is None:
+        LAZY = ThreadPoolExecutor(1)
+
+    def load():
+        with open(path) as handle:
+            return json.load(handle)
+
+    return LAZY.submit(load).result()
+
+
+def run(function):  # a caller's own function, on the pool made as the module loaded
+    return POOL.submit(function).result()
+
+
+def read_on_pool(path):  # on that pool too
+    def load():
+        with open(path) as handle:
+            return json.load(handle)
+
+    return POOL.submit(load).result()
+"""
+
+KEPT = """
+import json
+from pathlib import Path
+
+import build123d as bd
+from cad._engine import model
+
+import keeps
+
+HERE = Path(__file__).parent
+
+
+def width():
+    return json.loads((HERE / "cfg.json").read_text())["w"]
+
+
+@model("XBF/kept.xbf")
+def kept():  # read on a library's pool, whose thread the first build started
+    return bd.Box(keeps.read_json(HERE / "cfg.json")["w"], 1, 1)
+
+
+@model("XBF/handed.xbf")
+def handed():  # its own function, run on a library's pool no model code started
+    return bd.Box(keeps.run(width), 1, 1)
+
+
+@model("XBF/between.xbf")
+def between():  # read on a library's pool whose thread the program started between its builds
+    return bd.Box(keeps.read_on_pool(HERE / "cfg.json")["w"], 1, 1)
+"""
+
+
+def _as_the_engine(source: str) -> dict:
+    """``source`` run as the engine's own code (compiled as one of its files): what it defines, and the threads it
+    starts, are the engine's, as a worker's own are."""
+    names: dict = {"__name__": "cad._engine.build"}
+    exec(compile(textwrap.dedent(source), engine_build.__file__, "exec"), names)
+    return names
+
 
 class ThreadTest(unittest.TestCase):
     """A body whose code starts a thread that reads a file, lists a folder or reads through a reader takes in what no
@@ -1162,6 +1235,22 @@ class ThreadTest(unittest.TestCase):
         (self.folder / "parts" / "a.txt").write_text("a", encoding="utf-8")
         bd.export_step(bd.Box(3, 1, 1), str(self.folder / "stock.step"))
         self.put(3)
+
+    def library(self) -> None:
+        """``KEPT``'s script, and ``KEEPS`` as an installed library it imports (a module in a ``site-packages``
+        folder on the module search path), which outlives each build as it would in a worker."""
+        from cad._engine.kernel import trace
+
+        site = self.folder / "lib" / "site-packages"
+        site.mkdir(parents=True)
+        (site / "keeps.py").write_text(textwrap.dedent(KEEPS), encoding="utf-8")
+        (self.folder / "kept.py").write_text(textwrap.dedent(KEPT), encoding="utf-8")
+        path = mock.patch.object(sys, "path", [str(site), *sys.path])
+        path.start()
+        self.addCleanup(path.stop)
+        trace._library_roots.cache_clear()
+        self.addCleanup(trace._library_roots.cache_clear)
+        self.addCleanup(sys.modules.pop, "keeps", None)
 
     def put(self, width: float) -> None:
         (self.folder / "cfg.json").write_text(json.dumps({"w": width}), encoding="utf-8")
@@ -1213,18 +1302,67 @@ class ThreadTest(unittest.TestCase):
         self.assertEqual(first["retention"]["fallbacks"].get("threads.py::computed"), None)
         self.assertEqual(_counts(self.build("computed")), (0, 1), "replayed")
 
+    def test_a_pool_a_library_keeps_reads_for_each_build_that_hands_it_work(self) -> None:
+        # The pool's thread was started by the first build, and is the model's in every build after.
+        self.library()
+        self.assertEqual(self.always_runs("kept", "kept.py"), [f"reads cfg.json{_THREAD_GIVEN}"])
+        for width in (5, 6):
+            self.put(width)
+            report = self.build("kept", "kept.py")
+            self.assertEqual(_counts(report), (1, 0))
+            self.assertIsNone(report["closure"]["key"])
+            self.assertAlmostEqual(report["facts"]["bounds"][0], width, places=3)
+
+    def test_a_body_s_own_function_on_a_thread_no_model_code_started_is_the_body_s(self) -> None:
+        self.library()
+        import keeps
+
+        self.addCleanup(keeps.POOL.shutdown)
+        _as_the_engine("def warm(pool):\n    pool.submit(int).result()\n")["warm"](keeps.POOL)  # its thread
+        self.assertEqual(self.always_runs("handed", "kept.py"), [f"reads cfg.json{_THREAD_GIVEN}"])
+        self.put(5)
+        self.assertAlmostEqual(self.build("handed", "kept.py")["facts"]["bounds"][0], 5.0, places=3)
+
+    def test_a_thread_a_program_started_while_nothing_built_is_the_model_s(self) -> None:
+        self.library()
+        import keeps
+
+        self.addCleanup(keeps.POOL.shutdown)
+        keeps.POOL.submit(int).result()  # first-party code, as a program's own is, between its builds
+        self.assertEqual(self.always_runs("between", "kept.py"), [f"reads cfg.json{_THREAD_GIVEN}"])
+
+    def test_a_thread_works_for_the_run_it_was_started_in_and_those_nested_in_it_while_it_builds(self) -> None:
+        import weakref
+
+        with memo.run() as outer:
+            lent = weakref.ref(outer)
+            with memo.run() as inner:
+                self.assertEqual(memo._working_for(lent), [outer, inner])
+            self.assertEqual(memo._working_for(lent), [outer])
+            with memo.run() as later:
+                self.assertEqual(memo._working_for(weakref.ref(inner)), [outer, later], "a run done: what builds")
+        self.assertEqual(memo._working_for(lent), [], "nothing builds")
+
     def test_a_thread_the_model_did_not_start_is_none_of_its_bodies(self) -> None:
         import threading
 
         stop, reads = threading.Event(), []
+        # The engine's threads, and any other, read as they will while a body runs.
+        reader = _as_the_engine("""
+            import threading
+            import time
 
-        def read() -> None:  # the engine's threads, and any other, read as they will while a body runs
-            while not stop.is_set():
-                reads.append((self.folder / "cfg.json").read_bytes())
-                time.sleep(0.001)
 
-        reader = threading.Thread(target=read, daemon=True)
-        reader.start()
+            def reading(path, stop, reads):
+                def read():
+                    while not stop.is_set():
+                        reads.append(path.read_bytes())
+                        time.sleep(0.001)
+
+                thread = threading.Thread(target=read, daemon=True)
+                thread.start()
+                return thread
+        """)["reading"](self.folder / "cfg.json", stop, reads)
         try:
             first = self.build("waited")
             again = self.build("waited")

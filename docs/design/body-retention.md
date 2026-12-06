@@ -141,10 +141,14 @@ program it starts or process it connects to. The engine cannot tell which body's
 to, so no key holds it: the body running as the thread took it in has no key, runs on every build, and so does every
 body that calls it, `retention.fallbacks` saying which: `reads cfg.json on another thread: no key holds what another
 thread takes in, so it runs on every build`; as the script loads, a body that holds what the load made has none
-(below). Code a thread runs is that body's code, and the working folder a thread reads holds that body, as its own
-would. A pool that only computes takes in nothing and keeps the key, and the engine's own threads are none of the
-model's. A thread started past `threading` (`_thread.start_new_thread` called itself) is known by no name to hear it
-by: the body that starts it has no key.
+(below). A thread works for the build it was started in while that builds; one that outlives it -- a pool a library's
+module makes once, which a worker keeps with the module from one build to the next -- works for each build after it,
+whichever hands it work, and so does one the model's code started while nothing built (a program's own, between its
+builds; `_working_for`). The model's own code on any other thread is heard the same, for whatever builds: a body's
+function handed to a library's pool no model code started (`_borrowed`). Code a thread runs is that body's code, and
+the working folder a thread reads holds that body, as its own would. A pool that only computes takes in nothing and
+keeps the key, and the engine's own threads are none of the model's. A thread started past `threading`
+(`_thread.start_new_thread` called itself) is known by no name to hear it by: the body that starts it has no key.
 
 A model's inputs are its code, what it reads through the engine, and every file
 its body reads, observed, by their bytes. A file read past the engine's readers is read
@@ -167,8 +171,10 @@ lookup is not), a file a C library opens for
 a reader not on that list, code a library reaches in a module already in memory by a name it was
 handed (no reference in the model's code says so, and nothing loads), a compiled extension module of
 the project's own, what a thread the model started takes in once the script has loaded while no body of its
-build runs, and what a module's load does through a call no name reaches or a library's call made for its value
-(above). The engine hears Python's `open`, `os.listdir`, `os.scandir` and `os.getcwd`, the programs Python starts,
+build runs, or while nothing builds, a library's own code run on a thread no model code started (a library's pool
+whose thread started before the process's first build, or in a call of the engine's, handed a library's function:
+the engine cannot tell it from a thread that reads for itself), and what a module's load does through a call no name
+reaches or a library's call made for its value (above). The engine hears Python's `open`, `os.listdir`, `os.scandir` and `os.getcwd`, the programs Python starts,
 the sockets it connects and the threads it starts, its own readers and the calls on that list, and none of the rest:
 no interposer on the C library's `open` hears every open by any code (an OCCT reader of any name, a C extension's
 own reader, FreeType loading a font outside a text), every folder a C library lists or program or thread it starts,
