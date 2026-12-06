@@ -9,9 +9,11 @@ entity, so a curve stays a curve.
 ``CUT``. Any other is a layer per part, named by its occurrence's name (the shape's label in the
 compound returned: ``cut.label, bend.label = "CUT", "BEND"``); parts of one name share a layer,
 and a layer of several shapes is one part of them all (``bd.Compound([a, b], label="ENGRAVE")``).
-A layer name holding a character DXF reserves is refused by name. A layer whose name says bend
-(``layer_intent``: ``BEND``, ``BEND_UP``, ``BEND_DOWN``) is drawn in the DASHED line type, so a
-reader that goes by line type rather than layer name takes its lines for bends, not cuts.
+A layer name holding a character DXF reserves is refused by name. A layer whose name makes it a bend
+(``layer_intent``: ``bend`` or ``fold`` as a whole word of it, in any case -- ``BEND``, ``FOLD``,
+``UP_BEND``, ``BEND_NOTES`` -- and no word that makes it a cut, ``cut`` or ``profile``, or a bend's
+extent lines, ``tangent`` or ``extent``) is drawn in the DASHED line type, so a reader that goes by
+line type rather than layer name takes its lines for bends, not cuts.
 
 **Planar or refused.** A document holding a solid is refused before anything is written
 (``tom.xbf is 3D``), and so is an edge with a point off z=0, by its element name: exporting either
