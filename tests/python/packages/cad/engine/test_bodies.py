@@ -641,7 +641,7 @@ class EmptyShapeTest(BodiesCase):
 # and its unfold returns the flat pattern with a face map of records holding the bend lines.
 SHEET = """
 import build123d as bd
-from cad.engine import model
+from cad._engine import model
 
 
 @model

@@ -20,8 +20,8 @@ import ezdxf
 
 import cad
 from cad.build123d import sheet_metal
-from cad.engine import api
-from cad.engine.export.dxf import validate_dxf_file
+from cad._engine import api
+from cad._engine.export.dxf import validate_dxf_file
 from tests.python.support.paths import SOURCE_PATH
 from tests.python.support.tmp_root import temporary_directory
 
@@ -192,7 +192,7 @@ class ReliefRunOrderTest(unittest.TestCase):
             here = root / seed
             here.mkdir()
             (here / "tray.py").write_text(textwrap.dedent(TRAY), encoding="utf-8")
-            env = {**os.environ, "PYTHONPATH": SOURCE_PATH, "PYTHONHASHSEED": seed, "CAD_ENGINE_DIR": str(here / "engine"),
+            env = {**os.environ, "PYTHONPATH": SOURCE_PATH, "PYTHONHASHSEED": seed, "CAD_RUNTIME_DIR": str(here / "runtime"),
                    "CAD_STATE_DIR": str(here / "state"), "CAD_CACHE_DIR": str(here / "cache")}
             done = subprocess.run([sys.executable, "-B", "-c", "import tray; tray.tray.build(daemon=False); "
                                    "tray.tray_flat.build(daemon=False)"],
