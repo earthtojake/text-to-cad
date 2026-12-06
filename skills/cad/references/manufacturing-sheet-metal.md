@@ -64,9 +64,10 @@ recommendations (warnings). A shop's tooling and bend table move them.
 - **Cut features.** A notch at least the greater of `t` and 1.016 mm wide, a tab at least the
   greater of `2t` and 3.2 mm, neither longer than 5 times its width; webs between cut-outs at least
   `t` (a grille's bars are one `sheet.web_width` finding); every feature wider than the kerf.
-- **Hems and channels.** A hem's inside diameter at least `t` and its return `6t`; a fold over
-  `4t` inside (own) is a U-bend round a radius tool, no hem. A channel's base takes the brake's
-  punch between its flanges: the shop's tooling, a check by hand.
+- **Hems and channels.** A hem's inside diameter at least `t`, so an open one
+  (`bd.hem(edge, bd.HemType.OPEN, width=..., opening=T)`: the default, a flat hem, has none), and
+  its return `6t`; a fold over `4t` inside (own) is a U-bend round a radius tool, no hem. A
+  channel's base takes the brake's punch between its flanges: the shop's tooling, a check by hand.
 - **Stock.** 0.5 to 6 mm bent and to 10 mm cut flat; over 25.4 mm is plate, no sheet shop's work
   (`sheet.thickness_limit`, own). A strip is sheet from twice as wide and ten times as long as it
   is thick (own): narrower or shorter, it is a bar or a block (`sheet.not_sheet`).
