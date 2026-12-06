@@ -79,7 +79,8 @@ def _sheet(path: Path) -> None:
 
     align = (Align.CENTER, Align.CENTER, Align.MIN)
     part = Box(80, 50, 12, align=align) - Pos(25, 10, 0) * Cylinder(4, 12, align=align)
-    # A boss, so the isometric view draws elliptical arcs: its foot, half seen and half hidden.
+    # A boss, so the isometric view draws elliptical arcs: the near half of its foot, which is all of it that is seen
+    # (the isometric view draws no hidden lines).
     part += Pos(-20, -10, 12) * Cylinder(8, 6, align=align)
     sheet = Sheet("A3", title="PARITY PLATE", part_number="P-1", revision="A", notes=["BREAK ALL EDGES 0.5"])
     sheet.three_views(part, iso=True)

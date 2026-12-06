@@ -7,6 +7,7 @@ bend radius and K-factor."""
 
 from __future__ import annotations
 
+import hashlib
 import math
 import os
 import subprocess
@@ -211,25 +212,42 @@ def tray_flat():
 
 
 class ReliefRunOrderTest(unittest.TestCase):
+    #: Cold builds in fresh processes, each with its own hash seed and address layout and a different number of
+    #: shapes made before the tray. The order build123d meets faces in follows where they sit in memory, which
+    #: two processes share half the time when two faces can come either way round; eight all share it one time
+    #: in 128. Four at a time, they take about 7 seconds on eight cores and 14 on two.
+    PROCESSES = 8
+
     def test_relieved_corners_and_bend_ends_are_the_same_bytes_in_every_process(self) -> None:
+        from concurrent.futures import ThreadPoolExecutor
+
         folder = temporary_directory(prefix="sheet-reliefs-")
         self.addCleanup(folder.cleanup)
         root = Path(folder.name)
-        made = []
-        for seed in ("1", "2"):
-            # A cold build in a process of its own: another hash seed, and the faces elsewhere in memory.
-            here = root / seed
+
+        def build(index: int) -> tuple[subprocess.CompletedProcess, dict[str, str]]:
+            here = root / str(index)
             here.mkdir()
             (here / "tray.py").write_text(textwrap.dedent(TRAY), encoding="utf-8")
-            env = {**os.environ, "PYTHONPATH": SOURCE_PATH, "PYTHONHASHSEED": seed, "CAD_RUNTIME_DIR": str(here / "runtime"),
-                   "CAD_STATE_DIR": str(here / "state"), "CAD_CACHE_DIR": str(here / "cache")}
-            done = subprocess.run([sys.executable, "-B", "-c", "import tray; tray.tray.build(daemon=False); "
-                                   "tray.tray_flat.build(daemon=False)"],
+            env = {**os.environ, "PYTHONPATH": SOURCE_PATH, "PYTHONHASHSEED": str(1 + 7919 * index),
+                   "CAD_RUNTIME_DIR": str(here / "runtime"), "CAD_STATE_DIR": str(here / "state"),
+                   "CAD_CACHE_DIR": str(here / "cache")}
+            done = subprocess.run([sys.executable, "-B", "-c", "import build123d as bd; "
+                                   f"made = [bd.Box(1, 1, 1 + n) for n in range({5 * index})]; "
+                                   "import tray; tray.tray.build(daemon=False); tray.tray_flat.build(daemon=False)"],
                                   cwd=here, env=env, capture_output=True, text=True, timeout=300)
+            files = {name: hashlib.sha256((here / name).read_bytes()).hexdigest() if done.returncode == 0 else ""
+                     for name in ("tray.xbf", "tray.step", "tray_flat.dxf")}
+            return done, files
+
+        with ThreadPoolExecutor(max_workers=min(4, os.cpu_count() or 1)) as pool:
+            runs = list(pool.map(build, range(self.PROCESSES)))
+        for done, _files in runs:
             self.assertEqual(done.returncode, 0, done.stdout + done.stderr)
-            made.append([(here / name).read_bytes() for name in ("tray.xbf", "tray.step", "tray_flat.dxf")])
-        self.assertTrue(all(made[0]))
-        self.assertEqual(made[0], made[1])
+        first = runs[0][1]
+        self.assertTrue(all(first.values()))
+        for index, (_done, files) in enumerate(runs[1:], start=1):
+            self.assertEqual(first, files, f"process {index} wrote other bytes than process 0")
 
 
 if __name__ == "__main__":

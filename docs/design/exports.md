@@ -151,9 +151,11 @@ declared file there is judged so before any file of the model lands, so its refu
   A document placing one part is the layer `CUT`; any other is a layer per part, named by its
   occurrence's name (`cut.label, bend.label = "CUT", "BEND"` in the compound returned), parts
   of one name sharing it; a layer of several shapes is one part of them all
-  (`bd.Compound([a, b], label="ENGRAVE")`). A solid is refused (`tom.xbf is 3D`), and so is an edge with a point
-  off z=0, by its element name. Layers are written in name order and edges in an order of
-  their content (curve kind, sampled points, length), never the kernel's traversal, and
+  (`bd.Compound([a, b], label="ENGRAVE")`). A layer its name makes a bend (`bend` or `fold` as a
+  whole word: `BEND`, `FOLD`, `BEND_UP`) is written in the DASHED line type. A solid is refused
+  (`tom.xbf is 3D`), and so is an edge with a point off z=0, by its element name. Layers are
+  written in name order and edges in an order of their content (curve kind, sampled points,
+  length), never the kernel's traversal, and
   ezdxf's provenance is pinned and its classes sorted: the same geometry is the same bytes in
   any process on any day, so a declared DXF is the bytes `cad export flat.xbf flat.dxf`
   writes. The drawing checks run on the document before it is written -- units set, no

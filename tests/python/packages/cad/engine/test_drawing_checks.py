@@ -215,12 +215,14 @@ class LayerTableIntentTest(unittest.TestCase):
     """Two standard layer properties say "not a cut path" without naming the layer so."""
 
 
-    def test_a_hidden_or_centre_linetype_is_annotation(self) -> None:
+    def test_a_hidden_dashed_or_centre_linetype_is_annotation(self) -> None:
         document = ezdxf.new("R2010", setup=True)
         document.layers.add("VERDECKT", linetype="HIDDEN")
+        document.layers.add("GESTRICHELT", linetype="DASHED")
         document.layers.add("MITTE", linetype="CENTER")
         intents = drawing_checks.layer_table_intents(document)
         self.assertEqual("reference", intents["VERDECKT"])
+        self.assertEqual("reference", intents["GESTRICHELT"])
         self.assertEqual("reference", intents["MITTE"])
 
     def test_a_dashed_BEND_layer_stays_a_bend(self) -> None:
@@ -228,7 +230,10 @@ class LayerTableIntentTest(unittest.TestCase):
         # the bend checks want to know it is a bend.
         document = ezdxf.new("R2010", setup=True)
         document.layers.add("BEND", linetype="DASHED")
-        self.assertEqual("bend", drawing_checks.layer_table_intents(document).get("BEND", "bend"))
+        document.layers.add("FALZ", linetype="DASHED")
+        intents = drawing_checks.layer_table_intents(document)
+        self.assertEqual("bend", intents["BEND"])
+        self.assertEqual("reference", intents["FALZ"])
 
     def test_a_plain_cut_layer_declares_nothing(self) -> None:
         document = ezdxf.new("R2010", setup=True)

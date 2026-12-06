@@ -522,23 +522,25 @@ def _project_to_viewport(shape, origin, up, look_at):
     The visible half keeps all three: a tangent line you can see is the
     conventional runout.
 
-    Everything else is ``drawing_view``'s own, step for step: each edge in its
-    analytic form (a straight silhouette the kernel returns as a spline is a
+    Everything else does what ``drawing_view`` does, step for step: each edge in
+    its analytic form (a straight silhouette the kernel returns as a spline is a
     line, a hole a circle, a hole seen at an angle an ellipse), and each line of
     the drawing once -- an edge lying on another visible edge is dropped, as is
     a hidden edge lying under a visible one, and pieces of one curve that touch
-    are merged. The smooth edges cannot be filtered out of ``drawing_view``'s
+    are merged. That de-duplication is written here over build123d's public
+    ``Edge.is_subset_of`` and ``Edge.merge``, not imported from build123d's
+    private helpers, which any release may rename or change, and which a pin
+    to 0.14.x does not hold still. It goes one step further than
+    ``drawing_view``: a hidden edge a visible one covers only in part is drawn
+    where it is not covered and not where it is (:func:`_beyond`).
+
+    The smooth edges cannot be filtered out of ``drawing_view``'s
     result afterwards: by then they are merged into their neighbours, and on a
     turned shaft's iso view three smooth pieces came back as one ellipse that
     lies on none of them.
     """
     from build123d import Edge, ShapeList, Vector
-    from build123d.geometry import TOLERANCE
     from build123d.topology import downcast
-    # drawing_view's own de-duplication, imported rather than rebuilt: a copy here
-    # would be build123d's code drifting from build123d. The helpers are private,
-    # which the <0.15 pin in pyproject.toml covers; a rename fails here, loudly.
-    from build123d.topology.one_d import _drop_subset_edges, _merge_edges
     from OCP.BRepLib import BRepLib
     from OCP.gp import gp_Ax1, gp_Ax2
     from OCP.HLRAlgo import HLRAlgo_Projector
@@ -573,9 +575,113 @@ def _project_to_viewport(shape, origin, up, look_at):
     visible = [edge.to_analytic() for edge in (edges(shapes.VCompound()) + edges(shapes.Rg1LineVCompound())
                                                + edges(shapes.OutLineVCompound()))]
     hidden = [edge.to_analytic() for edge in edges(shapes.HCompound()) + edges(shapes.OutLineHCompound())]
-    visible = _merge_edges(_drop_subset_edges(visible, None, TOLERANCE), TOLERANCE)
-    hidden = _merge_edges(_drop_subset_edges(hidden, visible, TOLERANCE), TOLERANCE)
+    visible = _merged(_without_subsets(visible, None))
+    hidden = _beyond(_merged(_without_subsets(hidden, visible)), visible)
     return ShapeList(visible), ShapeList(hidden)
+
+
+#: How far apart two projected points may be and still be one point, in viewport
+#: millimetres: build123d's own default for comparing edges.
+_EDGE_TOLERANCE = 1e-6
+
+
+def _without_subsets(edges: list, references: list | None) -> list:
+    """``edges`` less each one lying on another edge, in their order.
+
+    With ``references``, an edge is dropped when it lies on one of them; without,
+    when it lies on another of ``edges``, one of each set of identical edges kept
+    (the longest first, so each is tested against those that can hold it). Built
+    on build123d's public ``Edge.is_subset_of``, which compares lines and conics
+    exactly; the bounding boxes only skip the pairs that cannot touch.
+    """
+    boxes = [edge.bounding_box(optimal=False) for edge in edges]
+
+    def lies_on(index: int, others) -> bool:
+        return any(boxes[index].intersects(box, _EDGE_TOLERANCE)
+                   and edges[index].is_subset_of(other, _EDGE_TOLERANCE) for other, box in others)
+
+    if references is None:
+        kept: list[int] = []
+        for index in sorted(range(len(edges)), key=lambda i: -edges[i].length):
+            if not lies_on(index, ((edges[k], boxes[k]) for k in kept)):
+                kept.append(index)
+        return [edges[index] for index in sorted(kept)]
+    held = [(reference, reference.bounding_box(optimal=False)) for reference in references]
+    return [edge for index, edge in enumerate(edges) if not lies_on(index, held)]
+
+
+def _merged(edges: list) -> list:
+    """Every two edges that lie on one curve and touch or overlap, one edge
+    (build123d's public ``Edge.merge``): the merged edge takes the first one's
+    place and is tested again against everything after it."""
+    merged = list(edges)
+    boxes = [edge.bounding_box(optimal=False) for edge in merged]
+    i = 0
+    while i < len(merged):
+        j = i + 1
+        while j < len(merged):
+            both = (merged[i].merge(merged[j], _EDGE_TOLERANCE)
+                    if boxes[i].intersects(boxes[j], _EDGE_TOLERANCE) else None)
+            if both is None:
+                j += 1
+                continue
+            merged[i], boxes[i] = both, both.bounding_box(optimal=False)
+            del merged[j], boxes[j]
+            j = i + 1
+        i += 1
+    return merged
+
+
+def _beyond(hidden: list, visible: list) -> list:
+    """Each hidden edge less the stretches of it that a visible edge lies over.
+
+    A hidden edge a visible one covers whole is already gone; this is the one
+    covered in part -- a void's edge running on out from under the outline --
+    which is drawn from where the visible edge ends, not dashed over the solid
+    line. The hidden edge is cut at each end of a visible edge that lies on it,
+    so each piece between two cuts lies under a visible edge along all its
+    length or along none of it. The pieces under none are drawn, the touching
+    ones as one edge (across the seam of a closed one too). Whether a piece lies
+    under a visible edge is ``Edge.is_subset_of``, which is exact for lines,
+    circular arcs and elliptical arcs. A spline -- a freeform silhouette with no
+    analytic form -- is compared only at points a thousandth of its length
+    apart: a spline piece that leaves the visible edge only between those points
+    is dropped, and one that strays from it by more than ``_EDGE_TOLERANCE``
+    anywhere (two of the kernel's approximations of one silhouette can) is still
+    drawn under it.
+    """
+    drawn = []
+    held = [(edge, edge.bounding_box(optimal=False)) for edge in visible if not edge.is_closed]
+    for edge in hidden:
+        box = edge.bounding_box(optimal=False)
+        near = [other for other, other_box in held if box.intersects(other_box, _EDGE_TOLERANCE)]
+        margin = _EDGE_TOLERANCE / edge.length
+        cuts: list[float] = []
+        for at in sorted(edge.param_at_point(end) for other in near for end in (other @ 0, other @ 1)
+                         if edge.distance_to(end) <= _EDGE_TOLERANCE):
+            if margin < at < 1 - margin and (not cuts or at - cuts[-1] > margin):
+                cuts.append(at)
+        bounds = [0.0, *cuts, 1.0]
+        pieces = [(a, b, edge.trim(a, b)) for a, b in zip(bounds, bounds[1:])] if cuts else []
+        under = [any(piece.is_subset_of(other, _EDGE_TOLERANCE) for other in near) for _a, _b, piece in pieces]
+        if not any(under):
+            drawn.append(edge)
+            continue
+        runs: list[list[float]] = []
+        for (a, b, _piece), covered in zip(pieces, under):
+            if covered:
+                continue
+            if runs and runs[-1][1] == a:
+                runs[-1][1] = b
+            else:
+                runs.append([a, b])
+        kept = [edge.trim(a, b) for a, b in runs]
+        if edge.is_closed and len(runs) > 1 and runs[0][0] == 0.0 and runs[-1][1] == 1.0:
+            joined = kept[-1].merge(kept[0], _EDGE_TOLERANCE)
+            if joined is not None:
+                kept = [joined, *kept[1:-1]]
+        drawn.extend(kept)
+    return drawn
 
 
 class _Projection:
