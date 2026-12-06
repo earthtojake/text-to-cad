@@ -92,7 +92,7 @@ The paint helper applies the native material before the authored palette colour:
 ## Joints (`motorbike.py` only)
 
 The assembly states its relationships as build123d joints on world-coincident
-datums, each placed with `connect_to` at its as-built pose. The revolute ones
+datums, each placed with `attach` at its as-built pose. The revolute ones
 carry the ranges the old typed mates declared:
 
 | Joint (fixed side)   | Fixed → moving             | Range            |

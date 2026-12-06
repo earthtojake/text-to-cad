@@ -175,7 +175,7 @@ def fasten(parent: bd.Shape, child: bd.Shape, label: str) -> None:
     where = child.location
     bd.RigidJoint(label, parent, where)
     bd.RigidJoint(label, child, where)
-    parent.joints[label].connect_to(child.joints[label])
+    parent.joints[label].attach(child.joints[label])
 
 
 def camera_frame(housing: bd.Shape) -> bd.Location:
@@ -229,7 +229,7 @@ def wxai():
         # placements carry 1e-17 noise that flips it 90 degrees against the hinge's (notes, "Gaps").
         bd.RigidJoint(joint, parts[child], parts[parent].location * hinge.relative_axis.location)
         before = parts[child].location
-        parts[parent].joints[joint].connect_to(parts[child].joints[joint], angle=0)
+        parts[parent].joints[joint].attach(parts[child].joints[joint], angle=0)
         _stayed(parts[child], before, joint)
 
     # --- the gripper: two carriages on link_6's rails (+Y left, -Y right: positive opens) ------------
@@ -240,7 +240,7 @@ def wxai():
         joint = f"{side}_carriage_joint"
         bd.LinearJoint(joint, parts["link_6"], axis=slide, linear_range=(0.0, GRIPPER_TRAVEL))
         bd.RigidJoint(joint, carriage, bd.Location(slide.position))
-        parts["link_6"].joints[joint].connect_to(carriage.joints[joint], position=0)
+        parts["link_6"].joints[joint].attach(carriage.joints[joint], position=0)
         fasten(carriage, parts[f"gripper_{side}"], f"gripper_{side}")
         fasten(parts[f"gripper_{side}"], parts[f"gripper_sock_{side}"], f"gripper_sock_{side}")
     # No coupling: text-to-cad has no prismatic-prismatic pair (rack_and_pinion_pair needs a revolute

@@ -73,20 +73,20 @@ def _label(shape, name, *details):
 def _revolute_mate(fixed_part, moving_part, point, direction,
                    fixed_name, moving_name, limits):
     """Native revolute relationship at a world datum. The moving side must be
-    a rigid frame (this build123d version's connect_to contract); its Plane
+    a rigid frame (this build123d version's attach contract); its Plane
     orientation matches the RevoluteJoint's own frame convention so a static
     angle-0 pose keeps the as-authored placement exactly. ``limits``: the range
     the old typed mate declared."""
     bd.RevoluteJoint(fixed_name, fixed_part, axis=bd.Axis(point, direction), angular_range=limits)
     bd.RigidJoint(moving_name, moving_part, bd.Plane(origin=point, z_dir=direction).location)
-    fixed_part.joints[fixed_name].connect_to(moving_part.joints[moving_name], angle=0.0)
+    fixed_part.joints[fixed_name].attach(moving_part.joints[moving_name], angle=0.0)
 
 
 def _rigid_mate(fixed_part, fixed_name, moving_part, moving_name, location):
     """A rigid mount (the old ``rigid_frame`` pair + ``connect``)."""
     bd.RigidJoint(fixed_name, fixed_part, location)
     bd.RigidJoint(moving_name, moving_part, location)
-    fixed_part.joints[fixed_name].connect_to(moving_part.joints[moving_name])
+    fixed_part.joints[fixed_name].attach(moving_part.joints[moving_name])
 
 
 @xbf
@@ -128,7 +128,7 @@ def motorbike():
     stand = _label(center_stand().shape, "center_stand")
 
     # --- joints: motion ------------------------------------------------------
-    # Order matters: connect_to() repositions the moving part, and a part that
+    # Order matters: attach() repositions the moving part, and a part that
     # has already been repositioned must not be the FIXED side of a later
     # revolute (its axis relativization picks up the located state). So each
     # spin hub connects to its carrier while the carrier is still pristine,

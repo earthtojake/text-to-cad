@@ -48,10 +48,10 @@ def rig():
     carriage.label = "carriage"
     bd.RevoluteJoint("elbow", base, axis=bd.Axis((0, 0, 30), (0, 1, 0)), angular_range=(-170, 170))
     bd.RigidJoint("mount", arm, bd.Location())
-    base.joints["elbow"].connect_to(arm.joints["mount"], angle=0)
+    base.joints["elbow"].attach(arm.joints["mount"], angle=0)
     bd.LinearJoint("slide", base, axis=bd.Axis((0, -25, 15), (1, 0, 0)), linear_range=(-100, 100))
     bd.RigidJoint("seat", carriage, bd.Location())
-    base.joints["slide"].connect_to(carriage.joints["seat"], position=40)
+    base.joints["slide"].attach(carriage.joints["seat"], position=40)
     return bd.Compound(children=[base, wall, end, arm, carriage], label="rig")
 """
 
@@ -83,7 +83,7 @@ def near():
     upper = bd.Compound(children=[arm], label="Upper_arm v9")
     hinge = bd.RevoluteJoint("hinge", base, axis=bd.Axis((0, 0, 0), (0, 0, 1)), angular_range=(-360, 360))
     bd.RigidJoint("hinge", upper, hinge.location)
-    hinge.connect_to(upper.joints["hinge"], angle=0)
+    hinge.attach(upper.joints["hinge"], angle=0)
     return bd.Compound(children=[base, upper], label="near")
 """
 
@@ -113,10 +113,10 @@ def overlap():
     pad.label = "pad"
     slide = bd.LinearJoint("slide", base, axis=bd.Axis((0, 0, 0), (1, 0, 0)), linear_range=(-100, 100))
     bd.RigidJoint("slide", carriage, bd.Location())
-    slide.connect_to(carriage.joints["slide"], position=0)
+    slide.attach(carriage.joints["slide"], position=0)
     lift = bd.LinearJoint("lift", base, axis=bd.Axis((35, 25, 0), (0, 0, 1)), linear_range=(-50, 50))
     bd.RigidJoint("lift", pad, bd.Location((35, 25, 0)))
-    lift.connect_to(pad.joints["lift"], position=0)
+    lift.attach(pad.joints["lift"], position=0)
     return bd.Compound(children=[base, carriage, pad], label="overlap")
 """
 
@@ -154,7 +154,7 @@ def motor():
     plate.label = "plate"
     output = bd.RevoluteJoint("output", base, axis=bd.Axis((0, 0, 33), (0, 0, 1)), angular_range=(-360, 360))
     bd.RigidJoint("output", plate, output.location)
-    output.connect_to(plate.joints["output"], angle=0)
+    output.attach(plate.joints["output"], angle=0)
     return bd.Compound(children=[base, plate], label="motor")
 """
 
@@ -174,7 +174,7 @@ def hinge():
     base.label, arm.label = "base", "arm"
     elbow = bd.RevoluteJoint("elbow", base, axis=bd.Axis((40, 0, 20), (0, -1, 0)), angular_range=(-10, 120))
     bd.RigidJoint("elbow", arm, elbow.location)
-    elbow.connect_to(arm.joints["elbow"], angle=0)
+    elbow.attach(arm.joints["elbow"], angle=0)
     return bd.Compound(children=[base, arm], label="hinge")
 """
 
@@ -200,7 +200,7 @@ def clevis():
     arm.label = "arm"
     pivot = bd.RevoluteJoint("pivot", base, axis=bd.Axis((0, 0, 30), (0, 1, 0)), angular_range=(-180, 180))
     bd.RigidJoint("pivot", arm, pivot.location)
-    pivot.connect_to(arm.joints["pivot"], angle=0)
+    pivot.attach(arm.joints["pivot"], angle=0)
     return bd.Compound(children=[base, arm], label="clevis")
 """
 
@@ -222,7 +222,7 @@ def box(lift):
     tray.label, lid.label = "tray", "lid"
     hinge = bd.RevoluteJoint("hinge", tray, axis=bd.Axis((0, 25, 30), (-1, 0, 0)), angular_range=(0, 270))
     bd.RigidJoint("hinge", lid, hinge.location)
-    hinge.connect_to(lid.joints["hinge"], angle=0)
+    hinge.attach(lid.joints["hinge"], angle=0)
     return bd.Compound(children=[tray, lid], label="box")
 
 
@@ -256,7 +256,7 @@ def door():
     leaf.label = "leaf"
     hinge = bd.RevoluteJoint("hinge", frame, axis=bd.Axis((0, 0, 0), (0, 0, -1)), angular_range=(0, 180))
     bd.RigidJoint("hinge", leaf, hinge.location)
-    hinge.connect_to(leaf.joints["hinge"], angle=0)
+    hinge.attach(leaf.joints["hinge"], angle=0)
     return bd.Compound(children=[frame, leaf], label="door")
 """
 
@@ -276,7 +276,7 @@ def flap():
     base.label, leaf.label = "base", "flap"
     hinge = bd.RevoluteJoint("hinge", base, axis=bd.Axis((0, 0, 20), (-1, 0, 0)), angular_range=(0, 180))
     bd.RigidJoint("hinge", leaf, hinge.location)
-    hinge.connect_to(leaf.joints["hinge"], angle=0)
+    hinge.attach(leaf.joints["hinge"], angle=0)
     return bd.Compound(children=[base, leaf], label="flap")
 """
 
@@ -302,7 +302,7 @@ def tab():
     rotor.label = "rotor"
     pivot = bd.RevoluteJoint("pivot", base, axis=bd.Axis((0, 0, 0), (0, 0, 1)), angular_range=(-360, 360))
     bd.RigidJoint("pivot", rotor, pivot.location)
-    pivot.connect_to(rotor.joints["pivot"], angle=0)
+    pivot.attach(rotor.joints["pivot"], angle=0)
     return bd.Compound(children=[base, rotor], label="tab")
 """
 

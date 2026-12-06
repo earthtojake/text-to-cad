@@ -137,7 +137,7 @@ constants. Then:
 ```python
 hinge = bd.RevoluteJoint(name, parent_link, axis=bd.Axis(point, direction), angular_range=(lower, upper))
 bd.RigidJoint(name, child_link, hinge.location)
-hinge.connect_to(child_link.joints[name], angle=0)
+hinge.attach(child_link.joints[name], angle=0)
 ```
 
 ## 4. Mass

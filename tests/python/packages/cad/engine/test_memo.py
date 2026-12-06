@@ -77,6 +77,18 @@ class HitTest(MemoCase):
         self.assertTrue(rounded2.wrapped.TShape() == rounded.wrapped.TShape())
         self.assertEqual(run.tally["misses"], cold["misses"])
 
+    def test_a_loft_is_a_hit(self) -> None:
+        def model():
+            import build123d as bd
+
+            return bd.loft([bd.Rectangle(4, 4).face(), bd.Pos(0, 0, 5) * bd.Circle(1).face()])
+
+        cold_loft, cold, _ = _run(model)
+        hot_loft, hot, _ = _run(model)
+        self.assertEqual((cold["hits"], hot["misses"]), (0, 0))
+        # build123d's loft() wraps what the hit hands back: the same geometry.
+        self.assertTrue(hot_loft.wrapped.TShape() == cold_loft.wrapped.TShape())
+
     def test_every_miss_makes_its_downstream_miss(self) -> None:
         (_box, cut, rounded), _, _ = _run(self._model)
         (box2, cut2, rounded2), hot, _ = _run(self._model, 1.2)
@@ -113,6 +125,33 @@ class HitTest(MemoCase):
             self.assertEqual(shape.material.pbr.values.roughness, 0.25)
             self.assertEqual([material.pbr.values.roughness for material in
                               shape.__dict__[memo.FACE_MATERIALS].values()], [0.35])
+
+
+class UnfoldTest(MemoCase):
+    @staticmethod
+    def _pattern(k_factor):
+        import build123d as bd
+
+        with bd.BuildSheet(thickness=2, bend_radius=2, k_factor=k_factor) as sheet:
+            with bd.BuildSketch():
+                bd.Rectangle(60, 40)
+            bd.flange(sheet.rims().sort_by(bd.Axis.X)[-1], length=25)
+        flat, face_map = bd.unfold(sheet.sheet, sheet.sheet_parameters, align=bd.Align.MIN)
+        return flat, [face_map[face] for face in flat.faces()]
+
+    def test_an_unfold_s_hit_is_its_pattern_and_a_face_map_that_answers_for_it(self) -> None:
+        (flat, records), cold, _ = _run(self._pattern, 0.42)
+        self.assertEqual((cold["unkeyable"], cold["errors"]), (0, 0))
+        (flat2, records2), hot, _ = _run(self._pattern, 0.42)
+        self.assertEqual(hot["misses"], 0)
+        self.assertIs(flat2, flat)
+        self.assertEqual(records2, records)  # the same faces, sheet faces and bend lines: the map answers
+        (bend,) = [record for record in records2 if record.is_bend]
+        self.assertAlmostEqual(bend.bend_line.start_point().X, 60 + 4.4611 / 2, places=3)
+        # The sheet's parameters are the unfold's: another K-factor is another pattern.
+        (flat3, records3), other, _ = _run(self._pattern, 0.5)
+        self.assertGreater(other["misses"], 0)
+        self.assertGreater(flat3.bounding_box().size.X, flat.bounding_box().size.X)
 
 
 class BooleanTest(MemoCase):

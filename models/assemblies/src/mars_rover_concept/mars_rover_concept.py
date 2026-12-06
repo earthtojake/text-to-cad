@@ -1110,9 +1110,9 @@ def _mate(fixed: bd.Shape, moving: bd.Shape, label: str, origin: Vector3, direct
         bd.RevoluteJoint(label, fixed, axis=axis, angular_range=limits)
     bd.RigidJoint(label, moving, fixed.location * fixed.joints[label].relative_axis.location)
     if linear:
-        fixed.joints[label].connect_to(moving.joints[label], position=0.0)
+        fixed.joints[label].attach(moving.joints[label], position=0.0)
     else:
-        fixed.joints[label].connect_to(moving.joints[label], angle=0.0)
+        fixed.joints[label].attach(moving.joints[label], angle=0.0)
 
 
 def _connect(groups: dict[str, bd.Shape]) -> None:

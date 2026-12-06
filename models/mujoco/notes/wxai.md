@@ -317,10 +317,10 @@ snapshot failed with "no X display" and the pictures were drawn in-process inste
    `<mimic>` both express it, but there was no AP242-named function that made it.
 3. **kinematics.md's revolute recipe turned a STEP part 90 degrees at angle 0.** Fixed: the recipe
    builds the RigidJoint from the hinge's own frame (`hinge.location`) and snaps axis directions, and
-   the engine refuses a child connect_to turns at its joint's zero though it was built where it
+   the engine refuses a child attach turns at its joint's zero though it was built where it
    stands, naming the joint, the turn and the frame to use.
    - With `bd.RigidJoint(name, child, bd.Plane(origin=axis.position, z_dir=axis.direction).location)`
-     and a Y-axis hinge on the STEP-read link_1, `connect_to(angle=0)` turned link_2 by 90 deg about Y.
+     and a Y-axis hinge on the STEP-read link_1, `attach(angle=0)` turned link_2 by 90 deg about Y.
    - First cause: axis directions from `face.axis_of_rotation` carry 1e-17 noise, and
      `bd.Plane(z_dir=(1e-17, 1, 0)).x_dir` is X where `bd.Plane(z_dir=(0, 1, 0)).x_dir` is Z.
    - After snapping the direction, the hinge's own frame (`parent.location *

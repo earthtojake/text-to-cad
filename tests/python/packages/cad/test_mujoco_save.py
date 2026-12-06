@@ -51,7 +51,7 @@ def made():
 
     elbow = bd.RevoluteJoint("elbow", base, axis=bd.Axis((40, 0, 20), (0, -1, 0)), angular_range=(-10, 120))
     bd.RigidJoint("elbow", arm, elbow.location)
-    elbow.connect_to(arm.joints["elbow"], angle=0)
+    elbow.attach(arm.joints["elbow"], angle=0)
 
     frame(arm, "tool", bd.Pos(120, 0, 5))
     point_mass(base, 60, bd.Pos(0, 0, 10), name="motor")

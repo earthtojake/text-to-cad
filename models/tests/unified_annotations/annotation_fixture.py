@@ -50,10 +50,10 @@ def annotation_fixture():
     # The mates as joints: the arm swings about the shaft's axis, the shaft lifts.
     bd.RevoluteJoint("swing", base, axis=bd.Axis((0, 0, 10), (0, 0, 1)), angular_range=(-80, 80))
     bd.RigidJoint("swing", arm, bd.Location((0, 0, 10)))
-    base.joints["swing"].connect_to(arm.joints["swing"], angle=0)
+    base.joints["swing"].attach(arm.joints["swing"], angle=0)
     bd.LinearJoint("lift", base, axis=bd.Axis((0, 0, 0), (0, 0, 1)), linear_range=(-8, 8))
     bd.RigidJoint("lift", shaft, bd.Location((0, 0, 0)))
-    base.joints["lift"].connect_to(shaft.joints["lift"], position=0)
+    base.joints["lift"].attach(shaft.joints["lift"], position=0)
 
     fixture = bd.Compound(children=[base, shaft, arm, *pins], label="annotation_fixture")
     mechanism_state(fixture, "open", swing=45)

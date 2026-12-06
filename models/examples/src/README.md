@@ -69,7 +69,7 @@ python electronics_enclosure_base_drawing.py   # builds the enclosure too
 ```
 
 The fixture's `AssemblyHelper` frames are build123d joints: a `RigidJoint` on
-each part in its own frame and `connect_to` moving the part onto the base
+each part in its own frame and `attach` moving the part onto the base
 (`offset=` as a second fixed joint, `<frame>:offset`, as the old helper made).
 
 `electronics_enclosure_base_drawing.py` is cadgen's `@eng_drawing`, outside the

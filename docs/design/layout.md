@@ -59,4 +59,4 @@ A page of [the design documentation](README.md). A name in bold in parentheses, 
 | `profiling.py` | bounded, in-memory function timings of a build as it ran (**Profiling**) |
 | `bounded.py` | a file's text as a refusal or a log line may carry it: one line, bounded, no control character; the standard library alone |
 | `executables.py` | an operating-system helper (a file manager, a clipboard tool, a file chooser, fontconfig) found by name in PATH's absolute folders alone, for a process that runs for others |
-| `kernel/` | the memo (`memo.py`), maker history (`history.py`), element naming (`trace.py`), deterministic kernel settings (`determinism.py`), OCCT boxes' bounds without tessellating (`bounds.py`), the native diagnostics a shape check can name (`checks.py`), and the names a STEP file gives a product's elements (`imported.py`) |
+| `kernel/` | the memo (`memo.py`), maker history (`history.py`), element naming (`trace.py`), OCCT boxes' bounds without tessellating (`bounds.py`), the native diagnostics a shape check can name (`checks.py`), and the names a STEP file gives a product's elements (`imported.py`) |

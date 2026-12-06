@@ -233,13 +233,14 @@ class ThicknessTest(unittest.TestCase):
                          & {f.code for f in result.findings})
 
     def test_a_uniform_cup_reads_no_transition_wherever_it_stands(self) -> None:
-        # a 2 mm cup 40 x 30 x 80 drafted 1 deg, its inside corners 1.2 mm: its tall corner strips tessellate as
-        # needles, whose ill-set plane once held a ball of 0.015 mm under a 2 mm wall -- 2 to 4 false
-        # transitions, a count that moved with the cup
+        # a 2 mm cup 40 x 30 x 60 drafted 1 deg, its inside corners 1.2 mm at the opening and 0.15 at the top: its
+        # tall corner strips tessellate as needles, whose ill-set plane once held a ball of 0.015 mm under a 2 mm
+        # wall -- 2 to 4 false transitions, a count that moved with the cup. (Taller, the inside corners close to a
+        # point below the top, and build123d 0.14's drafted cones then shell to the solid itself.)
         with bd.BuildPart() as cup:
             with bd.BuildSketch():
                 bd.RectangleRounded(40, 30, 3.2)
-            bd.extrude(amount=80, taper=1.0)
+            bd.extrude(amount=60, taper=1.0)
             bd.offset(amount=-2.0, openings=cup.faces().sort_by(bd.Axis.Z)[0])
         for turn, move in ((bd.Rot(0, 0, 0), (0, 0, 0)), (bd.Rot(0, 0, 0), (1000, -700, 300)),
                            (bd.Rot(0, 0, 37), (5, 5, 5)), (bd.Rot(90, 0, 0), (0, 0, 0))):
@@ -255,10 +256,10 @@ class ThicknessTest(unittest.TestCase):
         with bd.BuildPart() as cup:
             with bd.BuildSketch():
                 bd.RectangleRounded(40, 30, 3.2)
-            bd.extrude(amount=80, taper=1.0)
+            bd.extrude(amount=60, taper=1.0)
             bd.offset(amount=-2.0, openings=cup.faces().sort_by(bd.Axis.Z)[0])
         reach = 1.2 + 0.6 + 5.0
-        cut = cup.part - bd.Pos(16.8 + reach / math.sqrt(2), 11.8 + reach / math.sqrt(2), 40) * bd.Cylinder(5, 100)
+        cut = cup.part - bd.Pos(16.8 + reach / math.sqrt(2), 11.8 + reach / math.sqrt(2), 30) * bd.Cylinder(5, 100)
         for turn in (bd.Rot(0, 0, 0), bd.Rot(23, -37, 61)):
             pull = (turn * bd.Pos(0, 0, 1)).position
             result = _check(turn * cut, pull=f"{pull.X:.15g},{pull.Y:.15g},{pull.Z:.15g}")

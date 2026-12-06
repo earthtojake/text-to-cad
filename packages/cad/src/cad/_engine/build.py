@@ -687,13 +687,12 @@ def _build(script: Path, functions: list[str] | None = None, *, log: Callable[[s
     ``verify`` names each body checked and how it went, and a function whose result
     differs runs on every call for the worker's life (``memo.always``)."""
     from cad._engine import parameters, previous
-    from cad._engine.kernel import determinism, memo
+    from cad._engine.kernel import memo
     from cad._engine.model import _MODELS, BuildContext, models_in
 
     script = Path(script).resolve()
     if not script.is_file():
         raise BuildError(f"no script {script}")
-    determinism.install()
     memo.install()
     shown = _shown(script, cwd)
     from cad._engine.kernel.trace import _library_roots
@@ -955,14 +954,13 @@ def _preview(script: Path, name: str, values: dict[str, Any], *, cwd: Path | Non
     ``{"ok": false, "error", ...}``, the model's own error at those values, and no bytes."""
     from cad._engine import document, parameters, reader
     from cad._engine.export import structure_of
-    from cad._engine.kernel import determinism, memo
+    from cad._engine.kernel import memo
     from cad._engine.kernel.trace import first_party_file
     from cad._engine.model import _MODELS, BuildContext, models_in
 
     script = Path(script).resolve()
     if not script.is_file():
         raise BuildError(f"no script {script}")
-    determinism.install()
     memo.install()
     shown = _shown(script, cwd)
     started = time.perf_counter()

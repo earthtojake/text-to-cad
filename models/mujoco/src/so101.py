@@ -281,7 +281,7 @@ def so101():
         bd.RigidJoint(name, assemblies[child], bd.Plane(origin=axis.position, z_dir=axis.direction).location)
     for parent, child in JOINTS:
         name = JOINTS[(parent, child)]
-        assemblies[parent].joints[name].connect_to(assemblies[child].joints[name], angle=0)  # as built: the STEP pose
+        assemblies[parent].joints[name].attach(assemblies[child].joints[name], angle=0)  # as built: the STEP pose
     arm = bd.Compound(children=list(assemblies.values()), label="so101")
     for name in joints:
         limits(arm, name, effort=SERVO_EFFORT, velocity=SERVO_VELOCITY)

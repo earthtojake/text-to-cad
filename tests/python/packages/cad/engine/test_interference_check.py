@@ -55,7 +55,7 @@ def arm():
     hinge = bd.Axis((0, 0, 44), (0, 1, 0))
     bd.RevoluteJoint("elbow", post, axis=hinge, angular_range=(0, 90))
     bd.RigidJoint("elbow", bar, bd.Plane(origin=hinge.position, z_dir=hinge.direction).location)
-    post.joints["elbow"].connect_to(bar.joints["elbow"], angle=0)
+    post.joints["elbow"].attach(bar.joints["elbow"], angle=0)
     kit = bd.Compound(children=[base, dowel, press, post, bar, stop, skin, through, beside, sheet], label="arm")
     mechanism_state(kit, "down", elbow=30)
     return configuration_sequence(kit, "swing", sweep={"elbow": (0, 30)}, duration=2.0)

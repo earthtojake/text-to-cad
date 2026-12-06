@@ -532,133 +532,127 @@
      "kind": "function",
      "signature": "(shape: Shape) -> tuple[GeometryIssue, ...]",
      "doc": 81
-    },
-    {
-     "name": "unfold",
-     "kind": "function",
-     "signature": "(shape: Any, *, thickness: float | None = None, k_factor: float | None = None, material: str | None = None, bend_lines: bool = False) -> Any",
-     "doc": 82
     }
    ]
   },
   {
    "name": "kicad",
    "module": "cad.kicad",
-   "doc": 83,
+   "doc": 82,
    "members": [
     {
      "name": "drc",
      "kind": "function",
      "signature": "(board: Path) -> CheckResult",
-     "doc": 84
+     "doc": 83
     },
     {
      "name": "erc",
      "kind": "function",
      "signature": "(schematic: Path) -> CheckResult",
-     "doc": 85
+     "doc": 84
     }
    ]
   },
   {
    "name": "trimesh",
    "module": "cad.trimesh",
-   "doc": 86,
+   "doc": 85,
    "members": [
     {
      "name": "orientations",
      "kind": "function",
      "signature": "(mesh: Any, *, units: str = 'mm', angle_limit: float = 45.0) -> dict[str, Any]",
-     "doc": 87
+     "doc": 86
     },
     {
      "name": "printing",
      "kind": "function",
      "signature": "(mesh: Any, *, units: str = 'mm', samples: int = 2000, angle_limit: float = 45.0) -> dict[str, Any]",
-     "doc": 88
+     "doc": 87
     }
    ]
   },
   {
    "name": "mujoco",
    "module": "cad.mujoco",
-   "doc": 89,
+   "doc": 88,
    "members": [
     {
      "name": "check",
      "kind": "function",
      "signature": "(path: Path, *, strict: bool = False, verbose: bool = False) -> CheckResult",
-     "doc": 90
+     "doc": 89
     },
     {
      "name": "collisions",
      "kind": "function",
      "signature": "(spec, part)",
-     "doc": 91
+     "doc": 90
     },
     {
      "name": "decompose",
      "kind": "function",
      "signature": "(spec, part, *, max_hulls=16, threshold=None)",
-     "doc": 92
+     "doc": 91
     },
     {
      "name": "fit",
      "kind": "function",
      "signature": "(spec, part, kind)",
-     "doc": 93
+     "doc": 92
     },
     {
      "name": "parts",
      "kind": "function",
      "signature": "(spec)",
-     "doc": 94
+     "doc": 93
     },
     {
      "name": "save",
      "kind": "function",
      "signature": "(spec, path)",
-     "doc": 95
+     "doc": 94
     },
     {
      "name": "spec",
      "kind": "function",
      "signature": "(thing, *, assets=None, tolerance=None, zero=None)",
-     "doc": 96
+     "doc": 95
     }
    ]
   },
   {
    "name": "coacd",
    "module": "cad.coacd",
-   "doc": 97
+   "doc": 96
   },
   {
    "name": "netgen",
    "module": "cad.netgen",
-   "doc": 98
+   "doc": 97
   },
   {
    "name": "calculix",
    "module": "cad.calculix",
-   "doc": 99
+   "doc": 98
   },
   {
    "name": "blender",
    "module": "cad.blender",
-   "doc": 100,
+   "doc": 99,
    "members": [
     {
      "name": "Clip",
      "kind": "class",
      "signature": "(name: str, kind: str, duration: float)",
-     "doc": 101
+     "doc": 100
     },
     {
      "name": "Model",
      "kind": "class",
      "signature": "(root: bpy.types.Object, roots: list, objects: dict, nodes: dict, clips: dict, box: tuple, fps: int, clip: str | None = None)",
-     "doc": 102,
+     "doc": 101,
      "members": [
       {
        "name": "center",
@@ -674,13 +668,13 @@
        "name": "play",
        "kind": "method",
        "signature": "(name: str | None) -> None",
-       "doc": 103
+       "doc": 102
       },
       {
        "name": "bounds",
        "kind": "method",
        "signature": "() -> tuple",
-       "doc": 104
+       "doc": 103
       }
      ]
     },
@@ -688,7 +682,7 @@
      "name": "load",
      "kind": "function",
      "signature": "(path: str | Path, clip: str | None = None, fps: int = 24) -> Model",
-     "doc": 105
+     "doc": 104
     }
    ]
   }
@@ -724,7 +718,7 @@
   "The board at ``board`` open in KiCad, for a ``with`` block: ``with kicad_pcb.edit(\"board.kicad_pcb\") as\nb:`` hands the block KiPy's open board (kicode's ``kicode.board.Board``), through kicode's headless\n``kicad-cli api-server``. At the block's end the board is saved when it was changed (KiCad's own modified\nstate), so a block that changes nothing leaves the file byte for byte; when the block raises, nothing is\nsaved and the exception goes on. A board not there yet is made by KiCad, with its project, and saved. A\n``kicad_sch.edit`` of the same project inside the block shares its KiCad. A saved board is checked for the\nnets KiCad moved (it gives copper the net of a pad it overlaps): each track, via, copper shape or zone saved\non another net than the block gave it, else the file had, is a warning on stderr and, after the block, one\nof ``b.net_changes`` (``kind``, ``id``, ``ref``, ``was``, ``now``, ``pad``, ``joined``). Needs the kicad extra\n(``cad[kicad]``; ``cad run`` gives a script that calls it the extra).",
   "``cad.kicad_sch``: the KiCad schematic document type (``cad.registry``), a saved KiCad schematic.\n\nA ``.kicad_sch`` is an AUTHORED file, edited in KiCad, as text or in place by :func:`edit`, never a\ndocument a model makes: the type has no decorator. A schematic is a hierarchy: its project's root sheet\n(the ``<project>.kicad_sch`` beside the ``.kicad_pro``) and the sheets it places, each a file of its own.\n:func:`edit` opens the saved schematic in KiCad's IPC API for a ``with`` block, the ``kicad`` integration's\n(``cad.kicad._session``): its project's symbol libraries loaded, saved at the block's end when it was changed and\nnot at all when the block raises. A schematic is read the same way, through KiPy inside the block\n(``s.get_symbols()``).\n\nKiCad's outputs of it (a ``.pdf``, the ``.net`` netlist, a ``.csv`` BOM, its SVGs into a folder or a ``.zip``) are\n``cad.export(schematic, dst)``, and KiCad's electrical rules check ``cad.kicad.erc`` (``cad kicad erc SCHEMATIC``),\neach run by KiCad's own ``kicad-cli``, the ``kicad`` integration's (kicode, ``cad[kicad]``), as the board's are. cad\nreads no schematic of its own since 0.12, draws no sheet and says nothing of one in one look: KiPy and KiCad's own\nplot do (``cad run kicad-cli sch export png ...``), and the names that did (``read``, ``inspect``, ``snapshot``) say\nso in one line (``REMOVED``).",
   "The schematic at ``schematic`` (its project's root sheet, or any sheet) open in KiCad, for a ``with``\nblock: ``with kicad_sch.edit(\"design.kicad_sch\") as s:`` hands the block KiPy's open schematic (kicode's\n``kicode.schematic.Schematic``), through kicode's headless ``kicad-cli api-server``, its project's symbol\nlibraries (its own ``sym-lib-table``) loaded first; a placement from a library the project does not list\nis refused in one line naming it. At the block's end the schematic is saved when it was changed, so a\nblock that changes nothing leaves the file byte for byte; when the block raises, nothing is saved and the\nexception goes on. A schematic not there yet is made by KiCad, with its project, and saved. A\n``kicad_pcb.edit`` of the same project inside the block shares its KiCad. Needs the kicad extra\n(``cad[kicad]``; ``cad run`` gives a script that calls it the extra).",
-  "``cad.build123d``: the build123d integration -- our helpers that take build123d's objects.\n\nbuild123d (and the OCCT kernel under it, OCP) is the integration model code builds with. Its extra\nis ``cad[build123d]``; its code runs in the process that calls it. This namespace holds only what WE\ndefine for it, never build123d itself (``import build123d as bd`` stays build123d's): the producers\nthat make the document types from a build123d shape (``_producers``, registered in ``cad.registry``),\nand the helpers a model calls with build123d objects:\n\n* ``memo``: a function worth replaying on a later build (the engine's **Memo functions**);\n* ``paint(shape, faces, material)``: a material or colour on some faces;\n* what a part declares for a robot description, each a fact of the machine:\n  ``frame(part, name, location)``, a named frame in its own frame (a robot description's sites),\n  ``body(part, name=)``, a body of its own fixed to its link, ``limits(assembly, joint, effort=,\n  velocity=)``, a joint's drive limits, ``mass(shape, grams)``, what a part or an assembly weighs in\n  all, ``point_mass(part, grams, at, name=, inertia=)``, a lump its solids leave out, ``free(shape)``, a\n  base not bolted to the world, and ``link(shape, name)``, the name of the link its parts make;\n* the mechanism, as ISO 10303-242 (AP242) names its entities: ``mechanism_state``\n  (``mechanism_state_representation``), ``configuration_sequence``\n  (``interpolated_configuration_sequence``), ``gear_pair``, ``rack_and_pinion_pair``, ``screw_pair``,\n  and ``posed(assembly, state)``, a copy of the assembly at a state;\n* ``animation(assembly, name, duration=)``: a glTF animation, baked into each GLB the model declares;\n* measurements of native geometry: ``closest_points``, ``overlap_volume``, ``is_sound``,\n  ``topology_errors``, ``boundary_edges``, ``self_intersections``, ``mass_properties`` and their\n  result types;\n* ``leaves(tree)``: every leaf of a tree (``step.read``'s, ``xbf.read``'s, a model's ``.shape``) placed where\n  it stands, out of the tree, on the same B-rep: what ``located`` gives without copying the tree;\n* the manufacturing check of exact geometry that ``cad.dfm`` runs of a STEP's, a model's or a live shape's B-rep\n  (``_dfm_check``; the measurements ``_dfm_brep`` and ``_dfm_<process>``), a ``CheckResult`` with its findings at\n  refs (``plate/face 7``): ``cnc``, ``sheet_metal``, ``molding`` and ``printing``, a live shape's check by one\n  process each (``cad.dfm(shape, process=...)`` by any); and ``unfold(shape, k_factor=)``, a bent sheet's flat\n  pattern, its bends unrolled by their bend allowance;\n* ``materials``, a submodule: named looks for what bd_materials' catalogue lacks (solder mask, ENIG,\n  moulding compound, anodized, powder coat, ...), each a native ``bd_materials.FinishedMaterial``.\n\nEvery name loads on first use: ``import cad.build123d`` imports no CAD kernel.",
+  "``cad.build123d``: the build123d integration -- our helpers that take build123d's objects.\n\nbuild123d (and the OCCT kernel under it, OCP) is the integration model code builds with. Its extra\nis ``cad[build123d]``; its code runs in the process that calls it. This namespace holds only what WE\ndefine for it, never build123d itself (``import build123d as bd`` stays build123d's): the producers\nthat make the document types from a build123d shape (``_producers``, registered in ``cad.registry``),\nand the helpers a model calls with build123d objects:\n\n* ``memo``: a function worth replaying on a later build (the engine's **Memo functions**);\n* ``paint(shape, faces, material)``: a material or colour on some faces;\n* what a part declares for a robot description, each a fact of the machine:\n  ``frame(part, name, location)``, a named frame in its own frame (a robot description's sites),\n  ``body(part, name=)``, a body of its own fixed to its link, ``limits(assembly, joint, effort=,\n  velocity=)``, a joint's drive limits, ``mass(shape, grams)``, what a part or an assembly weighs in\n  all, ``point_mass(part, grams, at, name=, inertia=)``, a lump its solids leave out, ``free(shape)``, a\n  base not bolted to the world, and ``link(shape, name)``, the name of the link its parts make;\n* the mechanism, as ISO 10303-242 (AP242) names its entities: ``mechanism_state``\n  (``mechanism_state_representation``), ``configuration_sequence``\n  (``interpolated_configuration_sequence``), ``gear_pair``, ``rack_and_pinion_pair``, ``screw_pair``,\n  and ``posed(assembly, state)``, a copy of the assembly at a state;\n* ``animation(assembly, name, duration=)``: a glTF animation, baked into each GLB the model declares;\n* measurements of native geometry: ``closest_points``, ``overlap_volume``, ``is_sound``,\n  ``topology_errors``, ``boundary_edges``, ``self_intersections``, ``mass_properties`` and their\n  result types;\n* ``leaves(tree)``: every leaf of a tree (``step.read``'s, ``xbf.read``'s, a model's ``.shape``) placed where\n  it stands, out of the tree, on the same B-rep: what ``located`` gives without copying the tree;\n* the manufacturing check of exact geometry that ``cad.dfm`` runs of a STEP's, a model's or a live shape's B-rep\n  (``_dfm_check``; the measurements ``_dfm_brep`` and ``_dfm_<process>``), a ``CheckResult`` with its findings at\n  refs (``plate/face 7``): ``cnc``, ``sheet_metal``, ``molding`` and ``printing``, a live shape's check by one\n  process each (``cad.dfm(shape, process=...)`` by any);\n* ``materials``, a submodule: named looks for what bd_materials' catalogue lacks (solder mask, ENIG,\n  moulding compound, anodized, powder coat, ...), each a native ``bd_materials.FinishedMaterial``.\n\nEvery name loads on first use: ``import cad.build123d`` imports no CAD kernel.",
   "The kernel could not establish the requested geometric result.",
   "Name an animation of an assembly: a GLB's own choreography, ``duration`` seconds long,\nreturned as a builder of glTF channels; its calls chain::\n\n    show = animation(car, \"showcase\", duration=6)\n    show.channel(\"lid\", path=\"translation\", keys=[(0, (0, 0, 0)), (1, (0, 0, 40))])\n    show.rotation(\"wheel*\", axis=(0, 1, 0), turns=3, start=1, interpolation=\"LINEAR\")\n    show.translation(\"door\", by=(0, 300, 0), start=2, end=4)\n    show.explode(\"body/*\", radial=True, distance=40, end=2)       # helpers, compiled to channels\n    show.hide(\"roof\", at=3)                                       # a STEP scale channel to 0\n    show.pose(at={0: \"shut\", 5: {\"doors\": 1}})                    # the mechanism, by its FK\n\n``.channel(parts, path=, keys=, interpolation=)`` is glTF's channel (``path``\n``translation``, ``rotation`` or ``scale``; ``interpolation`` ``CUBICSPLINE``, ``LINEAR`` or\n``STEP``); ``.translation``, ``.rotation`` and ``.scale`` are channels from a start to an end.\nParts are named as a ref's owner names them (a label, ``hand/finger.2``), or by a glob\n(``wheel*``). A configuration sequence is the mechanism's and the document keeps it; an animation is the GLB's:\nnever written into the xbf, baked into every GLB the model declares when that GLB is written.\nReturns the builder.",
   "Keep ``part`` a body of its own, rigidly fixed to the link it would have merged into, named\n``name`` (the part's label where None): its mass, visuals, collision and frames go with it, not\ninto that link's. A part that is all of its link is a body already. A part's, not an\nassembly's. Returns ``part``.",
@@ -736,7 +730,7 @@
   "Say that ``shape``, a part or an assembly, is not bolted to the world: the link a robot\ndescription hangs from the world that holds a part at or below it floats (MJCF's ``<freejoint>``;\na URDF's root, which floats already). On the top assembly, the robot's base. Returns ``shape``.",
   "A gear train of ``assembly``'s mechanism, ``name``: revolute joints, by label, each turning\nby its ratio (degrees per unit of the coupling's value) and only through it -- written as\nAP242's ``gear_pair`` couplers, from the first-named joint to each other one. At value ``c``\neach joint stands at its as-built angle plus its ratio times ``c``: ``c = 0`` is as built, so\nit never moves the build. Its range is its joints' limits: the tightest interval in which each\nstays within its own. Its name poses wherever a joint's does: ``mechanism_state(..., drive=90)``,\na configuration sequence's waypoints and sweeps, and ``--pose``; its joints alone are not posed.\nA joint that is not revolute is refused when the document is made; a label names the joint\nin each placement of a sub-assembly placed several times. Returns ``assembly``.",
   "The boolean kernel's argument check (``BRepAlgoAPI_Check``) passes the\nshape: BRepCheck-valid, no self-intersections, no too-small edges, and an\nargument type a boolean accepts. This is what a fuse or cut demands of an\noperand, and it can be expensive. A null or empty shape is not sound: the\nkernel rejects it as an argument type (``BOPAlgo_BadType``), a verdict,\nnot an error. A check the kernel could not complete raises\n``GeometryError``. Closure, solid count and signed volume are separate\nquestions; the faulty entities are ``self_intersections``'s.",
-  "Every leaf of ``tree`` (a node with no children), in tree order, placed in the tree's frame.\n\nEach is a new shape of the leaf's own class, label, colour and material, detached from the tree (no\nparent), its location the product of its ancestors' and its own: what ``leaf.located(world)`` gives,\nwithout copying the tree. It shares its B-rep with the tree's leaf, so it costs no kernel copy however\nlarge the assembly. ``paths=True`` gives ``(path, leaf)`` pairs instead, ``path`` the labels from the\nroot to the leaf (a label never given is ``\"\"``), so a leaf is found by where it is in the assembly as\nwell as by its name.",
+  "Every leaf of ``tree`` (a node with no children), in tree order, placed in the tree's frame.\n\nEach is a new shape of the leaf's own class, label, colour and material, detached from the tree (no\nparent), its location the product of its ancestors' and its own: what ``leaf.located(world)`` gives.\nIt shares its B-rep with the tree's leaf, so it costs no kernel copy however large the assembly.\n``paths=True`` gives ``(path, leaf)`` pairs instead, ``path`` the labels from the root to the leaf (a\nlabel never given is ``\"\"``), so a leaf is found by where it is in the assembly as well as by its name.",
   "Bound the drive of every revolute or linear joint labelled ``joint`` on ``assembly`` or below\nit: ``effort`` in N*m for a revolute joint and N for a linear one, ``velocity`` in rad/s or m/s\n(URDF's ``<limit effort velocity>``, MJCF's ``actuatorfrcrange``; MJCF bounds no speed), each\npositive, each None where the model gives none. A cylindrical or a ball joint, of two and three\nvalues, is refused. A second declaration for one joint replaces the first. Declare it after the\njoint is made: it is kept on the part that holds it. Returns ``assembly``.",
   "Name ``name`` the link the parts at or below ``shape`` make in a robot description, instead of\nits first part's label: one link, so ``shape``'s parts must all be one link's, and no other link may\ntake the name (both refused when the robot is described). A part declared a body is named by its\n``body`` declaration. A second declaration replaces the first. Returns ``shape``.",
   "Say that ``shape``, a part or an assembly, weighs ``grams`` in all, its point masses included:\nits solids keep their densities' ratios and are scaled alike to make up the rest (the module's\n**Mass**, where nested declarations are). A second declaration replaces the first. Returns\n``shape``.",
@@ -763,7 +757,7 @@
   "Brushed metal (bd_materials' 304 stainless unless ``substrate``): satin, its highlight stretched\nacross the grain (``anisotropy``), the grain around the part's Z axis.",
   "Zinc-plated steel (bd_materials' mild steel unless ``substrate``), passivated ``clear``, ``blue``,\n``yellow`` or ``black``. Each passivation is its own chemistry, its colour, metalness and roughness\ntogether, so it takes one of those four, not a colour.",
   "Black-oxide steel (bd_materials' mild steel unless ``substrate``): a dark, faintly metallic\nconversion coat, ``oiled`` a little glossier.",
-  "Name a state of an assembly's mechanism (AP242's ``mechanism_state_representation``):\n``mechanism_state(arm, \"raised\", elbow=90)`` sets the joint labelled ``elbow`` to 90\ndegrees in the state ``raised`` (a number per joint, or for a joint of several values a\nsequence: a cylindrical joint's angle and position, a ball joint's three angles). The\njoints are build123d's, placed with ``connect_to``; the values they were connected at are\nthe as-built state, and a joint a mechanism state does not name stays as built. The\ndocument keeps every mechanism state; the viewer offers them as presets, ``--pose NAME``\ndraws a snapshot at one, and a configuration sequence's waypoint may name\none. A mechanism state never changes the build: every file shows the model as built. A\nvalue outside its joint's range fails the build, in one line naming the state, the joint,\nthe value and the range; one on a bound is within it. Returns ``assembly``.",
+  "Name a state of an assembly's mechanism (AP242's ``mechanism_state_representation``):\n``mechanism_state(arm, \"raised\", elbow=90)`` sets the joint labelled ``elbow`` to 90\ndegrees in the state ``raised`` (a number per joint, or for a joint of several values a\nsequence: a cylindrical joint's angle and position, a ball joint's three angles). The\njoints are build123d's, placed with ``attach``; the values they were connected at are\nthe as-built state, and a joint a mechanism state does not name stays as built. The\ndocument keeps every mechanism state; the viewer offers them as presets, ``--pose NAME``\ndraws a snapshot at one, and a configuration sequence's waypoint may name\none. A mechanism state never changes the build: every file shows the model as built. A\nvalue outside its joint's range fails the build, in one line naming the state, the joint,\nthe value and the range; one on a bound is within it. Returns ``assembly``.",
   "Mark a function worth replaying: ``@memo``, bare. Its arguments are keyed by value\n(plain values, build123d's value types, materials, shapes the engine made); it returns\ngeometry (a shape, or a tuple, list or dict of shapes); it writes nothing outside\nitself. A verifying build (``Model.build(verify=True)``)\nruns every call the engine would replay and compares what it makes with what was logged.",
   "Injection molding's check of ``shape``: ``dfm(shape, process=\"molding\", ...)``.",
   "Intersection volume of two finite, positively oriented solids, or of\ncompounds of them: an assembly's leaf part is often a Compound.\n\nA compound is its solids, each placed as the compound places it, and the\nanswer is the sum of every pair's overlap (one solid of ``a``, one of\n``b``): solids of one compound that overlap each other count their shared\nregion once per solid, and are never fused. Contact has zero volume.\nAssembly pair selection, intentional overlaps and acceptance thresholds\nbelong to the caller. Inputs are never fused or modified; a failed boolean\nis an error, never a zero-volume answer.",
@@ -776,7 +770,6 @@
   "Explicit boolean self-intersection check in the supplied placement.\n\nThis can be expensive. Codes are OCCT's ``BOPAlgo_SelfIntersect``; affected\nentities are owned copies. Inconclusive/failed checks raise an exception.",
   "Sheet metal's check of ``shape``: ``dfm(shape, process=\"sheet\", ...)``.",
   "BRepCheck topology/geometry faults, with affected owned entities.\n\nCodes are OCCT's ``BRepCheck_*`` status names. Open shells and reversed\nsolids can have valid topology. Closure, signed volume and expensive\nboolean self-intersection testing are separate questions.",
-  "The flat pattern of a bent sheet metal part (a build123d ``Shape``): exact 2D geometry in the XY\nplane, ready to return from a ``@dxf`` model.\n\nEach flange is rotated flat about its bend and the bend replaced by a strip as wide as its bend\nallowance, ``BA = angle * (inside radius + K * thickness)``; holes and arcs stay exact. ``thickness``\n(mm) is checked against the part's measured one; ``k_factor`` is the neutral axis's place in the\nthickness (the shop's, from its bend table; default Hubs's air-bending chart by ``material`` and each\nbend's radius). One part gives its flat ``Face`` (or a ``Compound`` of the\npieces that do not join); several parts, a ``Compound`` of each one's. With ``bend_lines`` the result\nis a ``Compound`` of the cut outline labelled ``CUT`` and the bends' centre lines labelled ``BEND`` (an\nempty one for a flat plate, which has none): a DXF writes each label as its own layer. ``ValueError`` for a\nshape that is not one thickness of sheet.",
   "``cad.kicad``: the kicad integration -- our code for KiCad: kicad-cli and its IPC API, both kicode's.\n\nKiCad's command line, ``kicad-cli``, is an external program our code runs (kind C), with a separate\nprocess; its extra, ``cad[kicad]``, is kicode, which carries that program and KiPy, the IPC API's Python\nclient (as ``kicode``), one KiCad nightly's build of both. A person's own KiCad is never run. What is here:\n\n* ``_program``: ``kicad-cli`` found and run, by the library's one helper for external programs\n  (``cad._internal.programs``): ``CAD_KICAD_CLI``, refused unless it names a ``kicad-cli``, then\n  kicode's; only ``kicad-cli`` itself is ever run, headless, in private homes (``kicode.environment``).\n* ``_command``: ``cad run kicad-cli ARGS`` -- KiCad's own command line, the environment's (kicode's console\n  script), headless in a private folder, its exit code kicad-cli's.\n* ``_session``: what ``kicad_pcb.edit`` and ``kicad_sch.edit`` run, a ``with`` block -- a private\n  ``kicad-cli api-server`` on the file (KiCad makes one not there yet), one per project, which the board's\n  and the schematic's edits share; KiPy connected to it, the open document handed over (a schematic's\n  project symbol libraries loaded first), saved at the block's end when it was changed and not when the\n  block raises, the server stopped and its folder removed; ``_drift``, the board's check at the save of the\n  nets KiCad moved onto a pad's.\n* ``drc`` and ``erc``: KiCad's own checks, its design rule check of a board (``_check``) and its electrical\n  rules check of a schematic (``_schematic``), the integration's operations on its tool's files: ``cad kicad\n  drc BOARD`` and ``cad kicad erc SCHEMATIC``, one to one.\n* ``_export``: the board's fabrication, assembly and 3D outputs by ``kicad-cli`` (``EXPORTS``: gerbers,\n  drill, pos, bom, step, glb, odb, ipc2581, pdf, dxf), each into a folder as KiCad names its files.\n* ``_schematic``: a schematic's electrical rules check and its outputs (``EXPORTS``: pdf, svg, netlist,\n  bom) by ``kicad-cli``, from its project's root sheet (``erc``).\n* ``_destination``: where ``cad.export(file, dst, as_=KIND)`` and ``cad export FILE DST [--as KIND]`` put\n  either's: DST a file by its suffix, a folder or a ``.zip``, checked before KiCad runs, and the files KiCad\n  wrote put there.\n\ncad routes no board: a board's tracks and vias are KiPy's own objects, made inside the edit. ``route`` and\n``Routed``, which routed a plan there until 0.12, are gone and say so in one line (``__getattr__``).\n\nA board and a schematic are read by a script through KiPy inside their edit; the viewer's page reads them itself, with\na reader of the file format of its own, so viewing one needs no KiCad. Importing this package starts nothing and\nimports no kicode.",
   "Check the KiCad board BOARD with KiCad's design rule check.\n\nRuns ``kicad-cli pcb drc`` on the saved file with every severity reported\nand lists each violation and unconnected item with where it is (millimetres\nfrom the board's origin). The board fails when any error-severity violation\nor any unconnected item exists; warnings are reported and do not fail it.\nThe result's ``measurements[\"drc\"]`` is every finding as KiCad reported it,\neach item with its uuid and position.\n\nboard: the .kicad_pcb to check (its .kicad_pro beside it carries the rules).",
   "Check the KiCad schematic SCHEMATIC with KiCad's electrical rules check.\n\nRuns ``kicad-cli sch erc`` on the saved hierarchy (from its project's root sheet) with every\nseverity reported, and lists each violation with its sheet and where it is (millimetres on that\nsheet's page). The schematic fails when any error-severity violation exists; warnings are reported and\ndo not fail it.\n\nschematic: the .kicad_sch to check (any sheet of its project: the check reads the whole hierarchy).",

@@ -58,7 +58,7 @@ cold build's bytes again.
 The dihedral synchro-helix doors. Each door is a build123d `CylindricalJoint` --
 rotation and axial travel about the same tower axis, from `lib/hinge.py`'s
 constants -- and a `RigidJoint` of the same label on the door skin, where it stands
-shut: the parts live in different systems' groups, so `connect_to` cannot place
+shut: the parts live in different systems' groups, so `attach` cannot place
 them, and the label pairs them as built (shut, 0 and 0). The joint is held by the
 chassis. Everything that rides the door (side glass, door cards and pull, the
 mirror's five parts, the hinge's door bracket and lower lug) is fastened to it by a

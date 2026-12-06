@@ -18,12 +18,12 @@ def arm():
     shoulder = bd.Axis((0, 0, 20), (0, 1, 0))
     bd.RevoluteJoint("shoulder", base, axis=shoulder, angular_range=(-90, 90))
     bd.RigidJoint("shoulder", upper, bd.Plane(origin=shoulder.position, z_dir=shoulder.direction).location)
-    base.joints["shoulder"].connect_to(upper.joints["shoulder"], angle=0)
+    base.joints["shoulder"].attach(upper.joints["shoulder"], angle=0)
 
     elbow = bd.Axis((0, 0, 140), (0, 1, 0))
     bd.RevoluteJoint("elbow", upper, axis=elbow, angular_range=(-120, 120))
     bd.RigidJoint("elbow", forearm, bd.Plane(origin=elbow.position, z_dir=elbow.direction).location)
-    upper.joints["elbow"].connect_to(forearm.joints["elbow"], angle=0)
+    upper.joints["elbow"].attach(forearm.joints["elbow"], angle=0)
 
     assembly = bd.Compound(children=[base, upper, forearm], label="arm")
     mechanism_state(assembly, "home", shoulder=0, elbow=0)

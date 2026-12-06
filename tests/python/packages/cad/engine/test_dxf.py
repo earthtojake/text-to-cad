@@ -175,6 +175,14 @@ class DrawingTest(unittest.TestCase):
         self.assertEqual(set(_entities(self.folder / "gasket.dxf")), {("LINE", "CUT"), ("CIRCLE", "CUT")})
         self.assertFalse((self.folder / "XBF/gasket.xbf").exists())
 
+    def test_a_bend_layer_is_dashed_so_a_reader_by_line_type_takes_it_for_a_bend(self) -> None:
+        document = ezdxf.readfile(str(self.plate))
+        self.assertEqual({layer.dxf.name: layer.dxf.linetype for layer in document.layers
+                          if layer.dxf.name in {"CUT", "ENGRAVE", "BEND"}},
+                         {"CUT": "Continuous", "ENGRAVE": "Continuous", "BEND": "DASHED"})
+        self.assertIn("DASHED", document.linetypes)
+        self.assertEqual(engine_dxf.layer_table_intents(document).get("BEND", "bend"), "bend")
+
     def test_the_order_of_layers_and_edges_is_the_content_s(self) -> None:
         self.assertTrue(self.reports["forward"]["ok"] and self.reports["backward"]["ok"], self.reports)
         self.assertEqual((self.folder / "forward.dxf").read_bytes(), (self.folder / "backward.dxf").read_bytes())

@@ -18,7 +18,7 @@ the [MuJoCo function](mujoco-environment.md#the-mujoco-function)'s.
 ## The mechanism and its zero
 
 The links and joints are the model's mechanism: build123d's `RevoluteJoint`, `LinearJoint`,
-`CylindricalJoint` and `BallJoint`, connected with `connect_to`. The as-built pose is every joint's
+`CylindricalJoint` and `BallJoint`, connected with `attach`. The as-built pose is every joint's
 zero in the description, and each joint's limits are its range less the value it was built at: a
 finger built at 30 degrees in a range of 0 to 40 is written as a hinge of -30 to 10 degrees, with no
 warning. Build open, straight or homed, and the file's values are the CAD's.

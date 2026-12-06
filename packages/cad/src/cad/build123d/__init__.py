@@ -27,8 +27,7 @@ and the helpers a model calls with build123d objects:
 * the manufacturing check of exact geometry that ``cad.dfm`` runs of a STEP's, a model's or a live shape's B-rep
   (``_dfm_check``; the measurements ``_dfm_brep`` and ``_dfm_<process>``), a ``CheckResult`` with its findings at
   refs (``plate/face 7``): ``cnc``, ``sheet_metal``, ``molding`` and ``printing``, a live shape's check by one
-  process each (``cad.dfm(shape, process=...)`` by any); and ``unfold(shape, k_factor=)``, a bent sheet's flat
-  pattern, its bends unrolled by their bend allowance;
+  process each (``cad.dfm(shape, process=...)`` by any);
 * ``materials``, a submodule: named looks for what bd_materials' catalogue lacks (solder mask, ENIG,
   moulding compound, anodized, powder coat, ...), each a native ``bd_materials.FinishedMaterial``.
 
@@ -62,7 +61,6 @@ _NAMES = {
         "is_sound", "topology_errors", "boundary_edges", "self_intersections", "mass_properties")},
     "leaves": "cad.build123d._leaves",
     **{name: "cad.build123d._dfm_check" for name in ("cnc", "sheet_metal", "molding", "printing")},
-    "unfold": "cad.build123d._dfm_sheet",
 }
 
 # Its public submodules, each imported on first use (``cad.build123d.materials``), offered with its names.
@@ -93,7 +91,6 @@ def __dir__() -> list[str]:
 if TYPE_CHECKING:
     from cad.build123d import materials
     from cad.build123d._dfm_check import cnc, molding, printing, sheet_metal
-    from cad.build123d._dfm_sheet import unfold
     from cad.build123d._geometry import (ClosestPoints, GeometryError, GeometryIssue, MassProperties,
                                          boundary_edges, closest_points, is_sound, mass_properties, overlap_volume,
                                          self_intersections, topology_errors)

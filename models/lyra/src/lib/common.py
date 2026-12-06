@@ -133,4 +133,4 @@ def revolute_attach(
     delta = j_p_world.inverse() * a_eff_world  # pure Rz about the joint axis
     j_c = joint_plane(c_origin, c_axis, c_xref)
     bd.RigidJoint(name, child, child.location * (j_c * delta))
-    parent.joints[name].connect_to(child.joints[name], angle=angle_deg)
+    parent.joints[name].attach(child.joints[name], angle=angle_deg)

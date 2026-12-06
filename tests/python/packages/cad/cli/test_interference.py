@@ -38,7 +38,7 @@ def kit():
     hinge = bd.Axis((0, 0, 44), (0, 1, 0))
     bd.RevoluteJoint("elbow", post, axis=hinge, angular_range=(0, 90))
     bd.RigidJoint("elbow", bar, bd.Plane(origin=hinge.position, z_dir=hinge.direction).location)
-    post.joints["elbow"].connect_to(bar.joints["elbow"], angle=0)
+    post.joints["elbow"].attach(bar.joints["elbow"], angle=0)
     return mechanism_state(bd.Compound(children=[base, press, post, bar, stop], label="kit"), "down", elbow=30)
 
 
