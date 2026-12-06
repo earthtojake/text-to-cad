@@ -1010,6 +1010,107 @@ class InkTests(unittest.TestCase):
             self.assertAlmostEqual(math.hypot(major.x, major.y), 6 * sheet.scale, places=6)
             self.assertAlmostEqual(ellipse.dxf.ratio, 1 / math.sqrt(3), places=6)
 
+    def test_each_ellipse_runs_along_its_projected_circle_from_end_to_end(self) -> None:
+        """An ELLIPSE's radii say which ellipse; only its start and end
+        parameters say which stretch of it, and which way round. Wrong there, an
+        arc runs the other way round its ellipse, millimetres off the part.
+
+        A plate with rounded corners and a boss, seen from the isometric corner,
+        hidden lines drawn. Every circle of it is an ellipse on the sheet: the
+        boss's top and the plate's top corners seen whole, the boss's foot and
+        the plate's bottom corners seen where the wall below them faces the eye
+        and hidden where it does not, split where the silhouette touches them,
+        at 45 and -135 degrees round their centre from +X. Every point the sheet
+        draws along each ELLIPSE is taken back, through the view's own
+        projection of model points, to the circle it belongs to and the angle
+        round it: it must lie on the circle, on the stretch of it its layer
+        says, each stretch one entity from one end to the other. Some of these
+        arcs run clockwise in the sheet's frame and some counter-clockwise.
+
+        The front view beside it holds the boss's walls, which the kernel
+        returns as splines: each is a LINE, as every edge on the sheet is the
+        entity it is.
+        """
+        import numpy as np
+        from build123d import Align, Axis, Box, Cylinder, Pos, fillet
+        from cad.eng_drawing import Sheet, _Projection, _edges_bounds, _render_sheet
+
+        align = (Align.CENTER, Align.CENTER, Align.MIN)
+        length, width, foot, top, corner = 80.0, 50.0, 12.0, 18.0, 5.0
+        boss, (bx, by) = 8.0, (-20.0, -10.0)
+        plate = fillet(Box(length, width, foot, align=align).edges().filter_by(Axis.Z), corner)
+        part = plate + Pos(bx, by, foot) * Cylinder(boss, top - foot, align=align)
+        sheet = Sheet("A3", title="BOSS")
+        view = sheet.view(part, "iso", at=(150, 160))
+        sheet.view(part, "front", at=(320, 160))
+        doc = _render_sheet(sheet, index=1, count=1, label="boss")
+        drawn = [e for e in doc.modelspace() if e.dxf.layer in ("VISIBLE", "HIDDEN")]
+        self.assertEqual(set(), {e.dxftype() for e in drawn} - {"LINE", "ARC", "CIRCLE", "ELLIPSE"})
+
+        # The circles: (centre, radius, the degrees it spans, whether it is seen
+        # whole). A circle at the bottom of a wall is seen where the wall's
+        # outward normal, (cos a, sin a, 0), faces the eye at (1, -1, 1).
+        circles = [((bx, by, top), boss, (0.0, 360.0), True), ((bx, by, foot), boss, (0.0, 360.0), False)]
+        for sx, sy, start in ((1, 1, 0.0), (-1, 1, 90.0), (-1, -1, 180.0), (1, -1, 270.0)):
+            centre = (sx * (length / 2 - corner), sy * (width / 2 - corner))
+            circles += [((*centre, foot), corner, (start, start + 90.0), True),
+                        ((*centre, 0.0), corner, (start, start + 90.0), False)]
+
+        projection = _Projection(part, "iso")
+        x0, x1, y0, y1 = _edges_bounds(list(projection.visible) + list(projection.hidden))
+
+        def on_sheet(point):
+            x, y = projection.point(point)
+            return np.array([view.at[0] + (x - (x0 + x1) / 2) * sheet.scale,
+                             view.at[1] + (y - (y0 + y1) / 2) * sheet.scale])
+
+        def angles(points, circle):
+            """Each sheet point's angle round the circle in degrees, unwrapped
+            along the points, and how far off the circle it is in millimetres."""
+            (cx, cy, cz), radius, _span, _whole = circle
+            centre = on_sheet((cx, cy, cz))
+            axes = np.column_stack([on_sheet((cx + radius, cy, cz)) - centre,
+                                    on_sheet((cx, cy + radius, cz)) - centre])
+            cos_sin = np.linalg.solve(axes, (np.asarray(points) - centre).T)
+            return (np.degrees(np.unwrap(np.arctan2(cos_sin[1], cos_sin[0]))),
+                    np.abs(np.hypot(*cos_sin) - 1) * radius)
+
+        def seen(circle, degrees):
+            return circle[3] or math.cos(math.radians(degrees)) - math.sin(math.radians(degrees)) > 0
+
+        written: dict[tuple[int, str], list] = {}
+        for entity in doc.modelspace().query("ELLIPSE"):
+            tool = entity.construction_tool()
+            points = [(v.x, v.y) for v in tool.vertices(tool.start_param + tool.param_span * k / 360
+                                                        for k in range(361))]
+            index = min(range(len(circles)), key=lambda i: angles(points, circles[i])[1].max())
+            theta, off = angles(points, circles[index])
+            self.assertLess(off.max(), 1e-6, f"{entity.dxf.layer} ELLIPSE off the circle {circles[index]}")
+            written.setdefault((index, entity.dxf.layer), []).append(theta)
+
+        for index, circle in enumerate(circles):
+            low, high = circle[2]
+            splits = {low % 360, high % 360} | ({45.0, 225.0} if not circle[3] else set())
+            for layer in ("VISIBLE", "HIDDEN"):
+                expected = [d for d in np.arange(low + 0.5, high, 1.0) if seen(circle, d) == (layer == "VISIBLE")]
+                arcs = written.get((index, layer), [])
+                with self.subTest(circle=circle[:2], layer=layer):
+                    # One entity for the stretch, as long as the stretch.
+                    self.assertEqual(len(arcs), 1 if expected else 0)
+                    if not arcs:
+                        continue
+                    [theta] = arcs
+                    self.assertAlmostEqual(abs(theta[-1] - theta[0]), len(expected), places=4)
+                    if high - low < 360 or not circle[3]:  # a circle seen whole has no ends
+                        for end in (theta[0], theta[-1]):
+                            self.assertTrue(any(abs((end - split + 180) % 360 - 180) < 1e-4 for split in splits),
+                                            f"an end at {end:.4f} degrees, not at one of {sorted(splits)}")
+                    # Every point between the ends on its own stretch: an arc swept
+                    # the wrong way round leaves it.
+                    inside = [((d - low) % 360 <= high - low + 1e-6) and seen(circle, d) == (layer == "VISIBLE")
+                              for d in theta[1:-1]]
+                    self.assertTrue(all(inside), f"the {layer} arc runs off its stretch of {circle[:2]}")
+
     def test_real_hidden_edges_and_silhouettes_survive(self) -> None:
         """Dropping tangents must not drop a bore's walls or a sharp edge."""
         from build123d import Box, Cylinder, Pos
