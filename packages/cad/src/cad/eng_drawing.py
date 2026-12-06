@@ -530,7 +530,11 @@ def _project_to_viewport(shape, origin, up, look_at):
     are merged. That de-duplication is written here over build123d's public
     ``Edge.is_subset_of`` and ``Edge.merge``, not imported from build123d's
     private helpers, which any release may rename or change, and which a pin
-    to 0.14.x does not hold still. The smooth edges cannot be filtered out of ``drawing_view``'s
+    to 0.14.x does not hold still. It goes one step further than
+    ``drawing_view``: a hidden edge a visible one covers only in part is drawn
+    where it is not covered and not where it is (:func:`_beyond`).
+
+    The smooth edges cannot be filtered out of ``drawing_view``'s
     result afterwards: by then they are merged into their neighbours, and on a
     turned shaft's iso view three smooth pieces came back as one ellipse that
     lies on none of them.
@@ -572,7 +576,7 @@ def _project_to_viewport(shape, origin, up, look_at):
                                                + edges(shapes.OutLineVCompound()))]
     hidden = [edge.to_analytic() for edge in edges(shapes.HCompound()) + edges(shapes.OutLineHCompound())]
     visible = _merged(_without_subsets(visible, None))
-    hidden = _merged(_without_subsets(hidden, visible))
+    hidden = _beyond(_merged(_without_subsets(hidden, visible)), visible)
     return ShapeList(visible), ShapeList(hidden)
 
 
@@ -626,6 +630,58 @@ def _merged(edges: list) -> list:
             j = i + 1
         i += 1
     return merged
+
+
+def _beyond(hidden: list, visible: list) -> list:
+    """Each hidden edge less the stretches of it that a visible edge lies over.
+
+    A hidden edge a visible one covers whole is already gone; this is the one
+    covered in part -- a void's edge running on out from under the outline --
+    which is drawn from where the visible edge ends, not dashed over the solid
+    line. The hidden edge is cut at each end of a visible edge that lies on it,
+    so each piece between two cuts lies under a visible edge along all its
+    length or along none of it. The pieces under none are drawn, the touching
+    ones as one edge (across the seam of a closed one too). Whether a piece lies
+    under a visible edge is ``Edge.is_subset_of``, which is exact for lines,
+    circular arcs and elliptical arcs. A spline -- a freeform silhouette with no
+    analytic form -- is compared only at points a thousandth of its length
+    apart: a spline piece that leaves the visible edge only between those points
+    is dropped, and one that strays from it by more than ``_EDGE_TOLERANCE``
+    anywhere (two of the kernel's approximations of one silhouette can) is still
+    drawn under it.
+    """
+    drawn = []
+    held = [(edge, edge.bounding_box(optimal=False)) for edge in visible if not edge.is_closed]
+    for edge in hidden:
+        box = edge.bounding_box(optimal=False)
+        near = [other for other, other_box in held if box.intersects(other_box, _EDGE_TOLERANCE)]
+        margin = _EDGE_TOLERANCE / edge.length
+        cuts: list[float] = []
+        for at in sorted(edge.param_at_point(end) for other in near for end in (other @ 0, other @ 1)
+                         if edge.distance_to(end) <= _EDGE_TOLERANCE):
+            if margin < at < 1 - margin and (not cuts or at - cuts[-1] > margin):
+                cuts.append(at)
+        bounds = [0.0, *cuts, 1.0]
+        pieces = [(a, b, edge.trim(a, b)) for a, b in zip(bounds, bounds[1:])] if cuts else []
+        under = [any(piece.is_subset_of(other, _EDGE_TOLERANCE) for other in near) for _a, _b, piece in pieces]
+        if not any(under):
+            drawn.append(edge)
+            continue
+        runs: list[list[float]] = []
+        for (a, b, _piece), covered in zip(pieces, under):
+            if covered:
+                continue
+            if runs and runs[-1][1] == a:
+                runs[-1][1] = b
+            else:
+                runs.append([a, b])
+        kept = [edge.trim(a, b) for a, b in runs]
+        if edge.is_closed and len(runs) > 1 and runs[0][0] == 0.0 and runs[-1][1] == 1.0:
+            joined = kept[-1].merge(kept[0], _EDGE_TOLERANCE)
+            if joined is not None:
+                kept = [joined, *kept[1:-1]]
+        drawn.extend(kept)
+    return drawn
 
 
 class _Projection:
