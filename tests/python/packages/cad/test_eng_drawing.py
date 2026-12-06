@@ -1004,6 +1004,20 @@ class InkTests(unittest.TestCase):
         marks = [e for e in doc.modelspace().query("LINE") if e.dxf.layer == "CENTER"]
         self.assertEqual(2, len(marks), "one horizontal and one vertical arm, not two of each")
 
+    def test_the_drawing_uses_only_build123d_s_public_names(self) -> None:
+        """A private name of build123d can be renamed or changed by any patch
+        release, and the pin allows every 0.14.x. Imported inside a function, a
+        rename passes every import and fails the first drawing a person makes."""
+        import ast
+
+        import cad.eng_drawing
+
+        tree = ast.parse(Path(cad.eng_drawing.__file__).read_text(encoding="utf-8"))
+        private = sorted(f"{node.module}.{alias.name}" for node in ast.walk(tree)
+                         if isinstance(node, ast.ImportFrom) and (node.module or "").split(".")[0] == "build123d"
+                         for alias in node.names if alias.name.startswith("_"))
+        self.assertEqual([], private)
+
 
 class ScaleSuggestionTests(unittest.TestCase):
     def test_the_scale_the_refusal_names_actually_fits(self) -> None:

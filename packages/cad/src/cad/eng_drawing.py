@@ -522,23 +522,21 @@ def _project_to_viewport(shape, origin, up, look_at):
     The visible half keeps all three: a tangent line you can see is the
     conventional runout.
 
-    Everything else is ``drawing_view``'s own, step for step: each edge in its
-    analytic form (a straight silhouette the kernel returns as a spline is a
+    Everything else does what ``drawing_view`` does, step for step: each edge in
+    its analytic form (a straight silhouette the kernel returns as a spline is a
     line, a hole a circle, a hole seen at an angle an ellipse), and each line of
     the drawing once -- an edge lying on another visible edge is dropped, as is
     a hidden edge lying under a visible one, and pieces of one curve that touch
-    are merged. The smooth edges cannot be filtered out of ``drawing_view``'s
+    are merged. That de-duplication is written here over build123d's public
+    ``Edge.is_subset_of`` and ``Edge.merge``, not imported from build123d's
+    private helpers, which any release may rename or change, and which a pin
+    to 0.14.x does not hold still. The smooth edges cannot be filtered out of ``drawing_view``'s
     result afterwards: by then they are merged into their neighbours, and on a
     turned shaft's iso view three smooth pieces came back as one ellipse that
     lies on none of them.
     """
     from build123d import Edge, ShapeList, Vector
-    from build123d.geometry import TOLERANCE
     from build123d.topology import downcast
-    # drawing_view's own de-duplication, imported rather than rebuilt: a copy here
-    # would be build123d's code drifting from build123d. The helpers are private,
-    # which the <0.15 pin in pyproject.toml covers; a rename fails here, loudly.
-    from build123d.topology.one_d import _drop_subset_edges, _merge_edges
     from OCP.BRepLib import BRepLib
     from OCP.gp import gp_Ax1, gp_Ax2
     from OCP.HLRAlgo import HLRAlgo_Projector
@@ -573,9 +571,61 @@ def _project_to_viewport(shape, origin, up, look_at):
     visible = [edge.to_analytic() for edge in (edges(shapes.VCompound()) + edges(shapes.Rg1LineVCompound())
                                                + edges(shapes.OutLineVCompound()))]
     hidden = [edge.to_analytic() for edge in edges(shapes.HCompound()) + edges(shapes.OutLineHCompound())]
-    visible = _merge_edges(_drop_subset_edges(visible, None, TOLERANCE), TOLERANCE)
-    hidden = _merge_edges(_drop_subset_edges(hidden, visible, TOLERANCE), TOLERANCE)
+    visible = _merged(_without_subsets(visible, None))
+    hidden = _merged(_without_subsets(hidden, visible))
     return ShapeList(visible), ShapeList(hidden)
+
+
+#: How far apart two projected points may be and still be one point, in viewport
+#: millimetres: build123d's own default for comparing edges.
+_EDGE_TOLERANCE = 1e-6
+
+
+def _without_subsets(edges: list, references: list | None) -> list:
+    """``edges`` less each one lying on another edge, in their order.
+
+    With ``references``, an edge is dropped when it lies on one of them; without,
+    when it lies on another of ``edges``, one of each set of identical edges kept
+    (the longest first, so each is tested against those that can hold it). Built
+    on build123d's public ``Edge.is_subset_of``, which compares lines and conics
+    exactly; the bounding boxes only skip the pairs that cannot touch.
+    """
+    boxes = [edge.bounding_box(optimal=False) for edge in edges]
+
+    def lies_on(index: int, others) -> bool:
+        return any(boxes[index].intersects(box, _EDGE_TOLERANCE)
+                   and edges[index].is_subset_of(other, _EDGE_TOLERANCE) for other, box in others)
+
+    if references is None:
+        kept: list[int] = []
+        for index in sorted(range(len(edges)), key=lambda i: -edges[i].length):
+            if not lies_on(index, ((edges[k], boxes[k]) for k in kept)):
+                kept.append(index)
+        return [edges[index] for index in sorted(kept)]
+    held = [(reference, reference.bounding_box(optimal=False)) for reference in references]
+    return [edge for index, edge in enumerate(edges) if not lies_on(index, held)]
+
+
+def _merged(edges: list) -> list:
+    """Every two edges that lie on one curve and touch or overlap, one edge
+    (build123d's public ``Edge.merge``): the merged edge takes the first one's
+    place and is tested again against everything after it."""
+    merged = list(edges)
+    boxes = [edge.bounding_box(optimal=False) for edge in merged]
+    i = 0
+    while i < len(merged):
+        j = i + 1
+        while j < len(merged):
+            both = (merged[i].merge(merged[j], _EDGE_TOLERANCE)
+                    if boxes[i].intersects(boxes[j], _EDGE_TOLERANCE) else None)
+            if both is None:
+                j += 1
+                continue
+            merged[i], boxes[i] = both, both.bounding_box(optimal=False)
+            del merged[j], boxes[j]
+            j = i + 1
+        i += 1
+    return merged
 
 
 class _Projection:
