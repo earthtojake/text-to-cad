@@ -683,19 +683,60 @@ def _turn(loop: Loop, at: int) -> float:
     return float(_cross(before / lb, after / la))
 
 
-def tabs(loop: Loop, material_left: bool) -> list[Tab]:
+_Side = tuple[int, int, np.ndarray, np.ndarray]
+
+
+def _straightened(loop: Loop, sides: list[_Side], least: float) -> list[_Side]:
+    """``sides`` with the runs that follow one another one way, every point where they meet within ``least`` of
+    the line from the first's start to the last's end, made one: a side of a laid outline is pieces of the faces
+    laid along it, which meet off its line by the rounding of their outlines (0.3 um after a STEP), not a
+    corner."""
+    n = len(loop.points)
+    if len(sides) < 2 or least <= 0.0:
+        return sides
+
+    def joins(run: list[_Side], side: _Side) -> bool:
+        if (run[-1][1] + 1) % n != side[0]:
+            return False
+        start, end = run[0][2], side[3]
+        chord = end - start
+        size = float(np.linalg.norm(chord))
+        if size < 1e-12 or float((run[-1][3] - run[-1][2]) @ (side[3] - side[2])) <= 0.0:
+            return False
+        normal = np.array([-chord[1], chord[0]]) / size
+        return all(abs(float((piece[3] - start) @ normal)) <= least for piece in run)
+
+    def made(run: list[_Side]) -> _Side:
+        return run[0][0], run[-1][1], run[0][2], run[-1][3]
+
+    runs = [[sides[0]]]
+    for side in sides[1:]:
+        if joins(runs[-1], side):
+            runs[-1].append(side)
+        else:
+            runs.append([side])
+    if len(runs) > 1 and joins(runs[-1], runs[0][0]) and all(joins(runs[-1] + runs[0][:k], runs[0][k])
+                                                               for k in range(1, len(runs[0]))):
+        runs[0] = runs.pop() + runs[0]  # the loop's first point lay on a side
+    return [made(run) for run in runs]
+
+
+def tabs(loop: Loop, material_left: bool, least: float = 1e-4) -> list[Tab]:
     """The loop's straight-sided protrusions: two facing straight sides with the material between them,
     joined beyond their overlap by a tip no longer than a half round across them plus their width, both
     meeting the body at an inside corner at the other end: the tip stands proud of the body on three sides
     (an outside corner at either makes the strip a lobe of the outline -- an L plate's leg, a shoulder --
     not a tab). A tip is 64 segments at most, so a side is tried only against the sides that start within 64
-    segments of its end and run back the way it came: the work is linear in the loop's sides."""
+    segments of its end and run back the way it came: the work is linear in the loop's sides. Sides that meet
+    off one line by no more than ``least`` are one (``_straightened``), as a pocket no deeper is none, and a tip's
+    points stand where they should within it."""
     n = len(loop.points)
-    sides = _sides(loop)
+    sides = _straightened(loop, _sides(loop), least)
     found: dict[tuple[int, int], Tab] = {}
     if len(sides) < 2:
         return []
     sign = 1.0 if material_left else -1.0
+    slack = max(1e-6, least)  # a tip's points off where they should be by as much are where they should be
     run = np.array([side[3] - side[2] for side in sides])
     unit = run / np.maximum(np.linalg.norm(run, axis=1), 1e-300)[:, None]
     side_at = np.full(n, -1)
@@ -725,7 +766,7 @@ def tabs(loop: Loop, material_left: bool) -> list[Tab]:
         tip_points = loop.points[[(li + step) % n for step in range(1, between + 1)]]
         along = (tip_points - si) @ ui
         across = (tip_points - si) @ inward
-        if along.min() < hi - 1e-6 or across.min() < -1e-6 or across.max() > width + 1e-6:
+        if along.min() < hi - slack or across.min() < -slack or across.max() > width + slack:
             continue
         tip_length = float(np.linalg.norm(np.diff(np.vstack([ei, tip_points]), axis=0), axis=1).sum())
         if tip_length > width * (1.0 + math.pi / 2) + 1e-6:
