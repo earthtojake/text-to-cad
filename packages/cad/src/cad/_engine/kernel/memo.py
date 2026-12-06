@@ -694,6 +694,8 @@ def _audited(event: str, args: tuple) -> None:
     if event in _THREAD_STARTS:
         _thread_heard(args)
         return
+    if event == "socket.connect" and _paired():
+        return
     if (event in _THREAD_HEARD and (_THREADS or _BUILDING) and getattr(_LOCAL, "run", None) is None
             and getattr(_LOCAL, "sampling", None) is None and not getattr(_LOCAL, "hashing", False)):
         _borrowed(event, args)
@@ -902,6 +904,21 @@ def _start_heard(event: str, args: tuple) -> None:
         return
     log.retainable = log.keyed = False
     log.started.append(said)
+
+
+def _paired() -> bool:
+    """Whether the ``socket.connect`` being heard is ``socket.socketpair``'s own: where the system makes no socket pair
+    (Windows), Python makes one by connecting a socket to one it listens on, in this process (``asyncio``'s event loop
+    makes one to wake itself), which is no other process. Any other connect, ``socket.create_connection``'s among them,
+    is one (``_STARTS``)."""
+    try:
+        frame = sys._getframe(1)
+        while frame is not None and frame.f_globals.get("__name__") == __name__:  # past the hearing
+            frame = frame.f_back
+        return (frame is not None and frame.f_globals.get("__name__") == "socket"
+                and frame.f_code.co_name in ("_fallback_socketpair", "socketpair"))
+    except Exception:  # noqa: BLE001 - an audit hook never fails what it hears
+        return False
 
 
 def _started_by_model(otherwise: bool = False) -> bool:

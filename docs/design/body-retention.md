@@ -127,7 +127,8 @@ the program read, what it answered, a file it wrote --, so it has no key: the sa
 (`os.popen` with it), `os.system`, `os.posix_spawn`, `os.spawn*`, a fork, `multiprocessing`'s spawn and fork
 server (`_posixsubprocess.fork_exec`, which Python says from 3.14 and the engine's own wrapper of it before),
 Windows' `CreateProcess` and `os.startfile`, and `socket.connect` (a server, or the fork server a pool asks for
-each process once it runs) -- from its code or a library's it called, the engine's own aside, such as the
+each process once it runs; not the connect `socket.socketpair` makes a pair by within the process where the system
+has no socket pair, Windows, as `asyncio`'s event loop does: `_paired`) -- from its code or a library's it called, the engine's own aside, such as the
 process its STEP reader parses a file in (`kernel/memo.py`, `_start_heard`). It is neither retained nor keyed: it
 runs on every build, after a restart too (its closure holds no key), and so does every body that calls it, and
 `retention.fallbacks` says which: `starts python: what another process gives it is in no file its key holds,

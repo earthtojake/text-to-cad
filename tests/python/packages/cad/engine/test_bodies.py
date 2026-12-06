@@ -892,6 +892,7 @@ class ListingTest(unittest.TestCase):
 PROGRAMS = """
 import multiprocessing
 import os
+import socket
 import subprocess
 import sys
 from pathlib import Path
@@ -933,6 +934,21 @@ def served():  # a pool's process, forked by the fork server it asks: started on
 @model("XBF/stocked.xbf")
 def stocked():  # parsed in the engine's own reader process: keyed by the file
     return read_step(HERE / "stock.step")
+
+
+@model("XBF/paired.xbf")
+def paired():  # a socket pair as Python makes one where the system has none (Windows): connected within the process
+    first, second = socket._fallback_socketpair()
+    with first, second:
+        first.sendall(b"abc")
+        return bd.Box(len(second.recv(3)), 1, 1)
+
+
+@model("XBF/connected.xbf")
+def connected():  # a server connected to: another process, for all the body can tell
+    with socket.create_server(("127.0.0.1", 0)) as server:
+        with socket.create_connection(server.getsockname()[:2]):
+            return bd.Box(3, 1, 1)
 """
 
 LOADED = """
@@ -1014,6 +1030,12 @@ class ProgramTest(unittest.TestCase):
         self.build("served")  # the fork server starts
         said = self.always_runs("served")  # and is only connected to
         self.assertTrue(any(reason.startswith("connects to ") for reason in said), said)
+
+    def test_a_socket_pair_is_no_other_process_and_a_server_connected_to_is(self) -> None:
+        first = self.build("paired")
+        self.assertEqual(first["retention"]["fallbacks"].get("programs.py::paired"), None)
+        self.assertEqual(_counts(self.build("paired")), (0, 1), "replayed: the pair's connect is within the process")
+        self.assertTrue(all(reason.startswith("connects to 127.0.0.1:") for reason in self.always_runs("connected")))
 
     def test_a_body_holding_one_that_starts_a_program_runs_with_it(self) -> None:
         self.build("holder")
