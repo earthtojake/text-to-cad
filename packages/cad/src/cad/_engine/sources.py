@@ -759,6 +759,12 @@ _COMPREHENSIONS = (ast.ListComp, ast.SetComp, ast.GeneratorExp, ast.DictComp)
 # A function's first parameter, where what the function does names it (``_Scope.first``): the object a method is
 # called on, its own, or what a plain function was handed, its caller's (``_Resolver``).
 _FIRST = "<first>"
+# A method a function reaches through ``super()`` on its first parameter's object (``(_SUPER, "__init__")``): found
+# in the classes of that object's method resolution order after the class the function is defined in (``_above``).
+_SUPER = "<super>"
+# A method called on a function's local bound only to what calls through one chain of names made
+# (``(_MADE_BY, ("Gen",), "reseed")``): where the chain names a class, that class's, called on the object (``_made_by``).
+_MADE_BY = "<made by>"
 # What code does beyond its own names, as ``_doing`` reads it: True where it acts whatever its names are bound to,
 # else the calls whose callees decide, each ``(chain, deed)`` -- the names the call is made through (``("setup",)``,
 # ``("helpers", "setup")``, ``(_FIRST, "configure")``) and whether it is made for what it does (an expression
@@ -932,24 +938,31 @@ class _Scope:
     (``_Resolver``), or in a function, whose own names -- its parameters, its locals, those of the functions it is
     in -- no resolution reaches. ``made``: names bound only to a list, dict or set made there, the module's among
     them; ``objects``: names bound only to what a call made there; ``first``: a function's first parameter;
-    ``defs``: names bound only to a function or a class defined there, whose body counts where it is defined."""
+    ``defs``: names bound only to a function or a class defined there, whose body counts where it is defined;
+    ``outermost``: a function's defined at a module's or a class's level, in no other function, whose ``super()``
+    is its first parameter's object's as the walk follows it (``_above``); ``makers``: of a function's ``objects``,
+    those every call that binds them is made through one chain of names (``g = Gen()``: ``("Gen",)``), by it."""
 
-    __slots__ = ("names", "made", "objects", "first", "defs")
+    __slots__ = ("names", "made", "objects", "first", "defs", "outermost", "makers")
 
     def __init__(self, names: frozenset[str] | None, made: frozenset[str], objects: frozenset[str],
-                 first: str | None = None, defs: frozenset[str] = frozenset()) -> None:
+                 first: str | None = None, defs: frozenset[str] = frozenset(), outermost: bool = False,
+                 makers: dict[str, tuple[str, ...]] | None = None) -> None:
         self.names, self.made, self.objects, self.first, self.defs = names, made, objects, first, defs
+        self.outermost, self.makers = outermost, {} if makers is None else makers
 
     def local(self, name: str) -> bool:
         return self.names is not None and name in self.names
 
 
-def _locals(node: ast.FunctionDef | ast.AsyncFunctionDef | ast.Lambda) -> tuple[frozenset[str], ...]:
+def _locals(node: ast.FunctionDef | ast.AsyncFunctionDef | ast.Lambda) -> tuple[Any, ...]:
     """A function's own names -- its parameters and each name its body binds, but one it declares ``global`` --
     and of them those bound only to a list, dict or set it makes, those bound only to what a call made, and those
-    bound only by a ``def`` or a ``class`` in it."""
+    bound only by a ``def`` or a ``class`` in it; and of those bound only to what a call made, the ones every such
+    call is made through one chain of names, by it (``_Scope.makers``)."""
     parameters = _parameters(node.args)
     kinds: dict[str, set[str]] = {}
+    chains: dict[str, set[tuple[str, ...] | None]] = {}
     declared: set[str] = set()
 
     def bind(target: ast.AST | None, value: ast.AST | None) -> None:
@@ -959,6 +972,8 @@ def _locals(node: ast.FunctionDef | ast.AsyncFunctionDef | ast.Lambda) -> tuple[
             if isinstance(target, ast.Name):
                 kinds.setdefault(target.id, set()).add(
                     "made" if isinstance(value, _MADE) else "call" if isinstance(value, ast.Call) else "other")
+                if isinstance(value, ast.Call):
+                    chains.setdefault(target.id, set()).add(_chain(value.func))
             elif isinstance(target, ast.Starred):
                 pending.append((target.value, None))
             elif isinstance(target, (ast.Tuple, ast.List)):
@@ -1009,15 +1024,19 @@ def _locals(node: ast.FunctionDef | ast.AsyncFunctionDef | ast.Lambda) -> tuple[
     def only(kind: str) -> frozenset[str]:
         return frozenset(name for name, found in kinds.items() if found == {kind}) - parameters - declared
 
-    return names, only("made"), only("call"), only("def")
+    objects = only("call")
+    makers = {name: next(iter(chains[name])) for name in objects if len(chains[name]) == 1 and None not in chains[name]}
+    return names, only("made"), objects, only("def"), makers
 
 
 def _inner(node: ast.FunctionDef | ast.AsyncFunctionDef | ast.Lambda, outer: _Scope) -> _Scope:
     """The scope of a function's body (``_locals``): its own names over those of the scope it is defined in."""
-    names, made, objects, defs = _locals(node)
+    names, made, objects, defs, makers = _locals(node)
     first = [*node.args.posonlyargs, *node.args.args]
     return _Scope(names if outer.names is None else names | outer.names, made | (outer.made - names),
-                  objects | (outer.objects - names), first[0].arg if first else None, defs | (outer.defs - names))
+                  objects | (outer.objects - names), first[0].arg if first else None, defs | (outer.defs - names),
+                  outer.names is None, {**{name: chain for name, chain in outer.makers.items() if name not in names},
+                                        **makers})
 
 
 def _value(node: ast.AST | None, scope: _Scope, deed: bool = False, shadow: frozenset[str] = frozenset()) -> Any:
@@ -1059,16 +1078,26 @@ def _value(node: ast.AST | None, scope: _Scope, deed: bool = False, shadow: froz
 def _call(node: ast.Call, scope: _Scope, deed: bool, shadow: frozenset[str] = frozenset()) -> Any:
     """What a call does beyond its value -- its arguments aside --, made for its value or, ``deed``, for what it
     does: nothing, where it is made on what the code made (``ITEMS.append(...)``, ``parser.add_argument(...)``, a
-    method of what ``self`` holds) or through a function or a class it defines, whose body counts where it is
+    method of what ``self`` holds) -- but a method of a local every call that binds it makes through one chain of
+    names, which ``_made_by`` follows where the chain names a class -- or through a function or a class it defines,
+    whose body counts where it is
     defined; its callee's (``(chain, deed)``), where it is made through a name the code does not bind (``setup()``,
     ``random.seed(1)``, ``helpers.setup()``) or a method of an object the module made, which ``_Resolver`` follows;
     and where the code cannot name its callee (a method of what a call returned, a function it was handed),
-    nothing for a value and acting for a deed. A ``print`` to a file writes where a build may read: it acts."""
+    nothing for a value and acting for a deed. A method reached through ``super()`` in a function with a first
+    parameter, defined in no other function, is one of that parameter's object, the class's after the function's
+    own (``(_SUPER, name)``). A ``print`` to a file writes where a build may read: it acts."""
     func = node.func
     if isinstance(func, ast.Lambda):  # made and called on the spot: its body runs
         return _value(func.body, scope, deed, shadow | _parameters(func.args))
     if isinstance(func, ast.Name) and func.id == "print" and any(keyword.arg == "file" for keyword in node.keywords):
         return True
+    if isinstance(func, ast.Attribute) and isinstance(func.value, ast.Call) and scope.first is not None \
+            and scope.outermost:
+        above = func.value
+        if isinstance(above.func, ast.Name) and above.func.id == "super" and not above.args \
+                and not above.keywords and "super" not in shadow and not scope.local("super"):
+            return frozenset({((_SUPER, func.attr), deed)})
     unnamed = True if deed else _NOTHING
     root, through = func, False
     while isinstance(root, (ast.Attribute, ast.Subscript)):
@@ -1088,6 +1117,9 @@ def _call(node: ast.Call, scope: _Scope, deed: bool, shadow: frozenset[str] = fr
         return _NOTHING
     if name in scope.objects:
         if scope.local(name):
+            maker = scope.makers.get(name)
+            if method and maker is not None and not scope.local(maker[0]) and maker[0] != scope.first:
+                return frozenset({((_MADE_BY, maker, func.attr), deed)})  # a method of what a class it names made
             return _NOTHING if func is not root else unnamed
         if func is root or method:
             return frozenset({((name,) if func is root else (name, func.attr), deed if func is root else False)})
@@ -1491,6 +1523,10 @@ def _callees(chain: tuple[str, ...], deed: bool, context: tuple[dict, dict, Any]
     ``_FIRST``) of the code that makes it -- binds the names (``_classified``)."""
     namespace, cells, owner = context
     head = chain[0]
+    if head == _SUPER:
+        return _above(chain[1], deed, context)
+    if head == _MADE_BY:
+        return _made_by(chain[1], chain[2], context)
     if head == _FIRST:
         if owner is None:
             return [True] if deed else []
@@ -1509,6 +1545,85 @@ def _callees(chain: tuple[str, ...], deed: bool, context: tuple[dict, dict, Any]
     return _classified(obj, deed, selfish, where)
 
 
+def _above(name: str, deed: bool, context: tuple[dict, dict, Any]) -> list[Any]:
+    """What ``super().name(...)`` runs in a method called on its object (``context``'s class, which stands for it):
+    ``name`` as the first class after the method's own (its ``__class__`` cell) in that object's method resolution
+    order defines it, read without running anything, and called on the same object (``_classified``)."""
+    namespace, cells, owner = context
+    unnamed = [True] if deed else []
+    klass = cells.get("__class__", _MISSING)
+    if owner is None or namespace.get("super", builtins.super) is not builtins.super:
+        return unnamed
+    try:
+        bases = _TYPE_MRO.__get__(owner)
+    except TypeError:
+        return unnamed
+    after = next((index for index, base in enumerate(bases) if base is klass), None)
+    if after is None:
+        return unnamed
+    for base in bases[after + 1:]:
+        held = _TYPE_DICT.__get__(base)
+        if name in held:
+            found = held[name]
+            break
+    else:
+        return unnamed
+    if issubclass(type(found), staticmethod):
+        return _classified(found.__func__, deed, False, None)
+    if issubclass(type(found), (classmethod, types.FunctionType)):
+        return _classified(getattr(found, "__func__", found), deed, True, owner)
+    return _classified(found, deed, False, None)
+
+
+def _made_by(maker: tuple[str, ...], name: str, context: tuple[dict, dict, Any]) -> list[Any]:
+    """What ``obj.name(...)`` runs on a function's local object bound only to what calls through ``maker`` made: where
+    ``maker`` names a class (as ``context`` binds its names), ``name`` as the class finds it for an instance, called on
+    that object, its own (``_classified``, made for its value); else nothing, the code's own object. Not where a
+    first-party ``__new__`` or metaclass makes the class's objects, which may be another's."""
+    from cad._engine.kernel.trace import first_party_file
+
+    namespace, cells, _owner = context
+    klass = cells.get(maker[0], namespace.get(maker[0], vars(builtins).get(maker[0], _MISSING)))
+    for part in maker[1:]:
+        if klass is _MISSING:
+            return []
+        klass = _attribute(klass, part, False)[0]
+    if not issubclass(type(klass), type) or _first_party_class(type(klass)):
+        return []
+    new = _mro(klass, "__new__")
+    if issubclass(type(new), staticmethod):
+        new = new.__func__
+    if issubclass(type(new), types.FunctionType) and first_party_file(new.__code__.co_filename):
+        return []
+    found, selfish, where = _attribute(klass, name, True)
+    return [] if found is _MISSING else _classified(found, False, selfish, where)
+
+
+# What build123d makes as it builds: its objects (a ``Box``, a ``Circle``, a ``Line``) and its operations (``extrude``,
+# ``fillet``, ``add``), each of which, made for what it does, adds what it makes to the builder that is active where
+# it is made (``_builds``) -- and not ``Text``, which registers fonts with OCCT's font manager, for the process.
+_BUILDING = frozenset({"build123d.objects_part", "build123d.objects_sketch", "build123d.objects_curve",
+                       "build123d.operations_generic", "build123d.operations_part", "build123d.operations_sketch"})
+_NOT_BUILDING = frozenset({("build123d.objects_sketch", "Text")})
+_TYPE_QUALNAME = type.__dict__["__qualname__"]
+
+
+def _builds(obj: Any, selfish: bool) -> bool:
+    """Whether calling ``obj`` makes one of build123d's objects or runs one of its operations (``_BUILDING``),
+    a class or a function defined at its module's level and not called on an object: made for what it does, it
+    adds what it makes to the builder active where it is made, which a ``with`` the load ran made -- one whose value
+    a body counts where it reads it -- or none, and changes nothing else a build reads."""
+    if selfish:
+        return False
+    if issubclass(type(obj), type):
+        module, name = _TYPE_DICT.__get__(obj).get("__module__"), _TYPE_QUALNAME.__get__(obj)
+    elif issubclass(type(obj), types.FunctionType):
+        module, name = obj.__module__, obj.__qualname__
+    else:
+        return False
+    return module in _BUILDING and isinstance(name, str) and "." not in name and (module, name) not in _NOT_BUILDING
+
+
 def _classified(obj: Any, deed: bool, selfish: bool, where: Any) -> list[Any]:
     """What calling ``obj`` runs: ``(function, selfish, class)`` for a function of a first-party module, whose body
     decides -- itself, a method's (called on its object: ``selfish``), a class's ``__new__``, ``__init__`` and
@@ -1518,7 +1633,7 @@ def _classified(obj: Any, deed: bool, selfish: bool, where: Any) -> list[Any]:
     ``_PURE_BUILTINS`` or a function of ``_PURE_MODULES``; True (it acts) for ``setattr``, ``delattr``, ``exec``,
     ``eval``, ``__import__``, a class a first-party metaclass makes, or a function whose code no file holds; and
     for anything else -- a library's, a model, whose build is no effect on another body -- nothing for a value and
-    True for a deed."""
+    True for a deed, but nothing for either where it is one of build123d's objects or operations (``_builds``)."""
     from cad._engine.kernel.trace import first_party_file
 
     unnamed = [True] if deed else []
@@ -1541,7 +1656,7 @@ def _classified(obj: Any, deed: bool, selfish: bool, where: Any) -> list[Any]:
                 return [(obj, selfish, where)]
             wrapped = _own_dict(obj).get("__wrapped__", _MISSING)
             if wrapped is _MISSING:
-                return unnamed
+                return [] if _builds(obj, selfish) else unnamed
             made_of = wrapped.__func__ if issubclass(type(wrapped), (staticmethod, classmethod)) else wrapped
             held = _dispatched(obj) if (issubclass(type(made_of), types.FunctionType)
                                         and first_party_file(made_of.__code__.co_filename)) else None
@@ -1554,7 +1669,7 @@ def _classified(obj: Any, deed: bool, selfish: bool, where: Any) -> list[Any]:
             obj, selfish, where = wrapped, False, None
         elif issubclass(kind, type):
             if not _first_party_class(obj):
-                return unnamed
+                return [] if _builds(obj, selfish) else unnamed
             if _first_party_class(kind):
                 return [True]
             found: list[Any] = []
@@ -1611,8 +1726,8 @@ def _cells(function: types.FunctionType) -> dict[str, Any]:
 def _acts(verdict: Any, namespace: dict | None) -> bool:
     """Whether code whose verdict is ``verdict`` (``_doing``) acts beyond its own names, its calls followed by what
     ``namespace`` binds their names to (``_callees``), and from a first-party function by what its body does
-    (``_Reading.function``) -- its first parameter's object its own where it is a method called on it, its
-    caller's where it is not."""
+    (``_Reading.function``) -- its first parameter's object its own where it is a method called on it, what
+    ``super()`` reaches in it called on that object (``_above``), its caller's where it is not."""
     from cad._engine import previous
 
     if verdict is True:
@@ -1635,13 +1750,13 @@ def _acts(verdict: Any, namespace: dict | None) -> bool:
                 return True
             inner = (function.__globals__, _cells(function), owner if selfish else None)
             for called, made_for_deed in body:
-                if called[0] == _FIRST and not selfish:
+                if called[0] in (_FIRST, _SUPER) and not selfish:
                     if made_for_deed:
                         return True  # on what it was handed: its caller's
                     continue
                 if called == (_FIRST,):
                     continue  # on its own object
-                pending.append((called, made_for_deed and called[0] != _FIRST, inner))
+                pending.append((called, made_for_deed and called[0] not in (_FIRST, _SUPER), inner))
     return False
 
 
@@ -1651,8 +1766,9 @@ def effects(path: str | os.PathLike, compiled: str | None, data: bytes | None = 
     module's -- a name it reads is the module's, whatever binds it --, or None where it has none: what the walk
     reads as it reads a function (``Symbols._load``), so they count by their instructions and by what they reach,
     and a comment, a blank line or a moved line changes nothing. A statement acts where it stores on what the
-    module did not make, or makes a call that acts (``_doing``): one made for what it does, through a library or a
-    name no source binds; or one made for its value, a binding's included, whose callee's body acts, the callee
+    module did not make, or makes a call that acts (``_doing``): one made for what it does, through a library -- but
+    one of build123d's objects or operations, which adds to the builder a ``with`` of the load made (``_builds``) --
+    or a name no source binds; or one made for its value, a binding's included, whose callee's body acts, the callee
     found by what ``namespace`` -- the module's, after its load -- binds the call's names to (``_acts``); with no
     ``namespace``, a call made for its value is taken to do nothing beyond it. Of the bytes the script's load
     compiled the module from (``_reading``); ``CHANGED`` where the file no longer holds them. Once per file, digest

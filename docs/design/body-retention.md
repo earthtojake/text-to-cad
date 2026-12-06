@@ -48,15 +48,30 @@ arguments -- is one coarse entry above its calls, kept in the worker's memory
   (a dataclass's default factories), a decorator's wrapper (`__wrapped__`), each function a dispatcher made of
   one holds (`functools.singledispatch`), a `functools.partial`, a closure's cells; its body is read as a top
   level is, its locals its own names, and its first parameter's object its own
-  where it is a method called on that object, its caller's where it is not (`sources._acts`). Left out is what
+  where it is a method called on that object, its caller's where it is not (`sources._acts`); a method
+  `super()` reaches in one is the first that the classes after the method's own, in that object's method
+  resolution order, define, called on the same object (`super().__init__(...)`, `sources._above`); and a method
+  called on a local bound only to what a class made (`generator = Generator()`, then `generator.reseed()`) is
+  that class's, called on that object (`sources._made_by`), while a method of one bound to what a function
+  returned (`generator = make()`) is followed nowhere, the code's own object's: the author's, as below. Left out is what
   a body counts by value where it reads it, and what changes nothing a build reads: a binding whose calls only
   make its value -- a library's (`HERE = Path(__file__).parent`, `PROFILE = bd.Box(...)`) or a function's whose
-  body only computes, stores in what it made and checks (`ROWS = table(3)`, `check_spec()`); an item stored in,
+  body only computes, stores in what it made and checks (`ROWS = table(3)`, `check_spec()`); one of build123d's
+  objects or operations made for what it does (`bd.Box(...)`, `bd.extrude(...)`, `bd.fillet(...)`, as a helper
+  in builder mode makes them: `BASE = make(2)`), which adds what it makes to the builder active where it is made,
+  one a `with` of the load made, whose value a body counts where it reads it -- but `bd.Text`, which registers
+  fonts for the process, and the rest of build123d (an exporter, a method called on a shape, a class's
+  registry), which act as a library's call does (`sources._builds`); a library's method called on the object a
+  method is called on, by `self` or through `super()` (`super().__init__(...)` in a `bd.BasePartObject` of the
+  model's own), taken as made for its value, as a library's class called for one is; an item stored in,
   deleted from, or a method called on a list, dict or set the module made, and a method called on what a call
   at its top level made and it binds one name to alone (`parser.add_argument(...)`); a builtin that computes or
   checks, `math`, and a `print` to the terminal; a `def` and a `class` whose decorators, defaults, bases and
   body call nothing that acts; an import, a docstring, a `raise`; and the block under `if __name__ ==
-  "__main__":`, the program's, which no build's load runs (**Running a model**). A call no name reaches -- a
+  "__main__":`, the program's, which no build's load runs (**Running a model**). A call into OCP made for what
+  it does acts, as one of another library does. A change a function makes to what it was handed acts, a
+  method called on its parameter (`shape.move(loc)`) or a store on it (`shape.label = "x"`), even where the
+  statement that calls it made what it hands it (`places(bd.Box(...), loc)`). A call no name reaches -- a
   method of what a call returned, a function handed to a library (`map(setup, ITEMS)`) or as an argument -- is
   taken to act where it is made for what it does and to make its value alone where it is made for one, and so
   is a library's call made for its value (`X = random.random()`, which moves the generator too, counts by `X`
