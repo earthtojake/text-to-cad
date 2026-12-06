@@ -378,6 +378,163 @@ class SymbolsTest(SymbolsCase):
         self.assertEqual(self.assemble(), (2, 1), "bracket reaches it and the assembly holds bracket")
 
 
+DISPATCH = """
+import contextlib
+import functools
+
+
+@functools.singledispatch
+def width(value):
+    return 1.0
+
+
+@width.register
+def _(value: int):
+    return {width}
+
+
+@contextlib.contextmanager
+def held():
+    yield {held}
+
+
+class Gauge:
+    @functools.singledispatchmethod
+    def depth(self, value):
+        return 1.0
+
+    @depth.register
+    def _(self, value: int):
+        return {depth}
+
+    @functools.singledispatchmethod
+    @classmethod
+    def rated(cls, value):
+        return 1.0
+
+    @rated.register
+    @classmethod
+    def _(cls, value: int):
+        return {rated}
+
+    @rated.register
+    @classmethod
+    def _(cls, value: str):
+        return 1.0
+"""
+
+ELSEWHERE = """
+from dispatch import Gauge, width
+
+
+@width.register
+def _(value: float):
+    return {width}
+
+
+@Gauge.depth.register
+def _(self, value: float):
+    return {depth}
+"""
+
+DISPATCHED = """
+import build123d as bd
+from cad._engine import model
+from dispatch import Gauge, held, width
+
+import elsewhere  # what a float runs
+
+
+@model("XBF/by_int.xbf")
+def by_int():
+    return bd.Box(width(1), 1, 1)
+
+
+@model("XBF/by_float.xbf")
+def by_float():
+    return bd.Box(width(1.0), 1, 1)
+
+
+@model("XBF/managed.xbf")
+def managed():
+    with held() as size:
+        return bd.Box(size, 1, 1)
+
+
+@model("XBF/gauged.xbf")
+def gauged():
+    return bd.Box(Gauge().depth(1), 1, 1)
+
+
+@model("XBF/gauged_float.xbf")
+def gauged_float():
+    return bd.Box(Gauge().depth(1.0), 1, 1)
+
+
+@model("XBF/rated.xbf")
+def rated():
+    return bd.Box(Gauge.rated(1), 1, 1)
+"""
+
+
+class WrapperTest(BodiesCase):
+    """A library's function that wraps one of the model's -- a ``contextlib.contextmanager``'s, a
+    ``functools.singledispatch`` dispatcher's -- counts by what it wraps, and a dispatcher made of the model's
+    function, a method's (``functools.singledispatchmethod``) among them, by every function it holds, wherever it
+    was registered: an edit of any of them runs the bodies that reach it."""
+
+    def setUp(self) -> None:
+        super().setUp()
+        self.dispatch()
+        self.elsewhere()
+        self.write("dispatched.py", DISPATCHED)
+        self.fallbacks: dict = {}
+
+    def dispatch(self, width: float = 3.0, held: float = 2.0, depth: float = 4.0, rated: float = 7.0) -> None:
+        self.write("dispatch.py", DISPATCH.format(width=width, held=held, depth=depth, rated=rated))
+
+    def elsewhere(self, width: float = 5.0, depth: float = 6.0) -> None:
+        self.write("elsewhere.py", ELSEWHERE.format(width=width, depth=depth))
+
+    def built(self, name: str) -> tuple[tuple[int, int], float]:
+        report = engine_build.build(self.folder / "dispatched.py", [name], cwd=self.folder)[-1]
+        self.assertTrue(report["ok"], report)
+        self.fallbacks.update(report["retention"]["fallbacks"])
+        return _counts(report), round(report["facts"]["bounds"][0], 3)
+
+    def test_a_function_a_dispatcher_runs_counts_wherever_it_was_registered(self) -> None:
+        self.assertEqual((self.built("by_int"), self.built("by_float")), (((1, 0), 3.0), ((1, 0), 5.0)))
+        self.assertEqual((self.built("by_int"), self.built("by_float")), (((0, 1), 3.0), ((0, 1), 5.0)))
+        self.dispatch(width=3.5)
+        self.assertEqual(self.built("by_int"), ((1, 0), 3.5))
+        self.elsewhere(width=5.5)
+        self.assertEqual(self.built("by_float"), ((1, 0), 5.5))
+        self.assertEqual(self.fallbacks, {}, "each is followed: no module counts by its bytes")
+
+    def test_a_context_manager_counts_by_its_function(self) -> None:
+        self.assertEqual(self.built("managed"), ((1, 0), 2.0))
+        self.assertEqual(self.built("managed"), ((0, 1), 2.0))
+        self.dispatch(held=2.5)
+        self.assertEqual(self.built("managed"), ((1, 0), 2.5))
+        self.assertEqual(self.fallbacks, {})
+
+    def test_a_method_that_dispatches_counts_by_every_function_it_holds(self) -> None:
+        self.assertEqual((self.built("gauged"), self.built("gauged_float")), (((1, 0), 4.0), ((1, 0), 6.0)))
+        self.assertEqual((self.built("gauged"), self.built("gauged_float")), (((0, 1), 4.0), ((0, 1), 6.0)))
+        self.dispatch(depth=4.5)
+        self.assertEqual(self.built("gauged"), ((1, 0), 4.5))
+        self.elsewhere(depth=6.5)
+        self.assertEqual(self.built("gauged_float"), ((1, 0), 6.5))
+        self.assertEqual(self.fallbacks, {}, "the method's dispatcher is followed, not its module by its bytes")
+
+    def test_a_class_method_that_dispatches_counts_by_a_function_no_name_holds_any_more(self) -> None:
+        self.assertEqual(self.built("rated"), ((1, 0), 7.0))
+        self.assertEqual(self.built("rated"), ((0, 1), 7.0))
+        self.dispatch(rated=7.5)
+        self.assertEqual(self.built("rated"), ((1, 0), 7.5), "the class's `_` is the function registered last")
+        self.assertEqual(self.fallbacks, {})
+
+
 READER = """
 import json
 import os

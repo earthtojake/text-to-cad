@@ -18,6 +18,12 @@ arguments -- is one coarse entry above its calls, kept in the worker's memory
   code reads counts as what it is bound to, by the module that holds it, so
   rebinding a name is an edit. The walk stops at what is not first-party (the
   standard library, build123d, OCP, numpy): the engine's own code covers those.
+  A library's function that wraps another (`functools.wraps`: the one
+  `contextlib.contextmanager` or a decorator of a library's returns) counts by
+  what it wraps, and a dispatcher made of a function of the model's own
+  (`functools.singledispatch`, a method's `functools.singledispatchmethod`) by
+  every function it holds for a type, wherever each was registered
+  (`Symbols._wrapper`, `_dispatched`).
   Library code is what lies in the interpreter's library folders
   (`trace._library_roots`), never its whole prefix: a project inside its own
   virtual environment's folder is first-party, and a model script that does lie
@@ -39,8 +45,9 @@ arguments -- is one coarse entry above its calls, kept in the worker's memory
   a comprehension's, a test's, a `with`'s, a default's, a decorator's, a class body's -- whose callee's body
   acts by these same rules. The callee is what the module's namespace binds the call's names to once its load
   ran, through an import, a module's attribute, a method, a class's `__new__`, `__init__` and `__post_init__`
-  (a dataclass's default factories), a decorator's wrapper (`__wrapped__`), a `functools.partial`, a closure's
-  cells; its body is read as a top level is, its locals its own names, and its first parameter's object its own
+  (a dataclass's default factories), a decorator's wrapper (`__wrapped__`), each function a dispatcher made of
+  one holds (`functools.singledispatch`), a `functools.partial`, a closure's cells; its body is read as a top
+  level is, its locals its own names, and its first parameter's object its own
   where it is a method called on that object, its caller's where it is not (`sources._acts`). Left out is what
   a body counts by value where it reads it, and what changes nothing a build reads: a binding whose calls only
   make its value -- a library's (`HERE = Path(__file__).parent`, `PROFILE = bd.Box(...)`) or a function's whose

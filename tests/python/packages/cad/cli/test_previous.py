@@ -2104,6 +2104,44 @@ def wrapped():
     random.seed(3)
 
 
+@functools.singledispatch
+def dispatched(value):
+    return value
+
+
+@dispatched.register
+def _(value: int):
+    random.seed(value)
+    return value
+
+
+class Dispatching:
+    @functools.singledispatchmethod
+    def seeded(self, value):
+        return value
+
+    @seeded.register
+    def _(self, value: int):
+        random.seed(value)
+        return value
+
+    @functools.singledispatchmethod
+    @classmethod
+    def made(cls, value):
+        return value
+
+    @made.register
+    @classmethod
+    def _(cls, value: int):
+        random.seed(value)
+        return value
+
+    @made.register
+    @classmethod
+    def _(cls, value: str):
+        return value
+
+
 class Plain:
     def __init__(self, width):
         self.width = width
@@ -2138,11 +2176,11 @@ class StatementsThatActTest(unittest.TestCase):
     """Which of a module's top-level statements act beyond its own names (``sources.effects``), a call followed by
     what the module's namespace binds its names to: one whose callee's body acts -- a function of the module's or
     of another first-party module, through an import, a module's attribute, a method, a class's ``__init__`` or
-    ``__post_init__``, a decorator's wrapper, a cache, a context manager, a ``functools.partial`` --, wherever the
-    statement makes it (a binding's value, a comprehension, a test, a context, a class's body, a default, a
-    decorator); a library's call made for what it does, a value thrown away among them; a store on what the module
-    did not make. Not a call that only makes its value: a library's (a path, a shape), or one whose callee's body
-    only computes, stores on what it made or checks."""
+    ``__post_init__``, a decorator's wrapper, a cache, a context manager, a dispatcher's every function, a
+    ``functools.partial`` --, wherever the statement makes it (a binding's value, a comprehension, a test, a
+    context, a class's body, a default, a decorator); a library's call made for what it does, a value thrown away
+    among them; a store on what the module did not make. Not a call that only makes its value: a library's (a
+    path, a shape), or one whose callee's body only computes, stores on what it made or checks."""
 
     def setUp(self) -> None:
         import sys
@@ -2187,6 +2225,9 @@ class StatementsThatActTest(unittest.TestCase):
                        "from acts_helpers import cached\nONE = cached()\n",
                        "from acts_helpers import seeded\nwith seeded(2):\n    WIDTH = 1\n",
                        "from acts_helpers import wrapped\nDONE = wrapped()\n",
+                       "from acts_helpers import dispatched\nVALUE = dispatched(1)\n",
+                       "from acts_helpers import Dispatching\nDISPATCHING = Dispatching()\nVALUE = DISPATCHING.seeded(1)\n",
+                       "from acts_helpers import Dispatching\nVALUE = Dispatching.made(1)\n",
                        "from acts_helpers import Seeding\nSEEDING = Seeding()\n",
                        "from acts_helpers import SeededSpec\nSPEC = SeededSpec()\n",
                        "import functools\nfrom acts_helpers import setup\nSETUP = functools.partial(setup)\nREADY = SETUP()\n",

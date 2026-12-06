@@ -5,7 +5,10 @@ be followed, the bytes of the module it is in.
 the global names its code (and the code nested in it) loads, read through module
 attributes, its defaults and closure cells, and from there every first-party function,
 class, model and value they reach -- and stops at what is not first-party (the standard
-library, build123d, OCP, numpy: the engine's version covers those). Each symbol reached
+library, build123d, OCP, numpy: the engine's version covers those), but for a library's
+function that wraps another (``functools.wraps``: a context manager's, a dispatcher's), which
+counts by what it wraps, and a dispatcher made of a function of the model's own
+(``functools.singledispatch``) by every function it holds, wherever it was registered. Each symbol reached
 counts by a hash of what it is: a function by its code -- the instructions with their
 constants and names, its variables and flags -- and not by where it sits (its file, its
 line, its docstring); a class by its bases and the hashes of its attributes; a value by a
@@ -1510,7 +1513,8 @@ def _classified(obj: Any, deed: bool, selfish: bool, where: Any) -> list[Any]:
     """What calling ``obj`` runs: ``(function, selfish, class)`` for a function of a first-party module, whose body
     decides -- itself, a method's (called on its object: ``selfish``), a class's ``__new__``, ``__init__`` and
     ``__post_init__`` (a dataclass's made ones by its fields' default factories), a callable object's ``__call__``,
-    unwrapped through a method, a ``functools.partial`` or a wrapper's ``__wrapped__`` --; nothing for a builtin of
+    unwrapped through a method, a ``functools.partial`` or a wrapper's ``__wrapped__``, and each function a
+    dispatcher made of one holds (``_dispatched``) --; nothing for a builtin of
     ``_PURE_BUILTINS`` or a function of ``_PURE_MODULES``; True (it acts) for ``setattr``, ``delattr``, ``exec``,
     ``eval``, ``__import__``, a class a first-party metaclass makes, or a function whose code no file holds; and
     for anything else -- a library's, a model, whose build is no effect on another body -- nothing for a value and
@@ -1538,6 +1542,15 @@ def _classified(obj: Any, deed: bool, selfish: bool, where: Any) -> list[Any]:
             wrapped = _own_dict(obj).get("__wrapped__", _MISSING)
             if wrapped is _MISSING:
                 return unnamed
+            made_of = wrapped.__func__ if issubclass(type(wrapped), (staticmethod, classmethod)) else wrapped
+            held = _dispatched(obj) if (issubclass(type(made_of), types.FunctionType)
+                                        and first_party_file(made_of.__code__.co_filename)) else None
+            if held is not None:
+                # A dispatcher made of the model's own function: a call runs one of those it holds.
+                found = []
+                for _cls, each in held:
+                    found += _classified(each, deed, False, None)
+                return found
             obj, selfish, where = wrapped, False, None
         elif issubclass(kind, type):
             if not _first_party_class(obj):
@@ -1563,6 +1576,9 @@ def _classified(obj: Any, deed: bool, selfish: bool, where: Any) -> list[Any]:
             own = _own_dict(obj)
             if own.get("__xbf_model__") is True:
                 return unnamed
+            if issubclass(kind, functools.singledispatchmethod) and "dispatcher" in own:
+                obj, selfish, where = own["dispatcher"], False, None
+                continue
             call = _mro(kind, "__call__")
             if issubclass(type(call), types.FunctionType) and first_party_file(call.__code__.co_filename):
                 return [(call, True, kind)]
@@ -1570,6 +1586,16 @@ def _classified(obj: Any, deed: bool, selfish: bool, where: Any) -> list[Any]:
                 return unnamed
             obj, selfish, where = own["__wrapped__"], False, None
     return [True]
+
+
+def _dispatched(function: Any) -> list[tuple[Any, Any]] | None:
+    """Each type a dispatcher holds with the function it runs for it (``functools.singledispatch``'s
+    ``registry``, which ``register`` adds to wherever it is called), where ``function`` is one; else None."""
+    own = _own_dict(function)
+    registry = own.get("registry")
+    if not isinstance(registry, (dict, types.MappingProxyType)) or not callable(own.get("dispatch")):
+        return None
+    return list(registry.items())
 
 
 def _cells(function: types.FunctionType) -> dict[str, Any]:
@@ -2305,6 +2331,8 @@ class Symbols:
             self._reach_class(kind, node)
             return f"enum:{_identity(kind)}.{value._name_}=" + self._canonical(value._value_, node, where, depth)
         if kind is types.FunctionType:
+            if "__wrapped__" in value.__dict__ and not self._walkable(value):
+                return self._wrapper(value, node, where, depth)
             return self._function_token(value, node)
         if isinstance(value, type):
             return ("class:" if self._reach_class(value, node) else "ext:") + _identity(value)
@@ -2332,6 +2360,8 @@ class Symbols:
             return "property:" + self._canonical((value.fget, value.fset, value.fdel), node, where, depth)
         if isinstance(value, functools.cached_property):
             return "cached_property:" + self._canonical(value.func, node, where, depth)
+        if isinstance(value, functools.singledispatchmethod):
+            return "singledispatchmethod:" + self._canonical(value.dispatcher, node, where, depth)
         module = getattr(kind, "__module__", "") or ""
         if module == "dataclasses":
             if kind.__name__ == "Field":
@@ -2413,6 +2443,25 @@ class Symbols:
                 return "fn:" + identity
             return f"fn:{identity}#{self._node(function).content}"
         return "fn:" + identity
+
+    def _wrapper(self, function: types.FunctionType, node: _Node, where: str, depth: int) -> str:
+        """A library's function that wraps another (``functools.wraps``: ``contextlib.contextmanager``'s,
+        ``functools.singledispatch``'s): its own code, by name, and what it wraps; and a dispatcher made of a
+        function of the model's own (a class method or a static method among them), each type it holds with the
+        function it runs for it, wherever that was registered (``_dispatched``). A library's own dispatcher is the
+        library's, as its other state is."""
+        code = function.__code__
+        wrapped = function.__dict__["__wrapped__"]
+        token = (f"wrapped:{function.__globals__.get('__name__')}.{code.co_qualname}:"
+                 + self._canonical(wrapped, node, where, depth))
+        made_of = wrapped.__func__ if isinstance(wrapped, (staticmethod, classmethod)) else wrapped
+        held = _dispatched(function) if type(made_of) is types.FunctionType and self._walkable(made_of) else None
+        if held is not None:
+            # By type, in no order: a dispatcher picks by the argument's classes, not by when each was registered.
+            token += ":dispatch{" + ",".join(sorted(self._canonical(cls, node, where, depth) + "="
+                                                    + self._canonical(each, node, where, depth)
+                                                    for cls, each in held)) + "}"
+        return token
 
 
 def _build123d(value: Any) -> str:
