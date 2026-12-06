@@ -425,7 +425,8 @@ count a summary says.
 The Python functions: `cad.dfm(source, process=..., ...)`, of a file, a model's handle or a live build123d shape
 -- a shape in the process that holds it, with the same options, the same `CheckResult`, refs as the engine would
 name its document, with no process the one its parts declare (`cad.build123d`'s `cnc`, `sheet_metal`, `molding`
-and `printing` check one by a process each) -- and `cad.build123d.unfold(shape, k_factor=)`; on a mesh a program
+and `printing` check one by a process each) -- and, retired for build123d's own `unfold` of a sheet (`sheet_shells`
+finds a solid's), `cad.build123d.unfold(shape, k_factor=)`; on a mesh a program
 holds `cad.trimesh.printing(mesh)`, `orientations` (the report as data).
 
 ## CNC machining
@@ -1030,7 +1031,8 @@ smallest and largest parts are no rule: give the ones it publishes, or compare t
   rim such pieces drew in chords (its points on one circle within their sag) is round, no cutout. What a
   countersink or a break cuts is counted up to the plane of the skin it faces once, however many faces that
   skin is in.
-  `cad.build123d.unfold(shape, thickness=, k_factor=, material=, bend_lines=False)` returns it
+  `cad.build123d.unfold(shape, thickness=, k_factor=, material=, bend_lines=False)`, retired for build123d's own
+  `unfold` and kept, with a warning, for a minor release, returns it
   (`bend_lines=True`: a Compound of `CUT` and `BEND` children, one DXF layer each, `BEND` empty for a flat
   plate), and raises `ValueError`
   for a part with a corner modelled without a bend or a flat that does not hold all of its material. Holes, notches, tabs, webs, gaps, flange lengths, reliefs and every distance are measured on

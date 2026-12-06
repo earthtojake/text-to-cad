@@ -67,7 +67,7 @@ Three cases build differently from what the release notes suggest:
 | --- | --- |
 | Mirrors a jointed part | The joint is carried to its mirrored place but keeps its turning sense and its range, so its motion is not the mirror of the original's: the build refuses a moving joint whose part was mirrored, at whatever value it was connected (two mirrors make a turn, and are none; a fixed joint is kept). Mirror the parts before they hold joints, and build the mirrored side's joints where that side stands |
 | Copies jointed parts one at a time after `attach` | A copy's joint still points at the original's partner: the build refuses it. Copy the group that holds both parts (`Pos(...) * Compound(children=[base, arm])`), which pairs each copy with its own |
-| Makes a joint inside a `Locations` context | One joint per location, labelled with its index (`hinge0`, `hinge1`), and a location given in world coordinates is moved by the context's location again. Pair the other side by the numbered label, or make the joint outside the context |
+| Makes a joint inside a `Locations` context | One joint per location: of two or more, each labelled with its index (`hinge0`, `hinge1`), or by a list of labels, one each; of one, the label as given (`hinge`). A location given in world coordinates is moved by the context's location again. Pair the other side by the joint's label, or make the joint outside the context |
 
 ## Sheet metal
 
@@ -90,7 +90,11 @@ def bracket_flat():
     return bd.Compound(children=[cut, up, down])
 ```
 
-A part modelled as a solid unfolds the same way once `sheet, _, t = bd.sheet_shells(solid)` takes it back to
-its sheet. `cad.build123d.unfold` is retired in favour of these calls: it still answers, with a warning, for
-at least one minor release. `cad dfm --process sheet` checks the part as before, given the thickness,
-bend radius and K-factor the model used (`--thickness`, `--bend-radius`, `--k-factor`).
+A part modelled as a solid unfolds the same way once `sheet, _, t = bd.sheet_shells(part)` takes it back to
+its sheet, one part at a time. `cad.build123d.unfold` is retired in favour of these calls: it still answers,
+with a warning, for at least one minor release. Its flat pattern is theirs given the K-factor it used (the one
+passed, else Hubs's chart's: for steel 0.38 to an inside radius of 1 t, 0.43 to 3 t, 0.5 beyond; build123d's
+own default is 0.5), with its `bend_lines=True` lines read from the face map as above, and turned over where it
+lies the other side up (`flat.mirror(bd.Plane.YZ)`, and each bend line with it): `unfold` lays the pattern as
+the sheet lies, which the retired call did not always. `cad dfm --process sheet` checks the part as before,
+given the thickness, bend radius and K-factor the model used (`--thickness`, `--bend-radius`, `--k-factor`).

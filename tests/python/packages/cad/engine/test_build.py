@@ -388,6 +388,37 @@ class BuildTest(EngineCase):
         [warned] = [found for found in caught if "Unable to clean" in str(found.message)]
         self.assertEqual((Path(warned.filename), warned.lineno), (self.script, 9))
 
+    def test_a_library_s_deprecation_at_the_model_s_line_is_said_once_naming_the_line(self) -> None:
+        # Python says a DeprecationWarning only from ``__main__``, which a model's module is not in a build: a
+        # build123d spelling the body calls is said all the same, once however often the line runs.
+        import contextlib
+        import io
+        import sys
+        import warnings
+
+        self.write(text="""
+            import build123d as bd
+            from cad._engine import model
+
+
+            @model
+            def plate():
+                box = bd.Box(1, 2, 3)
+                for _ in range(3):
+                    box.edges().sort_by(bd.SortBy.LENGTH)
+                return box
+        """)
+        here = os.getcwd()
+        os.chdir(self.folder)
+        self.addCleanup(os.chdir, here)
+        said = io.StringIO()
+        with warnings.catch_warnings(), contextlib.redirect_stderr(said), mock.patch.object(sys, "warnoptions", []):
+            warnings.simplefilter("ignore", DeprecationWarning)  # as Python has it outside ``__main__``
+            report = self.build("plate")["plate"]
+        self.assertTrue(report["ok"], report)
+        self.assertEqual(["frame.py:10: DeprecationWarning: SortBy.LENGTH is deprecated; use Edge.length instead."],
+                         [line for line in said.getvalue().splitlines() if "Warning" in line])
+
     def test_a_file_read_hits_whether_or_not_a_child_reading_it_ran_alone(self) -> None:
         # A child's body runs inline in every build of its parent, so the n-th read of
         # one file in a build is fixed by the code: building the child alone in between
