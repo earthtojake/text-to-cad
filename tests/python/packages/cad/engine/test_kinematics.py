@@ -1,7 +1,8 @@
 """Kinematics: build123d's joints harvested into the xbf's mechanism (AP242's links, pairs,
 ground and configurations) and read back; a chain's links and a prismatic pair; a pair the
-built tree contradicts refused by name, and a child that ``attach`` turned at its joint's zero though
-it was built where it stands; ``posed`` by a configuration's name and by joint values
+built tree contradicts refused by name, a child that ``attach`` turned at its joint's zero though
+it was built where it stands, and a moving joint whose part was mirrored; a connection an edit removes gone
+from the next build in the same process; ``posed`` by a configuration's name and by joint values
 placing a part where the closed form and the sampler say, a model of its own whose STEP carries no
 mechanism and whose xbf keeps it at the asked values; what a pose names wrong refused by name; a
 mechanism state outside its joint's range failing the build in one line, one on a bound built; the structure's ``kinematics`` the same from the file and from the
@@ -159,16 +160,17 @@ def _arm_tip(q: float) -> np.ndarray:
     return np.array([40 + 120 * s + 10 * c, 10, 20 + 120 * c - 10 * s])
 
 
-def _vertices(loaded: document.Loaded, name: str, matrices: list | None = None) -> np.ndarray:
-    """Every vertex of the instance named ``name``, where the document places it (or where
-    ``matrices``, the structure's instance matrices at a pose, do)."""
+def _vertices(loaded: document.Loaded, name: str | tuple[str, ...], matrices: list | None = None) -> np.ndarray:
+    """Every vertex of the instance named ``name`` (or whose path ends in the names ``name`` holds),
+    where the document places it (or where ``matrices``, the structure's instance matrices at a pose, do)."""
     from OCP.TopAbs import TopAbs_VERTEX
     from OCP.TopExp import TopExp
     from OCP.collections import IndexedMap_TopoDS_Shape_TopTools_ShapeMapHasher
     from OCP.BRep import BRep_Tool
     from OCP.TopoDS import TopoDS
 
-    index, instance = next((at, i) for at, i in enumerate(loaded.instances) if i.path[-1] == name)
+    tail = (name,) if isinstance(name, str) else name
+    index, instance = next((at, i) for at, i in enumerate(loaded.instances) if tuple(i.path[-len(tail):]) == tail)
     shape = loaded.prototypes[instance.prototype].shape
     mapped = IndexedMap_TopoDS_Shape_TopTools_ShapeMapHasher()
     TopExp.MapShapes_s(shape, TopAbs_VERTEX, mapped)
@@ -383,6 +385,28 @@ class RangeTest(_Folder):
         self.assertEqual(out.read_bytes(), b"before", "a refused snapshot keeps the picture at OUT")
 
 
+# Two parts each with a joint, placed, the hub's joint connected to the arm's or not ({attach}); at hub
+# (12, 2, 4) its joint stands where the arm's does, so the connection moves nothing.
+KIT = """
+import build123d as bd
+from cad._engine import model
+
+
+@model("XBF/kit.xbf")
+def kit():
+    a = bd.Solid.make_box(4, 4, 4)
+    b = bd.Solid.make_cylinder(1, 6)
+    bd.RigidJoint("ja", a, bd.Location((2, 2, 4)))
+    bd.RevoluteJoint("jb", b, bd.Axis.Z)
+    arm = a.moved(bd.Location((10, 0, 0)))
+    hub = b.moved(bd.Location({hub}))
+    arm.label, hub.label = "arm", "hub"
+    {attach}
+    return bd.Compound(children=[hub, arm], label="kit")
+"""
+KIT_ATTACH = 'hub.joints["jb"].attach(arm.joints["ja"], angle=0)'
+
+
 class JointMemoTest(_Folder):
     def test_a_body_with_joints_is_retained_and_an_edited_joint_runs_it_again(self) -> None:
         from unittest import mock
@@ -422,6 +446,18 @@ class JointMemoTest(_Folder):
         self.build("hinge", source)
         self.build("hinge", source.replace("(-10, 120)", "(-20, 100)"))
         self.assertEqual(document.Loaded(self.folder / "XBF/hinge.xbf").mechanism.pairs[0].limits, ((-20.0, 100.0),))
+
+    def test_a_connection_an_edit_removes_is_gone_from_the_next_build(self) -> None:
+        # The placed parts are hits of the first build's operations: what its attach left on their joints
+        # is no part of them, so the next build is the one a fresh process makes, without the pair.
+        for hub in ("(12, 2, 4)", "(0, 10, 0)"):  # where the connection moves nothing, and where it moves the arm
+            with self.subTest(hub=hub):
+                self.build("kit", KIT.format(hub=hub, attach=KIT_ATTACH))
+                self.assertEqual([pair.label for pair in document.Loaded(self.folder / "XBF/kit.xbf").mechanism.pairs],
+                                 ["jb"])
+                report = self.build("kit", KIT.format(hub=hub, attach="pass"))
+                self.assertGreater(report["memo"]["hits"], 0, report["memo"])
+                self.assertIsNone(document.Loaded(self.folder / "XBF/kit.xbf").mechanism)
 
     def test_each_placement_of_a_child_holds_its_own_joints(self) -> None:
         self.build("pegs", """
@@ -669,7 +705,111 @@ def placed():
 """
 
 
+# A side of a pair (a base and an arm joined by {joint}) and the other side made of it ({left}), across the
+# plane x = -20.
+MIRRORED = """
+import build123d as bd
+from cad._engine import model
+
+MIRROR = bd.Plane.YZ.offset(-20)
+
+
+@model("XBF/pair.xbf")
+def pair():
+    base = bd.Box(10, 10, 10)
+    base.label = "base"
+    arm = bd.Pos(5, 0, 15) * bd.Box(2, 2, 20)
+    arm.label = "arm"
+    axis = bd.Axis((5, 0, 5), (0, 1, 0))
+    {joint}
+    right = bd.Compound(children=[base, arm], label="right")
+    left = {left}
+    left.label = "left"
+    return bd.Compound(children=[right, left], label="pair")
+"""
+HINGED = ('hinge = bd.RevoluteJoint("elbow", base, axis=axis, angular_range=(0, 90)); '
+          'bd.RigidJoint("elbow", arm, hinge.location); hinge.attach(arm.joints["elbow"], angle={angle})')
+ON_ITS_AXIS = "bd.Plane(origin=axis.position, z_dir=axis.direction).location"
+MOVING = {
+    "revolute": HINGED.format(angle=0),
+    "linear": ('slide = bd.LinearJoint("elbow", base, axis=axis, linear_range=(0, 20)); '
+               f'bd.RigidJoint("elbow", arm, {ON_ITS_AXIS}); slide.attach(arm.joints["elbow"], position=0)'),
+    "cylindrical": ('both = bd.CylindricalJoint("elbow", base, axis=axis, linear_range=(0, 20), angular_range=(0, 90)); '
+                    'bd.RigidJoint("elbow", arm, bd.Plane(origin=axis.position, x_dir=both.angle_reference, '
+                    'z_dir=axis.direction).location); both.attach(arm.joints["elbow"], position=0, angle=0)'),
+    "ball": ('ball = bd.BallJoint("elbow", base, bd.Location((5, 0, 5)), angular_range=((0, 90),) * 3); '
+             'bd.RigidJoint("elbow", arm, ball.location); ball.attach(arm.joints["elbow"], angles=(0, 0, 0))'),
+}
+# The other side mirrored before its parts hold joints, and its joints built where it stands: its axis is
+# the mirror of the first side's, turned end for end, so the same angle is the mirror of the same motion.
+SIDES = """
+import build123d as bd
+from cad._engine import model
+
+MIRROR = bd.Plane.YZ.offset(-20)
+
+
+def side(name, mirrored):
+    base = bd.Box(10, 10, 10)
+    arm = bd.Pos(5, 0, 15) * bd.Box(2, 2, 20)
+    if mirrored:
+        base, arm = base.mirror(MIRROR), arm.mirror(MIRROR)
+    base.label, arm.label = "base", "arm"
+    axis = bd.Axis((-45, 0, 5), (0, -1, 0)) if mirrored else bd.Axis((5, 0, 5), (0, 1, 0))
+    hinge = bd.RevoluteJoint("elbow", base, axis=axis, angular_range=(0, 90))
+    bd.RigidJoint("elbow", arm, hinge.location)
+    hinge.attach(arm.joints["elbow"], angle=0)
+    return bd.Compound(children=[base, arm], label=name)
+
+
+@model("XBF/pair.xbf")
+def pair():
+    return bd.Compound(children=[side("right", False), side("left", True)], label="pair")
+"""
+
+
 class RefusalTest(_Folder):
+    def test_a_moving_joint_whose_part_was_mirrored_is_refused_at_any_value_and_of_every_kind(self) -> None:
+        refusal = ("joint 'pair/left/base:elbow' cannot be kept: pair/left/base, which holds it, was mirrored after "
+                   "the joint was made, and a mirror carries a joint to its mirrored place but not its motion")
+        cases = [(f"{kind}, the assembly mirrored", joint, "right.mirror(MIRROR)") for kind, joint in MOVING.items()]
+        cases += [("connected at 30", HINGED.format(angle=30), "right.mirror(MIRROR)"),
+                  ("each part mirrored", MOVING["revolute"],
+                   'bd.Compound(children=[base.mirror(MIRROR), arm.mirror(MIRROR)])'),
+                  ("mirrored three times", MOVING["revolute"],
+                   "right.mirror(MIRROR).mirror(bd.Plane.YZ).mirror(bd.Plane.YZ.offset(-20))")]
+        for case, joint, left in cases:
+            with self.subTest(case):
+                report = self.build("pair", MIRRORED.format(joint=joint, left=left), ok=False)
+                self.assertIn(refusal, report["error"])
+                self.assertIn("Mirror the parts before they hold joints, and build the mirrored side's joints where "
+                              "that side stands", report["error"])
+                self.assertFalse((self.folder / "XBF/pair.xbf").exists(), "a refused document is not written")
+
+    def test_two_mirrors_make_a_turn_and_a_mirrored_fixed_joint_is_kept(self) -> None:
+        # Two reflections, across parallel planes or a plane and a point, are a move: the joint stays as built.
+        for left in ("right.mirror(MIRROR).mirror(bd.Plane.YZ.offset(-40))", "right.mirror(MIRROR).scale(-1)"):
+            with self.subTest(left):
+                self.build("pair", MIRRORED.format(joint=MOVING["revolute"], left=left))
+                found = document.Loaded(self.folder / "XBF/pair.xbf").mechanism
+                self.assertEqual(found.as_built, {"pair/right/base:elbow": (0.0,), "pair/left/base:elbow": (0.0,)})
+        fixed = ('bd.RigidJoint("fix", base, bd.Location((5, 0, 5))); '
+                 'bd.RigidJoint("fix", arm, bd.Location((5, 0, 5))); base.joints["fix"].attach(arm.joints["fix"])')
+        report = self.build("pair", MIRRORED.format(joint=fixed, left="right.mirror(MIRROR)"))
+        self.assertNotIn("kinematics", report)
+
+    def test_a_side_mirrored_before_its_joints_are_made_moves_as_the_mirror_of_the_other(self) -> None:
+        self.build("pair", SIDES)
+        path = self.folder / "XBF/pair.xbf"
+        loaded = document.Loaded(path)
+        posed = _sampled(path, {"pair/right/base:elbow": 45, "pair/left/base:elbow": 45})
+        centres = {side: _vertices(loaded, ("pair", side, "arm"), posed).mean(axis=0) for side in ("right", "left")}
+        # The arm turned 45 deg about the elbow (5, 0, 5): its centre from (5, 0, 15) to (12.07, 0, 12.07), and
+        # on the other side to that point's mirror across x = -20.
+        np.testing.assert_allclose(centres["right"], [5 + 10 * math.sin(math.pi / 4), 0, 5 + 10 * math.cos(math.pi / 4)],
+                                   atol=1e-9)
+        np.testing.assert_allclose(centres["left"], centres["right"] * [-1, 1, 1] + [-40, 0, 0], atol=1e-9)
+
     def test_a_child_turned_at_its_joint_s_zero_is_refused_and_one_at_the_joint_s_own_frame_stays(self) -> None:
         import build123d as bd
 

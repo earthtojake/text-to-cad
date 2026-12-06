@@ -67,7 +67,11 @@ the joint's axis before the connection (the first, where a joint is connected ag
 pair's zero must be where it was built, turned by no more than 1e-9 radian times the model's size in
 millimetres (``watch`` records each connection, ``_turned_at_zero`` checks it); a RigidJoint elsewhere, or
 one whose Z the connection turns onto the axis, is a placement, which ``attach`` makes as build123d's
-joints do (a wheel built at the origin, put on its axle). A loop's pairs are kept
+joints do (a wheel built at the origin, put on its axle). So is a moving joint whose part was mirrored
+after the joint was made, at whatever value it was connected (``watch`` records each joint's mirrors,
+``_mirrored`` refuses it): build123d carries the joint to its mirrored place but keeps its frame
+right-handed, its turning sense and its range, so its motion is not the mirror of the original's; two
+mirrors make a turn, and are none. A loop's pairs are kept
 and not posed (no solver; a robot description closes them, ``describe``), and a
 non-linear relation (a function coupling, a cam) is no part of the mechanism: a configuration
 sequence says it.
@@ -946,18 +950,34 @@ def _by_label(jointed: list, used: set[int], tree: Any, warnings: list[str]) -> 
 # where the pair's zero puts it, each a 4x4 in the space its ``location`` is in, and how far apart the two
 # joints' origins stood before it (mm).
 CONNECTED = "_cad_connected"
+# Set on a joint while the transformations its part's geometry was given since the joint was made compose
+# to a reflection: the determinant of each one's linear part multiplied, so an even number of mirrors is a
+# turn again. build123d mirrors a joint's place and keeps its frame right-handed, so its motion is not the
+# mirror of the original's: the harvest refuses a moving joint that holds it (``_mirrored``).
+MIRRORED = "_cad_mirrored"
 
 
 def watch() -> bool:
-    """Record what every ``attach`` does (``CONNECTED``), once per process: installed with the kernel's
-    patches (``memo.install``), before a model's body runs, so the harvest can tell whether a child stands
-    where it was built at its joint's zero (``_turned_at_zero``). Returns installed-now. Recording never
-    changes what ``attach`` does, and a record it cannot make is skipped."""
+    """Record what every ``attach`` does (``CONNECTED``) and whether a joint's part was mirrored
+    (``MIRRORED``), once per process: installed with the kernel's patches (``memo.install``), before a
+    model's body runs, so the harvest can tell whether a child stands where it was built at its joint's
+    zero (``_turned_at_zero``) and refuse a mirrored moving joint. Returns installed-now. Recording never
+    changes what ``attach`` or a transformation does, and a record it cannot make is skipped."""
     from build123d.topology.shape_core import Joint
 
     current = Joint.__dict__["_attach"]
     if getattr(current, "__cad_connected__", False):
         return False
+    transform = Joint.__dict__["_transform"]
+
+    def _transform(self: Any, transformation: Any) -> Any:
+        found = transform(self, transformation)
+        if transformation.IsNegative():  # its linear part's determinant is negative: a reflection
+            self.__dict__[MIRRORED] = not self.__dict__.get(MIRRORED, False)
+        return found
+
+    _transform.__wrapped__ = transform
+    Joint._transform = _transform
 
     def _attach(self: Any, other: Any, **kwargs: Any) -> Any:
         stood = getattr(getattr(other, "parent", None), "location", None)
@@ -984,6 +1004,7 @@ def unwatch() -> bool:
     if not getattr(current, "__cad_connected__", False):
         return False
     Joint._attach = current.__wrapped__
+    Joint._transform = Joint.__dict__["_transform"].__wrapped__
     return True
 
 
@@ -1052,6 +1073,19 @@ def _turned_at_zero(label: str, kind: str, record: tuple, sphere: tuple[np.ndarr
         "directions differ and attach turned it about the axis onto the joint's (a Plane of an axis takes its "
         f"X from its Z, which a turned part or an axis direction's rounding changes). Build the RigidJoint at the frame the joint places it at, {frame}, and "
         "snap an axis direction read from geometry (a component within 1e-9 of 0 is 0)")
+
+
+def _mirrored(label: str, joint: Any, holder: str) -> None:
+    """Refuses a moving joint whose part was mirrored after the joint was made (``MIRRORED``), by name:
+    build123d carries the joint to its mirrored place but keeps its frame right-handed, its turning sense
+    and its range, so its motion is not the mirror of the original's, whatever value it was connected at.
+    A joint made where the mirrored part stands is the mirrored side's own, and kept."""
+    if joint.__dict__.get(MIRRORED):
+        raise KinematicsError(
+            f"joint {label!r} cannot be kept: {holder}, which holds it, was mirrored after the joint was made, and "
+            "a mirror carries a joint to its mirrored place but not its motion (it keeps its turning sense and its "
+            "range), so the pair would not move as the mirror of the original's. Mirror the parts before they hold "
+            "joints, and build the mirrored side's joints where that side stands")
 
 
 def _enclose(parent: dict, find: Callable[[tuple[int, ...]], tuple[int, ...]], moving_pairs: list) -> None:
@@ -1267,6 +1301,7 @@ def harvest(result: Any, tree: Any, root_path: tuple[int, ...]) -> Mechanism | N
         label = moving.label if counts[moving.label] == 1 else f"{name_of(held_by)}:{moving.label}"
         while any(pair.label == label for pair in pairs):
             label += "'"
+        _mirrored(label, moving, name_of(held_by))
         item_1, item_2, held = _local_frames(kind, moving, rigid)
         ax2_1 = _ax2(np.linalg.inv(frames[first]) @ worlds[held_by] @ item_1)
         ax2_2 = _ax2(np.linalg.inv(frames[second]) @ worlds[rigid_by] @ item_2)
@@ -1320,6 +1355,7 @@ def harvest(result: Any, tree: Any, root_path: tuple[int, ...]) -> Mechanism | N
         while any(pair.label == label for pair in pairs):
             label += "'"
         links[at].name = label
+        _mirrored(label, joint, name_of(holder))
         held = getattr(joint, "_angle", None)
         value = (0.0 if held is None else float(held),)
         limits = _limits("revolute", joint)

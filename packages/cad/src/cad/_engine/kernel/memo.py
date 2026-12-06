@@ -58,7 +58,8 @@ part of the entry's key, so two bodies never share an object.
 **Hits.** A hit requires the key and, for every shape input, the very ``TShape``
 the entry was computed with, and returns the SAME Python objects the first run made,
 restored to a snapshot taken when the operation returned: ``label``, ``_color``,
-``topo_parent``, ``joints``, anytree parent and children, every other object field,
+``topo_parent``, ``joints`` and each joint's own state (what it is connected to, the values it
+was connected at), anytree parent and children, every other object field,
 and ``wrapped``'s TShape, location and orientation. Nothing is reconstructed and
 nothing is copied: pointer identity holds along every chain of hits, and every miss
 makes its downstream miss, since a fresh result is a new TShape. A constructor cannot
@@ -443,7 +444,8 @@ def install() -> bool:
                 setattr(cls, attr, _query(f"{cls_name}.{attr}", static))
         kernel_history.install()
         # What each attach does to the part it moves, for the harvest's check that a child stands where it
-        # was built at its joint's zero (``mechanism.watch``): installed, as the memo is, before a body runs.
+        # was built at its joint's zero, and whether a joint's part was mirrored (``mechanism.watch``):
+        # installed, as the memo is, before a body runs.
         from cad._engine import mechanism
 
         mechanism.watch()
@@ -5500,10 +5502,20 @@ def own_joints(joints: dict, owner: Any) -> dict:
     return own
 
 
-class _ShapeState:
-    """One live result object as the operation returned it."""
+def _joint_states(joints: Any) -> list[tuple[Any, dict]]:
+    """Each joint a part holds with its own state as it is now: where it stands, the values it was
+    connected at, what it is connected to and the mechanism's records on it. A joint is a live object
+    the model goes on changing after the operation returned (``attach`` connects it and sets its
+    values), so a snapshot that held the object alone would hand back what a later run left on it."""
+    if not isinstance(joints, dict):
+        return []
+    return [(joint, dict(joint.__dict__)) for joint in joints.values() if hasattr(joint, "__dict__")]
 
-    __slots__ = ("obj", "attrs", "wrapped", "children")
+
+class _ShapeState:
+    """One live result object as the operation returned it, its joints' state included."""
+
+    __slots__ = ("obj", "attrs", "wrapped", "children", "joints")
 
     def __init__(self, obj: Any) -> None:
         Shape = _build123d().Shape
@@ -5521,6 +5533,7 @@ class _ShapeState:
             self.children = [_ShapeState(child) for child in children]
             attrs["_NodeMixin__children"] = None
         self.attrs = _owned(attrs, obj)
+        self.joints = _joint_states(self.attrs.get("joints"))
 
     def restore(self) -> Any:
         attrs = _owned(self.attrs, self.obj)
@@ -5530,6 +5543,11 @@ class _ShapeState:
         obj.__dict__.clear()
         obj.__dict__["_wrapped"] = _build123d().downcast(self.wrapped.Located(self.wrapped.Location()))
         obj.__dict__.update(attrs)
+        # The same joint objects, each in the state it had when the operation returned: no connection,
+        # value or record a later run (or a later line of this one) left on them.
+        for joint, state in self.joints:
+            joint.__dict__.clear()
+            joint.__dict__.update(state)
         if self.children is not None:
             for state in self.children:
                 state.restore()
@@ -5547,6 +5565,15 @@ class _ShapeState:
         memo[id(self.obj)] = obj
         obj.__dict__["_wrapped"] = _build123d().downcast(self.wrapped.Located(self.wrapped.Location()))
         _note_placed(self.wrapped.TShape())
+        # Each joint copied from its state when the operation returned, not from what the model left
+        # on it since; as build123d's ``Joint.__deepcopy__`` copies one, its part and connection by
+        # reference (rebound below). The joints' dict, copied next, finds these copies in ``memo``.
+        for joint, state in self.joints:
+            if id(joint) not in memo:
+                made = type(joint).__new__(type(joint))
+                memo[id(joint)] = made
+                for name, value in state.items():
+                    made.__dict__[name] = value if name in ("parent", "connected_to") else copy.deepcopy(value, memo)
         for name, value in self.attrs.items():
             if name != "_NodeMixin__children":
                 obj.__dict__[name] = value if name in ("topo_path", "_history") else copy.deepcopy(value, memo)

@@ -65,7 +65,7 @@ Three cases build differently from what the release notes suggest:
 
 | Model does | What cad does |
 | --- | --- |
-| Mirrors a jointed part | The joint is mirrored in place but keeps its axis and range, so its motion is not the mirror of the original's: the build refuses it. Build the mirrored side's joints where that side stands |
+| Mirrors a jointed part | The joint is carried to its mirrored place but keeps its turning sense and its range, so its motion is not the mirror of the original's: the build refuses a moving joint whose part was mirrored, at whatever value it was connected (two mirrors make a turn, and are none; a fixed joint is kept). Mirror the parts before they hold joints, and build the mirrored side's joints where that side stands |
 | Copies jointed parts one at a time after `attach` | A copy's joint still points at the original's partner: the build refuses it. Copy the group that holds both parts (`Pos(...) * Compound(children=[base, arm])`), which pairs each copy with its own |
 | Makes a joint inside a `Locations` context | One joint per location, labelled with its index (`hinge0`, `hinge1`), and a location given in world coordinates is moved by the context's location again. Pair the other side by the numbered label, or make the joint outside the context |
 

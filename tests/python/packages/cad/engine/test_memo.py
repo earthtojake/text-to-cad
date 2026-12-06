@@ -77,6 +77,26 @@ class HitTest(MemoCase):
         self.assertTrue(rounded2.wrapped.TShape() == rounded.wrapped.TShape())
         self.assertEqual(run.tally["misses"], cold["misses"])
 
+    def test_a_kept_result_s_joints_are_as_the_operation_returned_them(self) -> None:
+        import build123d as bd
+
+        arm, hub = bd.Solid.make_box(4, 4, 4), bd.Solid.make_cylinder(1, 6)
+        bd.RigidJoint("ja", arm, bd.Location((2, 2, 4)))
+        bd.RevoluteJoint("jb", hub, bd.Axis.Z, angular_range=(0, 90))
+        kept = memo._snapshot(hub)
+        hub.joints["jb"].attach(arm.joints["ja"], angle=30)  # what the model does after the operation returned
+        joint = hub.joints["jb"]
+        # A new placement copies each joint as the operation returned it, and leaves the model's as it holds them.
+        again = kept.fresh()
+        self.assertIsNot(again.joints["jb"], joint)
+        self.assertEqual((again.joints["jb"].connected_to, again.joints["jb"]._angle), (None, None))
+        self.assertIs(again.joints["jb"].parent, again)
+        self.assertEqual((joint.connected_to, joint._angle), (arm.joints["ja"], 30))
+        # A hit hands back the same objects, each joint in that state again.
+        self.assertIs(kept.restore(), hub)
+        self.assertIs(hub.joints["jb"], joint)
+        self.assertEqual((joint.connected_to, joint._angle), (None, None))
+
     def test_a_loft_is_a_hit(self) -> None:
         def model():
             import build123d as bd
