@@ -1,7 +1,8 @@
 """Kinematics: build123d's joints harvested into the xbf's mechanism (AP242's links, pairs,
 ground and configurations) and read back; a chain's links and a prismatic pair; a pair the
 built tree contradicts refused by name, and a child that ``attach`` turned at its joint's zero though
-it was built where it stands; ``posed`` by a configuration's name and by joint values
+it was built where it stands; a connection an edit removes gone
+from the next build in the same process; ``posed`` by a configuration's name and by joint values
 placing a part where the closed form and the sampler say, a model of its own whose STEP carries no
 mechanism and whose xbf keeps it at the asked values; what a pose names wrong refused by name; a
 mechanism state outside its joint's range failing the build in one line, one on a bound built; the structure's ``kinematics`` the same from the file and from the
@@ -383,6 +384,28 @@ class RangeTest(_Folder):
         self.assertEqual(out.read_bytes(), b"before", "a refused snapshot keeps the picture at OUT")
 
 
+# Two parts each with a joint, placed, the hub's joint connected to the arm's or not ({attach}); at hub
+# (12, 2, 4) its joint stands where the arm's does, so the connection moves nothing.
+KIT = """
+import build123d as bd
+from cad._engine import model
+
+
+@model("XBF/kit.xbf")
+def kit():
+    a = bd.Solid.make_box(4, 4, 4)
+    b = bd.Solid.make_cylinder(1, 6)
+    bd.RigidJoint("ja", a, bd.Location((2, 2, 4)))
+    bd.RevoluteJoint("jb", b, bd.Axis.Z)
+    arm = a.moved(bd.Location((10, 0, 0)))
+    hub = b.moved(bd.Location({hub}))
+    arm.label, hub.label = "arm", "hub"
+    {attach}
+    return bd.Compound(children=[hub, arm], label="kit")
+"""
+KIT_ATTACH = 'hub.joints["jb"].attach(arm.joints["ja"], angle=0)'
+
+
 class JointMemoTest(_Folder):
     def test_a_body_with_joints_is_retained_and_an_edited_joint_runs_it_again(self) -> None:
         from unittest import mock
@@ -422,6 +445,18 @@ class JointMemoTest(_Folder):
         self.build("hinge", source)
         self.build("hinge", source.replace("(-10, 120)", "(-20, 100)"))
         self.assertEqual(document.Loaded(self.folder / "XBF/hinge.xbf").mechanism.pairs[0].limits, ((-20.0, 100.0),))
+
+    def test_a_connection_an_edit_removes_is_gone_from_the_next_build(self) -> None:
+        # The placed parts are hits of the first build's operations: what its attach left on their joints
+        # is no part of them, so the next build is the one a fresh process makes, without the pair.
+        for hub in ("(12, 2, 4)", "(0, 10, 0)"):  # where the connection moves nothing, and where it moves the arm
+            with self.subTest(hub=hub):
+                self.build("kit", KIT.format(hub=hub, attach=KIT_ATTACH))
+                self.assertEqual([pair.label for pair in document.Loaded(self.folder / "XBF/kit.xbf").mechanism.pairs],
+                                 ["jb"])
+                report = self.build("kit", KIT.format(hub=hub, attach="pass"))
+                self.assertGreater(report["memo"]["hits"], 0, report["memo"])
+                self.assertIsNone(document.Loaded(self.folder / "XBF/kit.xbf").mechanism)
 
     def test_each_placement_of_a_child_holds_its_own_joints(self) -> None:
         self.build("pegs", """
