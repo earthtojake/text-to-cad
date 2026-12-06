@@ -8,7 +8,10 @@ without an error, and some names are deprecated. build123d's own
 
 A document built on 0.13 still opens, views and exports as it is. Its next build runs every body
 again, since the build closure keys the build123d version.
-A part whose 2-D profile has rounded corners (`RectangleRounded`, a 2-D fillet) gets another key when it is rebuilt on 0.14: what its old key kept, its mesh and facts, is made again once, and nothing else changes.
+A part whose 2-D profile has rounded corners (`RectangleRounded`, a 2-D fillet) gets another key when
+it is rebuilt on 0.14: build123d makes the corner arcs the other way round. What its old key kept, its
+mesh and facts, is made again once. Its DXF holds the same arcs written by other angles (270 to 360
+where 0.13 wrote -90 to 0), so the file's bytes differ and what it draws does not.
 
 ## Geometry that changes without an error
 
