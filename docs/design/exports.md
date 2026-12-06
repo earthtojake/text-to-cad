@@ -266,9 +266,9 @@ a shape made elsewhere is saved, never built (`cad.save(shape, "plate.xbf")`, **
 measured by its caller from the file (**Document types and integrations**); `snapshot(source, out, ...)` a `Drawn`, and `snapshot(job=PACKET, ...)` (with `source` in place of the packet's input, as `--job PACKET SRC`) a list of them, one verb with two input shapes, anything else refused as Python refuses a call; `inspect(doc)` what
 the document holds and its build closure (`query="summary"`; `"structure"` the same with nothing measured, and with no
 query the closure alone), `inspect(doc, ref)` an element's facts. Each takes a handle (what a model call
-returns), a document id or a file path; `export` and `snapshot` take the decorated function too,
+returns) or a file path; `export` and `snapshot` take the decorated function too,
 building it first. A verb runs the operation of its source's type, which takes its own sources alone: `xbf`'s a
-handle, an id, a decorated function or the `.xbf` a model is saved as (`cad.export("arm.xbf", "arm.glb")`: the file
+handle, a decorated function or the `.xbf` a model is saved as (`cad.export("arm.xbf", "arm.glb")`: the file
 read as the file it is), every other type's a file of it. A handle exports and draws its document the same way (`.export()`,
 `.snapshot()`); a `Model`'s `.build(verify=, profile=, daemon=)` is the debug seam, a `Report`: it
 and its children, as declared.

@@ -12,8 +12,8 @@ snapshot can draw.
 - [Mesh files, robots and drawings](#mesh-files-robots-and-drawings)
 
 `cad snapshot SRC OUT.png` draws SRC as the viewer draws it, rendered in software, into a
-PNG: one command, one picture. SRC is a model's id (its `.xbf`, as it is:
-nothing is built), a document file (`.xbf`, `.step`), a mesh (`.stl`, `.3mf`, `.glb`), a robot
+PNG: one command, one picture. SRC is a model's `.xbf` (as it is:
+nothing is built), a document file (`.step`), a mesh (`.stl`, `.3mf`, `.glb`), a robot
 (`.urdf`, `.srdf`) or a drawing (`.dxf`). A script is never a source, and SRC is a whole document,
 never a ref into one (`model.xbf#bracket`): `--display '{"isolated": ["bracket"]}'` draws one part alone.
 
@@ -131,7 +131,7 @@ schematic carries none: cad draws neither). The prompt names files relative to y
 `~/`, or a shared model by its cad.fun link (`cad clone LINK` first: then `cad snapshot` reads the link as
 the copy it wrote). The packet holds:
 
-- `input`: what the person looked at: a model's id, a file's path, or a cad.fun link;
+- `input`: what the person looked at: a file's path (a model's, its `.xbf`) or a cad.fun link;
 - `jobs`: one per view they captured (the current view and each view they drew
   in), each with the view's `camera`, its `display` (the parts that view hid and isolated among
   it, as `hidden` and `isolated` refs) and an output `label`, `width` and `height`; a posed

@@ -23,8 +23,7 @@ cad clone https://cad.fun/p/<id>     # of a document of the signed-in account's:
 ```
 
 FILE is turned into the file's canonical path (`ids.canonical`) before anything else: a path read from the folder
-the command runs in, a document id (which the command takes too) the file the viewer service names by it (`inspect`'s
-`build` query: a model's `.xbf`, a file's own path), a link this computer's copy of it (**A link names this
+the command runs in, a link this computer's copy of it (**A link names this
 computer's copy**). A model's script is refused in one line that names `cad run --share SCRIPT.py`, which runs it and
 pushes the `.xbf` it writes (`wrong_type`, exit 2); so are a folder, a file of no kind the remote keeps, and a robot
 description or a KiCad file, which stay on this computer (`wrong_type`). The remote keeps a model's `.xbf`, a STEP, an

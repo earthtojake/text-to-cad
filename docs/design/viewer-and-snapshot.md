@@ -239,9 +239,8 @@ goldens holds for every platform (`render_golden/`, `test_render_software.py`).
 
 What it refuses, each in one line before anything is written (`snapshot.SnapshotRefused`): a picture past 2^26
 samples (its size times `renderScale`, squared, past 8192 x 8192: lower the size or `renderScale`); a file libcad
-does not read, in the words every other verb says it in; libcad missing or not loading here; a document id
-whose file this process does not find (name its `.xbf` instead). A document named by its id is its file, found by
-the `cad` command's lookup (`api.LOCATE`: the library, a live worker's record, the path its build recorded), drawn by
+does not read, in the words every other verb says it in; libcad missing or not loading here; a word that names
+no document (a bare id among them). A model's handle is its file, drawn by
 that file's reader.
 What Preview does not draw -- the model seen from under the floor -- is refused in one line naming the regular
 views (`core.PREVIEW_REFUSED`). A viewer service of an earlier release asked to draw by a later `cad` -- or a later viewer service

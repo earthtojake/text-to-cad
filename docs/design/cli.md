@@ -189,7 +189,7 @@ The rule: `cad <verb> <file>`, the file's type by its suffix as the registry nam
 (`cad.registry.VERBS`, `operation_for`; `inspect --interference` and `--ranges` are `MODES`), and a type that
 lacks the verb is refused in one line naming the types that have it, before anything runs, exit 2
 (`r.urdf is a urdf, which has no dfm: cad dfm takes xbf, step, stl, glb, threemf and dxf files`;
-`wrong_type`), as is a file of no type (`x.dae is not a file cad export takes: it takes .xbf, .step, ...`), and a
+`wrong_type`), as is a file of no type (`x.dae is not a file cad export takes: it takes a file (.xbf, .step, ...) or a link`), and a
 file of the type that is not there, by every verb alike (`no such file: part.stl`; `not_found`), as is a file an
 option names that is not there (`--urdf robot.urdf: no such file`; `--annotation`, `--measurements`, `--job`; the
 snapshot refuses one as `snapshot.NoSuchFile`, a `SnapshotRefused`). A verb that drew or read a KiCad file until
@@ -319,7 +319,7 @@ or the caller's own process refused it.
 
 `python SCRIPT.py` executes normal Python. Decoration only registers a model;
 imports and definitions build nothing. A call such as `arm()` asks its script's worker to
-build that model and the children its body calls, prints its report -- its `id:` and the files it
+build that model and the children its body calls, prints its report -- the files it
 wrote -- when the call is the program's (made in `__main__`, wherever the model is defined:
 `python caller.py` calling `parts.cube()` reports cube), and returns the document's handle
 (`api.Document`), whose `.shape` is transferred only when it is read. The run line (`built …`,

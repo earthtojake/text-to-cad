@@ -189,7 +189,7 @@ share's revision is kept as long as it pins it.
 
 | Route | Who | Answer |
 |---|---|---|
-| `POST /v1/shares` | build | `{"source": <name, id or link>, "with_source": true}` → `201` made, `200` moved: `{"id", "link": "<origin>/p/<id>", "zip": "<origin>/p/<id>.zip", "document", "revision"}`. A module is not shared (`400`) |
+| `POST /v1/shares` | build | `{"source": <name, link, or the id a push answered, as cad push sends it>, "with_source": true}` → `201` made, `200` moved: `{"id", "link": "<origin>/p/<id>", "zip": "<origin>/p/<id>.zip", "document", "revision"}`. A module is not shared (`400`) |
 | `GET /v1/shares` | read | `{"shares": [{"id", "link", "document", "name", "revision", "created", "updated"}]}`, the newest first |
 | `DELETE /v1/shares/<id>` | its owner's bearer, build | `204`; another account's is `404` |
 | `GET /v1/shares/<id>` | public | The pinned revision's manifest, without `source` where it was shared without it; `Cache-Control: no-store`, `Cad-Revision` |
@@ -473,12 +473,14 @@ keeps what it wrote before; a run stopped (`timeout`, `cancelled`) or past its b
 nor one past the account's stored bytes (`quota_exceeded`). A file whose name is not a name is in `left_out`. A
 failed run's words that name a file of the account not given as an input say to name it in `inputs`. The result is
 `{"build", "state", "name", "revision", "seconds", "warm", "exit", "models", "files", "left_out", "stdout",
-"stderr", "error"}`, each model's report with its `document` (`id`, `name`, `revision`, `link`).
+"stderr", "error"}`, each file (`name`, `kind`, `revision`, `link`) and each model's report with its `document`
+(`name`, `revision`, `link`) named by its path in the account and its link, never a bare id.
 
 **Reads** (`src/api/verbs.ts`): `POST /v1/inspect`, `/v1/snapshot`, `/v1/dfm` and `/v1/export` (`cad:read`), each
 with its tool's input as the hosted server offers it (`src/mcp/tools.generated.json`), run in the account's queue
 and within the cap, the document placed at its name: any share's revision by its link, `<origin>/p/<id>` (placed at
-its base name), or the caller's own by its name, id or link of the same form. A module is no document. The answer is the command's JSON;
+its base name), or the caller's own by its path in the account (`parts/bracket.xbf`) or its link of the same form;
+a bare id names none, refused `404` saying the two forms. A module is no document. The answer is the command's JSON;
 its own refusals (`wrong_type`, `invalid_argument`, `not_found`, `usage`) are `400` with their word, anything else
 it fails `422 failed`. A snapshot answers `{"report", "images": [{"name", "png"}]}` (base64, 8 pictures of 4 MiB at
 most); an export, `{"download": {"url", "expires", "name", "format", "bytes", "sha256"}, "said"}`.
@@ -686,12 +688,12 @@ hint.
 |---|---|---|
 | `cad_build` | build | `{"name", "code"?, "inputs"?}`: `POST /v1/builds`; or `{"build"}` alone, to wait for an earlier one. Its result (`BuildResult`), its text each model's line then its link; a build that failed or was cancelled is an error. `execution.taskSupport: "optional"` |
 | `cad_inspect`, `cad_snapshot`, `cad_export`, `cad_dfm` | read | Listed from the catalogue as it gives them to the hosted server (`tools.generated.json`: titles, descriptions, annotations, the arguments marked `hosted` as the input schema), each its read's route. A snapshot answers `{"report"}`, each picture an `image` content item (PNG, base64) beside it; an export `{"download", "said"}` and a `resource_link` to the download |
-| `cad_open` | read | `{"source"}`: `{"link", "document", "name", "launch"}`: the page, `<ORIGIN>/p/<id>`, of the caller's own document or of a share; its listing mounts the CAD app's page (`_meta.ui.resourceUri`, below), which `launch` starts on; its text says a view opens on the document with the answer where the app shows them, so nothing more is called to show it (`cad_show` is for another document later: one called before the page has loaded and synced finds no view), and gives the link for an app that does not |
+| `cad_open` | read | `{"source"}`: `{"link", "name", "launch"}`: the page, `<ORIGIN>/p/<id>`, of the caller's own document or of a share; its listing mounts the CAD app's page (`_meta.ui.resourceUri`, below), which `launch` starts on; its text says a view opens on the document with the answer where the app shows them, so nothing more is called to show it (`cad_show` is for another document later: one called before the page has loaded and synced finds no view), and gives the link for an app that does not |
 | `cad_show` | read | `{"source", "view"?}`: the view named, or the one heard from last, is asked to show it: `{"shown": true, "view"}`; with none open, `{"shown": false, "link"}`, its text "no view is open: call cad_open once, or give the person this link" |
-| `cad_list` | read | `{"prefix"?, "kind"?, "cursor"?}`: `GET /v1/files` |
-| `cad_delete` | build | `{"source"}`, a file of the caller's by name, id or link, deleted as `DELETE /v1/files/<name>` deletes it: `{"deleted": <name>, "shares": <how many went with it>}` |
-| `cad_upload` | build | `{"name", "text"?, "content"?}`: the file put in the account as an upload link's PUT puts it (one gzip member cut into 4 MiB packs, a one-file manifest, the name's next revision; the names, kinds, commit size, stored bytes and files a push meets), answering its `Entry`, its text its link. With neither, `POST /v1/uploads`'s link: `{"name", "upload": {"url", "expires", "max_bytes"}}`, whose PUT answers the `Entry` (below) |
-| `cad_clone` | build | `{"link", "folder"?}`: `POST /v1/clone` |
+| `cad_list` | read | `{"prefix"?, "kind"?, "cursor"?}`: `GET /v1/files`, each file by its path and its link (its `id` left out) |
+| `cad_delete` | build | `{"source"}`, a file of the caller's by its path or its link, deleted as `DELETE /v1/files/<name>` deletes it: `{"deleted": <name>, "shares": <how many went with it>}` |
+| `cad_upload` | build | `{"name", "text"?, "content"?}`: the file put in the account as an upload link's PUT puts it (one gzip member cut into 4 MiB packs, a one-file manifest, the name's next revision; the names, kinds, commit size, stored bytes and files a push meets), answering its `Entry` without its `id`, its text its link (a module's, its path alone). With neither, `POST /v1/uploads`'s link: `{"name", "upload": {"url", "expires", "max_bytes"}}`, whose PUT answers the `Entry` (below) |
+| `cad_clone` | build | `{"link", "folder"?}`: `POST /v1/clone`, each file by its path and its link (its `id` left out) |
 | `cad_sync` | read | A view's own call (`_meta.ui.visibility: ["app"]`): `{"view", "document"?, "watch"?}` → `{"show", "revisions"}`: what `cad_show` asked of it since (once), and the current revision of each document of the account it watches (32 at most) |
 | `cad_http` | read | A view's own call (`_meta.ui.visibility: ["app"]`), the computer's shape: `{"method", "url", "headers"?, "body"?}` → `{"status", "headers", "body", "encoding"?}`, a read of the page's (below) answered as its route answers it |
 

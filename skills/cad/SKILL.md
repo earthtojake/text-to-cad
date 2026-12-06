@@ -91,10 +91,9 @@ cad run src/bracket.py
 built src/bracket.py::bracket cold in 2.76s: bodies 1 run; 6 misses, 0 hits; body 0.17s, names 0.01s, document 0.00s, xbf 0.00s
   parts 1 · bounds 40 × 20 × 6 mm · joints 0 · sequences 0
   src/bracket.xbf (written, 11.8 KB)
-  id: 0dc50a92-a21f-5895-a245-ebdeb5352f3b
 ```
 
-Each call prints how its model built, what it holds, the `.xbf` the run saves it as and its `id:`. That `.xbf` is the model's document, the same file on every run: give it to every command,
+Each call prints how its model built, what it holds and the `.xbf` the run saves it as. That `.xbf` is the model's document, the same file on every run: give it to every command,
 and give the person the page once ([Show the model](#show-the-model)).
 
 - **A model function takes no arguments.** Dimensions are arguments of a plain helper, and each

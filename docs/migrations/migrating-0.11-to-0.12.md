@@ -24,7 +24,7 @@ Where the viewer carried them, `cad status` says what it did in one line while i
 | --- | --- |
 | A CAD file you opened, with its pin | Carried: it is in Recents as before, pinned as before |
 | A model a script built | Listed again, as its `.xbf`, the next time its script runs. Its pin and its opened time are not carried: 0.11's record of a model named no file |
-| A model's id (from its script and function) | The id of its `.xbf`. An old id, in a link or a command, names nothing: `no document <id> is held`. Running the script prints the new id and link |
+| A model's id (from its script and function) | Its `.xbf`, which a command takes, and which running the script prints; its page's link holds the id of that file. A bare id is not a command's argument any more, and an old page link names nothing: `... is a page of no file this computer holds` |
 | A model's page, `<viewer>/<id>` | `<viewer>/p/<id>`: a page's link of 0.11 (a tab left open across the update, a link kept) is sent on to it, its query kept |
 | A card's picture | Taken again the next time its page is open |
 | A file that was already gone | Not carried |
@@ -33,7 +33,7 @@ Where the viewer carried them, `cad status` says what it did in one line while i
 
 ## Documents, workers and the viewer (tier 1)
 
-- **A document lives while its file does.** With a model's `.xbf` gone, its id names nothing, and
+- **A document lives while its file does.** With a model's `.xbf` gone, its page names nothing, and
   running its script writes the file again. The states `unsaved` and `detached` are gone, and no
   message names a command that builds a document again.
 - **Builds need no server.** A script's library starts its own worker, or joins the one alive, and builds in its own
@@ -43,14 +43,14 @@ Where the viewer carried them, `cad status` says what it did in one line while i
   environment themselves. A 0.11 library run by a Python of its own that lacks `cad[coacd]`, decomposing a mesh
   (`cad.mujoco.decompose`), no longer has the viewer make coacd's environment: it says `cad[coacd]` is not in that
   environment and to run the script with `cad run` or install `cad[coacd]` there.
-- **A run starts no viewer and prints no page link**: it builds, writes each model's `.xbf` and prints its `id:`.
-  `cad viewer FILE` (or `cad viewer <id>`) starts the viewer where none runs and opens that model's page. A model's
+- **A run starts no viewer and prints no page link**: it builds, writes each model's `.xbf` and prints its path.
+  `cad viewer FILE` starts the viewer where none runs and opens that model's page. A model's
   handle has no page either: its `url` is `None`.
 - **`cad delete` is removed.** It is answered as any unknown command is: it has no replacement to name. cad has
   no copy of a document to delete: to be rid of one, delete its file.
 - **A run takes a model from its `.xbf` whenever the file holds the model's key**, whoever wrote
   the file last. 0.11 built again when the file was not the one the server had written.
-- **A script moved to another folder is a new document**, with the id of its `.xbf` there. Moved
+- **A script moved to another folder is a new document**, its `.xbf` there, with that file's page. Moved
   together with its `.xbf`, it is taken from that file; moved alone, it is built.
 - **The first run in a new worker says no "was ..." line** under its report: what it compares
   against is kept in the worker's memory.
@@ -113,8 +113,7 @@ line naming that release.
 
 - **A still, an inspection and an export at the default mesh of an `.xbf` or a STEP are read by that file's reader**: one process per document
   file, which holds it between its versions, takes a new version by meshing only the parts that changed, and loads
-  no kernel. A document named by its id is read from its file the same way; an id whose file is not found here is
-  refused in one line naming its `.xbf`. No command asks a build's worker for a still, an inspection or an export any more. The
+  no kernel. A handle's document is read from its file the same way. No command asks a build's worker for a still, an inspection or an export any more. The
   answers are the same bytes as before.
 - **cad installs on five systems, from a wheel of each**: Linux x86_64 and aarch64 (glibc 2.28 or later),
   macOS 11 or later on arm64 and x86_64, and Windows x86_64. Each wheel carries the reader's native library, and
@@ -139,8 +138,9 @@ line naming that release.
 Every command is a verb, then a file, and the file's suffix says its type: `cad export SRC DST`, `cad inspect
 FILE`, `cad snapshot FILE OUT.png`, `cad dfm FILE`, `cad fea FILE`. A verb a type lacks is refused in one line
 naming the types that have it. A tool's own checks are its integration's: `cad kicad drc BOARD`, `cad kicad erc
-SCHEMATIC`, `cad mujoco check MODEL.xml`. A model is given by its `.xbf`, which its run writes; the id a run
-prints still works, and no text asks for it.
+SCHEMATIC`, `cad mujoco check MODEL.xml`. A model is given by its `.xbf`, which its run writes and prints. Wherever a
+command takes a document it takes a file or a link (a page of the viewer, a cad.fun page), never a bare id, and no
+text asks for one.
 
 A spelling 0.11 had runs nothing now: it answers in one line with the one that does it, and exits 2
 (`'cad xbf export' is 'cad export SRC DST' now; 'cad export --help' says its options`).
@@ -164,7 +164,7 @@ A spelling 0.11 had runs nothing now: it answers in one line with the one that d
 | `python -m cad_server.cli.<type> <operation> ...` | `python -m cad._cli.export ...`, `python -m cad._cli.inspect_ ...`, `python -m cad._cli.snapshot ...`, `python -m cad._cli.dfm ...`, `python -m cad._cli.fea ...`, as `cad <verb>`; there is no module of a type's. The 0.11 spelling runs nothing: it says its module is gone, then the one line above that `cad` gives the same spelling, and exits 2 |
 | `cad orcaslicer presets\|complete` | none: OrcaSlicer's own command line slices a project saved from its app as it is |
 | `cad serve DOC` | `cad viewer DOC`; `cad serve` is answered as any unknown command is |
-| `cad export <id> arm.step` | `cad export arm.xbf arm.step` (the id still works) |
+| `cad export <id> arm.step` | `cad export arm.xbf arm.step`: a bare id is refused as any word that is no file is |
 | `cad snapshot BOARD.kicad_pcb OUT.png` (`--display MODE`, `--window X0,Y0,X1,Y1`), `cad snapshot SCHEMATIC.kicad_sch OUT.png` (`--sheet PATH`, `--border`), and `cad snapshot --job` of a board's Quick Edit packet | none in cad: KiCad's own plot, `cad run kicad-cli pcb export png ...` (a schematic's `sch export png ...`), which the line names ([What cad drew and read of a board or a schematic](#what-cad-drew-and-read-of-a-board-or-a-schematic)) |
 | `cad inspect BOARD.kicad_pcb`, `cad inspect SCHEMATIC.kicad_sch [REF]` | none in cad: KiCad's own summary of a board, `cad run kicad-cli pcb export stats ...`, and KiPy, which reads a board or a schematic inside its edit, which the line names |
 | `cad share FILE [--yes] [--no-source]` (a development build of 0.12's) | `cad push FILE --share [--yes] [--no-source]`, the file kept in your cad.fun account (`cad login` first, which makes one for any address on its first sign-in; without a sign-in it fails, naming `cad login`, and never signs in itself) and its link anyone can open; or `cad run --share SCRIPT.py`, which pushes and shares each model the run makes once it exits 0. A robot description and a KiCad board or schematic are not pushed: they stay on your computer |

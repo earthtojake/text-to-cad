@@ -52,14 +52,13 @@ The agent builds the script with the `cad` command:
 cad run src/bracket.py
 ```
 
-`cad run` works like `uv run`, so the script's own packages come from its header. It prints how the model built, then the lines that matter to you:
+`cad run` works like `uv run`, so the script's own packages come from its header. It prints how the model built, then the line that matters to you:
 
 ```text
   src/bracket.xbf (written, 11.8 KB)
-  id: 0dc50a92-a21f-5895-a245-ebdeb5352f3b
 ```
 
-`src/bracket.xbf` is the model's document, which the run saves beside the script: the same file on every run, and the one every `cad` command takes (`cad snapshot src/bracket.xbf bracket.png`). The `id:` is the name its page has in the viewer: a run starts no viewer and prints no page link, and `cad viewer src/bracket.xbf` (or `cad viewer` with the id) starts the viewer and opens the page. Your id will differ.
+`src/bracket.xbf` is the model's document, which the run saves beside the script: the same file on every run, and the one every `cad` command takes (`cad snapshot src/bracket.xbf bracket.png`). A run starts no viewer and prints no page link: `cad viewer src/bracket.xbf` starts the viewer and opens the page.
 
 > [!NOTE]
 > The first build downloads the CAD kernel, about 270 MB, and a first model waits for it. It is made once, in a cache folder, and every later build reuses it. [What it needs](/docs/install#what-it-needs) has the sizes, and [Removing](/docs/install#removing) says where the folders are.

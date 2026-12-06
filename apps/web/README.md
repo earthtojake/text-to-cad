@@ -129,8 +129,8 @@ is said in one line), registers each FILE (an
 on-disk CAD file, or a share's link, this computer's copy of it) by its id, prints its page's URL
 (`/p/<id>`, a line each; the home's, `/`, with none), opens the first in the browser, and exits. `--json` prints the launch
 record without opening a browser; `--no-open` prints only the URL. A FILE that is not there (`not_found`), or that is
-no CAD file -- a model's script among them, which `cad run` builds and prints the id of (`wrong_type`) -- is refused
-before the viewer service is asked, exit 2, as an id the viewer service does not hold is (`not_found`); under `--json` a failure is
+no CAD file -- a model's script among them, which `cad run` builds and prints the `.xbf` of (`wrong_type`) -- is refused
+before the viewer service is asked, exit 2; under `--json` a failure is
 the `cad` command's one `{"ok": false, "error", "reason"}` document on stdout. There is no
 foreground viewer server and no `--detach` or `viewer stop`. `cad stop` stops
 the viewer service and every worker; never stop a viewer service you did not start.
@@ -715,7 +715,7 @@ composer has no camera action: its note to the agent is Quick Edit.
 
 ## Live models
 
-A model's page is `/p/<id>`, its document's id -- its `.xbf`'s -- which `cad run SCRIPT.py` prints (`id:`), and the
+A model's page is `/p/<id>`, its document's id -- its `.xbf`'s, the file `cad run SCRIPT.py` prints -- and the
 page opening that `.xbf` by its path opens. The page reads the document by id (`GET /api/documents/<id>`); it
 never builds or imports a script, and no project lists one. Its ⋯ menu has the document's actions and its script's
 ([Export](#export)), and it is in the project its `.xbf` is in, if any, whose page

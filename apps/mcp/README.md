@@ -202,7 +202,7 @@ list CAD twice in the Code tab.
 
 - **One page, told what to show.** Every surface loads this one page. The tool
   that opened it returns a *launch* — `page` (`home` or `viewer`) and `model`, a
-  file's absolute path, a model's document id, or none — and the page renders it: the shared
+  file's absolute path or none — and the page renders it: the shared
   viewer showing that document, or the home. Agents name a file by its absolute path, a model by its
   `.xbf`'s (a script is never a document), and
   nothing here branches on a surface's name but one: `surface: file` (below).
