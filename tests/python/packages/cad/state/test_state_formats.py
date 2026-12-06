@@ -127,7 +127,7 @@ class LibraryFormatTest(_Folders):
             entry = {"id": "P" * 22, "name": "plate.xbf", "revision": 2}
             self.assertEqual(sharing.change({"remote": sharing.remote_record(
                 plate, "https://cad.fun", entry, {"id": "S" * 22, "link": f"https://cad.fun/p/{'S' * 22}"})})["ok"], True)
-            cloned = sharing.link_of(f"https://cad.fun/d/{'C' * 22}")
+            cloned = sharing.link_of(f"https://cad.fun/p/{'C' * 22}")
             self.assertEqual(sharing.change({"origin": sharing.origin_record(
                 cloned, copy, document="C" * 22, name="copy.xbf")})["ok"], True)
         written = json.loads((self.state / "library.json").read_text(encoding="utf-8"))
@@ -152,7 +152,7 @@ class LibraryFormatTest(_Folders):
                          {"id": "P" * 22, "name": "plate.xbf", "revision": 2,
                           "share": {"id": "S" * 22, "link": f"https://cad.fun/p/{'S' * 22}"}})
         self.assertEqual(library.read()["files"][file_id(str(self.names["copy"]))]["origin"],
-                         {"link": f"https://cad.fun/d/{'C' * 22}", "owned": True, "id": "C" * 22, "name": "copy.xbf"})
+                         {"link": f"https://cad.fun/p/{'C' * 22}", "owned": True, "id": "C" * 22, "name": "copy.xbf"})
         # A change that leaves it as it is writes nothing; another keeps every field it does not change.
         before = (self.state / "library.json").stat().st_mtime_ns
         library.update(lambda data: None)

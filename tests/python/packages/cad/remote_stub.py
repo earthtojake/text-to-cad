@@ -246,7 +246,7 @@ class Remote:
         share = next((found for found in self.shares.values() if found["file"] == row["id"]), None)
         return {"id": row["id"], "name": row["name"], "kind": row["kind"], "bytes": row["bytes"],
                 "revision": row["revision"], "created": row["created"], "updated": row["updated"],
-                "link": f"{self.url}/d/{row['id']}",
+                "link": f"{self.url}/p/{row['id']}",
                 "share": None if share is None else {"id": share["id"], "link": f"{self.url}/p/{share['id']}",
                                                      "revision": share["revision"]},
                 "made_by": None}
@@ -366,7 +366,7 @@ class Remote:
             if not isinstance(source, str) or not isinstance(with_source, bool):
                 return refusal(400, "bad_request", 'The body is {"source": "<a document\'s name or id>", '
                                                    '"with_source": true or false}.')
-            linked = re.fullmatch(r"https?://[^/]+/d/([A-Za-z0-9_-]{22})", source)
+            linked = re.fullmatch(r"https?://[^/]+/p/([A-Za-z0-9_-]{22})", source)
             ident = linked.group(1) if linked else source if ID.fullmatch(source) else None
             row = self.file_of(ident) if ident is not None else self.files.get(source)
             if row is None:

@@ -30,6 +30,7 @@ of it, else refused in one line naming the clone to make. The fixtures are made 
 
 from __future__ import annotations
 
+import dataclasses
 import gzip
 import hashlib
 import io
@@ -320,7 +321,7 @@ class PushTest(unittest.TestCase):
                                    r"itself; 1 file, [\d.]+ (B|KiB) uploaded\.$")
         self.assertEqual(lines[1], f"Its files, from {self.base}: tetra.stl")
         row = self.remote.files[self.name]
-        self.assertEqual(lines[2:], [f"Your copy: {self.remote.url}/d/{row['id']}   (only you, signed in)"])
+        self.assertEqual(lines[2:], [f"Your copy: {self.remote.url}/p/{row['id']}   (only you, signed in)"])
         # Its manifest: the file itself, its document's own, which is all a page reads. Nothing derived of it.
         manifest = self.remote.manifest(self.name)
         self.assertEqual((sorted(manifest), manifest["format"], manifest["name"], manifest["document"]),
@@ -372,7 +373,7 @@ class PushTest(unittest.TestCase):
         self.assertEqual(set(found), {"path", "name", "id", "revision", "link", "made", "share", "sent", "files",
                                       "left_out", "source", "edited", "kept"})
         self.assertEqual((found["path"], found["link"], found["share"], found["source"], found["kept"], found["made"]),
-                         (str(self.base / "tetra.stl"), f"{self.remote.url}/d/{found['id']}", None, None, True, True))
+                         (str(self.base / "tetra.stl"), f"{self.remote.url}/p/{found['id']}", None, None, True, True))
         self.assertEqual(set(found["sent"]), {"what", "files", "bytes", "packs", "format"})
         self.assertEqual((found["sent"]["format"], found["sent"]["files"]), ("cad-file/1", 1))
         self.assertEqual(found["files"], {"count": 1, "bytes": len(STL), "file": "tetra.stl", "root": str(self.base),
@@ -410,7 +411,7 @@ class PushTest(unittest.TestCase):
         row = self.remote.files[self.name]
         self.assertEqual(lines[2:], [f"Shared: {self.remote.url}/p/{share['id']}      Files: {self.remote.url}/p/"
                                      f"{share['id']}.zip",
-                                     f"Your copy: {self.remote.url}/d/{row['id']}   (only you, signed in)"])
+                                     f"Your copy: {self.remote.url}/p/{row['id']}   (only you, signed in)"])
         self.assertEqual((share["file"], share["revision"], share["with_source"]), (row["id"], 1, True))
         self.assertEqual(self.entry(self.base / "tetra.stl")["remote"][self.remote.url]["share"],
                          {"id": share["id"], "link": f"{self.remote.url}/p/{share['id']}"})
@@ -705,9 +706,12 @@ class PushTest(unittest.TestCase):
         by_document = self.clone(document, "by document", "--json", cwd=place, **mine)
         self.assertEqual(by_document.returncode, 0, by_document.stdout + by_document.stderr)
         self.assertTrue(json.loads(by_document.stdout)["owned"])
+        # Not signed in, the same link is no share's, and says whose it may be; nothing tells it is a document.
         unsigned = self.clone(document, "unsigned", "--json", cwd=place, CAD_TOKEN="", **self.elsewhere())
-        self.assertEqual((unsigned.returncode, json.loads(unsigned.stdout)["reason"]), (2, "signin_required"))
-        nobody = self.clone(f"{self.remote.url}/d/{'B' * 22}", "nobody", "--json", cwd=place, **mine)
+        said = json.loads(unsigned.stdout)
+        self.assertEqual((unsigned.returncode, said["reason"]), (2, "not_found"))
+        self.assertIn("cloned by its owner, signed in: cad login", said["error"])
+        nobody = self.clone(f"{self.remote.url}/p/{'B' * 22}", "nobody", "--json", cwd=place, **mine)
         self.assertEqual((nobody.returncode, json.loads(nobody.stdout)["reason"]), (2, "not_found"))
         self.assertFalse((place / "unsigned").exists() or (place / "nobody").exists())
         # Not signed in: anyone's share, cloned as anyone's; a push of the copy is a file of its own, the original
@@ -935,7 +939,10 @@ class PushProtocolTest(unittest.TestCase):
         self.assertEqual((shared["link"], shared["zip"], shared["document"]),
                          (f"{self.remote.url}/p/{shared['id']}", f"{self.remote.url}/p/{shared['id']}.zip",
                           sent.entry["id"]))
-        for link in (sharing.link_of(shared["link"]), sharing.link_of(sent.entry["link"])):
+        # The document's own link is the same page path: a clone that finds it among the account's files reads it as
+        # the document's.
+        document_link = dataclasses.replace(sharing.link_of(sent.entry["link"]), kind="document")
+        for link in (sharing.link_of(shared["link"]), document_link):
             with self.subTest(link=link.kind), tempfile.TemporaryFile() as archive:
                 document = sharing.download(link, archive, token=TOKEN if link.kind == "document" else None)
                 archive.seek(0)
@@ -1391,8 +1398,8 @@ class CloneTest(unittest.TestCase):
 
     def test_cad_token_and_a_sign_in_go_to_the_origin_they_belong_to_alone(self) -> None:
         """``CAD_TOKEN`` is the configured remote's credential, a sign-in the origin it was made with: a share of
-        another origin is cloned as anyone's, no ``Authorization`` sent there, and a document's link there needs a
-        sign-in to that origin, nothing asked of it. The configured remote is still asked as the account."""
+        another origin is cloned as anyone's, no ``Authorization`` sent there and nothing asked of it but the share's
+        zip. The configured remote is still asked as the account."""
         other = remote_stub.start(self.addCleanup)
         ident = "C" * 22
         other.zips[ident] = _zipped("plate", [("plate.xbf", gzip.compress(self.files["plate.xbf"].encode(), mtime=0))])
@@ -1411,11 +1418,6 @@ class CloneTest(unittest.TestCase):
                 self.assertEqual(done.returncode, 0, done.stdout + done.stderr)
                 self.assertFalse(json.loads(done.stdout)["owned"])
                 self.assert_written(self.here / f"theirs {name}")
-                document = self.clone(f"{other.url}/d/{ident}", f"document {name}", "--json", **given)
-                self.assertEqual(document.returncode, 2, document.stdout + document.stderr)
-                self.assertEqual(json.loads(document.stdout)["error"],
-                                 f"sign in to {other.url.split('//')[1]} first: cad login")
-                self.assertFalse((self.here / f"document {name}").exists())
                 self.assertEqual([(method, path) for method, path, _headers, _when in other.seen],
                                  [("GET", f"/p/{ident}.zip")])
                 self.assertEqual([headers for _method, _path, headers, _when in other.seen
@@ -1531,7 +1533,9 @@ class CloneTest(unittest.TestCase):
         gone = self.clone(f"{self.remote.url}/p/{'A' * 22}", "--json")
         self.assertEqual(gone.returncode, 2, gone.stdout + gone.stderr)
         self.assertEqual(json.loads(gone.stdout), {"ok": False, "error": "This shared model has expired or was "
-                                                                         "deleted.", "reason": "not_found"})
+                                                                         "deleted. A document's own link is cloned by "
+                                                                         "its owner, signed in: cad login.",
+                                                   "reason": "not_found"})
         # A share's link is <origin>/p/<id>, and no other path of its id.
         for link in ("https://cad.fun/nope", "not a link", self.share["id"], f"{self.remote.url}/p/{'A' * 22}?x=1",
                      f"{self.remote.url}/s/{self.share['id']}"):

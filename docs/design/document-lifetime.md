@@ -53,7 +53,7 @@ names the folder, `places.state_dir`), holds what a person keeps in cad and noth
                          "pinned": true, "reached": "/abs/as/a/page/named/it.xbf",
                          "remote": {"https://cad.fun": {"id": "<document id>", "name": "plate.xbf", "revision": 2,
                                                         "share": {"id": "<share id>", "link": "https://cad.fun/p/<share id>"}}},
-                         "origin": {"link": "https://cad.fun/d/<document id>", "owned": true,
+                         "origin": {"link": "https://cad.fun/p/<document id>", "owned": true,
                                     "id": "<document id>", "name": "plate.xbf"}}}}
 ```
 

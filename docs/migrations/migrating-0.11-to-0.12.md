@@ -170,7 +170,7 @@ A spelling 0.11 had runs nothing now: it answers in one line with the one that d
 | `cad share FILE [--yes] [--no-source]` (a development build of 0.12's) | `cad push FILE --share [--yes] [--no-source]`, the file kept in your cad.fun account (`cad login` first, which makes one for any address on its first sign-in; without a sign-in it fails, naming `cad login`, and never signs in itself) and its link anyone can open; or `cad run --share SCRIPT.py`, which pushes and shares each model the run makes once it exits 0. A robot description and a KiCad board or schematic are not pushed: they stay on your computer |
 | `cad share status`, `cad share on`, `cad share off` (the same build's) | `cad status`'s sharing line, and the viewer's share setting |
 | `cad share delete FILE\|LINK` (the same build's) | the account's page, `https://cad.fun/account` |
-| `cad import LINK [FOLDER]` (the same build's) | `cad clone LINK [FOLDER]`: a share's link (`/p/<id>`), your own document's (`/d/<id>`), or an earlier share link while it lives (one of a board, a schematic or a robot too); a link, never a bare id |
+| `cad import LINK [FOLDER]` (the same build's) | `cad clone LINK [FOLDER]`: a share's link or your own document's (both `/p/<id>`), or an earlier share link while it lives (one of a board, a schematic or a robot too); a link, never a bare id |
 
 `CAD_SHARE_URL`, which that build's sharing read, is `CAD_REMOTE_URL` now, the remote `cad login`, `cad push` and
 `cad clone` use; the old name is read for one more minor release, said once in a line on stderr when it is.

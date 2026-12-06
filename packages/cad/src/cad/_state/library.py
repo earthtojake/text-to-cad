@@ -9,7 +9,7 @@
                              "remote": {"https://cad.fun": {"id": "<document id>", "name": "plate.xbf", "revision": 2,
                                                             "share": {"id": "<share id>",
                                                                       "link": "https://cad.fun/p/<share id>"}}},
-                             "origin": {"link": "https://cad.fun/d/<document id>", "owned": true,
+                             "origin": {"link": "https://cad.fun/p/<document id>", "owned": true,
                                         "id": "<document id>", "name": "plate.xbf"},
                              "shares": {"https://cad.fun": {"link": "https://cad.fun/<share id>",
                                                             "write": "<write secret>", "delete": "<delete secret>",
