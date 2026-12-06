@@ -32,8 +32,8 @@ class ViewerUnavailable(Exception):
 
 
 def viewer_url(model: str | None = None, *, cwd: str | None = None) -> str:
-    """The viewer page of ``model`` (an absolute CAD file path, or a document id the engine holds),
-    ``/p/<id>``, the file registered by the launch; the home's without one."""
+    """The viewer page of ``model`` (a CAD file's absolute path), ``/p/<id>``, the file registered by the launch;
+    the home's without one."""
     try:
         answer = request({'op': 'viewer', 'start': cwd or os.path.expanduser('~'),
                           'files': [model] if model else []})

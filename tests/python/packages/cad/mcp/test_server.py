@@ -646,12 +646,17 @@ class TabServerTest(_Session):
                 self.assertEqual(path.stat().st_mode & 0o777, 0o600)
             return True
 
-        self.server._viewer_url = lambda model=None: "http://127.0.0.1:3245/" + ("doc" if model else "") + "?token=t"
+        asked: list[str | None] = []
+        self.server._viewer_url = lambda model=None: asked.append(model) or \
+            "http://127.0.0.1:3245/" + ("doc" if model else "") + "?token=t"
         self.server._browser_opener = opener
         route = "http://cad.invalid/api/local/browser/open"
+        # The page names the document it shows by its id, whose file the route asks the page of.
+        ident = self.http("GET", f"/api/documents?path={quote(self.bracket, safe='')}")[1]["id"]
         with mock.patch.dict(os.environ, {"CAD_RUNTIME_DIR": str(engine)}), \
                 mock.patch.object(browser_open, "display_refusal", return_value=None):
-            self.assertEqual(self.http("POST", route, {"model": self.bracket}), (200, {"opened": True}))
+            self.assertEqual(self.http("POST", route, {"model": ident}), (200, {"opened": True}))
+            self.assertEqual(asked, [self.bracket])
             self.assertEqual(self.http("POST", route, {"model": None}), (200, {"opened": True}))
             self.assertEqual(len(opened), 2)
             for (target, page), url in zip(opened, ("http://127.0.0.1:3245/doc?token=t", "http://127.0.0.1:3245/?token=t")):
