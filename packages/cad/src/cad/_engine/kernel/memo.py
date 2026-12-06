@@ -444,7 +444,8 @@ def install() -> bool:
                 setattr(cls, attr, _query(f"{cls_name}.{attr}", static))
         kernel_history.install()
         # What each attach does to the part it moves, for the harvest's check that a child stands where it
-        # was built at its joint's zero (``mechanism.watch``): installed, as the memo is, before a body runs.
+        # was built at its joint's zero, and whether a joint's part was mirrored (``mechanism.watch``):
+        # installed, as the memo is, before a body runs.
         from cad._engine import mechanism
 
         mechanism.watch()

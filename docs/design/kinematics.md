@@ -54,7 +54,12 @@ and the frame to build the `RigidJoint` at (a revolute's `joint.location`, a sli
 part's orientation). The engine records each `attach` as a model's body runs it
 (`mechanism.watch`, installed with the kernel's patches); a `RigidJoint` elsewhere, or one whose Z
 the connection turns onto the axis (a wheel built at the origin, put on its axle), is a placement,
-which `attach` makes as build123d's joints do. The warnings are the build's
+which `attach` makes as build123d's joints do. A moving joint whose part was mirrored after the joint
+was made fails the build by name too, at whatever value it was connected: build123d carries the joint
+to its mirrored place but keeps its turning sense and its range, so its motion would not be the mirror
+of the original's. The same watch records each joint's mirrors (their determinants multiplied, so two
+make a turn and are none); a fixed joint is kept, and the refusal says to mirror the parts before they
+hold joints and build the mirrored side's joints where that side stands. The warnings are the build's
 report (`kinematics.warnings`), never the document's. The harvest's errors are a mechanism state,
 a configuration sequence or a coupling naming a joint its assembly does not hold, a mechanism
 state putting a joint outside the joint's range, said in one line (`mechanism state
