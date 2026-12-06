@@ -382,6 +382,56 @@ def load_script(script: Path) -> Any:
     return module
 
 
+# The script a build is loading: its top level is the program's own, which the program's process ran as
+# ``__main__``, where Python said its deprecations; its load here says them no second time (``_deprecations``).
+_LOADING: list[Path] = []
+
+
+def _loaded(script: Path) -> Any:
+    """``load_script``, the script named as the one loading (``_LOADING``)."""
+    _LOADING.append(script)
+    try:
+        return load_script(script)
+    finally:
+        _LOADING.pop()
+
+
+@contextlib.contextmanager
+def _deprecations() -> Iterator[None]:
+    """A build or preview with each ``DeprecationWarning`` raised at a line of the model's own code -- a library's
+    earlier spelling it calls (build123d's ``connect_to``, ``SortBy.LENGTH``) -- said on stderr once a build at that
+    line, its file named as the library's own earlier spellings name it (``cad._compat.aliases``): Python says one
+    only from ``__main__``, which the model's modules are not here. One raised at a library's line stays unsaid, as
+    Python leaves it, and the filters the process was started with (``-W``, ``PYTHONWARNINGS``) decide alone."""
+    if sys.warnoptions:
+        yield
+        return
+    import linecache
+
+    from cad._compat.aliases import _shown as shown
+    from cad._engine.kernel.trace import first_party_file
+
+    said: set[tuple[str, int, str]] = set()
+    with warnings.catch_warnings():
+        show = warnings.showwarning
+
+        def heard(message: Any, category: Any, filename: str, lineno: int, file: Any = None,
+                  line: str | None = None) -> None:
+            if not issubclass(category, DeprecationWarning):
+                show(message, category, filename, lineno, file, line)
+                return
+            key = (filename, lineno, str(message))
+            loading = bool(_LOADING) and Path(filename).resolve() == _LOADING[-1]
+            if key in said or loading or not first_party_file(filename):
+                return
+            said.add(key)
+            show(message, category, shown(filename), lineno, file, linecache.getline(filename, lineno))
+
+        warnings.showwarning = heard
+        warnings.filterwarnings("always", category=DeprecationWarning)
+        yield
+
+
 # --- one load per run ---------------------------------------------------------------------------
 #
 # ``python model.py`` calling its models one after another sends one request per call, each loading
@@ -657,7 +707,7 @@ def build(script: Path, functions: list[str] | None = None, *, log: Callable[[st
     from its ``.xbf`` when the file is the one the engine wrote and holds the key the model has now (``_previous``).
     ``argv`` and ``umask``: the calling run's, where the build runs in another process (``_as_the_run``).
     """
-    with _as_the_run(argv, umask), _hearing():
+    with _as_the_run(argv, umask), _hearing(), _deprecations():
         if not profile:
             return _build(script, functions, log=log, cwd=cwd, verify=verify, run_token=run, take=take)
         from cad._engine.profiling import Profile
@@ -747,7 +797,7 @@ def _build(script: Path, functions: list[str] | None = None, *, log: Callable[[s
                     # Each parameter the load declares, recorded with where its default is spelled
                     # (``parameters.param``): forgotten with the models, declared again by this load.
                     with parameters.recording(first_party_file) as declared_now:
-                        module = load_script(script)
+                        module = _loaded(script)
                     context.declared = declared_now
             except BuildError:
                 raise
@@ -934,7 +984,7 @@ def preview(script: Path, name: str, values: dict[str, Any], *, cwd: Path | None
             digest: str | None = None, argv: list[str] | None = None,
             umask: int | None = None) -> tuple[dict[str, Any], bytes]:
     """``_preview`` as the run that last built the model would have run it (``_as_the_run``)."""
-    with _as_the_run(argv, umask), _hearing():
+    with _as_the_run(argv, umask), _hearing(), _deprecations():
         return _preview(script, name, values, cwd=cwd, digest=digest)
 
 
@@ -971,7 +1021,7 @@ def _preview(script: Path, name: str, values: dict[str, Any], *, cwd: Path | Non
             with warnings.catch_warnings():
                 warnings.filterwarnings("ignore", message=_DEPRECATED, category=FutureWarning)
                 with parameters.recording(first_party_file, values=values, script=canonical(script)) as declared:
-                    module = load_script(script)
+                    module = _loaded(script)
         except BuildError:
             raise
         except BaseException as error:  # noqa: BLE001 - the model's own error at those values, answered

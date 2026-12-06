@@ -180,7 +180,11 @@ worker's). What the interpreter fixed as it started stays the worker's, never a 
 (`PYTHONOPTIMIZE`, `-O`), hash seed (`PYTHONHASHSEED`), UTF-8 mode and the encodings it took from the locale
 then (`PYTHONUTF8`, `PYTHONIOENCODING`, `LC_ALL`, `LANG`), development mode, `-X` options and warning filters
 (`PYTHONDEVMODE`, `PYTHONWARNINGS`); a script that depends on one is built with it in its own process
-(`CAD_WORKER=0`). The arguments are part of what a model that reads
+(`CAD_WORKER=0`). Python says a `DeprecationWarning` only from `__main__`, which a model's modules are not in a
+build, so a build says one raised at a line of the model's own (build123d's `connect_to`, `SortBy.LENGTH`) itself:
+on stderr, once a build at that line, the file named as cad's own earlier spellings name it; one at a library's line
+stays unsaid, the script's top level is the program's (its run said it there), and a worker started with warning
+filters of its own leaves them to decide (`build._deprecations`). The arguments are part of what a model that reads
 them is made of (**Body retention**). A build loads the script's file itself, in the worker or in the calling
 process, so a value the program gives one of the file's top-level names after the file's own lines ran (`for w in
 (10, 20): WIDTH = w; plate()`) is not in the model: the first call that finds a plain value (a number, a
