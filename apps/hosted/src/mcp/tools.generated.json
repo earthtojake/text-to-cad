@@ -350,14 +350,25 @@
     {
      "name": "job",
      "servers": [
-      "local",
+      "local"
+     ],
+     "flag": "--job",
+     "required": false,
+     "schema": {
+      "type": "string",
+      "description": "a Quick Edit packet, a job or a list of jobs: its JSON or a file of it. Every picture its outputs name is drawn, each job's view as it was -- its camera, display, hidden and isolated parts, pose -- with the packet's ink and dimensions, at its output settings (padding, tightFrame, transparent, background, renderScale, sizeProfile), each output at its path or, naming none, in out; its input (or a job's) may be a share's link, which names this computer's copy of it; the other flags override every job"
+     }
+    },
+    {
+     "name": "job",
+     "servers": [
       "hosted"
      ],
      "flag": "--job",
      "required": false,
      "schema": {
       "type": "string",
-      "description": "a Quick Edit packet, a job or a list of jobs: its JSON, a file of it, or - to read it from standard input. Every picture its outputs name is drawn, each job's view as it was -- its camera, display, hidden and isolated parts, pose -- with the packet's ink and dimensions, at its output settings (padding, tightFrame, transparent, background, renderScale, sizeProfile), each output at its path or, naming none, in --out; its input (or a job's) may be a share's link, which names this computer's copy of it; the other flags override every job"
+      "description": "a Quick Edit packet, a job or a list of jobs: its JSON or a file of it. Every picture its outputs name is drawn, each job's view as it was -- its camera, display, hidden and isolated parts, pose -- with the packet's ink and dimensions, at its output settings (padding, tightFrame, transparent, background, renderScale, sizeProfile), each output answered as an image; its input (or a job's) may be a share's link, which names this computer's copy of it; the other flags override every job"
      }
     },
     {
@@ -494,7 +505,7 @@
      "required": false,
      "schema": {
       "type": "string",
-      "description": "the viewer's annotation, or the Quick Edit packet that carries it -- its JSON, a file of it, or - to read it from standard input --: its ink drawn over the model, on the parts it was drawn on"
+      "description": "the viewer's annotation, or the Quick Edit packet that carries it -- its JSON or a file of it --: its ink drawn over the model, on the parts it was drawn on"
      }
     },
     {

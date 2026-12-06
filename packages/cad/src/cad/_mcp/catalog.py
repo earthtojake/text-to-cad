@@ -5,9 +5,10 @@ MCP server -- so neither describes a tool by hand and neither can drift from the
 
 A tool is its command: its name ``cad_<verb>``, its title the command (``cad inspect``), its description the verb's
 summary and its forms (``verbs.SUMMARIES``, ``verbs.USAGES``), and one argument per positional and option of the
-parser, each with the parser's own help, but ``--help`` and ``--json``, which every run gives. An option is the
-argument of its name (``--min-volume`` is ``min_volume``); one that is repeated is an array, one that takes N words an
-array of N, a switch a boolean. The command's first positional, the file, is ``source`` in every tool; the file a
+parser, each with the parser's own help, but ``--help`` and ``--json``, which every run gives; where that help
+speaks of what a call has not, it says what the call does (a call has no standard input, and hosted no ``--out``:
+``_NO_STANDARD_INPUT``, ``_JOB_FOLDER``). An option is the argument of its name (``--min-volume`` is
+``min_volume``); one that is repeated is an array, one that takes N words an array of N, a switch a boolean. The command's first positional, the file, is ``source`` in every tool; the file a
 local tool writes (``cad export``'s DST, ``cad snapshot``'s OUT.png) is ``dst``. An argument is offered where it
 means something (``servers``): a path of the computer's (``dst``, ``--out``, a robot description's ``--packages`` and
 ``--urdf``, a printer's settings file) and a KiCad file's ``--as`` locally alone, and hosted a source names a file of
@@ -61,6 +62,13 @@ _HOSTED_SOURCE = ("The document: a file of the account's by its name (parts/brac
                   "(https://cad.fun/d/<id>, or a share's, https://cad.fun/p/<id>).")
 _LOCAL_DST = "An absolute path."
 _HOSTED_FORMAT = "The format to export to; the answer says where to download the file."
+# The parser's words a tool says otherwise: a call has no standard input (``cad snapshot``'s --job and --annotation
+# take their JSON or a file of it, never -), and a job's picture that names no path goes into ``out`` locally, while
+# hosted, where there is no ``out``, each picture is answered as an image.
+_NO_STANDARD_INPUT = (", a file of it, or - to read it from standard input", " or a file of it")
+_JOB_FOLDER = "each output at its path or, naming none, in --out"
+_JOB_FOLDER_SAID = {"local": "each output at its path or, naming none, in out",
+                    "hosted": "each output answered as an image"}
 # What each tool does to the computer it runs on, by server: locally an export and a snapshot write the file their
 # ``dst`` names, replacing one that is there; hosted every verb tool only reads the account's files.
 _READS = {"readOnlyHint": True, "destructiveHint": False, "idempotentHint": True, "openWorldHint": False}
@@ -145,6 +153,16 @@ def _arguments(verb: str) -> list[dict[str, Any]]:
         flag = _flag(action)
         name = flag.removeprefix("--").replace("-", "_")
         local = flag in _LOCAL_ONLY[verb]
+        said = schema.get("description", "")
+        if _NO_STANDARD_INPUT[0] in said:
+            said = said.replace(*_NO_STANDARD_INPUT)
+            schema = _described(schema, said, instead=True)
+        if _JOB_FOLDER in said:  # a snapshot's --job: where a picture goes, by server
+            for server in SERVERS:
+                options.append({"name": name, "servers": [server], "flag": flag, "required": bool(action.required),
+                                "schema": _described(schema, said.replace(_JOB_FOLDER, _JOB_FOLDER_SAID[server]),
+                                                     instead=True)})
+            continue
         options.append({"name": name, "servers": ["local"] if local else both, "flag": flag,
                         "required": bool(action.required), "schema": schema})
         if verb == "export" and flag == "--as":

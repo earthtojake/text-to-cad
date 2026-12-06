@@ -1185,6 +1185,10 @@ class Server:
             words = command_line(name, given)
         except Refused as refused:
             raise ToolFailed(str(refused), "bad_request") from None
+        for key in ("job", "annotation"):  # - is the command's standard input, which its process sets aside
+            if given.get(key) == "-":
+                raise ToolFailed(f"{name}: {key} is -: give the JSON itself or a file of it: a tool call has no "
+                                 "standard input.", "bad_request")
         from cad._state.places import absolute
 
         folder = self.caller.start if isinstance(self.caller.start, str) and os.path.isdir(self.caller.start) else None

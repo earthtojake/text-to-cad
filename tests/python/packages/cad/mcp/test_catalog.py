@@ -119,6 +119,21 @@ class TheCatalogueIsTheCommands(unittest.TestCase):
         self.assertFalse(local["cad_export"]["annotations"]["readOnlyHint"])
         self.assertTrue(local["cad_inspect"]["annotations"]["readOnlyHint"])
 
+    def test_a_tool_says_what_a_call_does_where_its_commands_help_does_not(self) -> None:
+        # A call has no standard input, so no tool offers -; a job's picture that names no path goes into out locally,
+        # and hosted, where there is no out, each is answered as an image.
+        for server, folder in (("local", "naming none, in out;"), ("hosted", "each output answered as an image;")):
+            with self.subTest(server=server):
+                tools = catalog.listed(server)
+                said = [schema.get("description", "") for tool in tools
+                        for schema in tool["inputSchema"]["properties"].values()]
+                self.assertFalse([words for words in said if "standard input" in words])
+                snapshot = {tool["name"]: tool for tool in tools}["cad_snapshot"]["inputSchema"]["properties"]
+                for name in ("job", "annotation"):
+                    self.assertIn("its JSON or a file of it", snapshot[name]["description"])
+                self.assertIn(folder, snapshot["job"]["description"])
+                self.assertNotIn("--out", snapshot["job"]["description"])
+
     def test_cad_snapshot_alone_answers_its_pictures_as_images(self) -> None:
         # On either server: an agent that cannot open a file of the computer that drew the picture still sees it.
         images = {entry["name"]: entry["images"] for entry in catalog.catalog()}
@@ -190,6 +205,19 @@ class CadMcpListsTheCatalogue(unittest.TestCase):
                     self.assertTrue(answered["isError"])
                     self.assertIn("is not an absolute path", answered["content"][0]["text"])
                     self.assertNotIn("structuredContent", answered)
+
+    def test_standard_input_for_a_job_or_an_annotation_is_refused_before_anything_runs(self) -> None:
+        with tempfile.TemporaryDirectory() as folder:
+            server = session(Path(folder) / "state")
+            server.handle("initialize", initialize_params(CODEX), None)
+            for key in ("job", "annotation"):
+                with self.subTest(key=key), mock.patch("cad._mcp.server._spawned") as spawned:
+                    answered = server.handle("tools/call", {"name": "cad_snapshot", "arguments": {
+                        "source": str(Path(folder) / "part.stl"), key: "-"}}, RequestContext(1, {"threadId": "t"}))
+                    self.assertTrue(answered["isError"])
+                    self.assertEqual(answered["content"][0]["text"], f"cad_snapshot: {key} is -: give the JSON itself "
+                                                                     "or a file of it: a tool call has no standard input.")
+                    spawned.assert_not_called()
 
     def test_a_command_whose_process_cannot_be_started_is_an_error_that_says_why(self) -> None:
         with tempfile.TemporaryDirectory() as folder:
