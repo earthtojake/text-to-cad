@@ -22,7 +22,7 @@
 // a time, so a whole model arrives at full speed while each read takes what has come. Then the document opens from its
 // files as files in hand do (`openLocalDocument`). No pack only the source names is ever fetched.
 //
-// A hosted service's document (`/d/<id>`, an account's own) and share (`/p/<id>`) are the same files under a manifest
+// A hosted service's document (an account's own) and share, each at `/p/<id>`, are the same files under a manifest
 // that is not sealed (`cad-file/1`: the share's, plain JSON, its packs stored as they are), a revision at a time: read
 // by the same reader, through the page's one memory of files, and a document's page follows its revisions
 // (`openHosted`).
@@ -554,18 +554,20 @@ export async function openShare(id, service, { signal, viewCore = null, DOMParse
 
 // ---- the hosted service's pages ------------------------------------------------------------------------------------
 
-const HOSTED_PATH = /^\/([dp])\/([A-Za-z0-9_-]{22})$/;
+const HOSTED_PATH = /^\/p\/([A-Za-z0-9_-]{22})$/;
 
 /**
- * What a page's address says of a hosted service's document, or null where it names none: `/d/<id>`, a document of
- * the account the browser is signed in to (`document`), or `/p/<id>`, a share (`share`); `<id>` 22 base64url
- * characters. Its query and fragment are passed over.
+ * A hosted service's page at `href` as the address of what it is, `kind`: a document of the account the browser is
+ * signed in to (`document`) or a share (`share`), both at `/p/<id>`, `<id>` 22 base64url characters; null for any
+ * other address or kind. The address never says which the page is: the service says it (the page's mark, a launch's
+ * `kind`). Its query and fragment are passed over.
  * @param {string | URL} href
+ * @param {unknown} kind
  * @returns {import('./types.js').HostedAddress | null}
  */
-export function readHostedAddress(href) {
+export function readHostedAddress(href, kind) {
   const match = HOSTED_PATH.exec(new URL(String(href)).pathname);
-  return match ? { kind: match[1] === 'd' ? 'document' : 'share', id: match[2] } : null;
+  return match && (kind === 'document' || kind === 'share') ? { kind, id: match[1] } : null;
 }
 
 /** The page's own visibility, for a page that asks after its document only while it is seen. */
@@ -584,7 +586,7 @@ function pageVisibility() {
 const FINAL = new Set([SHARE_DAMAGED, SHARE_UNSUPPORTED, SHARE_TOO_LARGE]);
 
 /**
- * Open a hosted service's document (`/d/<id>`) or share (`/p/<id>`) as the viewer's service over it. A revision is a
+ * Open a hosted service's document or share (`/p/<id>`) as the viewer's service over it. A revision is a
  * manifest (`cad-file/1`: a share's, plain JSON, `service.manifest`, with the revision it is) and the packs it names,
  * each as it is stored (`service.pack`); it is believed and read as a share's is (`readShareManifest`, the same pack
  * reader) and opened as files in hand are (`openFilesDocument`), its files read through the page's one memory of

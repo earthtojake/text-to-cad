@@ -5,8 +5,8 @@ export const SYNC_MS = 1000;
 /** Syncs failed in a row after which the view says its server stopped answering. */
 export const LOST_AFTER = 4;
 
-/** What the hosted `cad_show` asked of the view: a document, by its id, name and page. */
-export interface HostedShow { document: string; name: string; link: string }
+/** What the hosted `cad_show` asked of the view: a document, by its id, name and page, and what that page is of. */
+export interface HostedShow { document: string; name: string; link: string; kind: 'document' | 'share' }
 export interface HostedSyncReply { show: HostedShow | null; revisions: Record<string, number> }
 
 /**

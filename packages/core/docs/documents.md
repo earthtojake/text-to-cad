@@ -91,8 +91,8 @@ interface CadDocumentParameters {
   files of a set, each version its SHA-256, read once each; no `watch`, no `build`; a kernel document's exports made
   in the page by the view core (`client/libcad.js`); a model's parameters are its file's own, read only, which its
   reader reads from it. The service over it (`CadFilesClient`) is that one document's `documents`.
-- **A hosted document or share** (`openHosted`, `client/share.js`; `/d/<id>`, an account's own, and `/p/<id>`, a
-  share, `readHostedAddress`): a revision is a share's manifest unsealed (`cad-file/1`) and the packs it names, read by
+- **A hosted document or share** (`openHosted`, `client/share.js`; both at `/p/<id>`, an account's own document or a
+  share as the service says, `readHostedAddress`): a revision is a share's manifest unsealed (`cad-file/1`) and the packs it names, read by
   the share's reader and opened as files in hand are (`openFilesDocument`), its files through the page's memory of
   files (below) by the page's id for the document (its kind and id alone, the same in every revision) and each file's
   SHA-256, so a file a later revision names unchanged is never fetched or inflated again; the packs are the browser's

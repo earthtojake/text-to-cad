@@ -379,8 +379,8 @@ its path exactly one share id (22 base64url characters), and its fragment `delet
 delete page; any other fragment (such as an earlier link's key) is passed over, and any other path is
 null. `isShareSecret` checks a delete secret's form.
 
-`openHosted(address, service)` opens a hosted service's document (`/d/<id>`) or share (`/p/<id>`,
-`readHostedAddress(href)`): a revision's manifest is a share's unsealed (`cad-file/1`), read by the same reader and
+`openHosted(address, service)` opens a hosted service's document or share (both at `/p/<id>`, which is which the
+service says: `readHostedAddress(href, kind)`): a revision's manifest is a share's unsealed (`cad-file/1`), read by the same reader and
 opened by the same one reader of a set of files, through the page's memory of files; a document's page follows its
 revisions by asking for the manifest with the revision it holds every 3 s while it is visible
 ([docs/documents.md](docs/documents.md), "The backends"). A manifest names a document's kind by its type's id

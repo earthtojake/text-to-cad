@@ -321,7 +321,7 @@ No page offers files in hand yet: which entry (a drop, a picker, an address) ope
 ## A hosted service's host
 
 A hosted service's pages of an account's own (`apps/web`'s `HostedApp.tsx`: the home at `/home` and a document at
-`/d/<id>`) are a host with a home and no engine: `CadViewer` over a `Workspace` of the account's documents
+`/p/<id>`) are a host with a home and no engine: `CadViewer` over a `Workspace` of the account's documents
 (`host/hostedHome.js`: one place, Recents' read, its rows the service's list, read with the session's cookie and asked
 again while the page is seen; the rest refused or empty, its `capabilities` all off), set flat by `library` (a
 `LibraryOptions`: `flat`, the host's `actions` and `note` of a document, and its `welcome`, which stands for the

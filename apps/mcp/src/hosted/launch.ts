@@ -3,8 +3,9 @@ import type { ToolResult } from '../host/bridge';
 
 /**
  * The launch/view protocol of the page the hosted service's MCP server serves (`apps/hosted`, `src/mcp/app.ts`): its
- * `cad_open` answers `{launch: {protocol, page: "viewer", surface: "agent", model, browser, version}}`, `model` and
- * `browser` both the document's page (`<origin>/d/<id>`, a share's `<origin>/p/<id>`); its `cad_sync` takes `{view,
+ * `cad_open` answers `{launch: {protocol, page: "viewer", surface: "agent", model, kind, browser, version}}`, `model`
+ * and `browser` both the page (`<origin>/p/<id>`) of what `kind` says it is, the account's own document or a share;
+ * its `cad_sync` takes `{view,
  * document, watch}` and answers `{show, revisions}`; its `cad_http` reaches the documents' and shares' reads. A launch
  * of another protocol (the computer's `cad mcp`, whose shell loads its own app) is never this page's.
  */
@@ -15,8 +16,9 @@ export interface HostedLaunch {
   protocol: number;
   page: 'viewer';
   surface?: string;
-  /** The document's page: `<origin>/d/<id>`, or a share's `<origin>/p/<id>`. */
+  /** The page, `<origin>/p/<id>`: the account's own document's or a share's, as `kind` says. */
   model: string;
+  kind: 'document' | 'share';
   browser?: string;
   version?: string;
 }
@@ -25,12 +27,12 @@ export interface HostedLaunch {
 export function readHostedLaunch(result: ToolResult | undefined): { launch: HostedLaunch; address: HostedAddress } | null {
   const launch = result?.structuredContent?.launch as HostedLaunch | undefined;
   if (!launch || typeof launch !== 'object' || launch.page !== 'viewer' || launch.protocol !== HOSTED_PROTOCOL) return null;
-  const address = addressOf(launch.model);
+  const address = addressOf(launch.model, launch.kind);
   return address ? { launch, address } : null;
 }
 
-/** A document's or share's page, as an address: null for anything else. */
-export function addressOf(link: unknown): HostedAddress | null {
+/** A document's or share's page, as the address of what `kind` says it is: null for anything else. */
+export function addressOf(link: unknown, kind: unknown): HostedAddress | null {
   if (typeof link !== 'string') return null;
-  try { return readHostedAddress(link); } catch { return null; }
+  try { return readHostedAddress(link, kind); } catch { return null; }
 }

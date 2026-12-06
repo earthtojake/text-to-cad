@@ -5,7 +5,7 @@ import { SIGNED_OUT } from "./hosted.js";
 
 const ORIGIN = "https://cad.example";
 const ENTRY = { id: "AbCdEfGhIjKlMnOpQrSt_-", name: "parts/bracket.step", kind: "step", revision: 3, bytes: 2048,
-  updated: "2026-03-01T00:00:00Z", link: `${ORIGIN}/d/AbCdEfGhIjKlMnOpQrSt_-`, share: null };
+  updated: "2026-03-01T00:00:00Z", link: `${ORIGIN}/p/AbCdEfGhIjKlMnOpQrSt_-`, share: null };
 const SHARED = { ...ENTRY, id: "ZyXwVuTsRqPoNmLkJiHg_-", name: "lid.stl", kind: "stl", revision: 1,
   share: { id: "SHARE0000000000000000_", link: `${ORIGIN}/p/SHARE0000000000000000_` } };
 
@@ -41,7 +41,7 @@ test("the home is its own page, marked as the service serves it; signing in come
   assert.equal(isHostedHome({ pathname: HOME_PATH }, marked), true);
   // An engine's page at the same path, or the mark on another, is not it.
   assert.equal(isHostedHome({ pathname: HOME_PATH }, unmarked), false);
-  assert.equal(isHostedHome({ pathname: "/d/x" }, marked), false);
+  assert.equal(isHostedHome({ pathname: "/p/x" }, marked), false);
   assert.equal(signinFor(HOME_PATH, ORIGIN), `${ORIGIN}/signin?next=%2Fhome`);
 });
 

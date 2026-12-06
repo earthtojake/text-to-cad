@@ -94,7 +94,7 @@ export default function HostedView({ bridge, server, address: initial, link: ini
     watch: () => (shownRef.current.address.kind === 'document' ? [shownRef.current.address.id] : []),
   }, {
     show(asked) {
-      const address = addressOf(asked.link);
+      const address = addressOf(asked.link, asked.kind);
       if (address) setShown({ address, link: asked.link });
     },
     revisions(revisions) {

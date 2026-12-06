@@ -39,7 +39,7 @@ const stopStaleBuild = reloadOnStaleBuild();
 provideXbfLookEnvironment(lookEnvironment);
 
 // The page is the engine's (the home, `/`, or a document's, `/p/<id>`), a hosted service's home, document or share
-// (`/home`, `/d/<id>`, `/p/<id>`, each marked so by the service: an engine's own page at the same path is no hosted
+// (`/home`, `/p/<id>`, each marked so by the service: an engine's own page at the same path is no hosted
 // one), or a share service's share (`/<id>`, or its delete page, `/<id>#delete=<secret>`): chosen here, once.
 const home = isHostedHome();
 const hosted = home ? null : readHostedPage();
@@ -146,7 +146,7 @@ function startShare(element: HTMLElement, address: NonNullable<ReturnType<typeof
 }
 
 /**
- * A hosted service's page: `/d/<id>`, a file of the account the browser is signed in to, or `/p/<id>`, a share. The
+ * A hosted service's page, `/p/<id>`: a file of the account the browser is signed in to, or a share. The
  * view reads the revision's manifest and the packs of the document's files from this page's own origin
  * (`hostedService`: a document's with the session's cookie, a share's with none), opens them (`openHosted`) and shows
  * the document, its prompts naming it by its page's link (`hostedPromptSubject`), its ⋯ offering a file document's
