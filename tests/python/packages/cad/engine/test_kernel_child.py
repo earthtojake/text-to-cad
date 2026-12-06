@@ -37,7 +37,7 @@ def rig():
     arm.label = "arm"
     bd.RevoluteJoint("elbow", base, axis=bd.Axis((0, 0, 30), (0, 1, 0)), angular_range=(-170, 170))
     bd.RigidJoint("mount", arm, bd.Location())
-    base.joints["elbow"].connect_to(arm.joints["mount"], angle=0)
+    base.joints["elbow"].attach(arm.joints["mount"], angle=0)
     return bd.Compound(children=[base, wall, arm], label="rig")
 """
 
