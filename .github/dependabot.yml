@@ -92,10 +92,10 @@ updates:
     # without OCP 8 ever being installed, then takes effect silently the day
     # build123d widens too.
     #
-    # build123d is capped for the reason the library's pyproject.toml gives at length -- the library
-    # patches its set de-duplication, `Vertex.__hash__` and `Compound.__init__`,
-    # and a release that moves those stops applying the patch rather than
-    # failing. 0.11 -> 0.12 is a semver MINOR, so without this it would arrive
+    # build123d is capped for the reason the library's pyproject.toml gives at length -- the engine's
+    # memo wraps its constructors (`Compound.__init__` among them) and reads their arguments by
+    # position, and a release that moves those stops applying the patch rather than
+    # failing. 0.14 -> 0.15 is a semver MINOR, so without this it would arrive
     # inside the grouped minor/patch PR above.
     #
     # Raise either ceiling in its own PR, after running the suite against it.
