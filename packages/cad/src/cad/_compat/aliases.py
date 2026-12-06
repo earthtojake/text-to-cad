@@ -87,9 +87,13 @@ _ADVICE = {
     "cad.build123d.flatten_faces": "bd.Plane(face).to_local_coords(face) for each face, build123d's own",
     "cad.build123d.union_faces": "a + b, or a.fuse(b).clean(), build123d's own",
     "cad.build123d.offset_profile": "bd.offset(profile, amount=...), build123d's own",
-    "cad.build123d.unfold": "build123d's own sheet metal: sheet, _, t = bd.sheet_shells(solid), then flat, face_map = "
-                            "bd.unfold(sheet, bd.SheetMetalParameters(thickness=t, k_factor=K)), then flat.clean() "
-                            "(a BuildSheet's own sheet and parameters need no sheet_shells)",
+    "cad.build123d.unfold": "build123d's own sheet metal, one part at a time: sheet, _, t = bd.sheet_shells(part), then "
+                            "flat, face_map = bd.unfold(sheet, bd.SheetMetalParameters(thickness=t, k_factor=K)) with "
+                            "the K this call used (the one given, else Hubs's chart's: for steel 0.38 to an inside "
+                            "radius of 1 t, 0.43 to 3 t, 0.5 beyond), then flat.clean(); the bend lines are "
+                            "face_map[f].bend_line of each face f where face_map[f].is_bend, read before clean(); and "
+                            "the pattern may lie the other side up from this call's, which .mirror(bd.Plane.YZ) turns "
+                            "over, with its bend lines (a BuildSheet's own sheet and parameters need no sheet_shells)",
     "cad.mujoco.compile_model": "mujoco.MjModel.from_xml_path, MuJoCo's own",
     "cad.mujoco.compile_findings": "cad.mujoco.check, whose result holds the compile's findings",
     "cad.engine": "cad's public names (the engine is private now, as cad._engine)",

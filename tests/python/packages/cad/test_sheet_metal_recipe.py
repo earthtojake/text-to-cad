@@ -121,25 +121,54 @@ class SheetMetalRecipeTest(unittest.TestCase):
         self.assertEqual([bend["bend_allowance_mm"] for bend in bends],
                          [round(allowance(60), 4), round(allowance(90), 4)])
 
-    def test_the_retired_unfold_answers_what_build123d_s_own_calls_give(self) -> None:
-        # cad.build123d.unfold is build123d's own sheet metal now, as its warning says: a solid's sheet found by
-        # sheet_shells, developed by unfold with the shop's K-factor and cleaned into one outline.
+    def test_the_retired_unfold_answers_what_its_warning_s_recipe_gives(self) -> None:
+        # cad.build123d.unfold is build123d's own sheet metal now, as its warning says: a part's sheet found by
+        # sheet_shells, developed by unfold with the K the call used (Hubs's chart's where it gave none: 0.38 for
+        # steel bent to 1 t) and cleaned into one outline, its bend lines from the face map. The pattern lies as the
+        # sheet does, which may be the other side up from the retired call's: this bracket's lies the same way, one
+        # modelled as filleted boxes the other, and turned over it is the same blank, hole for hole.
         import warnings
 
         import cad.build123d
 
-        part = bd.import_step(self.folder / "bracket.step")
-        sheet, _other, thickness = bd.sheet_shells(part)
-        flat, _face_map = bd.unfold(sheet, bd.SheetMetalParameters(thickness=thickness, k_factor=K))
-        outline = flat.clean()
+        def blank(cut: bd.Shape, lines: list[bd.Edge]) -> tuple:
+            box = cut.bounding_box()
+            holes = sorted(tuple(round(c, 3) for c in edge.arc_center) for edge in cut.edges()
+                           if edge.geom_type == bd.GeomType.CIRCLE)
+            ends = sorted(tuple(sorted(tuple(round(c, 3) for c in point) for point in (line @ 0, line @ 1)))
+                          for line in lines)
+            return round(cut.area, 3), tuple(round(c, 3) for c in (*box.min, *box.max)), holes, ends
+
+        def recipe(part: bd.Shape, k: float, turned: bool) -> tuple:
+            sheet, _other, thickness = bd.sheet_shells(part)
+            self.assertAlmostEqual(thickness, T, places=6)
+            flat, face_map = bd.unfold(sheet, bd.SheetMetalParameters(thickness=thickness, k_factor=k))
+            lines = [face_map[face].bend_line for face in flat.faces() if face_map[face].is_bend]
+            cut = flat.clean()
+            if turned:
+                cut, lines = cut.mirror(bd.Plane.YZ), [line.mirror(bd.Plane.YZ) for line in lines]
+            return blank(cut, lines)
+
+        legs = (bd.Box(60, 40, T, align=(bd.Align.MIN, bd.Align.CENTER, bd.Align.MIN))
+                + bd.Box(T, 40, 30, align=(bd.Align.MIN, bd.Align.CENTER, bd.Align.MIN)))
+        along = legs.edges().filter_by(bd.Axis.Y)
+        inside = [edge for edge in along if abs(edge.center().X - T) < 1e-6 and abs(edge.center().Z - T) < 1e-6]
+        outside = [edge for edge in along if abs(edge.center().X) < 1e-6 and abs(edge.center().Z) < 1e-6]
+        boxes = legs.fillet(R, inside).fillet(R + T, outside) - bd.Pos(40, 10, 0) * bd.Cylinder(3, 10)
+
         with warnings.catch_warnings(record=True) as said:
             warnings.simplefilter("always")
-            retired = cad.build123d.unfold(part, k_factor=K)
+            retired = cad.build123d.unfold(bd.import_step(self.folder / "bracket.step"), k_factor=K, bend_lines=True)
         self.assertTrue(any("bd.sheet_shells" in str(warning.message) for warning in said), [str(w.message) for w in said])
-        self.assertAlmostEqual(thickness, T, places=6)
-        self.assertAlmostEqual(retired.area, outline.area, places=3)
-        self.assertAlmostEqual(retired.bounding_box().size.X, outline.bounding_box().size.X, places=3)
-        self.assertAlmostEqual(retired.bounding_box().size.Y, outline.bounding_box().size.Y, places=3)
+        with warnings.catch_warnings():
+            warnings.simplefilter("ignore", cad.CadDeprecationWarning)
+            charted = cad.build123d.unfold(boxes, bend_lines=True)
+        for name, (cut, lines), part, k, turned in (
+                ("the bracket", retired.children, bd.import_step(self.folder / "bracket.step"), K, False),
+                ("the filleted boxes", charted.children, boxes, 0.38, True)):
+            with self.subTest(name):
+                self.assertEqual(recipe(part, k, turned), blank(cut, lines.edges()))
+                self.assertNotEqual(recipe(part, k, not turned), blank(cut, lines.edges()))
 
 
 # A tray whose corner is relieved to continue the gap its two flanges leave (build123d gathers the corner's

@@ -90,7 +90,11 @@ def bracket_flat():
     return bd.Compound(children=[cut, up, down])
 ```
 
-A part modelled as a solid unfolds the same way once `sheet, _, t = bd.sheet_shells(solid)` takes it back to
-its sheet. `cad.build123d.unfold` is retired in favour of these calls: it still answers, with a warning, for
-at least one minor release. `cad dfm --process sheet` checks the part as before, given the thickness,
-bend radius and K-factor the model used (`--thickness`, `--bend-radius`, `--k-factor`).
+A part modelled as a solid unfolds the same way once `sheet, _, t = bd.sheet_shells(part)` takes it back to
+its sheet, one part at a time. `cad.build123d.unfold` is retired in favour of these calls: it still answers,
+with a warning, for at least one minor release. Its flat pattern is theirs given the K-factor it used (the one
+passed, else Hubs's chart's: for steel 0.38 to an inside radius of 1 t, 0.43 to 3 t, 0.5 beyond; build123d's
+own default is 0.5), with its `bend_lines=True` lines read from the face map as above, and turned over where it
+lies the other side up (`flat.mirror(bd.Plane.YZ)`, and each bend line with it): `unfold` lays the pattern as
+the sheet lies, which the retired call did not always. `cad dfm --process sheet` checks the part as before,
+given the thickness, bend radius and K-factor the model used (`--thickness`, `--bend-radius`, `--k-factor`).
