@@ -129,8 +129,11 @@ arguments -- is one coarse entry above its calls, kept in the worker's memory
 - the working folder it began in, where it named a file by a relative path -- opened, read through
   the engine or past it, or a text's font -- or read the working folder to make a name absolute
   (`Path("cfg.json").resolve()`, `Path.cwd() / "cfg.json"`, `os.path.abspath("cfg.json")`: `os.getcwd` is heard
-  as its code or a library's asks it, the engine's own asking aside; `kernel/memo.py`, `_relative_named`,
-  `_cwd_read`): from another folder the same name is another file, so a run in another working folder runs
+  as its code or a library's asks it, the engine's own asking aside, a library module's as it loads
+  (`multiprocessing.process` keeps the folder it began in: the process keeps the module, so only the first build to
+  import it would read it), and an `os.path` function's on its way to an anchored path, as Windows' `realpath` (and
+  `Path.resolve`) before Python 3.13 asks it first, whatever the path;
+  `kernel/memo.py`, `_relative_named`, `_cwd_read`): from another folder the same name is another file, so a run in another working folder runs
   it, and its closure holds the folder (**Build closure**). On Windows a path with a root and no drive (`\x`)
   is relative too, a file on the working folder's drive. The same holds a body to the folder the script's
   load resolved its relative paths in, or read, where the body is held to the files the load read (below);
@@ -141,7 +144,8 @@ the program read, what it answered, a file it wrote --, so it has no key: the sa
 (`os.popen` with it), `os.system`, `os.posix_spawn`, `os.spawn*`, a fork, `multiprocessing`'s spawn and fork
 server (`_posixsubprocess.fork_exec`, which Python says from 3.14 and the engine's own wrapper of it before),
 Windows' `CreateProcess` and `os.startfile`, and `socket.connect` (a server, or the fork server a pool asks for
-each process once it runs) -- from its code or a library's it called, the engine's own aside, such as the
+each process once it runs; not the connect `socket.socketpair` makes a pair by within the process where the system
+has no socket pair, Windows, as `asyncio`'s event loop does: `_paired`) -- from its code or a library's it called, the engine's own aside, such as the
 process its STEP reader parses a file in (`kernel/memo.py`, `_start_heard`). It is neither retained nor keyed: it
 runs on every build, after a restart too (its closure holds no key), and so does every body that calls it, and
 `retention.fallbacks` says which: `starts python: what another process gives it is in no file its key holds,
@@ -156,10 +160,14 @@ program it starts or process it connects to. The engine cannot tell which body's
 to, so no key holds it: the body running as the thread took it in has no key, runs on every build, and so does every
 body that calls it, `retention.fallbacks` saying which: `reads cfg.json on another thread: no key holds what another
 thread takes in, so it runs on every build`; as the script loads, a body that holds what the load made has none
-(below). Code a thread runs is that body's code, and the working folder a thread reads holds that body, as its own
-would. A pool that only computes takes in nothing and keeps the key, and the engine's own threads are none of the
-model's. A thread started past `threading` (`_thread.start_new_thread` called itself) is known by no name to hear it
-by: the body that starts it has no key.
+(below). A thread works for the build it was started in while that builds; one that outlives it -- a pool a library's
+module makes once, which a worker keeps with the module from one build to the next -- works for each build after it,
+whichever hands it work, and so does one the model's code started while nothing built (a program's own, between its
+builds; `_working_for`). The model's own code on any other thread is heard the same, for whatever builds: a body's
+function handed to a library's pool no model code started (`_borrowed`). Code a thread runs is that body's code, and
+the working folder a thread reads holds that body, as its own would. A pool that only computes takes in nothing and
+keeps the key, and the engine's own threads are none of the model's. A thread started past `threading`
+(`_thread.start_new_thread` called itself) is known by no name to hear it by: the body that starts it has no key.
 
 A model's inputs are its code, what it reads through the engine, and every file
 its body reads, observed, by their bytes. A file read past the engine's readers is read
@@ -182,8 +190,10 @@ lookup is not), a file a C library opens for
 a reader not on that list, code a library reaches in a module already in memory by a name it was
 handed (no reference in the model's code says so, and nothing loads), a compiled extension module of
 the project's own, what a thread the model started takes in once the script has loaded while no body of its
-build runs, and what a module's load does through a call no name reaches or a library's call made for its value
-(above). The engine hears Python's `open`, `os.listdir`, `os.scandir` and `os.getcwd`, the programs Python starts,
+build runs, or while nothing builds, a library's own code run on a thread no model code started (a library's pool
+whose thread started before the process's first build, or in a call of the engine's, handed a library's function:
+the engine cannot tell it from a thread that reads for itself), and what a module's load does through a call no name
+reaches or a library's call made for its value (above). The engine hears Python's `open`, `os.listdir`, `os.scandir` and `os.getcwd`, the programs Python starts,
 the sockets it connects and the threads it starts, its own readers and the calls on that list, and none of the rest:
 no interposer on the C library's `open` hears every open by any code (an OCCT reader of any name, a C extension's
 own reader, FreeType loading a font outside a text), every folder a C library lists or program or thread it starts,
