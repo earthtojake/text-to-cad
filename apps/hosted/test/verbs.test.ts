@@ -73,6 +73,11 @@ describe("a read", () => {
     await refusal(await verb(ada, "inspect", {}), 400, "bad_request");
     await refusal(await verb(ada, "inspect", ["parts/bracket.xbf"]), 400, "bad_request");
     await refusal(await verb(ada, "inspect", { source: "bracket.py" }), 400, "bad_request");
+    // - is standard input, which a call has none of.
+    for (const name of ["job", "annotation"]) {
+      expect(await refusal(await verb(ada, "snapshot", { source: "parts/bracket.xbf", [name]: "-" }), 400, "bad_request"))
+        .toMatchObject({ hint: `${name} is -: give the JSON itself or a file of it: a tool call has no standard input.` });
+    }
     await refusal(await verb(ada, "inspect", { source: "other.xbf" }), 404, "not_found");
     await refusal(await verb(ada, "inspect", { source: `${ORIGIN}/p/${newId()}` }), 404, "not_found");
     // Another account's document is not found by its name, id or link.

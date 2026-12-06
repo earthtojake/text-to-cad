@@ -206,6 +206,19 @@ class CadMcpListsTheCatalogue(unittest.TestCase):
                     self.assertIn("is not an absolute path", answered["content"][0]["text"])
                     self.assertNotIn("structuredContent", answered)
 
+    def test_standard_input_for_a_job_or_an_annotation_is_refused_before_anything_runs(self) -> None:
+        with tempfile.TemporaryDirectory() as folder:
+            server = session(Path(folder) / "state")
+            server.handle("initialize", initialize_params(CODEX), None)
+            for key in ("job", "annotation"):
+                with self.subTest(key=key), mock.patch("cad._mcp.server._spawned") as spawned:
+                    answered = server.handle("tools/call", {"name": "cad_snapshot", "arguments": {
+                        "source": str(Path(folder) / "part.stl"), key: "-"}}, RequestContext(1, {"threadId": "t"}))
+                    self.assertTrue(answered["isError"])
+                    self.assertEqual(answered["content"][0]["text"], f"cad_snapshot: {key} is -: give the JSON itself "
+                                                                     "or a file of it: a tool call has no standard input.")
+                    spawned.assert_not_called()
+
     def test_a_command_whose_process_cannot_be_started_is_an_error_that_says_why(self) -> None:
         with tempfile.TemporaryDirectory() as folder:
             server = session(Path(folder) / "state")

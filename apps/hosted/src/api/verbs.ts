@@ -109,6 +109,10 @@ function argvOf(command: string, input: Record<string, unknown>, placed: string 
       continue;
     }
     if (!typed(value, argument.schema)) return `${argument.name} is not of its type (${argument.schema.type}).`;
+    if ((argument.name === "job" || argument.name === "annotation") && value === "-") {
+      // - is the command's standard input, which the machine's run has none of.
+      return `${argument.name} is -: give the JSON itself or a file of it: a tool call has no standard input.`;
+    }
     if (argument.name === "source") continue;
     if (command === "export" && argument.name === "format") continue;
     if (argument.position !== undefined) {
