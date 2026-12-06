@@ -150,7 +150,7 @@ def _inspect_arguments(parser: argparse.ArgumentParser, document_type: str | Non
 
 
 # Wherever a verb takes a document, a share's link names this computer's copy of it (``linked``).
-_LINKED = ("; or a share's link (https://cad.fun/<id>): this computer's copy of it, the file it shared or the copy "
+_LINKED = ("; or a share's link (https://cad.fun/p/<id>): this computer's copy of it, the file it shared or the copy "
            "in the folder cad clone wrote it into")
 
 
@@ -369,14 +369,15 @@ def linked(text: str | None, *, ref: bool = False) -> str | None:
 
 
 def _own_page(text: str) -> str:
-    """``text`` as the id it names where it is a link to a page of THIS server -- ``http://127.0.0.1:<port>/<id>?token=...``,
-    the page ``cad viewer`` prints -- with a ``#<selector>`` kept; any other text, and any other link, as it is. The link's
-    token is never read, kept or said: the id is what is taken, and the server says whether it holds a document by it.
-    The server is asked its address only of a link of this computer's loopback with a document's id for its path, and
-    never started for one: with none running, the link is no page of it."""
+    """``text`` as the id it names where it is a link to a page of THIS server -- ``http://127.0.0.1:<port>/p/<id>?token=...``,
+    the page ``cad viewer`` prints, or the ``/<id>`` of a release before it, which the server sends there -- with a
+    ``#<selector>`` kept; any other text, and any other link, as it is. The link's token is never read, kept or said:
+    the id is what is taken, and the server says whether it holds a document by it. The server is asked its address
+    only of a link of this computer's loopback with a document's page for its path, and never started for one: with
+    none running, the link is no page of it."""
     from urllib.parse import urlsplit
 
-    from cad._engine.ids import is_id
+    from cad._viewer.pages import document_of_page
 
     head, hashed, selector = text.strip().partition("#")
     try:
@@ -384,9 +385,9 @@ def _own_page(text: str) -> str:
         port = parts.port
     except ValueError:
         return text
-    ident = parts.path.strip("/")
+    ident = document_of_page(parts.path)
     if parts.scheme not in ("http", "https") or parts.hostname not in ("127.0.0.1", "localhost", "::1") or port is None \
-            or not is_id(ident):
+            or ident is None:
         return text
     from cad._engine.client import request
 

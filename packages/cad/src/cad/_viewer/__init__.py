@@ -2,7 +2,7 @@
 
 ``cad viewer [FILE ...]`` ensures the installation's viewer service and opens its one
 page: the home, or each file's page. The built React client ships in
-``cad/_static/viewer``. The page addresses every document by path, ``/<id>``; a
+``cad/_static/viewer``. The page addresses every document by path, ``/p/<id>``; a
 request names a file by its absolute path.
 
 No HTTP request thread imports OCP or build123d, and none reads a document: the page

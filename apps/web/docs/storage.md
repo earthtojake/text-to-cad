@@ -16,7 +16,7 @@ use [backend.md](./backend.md) for that interface.
 
 ## The URL
 
-The URL's path names the document, `/<id>` (`src/client/workbench/fileParam.js`); the bare
+The URL's path names the document, `/p/<id>` (`src/client/workbench/fileParam.js`); the bare
 path is the home, and its query names the place on it: none (Recents), `?view=pinned` (Starred) or
 `?project=<id>`, a project's page; anything else, an old `?view=standalone` among them, is Recents. So the place is the address's, never storage's: a reload stays on it, Back and
 Forward walk the places, and a new tab opens at one. No query parameter names a file: a developer's default file

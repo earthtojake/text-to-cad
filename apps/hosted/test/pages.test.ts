@@ -2,7 +2,7 @@ import { createExecutionContext } from "cloudflare:test";
 import { env } from "cloudflare:workers";
 import { describe, expect, it } from "vitest";
 
-import { pageHeaders, reportLink } from "../src/pages/viewer";
+import { pageHeaders, pageMark, reportLink } from "../src/pages/viewer";
 import worker from "../src/worker";
 import { call, refusal } from "./hosted";
 
@@ -23,20 +23,23 @@ describe("the viewer's pages", () => {
     }
     const page = await call(`/d/${ID}`, { headers: { "Cad-Test-Session": "adapages000000000000000" }, bindings: withViewer() });
     expect(page.status).toBe(200);
-    // Whose the document is, the page's own read says: the page is the same for every id.
-    expect(await page.text()).toContain("<head><base href=\"/\"><script>");
+    // Whose the document is, the page's own read says: the page is the same for every id, marked as a document's.
+    expect(await page.text()).toBe(INDEX.replace("<head>", `<head><base href="/">${pageMark("document")}`));
     await refusal(await call("/d/short", { headers: { "Cad-Test-Session": "adapages000000000000000" } }), 404, "not_found");
   });
 
   it("opens a share for anyone, with the link to report it, and its zip is still its zip", async () => {
-    const page = await call(`/s/${ID}`, { bindings: withViewer() });
+    const page = await call(`/p/${ID}`, { bindings: withViewer() });
     expect(page.status).toBe(200);
     const html = await page.text();
-    expect(html).toBe(INDEX.replace("<head>", "<head><base href=\"/\">").replace("</body>", `${reportLink(`/s/${ID}`)}</body>`));
-    expect(reportLink(`/s/${ID}`)).toContain(`<a class="cad-report" href="/report?share=%2Fs%2F${ID}" rel="nofollow">Report</a>`);
+    // Marked as a share's: an engine serves its own page of a document at /p/<id> too, and marks none.
+    expect(html).toBe(INDEX.replace("<head>", `<head><base href="/">${pageMark("share")}`)
+      .replace("</body>", `${reportLink(`/p/${ID}`)}</body>`));
+    expect(pageMark("share")).toBe('<meta name="cad-page" content="share">');
+    expect(reportLink(`/p/${ID}`)).toContain(`<a class="cad-report" href="/report?share=%2Fp%2F${ID}" rel="nofollow">Report</a>`);
     // It stands where nothing of the viewer does: the view's bottom-right corner in a wide window; in a narrower one,
     // whose bottom is Quick Edit's, the view's top-right under the navbar, the viewer's corner control lowered clear of it.
-    const style = /<style>([^<]*)<\/style>/.exec(reportLink(`/s/${ID}`))![1];
+    const style = /<style>([^<]*)<\/style>/.exec(reportLink(`/p/${ID}`))![1];
     expect(style).toMatch(/^\.cad-report\{position:fixed;right:8px;bottom:8px;z-index:1;/);
     expect(style).toContain("@media (max-width:719.98px){:root{--cad-viewport-corner-top:30px}.cad-report{bottom:auto;top:48px}}");
     expect(style).toContain("@media (max-width:599.98px){.cad-report{top:56px}}");
@@ -46,7 +49,9 @@ describe("the viewer's pages", () => {
     expect(page.headers.get("ETag")).toBeNull();
     expect(page.headers.get("Content-Security-Policy")).toBe((await pageHeaders(html, { base: true }))["Content-Security-Policy"]);
     // A share no one made is no zip.
-    await refusal(await call(`/s/${ID}.zip`), 404, "not_found");
+    await refusal(await call(`/p/${ID}.zip`), 404, "not_found");
+    // A share's page is /p/<id> and nothing else: no other path of one segment and an id is a share's.
+    await refusal(await call(`/s/${ID}`, { bindings: withViewer() }), 404, "not_found");
   });
 
   it("runs under one policy: its own origin, each inline script by its hash, its base its own", async () => {
@@ -62,8 +67,8 @@ describe("the viewer's pages", () => {
 
   it("says the viewer is not there where none is deployed, or its page has no head", async () => {
     // No viewer is built into the tests' Worker.
-    await refusal(await call(`/s/${ID}`), 404, "not_found");
-    await refusal(await call(`/s/${ID}`, { bindings: withViewer("<!doctype html><body></body>") }), 404, "not_found");
+    await refusal(await call(`/p/${ID}`), 404, "not_found");
+    await refusal(await call(`/p/${ID}`, { bindings: withViewer("<!doctype html><body></body>") }), 404, "not_found");
   });
 });
 

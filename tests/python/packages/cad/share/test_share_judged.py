@@ -241,7 +241,7 @@ class CloneTest(Linked):
     def import_(self, zipped: bytes, *args: str, document: str = "") -> Any:
         self.remote.zips[self.ident] = zipped
         self.remote.documents[self.ident] = document
-        return subprocess.run([sys.executable, "-m", "cad._cli", "clone", f"{self.remote.url}/s/{self.ident}",
+        return subprocess.run([sys.executable, "-m", "cad._cli", "clone", f"{self.remote.url}/p/{self.ident}",
                                *args, "--json"], cwd=self.here,
                               env={**os.environ, "PYTHONPATH": SOURCE_PATH, "CAD_REMOTE_URL": self.remote.url, "CAD_TOKEN": "",
                                    "CAD_TELEMETRY": "0", "CAD_UPDATE_CHECK": "0", "PYTHONIOENCODING": "utf-8",

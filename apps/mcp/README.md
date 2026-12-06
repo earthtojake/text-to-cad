@@ -52,7 +52,7 @@ so its capability would have to ride elsewhere.
   whole viewer under its navbar: the logo first, which goes home (a
   button: a page in an app's frame has no address), then the panel's toggle; Back and Forward; the project's name
   where the file is in one, then the file name; the ⋯, the file menu: Copy path, Copy link (the viewer service's own page of
-  the document, `<viewer service origin>/<id>?token=<link>`, the origin from the launch's page and the link asked through the
+  the document, `<viewer service origin>/p/<id>?token=<link>`, the origin from the launch's page and the link asked through the
   tunnel; never the tunnel's address), then Open in › Browser and Finder (File Explorer, File manager), a model's Copy
   path and Finder acting on its script (Finder disabled, with its reason, where the script was moved or deleted;
   Browser needs none), then the apps the server finds on this computer for the document's files, through the tunnel as
@@ -71,7 +71,7 @@ so its capability would have to ride elsewhere.
 
 A Codex call made in a turn that shows no app (`x-codex-turn-metadata.turn_trigger: exec`, which the 0.163 app
 server's binary sends) never loads this page: its `cad_show` and `cad_open` open the model's page in this
-machine's viewer, `/<id>` (the file registered by its id, as a launch registers it)
+machine's viewer, `/p/<id>` (the file registered by its id, as a launch registers it)
 (`cad/_mcp/browser.py`), in the person's browser through an owner-only redirect file
 (`cad/_mcp/stdio/browser.py`, written as `cad viewer` writes one: `cad/_viewer/browser_open.py`), which a process of
 its own removes ten seconds later however soon `cad mcp` ends, and answer with the page's URL for the agent to give
@@ -523,7 +523,7 @@ host creates again (its frame re-created) starts afresh: nothing names a view ac
 frames, so there is nothing to keep its record under. `App.tsx` frames it, the full page, under the navbar in
 every view, the file handler's too (above). The file menu's
 **Open in › Browser** (the host's `fileActions.perform.browser`, `ModelView.tsx`, which `App.tsx`'s
-`openBrowserPage` implements) opens the web viewer's page of the document on screen: the page each launch carries (`browser`: the document's, `/<id>`
+`openBrowserPage` implements) opens the web viewer's page of the document on screen: the page each launch carries (`browser`: the document's, `/p/<id>`
 with the link, or the home's), and for a file the person opened that no launch named, the
 web viewer's home with the same link, where that file leads the library. The server opens it
 itself, on this computer: a choice posts the document the view shows (its path or id, never a

@@ -48,14 +48,14 @@ async function reads(id: string): Promise<Record<string, number>> {
   const manifest = await call(`/v1/shares/${id}`);
   const pack = manifest.ok ? Object.values((await manifest.clone().json<{ files: Record<string, { at: [string][] }> }>())
     .files)[0].at[0][0] : "0".repeat(64);
-  const paths = [`/v1/shares/${id}`, `/v1/shares/${id}/packs/${pack}`, `/v1/shares/${id}/zip`, `/s/${id}.zip`, `/s/${id}`];
+  const paths = [`/v1/shares/${id}`, `/v1/shares/${id}/packs/${pack}`, `/v1/shares/${id}/zip`, `/p/${id}.zip`, `/p/${id}`];
   const statuses: Record<string, number> = {};
   for (const path of paths) statuses[path] = (await call(path, { bindings: OPERATOR })).status;
   return statuses;
 }
 
 const UP = (id: string, status = 200) => ({ [`/v1/shares/${id}`]: status, [`/v1/shares/${id}/packs/x`]: status,
-  [`/v1/shares/${id}/zip`]: status, [`/s/${id}.zip`]: status, [`/s/${id}`]: status });
+  [`/v1/shares/${id}/zip`]: status, [`/p/${id}.zip`]: status, [`/p/${id}`]: status });
 function statusesOf(id: string, got: Record<string, number>) {
   return Object.fromEntries(Object.entries(got).map(([path, status]) => [path.replace(/packs\/[0-9a-f]+$/, "packs/x"), status]));
 }
@@ -63,16 +63,16 @@ function statusesOf(id: string, got: Record<string, number>) {
 describe("the report form", () => {
   it("is linked from a share's page and an earlier link's page, and opens with the share's link filled in", async () => {
     const { id } = await shared();
-    const page = await (await call(`/s/${id}`, { bindings: OPERATOR })).text();
-    expect(page).toContain(reportLink(`/s/${id}`));
+    const page = await (await call(`/p/${id}`, { bindings: OPERATOR })).text();
+    expect(page).toContain(reportLink(`/p/${id}`));
     const earlier = "EarlierLinkId_00000000";
     expect(await (await call(`/${earlier}`, { bindings: OPERATOR })).text()).toContain(reportLink(`/${earlier}`));
 
-    const form = await call(`/report?share=${encodeURIComponent(`/s/${id}`)}`);
+    const form = await call(`/report?share=${encodeURIComponent(`/p/${id}`)}`);
     expect(form.status).toBe(200);
     expect(form.headers.get("Content-Security-Policy")).toContain("form-action 'self'");
     const html = await form.text();
-    expect(html).toContain(`name="share" required maxlength="300" size="40" value="${ORIGIN}/s/${id}"`);
+    expect(html).toContain(`name="share" required maxlength="300" size="40" value="${ORIGIN}/p/${id}"`);
     for (const reason of ["illegal", "copyright", "malware", "harassment", "other"]) expect(html).toContain(`value="${reason}"`);
     expect(html).toContain("Not your IP address");
     expect(html).toContain("contact@cad.fun");
@@ -81,7 +81,7 @@ describe("the report form", () => {
 
   it("keeps a report of what it says alone, and shows its reference", async () => {
     const { id } = await shared();
-    const answer = await report({ share: `${ORIGIN}/s/${id}`, reason: "copyright", details: " It copies my part. \r\n",
+    const answer = await report({ share: `${ORIGIN}/p/${id}`, reason: "copyright", details: " It copies my part. \r\n",
                                   contact: "owner@example.com" });
     expect(answer.status).toBe(200);
     const html = await answer.text();
@@ -93,17 +93,17 @@ describe("the report form", () => {
                           contact: "owner@example.com", created: expect.any(String), state: "open", resolved: null,
                           resolution: null });
     // Without a contact, none is kept.
-    const bare = await report({ share: `/s/${id}`, reason: "other", details: "spam" });
+    const bare = await report({ share: `/p/${id}`, reason: "other", details: "spam" });
     const kept = /<code>([A-Za-z0-9_-]{22})<\/code>/.exec(await bare.text())![1];
     expect(await env.DB.prepare("SELECT contact FROM reports WHERE id = ?1").bind(kept).first("contact")).toBeNull();
   });
 
   it("refuses what is not a report of a share, saying what to change, and a form from anywhere else", async () => {
     const { id } = await shared();
-    const good = { share: `${ORIGIN}/s/${id}`, reason: "malware", details: "It is a lure.", contact: "" };
+    const good = { share: `${ORIGIN}/p/${id}`, reason: "malware", details: "It is a lure.", contact: "" };
     const cases: [Record<string, string>, number, string][] = [
       [{ ...good, share: "https://example.com/nothing" }, 400, "not a share"],
-      [{ ...good, share: `${ORIGIN}/s/${"Z".repeat(22)}` }, 400, "No share is at that link"],
+      [{ ...good, share: `${ORIGIN}/p/${"Z".repeat(22)}` }, 400, "No share is at that link"],
       [{ ...good, reason: "" }, 400, "Choose why"],
       [{ ...good, reason: "constructor" }, 400, "Choose why"],
       [{ ...good, details: "   " }, 400, "Say what is wrong"],
@@ -126,7 +126,7 @@ describe("the report form", () => {
 
   it("takes a share's reports up to its cap a day, all shares' up to theirs, and counts in the public limit", async () => {
     const { id } = await shared();
-    const fields = { share: `/s/${id}`, reason: "other", details: "again" };
+    const fields = { share: `/p/${id}`, reason: "other", details: "again" };
     for (let index = 0; index < PER_SHARE_DAY; index += 1) expect((await report(fields)).status).toBe(200);
     const capped = await report(fields);
     expect(capped.status).toBe(429);
@@ -141,12 +141,12 @@ describe("the report form", () => {
     await env.DB.prepare("WITH RECURSIVE n(i) AS (SELECT 1 UNION ALL SELECT i + 1 FROM n WHERE i < ?1) "
       + "INSERT INTO reports (id, share, reason, details, created) SELECT 'filler' || i, 'filler', 'other', 'x', ?2 FROM n")
       .bind(PER_DAY, new Date().toISOString()).run();
-    expect((await report({ ...fields, share: `/s/${other.id}` })).status).toBe(429);
+    expect((await report({ ...fields, share: `/p/${other.id}` })).status).toBe(429);
     await env.DB.prepare("DELETE FROM reports WHERE share = 'filler'").run();
 
     const limited = { ...env, LIMIT_PUBLIC: { limit: async () => ({ success: false }) } } as unknown as typeof env;
     const refused = await call("/report", { method: "POST", headers: FORM, bindings: limited,
-      body: new URLSearchParams({ ...fields, share: `/s/${other.id}` }).toString() });
+      body: new URLSearchParams({ ...fields, share: `/p/${other.id}` }).toString() });
     expect(refused.status).toBe(429);
   });
 });
@@ -180,7 +180,7 @@ describe("the acceptable use page", () => {
 describe("a share taken down", () => {
   it("answers gone on every public read, the machine's and the MCP server's, and stays gone after its owner shares again", async () => {
     const { owner, id, file } = await shared("the taken-down model");
-    const filed = await report({ share: `/s/${id}`, reason: "illegal", details: "This is illegal." });
+    const filed = await report({ share: `/p/${id}`, reason: "illegal", details: "This is illegal." });
     const reference = /<code>([A-Za-z0-9_-]{22})<\/code>/.exec(await filed.text())![1];
     const before = statusesOf(id, await reads(id));
     expect(before).toEqual(UP(id));
@@ -191,14 +191,14 @@ describe("a share taken down", () => {
     expect(statusesOf(id, await reads(id))).toEqual(UP(id, 410));
     const gone = await call(`/v1/shares/${id}`);
     expect((await refusal(gone, 410, "gone")).hint).toBe("This share is no longer available.");
-    const page = await (await call(`/s/${id}`, { bindings: OPERATOR })).text();
+    const page = await (await call(`/p/${id}`, { bindings: OPERATOR })).text();
     expect(page).toContain("This share is no longer available");
     expect(page).not.toMatch(/illegal|suspend|taken down/i);
 
     // Signed in elsewhere: cloned, read on the machine, read through the MCP server.
     const bob = await fresh();
-    await refusal(await call("/v1/clone", { method: "POST", as: bob, body: { link: `${ORIGIN}/s/${id}` } }), 410, "gone");
-    await refusal(await call("/v1/inspect", { method: "POST", as: bob, body: { source: `${ORIGIN}/s/${id}` } }), 410, "gone");
+    await refusal(await call("/v1/clone", { method: "POST", as: bob, body: { link: `${ORIGIN}/p/${id}` } }), 410, "gone");
+    await refusal(await call("/v1/inspect", { method: "POST", as: bob, body: { source: `${ORIGIN}/p/${id}` } }), 410, "gone");
     const token = await tokenOf(bob);
     const http = await tool(token, "cad_http", { method: "GET", url: `http://cad.invalid/v1/shares/${id}`, headers: {}, body: "" });
     expect(http.structuredContent).toMatchObject({ status: 410 });
@@ -333,7 +333,7 @@ describe("the operator's routes", () => {
 
   it("list open reports, show one with its share, and resolve it with what was done", async () => {
     const { id, owner } = await shared();
-    const filed = await report({ share: `/s/${id}`, reason: "harassment", details: "It names me." });
+    const filed = await report({ share: `/p/${id}`, reason: "harassment", details: "It names me." });
     const reference = /<code>([A-Za-z0-9_-]{22})<\/code>/.exec(await filed.text())![1];
     const open = await (await admin("reports")).json<{ reports: { id: string }[] }>();
     expect(open.reports.map((each) => each.id)).toContain(reference);

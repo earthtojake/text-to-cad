@@ -38,7 +38,7 @@
     "html_handling": "none",
     "not_found_handling": "none",
     "run_worker_first": ["/v1/*", "/oauth/*", "/.well-known/*", "/signin*", "/signout", "/device", "/account", "/d/*",
-                         "/s/*", "/x/*", "/*.html", "/site/connect.json"]
+                         "/p/*", "/x/*", "/*.html", "/site/connect.json"]
   },
 
   // One Account object an account: its build queue, its machine's lease, its meters and waits. One Builder an

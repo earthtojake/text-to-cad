@@ -54,10 +54,10 @@ export const STORAGE_ROUTES: Route[] = [
   // A share's document and source copied into the caller's account.
   { path: "/v1/clone", methods: { POST: { access: "cad:build", handler: cloneRoute } } },
   // The viewer's pages: the account's home and its own document (the browser's session, else sign in first), and a
-  // share, or its zip (`/s/<id>.zip`).
+  // share, or its zip (`/p/<id>.zip`).
   { path: "/home", methods: { GET: { access: "public", cookie: true, handler: homePage } } },
   { path: "/d/:id", methods: { GET: { access: "public", cookie: true, handler: documentPage } } },
-  { path: "/s/:file", methods: { GET: { access: "public", handler: (context) => (ID.test(context.params.file)
+  { path: "/p/:file", methods: { GET: { access: "public", handler: (context) => (ID.test(context.params.file)
     ? sharePage(context) : shareZipPage(context)) } } },
 ];
 

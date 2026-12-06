@@ -1,9 +1,10 @@
 /**
  * The viewer's pages: the built client's `index.html` (`ASSETS`), which opens what its address names. `/home` is the
  * home of the account the browser is signed in to, its documents, and `/d/<id>` one of them, each read with its
- * session (a browser signed in to none is sent to sign in first, and back); `/s/<id>` a share, for anyone; the earlier share service's `/<id>` (`legacy/share.ts`)
+ * session (a browser signed in to none is sent to sign in first, and back); `/p/<id>` a share, for anyone; the earlier share service's `/<id>` (`legacy/share.ts`)
  * the same page under that service's policy. The build's asset URLs are relative (`./assets/...`): a page two
- * segments deep is given `<base href="/">`, so they resolve from the root as they do from `/<id>`. Each page runs under
+ * segments deep is given `<base href="/">`, so they resolve from the root as they do from `/<id>`, and the service's
+ * own pages are marked as what they are (`pageMark`), which the client reads to know them. Each page runs under
  * one content security policy: the viewer fetches from its own origin only, each inline script of the HTML allowed by
  * its hash, never by 'unsafe-inline'. Whose the document is, and whether the share is there, the page's own reads
  * say (`/v1/documents/<id>/manifest`, `/v1/shares/<id>`): the page answers the same for every id of its form, but for
@@ -68,7 +69,7 @@ const REPORT_STYLE = ".cad-report{position:fixed;right:8px;bottom:8px;z-index:1;
   + "@media (max-width:719.98px){:root{--cad-viewport-corner-top:30px}.cad-report{bottom:auto;top:48px}}"
   + "@media (max-width:599.98px){.cad-report{top:56px}}";
 
-/** The link to report what a page shows, `reported` its path (`/s/<id>`, `/<id>`): over the viewer, in a corner of the
+/** The link to report what a page shows, `reported` its path (`/p/<id>`, `/<id>`): over the viewer, in a corner of the
  * view nothing else holds (`REPORT_STYLE`), styled by an inline stylesheet (the page's policy takes inline styles). */
 export function reportLink(reported: string): string {
   return `<style>${REPORT_STYLE}</style><a class="cad-report" href="/report?share=${escape(encodeURIComponent(reported))}" `
@@ -81,19 +82,29 @@ export function sharePageGone(): Response {
 <p class="muted"><a href="/acceptable-use">Acceptable use and reporting</a></p>`, { status: 410 });
 }
 
-/** The mark of the home's page, which the client reads to know it is the home (an engine serves its page at any path
- * of one segment, `/home` among them). */
-export const HOME_MARK = '<meta name="cad-page" content="home">';
+/** What a page of the service is: its home, a document of the account's, or a share. */
+export type PageKind = "home" | "document" | "share";
+
+/** The mark of a page of the service, written in its head, which the client reads to know what the page is: the home
+ * (an engine serves its own page at any path of one segment, `/home` among them), a document (`/d/<id>`) or a share
+ * (`/p/<id>`, the path at which an engine serves its own page of a document too). The mark tells them apart, never
+ * the address or the form of an id. */
+export function pageMark(kind: PageKind): string {
+  return `<meta name="cad-page" content="${kind}">`;
+}
+
+/** The home's mark. */
+export const HOME_MARK = pageMark("home");
 
 /** Where the home's page carries the guide to connecting an agent (`connectGuide`), as JSON the client reads: what its
  * home shows while the account has no document. */
 export const CONNECT_ID = "cad-connect";
 
 /** The viewer's `index.html`, under the page's policy; with `base`, its `<base href="/">` first in its head, and with
- * `home` the home's mark after it, and the guide to connecting an agent where the deploy built one; with `report`, the
- * link to report the share at that path last in its body. */
+ * `kind` that page's mark after it (`pageMark`), the home's with the guide to connecting an agent where the deploy
+ * built one; with `report`, the link to report the share at that path last in its body. */
 export async function viewerPage(request: Request, env: Env,
-  { base = false, home = false, report }: { base?: boolean; home?: boolean; report?: string } = {}): Promise<Response> {
+  { base = false, kind, report }: { base?: boolean; kind?: PageKind; report?: string } = {}): Promise<Response> {
   const index = await env.ASSETS.fetch(new Request(new URL("/index.html", request.url), { method: "GET" }));
   if (!index.ok) return refuse("not_found", "The viewer is not deployed with this service.");
   let html = await index.text();
@@ -101,8 +112,8 @@ export async function viewerPage(request: Request, env: Env,
     const head = /<head\b[^>]*>/i.exec(html);
     if (!head) return refuse("not_found", "The viewer deployed with this service has no head to its page.");
     // JSON in a script that is data: no `<` of it can end the script.
-    const guide = home ? (await connectGuide(request, env))?.replace(/</g, "\\u003c") : null;
-    html = `${html.slice(0, head.index + head[0].length)}<base href="/">${home ? HOME_MARK : ""}`
+    const guide = kind === "home" ? (await connectGuide(request, env))?.replace(/</g, "\\u003c") : null;
+    html = `${html.slice(0, head.index + head[0].length)}<base href="/">${kind ? pageMark(kind) : ""}`
       + (guide ? `<script type="application/json" id="${CONNECT_ID}">${guide}</script>` : "")
       + html.slice(head.index + head[0].length);
   }
@@ -126,7 +137,7 @@ export async function documentPage(context: Context): Promise<Response> {
   if (!ID.test(id)) return refuse("not_found", `Nothing is at /d/${id}.`);
   const caller = await context.who();
   if (caller?.via !== "cookie") return redirect(`/signin?next=${encodeURIComponent(`/d/${id}`)}`);
-  return viewerPage(context.request, context.env, { base: true });
+  return viewerPage(context.request, context.env, { base: true, kind: "document" });
 }
 
 /** `GET /home`: the viewer's home over the account the browser is signed in to (its documents, the last changed first,
@@ -134,12 +145,12 @@ export async function documentPage(context: Context): Promise<Response> {
 export async function homePage(context: Context): Promise<Response> {
   const caller = await context.who();
   if (caller?.via !== "cookie") return redirect("/signin?next=%2Fhome");
-  return viewerPage(context.request, context.env, { base: true, home: true });
+  return viewerPage(context.request, context.env, { base: true, kind: "home" });
 }
 
-/** `GET /s/<id>`: the viewer on a share, for anyone, with the link to report it; `410` for a share that is down. */
+/** `GET /p/<id>`: the viewer on a share, for anyone, with the link to report it; `410` for a share that is down. */
 export async function sharePage(context: Context): Promise<Response> {
   const id = context.params.file;
   if (await shareDown(context.env, id)) return sharePageGone();
-  return viewerPage(context.request, context.env, { base: true, report: `/s/${id}` });
+  return viewerPage(context.request, context.env, { base: true, kind: "share", report: `/p/${id}` });
 }

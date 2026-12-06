@@ -163,7 +163,7 @@ class CadMcpTest(unittest.TestCase):
         stdio.result("initialize", CODEX)
         shown = stdio.tool("cad_show", {"source": str(self.model)}, HEADLESS)
         text = shown["content"][0]["text"]
-        self.assertRegex(text, r"^bracket\.stl opened in your browser at http://127\.0\.0\.1:\d+/[0-9a-f-]{36}\?token=")
+        self.assertRegex(text, r"^bracket\.stl opened in your browser at http://127\.0\.0\.1:\d+/p/[0-9a-f-]{36}\?token=")
         # The viewer was told the page opened (its ``page`` op): a second show opens nothing.
         again = stdio.tool("cad_show", {"source": str(self.model)}, HEADLESS)["content"][0]["text"]
         self.assertTrue(again.startswith("bracket.stl is already open in your browser at "), again)

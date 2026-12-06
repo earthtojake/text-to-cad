@@ -14,7 +14,7 @@ files read in the page, a model's, an `.xbf`'s or a STEP's file by the view core
 This app is the browser host of `@cad/ui/file-viewer`, not the owner of
 the shared CAD interface.
 
-**Owns:** URL selection (`/<id>`, and the home's places: `src/client/workbench/fileParam.js`), browser history, every
+**Owns:** URL selection (`/p/<id>`, and the home's places: `src/client/workbench/fileParam.js`), browser history, every
 target's address and Open in new tab (`src/host/newTab.js`), document title/appearance, browser
 persistence, the file menu's reveal route, and the links Settings and the panel's foot show.
 `src/App.tsx` composes an explicit `ViewerHost` and hands it to the shared
@@ -40,7 +40,7 @@ src/
   HostedApp.tsx         a hosted service's pages of an account's own: its home (/home) and a document (/d/<id>)
   SharePage.tsx         a share's pages that are no view: why it did not open, and its delete page
   main.tsx              host/client bootstrap and cleanup, and the choice between the engine's page, a hosted
-                        service's (`/home`, `/d/<id>`, `/s/<id>`) and a share's (`/<share>`)
+                        service's (`/home`, `/d/<id>`, `/p/<id>`) and a share's (`/<share>`)
   StartingView.tsx      the page while it asks its server what it is: the app's own frame, inert
   host/                 browser clipboard, prompt delivery, Settings' links, reload under a new server
   persistence/          the tab record in sessionStorage
@@ -127,7 +127,7 @@ cad viewer --host 127.0.0.1 --json [FILE ...]
 The launcher reaches the engine and its one page (starting the viewer where none runs; a start that fails
 is said in one line), registers each FILE (an
 on-disk CAD file, or a share's link, this computer's copy of it) by its id, prints its page's URL
-(`/<id>`, a line each; the home's, `/`, with none), opens the first in the browser, and exits. `--json` prints the launch
+(`/p/<id>`, a line each; the home's, `/`, with none), opens the first in the browser, and exits. `--json` prints the launch
 record without opening a browser; `--no-open` prints only the URL. A FILE that is not there (`not_found`), or that is
 no CAD file -- a model's script among them, which `cad run` builds and prints the id of (`wrong_type`) -- is refused
 before the viewer service is asked, exit 2, as an id the viewer service does not hold is (`not_found`); under `--json` a failure is
@@ -187,10 +187,12 @@ document's file and what it draws from, a robot's meshes or a KiCad project's de
 travels with them, the source that made it, which the page never reads; it serves both as a zip (`/<id>.zip`, what
 `cad clone` downloads), and serves this same built client, its `index.html` at `/<id>`
 and its files beside it (the build's asset URLs are relative, so `./assets/…` resolves to `/assets/…` from
-`/<id>`; for the same reason the engine serves the page at `/` and `/<id>` alone, and an address below the root,
-`/a/b`, is a plain 404, not a page whose scripts are not there). `main.tsx` chooses the share mode first, at start-up, from the address alone (`readShareAddress`,
+`/<id>`; for the same reason the engine serves the page at `/`, at a path of one segment, and at a document's
+`/p/<id>`, which it gives `<base href="/">` as the hosted service gives its pages, and any other address below the
+root, `/a/b`, is a plain 404, not a page whose scripts are not there). `main.tsx` chooses the share mode first, at start-up, from the address alone (`readShareAddress`,
 `@cad/core/client`): a path that is exactly one share id (22 base64url characters). Any other address is the
-engine's page, as above; the engine's ids never have a share id's form.
+engine's page, as above; the engine's ids never have a share id's form, and the engine's page of a document is
+`/p/<id>`, never one segment.
 
 - `/<id>`, whatever follows it but a delete secret (a key an earlier link carried is passed over): the page
   reads the share's manifest (`/v1/shares/<id>`, never from a cache) and the packs of the files it reads
@@ -236,14 +238,17 @@ ids): they change with the build, so the service computes them from the `index.h
 
 The hosted service keeps an account's files as revisions, each a manifest of the share's form, not sealed
 (`cad-file/1`), and the packs it names, and serves this same built client at `/d/<id>` (a file of the account the
-browser is signed in to; a browser signed in to none is sent to the service's sign-in first) and `/s/<id>` (a share
+browser is signed in to; a browser signed in to none is sent to the service's sign-in first) and `/p/<id>` (a share
 of one revision, for anyone), with `<base href="/">` added so the build's relative asset URLs resolve from the root.
-`main.tsx` reads the address first (`readHostedAddress`, `@cad/core/client`), and the page reads the revision from its
+Each is marked as what it is (`<meta name="cad-page" content="document">`, `content="share"`, which the service writes
+in its head), and `main.tsx` takes a page for a hosted one by its address (`readHostedAddress`, `@cad/core/client`) and
+that mark together (`src/host/hosted.js`'s `readHostedPage`): the engine serves its own page of a document at
+`/p/<id>` too, and marks none, so the mark tells them apart, never the form of an id. The page reads the revision from its
 own origin alone (`src/host/hosted.js`): a document's manifest at `/v1/documents/<id>/manifest` and its packs at
 `.../packs/<pack id>` with the session's cookie, a share's at `/v1/shares/<id>` and its packs with none; the manifest
 never from a cache, a pack as the browser's cache keeps it. `openHosted` reads it as a share's is read, through the
 page's memory of files, and the page is a share's (`BundleApp` for a share, `HostedApp` for a document), with its prompts naming the model by the page's
-link (`hostedPromptSubject`, which `cad clone` takes) and a file document's ⋯ offering its zip (`/s/<id>.zip`, a
+link (`hostedPromptSubject`, which `cad clone` takes) and a file document's ⋯ offering its zip (`/p/<id>.zip`, a
 document's `/v1/documents/<id>/zip`). A document's page follows its revisions: while it is seen, it asks for the
 manifest every 3 s with the revision it holds (`If-None-Match`, a 304 while it is current), and once as soon as it is
 seen again, and draws a new revision once it is read, as the engine's page draws a rebuild; a share's shows the
@@ -351,7 +356,7 @@ as it does for the MCP app); all loading,
 selection, panel and tool behavior is shared. Public declarations, styles and worker assets are built in that
 package: the root workspace builds UI's ESM, declarations, CSS and worker assets before building
 the app, with no source alias or JSX loader. Web supplies its CAD service and workspace (`src/host/cadClient.js`),
-its history (the browser's own: the `/<id>` path and the home's places in the query, `src/host/history.ts`), browser
+its history (the browser's own: the `/p/<id>` path and the home's places in the query, `src/host/history.ts`), browser
 persistence, the document title and appearance, the viewer's links
 (`ViewerHost.links`: its version, its build's GitHub and Discord, `src/host/viewerLinks.js`) and
 the tab's colour scheme (`colorScheme`); the navbar, the search, the tool strip, the view's
@@ -555,10 +560,12 @@ the foot of the sidebar, on the home and over a file.
 #### Addresses, and a new tab
 
 Every place of the home and every document has its own address in this origin (`fileParam.js`'s `pageAddress`): a
-document's page `/<id>`; Recents `/`, Starred `/?view=pinned`, and a project's page `/?project=<id>`, at
+document's page `/p/<id>`; Recents `/`, Starred `/?view=pinned`, and a project's page `/?project=<id>`, at
 a folder of it `/?project=<id>&path=<folder below its root>`, each beside whatever the page's address already carries
 (its link, `?token=`). A query that names no place is Recents, as is `?view=standalone`, a place the home no longer
-has (its documents are in Recents).
+has (its documents are in Recents). A document's page of a release before `/p/<id>` was `/<id>`: a tab left open across
+an update reloads there, and a link kept from one opens it, and the engine sends either on to `/p/<id>`, its query
+kept.
 Going to a place is a step of the browser's history, as showing a file is: Back and Forward walk between them (the
 navbar draws no arrows of its own here), and a reload stays where it was. The page's title names the place
 ("gearbox · text-to-cad", "v3 · text-to-cad" for a folder of it, "Starred · text-to-cad").
@@ -569,19 +576,19 @@ tab, in every document's and project's ⋯, does the same from the menu (`naviga
 `src/host/newTab.js`, a `window.open` with `noopener`, which takes the keyboard no further than the browser does).
 A new tab needs nothing in its address to be let in: the engine admits any request of this origin by the session
 cookie it gave the page (`SameSite=Strict`, `Path=/`, renewed on every page load: `cad._viewer.app`),
-as it admits a download, and serves the page for any `/<id>`; where the address also carries the page's link, it
+as it admits a download, and serves the page for any `/p/<id>`; where the address also carries the page's link, it
 opens in another browser too. A file of a project's folder that no page has opened yet has its address as the rest
 have: the server knows each file a folder's page lists by its id from then on, and finds one in a project's folder
 by its id after a restart too. A document named by a path
 rather than an id has no address (`hrefOf` answers null), and Open in new tab asks for its id first (the tab opened
 at once, inside the press, and sent on when the id is known).
 
-A `/<id>` the server knows no file for, and no model the engine
+A `/p/<id>` the server knows no file for, and no model the engine
 holds, shows "This model is no longer held" with the engine's words and Go home; a file
 that is not there shows "File does not exist".
 
 A document is shown by its id: a file opened by its path (a developer's default file) is read once by it
-(`GET /api/documents?path=<abs>`), whose read carries the document's `id`, and the address moves to `/<id>` in its
+(`GET /api/documents?path=<abs>`), whose read carries the document's `id`, and the address moves to `/p/<id>` in its
 place. Rows join by that id, so a symlinked or case-variant spelling of one file is one row. A model, whose file is
 its `.xbf`: its ⋯ menu acts on the document and on the script that builds it ([Export](#export)), and it is in the project its `.xbf` is in. A document's read says its project
 (`local.project`: the nearest project above its file as reached, a linked folder's inside a project's too, a model's
@@ -692,7 +699,7 @@ Appearance (System, Light, Dark) is Settings' Theme row, the person's choice, ke
 engine (`colorScheme`, over a file and on the home; the tab's record keeps a copy for the first paint: see
 [docs/storage.md](docs/storage.md)); the page has no light/dark button of its own. Loading states are the UI package's one
 indicator, a step line over a thin bar, with no mark. The C and CAD marks are the UI package's; the favicons are this
-app's, exported alongside the docs brand assets. A hosted service's pages (`/home`, `/d/<id>`, `/s/<id>`) wear the
+app's, exported alongside the docs brand assets. A hosted service's pages (`/home`, `/d/<id>`, `/p/<id>`) wear the
 service's own: its small mark as the navbar's logo (the host's `mark`) and its icon, files it serves under `/brand/`
 (`host/hosted.js`). See
 [the brand recipe](../../scripts/brand/README.md).
@@ -708,7 +715,7 @@ composer has no camera action: its note to the agent is Quick Edit.
 
 ## Live models
 
-A model's page is `/<id>`, its document's id -- its `.xbf`'s -- which `cad run SCRIPT.py` prints (`id:`), and the
+A model's page is `/p/<id>`, its document's id -- its `.xbf`'s -- which `cad run SCRIPT.py` prints (`id:`), and the
 page opening that `.xbf` by its path opens. The page reads the document by id (`GET /api/documents/<id>`); it
 never builds or imports a script, and no project lists one. Its ⋯ menu has the document's actions and its script's
 ([Export](#export)), and it is in the project its `.xbf` is in, if any, whose page

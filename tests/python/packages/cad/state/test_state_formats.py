@@ -126,7 +126,7 @@ class LibraryFormatTest(_Folders):
         with mock.patch.object(sharing.time, "time", lambda: NOW):  # when a push's or a clone's entry is made
             entry = {"id": "P" * 22, "name": "plate.xbf", "revision": 2}
             self.assertEqual(sharing.change({"remote": sharing.remote_record(
-                plate, "https://cad.fun", entry, {"id": "S" * 22, "link": f"https://cad.fun/s/{'S' * 22}"})})["ok"], True)
+                plate, "https://cad.fun", entry, {"id": "S" * 22, "link": f"https://cad.fun/p/{'S' * 22}"})})["ok"], True)
             cloned = sharing.link_of(f"https://cad.fun/d/{'C' * 22}")
             self.assertEqual(sharing.change({"origin": sharing.origin_record(
                 cloned, copy, document="C" * 22, name="copy.xbf")})["ok"], True)
@@ -150,7 +150,7 @@ class LibraryFormatTest(_Folders):
                          f"https://cad.fun/{'B' * 22}")
         self.assertEqual(library.read()["files"][file_id(str(self.names["plate"]))]["remote"]["https://cad.fun"],
                          {"id": "P" * 22, "name": "plate.xbf", "revision": 2,
-                          "share": {"id": "S" * 22, "link": f"https://cad.fun/s/{'S' * 22}"}})
+                          "share": {"id": "S" * 22, "link": f"https://cad.fun/p/{'S' * 22}"}})
         self.assertEqual(library.read()["files"][file_id(str(self.names["copy"]))]["origin"],
                          {"link": f"https://cad.fun/d/{'C' * 22}", "owned": True, "id": "C" * 22, "name": "copy.xbf"})
         # A change that leaves it as it is writes nothing; another keeps every field it does not change.

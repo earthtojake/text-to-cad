@@ -1,4 +1,4 @@
-"""A text-only host opens the engine's page: the model's own, `/<id>`, registered by the launch."""
+"""A text-only host opens the engine's page: the model's own, `/p/<id>`, registered by the launch."""
 import unittest
 from unittest.mock import patch
 from cad._mcp.browser import ViewerUnavailable, viewer_url

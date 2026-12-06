@@ -18,7 +18,7 @@ describe("a share", () => {
     const made = await call("/v1/shares", { method: "POST", as: ADA, body: { source: "pin/bracket.xbf" } });
     expect(made.status).toBe(201);
     const share = await made.json<{ id: string; link: string; zip: string; document: string; revision: number }>();
-    expect(share).toEqual({ id: share.id, link: `https://cad.fun/s/${share.id}`, zip: `https://cad.fun/s/${share.id}.zip`,
+    expect(share).toEqual({ id: share.id, link: `https://cad.fun/p/${share.id}`, zip: `https://cad.fun/p/${share.id}.zip`,
                             document: first.entry.id, revision: 1 });
 
     // A later commit changes nothing anyone sees.
@@ -55,7 +55,7 @@ describe("a share", () => {
     expect(pack.headers.get("Cache-Control")).toBe("private, max-age=31536000, immutable");
     expect(new Uint8Array(await pack.arrayBuffer())).toEqual(code[0].bytes);
     await refusal(await call(`/v1/shares/${share.id}/packs/${other[0].id}`), 404, "not_found");
-    for (const path of [`/s/${share.id}.zip`, `/v1/shares/${share.id}/zip`]) {
+    for (const path of [`/p/${share.id}.zip`, `/v1/shares/${share.id}/zip`]) {
       const zip = await call(path);
       expect(zip.status, path).toBe(200);
       expect(zip.headers.get("Content-Disposition")).toBe('attachment; filename="arm.zip"');
@@ -90,7 +90,7 @@ describe("a share", () => {
     await refusal(await call(`/v1/shares/${share.id}`, { method: "DELETE", as: BOB }), 404, "not_found");
     expect((await call(`/v1/shares/${share.id}`)).status).toBe(200);
     expect((await call(`/v1/shares/${share.id}`, { method: "DELETE", as: ADA })).status).toBe(204);
-    for (const path of [`/v1/shares/${share.id}`, `/s/${share.id}.zip`, `/v1/shares/${share.id}/zip`]) {
+    for (const path of [`/v1/shares/${share.id}`, `/p/${share.id}.zip`, `/v1/shares/${share.id}/zip`]) {
       await refusal(await call(path), 404, "not_found");
     }
     expect((await call("/v1/files/mine.step", { as: ADA })).status).toBe(200);

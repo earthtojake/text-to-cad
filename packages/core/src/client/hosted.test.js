@@ -1,4 +1,4 @@
-// A hosted service's pages (`share.js`'s `openHosted`): a document (`/d/<id>`) or a share (`/s/<id>`) read from a
+// A hosted service's pages (`share.js`'s `openHosted`): a document (`/d/<id>`) or a share (`/p/<id>`) read from a
 // revision's manifest (`cad-file/1`, plain JSON) and the packs it names, stored as they are; a document's page following
 // its revisions. Every manifest here is a fixture packed as `cad push` packs one.
 import assert from 'node:assert/strict';
@@ -117,12 +117,12 @@ function heard(document) {
   };
 }
 
-test("a hosted page's address is /d/<id>, an account's own document, or /s/<id>, a share", () => {
+test("a hosted page's address is /d/<id>, an account's own document, or /p/<id>, a share", () => {
   const id = 'AbCdEfGhIjKlMnOpQrSt_-';
   assert.deepEqual(readHostedAddress(`https://cad.example/d/${id}`), { kind: 'document', id });
-  assert.deepEqual(readHostedAddress(`http://127.0.0.1:8787/s/${id}?from=mail#x`), { kind: 'share', id });
+  assert.deepEqual(readHostedAddress(`http://127.0.0.1:8787/p/${id}?from=mail#x`), { kind: 'share', id });
   for (const href of [`https://cad.example/${id}`, `https://cad.example/d/${id}/`, `https://cad.example/x/${id}`,
-    `https://cad.example/d/${id.slice(1)}`, `https://cad.example/s/${id}.zip`, `https://cad.example/d/d/${id}`,
+    `https://cad.example/d/${id.slice(1)}`, `https://cad.example/p/${id}.zip`, `https://cad.example/d/d/${id}`,
     `https://cad.example/D/${id}`]) assert.equal(readHostedAddress(href), null, href);
 });
 

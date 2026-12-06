@@ -1,6 +1,6 @@
 import assert from "node:assert/strict";
 import test from "node:test";
-import { hostedApiUrl, hostedFilesUrl, hostedLink, hostedPromptSubject, hostedService, SIGNED_OUT, signinUrl } from "./hosted.js";
+import { hostedApiUrl, hostedFilesUrl, hostedLink, hostedPromptSubject, hostedService, readHostedPage, SIGNED_OUT, signinUrl } from "./hosted.js";
 import { SHARE_GONE } from "./share.js";
 
 const ID = "AbCdEfGhIjKlMnOpQrSt_-";
@@ -21,15 +21,32 @@ function service(status, body = null, headers = {}) {
 
 test("a hosted page's links: its own, its API, its files' zip, and the sign-in that comes back to it", () => {
   assert.equal(hostedLink(DOCUMENT, ORIGIN), `${ORIGIN}/d/${ID}`);
-  assert.equal(hostedLink(SHARE, ORIGIN), `${ORIGIN}/s/${ID}`);
+  assert.equal(hostedLink(SHARE, ORIGIN), `${ORIGIN}/p/${ID}`);
   assert.equal(hostedApiUrl(DOCUMENT, ORIGIN), `${ORIGIN}/v1/documents/${ID}`);
   assert.equal(hostedApiUrl(SHARE, ORIGIN), `${ORIGIN}/v1/shares/${ID}`);
   assert.equal(hostedFilesUrl(DOCUMENT, ORIGIN), `${ORIGIN}/v1/documents/${ID}/zip`);
-  assert.equal(hostedFilesUrl(SHARE, ORIGIN), `${ORIGIN}/s/${ID}.zip`);
+  assert.equal(hostedFilesUrl(SHARE, ORIGIN), `${ORIGIN}/p/${ID}.zip`);
   assert.equal(signinUrl(DOCUMENT, ORIGIN), `${ORIGIN}/signin?next=%2Fd%2F${ID}`);
   // A prompt names the model by the page's link, which cad clone takes.
-  assert.deepEqual(hostedPromptSubject(SHARE, ORIGIN), { resource: { kind: "url", url: `${ORIGIN}/s/${ID}` } });
+  assert.deepEqual(hostedPromptSubject(SHARE, ORIGIN), { resource: { kind: "url", url: `${ORIGIN}/p/${ID}` } });
   assert.deepEqual(hostedPromptSubject(DOCUMENT, "http://127.0.0.1:8787"), { resource: { kind: "url", url: `http://127.0.0.1:8787/d/${ID}` } });
+});
+
+test("a hosted page is the service's by its mark: an engine's page of a document at the same path is none", () => {
+  /** A page's head as the service writes it, with the mark of `kind` (none: no mark, as an engine serves its page). */
+  const head = kind => ({ querySelector: selector => (kind && selector === `meta[name="cad-page"][content="${kind}"]` ? {} : null) });
+  const at = path => ({ href: `${ORIGIN}${path}` });
+  assert.deepEqual(readHostedPage(at(`/p/${ID}`), head("share")), SHARE);
+  assert.deepEqual(readHostedPage(at(`/d/${ID}?from=mail#x`), head("document")), DOCUMENT);
+  // An engine's page of a document, /p/<id>, has no mark, whatever its id's form: it is the engine's.
+  const ENGINE_ID = "6f1c2a4e-1b2c-5d3e-8f4a-0123456789ab";
+  assert.equal(readHostedPage({ href: `http://127.0.0.1:8765/p/${ENGINE_ID}?token=1.mac` }, head(null)), null);
+  assert.equal(readHostedPage(at(`/p/${ID}`), head(null)), null);
+  // A mark of another kind than the path's, or the home's, is no such page either.
+  assert.equal(readHostedPage(at(`/p/${ID}`), head("document")), null);
+  assert.equal(readHostedPage(at(`/d/${ID}`), head("share")), null);
+  assert.equal(readHostedPage(at(`/p/${ID}`), head("home")), null);
+  assert.equal(readHostedPage(at("/home"), head("home")), null);
 });
 
 test("a document's manifest is read with the session's cookie, never cached, with the revision held, and 304 is no news", async () => {

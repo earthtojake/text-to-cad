@@ -52,7 +52,7 @@ names the folder, `places.state_dir`), holds what a person keeps in cad and noth
  "files": {"<file id>": {"path": "/abs/file.xbf", "created": 1764000000.0, "opened": 1764000100.0,
                          "pinned": true, "reached": "/abs/as/a/page/named/it.xbf",
                          "remote": {"https://cad.fun": {"id": "<document id>", "name": "plate.xbf", "revision": 2,
-                                                        "share": {"id": "<share id>", "link": "https://cad.fun/s/<share id>"}}},
+                                                        "share": {"id": "<share id>", "link": "https://cad.fun/p/<share id>"}}},
                          "origin": {"link": "https://cad.fun/d/<document id>", "owned": true,
                                     "id": "<document id>", "name": "plate.xbf"}}}}
 ```
@@ -101,7 +101,7 @@ is a file now: the files it was named since it started
 (`_viewer.live.LiveModels.file_of`), which a build writes whether or not anything runs; then the project folders, the one opened last first,
 each by a bounded walk (**Wire format**: 1,000 files, 24 folders down, 1.5 seconds, kept 4 seconds). A path found
 is known from then on, so a folder is walked at most once for a file. A file in a project that nobody opened has
-no entry anywhere and still opens by `/<id>` after a restart; one past the walk's bounds does once its folder's
+no entry anywhere and still opens by `/p/<id>` after a restart; one past the walk's bounds does once its folder's
 page lists it. A command (`api.LOCATE`, `engine_verbs.found_here`) looks at the library's entry and the workers'
 record alone, and starts nothing: an id only a project folder holds is the viewer's to find, and a command refuses it
 until a page has opened the file.

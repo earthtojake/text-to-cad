@@ -25,7 +25,7 @@ A model's document is its `.xbf`, and its id is that file's (`ids.file_id` of it
 process without asking the viewer service (**Architecture**). Different scripts can use the same function name; in one
 folder each then gives its file a path or `name=`, as both would write `<name>.xbf` -- two models that write one
 file share its id, and the last build wins. Running the script again with changed code updates the same document
-and open viewers; `python parts.py` prints each model's `id:` line, and `cad viewer MODEL.xbf` prints its page (`<viewer service>/<id>`). No list of ids is saved: an id is found from its path (**An id's path**).
+and open viewers; `python parts.py` prints each model's `id:` line, and `cad viewer MODEL.xbf` prints its page (`<viewer service>/p/<id>`). No list of ids is saved: an id is found from its path (**An id's path**).
 
 `cad viewer bracket.xbf`, `cad snapshot bracket.xbf view.png`, `cad export bracket.xbf part.step`, and `cad
 inspect bracket.xbf 'face 1'` take its `.xbf`; `cad inspect 'bracket.xbf#face 1'` uses the same reference syntax.
@@ -37,7 +37,7 @@ writes nothing: **Parameters**.) An id whose `.xbf` is gone names nothing: `no d
 (**Document lifetime**).
 `--query build` returns saved-file metadata/closure or live-build metadata; `--query closure` and
 `--query geometry` select the other queries explicitly. In the viewer a model's page is
-`/<id>`, and opening its `.xbf` by path opens that page: the model, live -- its parameters editable, its
+`/p/<id>`, and opening its `.xbf` by path opens that page: the model, live -- its parameters editable, its
 provenance asked -- while a worker holds its build, else the file read as any file is. Its ⋯ menu acts on the
 document and on the script that builds it (Export among them), and it is in the project its `.xbf` is in, where a
 person opened one (`_viewer/projects.py`).

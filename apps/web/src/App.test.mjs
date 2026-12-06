@@ -96,7 +96,7 @@ const engineOver = (fetch, events, server = serverRead()) => ({ client: createCa
 
 test('the web host hands the viewer its documents, its workspace and the browser\'s history, and keeps the title, the appearance and the file menu', async () => {
   // A link names the document by its id, in the URL's path.
-  const { dom, window, appearanceListeners, dark } = pageAt(`http://cad.local/${ONE}`);
+  const { dom, window, appearanceListeners, dark } = pageAt(`http://cad.local/p/${ONE}`);
   // What another page made of the settings meanwhile, which the engine answers once it says they changed.
   let elsewhere = null;
   const { fetch, calls } = engineFetch((url, init) => (url === '/api/settings' && !init.body && elsewhere ? elsewhere : undefined));
@@ -121,7 +121,7 @@ test('the web host hands the viewer its documents, its workspace and the browser
     const copied = [];
     Object.defineProperty(window.navigator, 'clipboard', { configurable: true, value: { writeText: async text => { copied.push(await text); } } });
     await viewer().host.fileActions.perform['copy-link']({ path: '/m/one.step', id: ONE });
-    assert.deepEqual(copied, [`http://cad.local/${ONE}?token=1767225600.abc`]);
+    assert.deepEqual(copied, [`http://cad.local/p/${ONE}?token=1767225600.abc`]);
     await viewer().host.fileActions.perform.reveal({ path: '/m/one.step' });
     assert.deepEqual(calls.filter(([url]) => url === '/api/local/reveal').map(([, , body]) => body), [{ path: '/m/one.step' }]);
     // An engine with no file manager to open (a Linux without xdg-open) is offered none.
@@ -213,7 +213,7 @@ test('Open in new tab opens the target\'s own address, carrying the page\'s link
     await openBeside.open({ home: { view: 'project', project: 'p1' } });
     await openBeside.open({ document: TWO });
     assert.deepEqual(opened, [['http://cad.local/?project=p1&token=1800000000.mac', '_blank', 'noopener'],
-      [`http://cad.local/${TWO}?token=1800000000.mac`, '_blank', 'noopener']]);
+      [`http://cad.local/p/${TWO}?token=1800000000.mac`, '_blank', 'noopener']]);
     assert.deepEqual(history.current(), { document: '', place: { view: 'project', project: 'p1' } });
   } finally {
     await act(() => root.unmount());
@@ -223,7 +223,7 @@ test('Open in new tab opens the target\'s own address, carrying the page\'s link
 });
 
 test('a page whose engine is gone keeps its view and is not live until the stream is back; a refused link is said over it, in its language', async () => {
-  const { dom, window } = pageAt(`http://cad.local/${ONE}`);
+  const { dom, window } = pageAt(`http://cad.local/p/${ONE}`);
   const { fetch, calls } = engineFetch(url => (url === '/api/settings' ? { language: { locale: 'ja' }, telemetry: { share: false, reason: 'untold', policy: 'p' } } : undefined));
   const events = eventsPort();
   const { client, workspace } = engineOver(fetch, events);
@@ -273,7 +273,7 @@ test('the update button: from the engine\'s facts, a click begins the update, th
   const reloads = [];
   const virtualConsole = new VirtualConsole();
   virtualConsole.on('jsdomError', error => { if (/navigation/i.test(String(error?.message))) reloads.push(1); });
-  const { dom, window } = pageAt(`http://cad.local/${ONE}`, { virtualConsole });
+  const { dom, window } = pageAt(`http://cad.local/p/${ONE}`, { virtualConsole });
   // The engine's facts, read afresh while the page follows the update: gone while it installs, then another start of
   // it, on the new release.
   const answers = [serverRead({ update: { version: '0.9.0', latest: '0.9.1', state: 'working', at: 5, asked: true } }), null,

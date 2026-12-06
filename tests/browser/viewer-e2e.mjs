@@ -123,7 +123,7 @@ async function newPage() {
     // A KiCad board or schematic is plotted in the page from its project's files: no page asks a server for a plot.
     if (/\/plot$/.test(parsed.pathname)) plotAsked.push(`${activeGate}: ${request.method()} ${parsed.pathname}${parsed.search}`);
     // A file is named by its absolute path in every request: the page addresses documents by id
-    // (`/<id>`) and reads a file by the path its row gives.
+    // (`/p/<id>`) and reads a file by the path its row gives.
     if (parsed.pathname === "/api/documents" && parsed.searchParams.has("path")) {
       const file = parsed.searchParams.get("path") || "";
       if (file && !/^(?:\/|[a-z]:\/)/i.test(file)) {
@@ -229,7 +229,7 @@ async function newPage() {
 }
 
 async function openFile(page, file) {
-  // A page names its document by id, `/<id>`: the file's, which the server derives from its canonical
+  // A page names its document by id, `/p/<id>`: the file's, which the server derives from its canonical
   // path and registers when its envelope is asked for by that path (as Select File and the home do).
   const base = args.url.replace(/\/$/, "");
   // These one-off Node requests can be separated by more than the server's idle timeout.
@@ -239,7 +239,7 @@ async function openFile(page, file) {
   });
   const id = (await read.json()).id;
   if (!id) fail(`the engine's read gave ${file} no document id`);
-  await page.goto(`${base}/${id}`, {
+  await page.goto(`${base}/p/${id}`, {
     waitUntil: "domcontentloaded",
     timeout: 60_000,
   });
@@ -1164,7 +1164,7 @@ async function promptGate() {
     const page = await context.newPage();
     page.setDefaultTimeout(60_000);
     await page.addInitScript(CLIPBOARD_SCRIPT);
-    await page.goto(`${args.url.replace(/\/$/, "")}/${args.plate}`, { waitUntil: "domcontentloaded" });
+    await page.goto(`${args.url.replace(/\/$/, "")}/p/${args.plate}`, { waitUntil: "domcontentloaded" });
     await page.locator('[data-slot="cad-file-view"] [aria-busy="false"]').first().waitFor({ timeout: 120_000 });
     await page.locator("[data-quick-edit-note]").click();
     await page.keyboard.type("Make the plate thicker.");
@@ -1390,7 +1390,7 @@ async function referencesGate() {
     try {
       await page.addInitScript(CLIPBOARD_SCRIPT);
       if (what === "model") {
-        await page.goto(`${base}/${file}`, { waitUntil: "domcontentloaded" });
+        await page.goto(`${base}/p/${file}`, { waitUntil: "domcontentloaded" });
         await page.locator('[data-slot="cad-file-view"] [aria-busy="false"]').first().waitFor({ timeout: 120_000 });
         await page.waitForFunction(() => {
           const bounds = window.__cadModelBounds?.();
@@ -1451,7 +1451,7 @@ async function parametersGate() {
   try {
     const before = fs.readFileSync(script, "utf8");
     await page.addInitScript(CLIPBOARD_SCRIPT);
-    await page.goto(`${base}/${args.bar}`, { waitUntil: "domcontentloaded" });
+    await page.goto(`${base}/p/${args.bar}`, { waitUntil: "domcontentloaded" });
     await page.locator('[data-slot="cad-file-view"] [aria-busy="false"]').first().waitFor({ timeout: 120_000 });
     await page.waitForFunction(() => typeof window.__cadXbfLoad?.version === "string" && window.__cadModelBounds?.(), null, { timeout: 120_000 });
     const first = await page.evaluate(() => window.__cadXbfLoad.version);
@@ -1532,7 +1532,7 @@ async function kicadGate() {
     const id = (await (await page.request.get(`${base}/api/documents?path=${encodeURIComponent(path.join(root, file))}`,
       { headers: { Connection: "close" } })).json()).id;
     if (!id) fail(`the engine's read gave ${file} no document id`);
-    await page.goto(`${base}/${id}`, { waitUntil: "domcontentloaded", timeout: 60_000 });
+    await page.goto(`${base}/p/${id}`, { waitUntil: "domcontentloaded", timeout: 60_000 });
   };
   try {
     const folder = path.join(root, ".kicad", "blinky");
@@ -1601,7 +1601,7 @@ async function failuresGate() {
         Object.defineProperty(navigator, "deviceMemory", { configurable: true, get: () => 2 });
         window.__cadViewCoreBudget = 8 * 2 ** 20;
       });
-      await page.goto(`${base}/${await idOf(page, "assembly.step")}`, { waitUntil: "domcontentloaded" });
+      await page.goto(`${base}/p/${await idOf(page, "assembly.step")}`, { waitUntil: "domcontentloaded" });
       await alert(page).waitFor({ timeout: 120_000 });
       await alert(page).getByText("Details").click().catch(() => {});
       const said = await alert(page).innerText();
@@ -1624,7 +1624,7 @@ async function failuresGate() {
         while (hold) await new Promise(resolve => setTimeout(resolve, 200));
         await route.continue();
       });
-      await page.goto(`${base}/${await idOf(page, "smoke.xbf")}`, { waitUntil: "domcontentloaded" });
+      await page.goto(`${base}/p/${await idOf(page, "smoke.xbf")}`, { waitUntil: "domcontentloaded" });
       const stop = page.locator("[data-viewer-loading-stop]");
       await stop.waitFor({ timeout: 30_000 });
       const line = await page.locator('[data-viewer-loading="true"]').first().innerText();
@@ -1657,7 +1657,7 @@ async function failuresGate() {
       await page.addInitScript((bytes) => { window.__cadViewCoreBudget = Math.ceil((16 * 2 ** 20 + 4 * bytes) * 1.5); }, size);
       let hold = true;
       await page.route(/\/assets\/worker-[^/]*\.js$/, async (route) => { while (hold) await new Promise(resolve => setTimeout(resolve, 200)); await route.continue(); });
-      await page.goto(`${base}/${await idOf(page, "smoke.xbf")}`, { waitUntil: "domcontentloaded" });
+      await page.goto(`${base}/p/${await idOf(page, "smoke.xbf")}`, { waitUntil: "domcontentloaded" });
       await page.locator("[data-viewer-loading-stop]").waitFor({ timeout: 30_000 });
       const near = await page.locator("[data-viewer-loading-near]").innerText().catch(() => "");
       if (!/close to this device.s memory/i.test(near)) failures.push(`failures: a read close to the device's memory says ${JSON.stringify(near)}`);
@@ -1746,7 +1746,7 @@ async function failuresGate() {
       // Each read of it by the page's reader (its bytes are the page's after the first: a Retry reads them again from there).
       const reads = () => page.evaluate(() => window.__goodCore.stats.opened + window.__goodCore.stats.failed);
       // Within the page (its own reader): the app follows the address as its links do.
-      await page.evaluate((id) => { history.pushState(null, "", `/${id}`); dispatchEvent(new PopStateEvent("popstate")); }, damaged);
+      await page.evaluate((id) => { history.pushState(null, "", `/p/${id}`); dispatchEvent(new PopStateEvent("popstate")); }, damaged);
       await page.waitForFunction(() => /could not be read/i.test(document.querySelector('[role="alert"]')?.innerText || ""), null, { timeout: 60_000 });
       const said = (await alert(page).innerText()).split("\n")[0];
       if (!/The model could not be read/.test(said)) failures.push(`failures: a damaged file says ${JSON.stringify(said)}`);
@@ -1814,7 +1814,7 @@ async function framePolicyGate() {
         const base = args.url.replace(/\/$/, "");
         const id = (await (await page.request.get(`${base}/api/documents?path=${encodeURIComponent(path.join(root, "smoke.xbf"))}`,
           { headers: { Connection: "close" } })).json()).id;
-        await page.goto(`${base}/${id}`, { waitUntil: "domcontentloaded" });
+        await page.goto(`${base}/p/${id}`, { waitUntil: "domcontentloaded" });
         const card = page.getByRole("alert");
         await card.waitFor({ timeout: 60_000 });
         const said = await card.innerText();

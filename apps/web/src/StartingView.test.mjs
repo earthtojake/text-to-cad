@@ -53,7 +53,7 @@ async function starting(url, kept = null, background = undefined) {
 // While the page asks the server what it is, it is the app's own frame as the app's first frame draws it: the navbar,
 // inert, and for a document's page the panel's stand-in beside the loading indicator, asking nothing.
 test('the starting view is the app\'s frame before the server answers', async () => {
-  const page = await starting(`http://cad.local/${ID}`);
+  const page = await starting(`http://cad.local/p/${ID}`);
   try {
     const view = page.document.querySelector('[data-starting-view]');
     assert.ok(view?.hasAttribute('inert'));
@@ -86,7 +86,7 @@ test('the starting view is the app\'s frame before the server answers', async ()
 // read, then theirs.
 test('the starting view draws a document\'s cover on the person\'s Background, System until it is read', async () => {
   for (const [background, scheme] of [[undefined, 'light'], ['dark', 'dark'], ['system', 'light']]) {
-    const page = await starting(`http://cad.local/${ID}`, null, background);
+    const page = await starting(`http://cad.local/p/${ID}`, null, background);
     try {
       assert.equal(page.document.querySelector('[data-starting-view] [data-loading-step]').closest('[data-viewport-scheme]')?.getAttribute('data-viewport-scheme'),
         scheme, String(background));

@@ -1,5 +1,5 @@
 #!/usr/bin/env bash
-# Exercise the shipped launch command, its authenticated page at /<id> and the bundled view core reading a STEP.
+# Exercise the shipped launch command, its authenticated page at /p/<id> and the bundled view core reading a STEP.
 set -euo pipefail
 
 SCRIPT_DIR="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
@@ -103,11 +103,11 @@ with tempfile.TemporaryDirectory(prefix="cv-") as temporary:
         part.label = "smoke"
         fixture = root / "smoke.step"
         bd.export_step(part, str(fixture))
-        # A launch given a file registers it and lands on its page, /<id>.
+        # A launch given a file registers it and lands on its page, /p/<id>.
         opened = launch(str(fixture))
         assert opened["pid"] == first["pid"]
         page_path = urlsplit(opened["url"]).path
-        assert page_path == "/" + opened["documents"][0]["id"], opened
+        assert page_path == "/p/" + opened["documents"][0]["id"], opened
         with sync_playwright() as playwright:
             browser = playwright.chromium.launch(headless=True, args=["--use-angle=swiftshader", "--enable-unsafe-swiftshader"])
             try:
@@ -128,7 +128,7 @@ with tempfile.TemporaryDirectory(prefix="cv-") as temporary:
                 # The address keeps a working link, so the same page opens in another browser on this machine.
                 assert "token=" in page.url, page.url
                 assert urlsplit(page.url).path == page_path, page.url
-                print("Bundled viewer rendered a STEP on the engine at /<id>; launch reuse and authentication passed.")
+                print("Bundled viewer rendered a STEP on the engine at /p/<id>; launch reuse and authentication passed.")
             finally:
                 browser.close()
     finally:

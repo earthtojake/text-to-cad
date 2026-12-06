@@ -428,7 +428,7 @@ class RunIsHeadlessTest(unittest.TestCase):
         launched = json.loads(done.stdout)
         self.assertEqual(launched["action"], "started")
         self.assertEqual([document["file"] for document in launched["documents"]], [str(self.folder / "part.step")])
-        self.assertTrue(launched["url"].startswith(f"{launched['apiUrl']}/{launched['documents'][0]['id']}"))
+        self.assertTrue(launched["url"].startswith(f"{launched['apiUrl']}/p/{launched['documents'][0]['id']}"))
         self.assertEqual((self.viewer() or {}).get("pid"), launched["pid"])
 
 
@@ -457,7 +457,7 @@ class RunIsHeadlessTest(unittest.TestCase):
         self.assertEqual(launched["action"], "started")
         document = launched["documents"][0]
         self.assertEqual((document["id"], document["file"]), (ident, str(self.folder / "box.xbf")))
-        self.assertTrue(document["url"].startswith(f"{launched['apiUrl']}/{ident}"))
+        self.assertTrue(document["url"].startswith(f"{launched['apiUrl']}/p/{ident}"))
         missing = self.cad("viewer", "--json", "00000000-0000-4000-8000-000000000000")
         self.assertNotEqual(missing.returncode, 0, missing.stdout + missing.stderr)
         refused = json.loads(missing.stdout)

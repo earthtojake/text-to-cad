@@ -168,7 +168,7 @@ class VerbsTest(unittest.TestCase):
         this server that is no document's, and one of a document it holds none of, are refused in one line, none of
         them saying the token."""
         link = self.views[0]
-        self.assertRegex(link, rf"^http://127\.0\.0\.1:\d+/{self.box}\?token=\S+$")
+        self.assertRegex(link, rf"^http://127\.0\.0\.1:\d+/p/{self.box}\?token=\S+$")
         token = link.partition("token=")[2]
 
         def command(verb: str, *args: str):
@@ -184,6 +184,10 @@ class VerbsTest(unittest.TestCase):
         self.assertIn('"path": "box/link"', done.stdout)
         done = command("dfm", link, "--process", "cnc", "--json")
         self.assertEqual(json.loads(done.stdout)["path"], self.box, done.stderr)
+        # A page's link of a release before /p/<id>, which the server sends on to it, names the same document.
+        done = command("inspect", link.replace(f"/p/{self.box}", f"/{self.box}") + "#box/link")
+        self.assertEqual(done.returncode, 0, done.stderr)
+        self.assertIn('"path": "box/link"', done.stdout)
         port = link.split(":")[2].split("/")[0]
         other = {"another address": link.replace(f":{port}/", ":9/"),
                  "a web page": f"http://example.com/{self.box}?token={token}",
@@ -193,7 +197,7 @@ class VerbsTest(unittest.TestCase):
                 done = command("export", text, str(self.folder / "refused.glb"))
                 self.assertEqual((done.returncode, done.stdout), (2, ""))
                 self.assertRegex(done.stderr, r"^cad export: http://[^?\s]+ is a web link, not a file cad export takes: it takes "
-                                              r".xbf, [^\n]*, a share's link \(https://cad\.fun/s/<id>\) or a page of this "
+                                              r".xbf, [^\n]*, a share's link \(https://cad\.fun/p/<id>\) or a page of this "
                                               r"computer's viewer \(its link\)\n$")
         unheld = "01234567-89ab-cdef-0123-456789abcdef"
         done = command("export", link.replace(self.box, unheld), str(self.folder / "refused.glb"))

@@ -76,7 +76,7 @@ describe("a share cloned", () => {
     await refusal(await clone(bob, { link: `${ORIGIN}/d/${newId()}` }), 400, "bad_request");
     expect((await refusal(await clone(bob, { link: `${ORIGIN}/${newId()}#key` }), 400, "bad_request")).hint)
       .toContain("cad clone");
-    await refusal(await clone(bob, { link: `${ORIGIN}/s/${newId()}` }), 404, "not_found");
+    await refusal(await clone(bob, { link: `${ORIGIN}/p/${newId()}` }), 404, "not_found");
     const { link } = await shared();
     await refusal(await clone(bob, { link, folder: "../up" }), 400, "bad_request");
     await refusal(await clone(`${bob} cad:read`, { link }), 403, "forbidden");

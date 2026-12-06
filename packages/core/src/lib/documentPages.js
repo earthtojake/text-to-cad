@@ -4,13 +4,13 @@ import { isDocumentId } from './cadRefs.js';
 // host builds every document link from it (the web page's addresses, Copy link), so what names a document in an
 // address changes here alone.
 
-/** The path of the page of the document `id` names: `/<id>`. */
+/** The path of the page of the document `id` names: `/p/<id>`. */
 export function documentPage(id) {
-  return `/${encodeURIComponent(String(id))}`;
+  return `/p/${encodeURIComponent(String(id))}`;
 }
 
 /** The document a page's path names (`documentPage`'s), or null: any other path is no document's page. */
 export function documentOfPage(pathname) {
-  const value = String(pathname || '').replace(/^\/+|\/+$/g, '');
+  const value = /^\/p\/([^/]*)\/?$/.exec(String(pathname || ''))?.[1] ?? '';
   return isDocumentId(value) ? value : null;
 }

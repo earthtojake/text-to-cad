@@ -3,7 +3,8 @@
 A page of [the design documentation](README.md). A name in bold in parentheses, such as (**Kinematics**), is another page or a named paragraph of one: the index says which.
 
 **The HTTP API.** Everything a page calls is under `/api` (`cad/_viewer/http_app.py`); the pages are at the
-root -- `/` the home, `/<id>` a document's page, `/app` the CAD app's module a card's shell imports. The API has no
+root -- `/` the home, `/p/<id>` a document's page (`/<id>`, its address in a release before, sent on to it), `/app`
+the CAD app's module a card's shell imports. The API has no
 version number: the page, the CAD app and the viewer service ship together in one release, and the API is that release's
 own: it changes with them, and nothing outside the release reads it. A document is read, its files sent and its
 changes streamed by the routes of **The document routes and the event stream**, and the home read a place at a time by

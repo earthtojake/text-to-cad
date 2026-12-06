@@ -74,7 +74,7 @@ describe("a read", () => {
     await refusal(await verb(ada, "inspect", ["parts/bracket.xbf"]), 400, "bad_request");
     await refusal(await verb(ada, "inspect", { source: "bracket.py" }), 400, "bad_request");
     await refusal(await verb(ada, "inspect", { source: "other.xbf" }), 404, "not_found");
-    await refusal(await verb(ada, "inspect", { source: `${ORIGIN}/s/${newId()}` }), 404, "not_found");
+    await refusal(await verb(ada, "inspect", { source: `${ORIGIN}/p/${newId()}` }), 404, "not_found");
     // Another account's document is not found by its name, id or link.
     await refusal(await verb(await fresh(), "inspect", { source: "parts/bracket.xbf" }), 404, "not_found");
     expect(await machine(ada).requests()).toEqual([]);

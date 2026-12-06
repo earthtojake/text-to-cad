@@ -44,6 +44,7 @@ from .encoding import UriError, strict_decode_uri_component
 from .scanner import VIEWER_EXTENSIONS, is_document_file, node_basename, to_posix_path
 
 from .kinds import XBF, file_kind
+from .pages import PAGE_PREFIX, document_page
 from .projects import Projects, Refused, locate, public
 from .response import VERSION_HEADER
 from cad._state.folder import stamp
@@ -237,6 +238,11 @@ def _is_ascii_digits(value: str) -> bool:
 RAW_FILE_HEADERS = (("x-content-type-options", "nosniff"), ("content-security-policy", "default-src 'none'; sandbox"))
 # Every page the viewer service answers may be framed by its own origin alone.
 PAGE_HEADERS = (("content-security-policy", "frame-ancestors 'self'"),)
+# What a page two segments deep is given first in its head, so the build's relative asset URLs (``./assets/...``)
+# resolve from the root, as they do from ``/``: after its ``<head>``, else (a head left implicit) its doctype.
+_PAGE_BASE = b'<base href="/">'
+_HEAD = re.compile(rb"<head\b[^>]*>", re.IGNORECASE)
+_DOCTYPE = re.compile(rb"\s*<!doctype\b[^>]*>", re.IGNORECASE)
 
 
 def _working_folder() -> str:
@@ -336,7 +342,7 @@ class CadApp:
 
     One app serves every file on this machine, by absolute path (``backend``), over the engine's server (``server``:
     ``cad._engine.serve.Server``, which knows each file by id and holds what the engine read of it). The page names
-    each document it shows by id, ``/<id>`` (``cad._engine.ids``): a file's once it is registered here (``remember``:
+    each document it shows by id, ``/p/<id>`` (``cad._engine.ids``): a file's once it is registered here (``remember``:
     by a launcher, a read by path, a project's folder). ``start`` is the folder of the most recent launch (the
     working folder by default): what its relative files were read from; it bounds nothing. Nothing here browses the
     disk: a page reads the files it is named and lists the folders of the projects a person opened (``projects.py``).
@@ -530,15 +536,17 @@ class CadApp:
     def _serve_dist(self, request, response) -> None:
         """Static dist + SPA fallback.
 
-        The page lives at ``/`` and nothing else here is a directory, so this is
-        an ordinary static server: serve the file if the bundle has it,
-        otherwise fall back to index.html — EXCEPT under ``/assets/``, where a
-        miss must be a 404 rather than HTML, or a stale hashed bundle reference
-        turns into an ES-module parse error instead of a readable status, and
-        at an address below the root (``/a/b``, ``/<id>/``): the page reads its
-        scripts at ``./assets/`` (the build's base is relative, so the share
-        service and the CAD app can serve it from roots of their own), which from
-        there is a folder that does not exist, and the page would be blank.
+        The page lives at ``/`` and a document's at ``/p/<id>``, and nothing else here is a directory, so
+        this is an ordinary static server: serve the file if the bundle has it, otherwise fall back to
+        index.html — EXCEPT under ``/assets/``, where a miss must be a 404 rather than HTML, or a stale
+        hashed bundle reference turns into an ES-module parse error instead of a readable status, and at
+        any other address below the root (``/a/b``, ``/p/<id>/``). The page reads its scripts at
+        ``./assets/`` (the build's base is relative, so the share service and the CAD app can serve it
+        from roots of their own): a document's page, a folder deep, is given ``<base href="/">`` first in
+        its head, so they resolve from the root (``_serve_page``). A document's page of a release before
+        this address, ``/<id>`` -- a tab left open across an update reloads at it, and a link an agent or
+        a person kept from one opens it -- is sent on to ``/p/<id>``, its query kept (a browser keeps the
+        fragment).
         """
         if not self.dist_dir:
             # No built client. Answering here rather than joining against an
@@ -568,12 +576,35 @@ class CadApp:
         if request_path.startswith(("/assets/", "/libcad/")):
             response.send_plain(404, "Not found")
             return
-        if "/" in pathname[1:]:
-            response.send_plain(404, "Not found: the viewer's pages are / and /<document id>")
-            return
         index_html = os.path.join(self.dist_dir, "index.html")
+        if pathname.startswith(PAGE_PREFIX) and pathname != PAGE_PREFIX and "/" not in pathname[len(PAGE_PREFIX):]:
+            self._serve_page(response, index_html)
+            return
+        if "/" in pathname[1:]:
+            response.send_plain(404, "Not found: the viewer's pages are / and /p/<document id>")
+            return
+        if is_id(pathname[1:]):
+            from urllib.parse import urlencode
+
+            query = urlencode(list(request.query))
+            response.send_empty(302, [("location", document_page(pathname[1:]) + (f"?{query}" if query else "")),
+                                      ("cache-control", "no-store")])
+            return
         if not self._serve_file(response, index_html, content_type_for_static_asset(index_html)):
             response.send_plain(404, "Not found")
+
+    def _serve_page(self, response, index_html: str) -> None:
+        """The client's ``index.html`` at a document's page, ``/p/<id>``, with ``<base href="/">`` first in its head
+        (``_serve_dist``); 404 where the build has none."""
+        try:
+            with open(index_html, "rb") as opened:
+                page = opened.read()
+        except OSError:
+            response.send_plain(404, "Not found")
+            return
+        head = _HEAD.search(page) or _DOCTYPE.match(page)
+        at = head.end() if head is not None else 0
+        response.send_bytes(200, page[:at] + _PAGE_BASE + page[at:], "text/html; charset=utf-8", PAGE_HEADERS)
 
     # --- dispatch ---------------------------------------------------------
 

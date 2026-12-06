@@ -27,7 +27,7 @@ cad/
                          #   the one parser every command reads its options by (parser) and the one
                          #   failure contract every command fails by (errors)
   _viewer/               # the viewer service (service), its composition root (host), its HTTP application
-                         #   (app), launcher (main),
+                         #   (app), launcher (main), a document's page's address, /p/<id> (pages),
                          #   routes (http_app: /api, unnumbered, and the one hand-over an earlier
                          #   release's page reads), the kinds of documents and what each exports (kinds),
                          #   a document's files for every type (document_files), the one watcher behind

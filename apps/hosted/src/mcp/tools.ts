@@ -52,7 +52,7 @@ const READ_ONLY = { readOnlyHint: true, destructiveHint: false, idempotentHint: 
 const SOURCE = {
   type: "string",
   description: "The document: a file of your account by its name (parts/bracket.xbf) or its id, or a link to one "
-    + "(https://cad.fun/d/<id>, or a share's, https://cad.fun/s/<id>).",
+    + "(https://cad.fun/d/<id>, or a share's, https://cad.fun/p/<id>).",
 };
 
 function object(properties: Record<string, Structured>, required: string[] = []): Structured {
@@ -162,7 +162,7 @@ const OPEN: Tool = {
   title: "Open in CAD",
   description: "Open a document to look at: where this app shows MCP Apps, a CAD view of it opens with this answer, "
     + "and follows its rebuilds; the answer is its page's link too (https://cad.fun/d/<id>, or a share's, "
-    + "https://cad.fun/s/<id>), which shows it in a browser signed in to cad.fun. Call it once; to show another document "
+    + "https://cad.fun/p/<id>), which shows it in a browser signed in to cad.fun. Call it once; to show another document "
     + "in a view already open, call cad_show, which says whether a view took it.",
   inputSchema: object({ source: SOURCE }, ["source"]),
   outputSchema: object({ link: { type: "string" }, document: { type: "string" }, name: { type: "string" },
@@ -267,7 +267,7 @@ async function shownOf(call: McpCall, source: string): Promise<Shown | { refusal
     return { refusal: "refusal" in got ? got.refusal : refused({ error: "failed", hint: "the document was not found" }) };
   }
   const origin = call.env.ORIGIN;
-  if (found.share) return { document: found.share, name: found.as, link: `${origin}/s/${found.share}` };
+  if (found.share) return { document: found.share, name: found.as, link: `${origin}/p/${found.share}` };
   return { document: found.file, name: found.as, link: `${origin}/d/${found.file}` };
 }
 
@@ -399,11 +399,11 @@ const UPLOAD: Tool = {
 const CLONE: Tool = {
   name: "cad_clone",
   title: "Clone a share",
-  description: "Copy a share (https://cad.fun/s/<id>) into your account: its document, and its source where it was "
+  description: "Copy a share (https://cad.fun/p/<id>) into your account: its document, and its source where it was "
     + "shared with it (the module and the files its build read), under one folder, the share's name by default. "
     + "Answers the files made and each module's text, to edit and build with cad_build.",
   inputSchema: object({
-    link: { type: "string", description: "The share's link: https://cad.fun/s/<id>." },
+    link: { type: "string", description: "The share's link: https://cad.fun/p/<id>." },
     folder: { type: "string", description: "The folder of your account it goes in: none of its names may be taken." },
   }, ["link"]),
   outputSchema: object({

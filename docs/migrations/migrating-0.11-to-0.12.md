@@ -25,6 +25,7 @@ Where the viewer carried them, `cad status` says what it did in one line while i
 | A CAD file you opened, with its pin | Carried: it is in Recents as before, pinned as before |
 | A model a script built | Listed again, as its `.xbf`, the next time its script runs. Its pin and its opened time are not carried: 0.11's record of a model named no file |
 | A model's id (from its script and function) | The id of its `.xbf`. An old id, in a link or a command, names nothing: `no document <id> is held`. Running the script prints the new id and link |
+| A model's page, `<viewer>/<id>` | `<viewer>/p/<id>`: a page's link of 0.11 (a tab left open across the update, a link kept) is sent on to it, its query kept |
 | A card's picture | Taken again the next time its page is open |
 | A file that was already gone | Not carried |
 | An `.xbf` written by cadgen 0.8.0 or earlier (format `xbf/8` or older) | Refused in one line, which names its format and what to do: run its model's script again. An `xbf/8` without its script can be converted once with 0.11, the last release that reads it: `cad xbf export OLD.xbf NEW.xbf`. Every `.xbf` written since 0.8.1 (`xbf/9`) is read as the next row says |
@@ -169,7 +170,7 @@ A spelling 0.11 had runs nothing now: it answers in one line with the one that d
 | `cad share FILE [--yes] [--no-source]` (a development build of 0.12's) | `cad push FILE --share [--yes] [--no-source]`, the file kept in your cad.fun account (`cad login` first, which makes one for any address on its first sign-in; without a sign-in it fails, naming `cad login`, and never signs in itself) and its link anyone can open; or `cad run --share SCRIPT.py`, which pushes and shares each model the run makes once it exits 0. A robot description and a KiCad board or schematic are not pushed: they stay on your computer |
 | `cad share status`, `cad share on`, `cad share off` (the same build's) | `cad status`'s sharing line, and the viewer's share setting |
 | `cad share delete FILE\|LINK` (the same build's) | the account's page, `https://cad.fun/account` |
-| `cad import LINK [FOLDER]` (the same build's) | `cad clone LINK [FOLDER]`: a share's link (`/s/<id>`), your own document's (`/d/<id>`), or an earlier share link while it lives (one of a board, a schematic or a robot too); a link, never a bare id |
+| `cad import LINK [FOLDER]` (the same build's) | `cad clone LINK [FOLDER]`: a share's link (`/p/<id>`), your own document's (`/d/<id>`), or an earlier share link while it lives (one of a board, a schematic or a robot too); a link, never a bare id |
 
 `CAD_SHARE_URL`, which that build's sharing read, is `CAD_REMOTE_URL` now, the remote `cad login`, `cad push` and
 `cad clone` use; the old name is read for one more minor release, said once in a line on stderr when it is.
