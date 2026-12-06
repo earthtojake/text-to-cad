@@ -25,7 +25,9 @@ def describe(script: Path, out: Path) -> list[dict]:
     script = script.resolve()
     before = {path: path.read_bytes() for path in script.parent.glob("*.xbf")}
     # A key holds the run's arguments where a module is taken by its bytes: this process's own are not the script's.
-    reports = build.build(script, None, cwd=script.parent, argv=[script.name])
+    # The program counts by the file it names, which `python MODEL.py` names from the script's folder and this
+    # process, in whatever folder it runs, by the script's path.
+    reports = build.build(script, None, cwd=script.parent, argv=[str(script)])
     found = []
     for report in reports:
         if not report.get("ok"):
