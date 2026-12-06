@@ -11,10 +11,11 @@ ordinary Python scripts call decorated models explicitly.
     cad server status [--json] | stop [--json]      (``cad._cli.server``, which starts it too)
     cad inspect DOC [REF] [--query Q] [--json]   what a document holds and its build closure, or what a ref names (``refs``)
 
-SRC and DOC are an on-disk CAD file's path, its type by its suffix (``cad._cli.verbs``), or a model's
-document id (``ids``), the id ``cad run SCRIPT.py`` prints for it, or the ``.xbf`` file a model is saved as. A
-script is never a source: no verb imports or builds one. Wherever a verb takes a document -- SRC, DOC, a packet's
-input, a ref's FILE -- a share's link names this computer's copy of it (``linked``: ``sharing.local``).
+SRC and DOC are a file or a link: an on-disk CAD file's path, its type by its suffix (``cad._cli.verbs``), a
+model's the ``.xbf`` file it is saved as, which ``cad run SCRIPT.py`` prints; or a link to one. A script is never a
+source: no verb imports or builds one. Wherever a verb takes a document -- SRC, DOC, a packet's input, a ref's FILE
+-- a cad.fun page names this computer's copy of it (``sharing.local``), and a page of this computer's viewer the
+file it shows (``linked``).
 
 The ``cad`` command runs each verb by its name (``parser_for``, ``run``); the engine's own entry,
 ``python -m cad._cli.engine_verbs VERB ...``, takes the same verbs as subcommands (``main``). A verb's failure
@@ -42,8 +43,8 @@ __all__ = ["VERBS", "Failed", "answered", "build_parser", "linked", "main", "par
 
 
 def _source_help(document_type: str | None, generic: str) -> str:
-    """What a type's command takes as its source: a model's document id for ``xbf``, a file of its own
-    kind for every other type (``generic`` for the engine's own command, which takes any)."""
+    """What a type's command takes as its source: a file of its own kind (``generic`` for the engine's own
+    command, which takes any)."""
     if document_type is None:
         return generic
     from cad.registry import DOCUMENT_TYPES
@@ -149,9 +150,11 @@ def _inspect_arguments(parser: argparse.ArgumentParser, document_type: str | Non
                                                "parameters and declared files), then its build closure")
 
 
-# Wherever a verb takes a document, a share's link names this computer's copy of it (``linked``).
-_LINKED = ("; or a share's link (https://cad.fun/p/<id>): this computer's copy of it, the file it shared or the copy "
-           "in the folder cad clone wrote it into")
+# What every verb that takes a document says of it, after the files it takes, in these words alone: a file or a
+# link (``linked``).
+_LINKED = ("; or a link: a page of this computer's viewer (the link cad viewer prints), or a cad.fun page "
+           "(https://cad.fun/p/<id>), which names this computer's copy of it: the file pushed or shared, or the copy "
+           "cad clone wrote")
 
 
 # A key as JSON with its double quotes taken out spells one: bare, after an object's opening or a comma.
@@ -259,8 +262,6 @@ def _snapshot(args: argparse.Namespace, prog: str = "cad snapshot") -> int:
                      f"writes OUT.png: give the folder as OUT ({os.path.join(args.out_folder, '')})", 2, "usage")
     if args.document is None or args.out is None:
         raise Failed("the following arguments are required: SRC, OUT.png (or --job PACKET)", 2, "usage")
-    if snapshot.by_id(args.document):
-        return _snapshot_held(args, prog)
     from cad._engine import api
 
     try:
@@ -275,36 +276,13 @@ def _snapshot(args: argparse.Namespace, prog: str = "cad snapshot") -> int:
         raise  # the engine not reached: its one line, as every verb says it (``answered``)
     except Exception as error:  # noqa: BLE001 - a failed render is the command's answer
         raise Failed(f"{type(error).__name__}: {error}") from None
+    told_state(args.document, "drawing")
     if args.json:
         print(json.dumps(report))
     else:
         timings = report["timings"]
         print(f"wrote {_said.given(report['output'], args.out)} ({report['width']}x{report['height']}, {report['displayMode']}"
               f"{', preview' if report['preview'] else ''}) in {timings['totalMs'] / 1000:.2f}s")
-    return 0
-
-
-def _snapshot_held(args: argparse.Namespace, prog: str) -> int:
-    """``cad snapshot ID OUT.png``: the document of that id, its file drawn by its reader as a file's still is
-    (``api.snapshot``); nothing is built."""
-    from cad._engine import api, snapshot
-
-    try:
-        drawn = api.snapshot(args.document, args.out, display=args.display, camera=args.camera, grid=args.grid,
-                             preview=args.preview, pose=args.pose, width=args.width, height=args.height,
-                             size_profile=args.size_profile, annotation=args.annotation,
-                             measurements=args.measurements)
-    except (snapshot.SnapshotRefused, ValueError) as error:
-        raise _refusal(error) from None
-    except api.EngineError as error:
-        raise Failed(str(error)) from None
-    told_state(args.document, "drawing")
-    if args.json:
-        print(json.dumps(drawn.report))
-    else:
-        report = drawn.report  # said as a file's and a job's picture are: its size, its display, Preview
-        print(f"wrote {_said.given(drawn.path, args.out)} ({drawn.width}x{drawn.height}, {report['displayMode']}"
-              f"{', preview' if report.get('preview') else ''}) in {report['timings']['totalMs'] / 1000:.2f}s")
     return 0
 
 
@@ -353,7 +331,7 @@ def linked(text: str | None, *, ref: bool = False) -> str | None:
     """``text`` -- a document's name, or with ``ref`` a ref's -- with the share's link it starts with in the name of
     this computer's copy of that share (``sharing.local``), a ``#<selector>`` after it kept; refused in one line where
     this computer has none (``not_found``, with the command that makes one). So with the link to a page of this
-    server, the page ``cad viewer`` prints, its document's id (``_own_page``). Any other text, and None, as it is."""
+    server, the page ``cad viewer`` prints, the file it shows (``_own_page``). Any other text, and None, as it is."""
     if text is None:
         return None
     if "://" not in str(text):  # no link of either kind: a name, as it is, with nothing of the sharing read
@@ -369,12 +347,12 @@ def linked(text: str | None, *, ref: bool = False) -> str | None:
 
 
 def _own_page(text: str) -> str:
-    """``text`` as the id it names where it is a link to a page of THIS server -- ``http://127.0.0.1:<port>/p/<id>?token=...``,
+    """``text`` as the file it shows where it is a link to a page of THIS server -- ``http://127.0.0.1:<port>/p/<id>?token=...``,
     the page ``cad viewer`` prints, or the ``/<id>`` of a release before it, which the server sends there -- with a
-    ``#<selector>`` kept; any other text, and any other link, as it is. The link's token is never read, kept or said:
-    the id is what is taken, and the server says whether it holds a document by it. The server is asked its address
-    only of a link of this computer's loopback with a document's page for its path, and never started for one: with
-    none running, the link is no page of it."""
+    ``#<selector>`` kept; any other text, and any other link, as it is. The page's id is where the file is found
+    (``_located``), and a page of no file this computer knows is refused (``not_found``). The link's token is never
+    read, kept or said. The server is asked its address only of a link of this computer's loopback with a document's
+    page for its path, and never started for one: with none running, the link is no page of it."""
     from urllib.parse import urlsplit
 
     from cad._viewer.pages import document_of_page
@@ -398,7 +376,12 @@ def _own_page(text: str) -> str:
     served = urlsplit(str((answer or {}).get("url") or ""))
     if (served.scheme, served.port) != (parts.scheme, port):
         return text
-    return f"{ident}#{selector}" if hashed else ident
+    found = _located(ident)
+    if found is None:
+        from cad._cli.errors import Failure
+
+        raise Failure(f"{parts.scheme}://{parts.netloc}{parts.path} is a page of no file this computer holds", "not_found")
+    return f"{found}#{selector}" if hashed else found
 
 
 def _linked_inputs(found: Any) -> Any:
@@ -523,28 +506,13 @@ def answered(runner: Callable[[argparse.Namespace, str], int], args: argparse.Na
 
 
 def found_here() -> None:
-    """What the library's verbs (``cad._engine.api``) ask of this command, set as it starts: where a document id's
-    file is (``api.LOCATE``: the library's files, every one a page opened, then where a build said it wrote one), what a
+    """What the library's verbs (``cad._engine.api``) ask of this command, set as it starts: where a handle's
+    file is (``api.LOCATE``, ``_located``: the library's files, every one a page opened, then where a build said it wrote one), what a
 live worker holds of a model (``api.LIVE``, from the workers' record) and the Python of the
     kernel's environment for a process whose own holds none (``api.KERNEL``: the installation's base, made here on
     first need, each line of its making said on stderr); and the part count of an xbf an export wrote
     (``api.WROTE``)."""
     from cad._engine import api
-
-    def located(ident: str) -> str | None:
-        from cad._state.library import Library
-        from cad._viewer.live import LiveModels
-
-        library = Library()
-        found = library.path_of(ident)
-        if found is None:
-            found = LiveModels().file_of(ident)  # a live worker's, else where a build said its id
-            if found is not None:
-                try:
-                    library.know(found)
-                except OSError:
-                    pass
-        return found
 
     def live(ident: str, parameters: bool = False) -> dict[str, Any] | None:
         from cad._viewer.live import LiveModels
@@ -564,30 +532,49 @@ live worker holds of a model (``api.LIVE``, from the workers' record) and the Py
 
             Notes().count(row["path"], row["parts"])
 
-    api.LOCATE, api.LIVE, api.KERNEL, api.WROTE = located, live, kernel, wrote
+    api.LOCATE, api.LIVE, api.KERNEL, api.WROTE = _located, live, kernel, wrote
+
+
+def _located(ident: str) -> str | None:
+    """The file of document ``ident``, where this computer finds it: the library's files, every one a page opened,
+    then where a build said it wrote one (a live worker's); None where none is."""
+    from cad._state.library import Library
+    from cad._viewer.live import LiveModels
+
+    library = Library()
+    found = library.path_of(ident)
+    if found is None:
+        found = LiveModels().file_of(ident)  # a live worker's, else where a build said its id
+        if found is not None:
+            try:
+                library.know(found)
+            except OSError:
+                pass
+    return found
 
 
 def told_state(source: Any, doing: str) -> None:
-    """A model document read by its id, said once on stderr once a verb has read it, when its last
-    run failed, so the previous good build is read: from what a live worker holds of it
-    (``api.LIVE``). The verb goes on: a notice, never a refusal, and nothing reruns."""
-    from cad._engine.ids import is_id
+    """A model's ``.xbf``, said once on stderr once a verb has read it, when its last run failed, so the
+    previous good build is read: from what a live worker holds of it (``api.LIVE``). The verb goes on: a
+    notice, never a refusal, and nothing reruns."""
+    from cad._engine.addresses import parts
+    from cad._engine.ids import file_id
 
-    ident = os.fspath(source).partition("#")[0]
-    if not is_id(ident):
+    named = parts(os.fspath(source))[0]
+    if not named.lower().endswith(".xbf"):
         return
     from cad._engine import api
 
-    model = api._live(ident)
-    words = state_notice(model, doing) if isinstance(model, dict) else None
+    model = api._live(file_id(Path(named).expanduser()))
+    words = state_notice(model, doing, named) if isinstance(model, dict) else None
     if words:
         print(words, file=sys.stderr)
 
 
-def state_notice(model: dict[str, Any], doing: str) -> str | None:
-    """The words ``told_state`` says of a model document (a live worker's record), or None when its
-    last run did not fail."""
-    name = (model.get("source") or {}).get("name") or model.get("id")
+def state_notice(model: dict[str, Any], doing: str, named: str) -> str | None:
+    """The words ``told_state`` says of a model document (a live worker's record), its ``.xbf`` ``named`` as the
+    verb was given it, or None when its last run did not fail."""
+    name = (model.get("source") or {}).get("name") or named
     if model.get("state") == "failed":
         program = (model.get("source") or {}).get("script")  # the script that defines it, never a caller
         fix = f"; fix {program} and run it again" if program else ""
@@ -596,7 +583,7 @@ def state_notice(model: dict[str, Any], doing: str) -> str | None:
 
 
 def _export(args: argparse.Namespace, prog: str) -> int:
-    """``cad export SRC DST``: an ``.xbf``, a ``.step``, a document id or a mesh file written
+    """``cad export SRC DST``: an ``.xbf``, a ``.step`` or a mesh file written
     to its destination (``api.export`` refuses any other source); with ``--json``, what was written
     as one JSON object."""
     from cad._internal.verbs import one_file
@@ -631,7 +618,7 @@ def inspect_parser(prog: str = "cad inspect") -> argparse.ArgumentParser:
 
 
 def inspect_main(argv: list[str] | None = None, prog: str = "cad inspect") -> int:
-    """``cad inspect FILE.xbf``: the build closure the xbf holds; ``cad inspect ID REF``: what the
+    """``cad inspect FILE.xbf``: the build closure the xbf holds; ``cad inspect FILE.xbf REF``: what the
     kernel measures of the elements a ref names, and what made each (``made_by``, from the record a model's
     build wrote in its ``.xbf``; null for a file that holds none)."""
     return run("inspect", argv, prog)
@@ -772,7 +759,7 @@ def summary_text(summary: dict[str, Any]) -> str:
     (``--query structure``) has no measured line: no bounds, volume or masses."""
     import time
 
-    lines = [f"{summary['name']}  {summary['id']}"]
+    lines = [str(summary["name"])]
     state = summary["state"]
     if state["state"] == "file":
         said = f"file {state.get('path')}"

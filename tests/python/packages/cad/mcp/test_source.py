@@ -1,6 +1,7 @@
-"""A tool given a document's id shows the file it names, found as every command finds one: here, a model's ``.xbf``
-whose id its build said in the record (``record.ids_append``), with no viewer running and with one. The viewer is
-never asked for the document: one that runs answers an earlier release's op with a line about releases."""
+"""A tool's source is a file or a link, read by the one resolver every command reads one by: a model's ``.xbf`` by
+its absolute path, with no viewer running and with one, and the link of its page in this computer's viewer, the file
+that page shows. The id in that link, given alone, names nothing: it is refused as any other word that is neither a
+file nor a link is."""
 
 from __future__ import annotations
 
@@ -25,7 +26,7 @@ CODEX_APP = {"host": "codex app-server", "renders": True}
 XBF = Path(__file__).resolve().parents[1] / "engine" / "fixtures" / "xbf9_plate.xbf"
 
 
-class ShowByIdTest(unittest.TestCase):
+class SourceTest(unittest.TestCase):
     def setUp(self) -> None:
         self.tmp = Path(os.path.realpath(tempfile.mkdtemp()))
         self.addCleanup(shutil.rmtree, self.tmp, ignore_errors=True)
@@ -58,9 +59,9 @@ class ShowByIdTest(unittest.TestCase):
         return self.server.handle("tools/call", {"name": name, "arguments": arguments},
                                   RequestContext(1, {"threadId": "t"}))
 
-    def shows_its_xbf(self) -> None:
+    def shows_its_xbf(self, source: str) -> None:
         self.call("cad_sync", {"view": "v1", "surface": "tab"})
-        shown = self.call("cad_show", {"source": self.ident})
+        shown = self.call("cad_show", {"source": source})
         self.assertFalse(shown.get("isError"), shown)
         self.assertEqual(shown["structuredContent"], {"delivered": 1, "view": "v1"})
         (event,) = self.call("cad_sync", {"view": "v1", "surface": "tab"})["structuredContent"]["requests"]
@@ -70,21 +71,31 @@ class ShowByIdTest(unittest.TestCase):
         from cad._engine import client
 
         self.assertIsNone(client.request({"op": "pid"}, start=False))
-        self.shows_its_xbf()
+        self.shows_its_xbf(str(self.xbf))
 
     def test_with_a_viewer_running(self) -> None:
         from cad._engine import client
 
         viewer_service.start(self.env, self.addCleanup)
         self.assertIsNotNone(client.request({"op": "pid"}, start=False))
-        self.shows_its_xbf()
+        self.shows_its_xbf(str(self.xbf))
+        # Its page's link, as the viewer prints it: the file that page shows.
+        page = client.request({"op": "serve", "path": str(self.xbf)})["url"]
+        self.assertIn(f"/p/{self.ident}", page)
+        self.shows_its_xbf(page)
 
-    def test_an_id_that_names_nothing_is_said_in_one_line(self) -> None:
+    def test_an_id_alone_is_refused_as_any_other_word_is(self) -> None:
         self.call("cad_sync", {"view": "v1", "surface": "tab"})
-        other = "0" * 8 + "-0000-4000-8000-" + "0" * 12
-        shown = self.call("cad_show", {"source": other})
-        self.assertTrue(shown["isError"])
-        self.assertEqual(shown["content"][0]["text"], f"no document {other} is held")
+        for word in (self.ident, "bracket"):
+            with self.subTest(word=word):
+                shown = self.call("cad_show", {"source": word})
+                self.assertTrue(shown["isError"])
+                self.assertEqual(shown["content"][0]["text"],
+                                 f"{word} is not an absolute path: name the model by its absolute path.")
+                # A verb tool's source the same: refused before its command runs.
+                inspected = self.call("cad_inspect", {"source": word})
+                self.assertTrue(inspected["isError"])
+                self.assertIn(f"cad_inspect: source {word} is not an absolute path", inspected["content"][0]["text"])
 
 
 if __name__ == "__main__":

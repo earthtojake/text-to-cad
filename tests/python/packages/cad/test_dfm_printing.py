@@ -606,7 +606,7 @@ class AssemblyTest(unittest.TestCase):
         self.assertGreaterEqual(codes(result).count("printing.clearance"), 2, "Hubs MJF: 0.9 mm printed assembled")
         clearance = next(f for f in result.findings if f.code == "printing.clearance")
         self.assertIn("print-in-place", clearance.hint)
-        self.assertIn("checked by its own id", clearance.hint)
+        self.assertIn("checked by its own .xbf", clearance.hint)
 
     def test_an_assemblys_overhangs_are_said_to_be_measured_in_place(self) -> None:
         post, arm = bd.Box(10, 10, 20, align=A), bd.Pos(12, 0, 20) * bd.Box(14, 10, 3, align=A)

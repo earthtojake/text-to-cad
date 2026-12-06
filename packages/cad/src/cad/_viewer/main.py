@@ -2,12 +2,11 @@
 is said in one line).
 
 The page is the viewer's one page. Each FILE (an on-disk CAD file, a relative one read from this folder, or a
-share's link, this computer's copy of it) is registered and printed as its page, ``/p/<id>``. A folder is opened as a
+link, the file it names on this computer) is registered and printed as its page, ``/p/<id>``. A folder is opened as a
 project, shown a folder at a time on the home, whose page is printed. Nothing is written to the folder."""
 # A FILE that is not there, or that the viewer does not open -- a model's script among them -- is the
 # command line's (the ``cad`` command's failure contract, ``cad._cli.errors``): refused
-# here, before the engine is asked, as the engine refuses it (``unopened``); a document id the engine does
-# not hold is the engine's to say, with its reason (``not_found``).
+# here, before the engine is asked, as the engine refuses it (``unopened``).
 from __future__ import annotations
 
 import json
@@ -40,9 +39,9 @@ def unopened(name, start):
     """Why a launch's FILE ``name`` -- read from ``start`` when it is relative, as the engine reads it -- is no
     file the viewer opens, as ``(reason, words)`` (``cad._cli.errors.REASONS``), or None for one
     it opens, or a folder (a project's): a model's script (``part.py``, ``part.py::fn``), whose run makes its
-    documents and prints each one's id, ``wrong_type``; a path that is not there, ``not_found``; a file of no
-    type the viewer opens, ``wrong_type``. A document id is not a FILE here: the engine alone knows what it holds,
-    and which folder is no project (``projects.Refused``) is the engine's to say too."""
+    documents and prints each one's ``.xbf``, ``wrong_type``; a path that is not there, ``not_found``; a file of no
+    type the viewer opens, ``wrong_type``. Which folder is no project (``projects.Refused``) is the engine's to
+    say."""
     import shlex
 
     from .content_types import extension_of
@@ -51,7 +50,7 @@ def unopened(name, start):
     script = name.partition('::')[0]
     if script.lower().endswith('.py'):
         return 'wrong_type', (f"{name} is a model's script, not a CAD file: `cad run {shlex.quote(script)}` builds "
-                              "its models and prints each one's id, and `cad viewer FILE.xbf` opens one")
+                              "its models and prints each one's .xbf, and `cad viewer FILE.xbf` opens one")
     path = os.path.join(start, os.path.expanduser(name))
     if not os.path.exists(path):
         return 'not_found', f'no such file: {name}'
@@ -72,18 +71,15 @@ def _here():
 
 
 def _files_opened(parsed):
-    """The check of a launch's FILEs before the engine is asked (``unopened``), each read from this folder; a share's
-    link is this computer's copy of it from then on, and refused where it has none (``engine.cli.linked``); a
+    """The check of a launch's FILEs before the engine is asked (``unopened``), each read from this folder; a link is
+    the file it names on this computer from then on, and refused where it has none (``engine_verbs.linked``); a
     relative one where that folder has been deleted is not there (``not_found``), said so."""
-    from cad._engine.ids import is_id
     from cad._cli.errors import Failure
     from cad._cli.engine_verbs import linked
 
     parsed.files = [linked(name) for name in parsed.files]
     here = _here()
     for name in parsed.files:
-        if is_id(name):
-            continue
         if here is None and not os.path.isabs(os.path.expanduser(name)):
             raise Failure(f'no such file: {name} (the current folder no longer exists)', 'not_found')
         refused = unopened(name, here or os.sep)
@@ -94,12 +90,13 @@ def _files_opened(parsed):
 def build_parser(prog=DEFAULT_PROG):
     """The parser of ``cad viewer``: its options, as the command reads them (``parse_args`` adds the check of
     its FILEs)."""
+    from cad._cli.engine_verbs import _LINKED
     from cad._cli.parser import parser as command_parser
 
     parser = command_parser(prog=prog, description=__doc__)
     parser.add_argument('files', nargs='*', metavar='FILE',
-                        help='a CAD file to open: its page is /p/<id>; '
-                             'a folder opens as a project, on the home')
+                        help='a CAD file to open, its page /p/<id>' + _LINKED + '; a folder opens as a project, on the '
+                             'home')
     parser.add_argument('--host', default=None, help='Pin the viewer\'s bind address; default loopback.')
     parser.add_argument('--port', type=int, default=None, help='Pin this installation’s viewer HTTP port.')
     parser.add_argument('--json', action='store_true', help='Print launch information without opening a browser.')

@@ -25,9 +25,9 @@ PROCESSES = ("cnc", "sheet", "molding", "printing")
 
 
 class Fixture:
-    """A script of ``text`` in a folder of its own, built in this process; its models' ``.xbf`` files, which their
-    ids name here (``api.LOCATE``, as the ``cad`` command sets it), and how many checks were measured, not reused
-    (``measured``: by the document's reader or by a process of the caller's own)."""
+    """A script of ``text`` in a folder of its own, built in this process; its models' ``.xbf`` files, by which
+    they are checked, and how many checks were measured, not reused (``measured``: by the document's reader or by a
+    process of the caller's own)."""
 
     def __init__(self, case: unittest.TestCase, text: str) -> None:
         from cad._internal import manufacturing
@@ -37,10 +37,6 @@ class Fixture:
         self.folder = Path(os.path.realpath(tempfile.mkdtemp(prefix="engine-dfm-")))
         case.addCleanup(shutil.rmtree, self.folder, True)
         self.script = self.folder / "parts.py"
-        self.files: dict[str, str] = {}
-        located = mock.patch.object(api, "LOCATE", self.files.get)
-        located.start()
-        case.addCleanup(located.stop)
         self.measured = 0
         watched = manufacturing._watched
 
@@ -61,22 +57,16 @@ class Fixture:
         reading = mock.patch.object(api, "_kernel_check", counted_by_reader)
         reading.start()
         case.addCleanup(reading.stop)
-        self.ids = self.build(text)
+        self.xbfs = self.build(text)
 
     def build(self, text: str | None = None) -> list[str]:
         from cad._engine import build as engine_build
-        from cad._engine.ids import file_id
 
         if text is not None:
             self.script.write_text(textwrap.dedent(text), encoding="utf-8")
         reports = engine_build.build(self.script, None, cwd=self.folder)
         self.case.assertTrue(all(report["ok"] for report in reports), reports)
-        ids = []
-        for report in reports:
-            xbf = report["source"]["xbf"]
-            ids.append(file_id(xbf))
-            self.files[ids[-1]] = xbf
-        return ids
+        return [report["source"]["xbf"] for report in reports]
 
 
 def _restarted() -> None:
@@ -97,24 +87,24 @@ class SameResultTest(unittest.TestCase):
         from cad._engine import api
 
         fixture = Fixture(self, MODELS)
-        for ident in fixture.ids:
-            exported = fixture.folder / f"{ident}.xbf"
-            api.export(ident, exported, progress=False)
+        for xbf in fixture.xbfs:
+            exported = fixture.folder / f"exported-{Path(xbf).name}"
+            api.export(xbf, exported, progress=False)
             for process in PROCESSES:
-                with self.subTest(model=ident, process=process):
-                    held = cad.xbf.dfm(ident, process=process)
-                    self.assertEqual(_plain(held), _plain(_today("xbf", exported, Path(ident), process)))
+                with self.subTest(model=xbf, process=process):
+                    held = cad.xbf.dfm(xbf, process=process)
+                    self.assertEqual(_plain(held), _plain(_today("xbf", exported, Path(xbf), process)))
                     for finding in [f for f in held.findings if f.location and "/" in f.location][:2]:
-                        self.assertIn(cad.xbf.inspect(ident, finding.location)["kind"], ("face", "edge"))
-        plate = fixture.ids[0]
-        exported = fixture.folder / f"{plate}.xbf"
+                        self.assertIn(cad.xbf.inspect(xbf, finding.location)["kind"], ("face", "edge"))
+        plate = fixture.xbfs[0]
+        exported = fixture.folder / f"exported-{Path(plate).name}"
         for process in ("molding", "printing"):
             with self.subTest(candidates=process):
                 self.assertEqual(_plain(cad.xbf.dfm(plate, process=process, candidates=True)),
                                  _plain(_today("xbf", exported, Path(plate), process, candidates=True)))
         step = fixture.folder / "part.step"
         bd.export_step(bd.Box(30, 20, 6) - bd.Pos(5, 0, 0) * bd.Cylinder(2, 6), str(step))
-        xbf = fixture.folder / f"{fixture.ids[1]}.xbf"
+        xbf = fixture.folder / f"exported-{Path(fixture.xbfs[1]).name}"
         # A file's reader is what differs from a model's, not its process (every process was compared above):
         # each file type by two processes, each process by one file. The .xbf a model is saved as is cad.xbf's,
         # checked as the file it is.
@@ -136,7 +126,7 @@ class SameResultTest(unittest.TestCase):
         from cad._engine import api
 
         fixture = Fixture(self, DECLARED)
-        (block,) = fixture.ids
+        (block,) = fixture.xbfs
         exported = fixture.folder / "exported.xbf"  # not block.xbf: the file its model writes
         api.export(block, exported, progress=False)
         self.assertEqual(api.check(block, {"type": "xbf", "process": None, "resolved": None, "candidates": False,
@@ -252,7 +242,7 @@ class KeptResultTest(unittest.TestCase):
         import cad
 
         fixture = Fixture(self, MODELS)
-        plate = fixture.ids[0]
+        plate = fixture.xbfs[0]
         first = cad.xbf.dfm(plate, process="cnc", material="aluminum")
         before = fixture.measured
         again = cad.xbf.dfm(plate, process="cnc", material="aluminum")
@@ -319,9 +309,10 @@ class KeptResultTest(unittest.TestCase):
         import build123d as bd
 
         import cad
+        from cad._engine.ids import file_id
 
         fixture = Fixture(self, MODELS)
-        plate = fixture.ids[0]
+        plate = fixture.xbfs[0]
         step = fixture.folder / "kept.step"
         bd.export_step(bd.Box(30, 20, 6), str(step))
         first = cad.step.dfm(step, process="printing")
@@ -333,7 +324,7 @@ class KeptResultTest(unittest.TestCase):
         self.assertEqual(_plain(cad.xbf.dfm(plate, process="cnc", tools="11")), _plain(model))
         self.assertEqual(fixture.measured, before, "the new process measured none")
 
-        kept = list((Path(os.environ["CAD_CACHE_DIR"]) / "documents" / plate / "checks").glob("*.json"))
+        kept = list((Path(os.environ["CAD_CACHE_DIR"]) / "documents" / file_id(plate) / "checks").glob("*.json"))
         self.assertEqual(len(kept), 1)
         kept[0].write_bytes(b"{not json")
         _restarted()

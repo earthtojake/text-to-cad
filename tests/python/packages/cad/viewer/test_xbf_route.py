@@ -394,7 +394,7 @@ finally:
         (self.base / "trio.py").write_text(textwrap.dedent(TRIO), encoding="utf-8")
         done = viewer_service.run([sys.executable, "trio.py"], cwd=self.base, env=self.env)
         self.assertEqual(done.returncode, 0, done.stderr)
-        trio = self.rows()["trio.xbf"]["id"]
+        trio = self.rows()["trio.xbf"]["path"]
         exported = self.base / "out" / "trio.xbf"
         exported.parent.mkdir()
         done = viewer_service.run([sys.executable, "-m", "cad._cli", "export", trio, str(exported)],
@@ -464,7 +464,7 @@ finally:
         self.assertEqual(ident, file_id(hub), "a model's id is its .xbf's")
         # The person's exports of a model, an .xbf and a STEP, and a copy of a model's own .xbf.
         for target in (exported, folder / "hub.step"):
-            done = run("-m", "cad._cli", "export", ident, str(target))
+            done = run("-m", "cad._cli", "export", str(hub), str(target))
             self.assertEqual(done.returncode, 0, done.stdout + done.stderr)
         shutil.copyfile(arm, folder / "arm-copy.xbf")
         project = self.project(folder)

@@ -222,8 +222,6 @@ def reported(reports: list[dict[str, Any]], wall: float, fresh: bool | None, as_
                 from cad._engine.profiling import describe as profiled
 
                 print(profiled(report["profile"]))
-            if report.get("id"):
-                print(f"  id: {report['id']}")
         if not report.get("ok"):
             failed = True
             print(report.get("error", ""), file=sys.stderr)

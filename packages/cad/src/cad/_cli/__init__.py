@@ -187,7 +187,7 @@ def _verb_lines() -> str:
 
 def _type_lines() -> str:
     """The document types, the files the verbs take: each with its files and the verbs that take it
-    (``cad.registry``); ``xbf`` a document id the engine holds, or its file."""
+    (``cad.registry``); ``xbf`` a model's file."""
     from cad.registry import operation_for
 
     listed = dict(DOCUMENT_TYPES.items())

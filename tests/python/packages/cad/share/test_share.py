@@ -341,7 +341,8 @@ class PushTest(unittest.TestCase):
         # Again: its next revision, the same file, and nothing travels.
         packs = len(self.remote.puts("pack"))
         again = self.push()
-        self.assertEqual((again["id"], again["name"], again["revision"], again["made"]), (row["id"], self.name, 2, False))
+        self.assertEqual((again["link"], again["name"], again["revision"], again["made"]),
+                         (f"{self.remote.url}/p/{row['id']}", self.name, 2, False))
         self.assertEqual({key: again["sent"][key] for key in ("files", "bytes", "packs")},
                          {"files": 0, "bytes": 0, "packs": 0})
         self.assertEqual((len(self.remote.puts("pack")), len(self.remote.puts("commit")), len(self.remote.files)),
@@ -357,23 +358,26 @@ class PushTest(unittest.TestCase):
                                                         r"(B|KiB) uploaded\.$")
         self.assertIn("vertex 12 0 0", self.remote.read(self.name, "tetra.stl").decode())
 
-        # By its document's id, the same file; and where the cache forgot where its files are, the account holds them
-        # still: asked, none goes again.
+        # Its document's id names no file: refused as any word that is none is. Where the cache forgot where its
+        # files are, the account holds them still: asked, none goes again.
         from cad._engine.ids import file_id
 
-        by_id = self.push(target=file_id(self.base / "tetra.stl"))
-        self.assertEqual((by_id["name"], by_id["revision"], by_id["path"]), (self.name, 5, str(self.base / "tetra.stl")))
+        for word in (file_id(self.base / "tetra.stl"), "tetra"):
+            bare = self.cad("push", word, "--json")
+            self.assertEqual(bare.returncode, 2, bare.stdout + bare.stderr)
+            self.assertEqual(json.loads(bare.stdout)["error"], f"no such file: {word}")
         shutil.rmtree(self.cache / "documents")
         packs = len(self.remote.puts("pack"))
         forgot = self.push()
-        self.assertEqual((forgot["revision"], forgot["sent"]["packs"], len(self.remote.puts("pack"))), (6, 0, packs))
+        self.assertEqual((forgot["revision"], forgot["sent"]["packs"], len(self.remote.puts("pack"))), (5, 0, packs))
 
     def test_the_json_answers_shape(self) -> None:
         found = self.push()
-        self.assertEqual(set(found), {"path", "name", "id", "revision", "link", "made", "share", "sent", "files",
+        self.assertEqual(set(found), {"path", "name", "revision", "link", "made", "share", "sent", "files",
                                       "left_out", "source", "edited", "kept"})
+        ident = self.remote.files[self.name]["id"]
         self.assertEqual((found["path"], found["link"], found["share"], found["source"], found["kept"], found["made"]),
-                         (str(self.base / "tetra.stl"), f"{self.remote.url}/p/{found['id']}", None, None, True, True))
+                         (str(self.base / "tetra.stl"), f"{self.remote.url}/p/{ident}", None, None, True, True))
         self.assertEqual(set(found["sent"]), {"what", "files", "bytes", "packs", "format"})
         self.assertEqual((found["sent"]["format"], found["sent"]["files"]), ("cad-file/1", 1))
         self.assertEqual(found["files"], {"count": 1, "bytes": len(STL), "file": "tetra.stl", "root": str(self.base),
@@ -699,9 +703,9 @@ class PushTest(unittest.TestCase):
         library = json.loads((Path(mine["CAD_STATE_DIR"]) / "library.json").read_text(encoding="utf-8"))
         (entry,) = library["files"].values()
         self.assertEqual((entry["path"], entry["origin"]), (str(copy), {
-            "link": link, "owned": True, "id": found["id"], "name": self.name}))
+            "link": link, "owned": True, "id": self.remote.files[self.name]["id"], "name": self.name}))
         pushed = self.push(target=str(copy), cwd=place, **mine)
-        self.assertEqual((pushed["id"], pushed["name"], pushed["revision"]), (found["id"], self.name, 2))
+        self.assertEqual((pushed["link"], pushed["name"], pushed["revision"]), (found["link"], self.name, 2))
         # The document's own link: its owner's alone, signed in.
         by_document = self.clone(document, "by document", "--json", cwd=place, **mine)
         self.assertEqual(by_document.returncode, 0, by_document.stdout + by_document.stderr)
@@ -721,7 +725,7 @@ class PushTest(unittest.TestCase):
         self.assertEqual(stranger.returncode, 0, stranger.stdout + stranger.stderr)
         self.assertFalse(json.loads(stranger.stdout)["owned"])
         forked = self.push(target=str(place / "theirs" / "tetra.stl"), cwd=place, **theirs)
-        self.assertNotEqual(forked["id"], found["id"])
+        self.assertNotEqual(forked["link"], found["link"])
         self.assertEqual((forked["name"], forked["revision"], self.remote.files[self.name]["revision"]),
                          ("theirs/tetra.stl", 1, 2))
         # On this computer, which pushed it: the file is where it was, and nothing is downloaded or written.

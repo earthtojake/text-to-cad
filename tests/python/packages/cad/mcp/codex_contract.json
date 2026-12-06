@@ -479,7 +479,7 @@
     "additionalProperties": false,
     "properties": {
      "source": {
-      "description": "A CAD file's absolute path: a model's .xbf, which running its script writes, or any CAD file.",
+      "description": "A CAD file's absolute path: a model's .xbf, which running its script writes, or any CAD file; or a link: a page of this computer's viewer (the link cad viewer prints), or a cad.fun page (https://cad.fun/p/<id>), which names this computer's copy of it: the file pushed or shared, or the copy cad clone wrote.",
       "type": "string"
      }
     },
@@ -511,7 +511,7 @@
     "additionalProperties": false,
     "properties": {
      "source": {
-      "description": "A CAD file's absolute path: a model's .xbf, which running its script writes, or any CAD file.",
+      "description": "A CAD file's absolute path: a model's .xbf, which running its script writes, or any CAD file; or a link: a page of this computer's viewer (the link cad viewer prints), or a cad.fun page (https://cad.fun/p/<id>), which names this computer's copy of it: the file pushed or shared, or the copy cad clone wrote.",
       "type": "string"
      },
      "view": {

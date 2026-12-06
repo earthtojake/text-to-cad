@@ -3,7 +3,7 @@ the remote (``cad._share.sharing``; the engine's **Sharing**), a new revision wh
 makes or moves its public link.
 
 - FILE is a document's file the remote keeps (``sharing.KINDS``: a model's ``.xbf``, a STEP, an STL, a 3MF, a GLB, a
-  DXF; a document id the engine names a file by, and a link this computer has a copy of, are taken too), turned at
+  DXF; a link this computer has a copy of is taken too), turned at
   once into the file's canonical path. A model's script is refused in a line naming ``cad run --share SCRIPT.py``; a
   robot description and a KiCad file in a line saying they stay on this computer; a folder, and any other file, are
   refused. What goes is what a share of it held: the file and the assets its viewing reads, never code among them
@@ -66,11 +66,12 @@ LOCAL = {"urdf": "a robot description", "srdf": "a robot description", "mjcf": "
 
 
 def build_parser(prog: str = DEFAULT_PROG) -> argparse.ArgumentParser:
+    from cad._cli.engine_verbs import _LINKED
     from cad._cli.parser import parser as command_parser
 
     parser = command_parser(prog=prog, description=DESCRIPTION)
     parser.add_argument("files", nargs="+", metavar="FILE",
-                        help="a document's file: a model's .xbf, a STEP, an STL, a 3MF, a GLB or a DXF")
+                        help="a document's file: a model's .xbf, a STEP, an STL, a 3MF, a GLB or a DXF" + _LINKED)
     parser.add_argument("--name", metavar="NAME",
                         help="its name in the account (parts/bracket.xbf), of one FILE; by default its path under its "
                              "project, after the project folder's name")
@@ -129,13 +130,12 @@ def _retry(prog: str, words: list[str]) -> str:
 
 def _target(target: str) -> tuple[str, str]:
     """What FILE names, as ``(the file's canonical path, its type's id)``: a link this computer's copy of what it
-    names (``engine_verbs.linked``), a document id the file the engine names by it (``_located``), else a path read
-    from this folder. Refused by the failure contract, as ``cad viewer`` refuses a FILE, where it is no file the
+    names (``engine_verbs.linked``), else a path read from this folder. Refused by the failure contract, as ``cad viewer`` refuses a FILE, where it is no file the
     remote keeps: a model's script (its ``.xbf`` is, which running it writes), a path that is not there, a folder, a
     file of no document type, a robot description and a KiCad file (``LOCAL``)."""
     import shlex
 
-    from cad._engine.ids import canonical, is_id
+    from cad._engine.ids import canonical
     from cad.registry import type_of
     from cad._cli.errors import Failure
     from cad._cli.engine_verbs import linked
@@ -145,8 +145,7 @@ def _target(target: str) -> tuple[str, str]:
     if script.lower().endswith(".py"):
         raise Failure(f"{target} is a model's script, not a CAD file: `cad run --share {shlex.quote(script)}` runs it "
                       "and pushes each .xbf it writes, or push the model's .xbf", "wrong_type")
-    path = _located(target) if is_id(target) else os.path.abspath(os.path.join(os.getcwd(),
-                                                                                os.path.expanduser(target)))
+    path = os.path.abspath(os.path.join(os.getcwd(), os.path.expanduser(target)))
     if os.path.isdir(path):
         raise Failure(f"{target} is a folder: push one of its files", "wrong_type")
     if not os.path.exists(path):
@@ -168,22 +167,6 @@ def _target(target: str) -> tuple[str, str]:
         raise Failure(f"{target} is {what}, which stays on this computer: the remote keeps models (.xbf), STEP, STL, "
                       "3MF, GLB and DXF files", "wrong_type")
     return real, found.id
-
-
-def _located(ident: str) -> str:
-    """The file the engine names by the document id ``ident``: a model's ``.xbf`` (the one a live worker's row names,
-    else the file the id is of), any other file's path (``inspect``'s ``build`` query, which builds nothing); the
-    engine's refusal where the id names nothing."""
-    from cad._engine import api
-    from cad._cli.errors import classify
-
-    try:
-        found = api.inspect(ident, query="build", progress=False)
-    except (ValueError, RuntimeError, OSError) as error:
-        raise classify(error) from None
-    told = (found.get("file") or {}).get("path") if isinstance(found, dict) else None
-    live = ((found.get("live") or {}).get("source") or {}).get("xbf") if isinstance(found, dict) else None
-    return str(told or live or "")
 
 
 def _made(xbf: str) -> float:
@@ -439,7 +422,7 @@ def _one(origin: str, path: str, kind: str, sources: Any, source: Any, edited: l
     what = _what(kind, sources) + (f", and its source ({_count(len(source.files))})"
                                    if source is not None and source.files else "")
     if as_json:
-        return {"path": path, "name": entry["name"], "id": entry["id"], "revision": entry["revision"],
+        return {"path": path, "name": entry["name"], "revision": entry["revision"],
                 "link": entry.get("link"), "made": pushed.made,
                 "share": None if shared is None else {"link": shared["link"], "zip": shared["zip"]},
                 "sent": {"what": what, **pushed.travelled, "format": sharing.FORMAT},

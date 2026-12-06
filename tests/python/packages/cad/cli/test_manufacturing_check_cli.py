@@ -44,7 +44,7 @@ def plate():
 
 
 if __name__ == "__main__":
-    print(plate().id)
+    plate()
 """
 
 
@@ -180,8 +180,10 @@ class ManufacturingCheckCommand(unittest.TestCase):
             code, out, err = _run(str(step), "--process", "printing")
         self.assertEqual((code, out.splitlines()[-1]), (3, f"NOT CHECKED {step}: failed"))
         self.assertEqual(err.splitlines(), ["cad dfm: NOT CHECKED (failed): TypeError: a bug in the check"])
+        held = self.folder / "held.xbf"
+        held.write_bytes(b"")
         with mock.patch.object(api, "check", side_effect=serve.NotHeld("no document is held")):
-            code, out, _ = _run("01234567-89ab-5def-8123-456789abcdef", "--process", "printing", "--json")
+            code, out, _ = _run(str(held), "--process", "printing", "--json")
         self.assertEqual((code, json.loads(out)["reason"], json.loads(out)["status"]), (2, "not_found", "usage"))
 
     def test_a_check_measured_here_past_a_check_s_limit_is_stopped_and_not_checked(self) -> None:
@@ -387,10 +389,10 @@ class ManufacturingCheckCommand(unittest.TestCase):
 
 
 class ModelTest(unittest.TestCase):
-    """A model's document, checked by its id as a check script does: built by the engine (the runner's, this
+    """A model's document, checked by its .xbf as a check script does: built by the engine (the runner's, this
     file's own), read back through it, every finding at a ref the engine's inspect resolves to the face."""
 
-    def test_a_model_is_checked_by_its_id_and_its_refs_resolve(self) -> None:
+    def test_a_model_is_checked_by_its_xbf_and_its_refs_resolve(self) -> None:
         import os
 
         import cad
@@ -401,7 +403,7 @@ class ModelTest(unittest.TestCase):
             built = viewer_service.run([sys.executable, str(script)], cwd=folder,
                                       env={**os.environ, "PYTHONPATH": str(SRC)})
             self.assertEqual(built.returncode, 0, built.stderr)
-            ident = built.stdout.strip().splitlines()[-1]
+            ident = str(Path(folder) / "plate.xbf")
             result = cad.xbf.dfm(ident, process="cnc", material="aluminum")
             sharp = [f for f in result.findings if f.code == "cnc.internal_corner_sharp"]
             self.assertTrue(sharp, [f.code for f in result.findings])
@@ -426,7 +428,7 @@ class ModelTest(unittest.TestCase):
     def test_a_model_given_no_process_is_checked_for_the_one_its_part_declares(self) -> None:
         """Reads the part's declared process back from the engine's document (the material's process survives
         the xbf: ``cad._engine.document``). What the integration refuses once it has read the document -- an
-        option of another process -- and an id the engine does not hold are the command line's mistakes, exit 2,
+        option of another process -- and a bare id, which names no file, are the command line's mistakes, exit 2,
         here and through the integration's environment alike."""
         import os
 
@@ -436,16 +438,16 @@ class ModelTest(unittest.TestCase):
             built = viewer_service.run([sys.executable, str(script)], cwd=folder,
                                       env={**os.environ, "PYTHONPATH": str(SRC)})
             self.assertEqual(built.returncode, 0, built.stderr)
-            ident = built.stdout.strip().splitlines()[-1]
+            ident = str(Path(folder) / "plate.xbf")
             code, out, _ = _run(ident, "--json")
             payload = json.loads(out)
             self.assertNotIn("error", payload)
             self.assertEqual((code, payload["measurements"]["process"]), (1, "cnc"))
             codes = {f["code"] for f in payload["findings"]}
             self.assertTrue({"process_declared", "material_declared", "cnc.internal_corner_sharp"} <= codes, codes)
-            unheld = "01234567-89ab-cdef-0123-456789abcdef"
+            bare = "01234567-89ab-cdef-0123-456789abcdef"
             cases = (((ident, "--pull", "z"), "invalid_argument", "--pull is not cnc's"),
-                     ((unheld, "--process", "cnc"), "not_found", f"no document {unheld} is held"))
+                     ((bare, "--process", "cnc"), "wrong_type", f"{bare} is not a file cad dfm takes"))
             answers = {"here": [_run(*argv, "--json") for argv, _, _ in cases]}
             with mock.patch.object(integration_env, "carries", return_value=False), \
                     mock.patch.object(integration_env, "environment", return_value=sys.executable):

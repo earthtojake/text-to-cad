@@ -146,10 +146,8 @@ def _runs(row: dict[str, Any], names: list[str], values: list[float]) -> list[li
 
 
 def _label(source: Any) -> Path:
-    """What a result names its document by: a file's path, else a model's document id."""
-    from cad._engine.ids import is_id
-
-    if isinstance(source, (str, os.PathLike)) and not is_id(os.fspath(source)):
+    """What a result names its document by: a file's path, else a handle's document id."""
+    if isinstance(source, (str, os.PathLike)):
         return Path(os.fspath(source)).expanduser().resolve()
     return Path(str(getattr(source, "id", None) or source))
 

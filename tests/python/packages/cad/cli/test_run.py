@@ -432,7 +432,7 @@ class RunIsHeadlessTest(unittest.TestCase):
         self.assertEqual((self.viewer() or {}).get("pid"), launched["pid"])
 
 
-    def test_cad_viewer_takes_the_id_a_run_printed_and_refuses_an_id_nothing_holds(self) -> None:
+    def test_cad_viewer_takes_the_xbf_a_run_printed_and_refuses_a_bare_id(self) -> None:
         (self.folder / "box.py").write_text(textwrap.dedent("""
             from cad import xbf
 
@@ -449,20 +449,21 @@ class RunIsHeadlessTest(unittest.TestCase):
             """), encoding="utf-8")
         built = self.cad("run", "box.py")
         self.assertEqual(built.returncode, 0, built.stderr)
-        ident = [line.split()[1] for line in built.stdout.splitlines() if line.strip().startswith("id: ")][-1]
+        self.assertIn("\n  box.xbf (written", built.stdout)
+        self.assertNotIn("id: ", built.stdout)
         self.assertIsNone(self.viewer(), "the run started no viewer")
-        done = self.cad("viewer", "--json", ident)
+        done = self.cad("viewer", "--json", "box.xbf")
         self.assertEqual(done.returncode, 0, done.stdout + done.stderr)
         launched = json.loads(done.stdout)
         self.assertEqual(launched["action"], "started")
         document = launched["documents"][0]
-        self.assertEqual((document["id"], document["file"]), (ident, str(self.folder / "box.xbf")))
-        self.assertTrue(document["url"].startswith(f"{launched['apiUrl']}/p/{ident}"))
-        missing = self.cad("viewer", "--json", "00000000-0000-4000-8000-000000000000")
-        self.assertNotEqual(missing.returncode, 0, missing.stdout + missing.stderr)
-        refused = json.loads(missing.stdout)
-        self.assertEqual((refused["ok"], refused["reason"]), (False, "not_found"))
-        self.assertIn("is held", refused["error"])
+        self.assertEqual(document["file"], str(self.folder / "box.xbf"))
+        self.assertTrue(document["url"].startswith(f"{launched['apiUrl']}/p/{document['id']}"))
+        bare = self.cad("viewer", "--json", document["id"])
+        self.assertNotEqual(bare.returncode, 0, bare.stdout + bare.stderr)
+        refused = json.loads(bare.stdout)
+        self.assertEqual((refused["ok"], refused["reason"], refused["error"]),
+                         (False, "not_found", f"no such file: {document['id']}"))
 
 
 class ProgramAsPythonTest(unittest.TestCase):

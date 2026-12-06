@@ -116,7 +116,7 @@ class TheVerbs(unittest.TestCase):
     def test_inspect_s_modes_are_the_checks_today_s_operations_answer(self) -> None:
         """``cad.inspect(..., interference=True)`` is the interference check a model's or a STEP's ``interference``
         was: asked of the engine as before, its result finished the same way."""
-        ident = "0b4c5f1e-1a2b-4c3d-8e9f-0123456789ab"
+        ident = "arm.xbf"
         answer = {"unmeasured": {"message": "its process went", "code": "stopped"}}
         with mock.patch.object(api, "check", return_value=answer) as check:
             found = cad.inspect(ident, interference=True, poses=["open"], min_volume=0.01)

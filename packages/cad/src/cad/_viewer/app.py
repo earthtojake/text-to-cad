@@ -194,7 +194,7 @@ class EngineApp:
     def launch(self, options):
         """A launch of the one page (``cad viewer``, a text-only host's link, the dev client's
         ``--api-only``): each file it names (``files``: on-disk CAD files, a relative one read from its
-        folder, ``start``, or ids the engine holds) is registered and given its page, ``/p/<id>``, and each
+        folder, ``start``) is registered and given its page, ``/p/<id>``, and each
         folder it names is opened as a project (``projects``: ``{id, name, root, made, url}``, ``projects.py``), its ``url`` the
         home at that project. The launch's ``url`` is the first file's page, else the first project's, else the home's
         (``home``), each with the link (``link``), which ``token`` is too -- the user's token itself only for the dev
@@ -244,10 +244,8 @@ class EngineApp:
 
     @classmethod
     def folder(cls, name, start):
-        """Whether a launch's ``name`` is a folder (not an id)."""
-        from cad._engine.ids import is_id
-
-        return not is_id(name) and os.path.isdir(cls.named(name, start))
+        """Whether a launch's ``name`` is a folder."""
+        return os.path.isdir(cls.named(name, start))
 
     @staticmethod
     def project(app, root):
@@ -260,24 +258,17 @@ class EngineApp:
         return {'id': found['id'], 'name': found['name'], 'root': found['root'], 'made': made}
 
     def document(self, name, start):
-        """A file or an id a launch names, as ``{id, file}``: a file registered by its canonical path
-        (its id derived from it), an id taken as the engine holds it; ``file`` either way the canonical path. ``Unopened`` (a ``ValueError``) for
-        another: an id the engine does not hold, or a FILE the viewer does not open (``main.unopened``, the
-        rule the launcher refuses one by before it asks)."""
-        from cad._engine.ids import is_id
-
+        """A file a launch names, as ``{id, file}``: registered by its canonical path (its id derived from it),
+        ``file`` that canonical path. ``Unopened`` (a ``ValueError``) for a FILE the viewer does not open
+        (``main.unopened``, the rule the launcher refuses one by before it asks)."""
         from .main import Unopened, unopened
 
-        if is_id(name):
-            if not self.server.holds(name) and self.server.locate(name) is None:
-                raise Unopened(f'no document {name} is held', 'not_found')
-            return {'id': name, 'file': self.server.file_of(name)}
         refused = unopened(name, start)
         if refused is not None:
             raise Unopened(refused[1], refused[0])
         path = os.path.join(start, os.path.expanduser(name))
         ident = self.server.remember(path)
-        # Its canonical path as the engine holds it, as an id's is given above: the system's own spelling (on
+        # Its canonical path as the engine holds it: the system's own spelling (on
         # Windows its backslashes), the one a person or an agent names the file by.
         return {'id': ident, 'file': self.server.file_of(ident)}
 

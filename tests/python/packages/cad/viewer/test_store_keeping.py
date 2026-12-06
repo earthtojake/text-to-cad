@@ -45,11 +45,11 @@ class StoreKeepingTest(store_fixtures.StoreCase):
     def refused_across_restarts(self, original: bytes, said: str) -> None:
         """An .xbf of another format, a model's with its source gone: refused in ``said``'s words, exit 2, by each
         engine afresh, and its file never rewritten."""
-        ident = self.legacy_xbf(original)
+        self.legacy_xbf(original)
         out = self.folder / "unsupported.step"
         for _ in range(2):
             self.start()  # the engine each time afresh
-            exported = self.cli("export", ident, str(out))
+            exported = self.cli("export", str(self.xbf("cube")), str(out))
             self.assertEqual(exported.returncode, 2, exported.stderr)
             self.assertIn(said, exported.stderr)
             self.assertFalse(out.exists())
@@ -92,7 +92,7 @@ class StoreKeepingTest(store_fixtures.StoreCase):
         for ident in idents:
             status, structure = self.page(ident)
             self.assertEqual(status, 200, structure)
-        exported = self.cli("export", idents[0], str(self.folder / "first.step"))
+        exported = self.cli("export", str(self.xbf("first")), str(self.folder / "first.step"))
         self.assertEqual(exported.returncode, 0, exported.stderr)
         self.assertEqual(self.copies(), [])
         self.assertEqual({path: path.stat().st_mtime_ns for path in stamps}, stamps, "the rest of the folder is not ours")

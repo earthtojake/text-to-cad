@@ -37,7 +37,7 @@
      "required": true,
      "schema": {
       "type": "string",
-      "description": "the file, its type by its suffix: .xbf, .step, .stp, .glb, .urdf or .srdf, a model's .xbf read as the file it is; or a share's link (https://cad.fun/p/<id>): this computer's copy of it, the file it shared or the copy in the folder cad clone wrote it into. A path is absolute."
+      "description": "the file, its type by its suffix: .xbf, .step, .stp, .glb, .urdf or .srdf, a model's .xbf read as the file it is; or a link: a page of this computer's viewer (the link cad viewer prints), or a cad.fun page (https://cad.fun/p/<id>), which names this computer's copy of it: the file pushed or shared, or the copy cad clone wrote. A path is absolute."
      }
     },
     {
@@ -49,7 +49,7 @@
      "required": true,
      "schema": {
       "type": "string",
-      "description": "The document: a file of the account's by its name (parts/bracket.xbf) or its id, or a link to one (https://cad.fun/p/<id>: the account's own document's or a share's)."
+      "description": "The document: its path in your account (parts/bracket.xbf) or a link (https://cad.fun/p/<id>: your own document's or a share's)."
      }
     },
     {
@@ -320,7 +320,7 @@
      "required": false,
      "schema": {
       "type": "string",
-      "description": "the file, its type by its suffix: .xbf, .step, .stp, .stl, .glb, .3mf, .dxf, .urdf or .srdf, a model's .xbf read as the file it is; or a share's link (https://cad.fun/p/<id>): this computer's copy of it, the file it shared or the copy in the folder cad clone wrote it into; with --job, drawn in place of every job's input. A path is absolute."
+      "description": "the file, its type by its suffix: .xbf, .step, .stp, .stl, .glb, .3mf, .dxf, .urdf or .srdf, a model's .xbf read as the file it is; or a link: a page of this computer's viewer (the link cad viewer prints), or a cad.fun page (https://cad.fun/p/<id>), which names this computer's copy of it: the file pushed or shared, or the copy cad clone wrote; with --job, drawn in place of every job's input. A path is absolute."
      }
     },
     {
@@ -332,7 +332,7 @@
      "required": false,
      "schema": {
       "type": "string",
-      "description": "The document: a file of the account's by its name (parts/bracket.xbf) or its id, or a link to one (https://cad.fun/p/<id>: the account's own document's or a share's)."
+      "description": "The document: its path in your account (parts/bracket.xbf) or a link (https://cad.fun/p/<id>: your own document's or a share's)."
      }
     },
     {
@@ -560,7 +560,7 @@
      "required": true,
      "schema": {
       "type": "string",
-      "description": "the file, its type by its suffix: .xbf, .step, .stp, .stl, .glb, .3mf, .kicad_pcb or .kicad_sch, a model's .xbf read as the file it is; or a share's link (https://cad.fun/p/<id>): this computer's copy of it, the file it shared or the copy in the folder cad clone wrote it into. A path is absolute."
+      "description": "the file, its type by its suffix: .xbf, .step, .stp, .stl, .glb, .3mf, .kicad_pcb or .kicad_sch, a model's .xbf read as the file it is; or a link: a page of this computer's viewer (the link cad viewer prints), or a cad.fun page (https://cad.fun/p/<id>), which names this computer's copy of it: the file pushed or shared, or the copy cad clone wrote. A path is absolute."
      }
     },
     {
@@ -572,7 +572,7 @@
      "required": true,
      "schema": {
       "type": "string",
-      "description": "The document: a file of the account's by its name (parts/bracket.xbf) or its id, or a link to one (https://cad.fun/p/<id>: the account's own document's or a share's)."
+      "description": "The document: its path in your account (parts/bracket.xbf) or a link (https://cad.fun/p/<id>: your own document's or a share's)."
      }
     },
     {
@@ -716,7 +716,7 @@
      "required": true,
      "schema": {
       "type": "string",
-      "description": "the file to check, its type by its suffix: .xbf, .step, .stp, .stl, .glb, .3mf or .dxf, a model's .xbf checked as the file it is; in Python, the handle a model's call returns too. A path is absolute."
+      "description": "the file to check, its type by its suffix: .xbf, .step, .stp, .stl, .glb, .3mf or .dxf, a model's .xbf checked as the file it is; or a link: a page of this computer's viewer (the link cad viewer prints), or a cad.fun page (https://cad.fun/p/<id>), which names this computer's copy of it: the file pushed or shared, or the copy cad clone wrote; in Python, the handle a model's call returns too. A path is absolute."
      }
     },
     {
@@ -728,7 +728,7 @@
      "required": true,
      "schema": {
       "type": "string",
-      "description": "The document: a file of the account's by its name (parts/bracket.xbf) or its id, or a link to one (https://cad.fun/p/<id>: the account's own document's or a share's)."
+      "description": "The document: its path in your account (parts/bracket.xbf) or a link (https://cad.fun/p/<id>: your own document's or a share's)."
      }
     },
     {

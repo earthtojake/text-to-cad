@@ -97,17 +97,14 @@ def _lacks(verb: str, document_type: str, source: Any, mode: str | None = None) 
 
 def source_type(source: Any, verb: str) -> str | None:
     """The document type of ``source`` as ``cad.<verb>`` reads it: a file's by its suffix (a ``FILE#REF``'s file),
-    a model's document id or handle ``xbf``; None for anything else -- a shape, which ``export`` alone takes. A
+    a model's handle ``xbf``; None for anything else -- a shape, which ``export`` alone takes. A
     model's script, and a file of no type, are refused by name (``ValueError``)."""
     if isinstance(source, (str, os.PathLike)):
         from cad._engine.addresses import parts
-        from cad._engine.ids import is_id
         from cad.registry import type_of
 
         text = os.fspath(source)
         named = parts(text)[0]  # a FILE#REF's file, a path that holds a '#' itself whole
-        if is_id(named):
-            return "xbf"
         script = named.partition("::")[0]
         if script.lower().endswith(".py"):
             raise ValueError(f"{text} is a model's script, not a document: running it builds its models (cad run "

@@ -64,13 +64,13 @@ class CommandTest(unittest.TestCase):
         return viewer_service.run([sys.executable, *args], cwd=self.folder, env=self.env)
 
     def check(self, *args: str):
-        return self.run_("-m", "cad._cli", "inspect", self.ident, "--interference", *args)
+        return self.run_("-m", "cad._cli", "inspect", "kit.xbf", "--interference", *args)
 
     def test_the_command_s_status_is_its_verdict_and_the_same_check_is_answered_from_what_was_kept(self) -> None:
         (self.folder / "kit.py").write_text(textwrap.dedent(KIT), encoding="utf-8")
         built = self.run_("kit.py")
         self.assertEqual(built.returncode, 0, built.stderr)
-        self.ident = next(line.split()[1] for line in built.stdout.splitlines() if line.strip().startswith("id:"))
+        self.assertIn("\n  kit.xbf (written", built.stdout)
 
         # As built the press fit shares volume with the base, and nothing says it is meant to: status 1.
         found = self.check()

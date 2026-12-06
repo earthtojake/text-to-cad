@@ -395,13 +395,9 @@ def declared(document_type: str, parts: list[tuple[str, Any]], given: dict[str, 
 
 
 def _label(source: Any) -> Path:
-    from cad._engine.ids import is_id
-
-    if isinstance(source, (str, os.PathLike)) and not is_id(os.fspath(source)):
+    if isinstance(source, (str, os.PathLike)):
         return Path(os.fspath(source)).expanduser().resolve()
     ident = getattr(source, "id", None)  # a document's handle; a model, by its name
-    if ident is None and isinstance(source, (str, os.PathLike)):
-        ident = os.fspath(source)
     return Path(str(ident or getattr(source, "name", None) or source))
 
 

@@ -6,8 +6,8 @@ file a folder or a ``.zip`` too, ``--as`` naming the kind where DST cannot; ``ca
 document holds, a robot description's
 conformance check (``--strict``, ``--packages``, ``--urdf``), and with ``--interference`` or ``--ranges`` a B-rep's
 interference check or its joint stops; ``cad snapshot FILE OUT.png`` draws it; ``cad dfm FILE`` checks that a part
-can be made; ``cad fea FILE`` is a B-rep's stress study. A model's document id is an ``xbf``'s source as its
-``.xbf`` is, and a share's link this computer's copy of it (``engine.cli.linked``). A file whose type lacks the verb
+can be made; ``cad fea FILE`` is a B-rep's stress study. A link is the file it names on this computer
+(``engine_verbs.linked``). A file whose type lacks the verb
 is refused in one line naming the types that have it, before anything runs (``wrong_type``, exit 2); each type's
 options are its own, and its runner (``cad._cli.document_types.OPERATIONS``) parses them with the verb's name
 as its program's.
@@ -84,11 +84,11 @@ def _source_said(verb: str) -> str:
 
     files = _files_said(verb)
     if verb == "fea":
-        return (f"the part or the assembly: a {files} file, a model's .xbf read as the file it is; in Python, the "
-                "handle a model's call returns too")
-    if verb == "dfm":
-        return (f"the file to check, its type by its suffix: {files}, a model's .xbf checked as the file it is; in "
+        return (f"the part or the assembly: a {files} file, a model's .xbf read as the file it is{_LINKED}; in "
                 "Python, the handle a model's call returns too")
+    if verb == "dfm":
+        return (f"the file to check, its type by its suffix: {files}, a model's .xbf checked as the file it is"
+                f"{_LINKED}; in Python, the handle a model's call returns too")
     job = "; with --job, drawn in place of every job's input" if verb == "snapshot" else ""
     return (f"the file, its type by its suffix: {files}, a model's .xbf read as the file it is{_LINKED}{job}")
 
@@ -167,22 +167,19 @@ def _mode(verb: str, argv: list[str]) -> str | None:
 
 
 def _type_of(verb: str, source: str) -> str:
-    """The document type of ``source`` as ``cad <verb>`` reads it, by its suffix (a model's document id an
-    ``xbf``'s): a model's script, and a file of no type, refused by name (``wrong_type``)."""
+    """The document type of ``source`` as ``cad <verb>`` reads it, by its suffix: a model's script, and a file of no
+    type, refused by name (``wrong_type``)."""
     from cad._engine.addresses import parts
-    from cad._engine.ids import is_id
     from cad.registry import INTEGRATIONS, by_extension
     from cad._cli.errors import Failure
 
     named = parts(source)[0]  # a FILE#REF's file
-    if is_id(named):
-        return "xbf"
     script = named.partition("::")[0]
     if script.lower().endswith(".py"):
         import shlex
 
         raise Failure(f"{source} is a model's script, not a document: `cad run {shlex.quote(script)}` builds its models, "
-                      f"writes each one's .xbf and prints each one's id, which cad {verb} takes", "wrong_type")
+                      f"writes each one's .xbf and prints its path, which cad {verb} takes", "wrong_type")
     if named.lower().startswith(("http://", "https://")):
         # A link that ``linked`` left as it was: no share's, and no page of this server's. Said by where it points,
         # never by its query: a page's link carries the server's token.
@@ -193,9 +190,8 @@ def _type_of(verb: str, source: str) -> str:
             shown = f"{where.scheme}://{where.netloc.rpartition('@')[2]}{where.path}"
         except ValueError:
             shown = named.partition("?")[0]
-        raise Failure(f"{shown} is a web link, not a file cad {verb} takes: it takes {_files_said(verb)}, a model's id, "
-                      "a share's link (https://cad.fun/p/<id>) or a page of this computer's viewer (its link)",
-                      "wrong_type")
+        raise Failure(f"{shown} is a web link, not a file cad {verb} takes: it takes a file ({_files_said(verb)}) or a "
+                      "link (a cad.fun page, https://cad.fun/p/<id>, or a page of this computer's viewer)", "wrong_type")
     suffix = Path(named).suffix
     found = by_extension(suffix) if suffix else None
     if found is None:
@@ -204,7 +200,8 @@ def _type_of(verb: str, source: str) -> str:
                       and suffix.lower() in entry.files), None)
         tool = (f" (cad {owner.name} {owner.operation_names[0]} takes {' and '.join(owner.files)})"
                 if owner is not None else "")
-        raise Failure(f"{source} is not a file cad {verb} takes: it takes {_files_said(verb)}{tool}", "wrong_type")
+        raise Failure(f"{source} is not a file cad {verb} takes: it takes a file ({_files_said(verb)}) or a link{tool}",
+                      "wrong_type")
     return found.id
 
 
@@ -357,7 +354,7 @@ def dispatch(verb: str, argv: list[str], prog: str | None = None) -> int:
 
         return answered(VERBS["snapshot"][2], parser_for("snapshot", prog).parse_args(argv), prog)
     try:
-        # The source as it is resolved (a share's link, a page of this server's: the file or the id it names), for
+        # The source as it is resolved (a cad.fun page, a page of this server's: the file it names), for
         # every runner to read alike: a generated parser reads its source as a path, which would mangle a link.
         at = _source_at(verb, argv)
         if at is not None and (named := str(linked(argv[at]))) != argv[at]:

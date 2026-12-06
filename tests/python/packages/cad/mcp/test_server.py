@@ -815,7 +815,7 @@ class HeadlessCodexTest(_Session):
         self.assertTrue(refused["isError"])
         self.assertEqual(refused["content"][0]["text"], "cad_show: missing source; unknown id. cad_show takes source, "
                                                         "optionally view; source is a CAD file's absolute path (a "
-                                                        "model's .xbf, which running its script writes).")
+                                                        "model's .xbf, which running its script writes) or a link.")
 
     def test_a_model_a_read_refuses_opens_no_page(self) -> None:
         cut = self.workspace / "parts" / "cut.xbf"
@@ -1178,7 +1178,7 @@ class ToolArgumentsTest(unittest.TestCase):
         self.assertTrue(shown["isError"])
         self.assertEqual(shown["content"][0]["text"], "cad_show: missing source; unknown path. cad_show takes source, optionally "
                                                       "view; source is a CAD file's absolute path (a model's .xbf, which "
-                                                      "running its script writes).")
+                                                      "running its script writes) or a link.")
 
     def test_every_host_is_told_what_exports_inspects_and_snapshots(self) -> None:
         # The Codex app's agent is told the verb tools, each its command; an app offered no tools, the commands it

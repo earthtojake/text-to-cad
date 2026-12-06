@@ -15,7 +15,7 @@ process (libcad), and run what needs the kernel in a process of the kernel's env
 source text: a script's models build when called by the script (``python model.py``), each call
 returning the document's handle (``Document``), or from Python by ``Model.build()`` (``build_script``,
 the debug seam), a ``Report``. ``hand_over`` makes a document of a shape a program holds
-(``xbf(shape, name=...)``). Each verb takes a handle, a document id or a file path. A build writes the model as its
+(``xbf(shape, name=...)``). Each verb takes a handle or a file path. A build writes the model as its
 joints place it, and ``export`` writes that document as it is: a posed or partial file is a
 function in the model's code. A picture, and the state a mechanism is drawn in, are
 ``snapshot``'s, never cached.
@@ -334,6 +334,7 @@ def hand_over(shape: Any, name: Any, *, animations: Any = None, frame: Any = Non
     (``ids.file_id``). The handle's ``shape`` is ``shape`` itself."""
     from cad._engine import model as declaring
     from cad._engine.ids import canonical, check_name, file_id
+    from cad._engine.said import shown
 
     if getattr(declaring._CONTEXT, "build", None) is not None:
         raise TypeError("cad.save(shape, 'part.xbf') saves a shape from a script or a REPL; a model's body returns "
@@ -360,7 +361,7 @@ def hand_over(shape: Any, name: Any, *, animations: Any = None, frame: Any = Non
               "source": {"script": scope, "name": name, "xbf": str(saved)}, "kind": "shape", "bytes": len(data)}
     if frame is not None and frame.f_globals.get("__name__") == "__main__":
         print(f"{name}: handed over ({len(data) / 1e6:.1f} MB)")
-        print(f"  id: {ident}")
+        print(f"  {shown(saved)}")
         if sys.stdout is not None:  # None: a program started with it closed
             sys.stdout.flush()  # read now, as a model call's report is (``cli._reported``)
     return Document(name, Path(scope), report, Path.cwd(), shape=shape)
@@ -483,7 +484,7 @@ def _built(script: Path, functions: list[str] | None, *, verify: bool = False, p
 
 def _record_ids(reports: list[dict[str, Any]]) -> None:
     """Each document a build or a save wrote, its id beside its file (``record.ids_append``), where a later command
-    finds it by id (``LOCATE``: ``cad snapshot <id>``, ``cad inspect <id>``) with nothing running. Never fails."""
+    finds its file by the id (``LOCATE``: a page of the viewer's, a handle's) with nothing running. Never fails."""
     from cad._engine import record
     from cad._engine.ids import stamp
 
@@ -655,12 +656,11 @@ def build_script(script: Path, functions: list[str] | None = None, *, verify: bo
 
 
 def _source(source: Any) -> dict[str, Any]:
-    """What an export or a snapshot reads: a document's handle (``Document``) or its id (``{"id"}``:
-    the document the engine holds, read as it is and never built), a ``Model`` this Python program
-    names (``daemon=False`` only: built in this process, cold; through the engine the model is
-    called first, ``_called``), or an on-disk document's or mesh file's path."""
+    """What an export or a snapshot reads: a document's handle (``Document``: ``{"id"}``, the document the
+    engine holds, read as it is and never built), a ``Model`` this Python program names (``daemon=False`` only:
+    built in this process, cold; through the engine the model is called first, ``_called``), or an on-disk
+    document's or mesh file's path."""
     from cad._engine.export import MESHES, SOURCES, ExportRefused
-    from cad._engine.ids import is_id
     from cad._engine.model import Model
 
     if isinstance(source, Model):
@@ -668,17 +668,10 @@ def _source(source: Any) -> dict[str, Any]:
     if isinstance(source, Document):
         return {"id": source.id}
     text = os.fspath(source)
-    if is_id(text):
-        return {"id": text}
     path = Path(text).resolve()
     if path.suffix.lower() not in SOURCES + MESHES:
-        # A script is the commonest such source: its run makes the document, and prints its id.
-        from cad._engine.said import COMMAND
-
-        run = (f"; run `{COMMAND} run {text}` first, then export its document by id"
-               if path.suffix.lower() == ".py" else "")
-        raise ExportRefused(f"{path.name} is no document: an export reads an .xbf, a .step, a mesh "
-                            f"({', '.join(MESHES)}) or a document id{run}")
+        raise ExportRefused(f"{path.name} is no document: an export reads an .xbf, a .step or a mesh "
+                            f"({', '.join(MESHES)}){_run_first(text, 'export')}")
     if not path.is_file():
         raise ExportRefused(f"no document {path}")
     return {"path": str(path)}
@@ -693,8 +686,8 @@ def export(source: Any, *destinations: Any, tolerance: float | None = None, angl
     document's robot description as MuJoCo reads one, its meshes in an ``assets`` folder beside it,
     ``export/mjcf.py``; ``.urdf``: the same description as ROS reads one, its meshes in a ``meshes``
     folder beside it, ``export/urdf.py``): the document of an
-    ``.xbf``, of a ``.step`` read into one, of a handle (``Document``) or a document id (its file, read as it
-    is and never built), or of a ``Model`` (called first, as this program's own call of it builds it); or a mesh file (``.glb``,
+    ``.xbf``, of a ``.step`` read into one, of a handle (``Document``: its file, read as it is and never built), or
+    of a ``Model`` (called first, as this program's own call of it builds it); or a mesh file (``.glb``,
     ``.stl``, ``.3mf``) to the other two mesh kinds, each file holding what its format carries,
     with no CAD kernel loaded (a mesh has no B-rep: no xbf, STEP, DXF, MJCF or URDF is made from one). Several
     destinations read the document once. The file holds what the code built: no option selects a part or a state
@@ -798,7 +791,7 @@ def _called(source: Any, daemon: bool) -> Any:
 def _exported(order: dict[str, Any], spec: dict[str, Any], shown: Callable[[str], None],
               progress: Callable[[dict], None] | None = None, *, held: Any = None) -> dict:
     """An ``export`` request (``worker._export``'s) answered by this process, reading the file: a document named by
-    its handle or its id is its file (``_file_of``), read as it is and never built. A STEP, an STL, a 3MF or a GLB of
+    its handle is its file (``_file_of``), read as it is and never built. A STEP, an STL, a 3MF or a GLB of
     an ``.xbf`` or a STEP at the default mesh, and nothing drawn, is written by libcad in this process
     (``_by_occt``), the bytes the engine's own export of the document writes by libcad too (``export._by_libcad``);
     every other export by the kernel's writers -- in this process
@@ -889,7 +882,7 @@ def _file_of(ident: str, held: Any = None) -> Path | None:
         return Path(found)
     if isinstance(held, Document) and held._shape is not _UNSET:
         return None
-    raise NotHeld(f"no document {ident} is held")
+    raise NotHeld(f"no document {held.name if isinstance(held, Document) else ident} is held")
 
 
 def _carries_kernel() -> bool:
@@ -1197,7 +1190,7 @@ IN_ENGINE, IN_CALLER = "engine", "caller"
 
 def check(source: Any, check: dict[str, Any], measured: Callable[..., dict[str, Any]] | None = None) -> dict[str, Any]:
     """A manufacturing check or an interference check of a document, measured for this caller (``checks``): a
-    STEP's or an xbf's file -- a model's handle or document id is its ``.xbf`` (``_file_of``), never built -- read and
+    STEP's or an xbf's file -- a model's handle is its ``.xbf`` (``_file_of``), never built -- read and
     measured by its document's reader's kernel process (``_kernel_check``), else in a process this one starts and
     holds to a check's limits (``measured``: the library's ``manufacturing._watched``, which its callers hand it);
     either in the kernel's Python, this one's where it holds the kernel, else ``KERNEL``'s. ``check`` is ``{"type", "process",
@@ -1316,7 +1309,7 @@ def snapshot(source: Any = None, out: Any = None, *, job: Any = None, folder: An
              camera: Any = None, grid: bool = False, preview: bool = False, pose: Any = None, width: int | None = None,
              height: int | None = None, size_profile: str | None = None, daemon: bool = True, annotation: Any = None,
              measurements: Any = None, progress: Any = None) -> Drawn | list[Drawn]:
-    """Draw a document (``.xbf``, ``.step``, or a document id: the one the engine holds) or a mesh
+    """Draw a document (``.xbf``, ``.step``, or a handle: the one the engine holds) or a mesh
     file (``.glb``, ``.stl``, ``.3mf``) into ``out`` (a ``.png``) as the viewer draws it: one
     picture, a ``Drawn``. A ``Model`` is called first, as the program's own call of it builds it:
     the document drawn is the one the engine then holds, whether or not an xbf of it is on disk. ``annotation`` (the viewer's
@@ -1379,10 +1372,9 @@ def _snapshot(source: Any, out: Path, *, display: Any, camera: Any, grid: bool, 
               width: int | None, height: int | None, size_profile: str | None, daemon: bool, annotation: Any,
               measurements: Any, progress: Callable[[dict], None] | None = None) -> Drawn:
     from cad._engine import snapshot as drawing
-    from cad._engine.ids import is_id
     from cad._engine.model import Model
 
-    if isinstance(source, (Model, Document)) or is_id(os.fspath(source)):
+    if isinstance(source, (Model, Document)):
         if out.suffix.lower() != ".png":
             raise drawing.SnapshotRefused(f"a snapshot is a .png; {out.name} is not one", part="out")
         drawing.options(display, camera, grid, width, height, size_profile)  # refused here, before any build
@@ -1391,11 +1383,10 @@ def _snapshot(source: Any, out: Path, *, display: Any, camera: Any, grid: bool, 
         spec = _source(source)
         filed = _file_of(spec["id"], source if isinstance(source, Document) else None) if "id" in spec else None
         if filed is not None:
-            # A document named by its handle or its id is its file, drawn as a file's still is: by its reader.
+            # A document named by its handle is its file, drawn as a file's still is: by its reader.
             drawn = _snapshot(filed, out, display=display, camera=camera, grid=grid, preview=preview, pose=pose,
                               width=width, height=height, size_profile=size_profile, daemon=daemon,
                               annotation=annotation, measurements=measurements, progress=progress)
-            drawn.report["document"] = spec["id"]  # what was drawn, by the id it was named by
             return drawn
         # A document that is no file -- a shape a program holds, a function with file decorators alone, a model built
         # in this process (``daemon=False``) --: drawn from what this process holds of it.
@@ -1409,8 +1400,6 @@ def _snapshot(source: Any, out: Path, *, display: Any, camera: Any, grid: bool, 
                  "cwd": str(source.cwd) if isinstance(source, Document) else os.getcwd()}
         found = _exported(order, spec, lambda _text: None, progress,
                           held=source if isinstance(source, Document) else None)["drawn"]
-        if "id" in spec:
-            found["document"] = spec["id"]  # what was drawn, by the id it was named by
         return Drawn(out, found["width"], found["height"], found)
     _whole(source)
     drawing._kicad_refused(Path(os.fspath(source)))  # before its options, which a KiCad file's were its own
@@ -1457,25 +1446,28 @@ def _job(job: Any, source: Any, folder: Any, *, display: Any, camera: Any, grid:
             for found in drawing.draw_pictures(pictures, daemon=daemon, progress=progress)]
 
 
-def _document(source: Any, verb: str, named: str | None = None) -> Path | str:
-    """The document ``serve`` or ``inspect`` reads: a document id as it is, or an on-disk
-    ``.xbf`` or STEP by its canonical path; anything else is no document, refused by name
-    (``ValueError``)."""
-    from cad._engine.addresses import key
+def _document(source: Any, verb: str, named: str | None = None) -> Path:
+    """The document ``inspect`` reads: an on-disk ``.xbf`` or STEP by its canonical path; anything else is no
+    document, refused by name (``ValueError``)."""
+    from cad._engine.ids import canonical
 
-    path = key(os.fspath(source))
-    if isinstance(path, Path):
-        if path.suffix.lower() not in (".xbf", ".step", ".stp"):
-            # A script is the commonest such source, as for an export (``_source``): its run makes the document.
-            from cad._engine.said import COMMAND
-
-            run = (f"; run `{COMMAND} run {os.fspath(source)}` first, then {verb} its document by id"
-                   if path.suffix.lower() == ".py" else "")
-            raise ValueError(f"{named or os.fspath(source)} is no document: {verb} reads an .xbf, a .step or a "
-                             f"document id{run}")
-        if not path.is_file():
-            raise ValueError(f"no document {named or source}")
+    path = Path(canonical(Path(os.fspath(source)).expanduser()))
+    if path.suffix.lower() not in (".xbf", ".step", ".stp"):
+        raise ValueError(f"{named or os.fspath(source)} is no document: {verb} reads an .xbf or a .step"
+                         f"{_run_first(os.fspath(source), verb)}")
+    if not path.is_file():
+        raise ValueError(f"no document {named or source}")
     return path
+
+
+def _run_first(source: str, verb: str) -> str:
+    """What a refusal of a script as a document adds: its run writes the ``.xbf`` the verb reads. A script is the
+    commonest such source."""
+    if not source.lower().endswith(".py"):
+        return ""
+    from cad._engine.said import COMMAND
+
+    return f"; run `{COMMAND} run {source}` first, then {verb} the .xbf it writes"
 
 
 def inspect(source: Any, ref: str | None = None, *, query: str | None = None, progress: Any = None) -> Facts | list[Facts]:
@@ -1516,13 +1508,11 @@ def _inspected(source: Any, ref: str | None, query: str | None, progress: Callab
     from cad._engine.said import weighed
     from cad._engine.weights import declares
 
-    from cad._engine.addresses import document_id, key, parts, split
+    from cad._engine.addresses import document_id, key, parts
 
     handle = source if isinstance(source, Document) else None
-    if handle is not None:
-        source = source.id  # the handle a model call returns, as every verb takes it: its document, by its id
-    named = parts(source)[0]
-    source, embedded_ref = split(source)
+    # The handle a model call returns is its document, by its id within this process; a name is a file's path.
+    named, embedded_ref = (handle.id, None) if handle is not None else parts(source)
     if ref is not None and embedded_ref is not None and ref != embedded_ref:
         raise EngineError("source reference and ref disagree")
     ref = ref if ref is not None else embedded_ref
@@ -1531,10 +1521,11 @@ def _inspected(source: Any, ref: str | None, query: str | None, progress: Callab
         raise EngineError("query is closure, geometry, build, summary or structure")
     if (query == "geometry") != (ref is not None):
         raise EngineError("only a geometry query requires a reference")
-    mesh = key(os.fspath(source))
-    if isinstance(mesh, Path) and mesh.suffix.lower() in (".glb", ".stl", ".3mf"):
-        return _mesh(mesh, named, query)
-    path = _document(source, "inspect", named)
+    if handle is None and Path(named).suffix.lower() in (".glb", ".stl", ".3mf"):
+        from cad._engine.ids import canonical
+
+        return _mesh(Path(canonical(Path(named).expanduser())), named, query)
+    path: Path | str = handle.id if handle is not None else _document(named, "inspect", named)
     if query == "build":
         if not isinstance(path, Path):
             live = _live(path)  # a model's: its live record, where something here tells it
@@ -1602,12 +1593,12 @@ def _inspected(source: Any, ref: str | None, query: str | None, progress: Callab
         version = structure["version"]  # the rest of this inspection must describe the same STEP
     if ref is None:
         if not structure.get("closure"):
-            raise EngineError(f"{source} holds no build closure")
+            raise EngineError(f"{handle.name if handle is not None else path} holds no build closure")
         return structure["closure"]
     found: list[Facts] = []
     from cad._engine import provenance
 
-    hits = refs.resolve_structure(structure, ref, path, lambda key: provenance.table(file, key)
+    hits = refs.resolve_structure(structure, ref, file, lambda key: provenance.table(file, key)
                                   if isinstance(file, Path) and file.suffix.lower() == ".xbf" else {})
     # Every part a part's or an assembly's ref weighs, measured in one read (its facts by key).
     weighs = sorted({structure["prototypes"][node.payload["prototype"]]["key"]
@@ -1693,7 +1684,8 @@ def _held_file(ident: str, held: Any = None) -> Path:
 
     found = _file_of(ident, held)
     if found is None:
-        raise NotHeld(f"no document {ident} is held as a file: save it as an .xbf and inspect that")
+        raise NotHeld(f"no document {held.name if isinstance(held, Document) else ident} is held as a file: save it "
+                      "as an .xbf and inspect that")
     return found
 
 
@@ -1845,13 +1837,13 @@ def _measuring(progress: Callable[[dict], None] | None, job: str,
 
 
 def _stated(found: dict[str, Any], structure: dict[str, Any], path: Path | str, ident: str) -> dict[str, Any]:
-    """A document's summary (``summary_of``) with what is not its file's to say: its id, its state -- a model's a
+    """A document's summary (``summary_of``) with what is not its file's to say: its state -- a model's a
     live worker holds (``live``, ``building``, ``failed``), or ``file`` -- a model's declared files, and its
     parameters as the live worker that built it recorded them (``parameters.served``: writable, and in which file,
     where that worker holds the value the file does), which its file's reader cannot know."""
     model = None
     if not isinstance(path, Path) or path.suffix.lower() == ".xbf":
-        # A model by its id, or by its .xbf, which is the model while a live worker holds it (``LIVE``).
+        # A model by its handle, or by its .xbf, which is the model while a live worker holds it (``LIVE``).
         model = _live(str(ident), parameters=bool(found.get("parameters")))
     if model is not None:
         state = {"state": model.get("state"), "builtAt": model.get("builtAt"),
@@ -1862,12 +1854,12 @@ def _stated(found: dict[str, Any], structure: dict[str, Any], path: Path | str, 
             found = {**found, "parameters": parameters.served(found.get("parameters"), live=model["parameters"])}
     else:
         state = {"state": "file", "path": str(path) if isinstance(path, Path) else structure.get("path")}
-    return {**found, "id": ident, "state": state, "files": list((model or {}).get("files") or [])}
+    return {**found, "state": state, "files": list((model or {}).get("files") or [])}
 
 
 def summary_of(structure: dict[str, Any], each: dict[str, dict[str, Any]], measured: bool = True) -> dict[str, Any]:
     """The summary of a document's version (``_summary``) from its structure and each part's facts by key (``each``:
-    ``reading``'s ``volumes``; none where not ``measured``), all but its id, state and declared files (``_stated``):
+    ``reading``'s ``volumes``; none where not ``measured``), all but its state and declared files (``_stated``):
     what its reader computes once for the version and keeps (``Kept.summary``)."""
     from cad._engine.refs import placed_facts
     from cad._engine.weights import declares, weigh
@@ -1923,7 +1915,7 @@ def summary_of(structure: dict[str, Any], each: dict[str, dict[str, Any]], measu
     if declared is not None:
         weighed = [] if declared["mass"] is None else [declared["mass"]]
     found = {
-        "name": structure.get("name"), "id": None, "state": None,
+        "name": structure.get("name"), "state": None,
         "parts": {"occurrences": len(instances), "distinct": len(prototypes), "root": (structure.get("tree") or {}).get("name")},
         "bounds": bounds, "volume": volume, "inverted": inverted,
         "materials": list(materials.values()), "mass": sum(weighed) if weighed else None,
@@ -2099,11 +2091,8 @@ def _kind(source: Any) -> str:
     if isinstance(source, (Model, Document)):
         return "model"
     from cad._engine.addresses import parts
-    from cad._engine.ids import is_id
 
-    text = parts(os.fspath(source))[0]  # the document a FILE#REF or an ID#REF names
-    if is_id(text):
-        return "model"  # a document by its id
+    text = parts(os.fspath(source))[0]  # the document a FILE#REF names
     return _SUFFIXES.get(Path(text).suffix.lower(), "other")
 
 

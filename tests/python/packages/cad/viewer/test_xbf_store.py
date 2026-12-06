@@ -87,7 +87,8 @@ class XbfStoreTest(store_fixtures.StoreCase):
         ident = self.write("cube")
         self.assertEqual(ident, file_id(self.xbf("cube")), "a model's id is its .xbf's")
         done = self.run_script("cube")
-        self.assertIn(f"id: {ident}", done.stdout)
+        self.assertIn("\n  cube.xbf (written", done.stdout)
+        self.assertNotIn("id: ", done.stdout)
         self.listed()
         entry = self.entry(ident)
         self.assertEqual((set(entry), entry["path"]), ({"path", "created"}, str(self.xbf("cube"))))
@@ -104,23 +105,24 @@ class XbfStoreTest(store_fixtures.StoreCase):
 
     def test_a_restart_answers_every_verb_from_the_xbf_and_an_unchanged_run_is_taken_from_it(self) -> None:
         ident = self.said()
+        cube = str(self.xbf("cube"))
         self.assertIn("the body ran", self.run_script("cube").stderr)
         live = {kind: self.folder / f"live.{kind}" for kind in ("xbf", "glb")}
-        self.assertEqual(self.cli("export", ident, *map(str, live.values())).returncode, 0)
+        self.assertEqual(self.cli("export", cube, *map(str, live.values())).returncode, 0)
         self.assertEqual(self.cli("stop").returncode, 0)
 
         self.start()  # the engine afresh: no worker holds it, its .xbf is the document
-        inspected = self.cli("inspect", ident, "--json")
+        inspected = self.cli("inspect", cube, "--json")
         self.assertEqual(inspected.returncode, 0, inspected.stderr)
         self.assertEqual(json.loads(inspected.stdout)["closure"]["source"]["function"], "cube")
         self.assertEqual(json.loads(inspected.stdout)["summary"]["state"],
                          {"state": "file", "path": str(self.xbf("cube"))})
         cold = {kind: self.folder / f"cold.{kind}" for kind in ("xbf", "glb")}
-        exported = self.cli("export", ident, *map(str, cold.values()))
+        exported = self.cli("export", cube, *map(str, cold.values()))
         self.assertEqual(exported.returncode, 0, exported.stderr)
         for kind in cold:
             self.assertEqual(cold[kind].read_bytes(), live[kind].read_bytes(), f"the {kind} is the live export's")
-        snapped = self.cli("snapshot", ident, str(self.folder / "cold.png"))
+        snapped = self.cli("snapshot", cube, str(self.folder / "cold.png"))
         self.assertEqual(snapped.returncode, 0, snapped.stderr)
         self.assertGreater((self.folder / "cold.png").stat().st_size, 0)
         self.ask({"op": "serve", "path": ident})  # a page opened on it: the verbs read the file and serve nothing
@@ -192,9 +194,9 @@ class XbfStoreTest(store_fixtures.StoreCase):
 
         # A project's file nobody opened: its folder knows it, for a verb before anything is served as for a page.
         # A model outside every project: the library knows its .xbf.
-        # (A verb finds an id in the library alone: a project's file nobody opened is found by a page, not a verb.)
+        # A verb reads the file it is given.
         dropped_id = file_id(self.folder / "work" / "parts" / "dropped.xbf")
-        self.assertEqual(self.cli("inspect", built).returncode, 0)
+        self.assertEqual(self.cli("inspect", str(self.xbf("cube"))).returncode, 0)
         status, found = read(built)
         self.assertEqual((status, found["local"]["path"], found["local"]["project"]), (200, self.xbf("cube").as_posix(), None))
         status, found = read(dropped_id)
@@ -210,8 +212,8 @@ class XbfStoreTest(store_fixtures.StoreCase):
         self.assertEqual((status, gone), (404, {
             "error": f"no document {file_id(dropped)} is here",
             "hint": "open the file from where it is now, or run the model's script again"}))
-        refused = self.cli("inspect", file_id(dropped))
-        self.assertEqual((refused.returncode, f"no document {file_id(dropped)} is held" in refused.stderr), (2, True))
+        refused = self.cli("inspect", str(dropped))
+        self.assertEqual((refused.returncode, f"no document {dropped}" in refused.stderr), (2, True))
         self.assertEqual(read(derived_id(self.project / "cube.py", "cube"))[0], 404,
                          "an id of an earlier release's formula names nothing")
 
@@ -232,7 +234,7 @@ class XbfStoreTest(store_fixtures.StoreCase):
             except urllib.error.HTTPError as error:
                 return error.code, json.loads(error.read())
 
-        missing = f"no document {ident} is held"
+        missing = f"no document {self.xbf('cube')}"
         # Its worker holds its build still; its file is gone, so it is gone, to a page as to every verb.
         self.xbf("cube").unlink()
         status, gone = answer("GET", f"/api/documents/{ident}")
@@ -245,7 +247,7 @@ class XbfStoreTest(store_fixtures.StoreCase):
         self.assert_was(gone.pop("path"), self.xbf("cube"))
         self.assertEqual((status, gone), (404, {"error": f"no document {ident} is here",
                                                 "hint": "open the file from where it is now"}))
-        refused = self.cli("inspect", ident)
+        refused = self.cli("inspect", str(self.xbf("cube")))
         self.assertEqual((refused.returncode, missing in refused.stderr), (2, True))
         self.assertIsNone(self.state_of(ident))
         # Its script's next run writes the file again, and the document is back.
@@ -255,7 +257,7 @@ class XbfStoreTest(store_fixtures.StoreCase):
         self.assertEqual(answer("GET", f"/api/documents/{ident}")[0], 200)
         self.assertEqual(self.page(ident)[0], 200)
         self.assertEqual(answer("POST", "/api/home", {"action": "opened", "id": ident})[0], 200)
-        self.assertEqual(self.cli("inspect", ident).returncode, 0)
+        self.assertEqual(self.cli("inspect", str(self.xbf("cube"))).returncode, 0)
 
     def test_a_live_model_whose_xbf_another_process_rewrote_is_that_file_until_its_script_runs_again(self) -> None:
         ident = self.write("cube")
@@ -270,16 +272,16 @@ class XbfStoreTest(store_fixtures.StoreCase):
             return json.loads(done.stdout)
 
         def answered() -> tuple[str, list, list]:
-            """Its state and size by its path, and the size of what an export by its id writes."""
+            """Its state and size by its path, and the size of what an export of it writes."""
             summary = inspected()["summary"]
-            done = self.cli("export", ident, "exported.step")
+            done = self.cli("export", str(self.xbf("cube")), "exported.step")
             self.assertEqual(done.returncode, 0, done.stderr)
             exported = inspected(source=str(self.project / "exported.step"))["summary"]
             return summary["state"]["state"], summary["bounds"]["size"], exported["bounds"]["size"]
 
         self.assertEqual(answered(), ("live", [3.0, 2.0, 1.0], [3.0, 2.0, 1.0]))
         # Another model's .xbf copied over it in place, as git, a sync folder or cp writes it: the file is the
-        # document at once, for every verb, by its path and by its id, and a page on it follows to the file.
+        # document at once, for every verb and for a page on it, which follows to the file.
         shutil.copyfile(self.xbf("wide"), self.xbf("cube"))
         self.assertNotEqual(self.version(ident), version)
         self.assertEqual(answered(), ("file", [7.0, 2.0, 1.0], [7.0, 2.0, 1.0]))
@@ -346,7 +348,7 @@ class XbfStoreTest(store_fixtures.StoreCase):
         self.assertIn("the body ran", done.stderr)
         self.assertIn(warning, done.stdout)
         ident = file_id(declared)
-        self.assertIn(f"id: {ident}", done.stdout, "its id is its file's")
+        self.assertIn("\n  plate.step (written", done.stdout)
         self.assertEqual(sorted(path.name for path in self.project.iterdir()), ["plate.py", "plate.step"], "no .xbf")
         self.assertIsNone(self.entry(ident), "no document: nothing of it in the library")
         # Warm: taken from the worker's memory, nothing ran, and said again.

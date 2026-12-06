@@ -67,8 +67,7 @@ __all__ = ["OPERATIONS", "build_parser", "flagged", "kicad_export", "kicad_rules
 _ENGINE_SOURCES = {"export": "source", "snapshot": "document", "inspect": "document"}
 
 def source_word(document_type: str) -> str:
-    """What a type's runner takes, as a usage line says it: ``FILE``, or for ``xbf`` a document id or its
-    saved file."""
+    """What a type's runner takes, as a usage line says it: ``FILE``, or for ``xbf`` its saved file."""
     entry = DOCUMENT_TYPES[document_type]
     return f"FILE{entry.suffix}" if entry.held else "FILE"
 
@@ -467,17 +466,7 @@ def _checked_elsewhere(document_type: str, target: tuple[str, str], integration:
 
 def _named(source: Any) -> str:
     """A source as the library's runner in another environment takes it (``integration_env.call``): a file's
-    path made absolute, as this folder reads it, and a document id its file's path where this command finds it
-    (``cad._engine.api.LOCATE``), else as it is."""
-    from cad._engine.ids import is_id
-
-    if is_id(str(source)):
-        from cad._engine import api
-        from cad._cli.engine_verbs import found_here
-
-        found_here()
-        located = api._file_or_none(str(source))
-        return str(located) if located is not None else str(source)
+    path made absolute, as this folder reads it."""
     return str(Path(source).expanduser().resolve())
 
 
@@ -528,8 +517,7 @@ def _solve_elsewhere(document_type: str, target: tuple[str, str], integration: s
         options(study=keywords.get("study"), out=keywords.get("out"), occurrence=keywords.get("occurrence"),
                 deck=bool(keywords.get("deck")))
         python = integration_env.environment(integration, said)
-        # Paths as absolute text: the runner's process reads them as the command would, in this folder; a model's
-        # document id as it is.
+        # Paths as absolute text: the runner's process reads them as the command would, in this folder.
         plain = {name: str(Path(value).expanduser().resolve()) if isinstance(value, Path) else value
                  for name, value in keywords.items()}
         found = integration_env.call(python, document_type, target[1], [_named(value) for value in positional], plain)
@@ -886,15 +874,15 @@ def _typed(parser: argparse.ArgumentParser, document_type: str, operation: str, 
     """``parser`` (the command's, ``cad._cli.parser``) with the check that the source it reads
     as ``attribute`` is the type's and is there (``_refuse_other_type``): a source of another type, and a file
     that is not there, are the command line's failures, said the same for every type before anything runs. A source
-    that is a share's link is this computer's copy of it from then on, and refused where it has none
-    (``engine.cli.linked``)."""
+    that is a link is the file it names from then on, and refused where this computer has none
+    (``engine_verbs.linked``)."""
 
     def check(parsed: argparse.Namespace) -> None:
         source = getattr(parsed, attribute, None)
         if isinstance(source, str):
             from cad._cli.engine_verbs import linked
 
-            # A share's link: this computer's copy of it, the file it shared or its import's (``engine.cli.linked``).
+            # A link: the file it names on this computer (``engine_verbs.linked``).
             source = linked(source)
             setattr(parsed, attribute, source)
         if source is not None:
@@ -906,31 +894,27 @@ def _typed(parser: argparse.ArgumentParser, document_type: str, operation: str, 
 
 def _refuse_other_type(document_type: str, operation: str, source: str) -> None:
     """A source of another type, refused by name before anything runs (``Failure``, ``wrong_type``): a file
-    of another type or of no type, a model's document id given to a file's type, a file given to ``xbf`` but its
-    ``.xbf``; and a file of the type's that is not there (``not_found``), whichever the type. The verbs give each
-    runner a source of its own type (``cad._cli.verbs``): this holds the runners to it."""
+    of another type or of no type, a file given to ``xbf`` but its ``.xbf``; and a file of the type's that is not
+    there (``not_found``), whichever the type. The verbs give each runner a source of its own type
+    (``cad._cli.verbs``): this holds the runners to it."""
     from cad._engine.addresses import parts
-    from cad._engine.ids import is_id
     from cad._cli.errors import Failure
 
     given = parts(source)[0]  # a FILE#REF's file, a path that holds a '#' itself (project#1/part.step) whole
     entry = DOCUMENT_TYPES[document_type]
-    if is_id(given):
-        if not entry.held:
-            raise Failure(f"{source} is a model's document id, not a {entry.suffix} file", "wrong_type")
-        return
     script = given.partition("::")[0]
     if script.lower().endswith(".py"):
         # A model's script where its document is wanted: what builds the document.
         import shlex
 
         raise Failure(f"{source} is a model's script, not a document: `cad run {shlex.quote(script)}` builds its "
-                      "models, writes each one's .xbf and prints each one's id", "wrong_type")
+                      "models, writes each one's .xbf and prints its path", "wrong_type")
     suffix = Path(given).suffix
     found = by_extension(suffix) if suffix else None
     if found is not None and found.id != document_type:
         raise Failure(f"{source} is a {found.id}, not a {document_type}", "wrong_type")
     if found is None:
-        raise Failure(f"{source} is not a {document_type} file: it takes {' or '.join(entry.extensions)}", "wrong_type")
+        raise Failure(f"{source} is not a {document_type} file: it takes a file ({' or '.join(entry.extensions)}) or a "
+                      "link", "wrong_type")
     if not os.path.exists(os.path.expanduser(given)):
         raise Failure(f"no such file: {source}", "not_found")

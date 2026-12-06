@@ -58,8 +58,8 @@ _LOCAL_ONLY = {"inspect": frozenset({"--packages", "--urdf", "--strict"}), "snap
                "export": frozenset({"--as"}), "dfm": frozenset({"--printer"})}
 # What a source is to each server, said after (locally) or in place of (hosted) the parser's own words.
 _LOCAL_SOURCE = "A path is absolute."
-_HOSTED_SOURCE = ("The document: a file of the account's by its name (parts/bracket.xbf) or its id, or a link to one "
-                  "(https://cad.fun/p/<id>: the account's own document's or a share's).")
+_HOSTED_SOURCE = ("The document: its path in your account (parts/bracket.xbf) or a link (https://cad.fun/p/<id>: your "
+                  "own document's or a share's).")
 _LOCAL_DST = "An absolute path."
 _HOSTED_FORMAT = "The format to export to; the answer says where to download the file."
 # The parser's words a tool says otherwise: a call has no standard input (``cad snapshot``'s --job and --annotation
