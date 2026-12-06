@@ -12,6 +12,7 @@ import os
 import platform
 import re
 import shutil
+import sys
 import tempfile
 import textwrap
 import time
@@ -1013,6 +1014,40 @@ def made():
     return MADE
 """
 
+# A model whose code imports a module that reads the working folder as it loads: a library's, first in a body and as
+# the script loads, and one of its own.
+IMPORTING = """
+from pathlib import Path
+
+import build123d as bd
+from cad._engine import model
+
+import loadedlib
+
+MADE = bd.Box(float((Path(__file__).parent / "width.txt").read_text(encoding="utf-8")), 1, 1)
+
+
+@model("loaded.xbf")
+def loaded():
+    return bd.Compound(children=[MADE])
+
+
+@model("lazy.xbf")
+def lazy():
+    import lazylib
+
+    return bd.Box(3, 1, 1)
+
+
+@model("own.xbf")
+def own():
+    import ownmod
+
+    return bd.Box(3, 1, 1)
+"""
+# The module's load reads the working folder, as multiprocessing.process's does.
+FOLDER_AT_IMPORT = "import os\n\nORIGINAL_DIR = os.path.abspath(os.getcwd())\n"
+
 
 class WorkingFolderTest(unittest.TestCase):
     """A path relative to the working folder names that folder's file: a model whose body, or the load it is held to,
@@ -1081,6 +1116,31 @@ class WorkingFolderTest(unittest.TestCase):
         engine_restart.restart()
         self.assertEqual(self.build("beside", self.other)["cache"], {"used": True, "from": "xbf"})
         self.assertNotIn("folder", [row[0] for row in previous.of(self.folder / "beside.xbf")["inputs"]])
+
+    def test_a_library_module_that_reads_the_working_folder_as_it_loads_holds_no_model_to_it(self) -> None:
+        from cad._engine.kernel import trace
+
+        site = self.folder / "lib" / "site-packages"
+        site.mkdir(parents=True)
+        for name in ("loadedlib", "lazylib"):
+            (site / f"{name}.py").write_text(FOLDER_AT_IMPORT, encoding="utf-8")
+            self.addCleanup(sys.modules.pop, name, None)
+        (self.folder / "ownmod.py").write_text(FOLDER_AT_IMPORT, encoding="utf-8")
+        script = self.folder / "importing.py"
+        script.write_text(textwrap.dedent(IMPORTING), encoding="utf-8")
+        trace._library_roots.cache_clear()
+        self.addCleanup(trace._library_roots.cache_clear)
+        with mock.patch.object(sys, "path", [str(site), *sys.path]):
+            for name in ("loaded", "lazy"):  # each the first to import its module
+                with self.subTest(model=name):
+                    self.build(name, self.folder, script)
+                    self.assertNotIn("folder", [row[0] for row in previous.of(self.folder / f"{name}.xbf")["inputs"]])
+                    self.assertEqual(self.build(name, self.other, script)["cache"], {"used": True, "from": "memory"})
+            # The model's own module is loaded again each build, and reads the folder each time.
+            self.build("own", self.folder, script)
+            self.assertIn(["folder", "."], previous.of(self.folder / "own.xbf")["inputs"])
+            self.assertEqual(self.build("own", self.other, script)["cache"]["changed"],
+                             ["the working folder its relative paths resolve in is other, not ."])
 
     def test_a_path_resolved_where_realpath_asks_the_working_folder_first_reads_it_only_when_relative(self) -> None:
         # Windows' os.path.realpath before Python 3.13 asks os.getcwd() first, whatever the path, and Path.resolve

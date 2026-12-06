@@ -587,9 +587,12 @@ def _cwd_read() -> None:
     load (``_load_relative``). A name made absolute against the working folder before it is opened
     (``Path("cfg.json").resolve()``, ``Path.cwd() / "cfg.json"``, ``os.path.abspath("cfg.json")``) names that
     folder's file as the relative name does. The engine's own reading is not the model's: the innermost frame of
-    first-party code or the engine's (``_whose``) says whose it is. On a thread the model's code started, it is read
-    for what the thread works for (``_working_for``): the body running in its run, or its load; on any other while
-    something builds, where the model's code asked (``_borrowed``), for whatever builds."""
+    first-party code or the engine's (``_whose``) says whose it is. Nor is a library module's as it loads, under the
+    import system (``multiprocessing.process`` keeps the folder it began in): the process keeps the module, so only
+    the first build to import it reads the folder, and no build after it could be held to it alike. On a
+    thread the model's code started, it is read for what the thread works for (``_working_for``): the body running
+    in its run, or its load; on any other while something builds, where the model's code asked (``_borrowed``), for
+    whatever builds."""
     if getattr(_LOCAL, "hashing", False) or getattr(_LOCAL, "cwd", False):
         return
     log = getattr(_LOCAL, "sampling", None)
@@ -618,6 +621,8 @@ def _cwd_read() -> None:
         if _path_asked(frame):
             return
         while frame is not None:
+            if str(frame.f_globals.get("__name__", "")).partition(".")[0] in ("importlib", "zipimport"):
+                return  # a library's module as it loads
             whose = _whose(frame.f_code.co_filename)
             if whose == "engine":
                 return
