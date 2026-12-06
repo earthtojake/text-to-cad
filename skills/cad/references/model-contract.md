@@ -145,13 +145,9 @@ uncached`) and named under it (`not retained: ...`):
   shape no keyed call made): keep such data beside the shape, in a dict by label.
 - **A file read past the engine's readers**: [inputs](#inputs).
 - **A program the body runs** (`subprocess.run`, `os.system`, a `multiprocessing` pool)
-  or a server it connects to: what comes back is in no file, so the body runs on every
-  build, and so does one made of what the script's load asked a program. Read the files
-  the program would read in the body itself.
-- **A file a thread reads** (a `ThreadPoolExecutor`, `threading.Thread`,
-  `asyncio.to_thread`): the engine cannot tell which body it went to, so the body runs on
-  every build, and so does one made of what a thread read as the script loaded. Read the
-  files in the body itself; a pool that only computes keeps the body's key.
+  or a server it connects to: what comes back is in no file its key holds.
+- **A file a thread of the body's reads** (a `ThreadPoolExecutor`, `asyncio.to_thread`):
+  the engine cannot tell which body it went to.
 
 What the engine cannot see is yours to keep out of a body. Beside the clock, environment
 variables and randomness, that is a file only tested for (`Path.exists`) and state one
@@ -250,9 +246,7 @@ def rig():
 - **Every file the body's Python opens** for reading is an input too: `open`,
   `json.load`, `Path.read_text`, `np.loadtxt`. A file opened only for writing is not.
 - **Every folder the body lists** is an input by its names: `glob`, `os.listdir`,
-  `os.walk`, `Path.iterdir`. A file added, removed or renamed there re-runs the body,
-  whatever the pattern it listed with, so list a folder of the inputs alone (`parts/`),
-  not the script's own, where the run writes its files.
+  `os.walk`, `Path.iterdir`. A file added, removed or renamed there re-runs the body.
 - **build123d's `import_step`, `import_brep` and `import_stl`** are inputs by the file's
   bytes as the engine's readers are. Prefer `step.read` (names, colours, materials, the
   assembly tree) and `xbf.read` (fastest); `import_stl` makes a mesh, which no model
