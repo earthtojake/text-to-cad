@@ -394,9 +394,8 @@ one) is where it is already saved: `resolveAttachmentPaths(context)` waits for
 them all. Producers freeze resource and selection identity before
 asynchronous capture. Blob URLs are delivery leases, never portable identity.
 
-A reference contains a workspace-file identity (the file's absolute path,
-`/`-separated: `/a/b.step`, `C:/a/b.step`; validation rejects any other spelling), a
-`cad-model` identity (a document the engine holds by its id alone: `path` is the id), or an
+A reference contains a workspace-file identity (the file's absolute path, a model's its `.xbf`,
+`/`-separated: `/a/b.step`, `C:/a/b.step`; validation rejects any other spelling), or an
 HTTP(S) URL (a document by its link, a shared model's page) plus a tagged
 selection: `whole-resource`, `text-range`, or `cad-selector`. Text positions are
 zero-based UTF-16 with an exclusive end. CAD selectors use the engine's

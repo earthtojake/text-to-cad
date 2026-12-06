@@ -33,11 +33,12 @@ test("an element name is what the engine's naming says it is, and anything else 
   }
 });
 
-test("every document the engine draws is named in its grammar: an .xbf, a STEP, a document by its id", () => {
-  for (const path of ["/w/kit.xbf", "/w/KIT.XBF", "/w/kit.step", "/w/Kit.STEP", "/w/kit.stp", "6f1c2a4e-1b2c-5d3e-8f4a-0123456789ab"]) {
+test("every document the engine draws is named in its grammar by its file: an .xbf, a STEP; a document's id names none", () => {
+  for (const path of ["/w/kit.xbf", "/w/KIT.XBF", "/w/kit.step", "/w/Kit.STEP", "/w/kit.stp"]) {
     assert.ok(isEngineRefFile(path), path);
   }
-  for (const path of ["/w/kit.xbf.py", "/w/kit.step.py", "/w/arm.urdf", "/w/plate.stl", "/w/plate.dxf", "", "6F1C2A4E-1B2C-5D3E-8F4A-0123456789AB"]) {
+  for (const path of ["/w/kit.xbf.py", "/w/kit.step.py", "/w/arm.urdf", "/w/plate.stl", "/w/plate.dxf", "",
+    "6f1c2a4e-1b2c-5d3e-8f4a-0123456789ab", "6F1C2A4E-1B2C-5D3E-8F4A-0123456789AB"]) {
     assert.ok(!isEngineRefFile(path), path);
   }
 });

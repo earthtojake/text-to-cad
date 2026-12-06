@@ -29,7 +29,7 @@ const structureOf = ({ wall = 2, holes = 6 } = {}) => ({ parameters: [
   { name: 'gap', value: 0.5, kind: 'float', min: 0, max: 1, step: null, unit: null, writable: false, reason: 'expression', source: 'bracket.py' },
 ] });
 const modelDocument = (structure: object) => ({ source: { kind: 'xbf', doc: ID }, structure });
-const resource = { kind: 'cad-model', path: ID } as const;
+const resource = { kind: 'workspace-file', path: '/work/bracket.xbf' } as const;
 const face = { resource, target: { kind: 'cad-selector', selectors: ['base/f:base.extrude1.2'] } } as const;
 
 function Tab({ held, document, copied = null, drawn = null, onEdit = null, host: given = null }: { held: any, document: any, copied?: string[] | null, drawn?: (string | null)[] | null, onEdit?: (() => void) | null, host?: object | null }) {

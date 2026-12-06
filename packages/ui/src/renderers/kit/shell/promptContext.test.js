@@ -4,8 +4,8 @@ import { formatPromptMessage } from "@cad/core/prompt";
 
 import { createViewPromptContext, subjectReference } from "./promptContext.js";
 
-// A model's document, as the view names it (by its id), and what a share's host names it by instead.
-const resource = { kind: "cad-model", path: "1024a2f2-2b65-5151-8299-282973f2a9fc", revision: "build 1" };
+// A model's document, as the view names it (by its .xbf), and what a share's host names it by instead.
+const resource = { kind: "workspace-file", path: "/m/base.xbf", revision: "build 1" };
 const face = { resource, target: { kind: "cad-selector", selectors: ["base/f:base.extrude1.2"] } };
 const link = "https://cad.example/AbCdEfGhIjKlMnOpQrSt_-";
 const subject = { resource: { kind: "url", url: link } };

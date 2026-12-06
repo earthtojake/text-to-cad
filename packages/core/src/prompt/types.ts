@@ -1,8 +1,6 @@
-/** Portable identity: a file by its absolute path, a model by its document id; delivery addresses (HTTP/blob URLs) do not identify files. */
+/** Portable identity: a file by its absolute path (a model's, its .xbf); delivery addresses (HTTP/blob URLs) do not identify files. */
 export type ResourceRef =
   | { kind: 'workspace-file'; path: string; revision?: string }
-  /** A document the engine holds by its id alone (a model's): `path` is the id, never a filesystem path. */
-  | { kind: 'cad-model'; path: string; revision?: string }
   /** A document by its link (a shared model's page): whole, or what is picked in it, in either selector grammar. */
   | { kind: 'url'; url: string; revision?: string };
 /** Zero-based UTF-16 coordinates; text ranges have an exclusive end. */

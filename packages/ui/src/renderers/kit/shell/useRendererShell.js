@@ -506,10 +506,10 @@ export function useRendererShell({
   const annotationNow = useCallback(() => (annotationRef.current.items.length ? annotationDocumentOf(annotationRef.current.items, annotationUnits) : null), [annotationUnits]);
   const resourceRef = useRef(resource);
   resourceRef.current = resource;
-  // The file a prompt's views render: the one shown, by its absolute path (a model's document by its id).
+  // The file a prompt's views render: the one shown, by its absolute path (a model's, its .xbf).
   const promptFile = useCallback(() => {
     const shown = liveResourceRef.current?.() || resourceRef.current;
-    return shown?.kind === "workspace-file" || shown?.kind === "cad-model" ? shown.path : null;
+    return shown?.kind === "workspace-file" ? shown.path : null;
   }, []);
   // Quick Edit's snapshot, read at the press: the current view and the views with ink, and the ink, which the page
   // makes the packet of (`quickEditPrompt.js`), for every host alike.
