@@ -417,6 +417,34 @@ class SheetWarningTests(unittest.TestCase):
         self.assertIn("'TOP' is printed over the line of '40'", across[0])
         self.assertEqual(label_on_line(-12), [], "a row above it, the label is clear of the line")
 
+    def test_annotation_printed_over_the_part_s_own_edges_says_so(self) -> None:
+        """A dimension between inside points whose offset does not clear the geometry runs its line across
+        the part's edges, and a note set down on the part prints over them: each is reported, naming the
+        view; clear of the part, neither is."""
+        from cad.eng_drawing import Sheet, _render_sheet
+
+        def drawn(offset=None, note=None):
+            sheet = Sheet("A4")
+            top = sheet.view(_part(), "top", at=(100, 120))
+            if offset is not None:
+                # across the hole: the line at the hole's centre runs through its circle
+                top.dim((0, 5, 10), (20, 5, 10), orientation="h", offset=offset)
+            if note is not None:
+                top.note("CHECK", (0, 0, 10), offset=note)
+            notices: list[str] = []
+            _render_sheet(sheet, index=1, count=1, label="edges", warnings=notices)
+            return [n for n in notices if "annotation overlaps" in n]
+
+        through = drawn(offset=0)
+        self.assertEqual(len(through), 1, through)
+        self.assertIn("'20' is printed over an edge of the TOP view", through[0])
+        self.assertEqual(drawn(offset=25), [], "raised clear of the part, the dimension is quiet")
+
+        on_edge = drawn(note=(5, 10))
+        self.assertEqual(len(on_edge), 1, on_edge)
+        self.assertIn("'CHECK' is printed over an edge of the TOP view", on_edge[0])
+        self.assertEqual(drawn(note=(5, 25)), [], "set down off the part, the note is quiet")
+
     def test_a_vertical_dimension_value_is_boxed_as_it_is_turned(self) -> None:
         """A vertical dimension's value is drawn turned 90 degrees, so it is judged by the turned text's
         box: clear of the next row's line it is quiet; across that line it is still reported."""
