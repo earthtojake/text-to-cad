@@ -70,3 +70,31 @@ test('scene caps use normal look colors under highlights and update with a new l
   assert.equal(cap.material.color.getHex(),0xe9a451);
   clip.dispose(); scene.dispose();
 });
+
+// What a camera draws, walked as three's renderer walks a scene: an object not `visible` takes what
+// is under it, a failed layer test leaves out only the object itself.
+function drawnStencils(object, camera = new THREE.Layers(), out = []) {
+  if (!object.visible) return out;
+  if (object.isMesh && object.name === "Section stencil" && object.layers.test(camera)) out.push(object.parent.userData.objectPath);
+  for (const child of object.children) drawnStencils(child, camera, out);
+  return out;
+}
+
+test("a part hidden or isolated away draws no cap of its cut, whether left out before or after the clip", () => {
+  const scene = twoBoxes();
+  const stage = new THREE.Scene(); stage.add(scene.object3D);
+  const clip = createSceneClip(THREE, { stage });
+  const settings = { enabled: true, axis: "y", at: 5 };
+  clip.sync(scene, settings);
+  assert.deepEqual(drawnStencils(stage), ["o1", "o1", "o2", "o2"], "the plane cuts both boxes");
+  scene.setHiddenParts(["o2"]);
+  assert.deepEqual(drawnStencils(stage), ["o1", "o1"], "a hidden box's cut is not capped");
+  clip.sync(scene, settings);
+  assert.deepEqual(drawnStencils(stage), ["o1", "o1"], "nor after the clip is placed again");
+  scene.setHiddenParts([]);
+  scene.setFocusedParts(["o2"]);
+  assert.deepEqual(drawnStencils(stage), ["o2", "o2"], "only the isolated box is capped");
+  scene.setFocusedParts([]);
+  assert.deepEqual(drawnStencils(stage), ["o1", "o1", "o2", "o2"], "shown again, both are capped");
+  clip.dispose(); scene.dispose();
+});

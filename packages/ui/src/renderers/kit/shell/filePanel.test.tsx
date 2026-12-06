@@ -77,13 +77,13 @@ it("each file keeps its own panel — open or closed, its width, its tab — and
   stackWrites.length = 0;
   const kept = { state: {} };
   let page = tab(kept);
-  expect(await panel()).toEqual({ open: true, width: 232, tab: null });
+  expect(await panel()).toEqual({ open: true, width: 216, tab: null });
   press('300'); press('layers'); press('toggle');
   expect(await panel()).toEqual({ open: false, width: 300, tab: 'layers' });
   // Another file: its own panel, at the defaults, not the first file's.
   await page.show(B);
   await screen.findByTestId('panel');
-  expect(await panel()).toEqual({ open: true, width: 232, tab: null });
+  expect(await panel()).toEqual({ open: true, width: 216, tab: null });
   press('260');
   expect(await panel()).toEqual({ open: true, width: 260, tab: null });
   // Each is in its own file's view, and nothing in the tab's settings.
@@ -166,11 +166,11 @@ it("draws one width at every view width, its grip bounded by 200 and 480px whate
   }
   const read = () => [screen.getByTestId('width').textContent, screen.getByTestId('max').textContent];
   const view = render(<Capped />);
-  expect(read()).toEqual(['232', '480']);
+  expect(read()).toEqual(['216', '480']);
   resize(700);
-  expect(read()).toEqual(['232', '480']);
+  expect(read()).toEqual(['216', '480']);
   resize(1440);
-  expect(read()).toEqual(['232', '480']);
+  expect(read()).toEqual(['216', '480']);
   view.unmount();
   render(<Capped stored={660} />);
   expect(read()).toEqual(['480', '480']);

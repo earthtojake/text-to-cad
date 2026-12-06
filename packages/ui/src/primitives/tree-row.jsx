@@ -25,9 +25,11 @@ export const TREE_GLYPH_STROKE = 1.5;
 export const TREE_ROW_DENSE_ICON_CLASS = TREE_GLYPH_CLASS;
 /**
  * A row's name: its button (or span) after the glyph slot, the label first to truncate and its muted
- * detail 4px after it, ending 8px before the row's right end, on the panel's right line.
+ * detail 4px after it, ending 8px before the row's right end, on the panel's right line. Its keyboard
+ * focus is drawn by the row (`TreeRowSurface`): the name fades out under the row's actions by a mask,
+ * which would clip a ring of its own.
  */
-export const TREE_ROW_NAME_CLASS = 'flex h-full min-w-0 flex-1 items-center gap-1 rounded pr-2 text-left focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring';
+export const TREE_ROW_NAME_CLASS = 'tree-row-name flex h-full min-w-0 flex-1 items-center gap-1 rounded pr-2 text-left focus-visible:outline-none';
 
 // Where a row's geometry comes from: whoever holds the rows sets these once (the view's panel, `PanelSurface.jsx`:
 // its rows hang half its inset out past it, `--tree-row-hang`, their fill reaching that far, and pad half its inset,
@@ -47,7 +49,7 @@ const rowPadding = depth => (depth ? `calc(${PAD} + ${depth * TREE_INDENT_PX}px)
  * takes the slot instead of an icon), never two, so every name at a level starts on one column — its
  * name (`TREE_ROW_NAME_CLASS`: `TreeRowName` and `TreeRowDetail`), then its actions (`TreeRowActions`),
  * `actions` of them, which the name fades out under. Without a `depth` (the explorer's rows) the caller pads it. `dense`: the panel's text,
- * its names at full strength.
+ * its names at full strength. While its name has the keyboard (`:focus-visible`) the row draws the ring, 2px inside its edge, in `--ring`.
  */
 export const TreeRowSurface = forwardRef(function TreeRowSurface({
   as: Component = 'div', active = false, cursor = false, dense = false, depth = null, actions = 0, className, style, children, ...props
@@ -56,7 +58,7 @@ export const TreeRowSurface = forwardRef(function TreeRowSurface({
   return <Component ref={ref} className={cn(
     'relative flex min-w-0 w-full items-center gap-1 rounded-md text-left font-normal transition-colors', owned ? 'pr-0' : 'pr-2', dense ? 'text-ui' : 'text-xs',
     active ? 'bg-brand-subtle text-foreground' : cn(dense ? 'text-foreground' : 'text-foreground/80', 'hover:bg-accent/50'),
-    cursor && !active && 'bg-accent/30', className
+    cursor && !active && 'bg-accent/30', 'has-[.tree-row-name:focus-visible]:ring-2 has-[.tree-row-name:focus-visible]:ring-inset has-[.tree-row-name:focus-visible]:ring-ring', className
   )} data-tree-row="" style={{
     height: dense ? 'var(--cad-row)' : 'var(--cad-row-sm)',
     ...(owned ? { paddingLeft: rowPadding(depth), marginInline: `calc(${HANG} * -1)`, width: `calc(100% + 2 * ${HANG})` } : null),

@@ -1,3 +1,4 @@
+import type { CadWorkspaceService } from '@cad/core/client';
 import type { PromptContextPort } from '@cad/core/prompt';
 import type { FileActions, FileSource } from '../file-viewer/types.js';
 import type { ControlCount } from '../usage/controls.js';
@@ -72,6 +73,7 @@ export interface DownloadPort {
   remember?(value: ExportRecord[]): void;
 }
 export interface ViewerHost {
+  background?: CadWorkspaceService['background'];
   downloads?: DownloadPort;
   files: FileSource;
   fileActions?: FileActions;
@@ -90,6 +92,19 @@ export interface ViewerHost {
     openFile?(path: string): void;
     home?(): void;
   };
+  /**
+   * The person's navigation: the control every 3D view's corner turns the camera with, the axis balls (`axes`, the
+   * default) or the view cube (`cube`), and Display's Navigation row that changes it. Kept for every CAD view by the host
+   * (`CadViewer` reads and keeps it through its client's `navigation`: `useNavigationGizmo`). Absent: the axis balls, and
+   * no row.
+   */
+  navigationGizmo?: { value: 'axes' | 'cube'; onChange(value: 'axes' | 'cube'): void } | null;
+  /**
+   * Whether the person's 3D views show the floor grid (on by default), and Display's Show grid that changes it: kept for
+   * every CAD view by the host as `navigationGizmo` is (`CadViewer`: its client's `grid`, `useShowGrid`). Absent: each
+   * file keeps its own, as before.
+   */
+  showGrid?: { value: boolean; onChange(value: boolean): void } | null;
   /** The navbar's links: the version, X, Discord, GitHub and new issues. A host with none gets none. */
   links?: ViewerLinks;
   /**

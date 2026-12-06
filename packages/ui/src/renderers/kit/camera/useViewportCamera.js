@@ -4,7 +4,7 @@ import { runtimeModelKeyMatches } from "@cad/core/lib/viewer/modelRuntime.js";
 import { requestSceneFrame } from "../viewport/sceneFrames.js";
 import { CAMERA_TOUCH, fitCamera, touchCamera } from "./cameraTouch.js";
 import { perspectiveSnapshotEqual, perspectiveSnapshotMatchesScene, resolvePerspectiveSnapshot } from "@cad/core/lib/perspective.js";
-import { VIEW_CUBE_DRAG_RAD_PER_PX, VIEW_PLANE_FACE_BY_ID, applyOrbitDelta, readViewPlaneOrientation, runtimeFramingBounds } from "./viewportCameraKit.js";
+import { VIEW_CUBE_DRAG_RAD_PER_PX, VIEW_PLANE_FACE_BY_ID, WORLD_UP, applyOrbitDelta, readViewPlaneOrientation, runtimeFramingBounds } from "./viewportCameraKit.js";
 import { turnSense } from "./turntable.js";
 
 /**
@@ -146,6 +146,19 @@ export function useViewportCamera({
     if (turned) touchCamera(runtime, CAMERA_TOUCH.VIEW_CUBE);
     return turned;
   }, []);
+  // The axis balls' Flip from a view between the presets (`navigationGizmo.js`'s `flipTarget`): the camera turned to look
+  // from `direction` (from the target to the eye), its target and distance kept, landing upright, as a face does.
+  const turnViewTo = useCallback((direction) => {
+    const runtime = runtimeRef.current;
+    if (!runtime || !Array.isArray(direction) || direction.length !== 3) {
+      return false;
+    }
+    activeViewPlaneFaceRef.current = "";
+    setActiveViewPlaneFace("");
+    const turned = transitionCameraToViewPreset(runtime, { direction, up: WORLD_UP });
+    if (turned) touchCamera(runtime, CAMERA_TOUCH.VIEW_CUBE);
+    return turned;
+  }, []);
   // Dragging the view cube orbits the camera, as dragging Fusion's does: the cube turns with
   // the pointer, so the camera turns the other way. Same orbit as the arrow keys, over the poles
   // too; the drag's sideways sense is picked on its first move (`starts`) and held to its end.
@@ -176,6 +189,7 @@ export function useViewportCamera({
   }, []);
   return {
     activateViewPlaneFace,
+    turnViewTo,
     orbitFromViewCube,
     applyInitialPerspective,
     emitPerspectiveChange,

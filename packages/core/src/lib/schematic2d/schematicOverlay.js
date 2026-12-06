@@ -12,6 +12,7 @@
  * millimetres (`plot2d`'s page space).
  */
 import { schematicColors, schematicItemColor } from "../plot2d/theme.js";
+import { SELECTION_COLORS, rgbOf } from "../viewportTheme.js";
 
 /**
  * The schematic's highlight on its sheet, by appearance: the viewer's blue, dark enough to read on the
@@ -19,11 +20,13 @@ import { schematicColors, schematicItemColor } from "../plot2d/theme.js";
  */
 export const SCHEMATIC_OVERLAY_COLORS = Object.freeze({
   light: Object.freeze({
-    selection: "#1f6feb", shadow: "rgba(31, 111, 235, 0.28)", hover: "rgba(31, 111, 235, 0.22)", edge: "#B4B4B4",
+    selection: SELECTION_COLORS.light.ink, shadow: `rgba(${rgbOf(SELECTION_COLORS.light.ink)}, 0.28)`,
+    hover: `rgba(${rgbOf(SELECTION_COLORS.light.ink)}, 0.22)`, edge: "#B4B4B4",
     dim: "rgba(245, 244, 239, 0.72)"
   }),
   dark: Object.freeze({
-    selection: "#8dc5ff", shadow: "rgba(141, 197, 255, 0.3)", hover: "rgba(141, 197, 255, 0.24)", edge: "#6B6B6B",
+    selection: SELECTION_COLORS.dark.ink, shadow: `rgba(${rgbOf(SELECTION_COLORS.dark.ink)}, 0.3)`,
+    hover: `rgba(${rgbOf(SELECTION_COLORS.dark.ink)}, 0.24)`, edge: "#6B6B6B",
     dim: "rgba(28, 28, 28, 0.72)"
   })
 });

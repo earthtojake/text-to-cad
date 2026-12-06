@@ -32,8 +32,10 @@ export function syncSectionCaps(runtime, clipPlane, settings = null) {
     return;
   }
   // Reuse cached bounds; uncut parts need no stencil passes. Stencils stay
-  // under their display mesh, so hiding/showing a part takes effect without
-  // a Clip update. With no stencil pixels its cap writes nothing.
+  // under their display mesh and share its layers, so hiding/showing a part
+  // takes effect without a Clip update, whether by `visible` (which three
+  // passes down) or by layers (which it does not: a child of a mesh no camera
+  // draws is still drawn). With no stencil pixels its cap writes nothing.
   const records = (runtime.displayRecords || []).filter(record => {
     const mesh = record.mesh;
     if (!mesh?.geometry) return false;
@@ -83,6 +85,7 @@ export function syncSectionCaps(runtime, clipPlane, settings = null) {
         const mesh = new THREE.Mesh(record.mesh.geometry, stencilMaterial);
         mesh.name = 'Section stencil';
         mesh.raycast = () => {};
+        mesh.layers = record.mesh.layers;
         record.mesh.add(mesh);
         return mesh;
       });

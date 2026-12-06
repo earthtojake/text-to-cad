@@ -75,7 +75,9 @@ const LOAD_STAGES = Object.freeze({
       message: "The harness file could not be loaded.", reload: true } }
   },
   // Not loading, and no scene to work on yet: the chrome is up, and idle.
-  unready: { load: {}, scene: false }
+  unready: { load: {}, scene: false },
+  // Opening: loading with no scene on screen yet, the view's loading cover up.
+  opening: { load: { busy: true }, scene: false }
 });
 
 /** One triangle, as the kit's scene contract (`kit/scene.js`) sees it; a sibling (Preview's) draws `shared`'s. */

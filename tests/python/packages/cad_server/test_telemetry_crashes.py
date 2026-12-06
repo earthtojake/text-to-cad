@@ -59,11 +59,13 @@ class _Output(io.RawIOBase):
         return len(data)
 
 
-def _output(test: unittest.TestCase, gone) -> io.TextIOWrapper:
-    """``_Output`` as Python wraps a standard stream (line-buffered text over a buffer), freed of its failure as the
-    test ends so that nothing it still holds is complained about."""
+def _output(test: unittest.TestCase, gone, *, buffered: bool = True) -> io.TextIOWrapper:
+    """``_Output`` as Python wraps a standard stream (line-buffered text over a buffer, or, unbuffered as ``-u`` and
+    ``PYTHONUNBUFFERED`` make it, text written straight through to the descriptor), freed of its failure as the test
+    ends so that nothing it still holds is complained about."""
     raw = _Output(gone)
-    stream = io.TextIOWrapper(io.BufferedWriter(raw), encoding="utf-8", line_buffering=True)
+    stream = (io.TextIOWrapper(io.BufferedWriter(raw), encoding="utf-8", line_buffering=True) if buffered
+              else io.TextIOWrapper(raw, encoding="utf-8", write_through=True))
 
     def free() -> None:
         raw.gone = None
@@ -591,6 +593,36 @@ class CommandCrashTest(unittest.TestCase):
             self.assertEqual(cli.main(["no-such-command", "--json"]), 1)
         self.assertEqual(stderr.getvalue(), "cad: could not write its output: Operation timed out\n")
         self.assertEqual(self.crashes(), [])
+
+    def test_an_answer_whose_write_leaves_nothing_to_flush_on_a_closed_output_stops_quietly_and_reports_nothing(
+            self) -> None:
+        import signal
+
+        from cad.results import CheckResult
+        from cad_server import cli
+        from cad_server._internal.cli_from_function import emit
+        from cad_server.cli.document_types import _verdict
+
+        closed = 128 + signal.SIGPIPE if hasattr(signal, "SIGPIPE") else 1
+        # A check's answer (`cad step dfm --json`: `_verdict`) and a study's (`cad step solve`: `emit`) on a stdout
+        # whose reader left, as Windows says it (EINVAL or EPIPE), where there is no `poll` to ask: written unbuffered
+        # (`-u`, PYTHONUNBUFFERED), or in one write larger than the stream's buffer, it leaves nothing in the buffer
+        # for a flush to fail on. No traceback, nothing reported, and the status of a reader gone.
+        answer = CheckResult(ok=True, path=Path("part.step"), summary="x" * 300_000)
+        renderers = {"_verdict": lambda: _verdict(lambda: answer, prog="cad step dfm", as_json=True,
+                                                  source="part.step"),
+                     "emit": lambda: emit(lambda: answer, prog="cad step solve", as_json=False)}
+        for renderer, run in renderers.items():
+            for gone in (_einval, lambda: BrokenPipeError(errno.EPIPE, "Broken pipe")):
+                for buffered in (False, True):
+                    with self.subTest(renderer=renderer, error=gone().__class__.__name__, buffered=buffered):
+                        self.handed.reset_mock()
+                        stderr = io.StringIO()
+                        with mock.patch.object(sys, "stdout", _output(self, gone, buffered=buffered)), \
+                                mock.patch.object(sys, "stderr", stderr), mock.patch.object(cli, "_tell"), \
+                                mock.patch.object(cli, "_run", lambda *_: run()):
+                            self.assertEqual(cli.main(["step", "dfm", "--json"]), closed)
+                        self.assertEqual((stderr.getvalue(), self.crashes()), ("", []))
 
     def test_a_commands_reported_failure_is_a_crash_only_when_it_is_a_mistake_in_cadgens_code(self) -> None:
         import io

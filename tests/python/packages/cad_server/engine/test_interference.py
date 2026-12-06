@@ -109,11 +109,23 @@ class CommandTest(unittest.TestCase):
         self.assertIn(["kit/bar", "kit/stop"],
                       [row["refs"] for row in result["findings"] if row["code"] == "overlapping_parts"])
 
+        # Swept a step at a time, the bar meets the stop over the end of the sweep alone: said as the run it does.
+        swept = self.check("--fit", "press", "base", "--sweep", "elbow", "0", "25", "--step", "10")
+        self.assertEqual(swept.returncode, 1, swept.stderr)
+        self.assertRegex(swept.stdout, r"\n  kit/bar: shares [\d.]+ mm\^3 with kit/stop \(elbow 20 to 25\)\n")
+        self.assertIn("5 parts at 5 poses", swept.stdout.splitlines()[-1])
+
         # What the document does not answer is refused by name, before anything is measured: status 2.
         for flags, words in ((("--pose", "up"), "pose: the document has no mechanism state 'up'"),
                              (("--pose", "swing@1"), "pose: the document has no configuration sequence 'swing'"),
                              (("--fit", "lid*", "base"), "fit: 'lid*' matches no part or assembly of kit"),
-                             (("--fit", "press"), "argument --fit: expected 2 arguments")):
+                             (("--fit", "press"), "argument --fit: expected 2 arguments"),
+                             (("--sweep", "elbow", "0", "90", "--sweep", "wrist", "0", "90"),
+                              "--sweep is one joint or coupling a check"),
+                             (("--sweep", "elbow", "0", "ninety"), "--sweep elbow runs between two numbers"),
+                             (("--sweep", "elbow", "0", "90", "--step", "0.01"), "is 9,001 poses, over the 1,441"),
+                             (("--step", "5",), "step is a sweep's"),
+                             (("--sweep", "wrist", "0", "90"), "pose: ")):
             refused = self.check(*flags)
             self.assertEqual(refused.returncode, 2, refused.stdout)
             self.assertIn(words, refused.stderr)

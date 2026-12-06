@@ -58,6 +58,7 @@ import { createWheelGesture } from "./wheelGesture.js";
 import { doubleClickFits } from "./dom.js";
 import { DOUBLE_CLICK_WAIT_MS, DOUBLE_TAP_MS } from "./touchGestures.js";
 import { capturePointer, releasePointer } from "../../../lib/pointerCapture.js";
+import { readFitClearance } from "../../../lib/fitClearance.js";
 
 /** Wheel notches to zoom factor. A notch is ~100 px of delta on most mice. */
 const WHEEL_ZOOM_SPEED = 0.0015;
@@ -95,10 +96,10 @@ const wheelZoomFactor = (pixels, pinch) => Math.exp(-pixels * (pinch ? PINCH_WHE
  *   double-click is (a schematic's sheet symbol entered, answering true); else, under Select, it fits (`doubleClickFits`).
  * @param {boolean} [options.middlePan]  A press of the middle button pans.
  * @param {boolean} [options.orbitPan]  The 3D views' pans: a right-button drag, and a primary drag with Ctrl, Cmd or Shift.
- * @param {(bounds: readonly number[], width: number, height: number, options: { top: number }) => object} [options.fitBox]
+ * @param {(bounds: readonly number[], width: number, height: number) => object} [options.fitBox]
  *   The fit: drawing2d's by default (a 16px gutter); a board's leaves more (`plot2d`'s `fitBoardBounds`).
- * @param {boolean} [options.clearStrip]  The fit keeps clear of the view's tool strip over its top, as a
- *   drawing's does: the room the frame measures as `--cad-tools-bottom`.
+ * @param {boolean} [options.clearStrip]  The fit keeps clear of the view's tool strip over its top and Quick Edit over its
+ *   bottom, as a drawing's does (`lib/fitClearance.js`); a view that does not frames on the whole pane.
  * @param {boolean} [options.suspended]  The view is covered by another that took the whole page (Preview), the frame's
  *   chrome put away with it: the canvas keeps its size, its view and its fit as they were, whatever the pane and the
  *   strip do meanwhile, so it is uncovered exactly as it was left; a pane that really changed size is taken up after.
@@ -126,8 +127,9 @@ export function useFlatCanvasView({ content, bounds, restored = null, colorSchem
   clearStripRef.current = clearStrip;
   const suspendedRef = useRef(suspended);
   suspendedRef.current = suspended;
-  // The strip's room as last read while the view was its own: what a fit keeps clear of while it is suspended.
-  const stripRef = useRef(0);
+  // What the chrome covered of the pane (`lib/fitClearance.js`), as last read while the view was its own: what a fit
+  // keeps clear of while it is suspended.
+  const clearanceRef = useRef({ top: 0, bottom: 0 });
   const schemeRef = useRef(colorScheme);
   schemeRef.current = colorScheme;
   const onViewMovedRef = useRef(onViewMoved);
@@ -179,15 +181,23 @@ export function useFlatCanvasView({ content, bounds, restored = null, colorSchem
     paint();
   }, [paint]);
 
-  /** The fit of the picture on a pane of `width` × `height`, clear of the view's strip where it keeps clear of it. */
-  const fitOn = useCallback((width, height) => {
-    const frame = clearStripRef.current ? containerRef.current?.closest?.("[data-slot=cad-file-view]") : null;
-    // Suspended, the strip is put away and measures nothing: the room it had stands.
-    const read = frame && !suspendedRef.current ? Number.parseFloat(getComputedStyle(frame).getPropertyValue("--cad-tools-bottom")) : NaN;
-    const strip = !frame ? 0 : suspendedRef.current ? stripRef.current : Number.isFinite(read) ? read : 0;
-    stripRef.current = strip;
-    return fitBoxRef.current(boundsRef.current, width, height, { top: strip });
+  /** What the chrome covers of the pane, read as a fit runs (`lib/fitClearance.js`); suspended, what it covered stands. */
+  const readClearance = useCallback(() => {
+    if (suspendedRef.current) return clearanceRef.current;
+    clearanceRef.current = clearStripRef.current ? readFitClearance(containerRef.current) : { top: 0, bottom: 0 };
+    return clearanceRef.current;
   }, []);
+
+  /**
+   * The fit of the picture on a pane of `width` × `height`: across the whole pane, and down between the strip and Quick
+   * Edit, centred there, whether or not the panel is open. Read as the fit runs: what comes and goes over the picture
+   * later moves nothing, and the next fit frames in what is there then.
+   */
+  const fitOn = useCallback((width, height) => {
+    const { top, bottom } = readClearance();
+    const fitted = fitBoxRef.current(boundsRef.current, width, Math.max(1, height - top - bottom));
+    return fitted ? { ...fitted, offsetY: fitted.offsetY + top } : fitted;
+  }, [readClearance]);
 
   /**
    * A stored view (`flatView.js`'s record) on the pane as it is now: on a pane of the size it was framed in,
@@ -251,11 +261,14 @@ export function useFlatCanvasView({ content, bounds, restored = null, colorSchem
     const { width, height } = sizeRef.current;
     if (!box || !fitScaleRef.current || width <= 0 || height <= 0) return;
     const [minX, minY, maxX, maxY] = box;
-    const fitted = fitTransform([minX, minY, maxX, maxY], width, height);
+    // In the room the chrome leaves of the pane, as a fit is.
+    const { top, bottom } = readClearance();
+    const roomHeight = Math.max(1, height - top - bottom);
+    const fitted = fitTransform([minX, minY, maxX, maxY], width, roomHeight);
     const scale = clampScale(Math.min(fitted.scale, fitScaleRef.current * FRAME_ZOOM_CAP), zoomLimits(fitScaleRef.current));
     const cx = (minX + maxX) / 2, cy = (minY + maxY) / 2;
-    moveTo({ scale, offsetX: width / 2 - cx * scale, offsetY: height / 2 + cy * scale });
-  }, [moveTo]);
+    moveTo({ scale, offsetX: width / 2 - cx * scale, offsetY: top + roomHeight / 2 + cy * scale });
+  }, [moveTo, readClearance]);
 
   const zoomBy = useCallback((factor, anchor) => {
     const transform = transformRef.current;
@@ -300,9 +313,7 @@ export function useFlatCanvasView({ content, bounds, restored = null, colorSchem
       // back by a resize — but it must not keep an absolute pixel scale either, or a pane that narrows
       // simply crops the picture where it stands. So it keeps what it MEANT: the same zoom relative to
       // the fit, still centred on what it was centred on (`carryTransform`). That is how the 3D
-      // viewports behave when their pane changes size, and a panel docked beside the pane, or taken
-      // away, is such a change: the pane is what the panel leaves, and the picture is centred in it,
-      // never left under the panel.
+      // viewports behave when their pane changes size.
       if (held && movedRef.current && fitScaleRef.current > 0) {
         moveTo(carryTransform(held.transform, held.from, { width, height, fitScale: fitScaleRef.current }));
       }

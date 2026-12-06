@@ -7,7 +7,7 @@
  * their way rather than showing through.
  *
  * `FLOATING_CHROME_SURFACE_CLASS`: the tool strip, its sub-toolbars, the tool stack's panels, the bar over
- * picked ink and Quick Edit's bar, up beside the model for as long as a file is open: 90%, a small blur and a
+ * picked ink, Quick Edit's bar and Preview's playbar, up beside the model for as long as a file is open: 90%, a small blur and a
  * medium shadow, so they stand off the canvas as one kind of thing. (A flat view's zoom in the corner is not: it
  * is on a faint surface of its own, `ZoomControl.jsx`.)
  * `FLOATING_SURFACE_CLASS`: the popovers and menus opened over the viewport (a mode menu, the
@@ -16,7 +16,7 @@
  * `QUIET_CHROME_SURFACE_CLASS`: the chrome's surface stepped back — 70%, its border faint, no shadow — for
  * chrome up for as long as a file is open and seldom used, its controls always at full strength (never
  * dimmed). Nothing draws it now: the tools view has no playbar (its routines are the panel's Animation tab), and
- * Preview's playbar, the only one, is a transparent row (`kit/tools/playbar/PreviewPlaybar.jsx`).
+ * Preview's playbar, the only one, is on the strip's surface (`kit/tools/playbar/PreviewPlaybar.jsx`).
  */
 export const FLOATING_SURFACE_CLASS = "border border-border bg-popover/95 text-foreground shadow-sm backdrop-blur-md";
 export const FLOATING_CHROME_SURFACE_CLASS = "border border-border bg-popover/90 text-foreground shadow-md backdrop-blur-sm";

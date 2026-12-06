@@ -130,6 +130,50 @@
    its toggle shuts the sheet, and a press on Display, Preview or the name closes it and does what it does
    (`usePhoneSheetPlace.js`). */
 :root:has([data-panel-sheet]) [data-viewer-navbar] { pointer-events: auto; }
+/* The frosted surface (the tokens: `tokens.css`'s `--frost-*`). The picture fills the view and the panel floats over its
+ * left edge (`PanelSurface.jsx`), as Fusion's Browser does, and so does a phone's sheet (its frost a layer of its own,
+ * below). It is the app's sidebar colour, mostly opaque, over a blur of the model, in the app's theme (never the
+ * viewport's): it reads as the opaque navbar beside it, with a soft hint of the model through it. It takes every press
+ * over it. Nothing moves for it: what is centred over the picture is centred on the whole view, and only a fit frames in
+ * what it leaves (`lib/panelClearance.js`). */
+/* The frost is tuned to the model area behind it as well as to the app's theme: over a dark model area
+ * (`data-viewport-scheme`, the viewport's Background) it takes the "over dark" tint and strength, so the panel reads as
+ * the navbar beside it in all four pairs of app and model-area themes. */
+/* Preview's bar (`PreviewChrome.jsx`) is the same frost in its backdrop's scheme (its `.light` or `.dark` scope), so a dark
+ * bar is always over a dark backdrop and takes the "over dark" frost. */
+[data-viewport-scheme="dark"] [data-panel-overlay="docked"], [data-panel-sheet-frost][data-viewport-scheme="dark"], [data-preview-bar].dark {
+  --frost-tint: var(--frost-tint-over-dark);
+  --frost-panel: var(--frost-panel-over-dark);
+}
+:is([data-panel-overlay="docked"], [data-panel-sheet-frost], [data-preview-bar]) {
+  background: color-mix(in oklab, var(--frost-tint) var(--frost-panel), transparent);
+  -webkit-backdrop-filter: blur(var(--frost-blur));
+  backdrop-filter: blur(var(--frost-blur));
+}
+[data-panel-overlay="docked"] { border-right: 1px solid var(--border); }
+/* The accent fills inside the panel (a tab's and a row's hover and cursor, the open tab) are washes of the text's own
+ * colour over the frost: the opaque accent a step off the sidebar's colour could all but vanish into a frost lifted by
+ * a light model under it. */
+:is([data-panel-overlay="docked"], [data-panel-overlay="page"]) { --accent: color-mix(in oklab, var(--foreground) 10%, transparent); }
+/* Rows scrolling up under the panel's head fade over the body's top 8px (its padding over the first row, so a tree at
+ * its top is untouched) instead of being cut off against it. The head is not in the scroller: no row is drawn behind
+ * it, so there is no second layer of frost. A tab's sticky foot (its Reset) has no colour of its own over the rows
+ * passing under it, only their blur. */
+:is([data-panel-overlay="docked"], [data-panel-overlay="page"]) [data-panel-scroller] {
+  -webkit-mask-image: linear-gradient(to bottom, transparent 0, #000 8px);
+  mask-image: linear-gradient(to bottom, transparent 0, #000 8px);
+}
+:is([data-panel-overlay="docked"], [data-panel-overlay="page"]) [data-panel-foot] {
+  background: transparent; -webkit-backdrop-filter: blur(var(--frost-blur)); backdrop-filter: blur(var(--frost-blur));
+}
+/* A phone's sheet and its page are transparent over the sheet's frost (`data-panel-sheet-frost`, `ViewFrame.jsx`): one
+ * element always mounted that only moves, its slide the sheet's to the frame (`panelPeek.js`'s `PANEL_SHEET_LEFT_CLASS`:
+ * 100ms in on Tailwind's ease-out, 80ms out on its ease-in). A frost carried by the sheet itself rode on its mount and
+ * its keyframe slide, and WebKit drew it on one open and not the next. */
+[data-panel-sheet], [data-panel-overlay="page"] { background: transparent !important; box-shadow: none; }
+[data-panel-sheet-frost] { transform: translateX(-100%); transition: transform 80ms var(--ease-in, cubic-bezier(0.4, 0, 1, 1)); }
+[data-panel-sheet-frost][data-open] { transform: none; transition: transform 100ms var(--ease-out, cubic-bezier(0, 0, 0.2, 1)); }
+@media (prefers-reduced-motion: reduce) { [data-panel-sheet-frost] { transition: none !important; } }
 /* A finger held on a view's picture is a long press (its menu, `touchGestures.js`): no iOS callout, no text selected. */
 [data-slot="cad-file-view"] canvas { -webkit-touch-callout: none; -webkit-user-select: none; user-select: none; }
 /* The view's panel on a phone (its page in the sidebar sheet, `FlatPanel.jsx`) is the desktop's panel, the same
@@ -210,7 +254,7 @@
 .cad-library { width: 100%; height: 100%; background: var(--background); }
 /* The model area's light gradient, every picture's ground in both themes (the pictures are the light
  * viewport's), with its faint edge. */
-.cad-library { --cad-library-area: linear-gradient(to bottom, #f4f5f6, #dfe2e5); --cad-library-area-edge: rgba(0, 0, 0, .07); }
+.cad-library { --cad-library-area: linear-gradient(to bottom, #e9edf3, #cdd4df); --cad-library-area-edge: rgba(0, 0, 0, .07); }
 /* Below the last row: 40px, or room to scroll it clear of a host's composer floating over the bottom
    (`--cad-host-bottom-inset`), whichever is more. Added together, a library that fits would still scroll. */
 .cad-library-content { box-sizing: border-box; width: 100%; max-width: 1128px; margin: 0 auto; padding: 20px 24px max(40px, calc(var(--cad-host-bottom-inset, 0px) + 16px)); container-type: inline-size; }

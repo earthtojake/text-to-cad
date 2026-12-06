@@ -23,7 +23,10 @@ export const VIEW_PLANE_ACTIVE_DOT_THRESHOLD = 0.994;
 export const VIEW_PLANE_TRANSITION_MS = 280;
 // A view this near the world's vertical (the cosine) is a pole view: straight down or up it.
 export const VIEW_PLANE_POLE_DIRECTION_DOT_THRESHOLD = 0.9999;
-export const DEFAULT_VIEW_DIRECTION = Object.freeze([2.1, -1.65, 1.08]);
+// The opening view, Home: the standard CAD isometric, from the front (-Y), right (+X) and top, azimuth 45° and elevation
+// 35.26° (as SolidWorks, Fusion, Inventor and Onshape open), the view cube's home corner (`iso+-+`) and the axis balls'
+// Home alike.
+export const DEFAULT_VIEW_DIRECTION = Object.freeze([1, -1, 1]);
 export const DEFAULT_VIEW_PLANE_ORIENTATION = Object.freeze({
   x: [1, 0, 0],
   y: [0, 1, 0],

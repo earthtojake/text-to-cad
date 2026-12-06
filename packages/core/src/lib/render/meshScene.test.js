@@ -89,3 +89,31 @@ test("dispose releases geometries, materials and the look's stand-ins once, and 
   assert.deepEqual(released, { geometry: 1, standIn: 1 });
   assert.doesNotThrow(() => scene.setSurfaceLook(look()));
 });
+
+test("a mesh file's objects hide and isolate by place, out of the picture, the pick and the fit", () => {
+  const scene = createMeshScene(THREE, objects());
+  const [first, second, third] = scene.object3D.children;
+  const ray = x => new THREE.Ray(new THREE.Vector3(x, 0, 100), new THREE.Vector3(0, 0, -1));
+  const drawn = mesh => mesh.layers.test(new THREE.Layers());
+  const span = () => { const box = scene.shownBounds(); return box && [box.min[0], box.max[0]]; };
+  assert.deepEqual([scene.nodeTree.map(node => node.part), span()], [["b1", "b2", "b3"], [-5, 45]]);
+
+  scene.setHiddenParts(["b2", "b9"]);
+  assert.deepEqual(scene.hiddenParts(), ["b2"], "a place the file has not is ignored");
+  assert.deepEqual([drawn(first), drawn(second), drawn(third), second.parent], [true, false, true, scene.object3D]);
+  assert.equal(scene.pick(ray(20)), null);
+  assert.deepEqual([scene.selectionBounds(["b2"]), span()], [null, [-5, 45]]);
+
+  scene.setHiddenParts([]);
+  scene.setFocusedParts(["b3"]);
+  assert.deepEqual([drawn(first), drawn(second), drawn(third)], [false, false, true]);
+  assert.deepEqual([scene.pick(ray(0)), scene.pick(ray(40))?.id, span()], [null, "b3", [35, 45]]);
+  scene.setFocusedParts([]);
+  assert.deepEqual(span(), [-5, 45]);
+
+  scene.setHiddenParts(["b1"]);
+  const sibling = scene.createSibling();
+  assert.deepEqual([sibling.hiddenParts(), sibling.object3D.children.every(drawn)], [[], true], "Preview's scene is the model as authored");
+  sibling.dispose();
+  scene.dispose();
+});

@@ -97,8 +97,9 @@ async function frame(pane, before = null) {
     // and neither is the hover tip, which shows by the pointer once it has rested a moment over an entity
     // (`HOVER_TIP_DELAY_MS`): a frame slow to come to rest after a wheel over the drawing caught it, its box
     // read as ink below the pointer. Quick Edit's bar is always there; its buttons ease every property (`transition-all`),
-    // visibility too, so they are hidden with no transition, or a shot catches them still showing.
-    const shot = await canvasOf(pane).screenshot({ style: '[data-cad-tool-groups], [data-viewport-top-right], [data-zoom-pill], [data-flat-panel-pill], [data-inspector-pill], [data-hover-tip], [data-quick-edit] { visibility: hidden !important; } [data-quick-edit] * { transition: none !important; }' });
+    // visibility too, so they are hidden with no transition, or a shot catches them still showing. The docked panel
+    // floats over the drawing's left edge: not its picture either.
+    const shot = await canvasOf(pane).screenshot({ style: '[data-cad-tool-groups], [data-viewport-top-right], [data-zoom-pill], [data-flat-panel-pill], [data-inspector-pill], [data-hover-tip], [data-quick-edit], aside[data-flat-panel] { visibility: hidden !important; } [data-quick-edit] * { transition: none !important; }' });
     if (last?.equals(shot) && !before?.shot.equals(shot)) return Object.assign(PNG.sync.read(shot), { shot });
     last = shot;
   }
@@ -174,10 +175,17 @@ const wheelAt = (page, box, point, deltaY) => page.mouse.move(box.x + point.x, b
 /** The wheel delta this renderer reads as `factor`: it zooms by exp(-deltaY * 0.0015). */
 const deltaForFactor = factor => -Math.log(factor) / 0.0015;
 
-// The room the view measures for its tool strip at the pane's top, which a fit keeps clear of.
-// Both margins of a fit: every flat view's, 6% of the pane's shorter side and at least 16px (`fitBoardBounds`).
-const margins = shot => 2 * Math.max(16, 0.06 * Math.min(shot.width, shot.height));
-const stripRoom = page => page.evaluate(() => Number.parseFloat(getComputedStyle(document.querySelector('[data-slot="cad-file-view"]')).getPropertyValue('--cad-tools-bottom')) || 0);
+// Both margins of a fit: every flat view's, 6% of the room's shorter side and at least 16px (`fitBoardBounds`).
+const margins = (width, height) => 2 * Math.max(16, 0.06 * Math.min(width, height));
+// What the tool strip and Quick Edit cover of the pane's top and bottom, as the frame measures them, which a fit keeps
+// clear of (`lib/fitClearance.js`); an open panel it does not.
+const clearance = page => page.evaluate(() => {
+  const canvas = document.querySelector('[data-testid="one"] [data-drawing-surface] canvas');
+  const frame = canvas.closest('[data-slot=cad-file-view]'), box = canvas.getBoundingClientRect(), outer = frame.getBoundingClientRect();
+  const style = getComputedStyle(frame);
+  const strip = Number.parseFloat(style.getPropertyValue('--cad-tools-bottom')) || 0, quick = Number.parseFloat(style.getPropertyValue('--cad-quick-edit-reserve')) || 0;
+  return { top: strip ? Math.max(0, outer.top + strip - box.top) : 0, bottom: quick ? Math.max(0, box.bottom - (outer.bottom - quick)) : 0 };
+});
 
 test('a drawing opens fitted and centred, in the viewport’s ink, and flips with the viewport’s Background', async (t) => {
   const { page, pane, errors } = await open(t, 'sample.dxf');
@@ -190,18 +198,21 @@ test('a drawing opens fitted and centred, in the viewport’s ink, and flips wit
 
   const light = await frame(pane);
   const box = inkBox(light);
-  const strip = await stripRoom(page);
-  // Fitted: the drawing's own aspect, centred, filling the pane below its tool strip but for its margin.
-  assert.ok(strip > 0, `the strip's room is measured: ${strip}`);
-  assert.ok(Math.abs(box.centreX - light.width / 2) <= 2, `centred across: ${box.centreX} of ${light.width}`);
-  assert.ok(Math.abs(box.centreY - (strip + (light.height - strip) / 2)) <= 2, `centred down, under the strip: ${box.centreY} of ${light.height}`);
+  const { top, bottom } = await clearance(page);
+  // Fitted: the drawing's own aspect, centred on the whole pane across (the docked Layers panel open or not) and down
+  // between the tool strip and Quick Edit, filling that room but for its margin.
+  assert.ok(top > 0 && bottom > 0, `the strip's and Quick Edit's room are measured: ${top}, ${bottom}`);
+  const [roomWidth, roomHeight] = [light.width, light.height - top - bottom];
+  assert.ok(Math.abs(box.centreX - roomWidth / 2) <= 2, `centred across the whole pane: ${box.centreX} of ${light.width}`);
+  assert.ok(Math.abs(box.centreY - (top + roomHeight / 2)) <= 2, `centred down, between the strip and Quick Edit: ${box.centreY} of ${light.height}`);
   const aspect = box.width / box.height;
   assert.ok(Math.abs(aspect - MODEL.width / MODEL.height) < 0.05, `the drawing's own aspect: ${aspect}`);
-  // Fitted on its binding axis: the ink reaches the margin there and no further (beside the docked Layers panel, at
-  // this 800px view, the canvas is the narrower one; on a wider one, the height binds).
-  const tall = Math.abs(box.height - (light.height - strip - margins(light))) <= 3, wide = Math.abs(box.width - (light.width - margins(light))) <= 3;
-  assert.ok((tall || wide) && box.height <= light.height - strip - margins(light) + 3 && box.width <= light.width - margins(light) + 3,
-    `fitted to the margin: ${box.width} × ${box.height} in ${light.width} × ${light.height}`);
+  // Fitted on its binding axis: the ink reaches the margin there and no further.
+  // (The margin is the fit's, on the room's size, `useFlatCanvasView.js`'s `fitOn`.)
+  const margin = margins(roomWidth, roomHeight);
+  const tall = Math.abs(box.height - (roomHeight - margin)) <= 3, wide = Math.abs(box.width - (roomWidth - margin)) <= 3;
+  assert.ok((tall || wide) && box.height <= roomHeight - margin + 3 && box.width <= roomWidth - margin + 3,
+    `fitted to the margin: ${box.width} × ${box.height} in ${roomWidth} × ${roomHeight}`);
 
   // Default pen: the theme's foreground, on the canvas. The outline is
   // default-pen line-work.
@@ -329,7 +340,12 @@ test('a pane that is resized re-fits only while the view is still the one it ope
   const resized = await frame(pane, fittedShot);
   const refitted = inkBox(resized);
   assert.ok(refitted.height < fitted.height * 0.8, `re-fitted smaller: ${fitted.height} -> ${refitted.height}`);
-  assert.ok(Math.abs(refitted.height - (resized.height - await stripRoom(page) - margins(resized))) <= 3, `fitted to the new pane: ${refitted.height} in ${resized.height}`);
+  // The room a fit fills: the pane between the strip and Quick Edit, inside the margin.
+  const room = async shot => {
+    const { top, bottom } = await clearance(page);
+    return shot.height - top - bottom - margins(shot.width, shot.height - top - bottom);
+  };
+  assert.ok(Math.abs(refitted.height - await room(resized)) <= 3, `fitted to the new pane: ${refitted.height} in ${resized.height}`);
 
   // Touched: the person's framing is theirs and a resize does not take it back — but it is
   // kept in the terms it was chosen in, not in pixels. The view holds the same zoom
@@ -343,15 +359,13 @@ test('a pane that is resized re-fits only while the view is still the one it ope
   await shrink('460px');
   const grownShot = await frame(pane, chosenShot);
   const kept = inkBox(grownShot);
-  // The canvas is the pane less its navbar; the share of what a fit fills (below the strip, inside
-  // the margin) that the drawing covers is the person's zoom, and that is what survives.
-  const strip = await stripRoom(page);
-  const share = (ink, shot) => ink.height / (shot.height - strip - margins(shot));
-  assert.ok(Math.abs(share(kept, grownShot) - share(chosen, chosenShot)) < 0.02,
-    `half the fit, before and after: ${share(chosen, chosenShot)} -> ${share(kept, grownShot)}`);
+  // The share of what a fit fills (under the navbar and the strip, inside the margin) that the drawing covers is the
+  // person's zoom, and that is what survives.
+  const [before, after] = [chosen.height / await room(chosenShot), kept.height / await room(grownShot)];
+  assert.ok(Math.abs(after - before) < 0.02, `half the fit, before and after: ${before} -> ${after}`);
   assert.ok(kept.height > chosen.height * 1.3,
     `a bigger pane shows the same view bigger: ${chosen.height} -> ${kept.height}`);
-  assert.ok(share(kept, grownShot) < 0.7, 'and it is still the zoom they chose, not the fit');
+  assert.ok(after < 0.7, 'and it is still the zoom they chose, not the fit');
   assert.deepEqual(errors, []);
 });
 

@@ -21,10 +21,11 @@
  */
 import { pageToScreen } from "../plot2d/plot.js";
 import { boardAirwires } from "./airwires.js";
+import { SELECTION_COLORS, rgbOf } from "../viewportTheme.js";
 
 /**
- * The overlay's colours in each theme: the highlight (the CAD views' ink highlight; on the light
- * canvas the same blue darkened to 4.5:1, as `plot2d/theme.js` darkens a layer), what a lit item is
+ * The overlay's colours in each theme: the highlight (the selection's `ink`, `viewportTheme.js`: on the light
+ * canvas the brand's text blue, 4.5:1, as `plot2d/theme.js` darkens a layer), what a lit item is
  * filled with, how the rest of the board steps back — darkened on the dark canvas, washed toward white
  * on the light one — and Placement's pads (KiCad's F.Cu and B.Cu; a through-hole pad is the side
  * looked at), its holes and its airwires: thin, under everything a person points at.
@@ -63,9 +64,9 @@ const overlayTheme = (selection, rgb, { dim, isolatedDim, airwire, inkEdge, netE
   airwire
 });
 export const BOARD_OVERLAY_THEMES = Object.freeze({
-  dark: overlayTheme("#8dc5ff", "141, 197, 255", { dim: "rgba(0, 0, 0, 0.4)", isolatedDim: "rgba(0, 0, 0, 0.6)", airwire: "rgba(232, 238, 245, 0.8)",
+  dark: overlayTheme(SELECTION_COLORS.dark.ink, rgbOf(SELECTION_COLORS.dark.ink), { dim: "rgba(0, 0, 0, 0.4)", isolatedDim: "rgba(0, 0, 0, 0.6)", airwire: "rgba(232, 238, 245, 0.8)",
     inkEdge: "rgba(0, 0, 0, 0.85)", netEdge: "#0b1a2a" }),
-  light: overlayTheme("#447ab0", "68, 122, 176", { dim: "rgba(255, 255, 255, 0.5)", isolatedDim: "rgba(255, 255, 255, 0.7)", airwire: "rgba(80, 86, 94, 0.8)",
+  light: overlayTheme(SELECTION_COLORS.light.ink, rgbOf(SELECTION_COLORS.light.ink), { dim: "rgba(255, 255, 255, 0.5)", isolatedDim: "rgba(255, 255, 255, 0.7)", airwire: "rgba(80, 86, 94, 0.8)",
     inkEdge: "rgba(255, 255, 255, 0.95)", netEdge: "#16304d" })
 });
 /** The overlay's colours for a colour scheme: `"light"`, or anything else for dark. */

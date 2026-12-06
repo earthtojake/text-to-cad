@@ -125,7 +125,7 @@ const glbTools = async (pane) => {
   // Nothing else of the view on screen.
   for (const name of ['Orbit', 'Pencil', 'Shapes', 'Joints']) assert.equal(await pane.getByRole('button', { name, exact: true }).count(), 0, name);
 };
-/** World point -> page coordinates, from the camera the viewport publishes. */
+/** World point -> page coordinates, from the camera the viewport publishes (and the view offset a fit left on it). */
 function projector(camera, box) {
   const sub = (a, b) => a.map((value, index) => value - b[index]);
   const norm = vector => { const length = Math.hypot(...vector); return vector.map(value => value / length); };
@@ -137,7 +137,8 @@ function projector(camera, box) {
   const halfWidth = camera.halfHeight * (box.width / box.height);
   return point => {
     const offset = sub(point, camera.target);
-    return [box.x + (dot(offset, right) / halfWidth * 0.5 + 0.5) * box.width, box.y + (0.5 - dot(offset, up) / camera.halfHeight * 0.5) * box.height];
+    const shift = camera.viewShift ?? 0;
+    return [box.x + (dot(offset, right) / halfWidth * 0.5 + 0.5) * box.width, box.y + shift + (0.5 - dot(offset, up) / camera.halfHeight * 0.5) * box.height];
   };
 }
 // The tools view's routines, for a file with routines (an animated GLB): the panel's Animation tab, no playbar under the
@@ -284,7 +285,7 @@ test('a static GLB opens on its native scene in Select: its tools, its display m
   assert.equal(await pane.locator('[data-cad-tool-stack] [data-tool-panel]').count(), 0, 'nothing in the tool stack');
   // Display: its modes (a GLB has no edges to draw: no mode made of them; its two parts, Parts to colour), then Grid and
   // the Background, every 3D view's, and no settings a mode would bring.
-  assert.deepEqual(await displayMenu(pane), { modes: ['solid', 'parts'], grid: true, backgrounds: ['light', 'dark'] });
+  assert.deepEqual(await displayMenu(pane), { modes: ['solid', 'parts'], grid: true, backgrounds: ['system', 'light', 'dark'] });
   // The panel put away leaves the scene the whole width; let that frame land before comparing pictures.
   await page.waitForFunction(() => document.querySelector('[data-testid="one"] [aria-busy] > div > canvas').width >= 790);
   await settle(page);
@@ -516,11 +517,50 @@ test('a GLB\'s tools: Select picks a node into Quick Edit, Measure reads metres 
   assert.deepEqual(errors, []);
 });
 
+test('a GLB\'s nodes hide and isolate from the view\'s menu, and on a phone the row under the strip brings them back, Undo picking them again', async (t) => {
+  // Narrow, so the view is a phone's: what is hidden is said under the strip.
+  const { page, pane, errors } = await open(t, 'static.glb', { width: 500 });
+  await ready(pane);
+  await page.waitForFunction(() => window.cadHarness.a.controller?.readState().loading === false);
+  await display(page, { grid: false });
+  await settle(page);
+  const at = projector(await page.evaluate(() => window.__cadCamera()), await pane.locator('[data-cad-surface] canvas').first().boundingBox());
+  const picked = () => page.evaluate(() => window.cadHarness.a.controller.readState().selectedNodes?.join() || '');
+  const row = pane.locator('[data-visibility-row]');
+  // The base, n1, picked, then hidden from the menu over it.
+  const base = [10, -10, 20];
+  await page.mouse.click(...at(base));
+  await page.waitForFunction(() => window.cadHarness.a.controller.readState().selectedNodes?.join() === 'n1');
+  await page.mouse.click(...at(base), { button: 'right' });
+  await page.getByRole('menuitem', { name: 'Hide', exact: true }).click();
+  await row.locator('[data-hidden-count]').filter({ hasText: '1 hidden' }).waitFor();
+  assert.equal(await picked(), '', 'what is hidden is let go of');
+  await page.mouse.click(...at(base));
+  await settle(page);
+  assert.notEqual(await picked(), 'n1', 'a press passes through it');
+  // Undo brings it back, picked again.
+  await row.locator('[data-action="undo-hide"]').click();
+  await page.waitForFunction(() => window.cadHarness.a.controller.readState().selectedNodes?.join() === 'n1');
+  assert.equal(await row.count(), 0, 'nothing left out: no row');
+
+  // Isolate from the menu over it: the other node is out of reach until the row's Exit isolate.
+  await page.mouse.click(...at(base), { button: 'right' });
+  await page.getByRole('menuitem', { name: 'Isolate', exact: true }).click();
+  const exit = row.locator('[data-action="exit-isolate"]');
+  await exit.waitFor();
+  await page.mouse.click(...at(base), { button: 'right' });
+  assert.equal(await page.getByRole('menuitem', { name: 'Exit isolate', exact: true }).count(), 1, 'the menu over an isolated node leaves isolation');
+  await page.keyboard.press('Escape');
+  await exit.click();
+  assert.equal(await row.count(), 0);
+  assert.deepEqual(errors, []);
+});
+
 // While the file loads, a structure tab with no row shows the panel's placeholder rows, its tabpanel busy.
 const loadingRows = scope => scope.locator('aside[data-flat-panel] [role="tabpanel"][aria-busy="true"] [data-tree-row-placeholder]');
 
 test('a GLB has its Model tab from the first frame, open as it stays once the file is in; one with no node lists the file', async (t) => {
-  // Wide enough that the panel starts open beside the model (it keeps 640px).
+  // Wide enough that the panel starts open (640px of the view stay clear beside it).
   const release = hold('bare.glb');
   const { page, pane, errors } = await open(t, 'bare.glb', { width: 1000, clock: true });
   const panel = pane.locator('aside[data-flat-panel]');

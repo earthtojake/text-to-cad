@@ -401,6 +401,42 @@ class SheetWarningTests(unittest.TestCase):
         self.assertIn("three_views(gap=", crowded[0])
         self.assertEqual(build(70), [], "given the room, the same sheet is quiet")
 
+        # The other way round: the top view's own rows below it push its label down onto the front
+        # view's overall width. Clear of that dimension's value, the label is printed across its line.
+        def label_on_line(offset):
+            sheet = Sheet("A3")
+            top, front, _right = sheet.three_views(_part())
+            front.overall()
+            top.dim((-20, -15, 0), (10, -10, 0), orientation="h", offset=offset)
+            notices: list[str] = []
+            _render_sheet(sheet, index=1, count=1, label="label", warnings=notices)
+            return [n for n in notices if "annotation overlaps" in n]
+
+        across = label_on_line(-23)
+        self.assertEqual(len(across), 1, across)
+        self.assertIn("'TOP' is printed over the line of '40'", across[0])
+        self.assertEqual(label_on_line(-12), [], "a row above it, the label is clear of the line")
+
+    def test_a_vertical_dimension_value_is_boxed_as_it_is_turned(self) -> None:
+        """A vertical dimension's value is drawn turned 90 degrees, so it is judged by the turned text's
+        box: clear of the next row's line it is quiet; across that line it is still reported."""
+        from cad.eng_drawing import Sheet, _render_sheet
+
+        def stacked(inner, outer):
+            sheet = Sheet("A3")
+            front = sheet.view(_part(), "front", at=(200, 150))
+            front.dim((20, -15, 0), (20, -15, 10), orientation="v", offset=inner, tol=0.1, fit="H7")
+            front.dim((20, -15, 0), (20, -15, 10), orientation="v", offset=outer, text="60")
+            notices: list[str] = []
+            _render_sheet(sheet, index=1, count=1, label="rows", warnings=notices)
+            return [n for n in notices if "the line of '60'" in n]
+
+        for inner, outer in ((12, 18), (12, 20)):
+            with self.subTest(inner=inner, outer=outer):
+                self.assertEqual(stacked(inner, outer), [], "the turned value is clear of the outer line")
+        # On the other side the value sits beyond its own line, so the outer line runs through it.
+        self.assertEqual(len(stacked(-12, -18)), 1)
+
 
 class DrawingVocabularyTests(unittest.TestCase):
     """Every argument is checked where it is written, not at render time."""

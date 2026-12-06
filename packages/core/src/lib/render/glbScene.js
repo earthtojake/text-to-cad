@@ -96,9 +96,11 @@ export function createGlbScene(THREE, document, { sibling = false } = {}) {
   });
   const look = createSurfaceLook(THREE, document.scene);
   const ink = createSceneHighlight(THREE, look);
-  // One box for framing, lighting and the floor: a routine poses the model inside
-  // the box sampled over every clip at load, so playing one never re-frames it.
-  const bounds = document.animatedBounds || document.restBounds || boundsOf(THREE, root);
+  // Framed (and its ground sized and Explode's bloom centred) at rest, the pose it opens in;
+  // lit and floored on the box sampled over every clip at load, which a routine poses the
+  // model inside, so playing one never re-lights it.
+  const restBounds = document.restBounds || boundsOf(THREE, root);
+  const bounds = document.animatedBounds || restBounds;
 
   // ---- its nodes: what Select picks, Quick Edit names and Explode moves ------------------
   // A node here is one that draws: the node a mesh belongs to. Its meshes are its own, not those of
@@ -151,11 +153,38 @@ export function createGlbScene(THREE, document, { sibling = false } = {}) {
   let lastLook = null;
   let clipPlanes = [];
   let highlight = { hovered: [], selected: [] };
+  // What a person hid, and what they isolated (every other node left out): nodes that draw, by index. A node left out
+  // takes what is under it, as a pick of it lights what is under it. Its meshes are drawn by no camera and reached by
+  // no ray (their layers none): `visible` would take the nodes under a mesh too, and the hierarchy is the file's.
+  const hidden = new Set();
+  const focused = new Set();
+  const layers = new Map(meshes.map(({ mesh }) => [mesh, mesh.layers.mask]));
+  let leftOut = new Set();
+  const applyVisibility = () => {
+    const under = indices => new Set([...indices].flatMap(drawnUnder).map(record => record.mesh));
+    const out = under(hidden);
+    if (focused.size) { const kept = under(focused); for (const record of meshes) if (record.node && !kept.has(record.mesh)) out.add(record.mesh); }
+    leftOut = out;
+    for (const [mesh, mask] of layers) mesh.layers.mask = out.has(mesh) ? 0 : mask;
+  };
+  const shownRecords = records => records.filter(record => !leftOut.has(record.mesh));
   const applyHighlight = () => ink.apply(lastLook, {
-    hovered: highlight.hovered.flatMap(drawnUnder), selected: highlight.selected.flatMap(drawnUnder)
+    hovered: shownRecords(highlight.hovered.flatMap(drawnUnder)), selected: shownRecords(highlight.selected.flatMap(drawnUnder))
   }, clipPlanes);
   // A node as a pick and a reference name it: `n12`, the file's `nodes[12]`.
   const nodeOf = id => { const match = /^n(\d+)$/.exec(String(id || "")); return match && nodes.has(Number(match[1])) ? Number(match[1]) : null; };
+  const indicesOf = ids => (Array.isArray(ids) ? ids : []).map(nodeOf).filter(index => index !== null);
+  // A mesh's own box where it stands: `setFromObject` would take the nodes under it too.
+  const ownBox = (mesh) => {
+    if (!mesh.children.length) return new THREE.Box3().setFromObject(mesh, true);
+    if (!mesh.geometry.boundingBox) mesh.geometry.computeBoundingBox();
+    return mesh.geometry.boundingBox.clone().applyMatrix4(mesh.matrixWorld);
+  };
+  const boxOf = meshList => {
+    const box = new THREE.Box3();
+    for (const mesh of meshList) if (!leftOut.has(mesh)) box.union(ownBox(mesh));
+    return box.isEmpty() ? null : { min: box.min.toArray(), max: box.max.toArray() };
+  };
   const triangles = mesh => {
     const count = mesh.geometry?.index ? mesh.geometry.index.count : mesh.geometry?.getAttribute?.("position")?.count || 0;
     return Math.floor(count / 3);
@@ -165,7 +194,7 @@ export function createGlbScene(THREE, document, { sibling = false } = {}) {
   const explode = sibling ? null : createSceneExplode(THREE, root, [...nodes.values()]
     .filter(node => node.meshes.some(mesh => !deformed(mesh)) && node.object.userData.gltfNodePath)
     .sort((left, right) => left.object.userData.gltfNodePath.localeCompare(right.object.userData.gltfNodePath, "en", { numeric: true }))
-    .map(node => ({ object: node.object, path: `o${node.object.userData.gltfNodePath}`, meshes: node.meshes })), bounds);
+    .map(node => ({ object: node.object, path: `o${node.object.userData.gltfNodePath}`, meshes: node.meshes })), restBounds);
   let explodedBounds = null;
   let explodeAmount = 0;
   let disposed = false;
@@ -175,7 +204,7 @@ export function createGlbScene(THREE, document, { sibling = false } = {}) {
     keepsAuthoredFinish: [...authored.values()].some(list => list.some(material => material?.userData?.cadAuthoredFinish === true)),
     object3D: root,
     get bounds() { return explodedBounds || bounds; },
-    restBounds: bounds,
+    restBounds,
     // glTF is metres; the scene draws them as millimetres.
     units: GLB_SCENE_UNITS,
     /** How many parts Explode moves apart: none for a GLB of one part (or of one skinned body). */
@@ -228,14 +257,29 @@ export function createGlbScene(THREE, document, { sibling = false } = {}) {
         ...(occurrence ? [{ label: "STEP occurrence", key: "part.stepOccurrence", value: occurrence }] : [])
       ] };
     },
-    /** The box, where they stand now, of what nodes draw (`n12`): what Zoom to selection frames. */
-    selectionBounds(ids) {
-      const box = new THREE.Box3();
-      for (const id of ids) {
-        const index = nodeOf(id);
-        for (const mesh of index === null ? [] : nodes.get(index).meshes) box.union(new THREE.Box3().setFromObject(mesh, true));
-      }
-      return box.isEmpty() ? null : { min: box.min.toArray(), max: box.max.toArray() };
+    /** The box, where they stand now, of what is shown of nodes (`n12`) and what is under them, as a pick of them lights it: what Zoom to selection frames. */
+    selectionBounds: ids => boxOf(indicesOf(ids).flatMap(drawnUnder).map(record => record.mesh)),
+    /** The box of what is shown now, where it stands (posed, exploded), hidden nodes left out and an isolated one alone: what Zoom to fit frames. */
+    shownBounds() {
+      root.updateMatrixWorld();
+      return boxOf(meshes.map(record => record.mesh));
+    },
+    /** Leave out nodes (`n12`) and what is under them; none shows them all. A node that does not draw is ignored. */
+    setHiddenParts(ids) {
+      if (disposed) return;
+      hidden.clear();
+      for (const index of indicesOf(ids)) hidden.add(index);
+      applyVisibility();
+      applyHighlight();
+    },
+    hiddenParts: () => [...hidden].map(index => `n${index}`),
+    /** Isolate nodes (`n12`), with what is under them: every other node that draws is left out, and out of reach. None: no isolation. */
+    setFocusedParts(ids) {
+      if (disposed) return;
+      focused.clear();
+      for (const index of indicesOf(ids)) focused.add(index);
+      applyVisibility();
+      applyHighlight();
     },
     /** Light what nodes draw: `hovered` and `selected` are nodes as a pick names them (`n12`). */
     setHighlight({ hovered = [], selected = [] } = {}) {
@@ -251,7 +295,7 @@ export function createGlbScene(THREE, document, { sibling = false } = {}) {
       raycaster.ray.copy(ray);
       // The first surface Clip has not cut away.
       const hit = raycaster.intersectObjects(pickable, false)
-        .find(candidate => candidate.object.visible && clipPlanes.every(plane => plane.distanceToPoint(candidate.point) >= 0));
+        .find(candidate => candidate.object.visible && !leftOut.has(candidate.object) && clipPlanes.every(plane => plane.distanceToPoint(candidate.point) >= 0));
       const node = hit ? owningNode(hit.object) : null;
       if (!node) return null;
       const index = node.userData.gltfNode;
@@ -282,6 +326,8 @@ export function createGlbScene(THREE, document, { sibling = false } = {}) {
         object.matrixWorldNeedsUpdate = true;
         object.visible = pose.visible;
         object.renderOrder = pose.renderOrder;
+        // Drawn as authored: a node this scene leaves out (its layers none) is the sibling's to show.
+        if (layers.has(source)) object.layers.mask = layers.get(source);
         if (pose.morphs) object.morphTargetInfluences = pose.morphs.slice();
         if (!object.isMesh) return;
         object.geometry = shareGeometry(THREE, source.geometry);

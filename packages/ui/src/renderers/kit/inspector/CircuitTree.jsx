@@ -3,6 +3,7 @@ import { memo, useCallback, useEffect, useLayoutEffect, useMemo, useRef, useStat
 import { Eye } from "lucide-react";
 import { Button } from "@cad/ui/primitives/button";
 import { TooltipHint } from "@cad/ui/primitives/tooltip";
+import { treeKey } from "@cad/ui/primitives/tree-keys";
 import {
   ROW_NAME_UNDER_ACTIONS, TREE_GLYPH_STROKE, TREE_ROW_DENSE_ICON_CLASS, TREE_ROW_NAME_CLASS, TreeRowActions, TreeRowGlyph,
   TreeRowDetail, TreeRowName, TreeRowSurface, TreeRowToggle, useTreeRowHeight
@@ -18,6 +19,7 @@ import VirtualRows, { revealRow } from "./VirtualRows.jsx";
 
 const EMPTY = Object.freeze([]);
 const NONE = new Set();
+const ROW_KEYS = new Set(["ArrowDown", "ArrowUp", "ArrowLeft", "ArrowRight", "Home", "End"]);
 // A part or a net can be isolated; a pin or a pad is seen with its part, a group is many things.
 const isolable = node => node.kind === "part" || node.kind === "net";
 function KindGlyph({ kind, glyphs }) {
@@ -93,11 +95,11 @@ function CircuitRow({ node, depth, branch, open, selected, holds, isolated, togg
     {/* A block's chevron is its name's button's too: the pointer's, the keyboard's way in being the name. */}
     {branch ? <TreeRowToggle open={open} label={toggleLabel} mark={block} onToggle={() => toggle(node)} /> : <KindGlyph kind={node.kind} glyphs={glyphs} />}
     {pickable ? <button type="button" aria-label={t("tree.select", { name: node.label })} aria-pressed={selected}
-      onClick={event => choose(node, event)} onDoubleClick={() => frame(node)}
+      onClick={event => choose(node, event)} onDoubleClick={() => frame(node)} data-tree-row-name=""
       className={cn(TREE_ROW_NAME_CLASS, eye && (isolated ? ROW_NAME_UNDER_ACTIONS.shown : ROW_NAME_UNDER_ACTIONS.hover))}>
       <RowName node={node} />
     </button> : block ? <button type="button" aria-label={toggleLabel} aria-expanded={open}
-      onClick={() => toggle(node)} {...{ [`data-${data}-block`]: node.id }} className={TREE_ROW_NAME_CLASS}>
+      onClick={() => toggle(node)} {...{ [`data-${data}-block`]: node.id }} data-tree-row-name="" className={TREE_ROW_NAME_CLASS}>
       <RowName node={node} />
     </button> : <span className={cn(TREE_ROW_NAME_CLASS, "cursor-default")} {...{ [`data-${data}-group`]: node.id }}>
       <RowName node={node} />
@@ -333,8 +335,35 @@ export default function CircuitTree({ tree, searchRoots = null, nodeIdsOf, owner
     const row = rowElements.current.get(target);
     if (row) { revealRow(row); revealed.current = target; }
   }, [target, tree, shape, followed, following]);
+  // The rows' keys, every tree's that walks its rows (`primitives/tree-keys.js`): from the row with the
+  // keyboard, Down and Up, Home and End, Right and Left (open, shut, into a row, up to its block), Enter
+  // and Space its name's button's own press. The row moved to is kept mounted and given the keyboard once
+  // drawn (its name's button, or a group's chevron, its name a label), scrolled into view as it goes.
+  const [keyRow, setKeyRow] = useState(null);
+  const rowsNow = useRef(rows);
+  rowsNow.current = rows;
+  const onRowsKeyDown = useCallback(event => {
+    if (event.defaultPrevented || event.altKey || event.metaKey || event.ctrlKey) return;
+    const element = event.target instanceof Element ? event.target.closest("[data-virtual-row]") : null;
+    const now = rowsNow.current, at = element ? now.findIndex(row => row.node.id === element.dataset.virtualRow) : -1;
+    if (at < 0) return;
+    const action = treeKey(event.key, now, at);
+    // With a row's keyboard the arrows, Home and End are the list's, at its ends too: never the view's pan.
+    if (ROW_KEYS.has(event.key)) event.preventDefault();
+    if (!action) return;
+    if ("toggle" in action) toggle(now[action.toggle].node);
+    else setKeyRow({ id: now[action.focus].node.id });
+  }, [toggle]);
+  useLayoutEffect(() => {
+    const element = keyRow ? rowElements.current.get(keyRow.id) : null;
+    if (!element) return;
+    const control = element.querySelector("[data-tree-row-name]:not(:disabled)") || element.querySelector("button:not(:disabled)");
+    control?.focus({ preventScroll: true });
+    element.scrollIntoView?.({ block: "nearest" });
+  }, [keyRow]);
   const targetIndex = target ? rows.findIndex(row => row.node.id === target) : -1;
-  const treePinned = useMemo(() => (targetIndex < 0 ? EMPTY : [targetIndex]), [targetIndex]);
+  const keyIndex = keyRow ? rows.findIndex(row => row.node.id === keyRow.id) : -1;
+  const treePinned = useMemo(() => [targetIndex, keyIndex].filter(index => index >= 0), [targetIndex, keyIndex]);
   const matches = found.matches;
   const cursorIndex = searching ? matches.findIndex(match => match.entry.node.id === cursorId) : -1;
   const searchPinned = useMemo(() => (cursorIndex < 0 ? EMPTY : [cursorIndex]), [cursorIndex]);
@@ -361,7 +390,7 @@ export default function CircuitTree({ tree, searchRoots = null, nodeIdsOf, owner
       </div> : null
         : <VirtualRows key="tree" aria-label={panel.treeLabel} count={rows.length} rowHeight={rowHeight} pinned={treePinned}
           rowKey={at => rows[at].node.id} rowProps={at => ({ className: "min-w-0", "aria-level": rows[at].depth + 1 })}
-          renderRow={renderTreeRow} registerRow={registerRow} />}
+          renderRow={renderTreeRow} registerRow={registerRow} onKeyDown={onRowsKeyDown} />}
     </div>
   </div>;
 }

@@ -76,8 +76,20 @@ export function createMeshScene(THREE, objects, { units = UNITLESS_SCENE_UNITS, 
   let lastLook = null;
   let clipPlanes = [];
   let highlight = { hovered: [], selected: [] };
-  const recordsFor = paths => paths.flatMap(path => byPath.get(path) || []);
+  // What a person hid, and what they isolated (every other object left out): by place, as a pick names them.
+  const hidden = new Set();
+  const focused = new Set();
+  const shown = path => !hidden.has(path) && (!focused.size || focused.has(path));
+  // A left-out object is drawn by no camera and reached by no ray (its layers none), its own mesh kept where it is.
+  const applyVisibility = () => { for (const { mesh } of records) mesh.layers.mask = shown(mesh.userData.objectPath) ? 1 : 0; };
+  const known = ids => (Array.isArray(ids) ? ids : []).map(String).filter(path => byPath.has(path));
+  const recordsFor = paths => paths.filter(shown).flatMap(path => byPath.get(path) || []);
   const applyHighlight = () => ink.apply(lastLook, { hovered: recordsFor(highlight.hovered), selected: recordsFor(highlight.selected) }, clipPlanes);
+  const boxOf = paths => {
+    const box = new THREE.Box3();
+    for (const path of paths) if (shown(path)) for (const { mesh } of byPath.get(path) || []) box.union(new THREE.Box3().setFromObject(mesh, true));
+    return box.isEmpty() ? null : { min: box.min.toArray(), max: box.max.toArray() };
+  };
   let disposed = false;
   return {
     meshCount: objects.length,
@@ -123,11 +135,26 @@ export function createMeshScene(THREE, objects, { units = UNITLESS_SCENE_UNITS, 
         { label: "Triangles", key: "part.triangles", value: count.toLocaleString("en-US") }
       ] };
     },
-    /** The box, where they stand now, of 3MF objects (their places): what Zoom to selection frames. */
-    selectionBounds(paths) {
-      const box = new THREE.Box3();
-      for (const path of paths) for (const { mesh } of byPath.get(path) || []) box.union(new THREE.Box3().setFromObject(mesh, true));
-      return box.isEmpty() ? null : { min: box.min.toArray(), max: box.max.toArray() };
+    /** The box, where they stand now, of the shown 3MF objects or STL bodies among `paths`: what Zoom to selection frames. */
+    selectionBounds: paths => boxOf(paths),
+    /** The box of what is shown now, hidden objects left out and an isolated one alone: what Zoom to fit frames. */
+    shownBounds: () => boxOf([...byPath.keys()]),
+    /** Leave out objects by place (`o2.1`, `b3`); none shows them all. A place the file has not is ignored. */
+    setHiddenParts(ids) {
+      if (disposed) return;
+      hidden.clear();
+      for (const path of known(ids)) hidden.add(path);
+      applyVisibility();
+      applyHighlight();
+    },
+    hiddenParts: () => [...hidden],
+    /** Isolate objects by place: every other is left out, and out of reach. None: no isolation. */
+    setFocusedParts(ids) {
+      if (disposed) return;
+      focused.clear();
+      for (const path of known(ids)) focused.add(path);
+      applyVisibility();
+      applyHighlight();
     },
     /** Light 3MF objects: `hovered` and `selected` are their places. */
     setHighlight({ hovered = [], selected = [] } = {}) {
@@ -140,7 +167,8 @@ export function createMeshScene(THREE, objects, { units = UNITLESS_SCENE_UNITS, 
       if (disposed || !pickable.length) return null;
       raycaster.ray.copy(ray);
       // The first surface Clip has not cut away.
-      const hit = raycaster.intersectObjects(pickable, false).find(candidate => clipPlanes.every(plane => plane.distanceToPoint(candidate.point) >= 0));
+      const hit = raycaster.intersectObjects(pickable, false).find(candidate => shown(candidate.object.userData.objectPath)
+        && clipPlanes.every(plane => plane.distanceToPoint(candidate.point) >= 0));
       if (!hit) return null;
       const path = hit.object.userData.objectPath;
       return { id: path, name: objectName(path, hit.object.name), point: hit.point.toArray() };

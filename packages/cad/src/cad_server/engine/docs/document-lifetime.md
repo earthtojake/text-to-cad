@@ -265,7 +265,10 @@ mark, half the budget:
   warning and critical are pressure. It is the level `DISPATCH_SOURCE_TYPE_MEMORYPRESSURE`
   reports, polled: the dispatch source wants a block callback, which Python cannot hand it.
 - Windows: `CreateMemoryResourceNotification(LowMemoryResourceNotification)` once, then
-  `QueryMemoryResourceNotification` each time.
+  `QueryMemoryResourceNotification` each time; or the system's commit nearly spent, less than a tenth
+  of its limit left (`GlobalMemoryStatusEx`: `ullAvailPageFile` of `ullTotalPageFile`,
+  `Pressure.COMMIT_HEADROOM`), which the notification misses while physical memory is free: there an
+  allocation fails rather than waits.
 - Linux: pressure stall information, the cgroup's `memory.pressure`, else `/proc/pressure/memory`;
   `some avg10` over 10 is pressure.
 

@@ -395,6 +395,53 @@ class UnfoldTest(unittest.TestCase):
         self.assertIsNone(items(measured(nurbs), "parts")[0]["flat_overlap_mm2"])
         self.assertEqual(verdicts(checked(nurbs)), [])
 
+    def test_a_wide_tolerance_the_part_left_on_a_vertex_does_not_change_the_flat(self) -> None:
+        from OCP.BRep import BRep_Builder, BRep_Tool
+
+        # a plate with an elliptical notch, rounded on both skins: on Linux the fillet leaves 0.9 mm on the
+        # vertex where the notch's round meets the straight one, and the flat's fuse took the breaks within it
+        # as touching (a face short, 100.6% of the material); here that tolerance is set by hand
+        part = bd.extrude((bd.Rectangle(80, 40) - bd.Pos(0, 20) * bd.Ellipse(12, 6)).face(), amount=2)
+        levels = part.edges().group_by(bd.Axis.Z)
+        part = bd.fillet([*levels[-1], *levels[0]], 0.3)
+        part.label = "notched"
+        exact = items(measured(part), "parts")[0]
+        corners = [v for v in part.vertices()
+                   if abs(v.Z) < 1e-6 and abs(v.Y - 19.7) < 1e-3 and abs(abs(v.X) - 12.286) < 1e-2]
+        self.assertEqual(len(corners), 2)
+        for vertex in corners:
+            BRep_Builder().UpdateVertex(vertex.wrapped, 0.9)
+        before = sorted(BRep_Tool.Tolerance_s(v.wrapped) for v in part.vertices())
+        wide = items(measured(part), "parts")[0]
+        for key in ("flat_area_mm2", "flat_material_fraction"):
+            self.assertAlmostEqual(wide[key], exact[key], places=3, msg=key)
+        self.assertLess(wide["flat_material_fraction"], 1.0)
+        # and the part itself keeps its tolerances: only the flat's copies are given their own
+        self.assertEqual(sorted(BRep_Tool.Tolerance_s(v.wrapped) for v in part.vertices()), before)
+
+    def test_a_flange_laid_a_rounding_off_the_flats_plane_is_one_face_with_it(self) -> None:
+        # a part read back from a STEP (its directions rounded) lays a flange into the flat tilted some 3e-12 rad,
+        # above the kernel's 1e-12 for one plane: the flange stayed a face of its own, its outline read as a
+        # cutout the size of the flange (a false hole_to_bend and flange_length). Each flange past the base
+        # here is tilted 5e-12 rad as it is laid.
+        part = bent([("line", 40), ("bend", 90, 2.0), ("line", 40)], 2.0, 50, "L")
+        exact = sheet.unfold(part, k_factor=0.4)
+        laid, a = [], 5e-12
+        tilt = np.array([[1.0, 0.0, 0.0, 0.0], [0.0, math.cos(a), -math.sin(a), 0.0],
+                         [0.0, math.sin(a), math.cos(a), 0.0], [0.0, 0.0, 0.0, 1.0]])
+
+        def tilted(matrix: np.ndarray, trsf=sheet._trsf):
+            laid.append(matrix)
+            return trsf(tilt @ matrix if len(laid) > 1 else matrix)
+
+        with mock.patch.object(sheet, "_trsf", tilted):
+            face = sheet.unfold(part, k_factor=0.4)
+            holes = items(measured(part, k_factor=0.4), "holes")
+        self.assertGreater(len(laid), 1)
+        self.assertEqual([len(f.inner_wires()) for f in face.faces()], [0])
+        self.assertAlmostEqual(face.area, exact.area, places=6)
+        self.assertEqual(holes, [])
+
     def test_not_sheet_refuses_to_unfold(self) -> None:
         with self.assertRaisesRegex(ValueError, "not sheet metal"):
             sheet.unfold(bd.Sphere(10))

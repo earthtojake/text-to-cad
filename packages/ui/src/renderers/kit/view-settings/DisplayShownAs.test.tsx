@@ -11,9 +11,9 @@ it('ends the picture\'s rows with Show as: Exact and Concept, where the model ha
   const groups = viewGroups3d({ ...BASE, shownAs: { value: 'exact', onChange: () => {} } });
   expect(groups.map((group: any) => group.id)).toEqual(['projection', 'display', 'background', 'grid', 'shownAs']);
   const [camera, picture] = displaySections(groups);
-  expect(camera.map((row: any) => row.id)).toEqual(['projection']);
-  expect(picture.map((row: any) => row.id)).toEqual(['display', 'background', 'grid', 'shownAs']);
-  const row = picture.at(-1);
+  expect(camera.map((row: any) => row.id)).toEqual(['projection', 'display', 'shownAs']);
+  expect(picture.map((row: any) => row.id)).toEqual(['background', 'grid']);
+  const row = camera.at(-1);
   expect([row.kind, row.label, row.value, row.options.map((option: any) => [option.value, option.label])])
     .toEqual(['select', 'Show as', 'exact', [['exact', 'Exact'], ['concept', 'Concept']]]);
 });

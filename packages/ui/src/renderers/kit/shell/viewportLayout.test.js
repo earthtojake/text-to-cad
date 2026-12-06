@@ -9,13 +9,7 @@ import { VIEWPORT_CUBE_SIZE, VIEWPORT_CUBE_TOP, VIEWPORT_STACK_BOTTOM, viewCorne
 test("the corner stands at the top-right: the cube's box on the strip's top, or the zoom on the strip's middle line", () => {
   assert.equal(VIEWPORT_CUBE_SIZE, "6rem");
   assert.equal(VIEWPORT_CUBE_TOP, "calc(8px + var(--cad-viewport-corner-top, 0px))");
-  const right = viewCornerLayout("right");
-  assert.deepEqual(right, { pill: { right: "calc(var(--cad-viewport-corner-right, 2px) + 10px)", top: "calc(14px + var(--cad-viewport-corner-top, 0px))" } });
+  assert.deepEqual(viewCornerLayout(), { pill: { right: "calc(var(--cad-viewport-corner-right, 2px) + 10px)", top: "calc(14px + var(--cad-viewport-corner-top, 0px))" } });
   // The tool column stops clear of Quick Edit's row.
   assert.equal(VIEWPORT_STACK_BOTTOM, "84px");
-});
-
-test("a host that anchors the corner at the left mirrors it to the top-left", () => {
-  const left = viewCornerLayout("left");
-  assert.deepEqual([left.pill.left, left.pill.right, left.pill.top], ["calc(var(--cad-viewport-corner-left, 0px) + 10px)", "auto", viewCornerLayout("right").pill.top]);
 });

@@ -123,7 +123,7 @@ test("the overlay steps the sheet back for a net and draws the selection in its 
   assert.deepEqual(calls[0], ["strokeRect", "#B4B4B4"], "the paper's edge first");
   assert.deepEqual(calls[1], ["fillRect", "rgba(245, 244, 239, 0.72)", 0, 0, 297, 210], "the paper over the rest");
   assert.deepEqual(calls.slice(2).map(([name, style]) => `${name} ${style}`), [
-    "stroke rgba(31, 111, 235, 0.28)", "stroke rgba(31, 111, 235, 0.28)", "fill rgba(31, 111, 235, 0.28)", "stroke rgba(31, 111, 235, 0.28)",
-    "stroke #1f6feb", "stroke #1f6feb", "fill #1f6feb"
+    "stroke rgba(42, 111, 208, 0.28)", "stroke rgba(42, 111, 208, 0.28)", "fill rgba(42, 111, 208, 0.28)", "stroke rgba(42, 111, 208, 0.28)",
+    "stroke #2a6fd0", "stroke #2a6fd0", "fill #2a6fd0"
   ]);
 });

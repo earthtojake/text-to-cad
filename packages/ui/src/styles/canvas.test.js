@@ -6,6 +6,7 @@ import { readFile } from "node:fs/promises";
 import test from "node:test";
 
 import { APP_THEME_COLORS } from "@cad/core/lib/appTheme.js";
+import { SELECTION_COLORS } from "@cad/core/lib/viewportTheme.js";
 import { resolveViewSceneSettings } from "@cad/core/common/sceneSettings.js";
 import { boardPalette } from "@cad/core/lib/plot2d/index.js";
 import { cssColorToHex, resolveCanvasColor } from "../renderers/kit/look/canvasColor.js";
@@ -21,6 +22,12 @@ for (const [scheme, selector] of [["light", ":root, .light"], ["dark", ".dark"]]
   test(`in the ${scheme} theme core's written-out background and foreground are the tokens`, () => {
     assert.equal(APP_THEME_COLORS[scheme].background, declared(selector, "background"));
     assert.equal(APP_THEME_COLORS[scheme].foreground, declared(selector, "foreground"));
+  });
+  test(`in the ${scheme} theme core's brand, the 3D selection's outline, is the --brand token`, () => {
+    assert.equal(APP_THEME_COLORS[scheme].brand, declared(selector, "brand"));
+    assert.equal(SELECTION_COLORS[scheme].outline, declared(selector, "brand"));
+    assert.equal(APP_THEME_COLORS[scheme].brandText, declared(selector, "brand-text"));
+    if (scheme === "light") assert.equal(SELECTION_COLORS.light.ink, declared(selector, "brand-text"));
   });
   test(`in the ${scheme} theme every view's canvas is the --canvas token`, () => {
     const canvas = declared(selector);

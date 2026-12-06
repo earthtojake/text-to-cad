@@ -225,6 +225,27 @@ class MeasureTest(unittest.TestCase):
         by_value = self.measure(fits=[("press", "base")], poses=[{"elbow": 30}])
         self.assertEqual(self.pairs(by_value["overlaps"]).keys(), shared.keys(), "the same pose, said by value")
 
+    def test_a_swept_joint_is_checked_a_step_at_a_time_and_each_pair_says_the_runs_of_the_sweep_it_shares_over(self) -> None:
+        given = asked.options(sweep={"elbow": (0, 25)}, step=10, fits=[("press", "base")])
+        found = _interference.measure(self.structure, self.shapes, {**given, "jobs": 2})
+        # A pose each step from the first value, and the last whatever the step: after as built, by value.
+        self.assertEqual(found["poses"], ["as built", '{"elbow":0}', '{"elbow":10}', '{"elbow":20}', '{"elbow":25}'])
+        result = asked.finish(Path("arm"), {"measured": {"report": found}}, given)
+        self.assertEqual(result.status, "failed")
+        rows = self.pairs(result.measurements["overlaps"])
+        # The bar swings into the stop between 10 and 20 degrees: it shares volume over the end of the sweep alone,
+        # said as the run it holds over, the first pose it does first. The plate through the skin holds all along.
+        self.assertEqual((rows[("bar", "stop")]["poses"], rows[("bar", "stop")]["swept"]),
+                         (['{"elbow":20}', '{"elbow":25}'], [[20.0, 25.0]]))
+        self.assertEqual(rows[("skin", "through")]["swept"], [[0.0, 25.0]])
+        said = {tuple(sorted(path.rpartition("/")[2] for path in finding.refs)): finding.message
+                for finding in result.findings}
+        self.assertTrue(said[("bar", "stop")].endswith("with arm/stop (elbow 20 to 25)"), said[("bar", "stop")])
+        self.assertTrue(said[("skin", "through")].endswith("(as built, elbow 0 to 25)"), said[("skin", "through")])
+        self.assertEqual(result.measurements["fits"][0]["swept"], [[0.0, 25.0]])
+        self.assertEqual(result.measurements["resolved"]["sweep"],
+                         {"joint": "elbow", "from": 0.0, "to": 25.0, "step": 10.0, "poses": 4})
+
     def test_a_pair_that_is_not_measured_is_said_and_never_passed(self) -> None:
         orders = [{"n": 0, "a": 0, "b": 1, "placed": [1, 0, 0, 0, 0, 1, 0, 0, 0, 0, 1, 0]},
                   {"n": 1, "a": 0, "b": 1, "placed": [1, 0, 0, 5, 0, 1, 0, 0, 0, 0, 1, 0]}]
@@ -328,7 +349,30 @@ class OptionsTest(unittest.TestCase):
         # The check's limits and its processes are no option of it: the measuring's own.
         with self.assertRaises(TypeError):
             asked.options(seconds=5)
+        # A sweep is poses after the ones given, a step at a time either way, the last its end; one step by default.
+        swept = asked.options(poses=["down"], sweep={"elbow": (30, -0.5)}, step=10)
+        self.assertEqual(swept["poses"], ["down", {"elbow": 30}, {"elbow": 20}, {"elbow": 10}, {"elbow": 0},
+                                          {"elbow": -0.5}])
+        self.assertEqual(swept["sweep"], {"joint": "elbow", "from": 30.0, "to": -0.5, "step": 10.0, "poses": 5})
+        self.assertEqual(len(asked.options(sweep={"roll": (0, 90)})["poses"]), 91)
+        self.assertEqual([pose["roll"] for pose in asked.options(sweep={"roll": (0, 0.3)}, step=0.1)["poses"]],
+                         [0, 0.1, 0.2, 0.3])
+        # A row's runs of a sweep, in its order, and the finding's words for them.
+        names = ["s0", "s1", "s2", "s3", "s4"]
+        row = {"poses": ["as built", "s1", "s2", "s4"]}
+        runs = asked._runs(row, names, [30.0, 20.0, 10.0, 0.0, -0.5])
+        self.assertEqual(runs, [[20.0, 10.0], [-0.5, -0.5]])
+        self.assertEqual(asked._at({**row, "swept": runs}, swept["sweep"], set(names)), "as built, elbow 20 to 10, -0.5")
         for given, words in (({"fits": [("pin",)]}, "a fit is the two parts meant to share volume"),
+                             ({"sweep": {"elbow": (0, 90), "wrist": (0, 90)}}, "a sweep is one joint or coupling"),
+                             ({"sweep": {"elbow": 90}}, "a sweep runs a joint or coupling from one value to another"),
+                             ({"sweep": {"elbow": (5, 5)}}, "a sweep runs a joint or coupling from one value"),
+                             ({"sweep": {"elbow": (0, "90")}}, "a sweep runs a joint or coupling from one value"),
+                             ({"sweep": {"elbow": (0, 90)}, "step": 0}, "step is a positive number"),
+                             ({"sweep": {"elbow": (0, 90)}, "step": float("nan")}, "step is a positive number"),
+                             ({"sweep": {"elbow": (0, 360)}, "step": 0.001},
+                              "a sweep of elbow from 0 to 360 by 0.001 is 360,001 poses, over the 1,441"),
+                             ({"step": 1}, "step is a sweep's"),
                              ({"fits": ["pin,base"]}, "a fit is the two parts meant to share volume"),
                              ({"poses": [3]}, "a pose is a mechanism state's name, a configuration sequence at a time"),
                              ({"poses": [{}]}, "a pose's table is"),

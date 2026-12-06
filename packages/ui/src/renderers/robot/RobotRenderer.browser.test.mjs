@@ -198,7 +198,7 @@ async function open(t, file, { panel = true } = {}) {
     waitPressed: count => page.waitForFunction(wanted => document.querySelectorAll('[data-testid="one"] [aria-label="Robot tree area"] button[aria-pressed="true"]').length === wanted, count),
     // The view's controls: the navbar's (Display, Preview).
     viewControls: () => pane.locator('[data-navbar-view-controls] button').evaluateAll(buttons => buttons.map(button => button.getAttribute('aria-label').split(':')[0])),
-    // Display: the navbar's, its card (Projection | Style, Background, Show grid) docked at the view's right edge.
+    // Display: the navbar's, its card (Projection, Style | Background, Show grid) docked at the view's right edge.
     async openDisplay() {
       await pane.locator('[data-navbar-view-controls] [data-display-settings]').click();
       await robot.displayPanel().waitFor();
@@ -435,12 +435,13 @@ test('a robot\'s knobs are Select\'s while it picks Position, beside the sidebar
   assert.equal(swung.gridRadius, restStage.gridRadius, 'the ground keeps the size the rest pose gave it');
   assert.ok(sameCamera(await robot.camera(), toolsCamera), 'a pose never re-frames');
 
-  // Anywhere else the press is the camera's, and no joint moves.
+  // Anywhere else on the picture the press is the camera's, and no joint moves (at the right: the panel stands over the
+  // left edge, and takes its presses).
   const posed = await robot.handles();
-  await page.mouse.move(...at(40, surface.height - 70));
+  await page.mouse.move(...at(surface.width - 200, surface.height - 70));
   await robot.waitCursor('auto');
   await page.mouse.down();
-  await page.mouse.move(...at(160, surface.height - 25), { steps: 8 });
+  await page.mouse.move(...at(surface.width - 80, surface.height - 25), { steps: 8 });
   await page.mouse.up();
   await page.waitForFunction(start => window.__cadCamera().position.some((value, index) => Math.abs(value - start[index]) > 1e-3), framed);
   const orbited = await robot.handles();
@@ -789,6 +790,8 @@ test('a pose step costs the same on a long chain: one matrix, no component', asy
   await robot.openPosition();
   await robot.openSection('Joints');
   await page.waitForFunction(count => window.__cadJointHandles?.().length === count, CHAIN_LINKS - 1);
+  // The panel put away, so nothing stands over the chain's knobs (shutting it moves nothing).
+  await pane.getByRole('button', { name: 'Hide panel', exact: true }).click();
   await robot.settled();
   // What a step costs is counted, never timed: the matrices it writes and the renders it causes.
   // (Posing through React state and a re-placed part list rendered the renderer every step.)

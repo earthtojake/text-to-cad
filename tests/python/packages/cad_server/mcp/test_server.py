@@ -830,7 +830,7 @@ class InlineServerTest(_Session):
         self.assertEqual(called.call_args_list, [mock.call("cad_show", False, "no_kernel")] * 2)
         self.assertEqual(crashed.call_count, 2)
         sent = analytics.signature(crashed.call_args.args[0], "tool", tool="cad_show")
-        self.assertEqual((sent["type"], sent["cause"]), ("cad.engine.serve.KernelProcessesUnavailable", "pool"))
+        self.assertEqual((sent["type"], sent["cause"]), ("cad.engine.serve.KernelProcessesUnavailable", "import"))
         self.assertTrue(analytics.valid_signature(sent))
         self.assertNotIn("Application Control", json.dumps(sent))
 

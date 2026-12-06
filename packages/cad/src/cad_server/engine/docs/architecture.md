@@ -24,11 +24,12 @@ process imports no kernel: its installation may have none (the wheel's core), an
 of the engine's that loads the kernel -- a model's worker, the documents worker, the standby, the
 meshing and reading pools, the DXF pane's drawing process, the render processes -- runs in an environment that has it (**Running a
 model**): the base, or the Python a script was run with, for that script's worker. If Python cannot
-start those processes (on Windows, a loader refusing `_multiprocessing.pyd`), or the environment they
-run in cannot be made, the request fails with
+start those processes (on Windows, a loader refusing `_multiprocessing.pyd`), they die as they start in
+a new pool as in the one before it, or the environment they run in cannot be made, the request fails with
 `serve.KernelProcessesUnavailable`, which carries the loader's (or the environment's) words and a word
-for which failure it was (`cause`). The engine has no fallback. A refused pool is tried again by the next
-request; a failed making of the environment is remembered until something could change it (**Running a
+for which failure it was (`cause`). The engine has no fallback. A meshing pool holds one process per
+core, on Windows 61 at most: the standard library refuses a larger pool there. A refused or broken pool
+is tried again by the next request; a failed making of the environment is remembered until something could change it (**Running a
 model**).
 
 Every document has one id (law 6), a lower-case UUID string (the library's `cad.engine.ids`), by one formula

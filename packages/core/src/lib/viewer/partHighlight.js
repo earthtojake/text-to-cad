@@ -4,22 +4,24 @@ import { SCENE_COLORS } from "../viewportTheme.js";
 
 const PART_OCCLUSION_GHOST_RENDER_ORDER = 30;
 // A plain blend, not a dither: an ordered dither's pattern read as grain on
-// the hidden surface. This is the dither's old mean (0.9 opacity over 60% of
-// the pixels).
-const PART_OCCLUSION_GHOST_OPACITY = 0.54;
+// the hidden surface. Faint, so what hides the part still reads as in front of
+// it: the part is findable without looking as if it were on top.
+const PART_OCCLUSION_GHOST_OPACITY = 0.15;
 
 // How far the highlighted surface is pulled toward the highlight color. A blend
 // (rather than a full replace) keeps the part recognizable while still shifting
 // its hue enough to read as selected against same-colored neighbours. Edges and
 // emissive stay at the full highlight color so the cue never depends on the
 // part's own hue.
-export const PART_SELECTED_HIGHLIGHT_BLEND = 0.55;
+export const PART_SELECTED_HIGHLIGHT_BLEND = 0.65;
+// What a selection and a hover pull toward: the brand's tints of the viewport's scheme
+// (`viewportTheme.js`'s `SELECTION_COLORS`: `fill`, `meshFill` where the view draws no outline, `hover`).
 export const PART_HOVER_HIGHLIGHT_BLEND = 0.35;
 
 // Hover is a transient "this is what you would pick" affordance; selection is
 // persistent state that several parts can hold at once. Both are visible at the
 // same time — you hover one part while others stay selected — so they differ in
-// hue, and hover stays subordinate: weaker glow, and no occlusion ghost. Ghosting
+// strength, and hover stays subordinate: weaker glow, no outline and no occlusion ghost. Ghosting
 // on hover would strobe as the cursor sweeps an assembly and would allocate a
 // ghost mesh for every part the cursor touches.
 export const PART_SELECTED_EMISSIVE_INTENSITY = 0.12;
@@ -38,6 +40,43 @@ export function partHighlightSurfaceColor(THREE, baseColor, highlightColor, blen
   }
   const amount = clamp(Number.isFinite(Number(blend)) ? Number(blend) : 1, 0, 1);
   return baseColor.clone().lerp(highlightColor, amount);
+}
+
+// A mesh coloured per vertex (a GLB's COLOR_0, a coloured STL or 3MF, a robot's mesh) shows its
+// vertices' colour times its material's, so blending the material's colour alone would be multiplied
+// by them and read weaker than on a part coloured by its material, and a brighten toward white would
+// barely show. While it is lit, it is drawn in its mean vertex colour, blended as any part is
+// (`partHighlightPaint`), so a mesh and a B-rep part light alike.
+const meanVertexColors = new WeakMap();
+function meanVertexColor(THREE, attribute) {
+  const cached = meanVertexColors.get(attribute);
+  if (cached?.version === attribute.version) return cached.color;
+  let r = 0, g = 0, b = 0;
+  for (let at = 0; at < attribute.count; at += 1) { r += attribute.getX(at); g += attribute.getY(at); b += attribute.getZ(at); }
+  const count = Math.max(attribute.count, 1);
+  const color = new THREE.Color(r / count, g / count, b / count);
+  meanVertexColors.set(attribute, { version: attribute.version, color });
+  return color;
+}
+
+/**
+ * Light a part's material: its colour blended toward `highlightColor` by `blend`, a selection's glow,
+ * opaque. What it changes is the caller's to put back (`vertexColors`, `color`, `emissive`,
+ * `emissiveIntensity`, `transparent`, `opacity`).
+ */
+export function partHighlightPaint(THREE, mesh, material, highlightColor, blend, emissiveIntensity = null) {
+  const colors = material.vertexColors ? mesh.geometry?.getAttribute?.("color") : null;
+  const base = colors ? material.color.clone().multiply(meanVertexColor(THREE, colors)) : material.color;
+  material.color.copy(partHighlightSurfaceColor(THREE, base, highlightColor, blend));
+  if (colors) { material.vertexColors = false; material.needsUpdate = true; }
+  if (material.emissive && emissiveIntensity !== null) {
+    material.emissive.copy(highlightColor);
+    material.emissiveIntensity = emissiveIntensity;
+  }
+  // A highlighted surface is drawn after its neighbours, opaque: the cue must not
+  // depend on the surface opacity the Display tab set.
+  if (!material.transparent) { material.transparent = true; material.needsUpdate = true; }
+  material.opacity = 1;
 }
 
 // The stencil value a ghost marks the pixels it has drawn with: past the 1-251

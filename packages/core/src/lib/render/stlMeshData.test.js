@@ -76,6 +76,9 @@ test("a binary STL whose count is more than it holds has its whole triangles rea
   // A download cut short, inside a facet and on a facet's end: the partial facet is left out.
   assert.equal(await triangles(binaryStl(12).slice(0, -20)), 11);
   assert.equal(await triangles(binaryStl(12).slice(0, -50)), 11);
+  // Each says how many it holds of the count its header states, for the view to say.
+  assert.deepEqual((await buildMeshDataFromStlBuffer(binaryStl(12).slice(0, -20))).readShort, { held: 11, stated: 12 });
+  assert.deepEqual((await buildMeshDataFromStlBuffer(binaryStl(12, { stated: 600_000_000 }))).readShort, { held: 12, stated: 600_000_000 });
 });
 
 test("a binary STL that holds no whole triangle says how many its header counts and how many bytes it has", async () => {
@@ -132,9 +135,12 @@ test("an STL's text is read when blank lines come before its solid", async () =>
   assert.equal(await triangles(textStl(12, "﻿\r\n\r\n\t   ")), 12);
 });
 
-test("readableStlBuffer hands a readable file over untouched", () => {
+test("readableStlBuffer hands a readable file over untouched, and read whole", async () => {
   const binary = binaryStl(3);
   const text = textStl(3);
-  assert.equal(readableStlBuffer(binary), binary);
-  assert.equal(readableStlBuffer(text), text);
+  assert.equal(readableStlBuffer(binary).buffer, binary);
+  assert.equal(readableStlBuffer(binary).readShort, null);
+  assert.equal(readableStlBuffer(text).buffer, text);
+  assert.equal("readShort" in await buildMeshDataFromStlBuffer(binaryStl(12, { trailing: 2 })), false);
+  assert.equal("readShort" in await buildMeshDataFromStlBuffer(textStl(12, "\n\n")), false);
 });

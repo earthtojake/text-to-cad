@@ -168,14 +168,14 @@ it('Select draws the shared box on a plain drag, one solid blue box taking what 
     fireEvent.pointerUp(canvas, { ...press, ...at(...to) });
     return drawn;
   };
-  expect(drag([36, 42], [33, 39])).toBe('solid rgb(41, 121, 255)');
+  expect(drag([36, 42], [33, 39])).toBe('solid rgb(59, 140, 240)');
   const controller = await waitFor(() => { expect(drawing.controller).not.toBeNull(); return drawing.controller; });
   await waitFor(() => expect(controller.readState().selectedEntities).toEqual(['33']));
   expect(painted.at(-1)).toEqual(fitted);
   // The same box left to right looks the same and takes the same circle, after a tap on nothing lets go of it.
   drawing.tap(80, 10);
   await waitFor(() => expect(controller.readState().selectedEntities).toEqual([]));
-  expect(drag([33, 39], [36, 42])).toBe('solid rgb(41, 121, 255)');
+  expect(drag([33, 39], [36, 42])).toBe('solid rgb(59, 140, 240)');
   await waitFor(() => expect(controller.readState().selectedEntities).toEqual(['33']));
   // A Shift drag pans, as a right, middle, Ctrl or Cmd drag does: a press that wavers no further than a tap moves nothing.
   const shift = { ...press, shiftKey: true };
@@ -207,22 +207,22 @@ it("a DXF's strip is Select (in hand), Draw and Measure, its zoom the corner's p
   const strip = inPane.getByRole('group', { name: 'Interaction tools' });
   expect(within(strip).getAllByRole('button').map(button => button.getAttribute('aria-label'))).toEqual(['Select', 'Draw', 'Measure']);
   expect(within(strip).getByRole('button', { name: 'Select' }).getAttribute('aria-pressed')).toBe('true');
-  // Tools alone, no rule: the drawing's zoom is the corner's pill (`ViewCorner.jsx`).
+  // Tools alone, no rule: the drawing's zoom is the corner's pill (`ZoomControl.jsx`).
   expect(strip.querySelector('[data-strip-rule]')).toBeNull();
   expect(pane.querySelector('[data-zoom-pill] [data-zoom-control]')!.textContent).toBe('100%');
   for (const name of ['Orbit', 'Joints', 'Animation', 'Preview', 'Display settings', 'Projection', 'Explode', 'Clip']) {
     expect(inPane.queryByRole('button', { name }), name).toBeNull();
   }
-  // Its view settings, the navbar's Display: its card the viewport's Background alone, Light; a choice is the person's.
+  // Its view settings, the navbar's Display: its card the viewport's Background alone, System (the app's theme); a choice is the person's.
   expect([...pane.querySelectorAll('[data-navbar-view-controls] button')].map(button => button.getAttribute('aria-label'))).toEqual(['Display']);
   const user = userEvent.setup({ skipHover: true, pointerEventsCheck: 0 });
   await user.click(inPane.getByRole('button', { name: 'Display' }));
   const card = document.querySelector<HTMLElement>('[data-display-settings-card]')!;
   expect([[...card.querySelectorAll('[data-settings-row]')].map(row => [row.getAttribute('data-settings-row'), row.querySelector('[data-field-value]')!.textContent]),
-    card.querySelectorAll('[data-settings-rule]').length, within(card).queryByRole('button', { name: 'Reset' })]).toEqual([[['background', 'Light']], 0, null]);
+    card.querySelectorAll('[data-settings-rule]').length, within(card).queryByRole('button', { name: 'Reset' })]).toEqual([[['background', 'System']], 0, null]);
   // Its dropdown opened as a tap opens it, Dark chosen.
   fireEvent.pointerDown(within(card).getByRole('button', { name: 'Background' }), { button: 0, ctrlKey: false, pointerType: 'mouse' });
-  expect(screen.getAllByRole('menuitemradio').map(option => [option.textContent, option.getAttribute('data-state')])).toEqual([['Light', 'checked'], ['Dark', 'unchecked']]);
+  expect(screen.getAllByRole('menuitemradio').map(option => [option.textContent, option.getAttribute('data-state')])).toEqual([['System', 'checked'], ['Light', 'unchecked'], ['Dark', 'unchecked']]);
   fireEvent.click(screen.getByRole('menuitemradio', { name: 'Dark' }));
   await waitFor(() => expect(inPane.getByRole('button', { name: 'Display' }).getAttribute('data-view-background')).toBe('dark'));
   // A drawing always has its Layers (open, or its pill where the view starts it collapsed), one layer its one row.

@@ -59,27 +59,3 @@ it("the zoom is one dropdown, the percentage and a chevron on a faint surface, c
     ['h-control', 'bg-foreground/6'].every(name => button.classList.contains(name))]).toEqual([['Zoom 100%'], true, true]);
   expect([pill.style.right, pill.style.top, pill.style.bottom]).toEqual(['calc(var(--cad-viewport-corner-right, 2px) + 10px)', 'calc(14px + var(--cad-viewport-corner-top, 0px))', '']);
 });
-
-// A host that anchors the cube at the top-left (`--cad-viewport-corner-left`) moves the corner there: the pill
-// the corner's inset from the left edge.
-it('the corner follows the side the host anchors the cube at', async () => {
-  const { ViewCornerSideProvider, viewCornerSide } = await import('../../../../dist/renderers/kit/shell/ViewCorner.js');
-  const zoom = { read: () => 100, subscribe: () => () => {}, zoomBy: vi.fn(), fit: vi.fn() };
-  const corner = (side: string) => {
-    const view = render(<ViewCornerSideProvider value={side}>
-      <ZoomControl zoom={zoom} />
-    </ViewCornerSideProvider>);
-    const pill = view.container.querySelector('[data-zoom-pill]') as HTMLElement;
-    const placed = [pill.style.left, pill.style.right, pill.style.top];
-    view.unmount();
-    return placed;
-  };
-  const pillTop = 'calc(14px + var(--cad-viewport-corner-top, 0px))';
-  expect(corner('right')).toEqual(['', 'calc(var(--cad-viewport-corner-right, 2px) + 10px)', pillTop]);
-  expect(corner('left')).toEqual(['calc(var(--cad-viewport-corner-left, 0px) + 10px)', 'auto', pillTop]);
-  const host = document.body.appendChild(document.createElement('div'));
-  expect(viewCornerSide(host)).toBe('right');
-  host.style.setProperty('--cad-viewport-corner-left', '2px');
-  expect(viewCornerSide(host)).toBe('left');
-  host.remove();
-});

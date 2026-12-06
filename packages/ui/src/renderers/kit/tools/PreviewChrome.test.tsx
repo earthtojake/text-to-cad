@@ -28,10 +28,13 @@ it("puts Preview's own bar over the view's top edge, the name at its left and it
   expect(screen.queryByRole('button', { name: 'Exit preview' })).toBeNull();
 });
 
-it("names the file in Preview's bar muted, as its controls are", () => {
-  const view = render(<PreviewChrome active name="arm.step" />);
+it("draws Preview's bar as the navbar it stands in for: the navbar's row, its rule, the file's name in the foreground", () => {
+  const view = render(<PreviewChrome active name="arm.step" scheme="dark" />);
+  const bar = view.container.querySelector<HTMLElement>('[data-preview-bar]')!;
   const name = view.container.querySelector<HTMLElement>('[data-preview-name]')!;
-  expect([name.classList.contains('text-muted-foreground'), name.classList.contains('text-foreground')]).toEqual([true, false]);
+  // Its surface is the frosted one (`globals.css`, keyed on `data-preview-bar`), in the backdrop's scheme.
+  expect(['h-[calc(var(--cad-control)+12px)]', 'border-b', 'border-border', 'dark'].map(name => bar.classList.contains(name))).toEqual([true, true, true, true]);
+  expect([name.classList.contains('text-foreground'), name.classList.contains('text-muted-foreground')]).toEqual([true, false]);
 });
 
 it('hides the bar at once when the pointer leaves the view or the window, unless its settings hold it, and brings it back on a move', async () => {

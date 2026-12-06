@@ -44,6 +44,7 @@ import {
 } from "@cad/core/lib/perspective.js";
 import { requestSceneFrame } from "../viewport/sceneFrames.js";
 import { levelCamera } from "./turntable.js";
+import { readFitClearance } from "../../../lib/fitClearance.js";
 
 export const DEFAULT_DAMPING_FACTOR = 0.14;
 
@@ -203,7 +204,7 @@ export function setRuntimeZoomPercent(runtime, percent) {
 }
 
 // The canvas IS the viewport: it fills the viewer's box and nothing else, so the camera
-// frames in the whole of it, less the strip over its top (`readStripClearance`).
+// frames in the whole of it, less what the chrome over it covers (`lib/fitClearance.js`).
 export function getViewportMetrics(runtime) {
   const canvas = runtime?.renderer?.domElement;
   const width = Math.max(1, canvas?.clientWidth || canvas?.parentElement?.clientWidth || 1);
@@ -211,24 +212,28 @@ export function getViewportMetrics(runtime) {
   return { width, height, aspect: width / height };
 }
 
-/**
- * How far down the view's tool strip reaches over the canvas, in CSS pixels: what the frame measures
- * onto its root (`ViewFrame.jsx`'s `--cad-tools-bottom`), which a flat view's fit keeps clear of too.
- * None for Preview's view, which has no strip, nor for a canvas outside a frame (a library card).
- */
-export function readStripClearance(runtime) {
-  const canvas = runtime?.renderer?.domElement;
-  if (!canvas?.closest || canvas.closest("[data-preview-view]")) return 0;
-  const frame = canvas.closest("[data-slot=cad-file-view]");
-  if (!frame || typeof getComputedStyle !== "function") return 0;
-  const clear = Number.parseFloat(getComputedStyle(frame).getPropertyValue("--cad-tools-bottom"));
-  return Number.isFinite(clear) && clear > 0 ? clear : 0;
+// The share of the viewport's height a fit frames in, for what the strip and Quick Edit covered at the last fit: the
+// 100% ruler and a resize's rescale read the same, so neither moves with what comes and goes over the picture.
+function runtimeFitRoom(runtime, metrics) {
+  const { top = 0, bottom = 0 } = runtime?.fitClearance || {};
+  return fitRoom(top + bottom, metrics.height);
 }
 
-// The share of the viewport a fit frames in, for the strip's reach the last fit measured: the 100%
-// ruler and a resize's rescale read the same, so neither moves with what comes and goes under the strip.
-function runtimeFitRoom(runtime, metrics) {
-  return fitRoom(runtime?.stripClearance, metrics.height);
+// The picture fills the view, the chrome over it: a fit frames on the whole view across, and between the strip and
+// Quick Edit down (`lib/fitClearance.js`, read as the fit runs and kept on the runtime as `fitClearance`), whether or
+// not the panel is open. The picture is shifted into the middle of that room by the cameras' view offset
+// (`cadViewShiftY`, applied by the runtime's `syncCameraViewport` at every size), so the orbit's pivot stays the
+// model's centre. Nothing but a fit changes it: what comes and goes over the picture later moves nothing.
+/** How far down of the canvas's middle a fit's room has its middle, in CSS pixels. */
+const fitShift = ({ top = 0, bottom = 0 } = {}) => (top - bottom) / 2;
+
+/** Shift the picture `y` CSS pixels down on both cameras, at the canvas's present size. */
+export function setRuntimeViewShift(runtime, y) {
+  const metrics = getViewportMetrics(runtime);
+  for (const camera of [runtime?.perspectiveCamera, runtime?.orthographicCamera].filter(Boolean)) {
+    camera.userData.cadViewShiftY = Number(y) || 0;
+    runtime.syncCameraViewport?.(camera, metrics.width, metrics.height);
+  }
 }
 
 export function runtimeCameraProjection(runtime) {
@@ -272,14 +277,14 @@ export function runtimeViewportFitScale(runtime, frameMetrics) {
   const camera = runtime?.camera;
   const fitCamera = camera?.isPerspectiveCamera ? camera : runtime?.perspectiveCamera || camera;
   const projected = interactiveViewportFitScale(runtime.THREE, {
-    camera, framing: runtime.interactiveFraming, aspect: frameMetrics?.aspect,
+    camera, framing: runtime.interactiveFraming, aspect: frameMetrics ? frameMetrics.aspect : undefined,
     room: frameMetrics ? runtimeFitRoom(runtime, frameMetrics) : 1,
   });
   if (Number.isFinite(projected) && projected > 0) return projected;
   return viewportFitScale({
     orthographic: camera?.isOrthographicCamera === true,
     fov: Number(fitCamera?.fov) || 48,
-    aspect: frameMetrics?.aspect
+    aspect: frameMetrics ? frameMetrics.aspect : undefined
   });
 }
 
@@ -498,7 +503,9 @@ export function cancelCameraTransition(runtime, { scheduleIdle = true } = {}) {
   // A turn cut short leaves the camera where it is, its up levelled (`turntable.js`): the turn's own of the
   // moment may lean, and the orbit never rolls. Upright or upside down, as it was nearest to.
   if (runtime.camera && runtime.controls?.target) levelCamera(runtime.camera, runtime.controls.target);
+  const viewShift = runtime.cameraTransition.viewShift;
   runtime.cameraTransition = null;
+  if (viewShift) setRuntimeViewShift(runtime, viewShift.to);
   if (runtime.controls) {
     runtime.controls.enableDamping = true;
     runtime.controls.dampingFactor = DEFAULT_DAMPING_FACTOR;
@@ -580,6 +587,21 @@ function cameraTurn(runtime, endPosition, endTarget, endUp) {
   }
   return { from, to, startDistance, endDistance };
 }
+
+/**
+ * How long a turn to a view preset (a cube face, an axis ball, Flip) takes: `VIEW_PLANE_TRANSITION_MS` for a quarter
+ * turn, less for a small one and more for a half turn (200ms plus 160ms a half turn), so the camera swings at one even
+ * pace whatever the jump; at once where less motion is asked for.
+ */
+export function viewTurnDurationMs(turn, reducedMotion = prefersReducedMotion()) {
+  if (reducedMotion) return 1;
+  if (!turn) return VIEW_PLANE_TRANSITION_MS;
+  const angle = 2 * Math.acos(Math.min(1, Math.abs(turn.from.dot(turn.to))));
+  return Math.round(VIEW_TURN_BASE_MS + VIEW_TURN_HALF_MS * angle / Math.PI);
+}
+const VIEW_TURN_BASE_MS = 200;
+const VIEW_TURN_HALF_MS = 2 * (VIEW_PLANE_TRANSITION_MS - VIEW_TURN_BASE_MS);
+const prefersReducedMotion = () => typeof window !== "undefined" && window.matchMedia?.("(prefers-reduced-motion: reduce)").matches === true;
 
 /** The orientation `turn` has at `t` (0 to 1), along the way its end was chosen to go round. */
 function turnAt(THREE, turn, t) {
@@ -698,9 +720,11 @@ export function zoomRuntimeToBounds(runtime, bounds, sceneScaleMode, {
     return false;
   }
   const frameMetrics = getViewportMetrics(runtime);
-  // Every fit frames the model in the room under the view's tool strip, centred in it.
-  runtime.stripClearance = readStripClearance(runtime);
+  // Every fit frames the model on the whole view across and between the strip and Quick Edit down, centred there
+  // (`lib/fitClearance.js`), the panel open or not.
+  runtime.fitClearance = readFitClearance(runtime.renderer?.domElement);
   const room = runtimeFitRoom(runtime, frameMetrics);
+  const viewShift = fitShift(runtime.fitClearance);
   // Render adjusts its clipping range to the current pose every frame. A fit
   // must use the model's base range, or resetting after zooming out would fit
   // behind the old distant near plane instead of returning to the default view.
@@ -752,13 +776,21 @@ export function zoomRuntimeToBounds(runtime, bounds, sceneScaleMode, {
   const orthographicHalfHeight = runtime.camera.isOrthographicCamera ? frame.halfHeight : null;
 
   if (animate) {
-    return transitionCameraToPerspectiveSnapshot(runtime, snapshot, {
+    const started = transitionCameraToPerspectiveSnapshot(runtime, snapshot, {
       durationMs: VIEW_PLANE_TRANSITION_MS,
       easing: CAMERA_TRANSITION_EASING.EASE_IN_OUT_CUBIC,
       orthographicHalfHeight,
       resetZoomBaselineOnComplete: resetZoomBaseline
     });
+    // The picture slides into its room with the camera, from where the last fit left it.
+    if (started && runtime.cameraTransition) {
+      runtime.cameraTransition.viewShift = { from: Number(runtime.camera.userData?.cadViewShiftY) || 0, to: viewShift };
+    } else {
+      setRuntimeViewShift(runtime, viewShift);
+    }
+    return started;
   }
+  setRuntimeViewShift(runtime, viewShift);
 
   if (runtime.camera.isOrthographicCamera && orthographicHalfHeight) {
     setOrthographicCameraHalfHeight(runtime, orthographicHalfHeight, frameMetrics);
@@ -817,6 +849,10 @@ export function stepCameraTransition(runtime, timestamp) {
     runtime.camera.updateProjectionMatrix?.();
   }
   runtime.camera.lookAt(target);
+  if (transition.viewShift) {
+    const { from, to } = transition.viewShift;
+    setRuntimeViewShift(runtime, from + ((to - from) * eased));
+  }
   runtime.controls.dispatchEvent?.({ type: CAMERA_ZOOMED_EVENT });
 
   if (progress >= 1) {
@@ -864,16 +900,17 @@ export function transitionCameraToViewPreset(runtime, preset) {
   const nextDirection = new runtime.THREE.Vector3(...basis.direction);
   const nextUp = new runtime.THREE.Vector3(...basis.up);
   const endPosition = currentTarget.clone().add(nextDirection.multiplyScalar(distance));
+  const turn = cameraTurn(runtime, endPosition, currentTarget, nextUp);
   runtime.cameraTransition = {
     startTime: performance.now(),
-    durationMs: VIEW_PLANE_TRANSITION_MS,
+    durationMs: viewTurnDurationMs(turn),
     startPosition: runtime.camera.position.clone(),
     endPosition,
     startTarget: currentTarget.clone(),
     endTarget: currentTarget.clone(),
     startUp: runtime.camera.up.clone(),
     endUp: nextUp,
-    turn: cameraTurn(runtime, endPosition, currentTarget, nextUp)
+    turn
   };
   runtime.controls.enableDamping = false;
   runtime.beginInteraction?.();

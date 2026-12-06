@@ -130,6 +130,33 @@ it('draws the kinematic tree collapsed below the first real choice, with each li
   expect(screen.queryByRole('region', { name: 'Reference details' })).toBeNull();
 });
 
+it("walks its links by every tree's keys (`tree-keys`): Down and Up, Right to open and into a link, Left up to its parent, Home and End", () => {
+  render(<Harness/>);
+  const name = (link: string) => screen.getByRole('button', { name: `Select ${link}` });
+  const key = (link: string, which: string) => fireEvent.keyDown(name(link), { key: which });
+  name('base_link').focus();
+  key('base_link', 'ArrowDown');
+  expect(document.activeElement).toBe(name('shoulder_link'));
+  // Right opens a shut link and then goes into it; Left goes up to its parent, and on an open link shuts it.
+  key('shoulder_link', 'ArrowRight');
+  expect([rows(), document.activeElement]).toEqual([['Select base_link', 'Select shoulder_link', 'Select elbow_link', 'Select camera_link'], name('shoulder_link')]);
+  key('shoulder_link', 'ArrowRight');
+  expect(document.activeElement).toBe(name('elbow_link'));
+  key('elbow_link', 'ArrowLeft');
+  expect(document.activeElement).toBe(name('shoulder_link'));
+  key('shoulder_link', 'ArrowLeft');
+  expect(rows()).not.toContain('Select elbow_link');
+  // The pinned root's links stand beside it but are under it: Left from one goes up to it, which stays open.
+  key('shoulder_link', 'ArrowLeft');
+  expect(document.activeElement).toBe(name('base_link'));
+  const down = fireEvent.keyDown(name('base_link'), { key: 'ArrowLeft' });
+  expect([down, rows().length]).toEqual([false, 3]);
+  key('base_link', 'End');
+  expect(document.activeElement).toBe(name('camera_link'));
+  key('camera_link', 'Home');
+  expect(document.activeElement).toBe(name('base_link'));
+});
+
 it('selects a link in the scene graph and reads the payload back', () => {
   const spy = { selectLink: vi.fn(), hoverLink: vi.fn() };
   render(<Harness spy={spy} payload={planned}/>);
