@@ -517,8 +517,8 @@ _MOVED = object()
 
 
 def _audit_reads() -> None:
-    """Hear every file a model body opens, the working folder it reads (``_hear_working_folder``) and the programs
-    it starts (``_hear_starts``), once per process (an audit hook stays)."""
+    """Hear every file a model body opens, the working folder it reads (``_hear_working_folder``), the programs
+    it starts (``_hear_starts``) and the threads (``_hear_threads``), once per process (an audit hook stays)."""
     global _AUDITING
     if not _AUDITING:
         import sys
@@ -526,6 +526,7 @@ def _audit_reads() -> None:
         sys.addaudithook(_audited)
         _hear_working_folder()
         _hear_starts()
+        _hear_threads()
         _AUDITING = True
 
 
@@ -926,13 +927,38 @@ def _start_told(event: str, args: tuple) -> str:
 
 
 # The audit events that say a thread is started: ``threading``'s (``_thread.start_joinable_thread`` from Python 3.13,
-# ``_thread.start_new_thread`` before), and ``_thread.start_new_thread`` called itself.
+# ``_thread.start_new_thread`` before), and ``_thread.start_new_thread`` called itself. Python raises the latter only
+# from 3.12: before that the call says so itself (``_hear_threads``).
 _THREAD_STARTS = frozenset({"_thread.start_new_thread", "_thread.start_joinable_thread"})
 # What a thread the model started is heard taking in (``_thread_took``).
 _THREAD_HEARD = frozenset({"open", "exec", "os.listdir", "os.scandir"}) | _STARTS
 # The threads the model's code started (``_thread_heard``), each with what it works for: the run it was started in, by a
 # weak reference (a pool's threads may outlive it), or the log of the motion's function being sampled.
 _THREADS: "weakref.WeakKeyDictionary[threading.Thread, Any]" = weakref.WeakKeyDictionary()
+
+
+def _hear_threads() -> None:
+    """Hear a thread started where no audit event says so: before Python 3.12 ``_thread.start_new_thread`` raises
+    none, so its call says so first, as 3.12's own does -- by ``threading``'s name for it too, which it bound as it
+    loaded and starts every ``Thread`` by."""
+    if sys.version_info >= (3, 12):
+        return
+    import _thread
+
+    start = _thread.start_new_thread
+
+    @functools.wraps(start)
+    def started(*args: Any, **kwargs: Any) -> Any:
+        if args:
+            try:
+                _thread_heard(args)
+            except Exception:  # noqa: BLE001 - hearing a thread started never fails its start
+                pass
+        return start(*args, **kwargs)
+
+    for module, name in ((_thread, "start_new_thread"), (_thread, "start_new"), (threading, "_start_new_thread")):
+        if getattr(module, name, None) is start:
+            setattr(module, name, started)
 
 
 def _thread_heard(args: tuple) -> None:

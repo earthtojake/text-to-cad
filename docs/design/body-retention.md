@@ -134,7 +134,8 @@ so it runs on every build`. A program the script's load starts leaves a body tha
 no key (below).
 
 A thread the model's code starts -- `threading`, a `ThreadPoolExecutor`, `asyncio.to_thread`, and any thread such a
-thread starts -- is heard as well (`kernel/memo.py`, `_thread_heard`): each file it opens to read, folder it lists,
+thread starts -- is heard as well (`kernel/memo.py`, `_thread_heard`, by the start Python says from 3.12 and the
+engine's own wrapper of it before): each file it opens to read, folder it lists,
 file it reads through a reader (the engine's, build123d's importers and those on the list below run plain on it) and
 program it starts or process it connects to. The engine cannot tell which body's result what a thread took in went
 to, so no key holds it: the body running as the thread took it in has no key, runs on every build, and so does every
