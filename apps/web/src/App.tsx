@@ -34,7 +34,7 @@ export function useSystemScheme(): 'light' | 'dark' {
 }
 
 /**
- * The viewer's page: one document at a time, by the id its URL's path names (`/<id>`), or the home (`/`) at the place
+ * The viewer's page: one document at a time, by the id its URL's path names (`/p/<id>`), or the home (`/`) at the place
  * its query names (`fileParam.js`: Recents, `?view=pinned` Starred, `?project=<id>&path=<folder>`), over the engine that
  * served it: its documents (`client`) and its workspace (the home, the person's settings, the engine itself), both
  * heard on the tab's one event stream. The browser's own history is the way back (`history`: the page's address), and

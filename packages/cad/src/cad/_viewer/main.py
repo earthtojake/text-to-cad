@@ -2,7 +2,7 @@
 is said in one line).
 
 The page is the viewer's one page. Each FILE (an on-disk CAD file, a relative one read from this folder, or a
-share's link, this computer's copy of it) is registered and printed as its page, ``/<id>``. A folder is opened as a
+share's link, this computer's copy of it) is registered and printed as its page, ``/p/<id>``. A folder is opened as a
 project, shown a folder at a time on the home, whose page is printed. Nothing is written to the folder."""
 # A FILE that is not there, or that the viewer does not open -- a model's script among them -- is the
 # command line's (the ``cad`` command's failure contract, ``cad._cli.errors``): refused
@@ -98,7 +98,7 @@ def build_parser(prog=DEFAULT_PROG):
 
     parser = command_parser(prog=prog, description=__doc__)
     parser.add_argument('files', nargs='*', metavar='FILE',
-                        help='a CAD file to open: its page is /<id>; '
+                        help='a CAD file to open: its page is /p/<id>; '
                              'a folder opens as a project, on the home')
     parser.add_argument('--host', default=None, help='Pin the viewer\'s bind address; default loopback.')
     parser.add_argument('--port', type=int, default=None, help='Pin this installation’s viewer HTTP port.')

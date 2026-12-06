@@ -226,8 +226,10 @@ def _served(url: str, ident: str) -> dict:
     URL carries."""
     from tests.python.support.store_fixtures import shown
 
+    from urllib.parse import urlsplit
+
     page, _, query = url.partition("?")
-    base = page.rsplit("/", 1)[0]
+    base = "{0.scheme}://{0.netloc}".format(urlsplit(page))
     token = dict(part.split("=", 1) for part in query.split("&") if "=" in part).get("token", "")
     status, found = shown(base, ident, token)
     assert status == 200, found

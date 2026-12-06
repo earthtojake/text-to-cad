@@ -9,7 +9,7 @@ export interface ViewStep { document: string; place: HomeLocation }
 
 /**
  * Where a host keeps a view's history (`CadViewer`'s `history`): the browser's address and its own Back and Forward on
- * the web (`/<id>`, the home's places in its query), memory in a page in an app's frame (`createMemoryHistory`). The
+ * the web (`/p/<id>`, the home's places in its query), memory in a page in an app's frame (`createMemoryHistory`). The
  * view asks it where it is and has it go elsewhere; the host says when it moved by itself (the browser's Back).
  */
 export interface HistoryPort {

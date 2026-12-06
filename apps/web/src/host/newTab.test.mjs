@@ -14,7 +14,7 @@ function page() {
       return features === "noopener" ? null : tab;
     } };
 }
-const hrefOf = target => "home" in target ? `/?project=${target.home.project}&token=1.mac` : /^[0-9a-f-]{36}$/.test(target.document) ? `/${target.document}?token=1.mac` : null;
+const hrefOf = target => "home" in target ? `/?project=${target.home.project}&token=1.mac` : /^[0-9a-f-]{36}$/.test(target.document) ? `/p/${target.document}?token=1.mac` : null;
 
 test("a target with an address opens at it in a new tab, cut off from this page; one with none opens nothing", async () => {
   const browser = page();
@@ -23,5 +23,5 @@ test("a target with an address opens at it in a new tab, cut off from this page;
   open({ home: { view: "project", project: "p1" } });
   open({ document: "/no/address.step" });
   assert.deepEqual(browser.tabs.map(tab => [tab.address, tab.name, tab.features]), [
-    [`http://cad.local/${ID}?token=1.mac`, "_blank", "noopener"], ["http://cad.local/?project=p1&token=1.mac", "_blank", "noopener"]]);
+    [`http://cad.local/p/${ID}?token=1.mac`, "_blank", "noopener"], ["http://cad.local/?project=p1&token=1.mac", "_blank", "noopener"]]);
 });

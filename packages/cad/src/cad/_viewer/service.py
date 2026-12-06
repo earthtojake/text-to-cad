@@ -805,7 +805,10 @@ class Service:
             app = getattr(server.http, "app", None)
             token = app.token if app is not None else ""
             link = f"?token={app.link()}" if app is not None else ""
-            send({"ok": True, "url": f"{server.url}/{ident}{link}", "doc": ident, "token": token, "port": server.port})
+            from .pages import document_page
+
+            send({"ok": True, "url": f"{server.url}{document_page(ident)}{link}", "doc": ident, "token": token,
+                  "port": server.port})
         elif op in ("viewer", "http"):
             server = self.serve(request)
             application = getattr(server.http, "app", None)

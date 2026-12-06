@@ -22,21 +22,21 @@ function page(pathname = '/', search = '?debug=1&token=1800000000.mac') {
   return { window, written, listeners };
 }
 
-test('the web\'s history is the page\'s address: a document\'s /<id>, the home\'s place in its query, its link kept', () => {
+test('the web\'s history is the page\'s address: a document\'s /p/<id>, the home\'s place in its query, its link kept', () => {
   const { window, written } = page();
   const history = createAddressHistory(window);
   assert.deepEqual(history.current(), { document: '', place: { view: 'recents' } });
   assert.equal(history.current(), history.current(), 'the same step until the address moves');
   history.go({ document: ID, place: { view: 'recents' } }, 'replace');
   history.go({ document: '', place: { view: 'project', project: 'p1', path: 'parts' } });
-  assert.deepEqual(written, [['replace', `/${ID}?debug=1&token=1800000000.mac`], ['push', '/?project=p1&path=parts&debug=1&token=1800000000.mac']]);
+  assert.deepEqual(written, [['replace', `/p/${ID}?debug=1&token=1800000000.mac`], ['push', '/?project=p1&path=parts&debug=1&token=1800000000.mac']]);
   assert.deepEqual(history.current(), { document: '', place: { view: 'project', project: 'p1', path: 'parts' } });
-  assert.equal(history.hrefOf({ document: ID, place: { view: 'recents' } }), `/${ID}?debug=1&token=1800000000.mac`);
+  assert.equal(history.hrefOf({ document: ID, place: { view: 'recents' } }), `/p/${ID}?debug=1&token=1800000000.mac`);
   assert.equal(history.controls, undefined, 'the browser\'s own Back and Forward are the page\'s');
 });
 
 test('the browser\'s Back is heard, and the step is where the address is', () => {
-  const { window, listeners } = page(`/${ID}`);
+  const { window, listeners } = page(`/p/${ID}`);
   const history = createAddressHistory(window);
   const heard = [];
   const stop = history.subscribe(() => heard.push(history.current()));
@@ -54,5 +54,5 @@ test('a place on the home is a step of the history; one already on screen writes
   history.go({ document: '', place: { view: 'pinned' } }, 'replace');
   history.go({ document: ID, place: { view: 'pinned' } });
   history.go({ document: '', place: { view: 'recents' } });
-  assert.deepEqual(written, [['push', '/?project=p1&token=1.mac'], ['replace', '/?view=pinned&token=1.mac'], ['push', `/${ID}?token=1.mac`], ['push', '/?token=1.mac']]);
+  assert.deepEqual(written, [['push', '/?project=p1&token=1.mac'], ['replace', '/?view=pinned&token=1.mac'], ['push', `/p/${ID}?token=1.mac`], ['push', '/?token=1.mac']]);
 });

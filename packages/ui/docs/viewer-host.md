@@ -38,7 +38,7 @@ disk, and `browser` opens the document's page in the person's
 browser (its path or a model's id; the CAD app's, where a launch carried the web viewer's page).
 The ⋯ draws them as Copy path, Copy link and Open in › Browser and the file manager by its name; a home
 card's ⋯ offers Copy path, Copy link and Reveal (a model's card, Copy link alone). `copy-link` copies
-the document's page with its link, `<engine origin>/<document id>?token=<link>`; an entry may carry
+the document's page with its link, `<engine origin>/p/<document id>?token=<link>`; an entry may carry
 its document's `id` (a home card's does). `createCadFileActions({ workspace, clipboard, origin })` makes it from
 the workspace's `link()` (`GET /api/local/link`), where the engine says it can (`capabilities.link`) and the host
 names the origin: the web viewer hands its page's origin, the CAD app the engine's origin from its launch (never its
@@ -215,7 +215,7 @@ over the home itself (Recents). `CadViewer` implements both itself, over its hos
 (`history`, a `HistoryPort`): the step on screen (`current()`: a `ViewStep`, `{ document, place }`, a document by its
 id, or with none, `''`, the home at `place`), its moves (`subscribe`), and `go(step, 'push' | 'replace')`. It is the
 one way a view goes anywhere and back, on every host: the web page's is the browser's address and its own Back and
-Forward (`/<id>`, the home's places in its query: `createAddressHistory`), with each step's own address
+Forward (`/p/<id>`, the home's places in its query: `createAddressHistory`), with each step's own address
 (`hrefOf`); a page in an app's frame has no address, and keeps it in memory (`createMemoryHistory`), whose Back and
 Forward the view draws in its navbar (`controls`). `useViewerHistory(port)` is the one implementation the view reads
 it through: a step that is the one on screen is no step at all (`sameStep`). What the history holds is the host's
@@ -249,7 +249,7 @@ passes them on in the viewer's `navigation` and to the home:
   A host whose pages have no address (a page in an app's frame) leaves it out, and every one of them is a button.
 - `openBeside`: `{ kind, open(target), places? }`, a target opened beside this view, which stays as it is. `kind` is
   the item's words: `"tab"` (Open in new tab) or `"browser"` (Open in browser). `places: false`: documents alone, and
-  a project's menu has no such item. The web viewer is one page per engine, a document's at `/<id>` and the home at
+  a project's menu has no such item. The web viewer is one page per engine, a document's at `/p/<id>` and the home at
   `/`; the CAD app, which renders in Codex (the sidebar, a tab beside each thread and a file handler) and inline in
   Claude Desktop and other MCP Apps hosts, shows what the agent shows in the view it names, and opens a document
   beside it in the person's browser where a launch carried a page.

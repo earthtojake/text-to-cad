@@ -49,7 +49,7 @@ it('a whole body comes in one reply, and a refusal of the server\'s is said', as
 
 it('a page its host carries no call for says so and links the page (#797)', async () => {
   // A host that draws the page and refuses its cad_http: the page once showed the fetch's own "Failed to fetch".
-  const launch = { protocol: 9, page: 'viewer' as const, model: 'd5e6', browser: 'http://127.0.0.1:3245/d5e6?token=day-link' };
+  const launch = { protocol: 9, page: 'viewer' as const, model: 'd5e6', browser: 'http://127.0.0.1:3245/p/d5e6?token=day-link' };
   const refused = { callTool: async () => { throw new HostError('IPC not available for MCP tool call'); } };
   await expect(loadApp({ bridge: refused as any, result: {} })).rejects.toBeInstanceOf(Unconnected);
   // A call the host did not refuse (it timed out) is no proof of a chat without a channel: not this notice.
@@ -73,7 +73,7 @@ it('a page its host carries no call for says so and links the page (#797)', asyn
 });
 
 it('a call CAD\'s server refuses for the shell\'s capability is the can\'t-connect notice, in the stale words where it was', async () => {
-  const launch = { protocol: 9, page: 'viewer' as const, model: 'd5e6', browser: 'http://127.0.0.1:3245/d5e6?token=day-link' };
+  const launch = { protocol: 9, page: 'viewer' as const, model: 'd5e6', browser: 'http://127.0.0.1:3245/p/d5e6?token=day-link' };
   for (const refused of ['capability', 'stale'] as const) {
     const answer = { isError: true, content: [{ type: 'text', text: 'Only a CAD view calls this tool.' }], structuredContent: { refused } };
     const error = await loadApp({ bridge: { callTool: async () => answer, hostContext: {} } as any, result: {} }).catch(caught => caught);

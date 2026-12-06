@@ -7,7 +7,7 @@ One viewer per computer -- reached through one door, which clients of 0.11.11 an
 joins the one that runs, and returns its URL. It is implemented in `service.py`, and builds nothing: a model's
 worker is a process of the script's own, holding its memo and live kernel objects, found through the record on disk
 (**The workers and the viewer**), and the viewer reads what the workers hold from that record alone (law 19). Every
-document is at `/<id>`; a built model's id is its `.xbf`'s.
+document is at `/p/<id>`; a built model's id is its `.xbf`'s.
 The viewer takes its HTTP application -- the viewer's and the CAD app's -- from its own
 composition root (`service.HTTP_FACTORY`, `cad._viewer.host`); the library's engine imports
 no application module. Beside the library's own dependencies (numpy, Pillow, keyring) it imports the `build123d`
@@ -15,7 +15,7 @@ extra's -- OCP, build123d, bd_materials, threejs_materials, Pillow (the renderer
 ezdxf (build123d's own DXF library, which the DXF export writes and checks a drawing with), matplotlib
 (`@eng_drawing`'s PDF), shapely and scipy (`cad fea`) -- in the base its workers run in, and an integration's extra only in that integration's environment; a test
 holds each extra's list (law 3). The application serves the built
-viewer's one page on that listener, every document at `/<id>`. Document routes run in
+viewer's one page on that listener, every document at `/p/<id>`. Document routes run in
 process, with no network relay: they send a document's files, and the page reads every one -- a model's `.xbf`, a
 STEP -- itself, with libcad's WebAssembly module beside it (`cad_open_step`, `cad_open_xbf`), and writes its exports
 there too (**Exports**). A command's kernel reads, a DXF's read for its still, topology, poses and meshes run in
@@ -261,7 +261,7 @@ A card's `cad_sync` renews the lease on its served document's worker.
 
 The viewer launcher (`cad viewer`) owns no reload watcher or process-reuse probe. It
 starts the viewer or joins the one that runs, and asks it for its page: each file it names, a relative one read from the launch's
-folder, is registered by its id (the id of its canonical path) and printed as its page, `/<id>`.
+folder, is registered by its id (the id of its canonical path) and printed as its page, `/p/<id>`.
 Development client reload remains a browser concern; Python changes take effect when the viewer service is
 explicitly restarted (`cad stop`, then `cad viewer`). What the page knows by id is memory
 only, and a file's id is derived again from its path after a restart.

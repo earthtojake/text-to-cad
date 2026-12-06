@@ -53,7 +53,7 @@ its operations and what writes it.
 **PURPOSE** — the engine and its command surface: models built in a warm worker whose memo
 makes an edit cost what it changed, documents and their exports, kinematics and configuration sequences,
 materials, references to geometry, snapshots drawn in software; the viewer (`cad viewer [FILE]`: a
-launcher for the viewer’s one page, every document at `/<id>`, every file read by its absolute path, a folder opened
+launcher for the viewer’s one page, every document at `/p/<id>`, every file read by its absolute path, a folder opened
 as a project); a file published to the account's remote and shared for anyone with its link to open and to download (`cad push`:
 the file with the assets its viewing reads, uploaded to the remote as a revision of the account's file, and with
 `--share` its link, which the hosted viewer reads as the viewer does, and of a model, unless `--no-source`, the source
@@ -270,7 +270,7 @@ renumbers the list and every citation in the same change.
     no worker goes for what the others hold. A worker outlives the script that started
     it, and a page closing never stops one (the design page **The workers and the viewer**, **A script's
     worker**).
-19. **A worker per script, one viewer per computer; a tab selects a document at `/<id>`.** *Every
+19. **A worker per script, one viewer per computer; a tab selects a document at `/p/<id>`.** *Every
     document.* A script's library starts its worker or joins the one alive, and builds in its own process
     where none can run (**A script's worker**). The viewer is started, detached and never waited for, by
     `cad mcp`, `cad viewer` and the kept `cad server start`, and by no run (`cad run` is headless); a newer release's

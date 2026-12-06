@@ -490,13 +490,51 @@ class StaticDistAndSpa(HttpLayerTestCase):
         self.assertEqual(status, 200)
         self.assertIn(b"<!doctype html>", body)
         # Below the root the page's relative scripts (./assets/) name a folder that is not there: a blank page.
-        # It is a 404 that says so instead.
+        # It is a 404 that says so instead, but at a document's page, /p/<id>.
         for path in ("/Users/someone/models", "/documents/model/6f1c2a4e-1b2c-5d3e-8f4a-0123456789ab",
-                     "/6f1c2a4e-1b2c-5d3e-8f4a-0123456789ab/extra", "/6f1c2a4e-1b2c-5d3e-8f4a-0123456789ab/"):
+                     "/6f1c2a4e-1b2c-5d3e-8f4a-0123456789ab/extra", "/6f1c2a4e-1b2c-5d3e-8f4a-0123456789ab/",
+                     "/p/6f1c2a4e-1b2c-5d3e-8f4a-0123456789ab/", "/p/6f1c2a4e-1b2c-5d3e-8f4a-0123456789ab/extra",
+                     "/p/", "/p/p/6f1c2a4e-1b2c-5d3e-8f4a-0123456789ab"):
             with self.subTest(path=path):
                 status, headers, body = self.fixture.request("GET", path)
                 self.assertEqual((status, headers["content-type"]), (404, "text/plain; charset=utf-8"))
-                self.assertEqual(body, b"Not found: the viewer's pages are / and /<document id>")
+                self.assertEqual(body, b"Not found: the viewer's pages are / and /p/<document id>")
+
+    def test_a_documents_page_is_the_page_at_p_id_its_relative_assets_read_from_the_root(self):
+        _, _, index = self.fixture.request("GET", "/")
+        for method in ("GET", "HEAD"):
+            with self.subTest(method=method):
+                status, headers, body = self.fixture.request(method, "/p/6f1c2a4e-1b2c-5d3e-8f4a-0123456789ab")
+                self.assertEqual((status, headers["content-type"]), (200, "text/html; charset=utf-8"))
+                self.assertEqual(headers["content-security-policy"], "frame-ancestors 'self'")
+                self.assertEqual(headers["cache-control"], "no-store")
+                # A folder deep, the page's ./assets/ would be /p/assets/: its head's base makes them the root's.
+                self.assertEqual(body, b"" if method == "HEAD" else index.replace(
+                    b"<!doctype html>", b'<!doctype html><base href="/">', 1))
+        # In a build's page, the base is the first thing in its head, before any URL it names.
+        built = b'<!doctype html><html><HEAD lang="en"><script src="./assets/index.js"></script></HEAD></html>'
+        index_html = os.path.join(self.fixture.dist, "index.html")
+        with open(index_html, "rb") as kept:
+            original = kept.read()
+        try:
+            Path(index_html).write_bytes(built)
+            body = self.fixture.request("GET", "/p/6f1c2a4e-1b2c-5d3e-8f4a-0123456789ab")[2]
+        finally:
+            Path(index_html).write_bytes(original)
+        self.assertEqual(body, built.replace(b'<HEAD lang="en">', b'<HEAD lang="en"><base href="/">'))
+
+    def test_a_documents_page_of_a_release_before_p_id_is_sent_on_to_it_with_its_query(self):
+        """A tab left open across an update reloads at the page's earlier address, ``/<id>``, and a link kept from an
+        earlier release opens it: each is sent on to ``/p/<id>``, its query (the page's link) kept, and the browser
+        keeps its fragment. Never kept by the browser: a later release may answer there otherwise."""
+        ident = "6f1c2a4e-1b2c-5d3e-8f4a-0123456789ab"
+        for query, location in (("", f"/p/{ident}"), ("?token=1.mac&debug=1", f"/p/{ident}?token=1.mac&debug=1")):
+            with self.subTest(query=query):
+                status, headers, body = self.fixture.request("GET", f"/{ident}{query}")
+                self.assertEqual((status, headers["location"], headers["cache-control"], body),
+                                 (302, location, "no-store", b""))
+        # A path of one segment that is no document's id is the home, as before.
+        self.assertEqual(self.fixture.request("GET", f"/{ident.upper()}")[0], 200)
 
     def test_existing_asset_is_served_with_its_type(self):
         status, headers, body = self.fixture.request("GET", "/assets/app.js")

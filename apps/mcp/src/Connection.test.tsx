@@ -16,7 +16,7 @@ vi.mock('@cad/ui/cad-viewer', async original => ({
 beforeEach(() => vi.stubGlobal('IntersectionObserver', class { observe() {} unobserve() {} disconnect() {} }));
 afterEach(() => { cleanup(); vi.unstubAllGlobals(); viewer.props = null; });
 
-const PAGE = 'http://127.0.0.1:3245/6f1c2a4e-1b2c-5d3e-8f4a-0123456789ab?token=1893456000.mac';
+const PAGE = 'http://127.0.0.1:3245/p/6f1c2a4e-1b2c-5d3e-8f4a-0123456789ab?token=1893456000.mac';
 // A launch as the engine makes it: its description of itself and its document's read with it, so the view names its
 // step at once and asks nothing first.
 const launch: Launch = { protocol: 11, page: 'viewer', model: '/work/parts/a.step', surface: 'tab', browser: PAGE,

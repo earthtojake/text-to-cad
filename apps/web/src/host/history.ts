@@ -3,7 +3,7 @@ import { pageAddress, readDocumentId, readHomePlace } from '../client/workbench/
 
 /**
  * The web page's history: the browser's own. Where the view is, is the page's address (`fileParam.js`: a document's
- * page `/<id>`, the home at `/` and its places in the query); a step the view goes to is a new entry of the browser's
+ * page `/p/<id>`, the home at `/` and its places in the query); a step the view goes to is a new entry of the browser's
  * history (or this one's, in its place), and the browser's Back and Forward move it, which the view hears
  * (`popstate`). Every step has an address of its own, for a link and for Open in new tab. The view draws no Back or
  * Forward of its own: the browser's are the page's.

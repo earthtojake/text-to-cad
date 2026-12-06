@@ -7,7 +7,7 @@
  * with that revision (`If-None-Match`), which the service answers 304 while it is current; a pack as the browser's cache
  * keeps it, as a pack never changes under its name. What the bytes are, and how they open, is `openHosted`'s.
  */
-import { serverErrorMessage } from "@cad/core/client";
+import { readHostedAddress, serverErrorMessage } from "@cad/core/client";
 import { SHARE_GONE } from "./share.js";
 
 /** The service's own mark, which its pages' navbar draws as its logo (`ViewerHost.mark`, 16px), and the icon its pages
@@ -19,6 +19,18 @@ export const HOSTED_ICON = "/brand/favicon.svg";
 export const SIGNED_OUT = "hosted-signed-out";
 
 const PAGE = { document: "d", share: "p" };
+
+/**
+ * The hosted service's document or share this page is (`{ kind, id }`), or null for any other page: its address
+ * (`readHostedAddress`: `/d/<id>`, `/p/<id>`) where the service marked the page as that kind
+ * (`<meta name="cad-page" content="document">`, `content="share"`, which it writes in the page's head). An engine
+ * serves its own page of a document at `/p/<id>` too, and marks none: the mark tells the two apart, never the address
+ * or the form of an id.
+ */
+export function readHostedPage(location = window.location, page = document) {
+  const address = readHostedAddress(location.href);
+  return address && page.querySelector(`meta[name="cad-page"][content="${address.kind}"]`) ? address : null;
+}
 
 /** The page of `address` (`{ kind, id }`) on `origin` (the page's own): `<origin>/d/<id>` or `<origin>/p/<id>`. */
 export function hostedLink({ kind, id }, origin = window.location.origin) {

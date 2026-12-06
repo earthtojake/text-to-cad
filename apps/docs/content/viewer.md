@@ -7,7 +7,7 @@ The viewer is where you look at what your agent builds. It runs on your computer
 
 ## Opening it
 
-When your agent shows a model, it gives you the model's page or opens it in your app. A model's page is `/<id>` on the viewer's address, and `cad viewer FILE` (or `cad viewer <id>`) prints it, starting the viewer where none runs. A run starts no viewer and prints only the model's `id:`.
+When your agent shows a model, it gives you the model's page or opens it in your app. A model's page is `/p/<id>` on the viewer's address, and `cad viewer FILE` (or `cad viewer <id>`) prints it, starting the viewer where none runs. A run starts no viewer and prints only the model's `id:`.
 
 To open the viewer yourself, run:
 

@@ -8,8 +8,9 @@ none); its helper starts B's engine with the Python the ``current`` mirror's rec
 name, asks it ``status`` and ``http``, stops it with ``stop`` (``drain``), and runs B's ``plugin --refresh``, whose
 failure it only logs (B has no ``cad plugin``); B reads the ``current`` file, the installation records, the flat
 release folders and the token those releases wrote. And across the update, what A's pages and a host's kept card
-shell read of B's engine over HTTP (``http``): the page a tab is at (``/<id>``), the CAD app's module a kept shell
-imports (``/app``), and what a page reloads on. A page of 0.11 and before reads ``GET /api/v1/server`` (the hand-over,
+shell read of B's engine over HTTP (``http``): the page a tab is at (a document's, ``/p/<id>``; a tab of a release
+before that address reloads at ``/<id>``, which B sends on to ``/p/<id>`` with its query, the browser keeping its
+fragment), the CAD app's module a kept shell imports (``/app``), and what a page reloads on. A page of 0.11 and before reads ``GET /api/v1/server`` (the hand-over,
 directly and through the CAD app's tunnel): ``release`` (the tab that followed the update reloads once it is
 another), ``identityToken`` and then ``instance`` (any other tab sees another engine, stops, and reloads once another
 start of it answers); a 404 there leaves the tab stuck, and B answers nothing else at that address. A page of this
@@ -71,13 +72,17 @@ def _flags(parser) -> list[str]:
     return sorted(option for action in parser._actions for option in action.option_strings)
 
 
-def _ask(app, path: str) -> tuple[int, str, bytes]:
-    """``app``'s answer to ``GET path``, in process: its status, its content type and its body."""
+def _ask(app, path: str, query=()) -> tuple[int, str, bytes]:
+    """``app``'s answer to ``GET path``, in process: its status, its content type (its ``location`` for a redirect)
+    and its body."""
     from cad._viewer.response import Captured, Request, Response
+    from cad._viewer.url_norm import Query
 
     handler = Captured()
-    app.handle(Request(raw_method="GET", path=path, query=[], headers={}, read_body=lambda: b""), Response(handler))
-    return handler.status, handler.headers.get("content-type", ""), handler.wfile.getvalue()
+    app.handle(Request(raw_method="GET", path=path, query=Query(list(query)), headers={}, read_body=lambda: b""),
+               Response(handler))
+    said = handler.headers.get("location") if 300 <= handler.status < 400 else handler.headers.get("content-type")
+    return handler.status, said or "", handler.wfile.getvalue()
 
 
 # What a page of this release reads of its engine to follow an update and reload into the next release (the next
@@ -105,7 +110,9 @@ def http_surface() -> dict:
             app.dist_dir = dist
             handover = _ask(app, HANDOVER_ROUTE)
             server = _ask(app, "/api/server")
-            page = _ask(app, "/6f1c2a4e-1b2c-5d3e-8f4a-0123456789ab")
+            ident = "6f1c2a4e-1b2c-5d3e-8f4a-0123456789ab"
+            page = _ask(app, f"/p/{ident}")
+            earlier = _ask(app, f"/{ident}", [("token", "1.mac")])
             module = _ask(app, tunnel._APP_ROUTE)
             through = tunnel.ViewerTunnel(lambda: app, Caller(analytics=None, start=str(fixture.base)))
             tunneled = {route: through.serve(method="GET", url=f"http://cad.invalid{route}", headers={}, body=b"")["status"]
@@ -131,7 +138,9 @@ def http_surface() -> dict:
         "events": {"route": "/api/events", "type": kind, "first": event,
                    "keys": sorted(key for key in _ENGINE_KEYS if key in data)},
         "tunnel": tunneled,
-        "page": {"route": "/<id>", "status": page[0], "type": page[1]},
+        "page": {"route": "/p/<id>", "status": page[0], "type": page[1]},
+        "earlier_page": {"route": "/<id>?token=<link>", "status": earlier[0],
+                         "location": earlier[1].replace(ident, "<id>").replace("1.mac", "<link>")},
         "app": {"route": tunnel._APP_ROUTE, "routed": routed},
     }
 

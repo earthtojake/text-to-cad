@@ -2180,7 +2180,7 @@ class Recorder:
 
     @_guarded(lambda: None)
     def opened_document(self, ident: Any) -> None:
-        """A model's page has its document on screen (``/<id>``): counted as ``model`` the first time today
+        """A model's page has its document on screen (``/p/<id>``): counted as ``model`` the first time today
         and told apart by its id here, never sent. An opened .xbf is a file (``opened``). Nothing is
         built for it, nor counted as a build."""
         if isinstance(ident, str) and ident:

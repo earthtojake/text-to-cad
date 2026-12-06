@@ -1,6 +1,6 @@
 import { StrictMode, type ReactNode } from 'react';
 import { createRoot } from 'react-dom/client';
-import { createCrashReporter, listenForCrashes, openHosted, openShare, provideXbfLookEnvironment, readHostedAddress, readShareAddress,
+import { createCrashReporter, listenForCrashes, openHosted, openShare, provideXbfLookEnvironment, readShareAddress,
   type HostedAddress, type HostedClient } from '@cad/core/client';
 import { createTabStore } from '@cad/ui/tab-store';
 import { I18nProvider, resolveLocale } from '@cad/ui/i18n';
@@ -13,7 +13,7 @@ import App from './App';
 import BundleApp from './BundleApp';
 import HostedApp from './HostedApp';
 import { ShareDelete, ShareFailed } from './SharePage';
-import { HOSTED_ICON, HOSTED_MARK, hostedFilesUrl, hostedPromptSubject, hostedService, signinUrl, SIGNED_OUT } from './host/hosted.js';
+import { HOSTED_ICON, HOSTED_MARK, hostedFilesUrl, hostedPromptSubject, hostedService, readHostedPage, signinUrl, SIGNED_OUT } from './host/hosted.js';
 import { isHostedHome } from './host/hostedHome.js';
 import { lookEnvironment } from './host/look.js';
 import { shareFilesUrl, sharePromptSubject, shareService } from './host/share.js';
@@ -38,10 +38,11 @@ const stopStaleBuild = reloadOnStaleBuild();
 // every page this build serves (`host/look.js`): no engine is asked for it.
 provideXbfLookEnvironment(lookEnvironment);
 
-// The page is the engine's, a hosted service's home, document or share (`/home`, `/d/<id>`, `/p/<id>`), or a share
-// service's share (`/<id>`, or its delete page, `/<id>#delete=<secret>`): chosen here, once.
+// The page is the engine's (the home, `/`, or a document's, `/p/<id>`), a hosted service's home, document or share
+// (`/home`, `/d/<id>`, `/p/<id>`, each marked so by the service: an engine's own page at the same path is no hosted
+// one), or a share service's share (`/<id>`, or its delete page, `/<id>#delete=<secret>`): chosen here, once.
 const home = isHostedHome();
-const hosted = home ? null : readHostedAddress(window.location.href);
+const hosted = home ? null : readHostedPage();
 const share = home || hosted ? null : readShareAddress(window.location.href);
 // The page's icon: a hosted service's pages wear the service's mark, every other page this build's own.
 let icon = document.querySelector<HTMLLinkElement>('link[rel="icon"]');

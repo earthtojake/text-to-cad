@@ -231,7 +231,7 @@ it("the host's file handler keeps the file it opened: a show sent to it changes 
 
 it('every view has the navbar, the file handler\'s too: the sidebar\'s home, a thread\'s tab, an agent\'s tab and the file handler, with the host\'s controls in it', () => {
   const { bridge, server } = host({ displayMode: 'fullscreen' });
-  const page = 'http://127.0.0.1:3245/id-p?token=t';
+  const page = 'http://127.0.0.1:3245/p/id-p?token=t';
   // A tab host's views: the sidebar's home, a thread's tab and the agent's, each under its navbar, Open in › Browser in
   // the file menu, never a button of its own, and no corner.
   for (const launch of [{ ...home, surface: 'sidebar', browser: 'http://127.0.0.1:3245/?token=t' },
@@ -254,7 +254,7 @@ it("Open in › Browser is the file menu's where a launch carried the page: the 
   const { bridge, server } = host({ displayMode: 'fullscreen' }, { openLinks: {} });
   let display = true;
   server.answers['/api/local/browser/open'] = () => display ? { opened: true } : new Status(503, { error: 'there is no display to open a browser on' });
-  render(<App bridge={bridge as any} server={server as any} launch={launchOf({ page: 'viewer', model: '/work/a b.step', browser: 'http://127.0.0.1:3245/id-a?token=t' })} />);
+  render(<App bridge={bridge as any} server={server as any} launch={launchOf({ page: 'viewer', model: '/work/a b.step', browser: 'http://127.0.0.1:3245/p/id-a?token=t' })} />);
   // Never a navbar button: the file menu's item, the host's file action.
   expect(screen.queryByRole('button', { name: 'Open in browser' })).toBeNull();
   // The library's cards keep their own menu: Copy path, Copy link and Reveal, the browser no host card's.
@@ -264,7 +264,7 @@ it("Open in › Browser is the file menu's where a launch carried the page: the 
   await waitFor(() => expect(server.asked('/api/local/browser/open')).toEqual([{ model: idOf('/work/a b.step') }]));
   display = false;
   act(() => { void openInBrowser(); });
-  await waitFor(() => expect(bridge.request).toHaveBeenCalledWith('ui/open-link', { url: 'http://127.0.0.1:3245/id-a?token=t' }));
+  await waitFor(() => expect(bridge.request).toHaveBeenCalledWith('ui/open-link', { url: 'http://127.0.0.1:3245/p/id-a?token=t' }));
   expect(bridge.request.mock.calls.filter(([method]) => method === 'ui/open-link')).toHaveLength(1);
   // A launch with no page (the engine gave none) has no Browser.
   cleanup();
@@ -290,7 +290,7 @@ it("a page in an app's frame has no addresses: a document opens beside the view 
   expect(step().document).toBe('');
   // The file handler shows its file alone: nothing opens beside it.
   cleanup();
-  render(<App bridge={bridge as any} server={server as any} launch={launchOf({ page: 'viewer', model: '/work/part.step', surface: 'file', browser: 'http://127.0.0.1:3245/id-p?token=t' })} />);
+  render(<App bridge={bridge as any} server={server as any} launch={launchOf({ page: 'viewer', model: '/work/part.step', surface: 'file', browser: 'http://127.0.0.1:3245/p/id-p?token=t' })} />);
   expect(viewer.props!.host.navigation).toBeUndefined();
 });
 
@@ -299,11 +299,11 @@ it("Copy link copies the engine's own page of the document with a fresh link ask
   server.answers['/api/local/link'] = () => ({ link: '1767225600.abc', expires: 1767225600 });
   const written = vi.spyOn(frameClipboard, 'writeText').mockImplementation(async () => {});
   render(<App bridge={bridge as any} server={server as any} launch={launchOf({ page: 'viewer', model: '/work/a.step',
-    browser: `http://127.0.0.1:3245/${ID}?token=launch` })} />);
+    browser: `http://127.0.0.1:3245/p/${ID}?token=launch` })} />);
   await act(async () => { await viewer.props!.host.fileActions!.perform!['copy-link']!({ path: '/work/a.step', id: ID, kind: 'file' } as any); });
   expect(server.asked('/api/local/link')).toEqual([null]);
   // Handed to the frame's clipboard still on its way, inside the press; it arrives as the page's address.
-  expect(await written.mock.calls[0][0]).toBe(`http://127.0.0.1:3245/${ID}?token=1767225600.abc`);
+  expect(await written.mock.calls[0][0]).toBe(`http://127.0.0.1:3245/p/${ID}?token=1767225600.abc`);
   written.mockRestore();
   // A launch that carries no page has no origin to link: no Copy link.
   cleanup();
@@ -328,8 +328,8 @@ it("Open in › Browser follows what the view shows: each launch's page, the age
   act(() => viewer.props!.history.go({ document: '6f1c2a4e-1b2c-5d3e-8f4a-00000000000c', place: { view: 'recents' } }));
   await opened('http://127.0.0.1:3245/?token=t');
   // The agent shows b, with its page.
-  await act(async () => { replies.shift()!({ requests: [{ seq: 1, type: 'show', launch: launchOf({ page: 'viewer', model: '/work/b.step', browser: 'http://127.0.0.1:3245/id-b?token=t' }) }] }); });
-  await opened('http://127.0.0.1:3245/id-b?token=t');
+  await act(async () => { replies.shift()!({ requests: [{ seq: 1, type: 'show', launch: launchOf({ page: 'viewer', model: '/work/b.step', browser: 'http://127.0.0.1:3245/p/id-b?token=t' }) }] }); });
+  await opened('http://127.0.0.1:3245/p/id-b?token=t');
   expect(bridge.request.mock.calls.filter(([method]) => method === 'ui/open-link')).toEqual([]);
 });
 

@@ -1,6 +1,6 @@
 """The installation's HTTP application: document routes and the one viewer page.
 
-One engine serves one page, at its origin. Every document is addressed by path, ``/<id>``
+One engine serves one page, at its origin. Every document is addressed by path, ``/p/<id>``
 (``cad._engine.ids``): a model's id, or a file's once a launcher or the page registers it. The
 home is ``/``: the projects a person opened (``projects.py``) and the standalone documents. A
 launch's folder (``launch``'s ``start``) resolves only the relative files and folders it names. There
@@ -20,6 +20,7 @@ from urllib.parse import urlencode
 
 from .scanner import to_posix_path
 from .http_app import CadApp, host_is_allowed
+from .pages import document_page
 from .projects import Projects, locate
 
 
@@ -193,7 +194,7 @@ class EngineApp:
     def launch(self, options):
         """A launch of the one page (``cad viewer``, a text-only host's link, the dev client's
         ``--api-only``): each file it names (``files``: on-disk CAD files, a relative one read from its
-        folder, ``start``, or ids the engine holds) is registered and given its page, ``/<id>``, and each
+        folder, ``start``, or ids the engine holds) is registered and given its page, ``/p/<id>``, and each
         folder it names is opened as a project (``projects``: ``{id, name, root, made, url}``, ``projects.py``), its ``url`` the
         home at that project. The launch's ``url`` is the first file's page, else the first project's, else the home's
         (``home``), each with the link (``link``), which ``token`` is too -- the user's token itself only for the dev
@@ -225,7 +226,7 @@ class EngineApp:
         projects = [self.project(app, root) for root in roots]
         link = self.link()
         for document in documents:
-            document['url'] = f'{self.server.url}/{document["id"]}?token={link}'
+            document['url'] = f'{self.server.url}{document_page(document["id"])}?token={link}'
         for project in projects:
             # The page's own address for a project (``apps/web``'s ``fileParam.js``): the home at the project.
             project['url'] = f'{self.server.url}/?' + urlencode([('project', project['id']), ('token', link)])

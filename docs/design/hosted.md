@@ -262,7 +262,10 @@ them as it answers the account page's forms. A share's page has no foot and no a
 `src/pages/viewer.ts` serves the viewer's built client (`ASSETS`, its `index.html`) at `GET /d/<id>`, a document of
 the account the browser is signed in to, and `GET /p/<id>`, a share, for anyone (`/p/<id>.zip` stays the share's zip).
 A browser with no session at `/d/<id>` (a bearer token is no browser) is sent to `/signin?next=/d/<id>`, which comes
-back. The page is the same for every id of the form: whose the document is, and whether the share is there, the page's
+back. Each is marked in its head, after its base, as what it is (`<meta name="cad-page" content="document">`,
+`content="share"`), as the home is: an engine serves its own page of a document at `/p/<id>` too, and marks none, so
+the client takes a page for the service's by its address and its mark together, never by the form of an id. The page
+is the same for every id of the form: whose the document is, and whether the share is there, the page's
 own reads say (the documents' routes answer `404` to anyone but the owner, and the shares' to a share deleted). A
 share's page is not, in two ways: a share that is down answers a plain page of the service's own, `410`, saying it is
 no longer available; and every other carries the link that reports it, `/report?share=/p/<id>`, written last in the

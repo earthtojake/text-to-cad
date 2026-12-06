@@ -65,7 +65,7 @@ test('Copy link copies the page\'s own address with a fresh link: the given orig
   const workspace = workspaceOf({ link: true });
   const actions = createCadFileActions({ workspace: workspace as never, clipboard, origin: () => 'http://127.0.0.1:3245/' });
   await actions.perform!['copy-link']!({ path: '/models/a.step', kind: 'file', id: ID });
-  expect(copied).toEqual([`http://127.0.0.1:3245/${ID}?token=1767225600.abc`]);
+  expect(copied).toEqual([`http://127.0.0.1:3245/p/${ID}?token=1767225600.abc`]);
   // One with no id has no page to link: it says so, and nothing is copied.
   await expect(actions.perform!['copy-link']!({ path: '/models/gone.step', kind: 'file' })).rejects.toThrow(/no page/);
   // An engine that makes no link, or a host that knows no origin of the engine's, offers no Copy link.

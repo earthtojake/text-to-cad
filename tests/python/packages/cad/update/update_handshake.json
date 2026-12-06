@@ -65,9 +65,14 @@
    "/api/server": 200
   },
   "page": {
-   "route": "/<id>",
+   "route": "/p/<id>",
    "status": 200,
    "type": "text/html; charset=utf-8"
+  },
+  "earlier_page": {
+   "route": "/<id>?token=<link>",
+   "status": 302,
+   "location": "/p/<id>?token=<link>"
   },
   "app": {
    "route": "/app",

@@ -1,5 +1,5 @@
 """The viewer is a short-lived launcher; one engine owns its one page, which addresses documents by
-path (``/<id>``); the most recent launch's folder is the one its relative files are read from."""
+path (``/p/<id>``); the most recent launch's folder is the one its relative files are read from."""
 from __future__ import annotations
 
 import http.client
@@ -137,7 +137,7 @@ class LauncherTest(unittest.TestCase):
                               timeout=60)
         self.assertEqual(done.returncode, 0, done.stderr)
         [file_page, project_page] = done.stdout.splitlines()
-        self.assertRegex(file_page, r'^http://127\.0\.0\.1:\d+/[0-9a-f-]{36}\?token=')
+        self.assertRegex(file_page, r'^http://127\.0\.0\.1:\d+/p/[0-9a-f-]{36}\?token=')
         self.assertEqual(project_page, page)
         status, _, body = self.get(launched, '/api/home?place=projects')
         [listed] = json.loads(body)['projects']
@@ -182,11 +182,11 @@ class LauncherTest(unittest.TestCase):
         link.symlink_to(part)
         launched = self.launch('part.stl')
         ident = file_id(part)
-        self.assertEqual(urlsplit(launched['url']).path, f'/{ident}')
+        self.assertEqual(urlsplit(launched['url']).path, f'/p/{ident}')
         self.assertEqual([row['id'] for row in launched['documents']], [ident])
         # A symlink to it is the same document: one id.
-        self.assertEqual(urlsplit(self.launch('link.stl')['url']).path, f'/{ident}')
-        self.assertEqual(self.get(launched, f'/{ident}')[0], 200)
+        self.assertEqual(urlsplit(self.launch('link.stl')['url']).path, f'/p/{ident}')
+        self.assertEqual(self.get(launched, f'/p/{ident}')[0], 200)
         status, _, data = self.get(launched, f'/api/documents/{ident}')
         self.assertEqual(status, 200)
         read = json.loads(data)

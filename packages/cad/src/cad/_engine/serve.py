@@ -525,7 +525,7 @@ class Server:
         # across restarts), or None: the application makes one of its own.
         self.token = token
         # Every on-disk file a page or a launcher opened, by its id (``ids.file_id``): its canonical path
-        # (``remember``). Process memory only: what a page's ``/<id>`` names; never a record on disk.
+        # (``remember``). Process memory only: what a page's ``/p/<id>`` names; never a record on disk.
         self.files: dict[str, str] = {}
         self.stopping = threading.Event()
         # The path of the file of an id this server was not named (its application's: the library's, a project

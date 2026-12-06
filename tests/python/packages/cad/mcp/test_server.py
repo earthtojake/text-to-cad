@@ -776,7 +776,7 @@ class HeadlessCodexTest(_Session):
     shows no app, and its cad_show opens the model's page in the person's browser and answers with its URL."""
 
     client = CODEX
-    # The engine's launch registers the model and answers its page, `/<id>`.
+    # The engine's launch registers the model and answers its page, `/p/<id>`.
     viewer_url = staticmethod(lambda model=None: "http://127.0.0.1:3245/6f1c2a4e-1b2c-5d3e-8f4a-0123456789ab")
     EXEC = {"threadId": "t", **CODEX_EXEC_TURN}
 

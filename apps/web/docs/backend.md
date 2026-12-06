@@ -40,7 +40,7 @@ Repository setup and editable-install instructions live in
 `CONTRIBUTING.md`.
 
 The launcher connects to this installation's engine, starting it if needed, and
-exits after printing or opening its page's URL: `/<id>` for each FILE it names (an on-disk CAD
+exits after printing or opening its page's URL: `/p/<id>` for each FILE it names (an on-disk CAD
 file it registers by the id of its canonical path, or a document id the engine holds), else the
 home, `/`. `--json` prints the launch record without opening a browser. An explicit host or port
 must match a running engine. There is one page per engine and no page session: each launch's
@@ -86,7 +86,7 @@ complete development and launcher contract.
 
 ## Files by absolute path
 
-There is no served directory. The page addresses each document by its id (`/<id>`); every
+There is no served directory. The page addresses each document by its id (`/p/<id>`); every
 request's `?path=` — and every path in a request body — names a file by its absolute path (`/models/a.step`; on Windows `C:/models/a.step`
 or `C:\models\a.step`), anywhere on the machine; a relative one is a 400
 (`cad._viewer.backend`). Nothing is refused for where it is: no root, no
@@ -165,8 +165,8 @@ changes, each made on the client's origin with the client's fetch (the CAD app's
 
 ## HTTP routes
 
-Everything a page of this release calls is under `/api` (the pages themselves are `/`, `/<id>` and the CAD app's
-module `/app`); its shapes are the [wire format](../../../docs/design/wire-format.md)'s. Every refusal is JSON, `{"error", "hint"}` (what is wrong,
+Everything a page of this release calls is under `/api` (the pages themselves are `/`, `/p/<id>` and the CAD app's
+module `/app`; a page's `/<id>` of a release before that address is sent on to `/p/<id>`); its shapes are the [wire format](../../../docs/design/wire-format.md)'s. Every refusal is JSON, `{"error", "hint"}` (what is wrong,
 and what to do), with its status: an unknown route or id is a 404 (never the page), a route asked with a method
 it does not take a 405 naming the ones it does (`Allow`), a body over its route's limit a 413.
 

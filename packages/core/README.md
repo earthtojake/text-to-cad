@@ -176,7 +176,7 @@ src/
                    #   cadRefs (the ref grammars: the engine's, for an .xbf
                    #   and a STEP, parity-tested against engine/refs.py;
                    #   a label, for any other file), documentPages (a
-                   #   document's page in the viewer's origin, `/<id>`: the
+                   #   document's page in the viewer's origin, `/p/<id>`: the
                    #   one place a document's address is spelt and read)
 scripts/           # chunk-ids.mjs (the pages' builds: a chunk's debug id) and
                    #   source-maps.mjs (the pages' builds: maps into the packages'
