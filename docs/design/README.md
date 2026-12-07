@@ -70,5 +70,5 @@ the last column says which page holds each.
 | [Memo functions](memo-functions.md) | `@memo`: what marking a function does, and when to mark one | When to mark a function |
 | [Known and accepted](known-and-accepted.md) | The two byte-level drifts that are accepted, and on what condition; the one accepted limit of a model's key, a load's call no name reaches |  |
 | [Build closure](build-closure.md) | What an xbf records of the code and inputs that built it, the document's key, and compatibility as the toolchain or the format moves | When the toolchain or the format moves; Document compatibility |
-| [Model ids](model-ids.md) | `@xbf`, a model's id and the commands that take it |  |
+| [Model ids](model-ids.md) | `@xbf`, a model's id and the file the commands take it by |  |
 | [Parameters](parameters.md) | A model's parameters: declared in its script, recorded in its document, served with whether a preview may set each, changed in the code alone, and a page's preview at other values | Declaring; Recording; Which a model has; The document; Held while the worker lives; What the page reads; Changing a value; Previewing |

@@ -13,7 +13,7 @@ is said of one is read from the file, or worked out from its path. A document's 
   and asked at its door (`parameters`, `preview`): its page shows its parameters and a preview at other
   values (`_viewer.live.LiveModels`).
 - `file`: no worker holds it, and its `.xbf` is there: it is that file, as any file is -- a page reads it by its
-  id and reads it again when its bytes change, `cad inspect`, an export and a snapshot by its id read the file in
+  id and reads it again when its bytes change, `cad inspect`, an export and a snapshot of its `.xbf` read the file in
   the command's own process, and what made an element is read from the file, as in the `live` state (law 7).
 
 An id whose file is gone names nothing: `no document <id> is held` (`serve.NotHeld`: a page's 404, a verb's
@@ -61,8 +61,8 @@ A project is a folder a person opened as one, keyed by its id (`ids.derived_id` 
 file is keyed by its id (`ids.file_id` of its canonical `path`), so an id is one lookup; the id stays a
 function of the path, never read back as its authority. An entry is made when a page opens the file (`opened`),
 when a person pins it (`pinned`, kept only while true), and when a command or the viewer first finds a model's
-`.xbf` by the id its build recorded (**An id's path**), so a model a run just built answers by its id wherever its
-file is, and when `cad push` pushes it (`remote`: its file on each remote and, once shared, its share) or `cad clone`
+`.xbf` by the id its build recorded (**An id's path**), so a model a run just built answers its page's link wherever
+its file is, and when `cad push` pushes it (`remote`: its file on each remote and, once shared, its share) or `cad clone`
 writes it (`origin`: the link it came from) ([sharing.md](sharing.md), **What is kept**). An earlier release's `shares`
 and `imported` are still read. Nothing else makes one: not an export, not a folder's listing, not a picture, not a count.
 `reached` is kept only while a page named the file by another path that still reaches it (a file in a linked
@@ -193,7 +193,7 @@ unsupported document format or a failed saved-format conversion preserves the fi
 
 **Drain.** A worker that retires -- the count cap's least recently used, replaced for another environment, near its
 memory ceiling, idle -- or dies takes nothing with it but its memo: its documents are their `.xbf` files, which its
-builds wrote, and its page and every verb by its id read those from then on. Nothing is taken from the worker, and
+builds wrote, and its page and every verb read those from then on. Nothing is taken from the worker, and
 nothing is written.
 
 **Memory.** The viewer holds no document: a page reads a document's file and derives its view in the browser. What a

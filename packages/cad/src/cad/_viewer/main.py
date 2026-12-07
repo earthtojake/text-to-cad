@@ -138,7 +138,7 @@ def main(argv=None, *, prog=DEFAULT_PROG):
     try:
         answer = request({'op': 'viewer', **options})
         if not answer or 'failed' in answer:
-            # The engine's refusal, with its reason where it gave one (a document id it does not hold).
+            # The engine's refusal, with its reason where it gave one (a FILE it does not open: ``unopened``).
             reason = (answer or {}).get('reason')
             raise Failure(str((answer or {}).get('failed', 'the viewer did not answer')),
                           reason if reason in REASONS else 'failed')

@@ -26,7 +26,7 @@ electrical rules check of a schematic are the kicad integration's operations, ``
 
 ``xbf`` is the engine's own document: a file, its ``.xbf``, which names it (``by_extension(".xbf")`` is
 ``xbf``), and, where a model built from code made it, a document the engine also holds in its memory, addressed by
-its document id or the handle the model's call returns (``@xbf`` declares a model, and every model writes its
+the handle the model's call returns (``@xbf`` declares a model, and every model writes its
 ``.xbf``). ``model``, the earlier id of that document, is an alias of ``xbf`` wherever a type is looked up by id
 (``ALIASES``: ``DOCUMENT_TYPES["model"]`` is ``DOCUMENT_TYPES["xbf"]``), and is listed nowhere.
 

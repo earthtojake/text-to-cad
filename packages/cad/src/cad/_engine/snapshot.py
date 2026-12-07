@@ -807,8 +807,7 @@ def names_a_folder(text: str) -> bool:
 
 
 def stem_of(source: Any) -> str:
-    """What a generated picture name starts with: the drawn file's stem, a model's name, or a
-    document's id."""
+    """What a generated picture name starts with: the drawn file's stem, or a model's name."""
     named = getattr(source, "name", None)
     if isinstance(named, str) and not isinstance(source, Path):
         return named  # a Model
