@@ -879,6 +879,7 @@ class Server:
                              "its script writes), or a link to one.", "no_path")
         if value.startswith(("http://", "https://")):
             from cad._cli.engine_verbs import linked
+            from cad._engine.addresses import web_link
             from cad._cli.errors import Failure
 
             try:
@@ -886,14 +887,14 @@ class Server:
             except Failure as failure:
                 raise ToolFailed(str(failure), "no_file") from None
             if named == value:
-                raise ToolFailed(f"{value.partition('?')[0]} is a web link, not a CAD file's: name the model by its "
+                raise ToolFailed(f"{web_link(value)} is a web link, not a CAD file's: name the model by its "
                                  "absolute path, or by a link to it: a page of this computer's viewer, or a cad.fun "
                                  "page (https://cad.fun/p/<id>).", "not_cad")
             value = named
         path = local_path(value)
         if not os.path.isabs(path):
-            raise ToolFailed(f"{value} is not an absolute path: name the model by its absolute path{no_drive(path)}.",
-                             "relative_path")
+            raise ToolFailed(f"{value} is not an absolute path: name the model by its absolute path, or by a link to "
+                             f"it{no_drive(path)}.", "relative_path")
         path = os.path.abspath(path)
         if not os.path.isfile(path):
             raise ToolFailed(f"No file at {path}.", "no_file")
@@ -1184,8 +1185,9 @@ class Server:
                 continue
             path = local_path(value)
             if not os.path.isabs(path):
+                link = ", or by a link to it" if key == "source" else ""
                 raise ToolFailed(f"{name}: {key} {value} is not an absolute path: name it by its absolute "
-                                 f"path{no_drive(path)}.", "relative_path")
+                                 f"path{link}{no_drive(path)}.", "relative_path")
             given[key] = path
         try:
             words = command_line(name, given)

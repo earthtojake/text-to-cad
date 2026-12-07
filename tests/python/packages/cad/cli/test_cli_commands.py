@@ -381,6 +381,31 @@ class TheCommandTable(unittest.TestCase):
             self.assertEqual(2, code)
             self.assertIn("unrecognized arguments: --urdf", said)
 
+    def test_every_command_that_takes_a_document_says_it_takes_a_file_or_a_link_in_the_same_words(self) -> None:
+        # Its source's help, as `cad <verb> FILE --help` prints it, each type's and every verb's, an integration's
+        # operation on a document type's files, cad viewer's and cad push's: the one phrase, after the files.
+        import argparse
+
+        from cad.registry import INTEGRATIONS, by_extension
+        from cad._cli import document_types, integrations, verbs
+        from cad._cli.engine_verbs import _LINKED
+
+        def source(parser: argparse.ArgumentParser) -> str:
+            return next(action for action in parser._actions if not action.option_strings).help or ""  # noqa: SLF001
+
+        parsers = {f"cad {operation} FILE.{name}": document_types.build_parser(name, operation)
+                   for name in DOCUMENT_TYPES for operation in document_types.operations_of(name)}
+        parsers.update({f"cad {verb}": verbs.build_parser(verb) for verb in VERBS})
+        parsers.update({f"cad {name} {operation}": integrations.build_parser(name, operation)
+                        for name, entry in INTEGRATIONS.items() if not entry.deprecated
+                        for operation in entry.operation_names
+                        if any(by_extension(suffix) for suffix in entry.files_of(operation))})
+        parsers.update({f"cad {name}": cli.build_parser_for(name) for name in ("viewer", "push")})
+        self.assertIn("cad kicad drc", parsers)
+        for named, parser in parsers.items():
+            with self.subTest(named):
+                self.assertIn(_LINKED, source(parser))
+
 
 _MJCF = ('<mujoco model="arm"><worldbody><body name="a"><joint name="j" type="hinge" range="-90 90"/>'
          '<geom type="box" size=".1 .1 .1"/></body></worldbody></mujoco>')

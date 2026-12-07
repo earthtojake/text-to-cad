@@ -924,7 +924,8 @@ def _checked(document: Path, out: Path, source: Any = None) -> str:
     _kicad_refused(document)
     if suffix not in DOCUMENTS and suffix not in FILES:
         raise SnapshotRefused(f"{document.name} is neither a document (.xbf, .step) nor a file the stills draw "
-                              f"({', '.join(FILES)})", part="source")
+                              f"({', '.join(FILES)}): name one by its path (the cad command takes a link to one too)",
+                              part="source")
     if source is None and not document.is_file():
         raise SnapshotRefused(f"no document {document}", part="source")
     if out.suffix.lower() != ".png":

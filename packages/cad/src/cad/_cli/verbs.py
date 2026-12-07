@@ -180,16 +180,10 @@ def _type_of(verb: str, source: str) -> str:
 
         raise Failure(f"{source} is a model's script, not a document: `cad run {shlex.quote(script)}` builds its models, "
                       f"writes each one's .xbf and prints its path, which cad {verb} takes", "wrong_type")
-    if named.lower().startswith(("http://", "https://")):
-        # A link that ``linked`` left as it was: no share's, and no page of this server's. Said by where it points,
-        # never by its query: a page's link carries the server's token.
-        from urllib.parse import urlsplit
+    from cad._engine.addresses import web_link
 
-        try:
-            where = urlsplit(named)
-            shown = f"{where.scheme}://{where.netloc.rpartition('@')[2]}{where.path}"
-        except ValueError:
-            shown = named.partition("?")[0]
+    shown = web_link(named)  # a link that ``linked`` left as it was: no share's, and no page of this server's
+    if shown is not None:
         raise Failure(f"{shown} is a web link, not a file cad {verb} takes: it takes a file ({_files_said(verb)}) or a "
                       "link (a cad.fun page, https://cad.fun/p/<id>, or a page of this computer's viewer)", "wrong_type")
     suffix = Path(named).suffix

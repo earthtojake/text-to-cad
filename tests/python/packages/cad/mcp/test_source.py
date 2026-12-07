@@ -128,7 +128,7 @@ class SourceTest(unittest.TestCase):
                 shown = self.call("cad_show", {"source": word})
                 self.assertTrue(shown["isError"])
                 self.assertEqual(shown["content"][0]["text"],
-                                 f"{word} is not an absolute path: name the model by its absolute path.")
+                                 f"{word} is not an absolute path: name the model by its absolute path, or by a link to it.")
                 # A verb tool's source the same: refused before its command runs.
                 inspected = self.call("cad_inspect", {"source": word})
                 self.assertTrue(inspected["isError"])

@@ -1040,8 +1040,8 @@ def _kind_of(document_type: str) -> str:
 
 def _source_help(document_type: str) -> str:
     if document_type == "xbf":
-        return ("the .xbf file a model is saved as, checked as the file it is; in Python, the handle a model's call "
-                "returns too.")
+        return ("the .xbf file a model is saved as, checked as the file it is, or (in Python) the handle a model's call "
+                "returns.")
     from cad.registry import DOCUMENT_TYPES
 
     extensions = " or ".join(DOCUMENT_TYPES[document_type].extensions)
