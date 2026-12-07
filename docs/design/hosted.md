@@ -167,7 +167,11 @@ document's file they were made of, and each piece is kept as a manifest's file i
 and the ranges of the account's packs its gzip member lies in. They count in the account's stored bytes as its
 manifest's packs do. A commit keeps them only where their index is of its shape, of the revision's own document, each
 pack held and each range inside it, and the account within its stored bytes with them; else the revision is committed
-without them: pieces never fail a commit. A revision without them is read as ever: the page derives what it reads.
+without them: pieces never fail a commit (a pack only they name, swept between the commit's checks and its rows, is
+the revision committed once more without them). An index holds 20,000 pieces at most (`PIECES_MOST`), each 32 MiB at
+most (`PIECE_KINDS`: some eight times the largest measured, the hypercar's 706 parts, its largest mesh 4.0 MiB and its
+structure 1.8 MiB, the robot arm's largest mesh 0.5 MiB; a longer one the page derives), and each member between the
+shortest a gzip member is and the longest deflate makes of its bytes (`MEMBER_LEAST`, `memberMost`). A revision without them is read as ever: the page derives what it reads.
 
 **Stored bytes** are the distinct packs the account's revisions name, together (`HostedStorage.storedBytes`): what
 the quota counts and `GET /v1/account` says. A revision no longer current is counted until the sweep takes it; a file
@@ -218,7 +222,8 @@ share's revision is kept as long as it pins it.
 A share that is down -- taken down by an operator, or its owner's account suspended -- answers `410 gone`, "This share
 is no longer available.", to every public read (and to a clone, a read on a machine, and its page),
 whatever took it down (**Reports and takedowns**). Public reads count in
-`LIMIT_PUBLIC`, by the client (**Signing in, sessions and tokens**), `429` past it. A share's reads
+`LIMIT_PUBLIC`, by the client (**Signing in, sessions and tokens**), `429` past it; a share's pieces in a count of
+their own, by the same limit (**Pieces, read**). A share's reads
 through the MCP server's `cad_http` (below) count in `LIMIT_ACCOUNT` instead, by the reading account, and not in
 `LIMIT_PUBLIC`: the share routes choose by the caller such a read carries (`readLimited`, `src/api/shares.ts`).
 
@@ -231,14 +236,25 @@ this release's machine meshes by (`builder/mesher.generated.json`), whatever mod
 per name four bytes, little-endian, of the piece's length (`0xFFFFFFFF`: none held; `0xFFFFFFFE`: left for the next
 read), then its bytes; a piece that would take the answer past 4 MiB, its lengths among them, is left for the next
 read with every name after it, the first but, so that an answer is one `cad_http` reply unless one piece is longer.
+Nothing relies on a piece's bytes, and none is held whole: a member is read from its packs a range at a time (up to
+1 MiB a range; a short range read with what follows it in its pack, 256 KiB, held for the next) and goes into the
+answer as it comes. A piece is answered NONE where its member is longer than deflate makes of the bytes it says
+(`memberMost`, so that no member inflates to more than it says), shorter than a member, past its kind's most, or where
+its header, its last block or its size (ISIZE) is not as said; a name asked twice in one read is answered once, NONE
+the second time. A read from `cad_http` (below) answers one reply at most: a piece longer than one reply is NONE,
+which the page derives (the hypercar's largest mesh is), and the pieces past that reply are left for the next read. A
+share's pieces count apart from its other reads (`pieces/<client>` in the same limit), so a page's many reads of them
+never hold up its manifest and packs.
 `409` for a page of another module than this release's, `404` where the revision has none this page reads, `400` for a
 kind that is none or too many names, `Cache-Control: no-store`. The answer is one gzip stream made of the pieces'
 members as they are kept, never compressed again: a member's deflate blocks end on a byte (the machine makes them so),
 so its blocks, cut of its header, last block and trailer, follow one another in one deflate stream, the lengths
 between them in stored blocks, and its CRC-32 is the members' trailers' combined. It is sent `Content-Encoding: gzip`,
 one gzip member, which every browser inflates as it reads it, to a client that takes gzip, inflated for one that does
-not; `cad_http` hands the page that gzip as it is where the whole answer fits one reply. A revision's index is read
-once a minute an isolate at most.
+not, never past what the answer says it holds; `cad_http` hands the page that gzip as it is, never inflating it.
+The page reads an answer as it arrives and 256 MiB of it at most (`createDerivedClient`): a piece past that is none,
+as is each after it, and is derived. A revision's index is read once a minute an isolate at most, and the indexes an
+isolate holds come to 8 MiB at most.
 
 **A share cloned** (`src/api/clone.ts`): `POST /v1/clone {"link": "<origin>/p/<id>", "folder"?}` (build) copies the
 share's revision into the caller's account under `folder` (the manifest's name by default): its document at its
@@ -517,11 +533,14 @@ RPC from the Worker:
 A build places the module, its inputs and every document the module's last build wrote, each at its name, and runs the
 module. Where the Worker serves a page (its view core's `libcad/manifest.json`), it asks the machine for each `.xbf`'s
 pieces made for that page's module, naming the meshes held already (`held`: those of the module's documents' last
-revisions whose `mesher` is the Worker's) and `MAX_PIECES_BYTES` (256 MiB); it keeps a document's pieces only where
-its report's meshes are of the Worker's `mesher` (its structure only where of the page's module), each piece's member
-sent as said and of its form, within the build's most, and packs the members as they come into the account's packs,
-back to back, never compressed again; a mesh held is the last revision's entry, its pack named by the new revision
-too. A document's pieces are committed with its revision (**Files**), and left out, never the build, where anything of
+revisions whose `mesher` is the Worker's, 20,000 at most) and the most bytes their members come to (`max_bytes`:
+`MAX_PIECES_BYTES`, 256 MiB, or what the account's stored bytes leave, if less; none asked where they leave none); it
+keeps a document's pieces only where its report's meshes are of the Worker's `mesher` (its structure only where of the
+page's module), each piece's member sent as said and of its form (a piece past its kind's most, or its member longer
+than its bytes make, left out alone; a member sent twice packed once), within the build's most, and packs the members
+as they come into the account's packs, back to back, never compressed again; a mesh held is the last revision's
+entry, its pack named by the new revision too. Held meshes are never made again, so the account's claim about one
+stands while its name, which its geometry decides, does; no account's held meshes are another's. A document's pieces are committed with its revision (**Files**), and left out, never the build, where anything of
 them is not so. Each document it wrote or changed is committed as its file's next revision, made by the build: a
 model's `.xbf` with its `source`, the module and each placed file its build record names. A module that raised keeps
 what it wrote before; a run stopped (`timeout`, `cancelled`) or past its bytes (`too_large`) keeps nothing, nor one
@@ -782,8 +801,8 @@ as the page asks for it (`206`, `Content-Range`, the route's `ETag` or one of th
 `416` for one that asks for none of it (a first byte past the end, `bytes=-0`); any other `Range` is no range, as RFC
 9110 allows (the API's own routes take none, and send a file whole). One longer without a range is `502`, and a body
 over 4 KiB travels gzipped (`encoding: "gzip"`) where it is JSON or that saves a tenth (a pack, gzip members already,
-never; a pieces' answer travels in the gzip its route made, as it is, where its whole body fits one reply, and is
-inflated to be answered a range at a time where it does not). A `HEAD` answers the headers its `GET` carries, the body's whole length (`content-length`) among them, and no
+never; a pieces' answer travels in the gzip its route made, as it is, never inflated: its route makes it one reply at
+most for `cad_http`, a piece longer than that none, and one longer still is `502`). A `HEAD` answers the headers its `GET` carries, the body's whole length (`content-length`) among them, and no
 body, so the page can size a file and plan its ranges before it reads one. `cad_open`, `cad_sync` and `cad_http` keep
 the computer's names; the computer's page capability (`dev.texttocad/httpToken`) has no part here, as the token is the
 app's and every call is the account's own.
