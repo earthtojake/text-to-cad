@@ -6,7 +6,7 @@ import WIRE from "../../../packages/core/src/lib/xbf/derived-wire.json";
 import { PIECE_KINDS } from "../src/api/manifest";
 import { answering, crc32Combine } from "../src/api/pieces";
 import { newId } from "../src/ids";
-import { type BuildJob, MESHER, pageModule, runBuild } from "../src/objects/runs";
+import { type BuildJob, MESHER, pageModule, runBuild, STRUCTURER } from "../src/objects/runs";
 import { at, HostedStorage, type ManifestFile, type PiecesIndex } from "../src/storage";
 import { call, crc32, inflated, joinable, manifestOf, ORIGIN, packed, pushed, sha256, upload } from "./hosted";
 import { fresh, machine } from "./machine";
@@ -15,6 +15,7 @@ import { tokenOf, tool } from "./mcp";
 
 const PRODUCER = "ab".repeat(32);
 const OTHER_MESHER = "0".repeat(20);
+const OTHER_STRUCTURER = "1".repeat(20);
 const UTF8 = new TextEncoder();
 
 /** The bindings with a page whose module is `producer` (none: no page). */
@@ -41,15 +42,15 @@ async function sent(kind: "structure" | "mesh", id: string, content: string, ent
                    stored: member.byteLength }, member, entry };
 }
 
-/** The runner's answer of a build that wrote `arm.xbf` as `document`, with `pieces` of it made for `producer`, its
- * meshes by `mesher`. */
+/** The runner's answer of a build that wrote `arm.xbf` as `document`, with `pieces` of it made by `structurer` and
+ * `mesher`, its image serving the page of `producer`. */
 async function answer(document: string, pieces: Awaited<ReturnType<typeof sent>>[], held: string[] = [],
-                      producer = PRODUCER, mesher = MESHER) {
+                      structurer = STRUCTURER, mesher = MESHER, producer = PRODUCER) {
   const sha = await sha256(document);
   return {
     report: ran({
       outputs: [{ name: "arm.xbf", kind: "xbf", bytes: UTF8.encode(document).byteLength, sha256: sha }],
-      pieces: { producer, mesher, documents: [{ name: "arm.xbf", sha256: sha, complete: true, pieces: [
+      pieces: { producer, mesher, structurer, documents: [{ name: "arm.xbf", sha256: sha, complete: true, pieces: [
         ...pieces.map((piece) => piece.said), ...held.map((id) => ({ kind: "mesh", id, held: true }))] }] },
     }),
     files: { "arm.xbf": document },
@@ -95,7 +96,7 @@ describe("a build's pieces", () => {
     const [request] = await machine(owner).requests();
     expect(request.request).toMatchObject({ pieces: { held: [], max_bytes: 256 * 1024 * 1024 } });
     const index = await first.storage.readPieces(owner, first.file, first.revision);
-    expect(index).toMatchObject({ format: "cad-pieces/1", producer: PRODUCER, mesher: MESHER,
+    expect(index).toMatchObject({ format: "cad-pieces/1", structurer: STRUCTURER, mesher: MESHER,
                                   document: await sha256("the arm, built") });
     expect(Object.keys(index!.pieces.structure!)).toEqual(["xbf:1:arm"]);
     expect(Object.keys(index!.pieces.mesh!).sort()).toEqual(["k1@T", "k2@T"]);
@@ -119,14 +120,14 @@ describe("a build's pieces", () => {
       .bind(second.file, pack).all<{ revision: number }>();
     expect(named.results.map((row) => row.revision)).toEqual([1, 2]);
 
-    // Built by an image beside another page's module: its meshes are kept, made as this machine makes them, and
-    // the meshes held follow them; its structure is none of this page's.
+    // Built by an image whose library makes other structures: its meshes are kept, made as this machine makes them,
+    // and the meshes held follow them; its structure is none of this page's.
     await machine(owner).plan(await answer("the arm, built by another image",
-      [await sent("structure", "xbf:3:arm", "another module's structure", "pieces/0"),
-       await sent("mesh", "k3@T", "mesh of three", "pieces/1")], ["k1@T"], "cd".repeat(32)));
+      [await sent("structure", "xbf:3:arm", "another library's structure", "pieces/0"),
+       await sent("mesh", "k3@T", "mesh of three", "pieces/1")], ["k1@T"], OTHER_STRUCTURER));
     const third = await built(job, served(PRODUCER));
     const beside = await third.storage.readPieces(owner, third.file, third.revision);
-    expect(beside).toMatchObject({ producer: PRODUCER, mesher: MESHER });
+    expect(beside).toMatchObject({ structurer: STRUCTURER, mesher: MESHER });
     expect(beside!.pieces.structure).toBeUndefined();
     expect(Object.keys(beside!.pieces.mesh!).sort()).toEqual(["k1@T", "k3@T"]);
     // A revision whose meshes another mesher made holds none the machine may name.
@@ -253,10 +254,10 @@ const MADE: Record<string, string> = {
   "746865206d657368206f662074776f": "1f8b08000000000000ff2ac94855c84d2dce50c84f532829cf07000000ffff03002335e0e70f000000",
 };
 
-/** A document of the account's own, committed with the pieces `held` (by kind, each id's bytes in hex) made for
- * `producer` and by `mesher`, each its member as the machine makes it, all in one pack: its id. */
+/** A document of the account's own, committed with the pieces `held` (by kind, each id's bytes in hex) made by
+ * `structurer` and `mesher`, each its member as the machine makes it, all in one pack: its id. */
 async function withPieces(owner: string, held: Record<string, Record<string, string>> = WIRE.held,
-                          producer = WIRE.producer, name = "arm.xbf", mesher = MESHER) {
+                          structurer = STRUCTURER, name = "arm.xbf", mesher = MESHER) {
   const { packs, files } = await packed([[name, `the document ${name}`]]);
   const named = Object.entries(held).flatMap(([kind, ids]) => Object.entries(ids).map(([id, hex]) => ({ kind, id, hex })));
   const made = await packed(await Promise.all(named.map(async ({ hex }) => [hex, {
@@ -268,7 +269,7 @@ async function withPieces(owner: string, held: Record<string, Record<string, str
     const bytes = fromHex(hex);
     (pieces[kind] ??= {})[id] = { sha256: await sha256(bytes), bytes: bytes.byteLength, at: made.files[hex].at };
   }
-  const index: PiecesIndex = { format: "cad-pieces/1", producer, mesher, document: files[name].sha256, pieces };
+  const index: PiecesIndex = { format: "cad-pieces/1", structurer, mesher, document: files[name].sha256, pieces };
   const committed = await new HostedStorage(env, ORIGIN).commit(owner, name, manifestOf(files) as never, null, undefined, index);
   expect(committed).toMatchObject({ ok: true, pieces: true });
   return (committed as { entry: { id: string; revision: number } }).entry;
@@ -289,18 +290,18 @@ describe("a revision's pieces, read", () => {
     const owner = await fresh();
     const entry = await withPieces(owner);
     const share = await (await call("/v1/shares", { method: "POST", as: owner, body: { source: entry.id } })).json<{ id: string }>();
-    // A read that says what kept its pieces (`kept_by`: another module, and a mesher the same or another) reads a
+    // A read that says what made its pieces (`kept_by`: a structurer and a mesher, each the same or another) reads a
     // document committed so.
     const keptBy = new Map<string, { id: string; share: string }>([["", { id: entry.id, share: share.id }]]);
     for (const read of WIRE.reads as { about: string; kind: string; ids?: string[]; many?: number; producer?: string;
                                        answer_bytes?: number; status: number; answer?: string;
-                                       kept_by?: { producer?: string; mesher: "same" | "other" } }[]) {
+                                       kept_by?: { structurer: "same" | "other"; mesher: "same" | "other" } }[]) {
       const ids = read.ids ?? Array.from({ length: read.many! }, (_, at) => `n${at}`);
       answering.answerBytes = read.answer_bytes ?? ANSWER_BYTES;
-      const key = read.kept_by ? `${read.kept_by.producer ?? WIRE.producer} ${read.kept_by.mesher}` : "";
+      const key = read.kept_by ? `${read.kept_by.structurer} ${read.kept_by.mesher}` : "";
       if (!keptBy.has(key)) {
-        const kept = await withPieces(owner, WIRE.held, read.kept_by!.producer ?? WIRE.producer, `${keptBy.size}.xbf`,
-                                      read.kept_by!.mesher === "same" ? MESHER : OTHER_MESHER);
+        const kept = await withPieces(owner, WIRE.held, read.kept_by!.structurer === "same" ? STRUCTURER : OTHER_STRUCTURER,
+                                      `${keptBy.size}.xbf`, read.kept_by!.mesher === "same" ? MESHER : OTHER_MESHER);
         const shared = await (await call("/v1/shares", { method: "POST", as: owner, body: { source: kept.id } })).json<{ id: string }>();
         keptBy.set(key, { id: kept.id, share: shared.id });
       }
@@ -399,7 +400,7 @@ describe("a revision's pieces, read", () => {
     expect((await piecesAt(`/v1/documents/${entry.id}/pieces${mesh}`, { as: owner }, null)).status).toBe(409);
 
     // Facts are none of the service's.
-    const other = await withPieces(owner, WIRE.held, WIRE.producer, "other.xbf");
+    const other = await withPieces(owner, WIRE.held, STRUCTURER, "other.xbf");
     const facts = await piecesAt(`/v1/documents/${other.id}/pieces${query("fact", ["k/face/3"])}`, { as: owner });
     expect(toHex(new Uint8Array(await facts.arrayBuffer()))).toBe("ffffffff");
     expect((await piecesAt(`/v1/shares/${"A".repeat(22)}/pieces${mesh}`)).status).toBe(404);
@@ -482,7 +483,7 @@ describe("a revision's pieces, read", () => {
     const half = 2200 * 1024;
     const alone = await withPieces(owner, { mesh: { "long@T": long, "k1@T": "6d657368206f66206f6e65" } });
     const entry = await withPieces(owner, { mesh: { "half@T": "cd".repeat(half), "other@T": "ce".repeat(2 * 1024 * 1024),
-                                                    "k1@T": "6d657368206f66206f6e65" } }, WIRE.producer, "two.xbf");
+                                                    "k1@T": "6d657368206f66206f6e65" } }, STRUCTURER, "two.xbf");
     const token = await tokenOf(owner, ["cad:read"]);
     const reply = async (id: string, ids: string[]) => {
       const result = await tool(token, "cad_http", { method: "GET", url: `http://cad.invalid/v1/documents/${id}/pieces${query("mesh", ids)}`,

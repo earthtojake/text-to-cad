@@ -170,8 +170,8 @@ jobs:
           ls -l apps/hosted/builder/wheels
 
       # Beside it, the manifest of the page's module the Worker serves (the viewer's libcad/manifest.json): the machine
-      # makes a build's pieces for that module, and the Worker keeps their structures only where made for its own (their
-      # meshes where made as its machine makes them: builder/mesher.generated.json, committed).
+      # makes a build's pieces where the image serves a page, and the Worker keeps their structures and meshes only where
+      # made as its machine makes them (builder/pieces.generated.json, committed).
       - name: Give the machine the page's module
         run: |
           cp apps/web/dist/libcad/manifest.json apps/hosted/builder/libcad-manifest.json

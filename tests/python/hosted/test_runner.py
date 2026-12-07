@@ -28,7 +28,7 @@ from tests.python.support.tmp_root import temporary_directory
 
 RUNNER = REPO_ROOT / "apps" / "hosted" / "builder" / "runner.py"
 # What names the meshes the image's library makes, as the image carries it (`regenerate.py` makes it).
-MESHER_FILE = REPO_ROOT / "apps" / "hosted" / "builder" / "mesher.generated.json"
+PIECES_FILE = REPO_ROOT / "apps" / "hosted" / "builder" / "pieces.generated.json"
 
 BRACKET = """\
 import build123d as bd
@@ -199,15 +199,15 @@ def start_runner(root: Path) -> tuple[subprocess.Popen[str], dict[str, str], str
            "CAD_UPDATE_CHECK": "0", "CAD_TELEMETRY": "0"}
     manifest = root / "libcad-manifest.json"
     manifest.write_text(json.dumps({"module": {"wasm": "libcad.wasm", "sha256": PRODUCER, "bytes": 1}}), encoding="utf-8")
-    # An image names its wheel's meshes; this checkout's library names its own (`cad._internal.pieces.mesher`), which
-    # the runner here is given as its image's.
-    from cad._internal.pieces import mesher
+    # An image names its wheel's meshes and structures; this checkout's library names its own
+    # (`cad._internal.pieces.makers`), which the runner here is given as its image's.
+    from cad._internal.pieces import makers
 
-    meshes = root / "mesher.json"
-    meshes.write_text(json.dumps({"mesher": mesher()}), encoding="utf-8")
+    named = root / "pieces.json"
+    named.write_text(json.dumps(makers()), encoding="utf-8")
     runner = subprocess.Popen(
         [sys.executable, str(RUNNER), "--host", "127.0.0.1", "--port", "0", "--work", str(root / "work"),
-         "--scratch", str(root / "runner"), "--producer", str(manifest), "--mesher", str(meshes)], env=env,
+         "--scratch", str(root / "runner"), "--producer", str(manifest), "--pieces", str(named)], env=env,
         stdout=subprocess.PIPE, text=True)
     line = runner.stdout.readline()
     return runner, env, f"http://127.0.0.1:{int(line.split()[-1])}"
@@ -369,9 +369,9 @@ class RunnerTest(unittest.TestCase):
         self.assertEqual(expected[0][1], f"xbf:{version}:pegs", "named as a page names the file's structure")
         [document] = report["pieces"]["documents"]
         self.assertEqual(report["pieces"]["producer"], PRODUCER)
-        from cad._internal.pieces import mesher
+        from cad._internal.pieces import makers
 
-        self.assertEqual(report["pieces"]["mesher"], mesher())
+        self.assertEqual({key: report["pieces"][key] for key in ("mesher", "structurer")}, makers())
         self.assertEqual((document["name"], document["sha256"], document["complete"]), ("parts/pegs.xbf", version, True))
         self.assertEqual([(piece["kind"], piece["id"]) for piece in document["pieces"]],
                          [(kind, ident) for kind, ident, _data in expected])
@@ -381,22 +381,24 @@ class RunnerTest(unittest.TestCase):
             self.assertEqual((piece["bytes"], piece["sha256"], piece["stored"]),
                              (len(data), hashlib.sha256(data).hexdigest(), len(member)))
         self.assertEqual(sorted(sent), sorted(["parts/pegs.xbf"] + [piece["entry"] for piece in document["pieces"]]))
-        # An image that names its meshes otherwise than the process that makes them sends none of a document's: a
-        # checkout's process names its own library's, never the wheel's the image names.
-        from cad._engine.render.kept import mesher_folder
+        # An image that names its meshes or its structures otherwise than the process that makes them sends none of a
+        # document's: a checkout's process names its own library's, never the wheel's the image names.
+        from cad._engine.render.kept import mesher_folder, structurer_folder
         from cad._engine.render.stills import _wheel
 
+        own = makers()
         if not _wheel():
-            self.assertNotEqual(mesher(), mesher_folder("native"))
+            self.assertNotEqual(own, {"mesher": mesher_folder("native"), "structurer": structurer_folder()})
         output = {"name": "parts/pegs.xbf", "sha256": version}
         (self.work / "parts").mkdir(exist_ok=True)
         (self.work / "parts" / "pegs.xbf").write_bytes(xbf)
-        for named in ("0" * 20, mesher_folder("native") if not _wheel() else "0" * 20):
+        for named in ({**own, "mesher": "0" * 20}, {**own, "structurer": "0" * 20},
+                      {"mesher": mesher_folder("native"), "structurer": structurer_folder()} if not _wheel() else {}):
             runner = runner_module().Runner(self.work, sys.executable, Path(self.folder.name) / "other", PRODUCER, named)
             runner.spool = io.BytesIO()
             self.assertIsNone(runner.collect(output, [], 0, 120.0))
         # Nor of a file not the one the report says, or one reached through a symbolic link.
-        runner = runner_module().Runner(self.work, sys.executable, Path(self.folder.name) / "other", PRODUCER, mesher())
+        runner = runner_module().Runner(self.work, sys.executable, Path(self.folder.name) / "other", PRODUCER, own)
         runner.spool = io.BytesIO()
         self.assertIsNone(runner.collect({**output, "sha256": "0" * 64}, [], 0, 120.0))
         (self.work / "parts" / "link.xbf").symlink_to(self.work / "parts" / "pegs.xbf")
@@ -518,17 +520,19 @@ def runner_module():
 
 
 class RunnerProducerTest(unittest.TestCase):
-    """The module a build's pieces are made for is the one the image's manifest names, and their meshes are named as
-    the image's `mesher.generated.json` names them; an image without either makes none."""
+    """The module of the page a build's pieces are made where the image serves one is the one the image's manifest
+    names, and their meshes and structures are named as the image's `pieces.generated.json` names them; an image
+    without either makes none."""
 
-    def test_the_mesher_file_is_what_names_the_library_s_meshes(self) -> None:
-        from cad._engine.render.kept import meshes_json, mesher_folder
+    def test_the_pieces_file_is_what_names_the_library_s_meshes_and_structures(self) -> None:
+        from cad._engine.render.kept import mesher_folder, pieces_json, structurer_folder
 
-        self.assertEqual(MESHER_FILE.read_text(encoding="utf-8"), meshes_json(), "run scripts/generated/regenerate.py")
+        self.assertEqual(PIECES_FILE.read_text(encoding="utf-8"), pieces_json(), "run scripts/generated/regenerate.py")
         module = runner_module()
-        self.assertEqual(module.mesher_of(MESHER_FILE), mesher_folder("native"))
-        self.assertIsNone(module.mesher_of(MESHER_FILE.with_name("none.json")))
-        self.assertEqual(module.MESHER, Path("/opt/cad/mesher.generated.json"))
+        self.assertEqual(module.makers_of(PIECES_FILE), {"mesher": mesher_folder("native"),
+                                                         "structurer": structurer_folder()})
+        self.assertIsNone(module.makers_of(PIECES_FILE.with_name("none.json")))
+        self.assertEqual(module.PIECES, Path("/opt/cad/pieces.generated.json"))
 
     def test_the_producer_is_the_manifest_s_module(self) -> None:
         module = runner_module()
@@ -554,7 +558,7 @@ class RunnerPiecesTest(unittest.TestCase):
         folder = temporary_directory(prefix="runner-pieces-")
         self.addCleanup(folder.cleanup)
         runner = module.Runner(Path(folder.name) / "work", sys.executable, Path(folder.name) / "runner", PRODUCER,
-                               "0" * 20)
+                               {"mesher": "0" * 20, "structurer": "1" * 20})
         runner.work.mkdir(parents=True)
         (runner.work / "a.xbf").write_bytes(b"xbf")
         return module, runner, lambda *_: ({"error": None, "outputs": []},
@@ -580,7 +584,7 @@ class RunnerPiecesTest(unittest.TestCase):
         given = []
         with mock.patch.object(runner, "build", side_effect=built), \
                 mock.patch.object(runner, "pieces", side_effect=lambda outputs, asked, seconds: given.append(seconds) or
-                                  {"producer": PRODUCER, "mesher": "0" * 20, "documents": []}):
+                                  {"producer": PRODUCER, "mesher": "0" * 20, "structurer": "1" * 20, "documents": []}):
             # Placed for 15 s of its 30: 5 s are left past the answer's 10.
             report, _ = runner.run(request, time.monotonic() - 15)
             self.assertIn("pieces", report)

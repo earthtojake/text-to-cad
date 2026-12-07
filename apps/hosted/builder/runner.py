@@ -11,18 +11,20 @@ Routes, one run at a time (the account's object never sends two; a second is `40
   runs as `cad run <name>` runs it, in this environment (`python -P -m cad._internal.program <name>`), its models'
   reports read from the library's sink (`CAD_REPORTS`), never from its output. Answers a tar: `report.json`, then each
   file the run wrote or changed of a document's kind, at `out/<name>`, then, where the request asked for them
-  (`"pieces": {"held": [<mesh id>, ...], "max_bytes"}`) and the image names the page's module (`--producer`) and its
-  library's meshes (`--mesher`), what a page reads of each `.xbf` it kept, at `pieces/<n>` (`pieces`, below).
+  (`"pieces": {"held": [<mesh id>, ...], "max_bytes"}`) and the image names the page's module (`--producer`) and what
+  its library's meshes and structures are kept by (`--pieces`), what a page reads of each `.xbf` it kept, at
+  `pieces/<n>` (`pieces`, below).
 - `POST /verb`: the same tar, `request.json` holding `{"argv": [...], "seconds", "max_bytes"}`: `cad ARGV` (inspect,
   snapshot, dfm or export) in the working folder. Answers `report.json` (the command's exit, output and JSON), then
   every file it wrote or changed, at `out/<name>`.
 - `POST /stop`: the run going now, stopped as its cap stops it.
 
-The pieces of a build (`report.json`'s `pieces`: `{"producer", "mesher", "documents": [{"name", "sha256", "complete",
-"pieces": [{"kind", "id", "entry", "bytes", "sha256", "stored"} | {"kind", "id", "held": true}]}]}`): of each `.xbf`
-the build kept, the document's structure and its parts' meshes as a page names and reads them, the structure for the
-module the image's page serves (`producer`, its SHA-256), the meshes named by what decides their bytes (`mesher`: the
-image's `mesher.generated.json`, which the process that makes them names alike, or none of the document is sent),
+The pieces of a build (`report.json`'s `pieces`: `{"producer", "mesher", "structurer", "documents": [{"name", "sha256",
+"complete", "pieces": [{"kind", "id", "entry", "bytes", "sha256", "stored"} | {"kind", "id", "held": true}]}]}`): of
+each `.xbf` the build kept, the document's structure and its parts' meshes as a page names and reads them, made where
+the image serves a page (`producer`, its module's SHA-256), named by what decides their bytes (`mesher` and
+`structurer`: the image's `pieces.generated.json`, which the process that makes them names alike, or none of the
+document is sent),
 each one gzip member at its `entry`, its own `bytes` and `sha256`, its member's length `stored`; a mesh `held` (the
 request named it) is named, not sent. They are made in a fresh process (`cad._internal.pieces`, isolated: `python -I`,
 its home an empty folder, made one no other process of its user may trace before it imports cad), given the held ids
@@ -105,8 +107,8 @@ runpy.run_module("cad._internal.pieces", run_name="__main__", alter_sys=True)
 """
 # Where the image keeps its page's module's manifest (`libcad/manifest.json` of the viewer the service serves).
 PRODUCER = Path("/opt/cad/libcad-manifest.json")
-# What names the meshes the image's library makes (`cad._engine.render.kept.meshes_json`).
-MESHER = Path("/opt/cad/mesher.generated.json")
+# What names the meshes and the structures the image's library makes (`cad._engine.render.kept.pieces_json`).
+PIECES = Path("/opt/cad/pieces.generated.json")
 # The environment's mark on every process a run starts.
 MARK = "CAD_RUNNER_RUN"
 # The answer to a run the machine's stop ended: its caller sends it again.
@@ -127,7 +129,7 @@ class Runner:
     """The working folder, the run going (one at a time), and how a run is started and stopped."""
 
     def __init__(self, work: Path, python: str, scratch: Path, producer: str | None = None,
-                 mesher: str | None = None, home: Path | None = None) -> None:
+                 makers: dict[str, str] | None = None, home: Path | None = None) -> None:
         self.work = work
         self.python = python
         self.scratch = scratch
@@ -140,8 +142,9 @@ class Runner:
         self.home = home
         # The SHA-256 of the module the page that reads a build's pieces runs; None: no pieces are made.
         self.producer = producer
-        # What names the meshes this image's library makes, as the image says it; None: no pieces are made.
-        self.mesher = mesher
+        # What names the meshes and the structures this image's library makes (`{"mesher", "structurer"}`), as the image
+        # says it; None: no pieces are made.
+        self.makers = makers
         # The members of the run going's pieces, by their entries in its answer: each its place in `spool`, a file of
         # the scratch folder's that has no name, which only this process holds.
         self.piece_files: list[tuple[str, int, int]] = []
@@ -349,7 +352,7 @@ class Runner:
         report, outputs = self.build(request)
         asked = request.get("pieces")
         seconds = seconds_of(request) - (time.monotonic() - begun) - PIECE_RESERVE_SECONDS
-        if isinstance(asked, dict) and self.producer and self.mesher and outputs and seconds > 0:
+        if isinstance(asked, dict) and self.producer and self.makers and outputs and seconds > 0:
             try:
                 self.spool = tempfile.TemporaryFile(dir=self.scratch)
                 report["pieces"] = self.pieces(outputs, asked, seconds)
@@ -440,14 +443,14 @@ class Runner:
                 left -= stored
             documents.append({"name": output["name"], "sha256": output["sha256"], "complete": complete,
                               "pieces": pieces})
-        return {"producer": self.producer, "mesher": self.mesher, "documents": documents}
+        return {"producer": self.producer, **(self.makers or {}), "documents": documents}
 
     def collect(self, output: dict[str, Any], held: list[str], most: int,
                 seconds: float) -> tuple[list[dict[str, Any]], bool] | None:
         """The pieces of `output` (a `.xbf` the build kept) made by a process of its own (`BOOT`), stopped past
         `seconds`: each said, its member's place in `spool` its `at`, and whether that was all of them; None where the
         file is not the one the report says, it was stopped as the run is, its members came to more than `most`, or it
-        names its meshes otherwise than the image does. Its input is a copy of the file in a file that has no name,
+        names its meshes or its structure otherwise than the image does. Its input is a copy of the file in a file that has no name,
         taken through no symbolic link, and its output is read as it comes, from a pipe."""
         source = tempfile.TemporaryFile(dir=self.scratch)
         with source:
@@ -482,8 +485,8 @@ class Runner:
         reading.join()
         with self.stopping:
             self.process = None
-        if self.stopped or not said or said[0] != {"mesher": self.mesher}:
-            return None  # stopped as the run is, or its first line names its meshes otherwise than the image does
+        if self.stopped or not said or said[0] != self.makers:
+            return None  # stopped as the run is, or its first line names its pieces otherwise than the image does
         pieces: list[dict[str, Any]] = []
         for line in said[1:]:
             if "complete" in line:
@@ -735,13 +738,16 @@ def producer_of(manifest: Path) -> str | None:
     return named if isinstance(named, str) and re.fullmatch(r"[0-9a-f]{64}", named) else None
 
 
-def mesher_of(path: Path) -> str | None:
-    """What `mesher.generated.json` names the image's library's meshes by; None for no file, or one that names none."""
+def makers_of(path: Path) -> dict[str, str] | None:
+    """What `pieces.generated.json` names the image's library's meshes and structures by (`{"mesher", "structurer"}`);
+    None for no file, or one that does not name both."""
     try:
-        named = json.loads(path.read_text(encoding="utf-8"))["mesher"]
+        named = json.loads(path.read_text(encoding="utf-8"))
+        makers = {"mesher": named["mesher"], "structurer": named["structurer"]}
     except (OSError, ValueError, KeyError, TypeError):
         return None
-    return named if isinstance(named, str) and re.fullmatch(r"[0-9a-f]{20}", named) else None
+    return makers if all(isinstance(value, str) and re.fullmatch(r"[0-9a-f]{20}", value)
+                         for value in makers.values()) else None
 
 
 def seconds_of(request: dict[str, Any]) -> float:
@@ -850,9 +856,9 @@ def main(argv: list[str] | None = None) -> None:
     parser.add_argument("--python", default=sys.executable, help="the Python cad is installed in")
     parser.add_argument("--max-processes", type=int, default=0, help="RLIMIT_NPROC for the runs (0: unchanged)")
     parser.add_argument("--max-file-bytes", type=int, default=0, help="RLIMIT_FSIZE for the runs (0: unchanged)")
-    parser.add_argument("--mesher", type=Path, default=MESHER,
-                        help="what names the meshes the image's library makes (mesher.generated.json); none there: a "
-                             "build makes no pieces")
+    parser.add_argument("--pieces", type=Path, default=PIECES,
+                        help="what names the meshes and the structures the image's library makes "
+                             "(pieces.generated.json); none there: a build makes no pieces")
     parser.add_argument("--home", type=Path, default=HOME,
                         help="the pieces' process's home: an empty folder it cannot write (none there: one of the "
                              "scratch folder's)")
@@ -865,7 +871,7 @@ def main(argv: list[str] | None = None) -> None:
         if value > 0:
             resource.setrlimit(limit, (value, value))
     scratch = args.scratch or Path(tempfile.mkdtemp(prefix="cad-runner-"))
-    runner = Runner(args.work.resolve(), args.python, scratch, producer_of(args.producer), mesher_of(args.mesher),
+    runner = Runner(args.work.resolve(), args.python, scratch, producer_of(args.producer), makers_of(args.pieces),
                     args.home if args.home.is_dir() else None)
     server = ThreadingHTTPServer((args.host, args.port), handler(runner))
 

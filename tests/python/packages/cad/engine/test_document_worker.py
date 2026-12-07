@@ -439,11 +439,12 @@ class DocumentWorkerTest(WorkerCase):
 
         said = heard(ran.stdout)
         self.assertEqual(said[-1], ({"complete": True}, b""))
-        # The first line names the folder its meshes are kept in, as the local viewer's folder of them is named.
+        # The first line names what its meshes and its structure are kept by, as the local viewer's are.
         from cad._engine.render.kept import reader_folder
-        from cad._engine.render.stills import _reader
+        from cad._engine.render.stills import _reader, _structurer
 
-        self.assertEqual(said.pop(0), ({"mesher": reader_folder(_reader())}, b""))
+        self.assertEqual(said.pop(0), ({"mesher": reader_folder(_reader()), "structurer": reader_folder(_structurer())},
+                                       b""))
         expected = {ident: piece for _kind, ident, piece in page_pieces(xbf, version)}
         joined = b""
         for line, member in said[:-1]:

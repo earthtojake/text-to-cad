@@ -3,7 +3,7 @@
  * reads of each .xbf it built (its pieces), or a read's files. The account's object runs these one at a time
  * (`account.ts`). */
 
-import meshes from "../../builder/mesher.generated.json";
+import makers from "../../builder/pieces.generated.json";
 import { DOCUMENT_KINDS, FORMAT, MEMBER_LEAST, memberMost, PIECE_ID_LENGTH, PIECE_KINDS, PIECES_FORMAT, PIECES_MOST }
   from "../api/manifest";
 import { kindOf, named } from "../api/names";
@@ -321,9 +321,13 @@ export async function runBuild(env: Env, machine: Machine, job: BuildJob, answer
 
 /** What makes the meshes of the pieces the Worker keeps, as the machine's image names it (cad's
  * `kept.mesher_folder("native")`, which `scripts/generated/regenerate.py` writes in the builder's
- * `mesher.generated.json` and the image carries): what decides their bytes, which changes with cad's meshing, not with
+ * `pieces.generated.json` and the image carries): what decides their bytes, which changes with cad's meshing, not with
  * the page's module. */
-export const MESHER: string = meshes.mesher;
+export const MESHER: string = makers.mesher;
+/** What makes the structures of the pieces the Worker keeps, named alike (cad's `kept.structurer_folder()`): what
+ * decides their bytes (`mesh_format.STRUCTURE`, the OCCT release and the tessellation), which the page's module makes
+ * alike, so a page of a later deploy reads the structures kept beside an earlier one's while the two are the same. */
+export const STRUCTURER: string = makers.structurer;
 
 /** The SHA-256 of the module the Worker's page reads documents with (its view core's `libcad/manifest.json`), which
  * the pieces it keeps must be made for; null where it serves none. Kept for the isolate once found. */
@@ -366,8 +370,8 @@ interface SaidPiece {
   stored?: number;
 }
 
-/** The pieces a build's machine sent, as its answer comes: each member said by the report, its meshes made as the
- * Worker's own machine makes them (`MESHER`) and its structures for the Worker's own module, packed as it is into the
+/** The pieces a build's machine sent, as its answer comes: each member said by the report, its meshes and structures
+ * made as the Worker's own machine makes them (`MESHER`, `STRUCTURER`), packed as it is into the
  * account's packs back to back (`PACK_BYTES` each, a member across two where it falls so), never inflated or compressed
  * again; a document's index once its file is committed. A piece the report does not say, or whose member is not as
  * said, is not kept, and with it nothing of its document: the page derives what it lacks. */
@@ -389,7 +393,7 @@ class Pieces {
               private readonly producer: string | null, private readonly before: Map<string, ManifestFile>,
               private readonly most: number) {}
 
-  /** The report's `pieces`, read once: the documents of the Worker's own module, in order, as long as their members
+  /** The report's `pieces`, read once: the documents, in order, as long as their members
    * come to `most` bytes at most together; past it, a document has none, as one of more than PIECES_MOST pieces, or
    * one a piece of which is not as a piece is said. A piece past its kind's most is left out alone (the page derives
    * it). */
@@ -397,8 +401,8 @@ class Pieces {
     if (this.reported) return;
     this.reported = true;
     if (!this.producer || !isRecord(given) || given.mesher !== MESHER || !Array.isArray(given.documents)) return;
-    // An image made beside another page's module makes structures this one's page reads none of.
-    const structures = given.producer === this.producer;
+    // An image whose library makes other structures than the Worker's page reads: its meshes alone.
+    const structures = given.structurer === STRUCTURER;
     let stored = 0;
     for (const document of given.documents) {
       if (!isRecord(document) || typeof document.name !== "string" || typeof document.sha256 !== "string"
@@ -489,7 +493,7 @@ class Pieces {
     for (const [key, [kind, entry]] of document.kept) {
       (pieces[kind as keyof typeof PIECE_KINDS] ??= Object.create(null))[key.slice(kind.length + 1)] = entry;
     }
-    return { format: PIECES_FORMAT, producer: this.producer, mesher: MESHER, document: sha256, pieces };
+    return { format: PIECES_FORMAT, structurer: STRUCTURER, mesher: MESHER, document: sha256, pieces };
   }
 
   private async closePack(): Promise<void> {

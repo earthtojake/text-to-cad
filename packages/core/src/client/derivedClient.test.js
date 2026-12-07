@@ -247,9 +247,9 @@ test('each answer derived-wire.json holds a server to reads as the pieces it hol
   for (const read of WIRE.reads) {
     const ids = read.ids ?? Array.from({ length: read.many }, (_, at) => `n${at}`);
     const producer = read.producer ?? WIRE.producer;
-    // What the read finds: a structure kept for its module, a mesh made by the server's mesher.
+    // What the read finds: a structure made by the server's structurer, a mesh made by its mesher.
     const { kept_by: keptBy } = read;
-    const readable = !keptBy || (read.kind === 'structure' ? (keptBy.producer ?? producer) === producer : keptBy.mesher === 'same');
+    const readable = !keptBy || (read.kind === 'structure' ? keptBy.structurer : keptBy.mesher) === 'same';
     const held = readable ? WIRE.held[read.kind] : undefined;
     if (read.status === 200) {
       // A piece that would take the answer, its lengths among them, past `answer_bytes` is left for the next read with

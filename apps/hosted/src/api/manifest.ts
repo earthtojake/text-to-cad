@@ -59,8 +59,8 @@ export function memberMost(bytes: number): number {
 }
 /** The longest name a piece has (cad's `derived.ID_LENGTH`). */
 export const PIECE_ID_LENGTH = 512;
-/** What made a revision's meshes, as cad names it (`kept.mesher_folder`). */
-const MESHER_NAME = /^[0-9a-f]{20}$/;
+/** What made a revision's meshes or its structure, as cad names it (`kept.mesher_folder`, `kept.structurer_folder`). */
+const MAKER_NAME = /^[0-9a-f]{20}$/;
 
 /** A checked manifest: the manifest, and each pack it names with the end of the furthest range read there. */
 export type Checked = { manifest: Manifest; packs: Map<string, number> } | { problem: string };
@@ -142,14 +142,14 @@ export function packsOf(manifest: Manifest, withSource = true): Set<string> {
 /** `index` as a revision's pieces' index, with each pack it names and the end of the furthest range read there, or
  * what is not of its shape. */
 export function checkPieces(index: unknown): { index: PiecesIndex; packs: Map<string, number> } | { problem: string } {
-  const shape = `A pieces' index is {"format": "${PIECES_FORMAT}", "producer", "mesher", "document", "pieces": {"structure", "mesh"}}`;
+  const shape = `A pieces' index is {"format": "${PIECES_FORMAT}", "structurer", "mesher", "document", "pieces": {"structure", "mesh"}}`;
   if (!isObject(index) || index.format !== PIECES_FORMAT || Object.keys(index).length !== 5) return { problem: `${shape}.` };
-  if (typeof index.producer !== "string" || !HEX_SHA256.test(index.producer)
-      || typeof index.document !== "string" || !HEX_SHA256.test(index.document)) {
-    return { problem: `${shape}: its producer and its document each a SHA-256.` };
+  if (typeof index.document !== "string" || !HEX_SHA256.test(index.document)) {
+    return { problem: `${shape}: its document a SHA-256.` };
   }
-  if (typeof index.mesher !== "string" || !MESHER_NAME.test(index.mesher)) {
-    return { problem: `${shape}: its mesher 20 hexadecimal digits.` };
+  if (typeof index.structurer !== "string" || !MAKER_NAME.test(index.structurer)
+      || typeof index.mesher !== "string" || !MAKER_NAME.test(index.mesher)) {
+    return { problem: `${shape}: its structurer and its mesher each 20 hexadecimal digits.` };
   }
   const pieces = index.pieces;
   if (!isObject(pieces) || Object.keys(pieces).some((kind) => !Object.hasOwn(PIECE_KINDS, kind))) {

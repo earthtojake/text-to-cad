@@ -6,9 +6,10 @@ page's pieces of the documents it builds, which runs this after a build (``givin
 Its input is one line, a JSON list of the meshes' ids not to make (held), then the file's bytes, named ``NAME`` (its
 stem is the name the structure is read under). Nothing is read or written by path: what it says goes to its output,
 each line a JSON object. The file's version is the SHA-256 of its bytes, as a server of files names it. The first
-line names the folder its meshes are kept in (``{"mesher"}``: ``kept.reader_folder`` of ``stills._reader``, which in
-a wheel is ``kept.mesher_folder("native")``, what decides their bytes, and in a checkout its own library's, which no
-image names). Each piece is then ``{"kind", "id", "bytes", "sha256", "stored"}`` (the bytes and digest the piece's
+line names what its meshes and its structure are kept by (``{"mesher", "structurer"}``: ``kept.reader_folder`` of
+``stills._reader`` and of ``stills._structurer``, which in a wheel are ``kept.mesher_folder("native")`` and
+``kept.structurer_folder()``, what decides their bytes, and in a checkout its own library's, which no image names).
+Each piece is then ``{"kind", "id", "bytes", "sha256", "stored"}`` (the bytes and digest the piece's
 own) followed by its ``stored`` bytes, one gzip member that joins others (``joinable``); or, for a mesh named held,
 ``{"kind", "id", "held": true}``, made by none. The last line is ``{"complete": true}``, or ``{"complete": false,
 "over": true}`` where the members came to more than ``--most`` bytes, and nothing more is made: a process stopped
@@ -47,14 +48,14 @@ def joinable(data: bytes, level: int = 6) -> bytes:
     return HEADER + body + struct.pack("<II", zlib.crc32(data), len(data) & 0xFFFFFFFF)
 
 
-def mesher() -> str:
-    """The folder the meshes this process makes are kept in, by what decides their bytes: a wheel's
-    ``mesher_folder("native")``; a checkout's own, named by its library's build besides, which no server's image
-    names, so none of its meshes is answered as the wheel's."""
+def makers() -> dict[str, str]:
+    """What the meshes and the structure this process makes are kept by, by what decides their bytes: a wheel's
+    ``mesher_folder("native")`` and ``structurer_folder()``; a checkout's own, named by its library's build besides,
+    which no server's image names, so none of its pieces is answered as the wheel's."""
     from cad._engine.render.kept import reader_folder
-    from cad._engine.render.stills import _reader
+    from cad._engine.render.stills import _reader, _structurer
 
-    return reader_folder(_reader())
+    return {"mesher": reader_folder(_reader()), "structurer": reader_folder(_structurer())}
 
 
 def collect(name: str, data: bytes, held: frozenset[str], most: int, out: BinaryIO) -> bool:
@@ -69,7 +70,7 @@ def collect(name: str, data: bytes, held: frozenset[str], most: int, out: Binary
         out.write(json.dumps(line).encode("utf-8") + b"\n" + member)
         out.flush()
 
-    say({"mesher": mesher()})
+    say(makers())
     for kind, ident, piece in page_pieces(name, version, held, data=data):
         if piece is None:
             say({"kind": kind, "id": ident, "held": True})

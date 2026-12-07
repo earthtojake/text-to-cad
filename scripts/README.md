@@ -413,10 +413,10 @@ checkout's sources: the docs site's command and library references (`apps/docs/s
 `library-reference.generated.json`) and its copy of the registry (`registry.generated.json`), and @cad/core's
 table of document types (`packages/core/src/lib/documentTypes.generated.js`) and copy of the engine's look
 (`packages/core/src/lib/xbf/look.generated.js`), and the hosted service's copy of the verb tools' catalogue
-(`apps/hosted/src/mcp/tools.generated.json`) and the name of the meshes its machine makes
-(`apps/hosted/builder/mesher.generated.json`), each by its source's own module (`python -m cad._cli.reference
+(`apps/hosted/src/mcp/tools.generated.json`) and the names of the meshes and structures its machine makes
+(`apps/hosted/builder/pieces.generated.json`), each by its source's own module (`python -m cad._cli.reference
 --docs`, `cad._internal.reference --docs`, `cad.registry --docs`, `cad.registry --js`, `cad._engine.render.look`'s
-`as_js`, `cad._mcp.catalog --json`, `cad._engine.render.kept`'s `meshes_json`), in the Python the test runners
+`as_js`, `cad._mcp.catalog --json`, `cad._engine.render.kept`'s `pieces_json`), in the Python the test runners
 take. `--check` writes nothing and names each stale file (exit 1). Run by hand after changing a command, a public name
 of the library, the registry or the look, which the tests that hold each file to its source ask for; tested by
 `tests/python/global/test_regenerate.py`.

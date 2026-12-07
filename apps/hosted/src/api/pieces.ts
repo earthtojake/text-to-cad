@@ -20,7 +20,7 @@
 
 import { shareDown, shareGone } from "../abuse";
 import { refuse } from "../http";
-import { MESHER, pageModule } from "../objects/runs";
+import { MESHER, pageModule, STRUCTURER } from "../objects/runs";
 import type { ManifestFile, PiecesIndex } from "../storage";
 import type { Context } from "../worker";
 import { accountOf, storageOf } from "./common";
@@ -138,14 +138,15 @@ async function indexOf(context: Context, account: string, file: string, revision
   return held.index;
 }
 
-/** The answer of `asked` of `index`'s pieces, its members read with `read`: for this release's page alone, its
- * structure where made for its module, its meshes where made as this release's machine makes them (`MESHER`),
- * whatever module they were made beside. */
+/** The answer of `asked` of `index`'s pieces, its members read with `read`: for this release's page alone (the module
+ * the page names, which the Worker knows the numbers of only for its own), its structure and its meshes where made as
+ * this release's machine makes them (`STRUCTURER`, `MESHER`: as its page's module makes them), whatever module they
+ * were made beside. */
 async function answered(context: Context, asked: Asked, index: PiecesIndex | null, read: RangeRead): Promise<Response> {
   if (asked.producer !== await pageModule(context.env)) {
     return refuse("conflict", "These pieces are for this release's page: reload the page.");
   }
-  const structures = index?.producer === asked.producer;
+  const structures = index?.structurer === STRUCTURER;
   const meshes = index?.mesher === MESHER;
   if (!index || (!structures && !meshes)) {
     return refuse("not_found", "This revision has no pieces this page reads: the page derives them itself.");

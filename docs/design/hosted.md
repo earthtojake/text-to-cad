@@ -153,15 +153,17 @@ commit's win is `409 conflict`), the revision, and a row for each pack it names,
 pack the sweep took meanwhile is `missing_packs`). A commit that fails takes its manifest back.
 
 **A revision's pieces** are what a page reads of its `.xbf` instead of deriving it: the document's structure and its
-parts' meshes, by the names a page asks for them by. The structure is made for one module of the page's (`producer`,
-its SHA-256), and changes with it; a mesh is of what made it (`mesher`, cad's `kept.mesher_folder("native")`, the same
-name the local viewer keeps its meshes under: its mesher, cad's mesh format, OCCT and the tessellation), which a page
-of any module reads alike. Only a build makes them (**Builds**): its machine makes them of each `.xbf` it kept, from
+parts' meshes, by the names a page asks for them by. Each is of what made it, by what decides its bytes: a structure
+of its `structurer` (cad's `kept.structurer_folder()`: the structure's number, `mesh_format.STRUCTURE`, OCCT and the
+tessellation, which libcad's library and its module make alike), a mesh of its `mesher` (cad's
+`kept.mesher_folder("native")`, the same name the local viewer keeps its meshes under: its mesher, cad's mesh format,
+OCCT and the tessellation), which a page of any module of the same numbers reads alike, whatever module the build was
+made beside. Only a build makes them (**Builds**): its machine makes them of each `.xbf` it kept, from
 the file's own bytes in a fresh process, never from what the run left in its cache, and the Worker commits them with
 the revision. They are the account's claim about its own document, as its files are: the run's script is the same
 user on the machine as that process, and could change what it says. So nothing relies on them being true: the Worker
 checks each as it keeps it and as it reads it (**Pieces, read**), keeps it for that account's revision alone (no
-other account's build or read reaches it), and the page checks what it reads as it checks its core's answers. Their index (`cad-pieces/1`, `src/api/manifest.ts`'s `checkPieces`) is `{"format", "producer",
+other account's build or read reaches it), and the page checks what it reads as it checks its core's answers. Their index (`cad-pieces/1`, `src/api/manifest.ts`'s `checkPieces`) is `{"format", "structurer",
 "mesher", "document", "pieces": {"structure": {<id>: <file entry>}, "mesh": {...}}}`: `document` is the SHA-256 of the
 document's file they were made of, and each piece is kept as a manifest's file is, its own bytes' SHA-256 and length
 and the ranges of the account's packs its gzip member lies in. They count in the account's stored bytes as its
@@ -230,9 +232,13 @@ through the MCP server's `cad_http` (below) count in `LIMIT_ACCOUNT` instead, by
 **Pieces, read** (`src/api/pieces.ts`). A page asks a revision's pieces as it asks the local viewer's store
 (`/api/derived`, docs/design/wire-format.md), through the one client of both (`@cad/core`'s `createDerivedClient`),
 and both servers are held to one table (`packages/core/src/lib/xbf/derived-wire.json`): `producer`, the page's module,
-which must be the one this release serves; `kind`, `structure`, `mesh` or `fact` (a fact is never held); up to 256
-names. A structure is found where the index's `producer` is the page's module, a mesh where its `mesher` is the one
-this release's machine meshes by (`builder/mesher.generated.json`), whatever module it was made beside. The answer is
+which must be the one this release serves (the Worker knows the numbers of its own page's module alone, so a page of
+an earlier deploy, refused `409`, derives what it reads); `kind`, `structure`, `mesh` or `fact` (a fact is never held);
+up to 256 names. A structure is found where the index's `structurer` is the one this release's machine makes
+structures by, a mesh where its `mesher` is the one it meshes by (`builder/pieces.generated.json`), whatever module
+it was made beside: a page of this deploy reads a revision an earlier deploy built while the numbers are the same. The
+page reads a structure as it reads its core's (its prototypes, each its index and key, and its instances, every
+placement finite numbers); one that does not read it derives, never failing the read. The answer is
 per name four bytes, little-endian, of the piece's length (`0xFFFFFFFF`: none held; `0xFFFFFFFE`: left for the next
 read), then its bytes; a piece that would take the answer past 4 MiB, its lengths among them, is left for the next
 read with every name after it, the first but, so that an answer is one `cad_http` reply unless one piece is longer.
@@ -439,9 +445,9 @@ An account's builds and reads run on its machine: one container, the `Builder` (
 credential and reaches no network. Its image (`Dockerfile`) is Python 3.14 with cad's wheel of the commit for Linux
 x86_64 and the integrations a build and a read use (`cad[build123d,trimesh]`), the runner, the manifest of the module
 the Worker's page reads documents with (`/opt/cad/libcad-manifest.json`, put beside the Dockerfile by the deploy, the
-same file the Worker serves at `/libcad/manifest.json`), what names the meshes its wheel makes
-(`/opt/cad/mesher.generated.json`, `{"meshed_by", "mesher"}`, written by `scripts/generated/regenerate.py` from cad's
-`kept.meshes_json` and committed: the Worker reads the same file), an unprivileged user, the working folder `/work`
+same file the Worker serves at `/libcad/manifest.json`), what names the meshes and structures its wheel makes
+(`/opt/cad/pieces.generated.json`, `{"meshed_by", "mesher", "structured_by", "structurer"}`, written by
+`scripts/generated/regenerate.py` from cad's `kept.pieces_json` and committed: the Worker reads the same file), an unprivileged user, the working folder `/work`
 and the library's cache `/cache` on the instance's disk (kept while the machine is awake), and `/etc/nsswitch.conf`
 resolving names from the hosts file alone, so a lookup fails at once. The wheel is put beside the Dockerfile, in
 `wheels/`, by the deploy.
@@ -466,7 +472,7 @@ the engine's workers and readers go too, the warm ones with them), SIGKILL 5 s l
 together are refused whole (`too_large`), none sent; a stopped run sends none. The image sets a run's processes to
 512 and its files to 2 GiB each.
 
-A build's pieces (`report.json`'s `pieces`: `{"producer", "mesher", "documents": [{"name", "sha256", "complete",
+A build's pieces (`report.json`'s `pieces`: `{"producer", "mesher", "structurer", "documents": [{"name", "sha256", "complete",
 "pieces": [{"kind", "id", "entry", "bytes", "sha256", "stored"} | {"kind", "id", "held": true}]}]}`) are made after
 the run, of each `.xbf` it kept, in a fresh process (`cad._internal.pieces`, started isolated: `python -I`, its home
 the image's empty `/opt/cad/home`, made untraceable before it imports cad), given on its input a copy of the file
@@ -476,8 +482,9 @@ meshes as a page names and reads them (`cad._engine.giving.page_pieces`), each o
 end on a byte. The runner, untraceable too, writes its answer in a file that has no name. None of this makes them more
 than the account's claim (**Files**): the script runs as the same user, and a process it leaves can act as that
 user. A mesh the request names `held` (one the module's documents' last
-revisions hold, meshed alike) is named, not made. A document whose pieces' process names its meshes otherwise than the
-image's `mesher.generated.json` has none (a checkout's names its own library's, which no image names). They take what
+revisions hold, meshed alike) is named, not made. A document whose pieces' process names its meshes or its structure
+otherwise than the image's `pieces.generated.json` has none (a checkout's names its own library's, which no image
+names). They take what
 is left of the run's seconds since its request began to come, less 10 s kept for its answer, 60 s at most, and a
 document whose members would pass what is left of `max_bytes` has none; a run stopped meanwhile is `cancelled`.
 Anything that goes wrong making them, or writing them in the answer (a disk the run filled: the answer is then
@@ -532,11 +539,11 @@ RPC from the Worker:
 
 A build places the module, its inputs and every document the module's last build wrote, each at its name, and runs the
 module. Where the Worker serves a page (its view core's `libcad/manifest.json`), it asks the machine for each `.xbf`'s
-pieces made for that page's module, naming the meshes held already (`held`: those of the module's documents' last
+pieces, naming the meshes held already (`held`: those of the module's documents' last
 revisions whose `mesher` is the Worker's, 20,000 at most) and the most bytes their members come to (`max_bytes`:
 `MAX_PIECES_BYTES`, 256 MiB, or what the account's stored bytes leave, if less; none asked where they leave none); it
 keeps a document's pieces only where its report's meshes are of the Worker's `mesher` (its structure only where of the
-page's module), each piece's member sent as said and of its form (a piece past its kind's most, or its member longer
+Worker's `structurer`), each piece's member sent as said and of its form (a piece past its kind's most, or its member longer
 than its bytes make, left out alone; a member sent twice packed once), within the build's most, and packs the members
 as they come into the account's packs, back to back, never compressed again; a mesh held is the last revision's
 entry, its pack named by the new revision too. Held meshes are never made again, so the account's claim about one

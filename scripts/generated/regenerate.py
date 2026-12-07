@@ -15,7 +15,7 @@ this checkout's packages (`packages/cad/src`), never an installed cad:
 | `packages/core/src/lib/documentTypes.generated.js` | `python -m cad.registry --js` | `test_registry.py` |
 | `packages/core/src/lib/xbf/look.generated.js` | `cad._engine.render.look.as_js()` | `test_look.py` |
 | `apps/hosted/src/mcp/tools.generated.json` | `python -m cad._mcp.catalog --json` | `test_catalog.py` |
-| `apps/hosted/builder/mesher.generated.json` | `cad._engine.render.kept.meshes_json()` | `test_runner.py` |
+| `apps/hosted/builder/pieces.generated.json` | `cad._engine.render.kept.pieces_json()` | `test_runner.py` |
 
     scripts/generated/regenerate.py           # each file whose text its source makes otherwise now, written
     scripts/generated/regenerate.py --check   # nothing written: exit 1 naming each stale file
@@ -44,7 +44,7 @@ GENERATED = (
     ("packages/core/src/lib/documentTypes.generated.js", "cad.registry", "as_js"),
     ("packages/core/src/lib/xbf/look.generated.js", "cad._engine.render.look", "as_js"),
     ("apps/hosted/src/mcp/tools.generated.json", "cad._mcp.catalog", "as_json"),
-    ("apps/hosted/builder/mesher.generated.json", "cad._engine.render.kept", "meshes_json"),
+    ("apps/hosted/builder/pieces.generated.json", "cad._engine.render.kept", "pieces_json"),
 )
 # Run in the child: the module's function, its text written to stdout as UTF-8, untranslated.
 _MAKE = ("import importlib, sys; "

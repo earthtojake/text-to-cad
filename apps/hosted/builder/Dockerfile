@@ -27,9 +27,9 @@ RUN useradd --system --create-home --uid 10001 cad \
  && mkdir -p /work /cache /opt/cad \
  && mkdir -m 0555 /opt/cad/home \
  && chown cad:cad /work /cache
-# The runner, what names the meshes the wheel's library makes (generated, committed), and the page's module's manifest
-# where there is one (a pattern that matches nothing copies nothing).
-COPY runner.py mesher.generated.json libcad-manifest.jso[n] /opt/cad/
+# The runner, what names the meshes and structures the wheel's library makes (generated, committed), and the page's
+# module's manifest where there is one (a pattern that matches nothing copies nothing).
+COPY runner.py pieces.generated.json libcad-manifest.jso[n] /opt/cad/
 
 # The working folder and the library's cache on the instance's disk, the cache kept as long as the machine is awake.
 ENV CAD_CACHE_DIR=/cache \

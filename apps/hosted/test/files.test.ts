@@ -147,7 +147,6 @@ describe("a commit", () => {
 
 describe("a revision's pieces", () => {
   const storage = () => new HostedStorage(env, "https://cad.fun");
-  const PRODUCER = "ab".repeat(32);
 
   /** A model pushed with its pieces' packs uploaded: its manifest, and its pieces' index of the document's own file. */
   async function made(owner: string, pieces: [string, string][] = [["xbf:1:bracket", "the structure"], ["k1@T", "a mesh"]]) {
@@ -156,7 +155,7 @@ describe("a revision's pieces", () => {
     const made = await packed(pieces);
     await upload(owner, made.packs);
     const [structure, ...meshes] = Object.entries(made.files);
-    const index = { format: "cad-pieces/1" as const, producer: PRODUCER, mesher: "0".repeat(20),
+    const index = { format: "cad-pieces/1" as const, structurer: "1".repeat(20), mesher: "0".repeat(20),
                     document: files["bracket.xbf"].sha256, pieces: { structure: Object.fromEntries([structure]), mesh: Object.fromEntries(meshes) } };
     return { manifest: manifestOf(files), index, pack: made.packs[0], document: packs[0] };
   }
@@ -187,7 +186,8 @@ describe("a revision's pieces", () => {
     const { manifest, index, pack } = await made(owner);
     const cases: [string, unknown][] = [
       ["of another document", { ...index, document: "cd".repeat(32) }],
-      ["of a producer not a SHA-256", { ...index, producer: "the module" }],
+      ["of a structurer not its name", { ...index, structurer: "the structurer" }],
+      ["of a producer besides", { ...index, producer: "ab".repeat(32) }],
       ["of a mesher not its name", { ...index, mesher: "the mesher" }],
       ["of a kind no page reads", { ...index, pieces: { ...index.pieces, picture: index.pieces.mesh } }],
       ["with a pack not held", { ...index, pieces: { mesh: { "k1@T": { ...index.pieces.mesh["k1@T"], at: [["ef".repeat(32), 0, 4]] } } } }],
