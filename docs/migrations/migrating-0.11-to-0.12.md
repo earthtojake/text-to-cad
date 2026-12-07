@@ -205,9 +205,16 @@ Each spelling of 0.11 still works, says once a process that it is deprecated and
 | `xbf.param(...)`, `xbf.read(path)` | the same on `model` |
 | `sheet, _, t = bd.sheet_shells(solid)`, `flat, face_map = bd.unfold(sheet, bd.SheetMetalParameters(thickness=t, k_factor=K))`, `flat.clean()`: build123d 0.14's own ([Sheet metal](migrating-to-build123d-0.14.md#sheet-metal)) | `cad.build123d.unfold(solid, k_factor=K)` |
 
-The spellings 0.11 deprecated that nothing of cad's used are removed: those of 0.10 that 0.11.0 deprecated, which
-warned through every release of 0.11, and those 0.11.16 deprecated. Each now fails as a name the library never had
-does (`ModuleNotFoundError`, `ImportError`, `AttributeError`):
+The earlier names that nothing of cad's used are removed, and each now fails as a name the library never had does
+(`ModuleNotFoundError`, `ImportError`, `AttributeError`):
+
+- the eight modules, `cad.read_xbf`, `cad.read_mesh`, `cad.results.ValidationResult` and `ValidationIssue`, which
+  0.11.0 deprecated and which warned through every release of 0.11;
+- the six flattening helpers on `cad.build123d` and `cad.mujoco.compile_model` and `compile_findings`, which warned
+  from 0.11.16 alone;
+- `CheckResult.issues` and `CheckFinding.element`, the names a check's findings and a finding's place had before the
+  checks shared one shape, `cad.orcaslicer` (below), and `cad.engine.places.earlier_cache_dir()`, which never warned.
+
 
 | 0.12 writes | Removed |
 | --- | --- |
@@ -233,6 +240,7 @@ does (`ModuleNotFoundError`, `ImportError`, `AttributeError`):
 | `bd.offset(profile, amount=...)`, build123d's own | `cad.build123d.offset_profile(profile, ...)` |
 | `mujoco.MjModel.from_xml_path(path)`, MuJoCo's own | `cad.mujoco.compile_model(path)` |
 | `cad.mujoco.check(path)`, whose result holds the compile's findings | `cad.mujoco.compile_findings(path)` |
+| nothing: the folder it named, `cadgen` in the cache folder (`~/.cache/cadgen`, on Windows `%LOCALAPPDATA%\cadgen`), is what the releases before 0.10 cached, which no release reads; delete it by hand | `cad.engine.places.earlier_cache_dir()` |
 | OrcaSlicer's own command line on a project saved from its app (File > Save Project), which slices as it is | `cad.orcaslicer.presets(kind)` |
 | the same | `cad.orcaslicer.complete(...)` |
 
@@ -360,7 +368,12 @@ lists them). These changes of 0.12 end without that release, because what they a
   KiCad's own plots and reports and KiPy are what is left;
 - `cad.kicad_pcb.read`, `cad.kicad_pcb.inside` and `cad.kicad_sch.read` (the same section): the reader they answered
   with is the viewer's alone now, and leaves cad when the page reads the files itself; a release that kept them working
-  would keep it in the library a script imports, and KiPy, inside the file's edit, is what is left.
+  would keep it in the library a script imports, and KiPy, inside the file's edit, is what is left;
+- the names [The library](#the-library-tier-2) removes that warned for less than a minor release or not at all: the
+  six flattening helpers on `cad.build123d` and `cad.mujoco.compile_model` and `compile_findings`, which warned from
+  0.11.16, and `CheckResult.issues`, `CheckFinding.element`, `cad.orcaslicer` and
+  `cad.engine.places.earlier_cache_dir()`, which never did: nothing of cad's used them, and each is the tool's own
+  call, a name cad has kept, or, for `cad.orcaslicer` and `earlier_cache_dir`, nothing cad can still do.
 
 Nothing another program calls (an installer, an earlier release's updater, an agent app's launch) is removed
 before its replacement ships: `cad setup --engine-update`, `cad plugin update` and `cad plugin --refresh` run as they did.
