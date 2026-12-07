@@ -275,10 +275,14 @@ async function shownOf(call: McpCall, source: string): Promise<Shown | { refusal
 const ENTRY = { type: "object", properties: { name: { type: "string" }, kind: { type: "string" },
   link: { type: ["string", "null"] } } };
 
-/** A file as a tool answers it: by its path in the account (`name`) and its link, never its bare id. */
+/** A file as a tool answers it: by its path in the account (`name`) and its link, never its bare id; its share by
+ * its link too, never the share's id. */
 function entryOf(file: Record<string, unknown>): Record<string, unknown> {
-  const { id: _id, ...said } = file;
-  return said;
+  const { id: _id, share, ...said } = file;
+  if (share === undefined) return said;
+  if (share === null || typeof share !== "object") return { ...said, share };
+  const { id: _share, ...linked } = share as Record<string, unknown>;
+  return { ...said, share: linked };
 }
 
 const LIST: Tool = {

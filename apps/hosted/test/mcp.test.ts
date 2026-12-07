@@ -236,11 +236,15 @@ describe("the account's files", () => {
   it("are listed by name, a page at a time, of a prefix and a kind", async () => {
     const { ada, token } = await withModel();
     await pushed(ada, "bracket.py", [["bracket.py", "print()"]]);
+    const share = await (await call("/v1/shares", { method: "POST", as: ada, body: { source: "parts/bracket.xbf" } }))
+      .json<{ link: string; revision: number }>();
     const all = await tool(token, "cad_list");
     expect(all.structuredContent!.files.map((file: { name: string }) => file.name)).toEqual(["bracket.py", "parts/bracket.xbf"]);
     expect(all.structuredContent!.files[1].link).toMatch(new RegExp(`^${ORIGIN}/p/`));
     // Each named by its path and its link, a module by its path alone: no bare id.
     expect(all.structuredContent!.files.filter((file: object) => "id" in file)).toEqual([]);
+    // Its share by its link too: never the share's id.
+    expect(all.structuredContent!.files[1].share).toEqual({ link: share.link, revision: share.revision });
     expect((await tool(token, "cad_list", { prefix: "parts/" })).structuredContent!.files.length).toBe(1);
     expect((await tool(token, "cad_list", { kind: "py" })).structuredContent!.files[0].name).toBe("bracket.py");
     refusedAs(await tool(token, "cad_list", { kind: "txt" }), "bad_request");
