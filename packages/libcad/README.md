@@ -478,7 +478,8 @@ and the smaller is in effect:
 
 - **The host's**, given once after the instance is made: `cad_set_memory_budget(bytes)` (`include/libcad.h`, a u64;
   0 or never called for none). The page gives each instance a quarter of the device's memory, between 256 MB and
-  2 GB (1 GB where the device says nothing).
+  3 GB (3 GB on a desktop that says 8 GB, which may have more); where the device says nothing, 512 MB on a phone or
+  tablet and 3 GB on a desktop (`@cad/core`'s `viewCoreBudget`).
 - **The read's**, from its input's size: **256 MiB plus 24 times an `.xbf`'s size, 16 times a STEP's, or 32 times a
   DXF's**, so a small file never has the host's whole. Calibrated on every honest file measured, each read whole (open, every part's
   mesh, table and measure, every export): the 27 small ones (the 13 `.xbf` and 14 STEPs of cad's samples, up
