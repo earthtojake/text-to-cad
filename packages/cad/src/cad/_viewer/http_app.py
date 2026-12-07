@@ -1055,7 +1055,7 @@ class CadApp:
         from .assets import page_module
 
         if kind not in derived.KINDS:
-            raise ValueError(f"a piece is one of {', '.join(derived.KINDS)}: {kind!r} is none")
+            raise ValueError(f"an artifact the viewer needs to draw the document is one of {', '.join(derived.KINDS)}: {kind!r} is none")
         if not isinstance(producer, str) or producer != page_module(self.dist_dir):
             raise ApiError(409, "this viewer keeps what the pages it serves derive, and this page is another release's",
                            "reload the page")
@@ -1090,7 +1090,7 @@ class CadApp:
         payload = json.loads(request.body() or b"{}")
         if type(payload) is not dict or set(payload) != {"producer", "kind", "ids"} or type(payload["ids"]) is not list \
                 or len(payload["ids"]) > derived.IDS:
-            raise ValueError(f'a read of pieces is {{"producer", "kind", "ids": [name, ...]}}, of up to {derived.IDS} names')
+            raise ValueError(f'a read of the artifacts the viewer needs to draw the document is {{"producer", "kind", "ids": [name, ...]}}, of up to {derived.IDS} names')
         store = self._derived(payload["producer"], payload["kind"])
         most = derived.answer_bytes(request.headers.get(derived.ANSWER_HEADER))
         response.send_bytes(200, derived.answer(store, payload["kind"], payload["ids"], most), "application/octet-stream")

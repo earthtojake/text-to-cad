@@ -77,9 +77,11 @@ _LENGTH = struct.Struct("<I")
 def named(kind: Any, ident: Any) -> str:
     """The name piece ``ident`` of ``kind`` is kept by; a ``ValueError`` for what names no piece."""
     if kind not in KINDS:
-        raise ValueError(f"a piece is one of {', '.join(KINDS)}: {kind!r} is none")
+        raise ValueError(f"an artifact the viewer needs to draw the document is one of {', '.join(KINDS)}: "
+                         f"{kind!r} is none")
     if not isinstance(ident, str) or not ident or len(ident) > ID_LENGTH:
-        raise ValueError(f"a piece is named by text of up to {ID_LENGTH} characters")
+        raise ValueError(f"an artifact the viewer needs to draw the document is named by text of up to {ID_LENGTH} "
+                         "characters")
     return f"{kind}/{ident}"
 
 
