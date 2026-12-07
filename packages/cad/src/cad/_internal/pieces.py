@@ -1,17 +1,21 @@
 """What a page reads of an ``.xbf``, made of the file's own bytes in a process of its own: for a server that keeps a
 page's pieces of the documents it builds, which runs this after a build (``giving.page_pieces``).
 
-    python -P -m cad._internal.pieces [--held FILE] [--most BYTES] XBF OUTDIR
+    python -I -m cad._internal.pieces [--most BYTES] NAME < HELD_LINE_THEN_XBF > STREAM
 
-The file's version is the SHA-256 of its bytes, as a server of files names it. The index's first line names the
-meshes' maker (``{"mesher"}``, ``kept.mesher_folder("native")``: what decides their bytes). Each piece is written in
-OUTDIR as ``<n>.gz``, one gzip member a piece that joins others (``joinable``), and said, once it is written, by a
-line of ``OUTDIR/index.jsonl``: ``{"kind", "id", "file", "bytes", "sha256"}`` (the bytes and digest the piece's
-own), or, for a mesh named in ``--held`` (a JSON list of ids), ``{"kind", "id", "held": true}``, made by none. The
-last line is ``{"complete": true}``, or ``{"complete": false, "over": true}`` where the members came to more than
-``--most`` bytes, and nothing more is made: a process stopped meanwhile leaves what it said. The process is made one
-no other of its user's may attach to or read the memory of (``PR_SET_DUMPABLE``): what a build's script left running
-is no author of what it says.
+Its input is one line, a JSON list of the meshes' ids not to make (held), then the file's bytes, named ``NAME`` (its
+stem is the name the structure is read under). Nothing is read or written by path: what it says goes to its output,
+each line a JSON object. The file's version is the SHA-256 of its bytes, as a server of files names it. The first
+line names the folder its meshes are kept in (``{"mesher"}``: ``kept.reader_folder`` of ``stills._reader``, which in
+a wheel is ``kept.mesher_folder("native")``, what decides their bytes, and in a checkout its own library's, which no
+image names). Each piece is then ``{"kind", "id", "bytes", "sha256", "stored"}`` (the bytes and digest the piece's
+own) followed by its ``stored`` bytes, one gzip member that joins others (``joinable``); or, for a mesh named held,
+``{"kind", "id", "held": true}``, made by none. The last line is ``{"complete": true}``, or ``{"complete": false,
+"over": true}`` where the members came to more than ``--most`` bytes, and nothing more is made: a process stopped
+meanwhile leaves what it said.
+
+What it makes is the account's claim about its own file, as the file is: a server checks each piece as it reads it
+and keeps it for that account alone.
 """
 
 from __future__ import annotations
@@ -21,13 +25,15 @@ import json
 import struct
 import sys
 import zlib
-from pathlib import Path
+from typing import BinaryIO
 
 # The gzip header of a member (RFC 1952): no name, no time, no flags, its system unknown.
 HEADER = b"\x1f\x8b\x08\x00\x00\x00\x00\x00\x00\xff"
 # The end of a member's deflate stream before its trailer: its data flushed to a byte boundary (an empty stored
 # block), then an empty last block. Cut there, members are joined into one stream (``joinable``).
 JOINED_END = b"\x00\x00\xff\xff\x03\x00"
+# The longest line of held ids it reads.
+HELD_BYTES = 64 * 1024 * 1024
 
 
 def joinable(data: bytes, level: int = 6) -> bytes:
@@ -41,46 +47,41 @@ def joinable(data: bytes, level: int = 6) -> bytes:
     return HEADER + body + struct.pack("<II", zlib.crc32(data), len(data) & 0xFFFFFFFF)
 
 
-def undumpable() -> None:
-    """This process made one no other of its user's may trace or read (Linux's ``PR_SET_DUMPABLE`` 0)."""
-    if not sys.platform.startswith("linux"):
-        return
-    import ctypes
+def mesher() -> str:
+    """The folder the meshes this process makes are kept in, by what decides their bytes: a wheel's
+    ``mesher_folder("native")``; a checkout's own, named by its library's build besides, which no server's image
+    names, so none of its meshes is answered as the wheel's."""
+    from cad._engine.render.kept import reader_folder
+    from cad._engine.render.stills import _reader
 
-    try:
-        ctypes.CDLL(None, use_errno=True).prctl(4, 0, 0, 0, 0)
-    except (OSError, AttributeError):
-        pass
+    return reader_folder(_reader())
 
 
-def collect(xbf: Path, out: Path, held: frozenset[str], most: int) -> bool:
-    """Each piece of ``xbf`` written in ``out`` and said in its index, as the module says; whether all of them were."""
+def collect(name: str, data: bytes, held: frozenset[str], most: int, out: BinaryIO) -> bool:
+    """Each piece of ``data``, the ``.xbf`` named ``name``, said on ``out`` with its member, as the module says;
+    whether all of them were."""
     from cad._engine.giving import page_pieces
-    from cad._engine.render.kept import mesher_folder
 
-    version = hashlib.sha256(xbf.read_bytes()).hexdigest()
-    out.mkdir(parents=True, exist_ok=True)
+    version = hashlib.sha256(data).hexdigest()
     written = 0
-    with open(out / "index.jsonl", "w", encoding="utf-8") as index:
-        def say(line: dict) -> None:
-            index.write(json.dumps(line) + "\n")
-            index.flush()
 
-        say({"mesher": mesher_folder("native")})
-        for number, (kind, ident, data) in enumerate(page_pieces(xbf, version, held)):
-            if data is None:
-                say({"kind": kind, "id": ident, "held": True})
-                continue
-            member = joinable(data)
-            written += len(member)
-            if most and written > most:
-                say({"complete": False, "over": True})
-                return False
-            name = f"{number}.gz"
-            (out / name).write_bytes(member)
-            say({"kind": kind, "id": ident, "file": name, "bytes": len(data),
-                 "sha256": hashlib.sha256(data).hexdigest()})
-        say({"complete": True})
+    def say(line: dict, member: bytes = b"") -> None:
+        out.write(json.dumps(line).encode("utf-8") + b"\n" + member)
+        out.flush()
+
+    say({"mesher": mesher()})
+    for kind, ident, piece in page_pieces(name, version, held, data=data):
+        if piece is None:
+            say({"kind": kind, "id": ident, "held": True})
+            continue
+        member = joinable(piece)
+        written += len(member)
+        if most and written > most:
+            say({"complete": False, "over": True})
+            return False
+        say({"kind": kind, "id": ident, "bytes": len(piece), "sha256": hashlib.sha256(piece).hexdigest(),
+             "stored": len(member)}, member)
+    say({"complete": True})
     return True
 
 
@@ -88,14 +89,15 @@ def main(argv: list[str] | None = None) -> int:
     from cad._cli.parser import parser as command_parser
 
     parser = command_parser("python -m cad._internal.pieces", description=__doc__.split("\n\n")[0])
-    parser.add_argument("xbf", type=Path)
-    parser.add_argument("out", type=Path)
-    parser.add_argument("--held", type=Path, help="a JSON list of the meshes' ids not to make")
+    parser.add_argument("name", help="the file's name (its stem is the name its structure is read under)")
     parser.add_argument("--most", type=int, default=0, help="the most bytes the members come to (0: no most)")
     args = parser.parse_args(argv)
-    undumpable()
-    held = frozenset(str(ident) for ident in json.loads(args.held.read_text(encoding="utf-8"))) if args.held else frozenset()
-    return 0 if collect(args.xbf, args.out, held, args.most) else 3
+    source = sys.stdin.buffer
+    try:
+        held = frozenset(str(ident) for ident in json.loads(source.readline(HELD_BYTES) or b"[]"))
+    except (ValueError, TypeError):
+        parser.error("the input's first line is a JSON list of the held meshes' ids")
+    return 0 if collect(args.name, source.read(), held, args.most, sys.stdout.buffer) else 3
 
 
 if __name__ == "__main__":

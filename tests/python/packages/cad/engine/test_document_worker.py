@@ -410,47 +410,58 @@ class DocumentWorkerTest(WorkerCase):
             self.assertEqual(store.get(kind, ident), data, ident)
         held = {ident for kind, ident, _data in made if kind == "mesh"}
         self.assertEqual({ident for kind, ident, data in page_pieces(xbf, "v", held) if data is None}, held)
-        # Written by a process of its own (``cad._internal.pieces``), under the file's SHA-256: each piece one gzip
-        # member, and the members of all of them, joined, one deflate stream of all of them.
+        # Said by a process of its own (``cad._internal.pieces``), under the file's SHA-256: the held ids and the file's
+        # bytes on its input, each piece's line and its one gzip member on its output, and the members of all of them,
+        # joined, one deflate stream of all of them.
         import gzip
         import hashlib
+        import io
         import zlib
 
         from cad._internal import pieces
 
-        version = hashlib.sha256(xbf.read_bytes()).hexdigest()
-        out = Path(tempfile.mkdtemp(dir=self.root))
+        data = xbf.read_bytes()
+        version = hashlib.sha256(data).hexdigest()
         [first_mesh, *_] = sorted(held)
-        (out / "held.json").write_text(json.dumps([first_mesh]), encoding="utf-8")
-        ran = subprocess.run([sys.executable, "-P", "-m", "cad._internal.pieces", "--held", str(out / "held.json"),
-                              str(xbf), str(out / "pieces")], env={**os.environ, "PYTHONPATH": str(SRC)},
-                             capture_output=True, text=True, timeout=120)
+        ran = subprocess.run([sys.executable, "-P", "-m", "cad._internal.pieces", xbf.name],
+                             input=json.dumps([first_mesh]).encode() + b"\n" + data,
+                             env={**os.environ, "PYTHONPATH": str(SRC)}, capture_output=True, timeout=120)
         self.assertEqual(ran.returncode, 0, ran.stderr)
-        said = [json.loads(line) for line in (out / "pieces" / "index.jsonl").read_text(encoding="utf-8").splitlines()]
-        self.assertEqual(said[-1], {"complete": True})
-        # The first line names what made the meshes, as the local viewer's folder of them is named.
-        from cad._engine.render.kept import mesher_folder
 
-        self.assertEqual(said.pop(0), {"mesher": mesher_folder("native")})
-        expected = {ident: data for _kind, ident, data in page_pieces(xbf, version)}
+        def heard(stream: bytes) -> list[tuple[dict, bytes]]:
+            said, at = [], 0
+            while at < len(stream):
+                end = stream.index(b"\n", at)
+                line = json.loads(stream[at:end])
+                said.append((line, stream[end + 1:end + 1 + line.get("stored", 0)]))
+                at = end + 1 + line.get("stored", 0)
+            return said
+
+        said = heard(ran.stdout)
+        self.assertEqual(said[-1], ({"complete": True}, b""))
+        # The first line names the folder its meshes are kept in, as the local viewer's folder of them is named.
+        from cad._engine.render.kept import reader_folder
+        from cad._engine.render.stills import _reader
+
+        self.assertEqual(said.pop(0), ({"mesher": reader_folder(_reader())}, b""))
+        expected = {ident: piece for _kind, ident, piece in page_pieces(xbf, version)}
         joined = b""
-        for line in said[:-1]:
+        for line, member in said[:-1]:
             if line.get("held"):
                 self.assertEqual((line["kind"], line["id"]), ("mesh", first_mesh))
                 continue
-            member = (out / "pieces" / line["file"]).read_bytes()
             self.assertEqual(gzip.decompress(member), expected[line["id"]])
-            self.assertEqual((line["bytes"], line["sha256"]), (len(expected[line["id"]]),
-                                                                hashlib.sha256(expected[line["id"]]).hexdigest()))
+            self.assertEqual((line["bytes"], line["sha256"], line["stored"]),
+                             (len(expected[line["id"]]), hashlib.sha256(expected[line["id"]]).hexdigest(), len(member)))
             self.assertTrue(member[:-8].endswith(pieces.JOINED_END))
             joined += member[len(pieces.HEADER):-10]
-        self.assertEqual([line["id"] for line in said[:-1]], list(expected))
+        self.assertEqual([line["id"] for line, _member in said[:-1]], list(expected))
         self.assertEqual(zlib.decompress(joined + b"\x03\x00", -15),
-                         b"".join(data for ident, data in expected.items() if ident != first_mesh))
+                         b"".join(piece for ident, piece in expected.items() if ident != first_mesh))
         # Past its most bytes it stops, and says so.
-        self.assertFalse(pieces.collect(xbf, out / "over", frozenset(), 10))
-        self.assertEqual(json.loads((out / "over" / "index.jsonl").read_text(encoding="utf-8").splitlines()[-1]),
-                         {"complete": False, "over": True})
+        over = io.BytesIO()
+        self.assertFalse(pieces.collect(xbf.name, data, frozenset(), 10, over))
+        self.assertEqual(heard(over.getvalue())[-1], ({"complete": False, "over": True}, b""))
         # A still meshes none of them: they are read from the disk.
         drawn = readers_draw(xbf)
         self.assertEqual((drawn["meshed"], drawn["reused"]["disk"]), (0, 2))

@@ -40,10 +40,10 @@ build left it in. A newer version of the file stops it between two parts, the pa
 version.
 
 **The same pieces, of the file alone** (``page_pieces``): a server that keeps a page's pieces of the documents it
-builds (the hosted service's machine, by ``cad._internal.pieces``) makes them of the file's own bytes in a process of
-its own, waiting on no worker and reading nothing a run's process could have written: libcad makes of the document it
-opens of the file the bytes it makes of the description, so the structure and each mesh are what ``write`` and a
-reader keep, by the same names (``structure_id``, ``mesh_id``).
+builds (the hosted service's machine, by ``cad._internal.pieces``) makes them of the file's own bytes in a fresh
+process, waiting on no worker: libcad makes of the document it opens of the file the bytes it makes of the
+description, so the structure and each mesh are what ``write`` and a reader keep, by the same names (``structure_id``,
+``mesh_id``). They are the account's claim about its own file, which the server checks as it reads them.
 """
 
 from __future__ import annotations
@@ -192,9 +192,10 @@ def kept_structure(ident: str) -> str:
     return f"structure/{made_by}/{ident}"
 
 
-def page_pieces(path: str | os.PathLike, version: str, held: frozenset[str] | set[str] = frozenset()) \
-        -> Iterator[tuple[str, str, bytes | None]]:
-    """What a page reads of the ``.xbf`` at ``path`` (the file in state ``version``), made of its own bytes, with no
+def page_pieces(path: str | os.PathLike, version: str, held: frozenset[str] | set[str] = frozenset(), *,
+                data: bytes | None = None) -> Iterator[tuple[str, str, bytes | None]]:
+    """What a page reads of the ``.xbf`` at ``path`` (the file in state ``version``; ``data``, where given, its bytes,
+    read from nowhere else, ``path`` only naming it), made of its own bytes, with no
     hand-off and nothing kept read: the pieces ``write`` and the reader would keep of it, by the names a page asks for
     them by -- its structure (``structure_id``), then, in prototype order, the mesh of each part a reader keeps by its
     bare key (``serve._kept_by``: a part keyed by its own geometry; a key a file's claims made of several finds none,
@@ -207,7 +208,7 @@ def page_pieces(path: str | os.PathLike, version: str, held: frozenset[str] | se
     from cad._engine.mesh_format import TESSELLATION
     from cad._engine.serve import _kept_by
 
-    with cad._libcad.open(Path(path).read_bytes(), "xbf", Path(path).stem) as document:
+    with cad._libcad.open(Path(path).read_bytes() if data is None else data, "xbf", Path(path).stem) as document:
         structure = document.structure()
         yield "structure", structure_id(path, version), structure
         parsed = json.loads(structure)
