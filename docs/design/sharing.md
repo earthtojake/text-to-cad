@@ -283,8 +283,9 @@ runs again.
 `cad clone LINK [FOLDER] [--json]`, `cad push`'s match: LINK a page's link (`<origin>/p/<id>`: a share's, or a
 document's of the signed-in account's) or a share's files' link (`<origin>/p/<id>.zip`), or an earlier share
 service's link (`<origin>/<id>`, `<origin>/<id>.zip`) while that share lives; a bare id is no link. A page's link does
-not say which it is: where the account is signed in to its origin, its files (`GET /v1/files`) say whether the id is
-a document of its own, which a share's link never needed asking before. The command downloads the link's zip in its
+not say which it is: where the account is signed in to its origin, one request (`GET /v1/documents/<id>/manifest`)
+says whether the id is a document of its own, which a share's link never needed asking before; a sign-in refused
+there is said, naming `cad login`, never cloned as a share in its place. The command downloads the link's zip in its
 own process, as `cad push` uploads -- a share's `<origin>/p/<id>.zip` and an earlier link's `<origin>/<id>.zip`,
 public, and a document's `<origin>/v1/documents/<id>/zip` with the account's token (a page's link no share has, to
 an account not signed in, is `not_found`, naming `cad login` for its owner) -- and writes its files and its source into FOLDER, by default `./<name>`, the folder the zip holds, as
