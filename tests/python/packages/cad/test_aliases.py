@@ -26,9 +26,7 @@ from cad._compat import aliases  # noqa: E402
 
 NAMES = {
     "cad": {"read_step": "cad.step.read", "memo": "cad.build123d.memo", "paint": "cad.build123d.paint"},
-    "cad.build123d": {**{name: f"cad.build123d._flatten.{name}" for name in (
-        "flat_pattern", "planar_faces", "flatten_face", "flatten_faces", "union_faces", "offset_profile")},
-        "unfold": "cad.build123d._dfm_sheet.unfold"},
+    "cad.build123d": {"unfold": "cad.build123d._dfm_sheet.unfold"},
     "cad.mujoco": {"compile_model": "cad.mujoco._compile.compile_model",
                    "compile_findings": "cad.mujoco._compile.compile_findings"},
 }
@@ -95,13 +93,15 @@ class TheAliases(unittest.TestCase):
                          [line for line in proc.stderr.splitlines() if "CadDeprecationWarning" in line])
 
     def test_a_removed_spelling_fails_as_a_name_the_library_never_had(self) -> None:
-        # 0.10's spellings that warned through 0.11 and nothing of cad's used: no alias answers them, and no pointer.
+        # Spellings that warned through 0.11 and nothing of cad's used: no alias answers them, and no pointer.
         for module in ("cad.findings", "cad.xml_common", "cad.check_fonts", "cad.urdf_source", "cad.srdf_source",
                        "cad.srdf_validation", "cad.geometry", "cad.flatten"):
             with self.subTest(module=module), self.assertRaises(ModuleNotFoundError):
                 importlib.import_module(module)
         for owner, name in (("cad", "read_xbf"), ("cad", "read_mesh"), ("cad.results", "ValidationResult"),
-                            ("cad.results", "ValidationIssue")):
+                            ("cad.results", "ValidationIssue"), *(("cad.build123d", name) for name in (
+                                "flat_pattern", "planar_faces", "flatten_face", "flatten_faces", "union_faces",
+                                "offset_profile"))):
             with self.subTest(name=f"{owner}.{name}"), self.assertRaises(AttributeError):
                 getattr(importlib.import_module(owner), name)
         from cad.results import CheckFinding, CheckResult

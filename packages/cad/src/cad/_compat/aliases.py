@@ -52,14 +52,7 @@ NAME_ALIASES: dict[str, dict[str, str]] = {
         "memo": "cad.build123d.memo",
         "paint": "cad.build123d.paint",
     },
-    # build123d's own calls under names of ours (``Plane.to_local_coords``, ``offset``, ``fuse``): a drawing calls them.
     "cad.build123d": {
-        "flat_pattern": "cad.build123d._flatten.flat_pattern",
-        "planar_faces": "cad.build123d._flatten.planar_faces",
-        "flatten_face": "cad.build123d._flatten.flatten_face",
-        "flatten_faces": "cad.build123d._flatten.flatten_faces",
-        "union_faces": "cad.build123d._flatten.union_faces",
-        "offset_profile": "cad.build123d._flatten.offset_profile",
         # build123d 0.14's sheet metal unfolds a sheet: ``sheet_shells`` takes a solid back to its sheet, ``unfold``
         # develops it with the face map a bend's angle, radius and direction are read from.
         "unfold": "cad.build123d._dfm_sheet.unfold",
@@ -71,14 +64,6 @@ NAME_ALIASES: dict[str, dict[str, str]] = {
 
 #: What the deprecation says to use instead, where the new path is not one object.
 _ADVICE = {
-    "cad.build123d.flat_pattern": "build123d's own calls: bd.Plane(face).to_local_coords(face) on the part's "
-                                  "face, then bd.offset(profile, amount=kerf)",
-    "cad.build123d.planar_faces": "build123d's own selectors: shape.faces().filter_by(bd.GeomType.PLANE), then "
-                                  ".filter_by(bd.Axis.Z) and .sort_by(bd.Axis.Z)",
-    "cad.build123d.flatten_face": "bd.Plane(face).to_local_coords(face), build123d's own",
-    "cad.build123d.flatten_faces": "bd.Plane(face).to_local_coords(face) for each face, build123d's own",
-    "cad.build123d.union_faces": "a + b, or a.fuse(b).clean(), build123d's own",
-    "cad.build123d.offset_profile": "bd.offset(profile, amount=...), build123d's own",
     "cad.build123d.unfold": "build123d's own sheet metal, one part at a time: sheet, _, t = bd.sheet_shells(part), then "
                             "flat, face_map = bd.unfold(sheet, bd.SheetMetalParameters(thickness=t, k_factor=K)) with "
                             "the K this call used (the one given, else Hubs's chart's: for steel 0.38 to an inside "

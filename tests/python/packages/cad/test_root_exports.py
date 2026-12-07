@@ -323,9 +323,9 @@ class RootExports(unittest.TestCase):
         """`from cad.build123d import closest_points` sits in a model's MODULE BODY, so the module behind it
         must defer the kernel -- its `import build123d` bound lazily (`_internal/lazy_kernel.py`)
         -- or every such model pays the ~2.5s import in the process that only asks the daemon to
-        build it. `_flatten`, which earlier spellings still import from, defers it the same way."""
+        build it."""
         code = (
-            "import sys, cad.build123d._geometry, cad.build123d._flatten;"
+            "import sys, cad.build123d._geometry;"
             "from cad.build123d import closest_points;"
             "from cad._internal.lazy_kernel import loaded;"
             f"print('HEAVY:' + ','.join(m for m in {HEAVY!r} if loaded(m)))"

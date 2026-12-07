@@ -205,8 +205,9 @@ Each spelling of 0.11 still works, says once a process that it is deprecated and
 | `xbf.param(...)`, `xbf.read(path)` | the same on `model` |
 | `sheet, _, t = bd.sheet_shells(solid)`, `flat, face_map = bd.unfold(sheet, bd.SheetMetalParameters(thickness=t, k_factor=K))`, `flat.clean()`: build123d 0.14's own ([Sheet metal](migrating-to-build123d-0.14.md#sheet-metal)) | `cad.build123d.unfold(solid, k_factor=K)` |
 
-The spellings of 0.10 that 0.11.0 deprecated, which warned through every release of 0.11, are removed: each now
-fails as a name the library never had does (`ModuleNotFoundError`, `ImportError`, `AttributeError`):
+The spellings 0.11 deprecated that nothing of cad's used are removed: those of 0.10 that 0.11.0 deprecated, which
+warned through every release of 0.11, and those 0.11.16 deprecated. Each now fails as a name the library never had
+does (`ModuleNotFoundError`, `ImportError`, `AttributeError`):
 
 | 0.12 writes | Removed |
 | --- | --- |
@@ -224,6 +225,12 @@ fails as a name the library never had does (`ModuleNotFoundError`, `ImportError`
 | `cad.results.CheckFinding(severity, code, message, location, hint)`, its place read as `.location` | `cad.results.ValidationIssue(severity, message, element=, code=, hint=)` |
 | `result.findings` | `result.issues`, of a `CheckResult` |
 | `finding.location` | `finding.element`, of a `CheckFinding` |
+| build123d's own: `bd.Plane(face).to_local_coords(face)` on the part's face, then `bd.offset(profile, amount=kerf)` | `cad.build123d.flat_pattern(...)` |
+| build123d's own selectors: `shape.faces().filter_by(bd.GeomType.PLANE)`, then `.filter_by(bd.Axis.Z)` and `.sort_by(bd.Axis.Z)` | `cad.build123d.planar_faces(...)` |
+| `bd.Plane(face).to_local_coords(face)`, build123d's own | `cad.build123d.flatten_face(face)` |
+| `bd.Plane(face).to_local_coords(face)` for each face | `cad.build123d.flatten_faces(faces)` |
+| `a + b`, or `a.fuse(b).clean()`, build123d's own | `cad.build123d.union_faces(...)` |
+| `bd.offset(profile, amount=...)`, build123d's own | `cad.build123d.offset_profile(profile, ...)` |
 
 The drawing checks a DXF export runs are `cad.dxf.check(path)` on any DXF on disk, whoever wrote it: its findings
 (each a `severity`, `code` and `message`), empty for a clean drawing. A script that called the engine's own
