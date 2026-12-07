@@ -16,7 +16,7 @@ changed in the model and exported again, never edited: the next two sections are
 the formulas, scripts and ledger lines after them are for a hand-written file.
 
 - **Weigh it before exporting.** `cad inspect robot.xbf` gives the total, each material's share,
-  each declared mass and the parts with no material; with an assembly's label after the id, that
+  each declared mass and the parts with no material; with an assembly's label after the file, that
   assembly alone.
 - **A part with no material weighs nothing.** The export warns of a link whose inertial leaves a part
   out, and of one with no inertial at all

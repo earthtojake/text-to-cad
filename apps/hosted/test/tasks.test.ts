@@ -39,7 +39,7 @@ describe("cad_build", () => {
     const link = result.files[0].link;
     expect(link).toMatch(new RegExp(`^${ORIGIN}/p/[A-Za-z0-9_-]{22}$`));
     expect(result.models[0].document.link).toBe(link);
-    expect(text(built)).toBe(`${MODEL.line}\n  ${link}`);
+    expect(text(built)).toBe(`${MODEL.line}\n  ${link} (your own document: only you, signed in)`);
     const [sent] = await machine(ada).requests();
     expect(sent.files).toEqual({ "bracket.py": "print('bracket')", "plate.step": "plate" });
   });

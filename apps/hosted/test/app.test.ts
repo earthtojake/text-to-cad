@@ -103,15 +103,18 @@ describe("the CAD app's page", () => {
       launch: { protocol: PROTOCOL, page: "viewer", surface: "agent", model: link, kind: "document", browser: link,
                 version: packageJson.version } });
     const said = (opened.content[0] as { text: string }).text;
-    expect(said).toContain(`give the person its link: ${link}`);
+    expect(said).toContain(`give the person its link: ${link} (your own document: only you, signed in)`);
     // The view it opens is launched on the document: nothing more is called to show it. A cad_show now, before the
     // page has loaded and synced, would find no view and send the agent to cad_open again, for a second view.
     expect(said).not.toMatch(/cad_show next/);
     expect(said).toContain("call nothing more to show it");
     expect((await tool(token, "cad_show", { source: "parts/bracket.xbf" })).structuredContent).toEqual({ shown: false, link });
     const share = await (await call("/v1/shares", { method: "POST", as: ada, body: { source: entry.id } })).json<{ link: string }>();
-    expect((await tool(await tokenOf(await fresh(), ["cad:read"]), "cad_open", { source: share.link })).structuredContent!.launch)
-      .toMatchObject({ model: share.link, kind: "share", browser: share.link });
+    const theirs = await tool(await tokenOf(await fresh(), ["cad:read"]), "cad_open", { source: share.link });
+    expect(theirs.structuredContent!.launch).toMatchObject({ model: share.link, kind: "share", browser: share.link });
+    // A page's link does not say whose it is: the words do.
+    expect((theirs.content[0] as { text: string }).text)
+      .toContain(`give the person its link: ${share.link} (a share: anyone with the link)`);
   });
 });
 
@@ -122,6 +125,8 @@ describe("cad_http", () => {
     const token = await tokenOf(ada, ["cad:read"]);
     const read = await http(token, `/v1/documents/${entry.id}/manifest`, { range: `bytes=0-${REPLY_BYTES - 1}` });
     expect(read).toMatchObject({ status: 200, headers: { "cad-revision": "1", etag: "\"1\"", "content-type": expect.stringContaining("json") } });
+    // The file's name in the account, which a clone of the document's link keeps to commit a push to it again.
+    expect((await call(`/v1/documents/${entry.id}/manifest`, { as: ada })).headers.get("cad-file-name")).toBe("parts/bracket.xbf");
     const manifest = JSON.parse(new TextDecoder().decode(await bodyOf(read)));
     expect(manifest).toMatchObject({ format: "cad-file/1", document: { file: "parts/bracket.xbf" } });
     expect(await http(token, `/v1/documents/${entry.id}/manifest`, { "if-none-match": "\"1\"" }))

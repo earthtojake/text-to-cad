@@ -51,6 +51,15 @@ describe("a read", () => {
     const [sent] = await machine(bob).requests();
     expect(sent.request.argv).toEqual(["inspect", "bracket.xbf", "--json"]);
     expect(sent.files).toEqual({ "bracket.xbf": "the bracket's model" });
+    // Deleted, its link is no share's and no document of his: said so, in the words her own document's link gets from
+    // him, which name neither. Nothing runs.
+    const shareId = share.link.split("/").at(-1)!;
+    expect((await call(`/v1/shares/${shareId}`, { method: "DELETE", as: ada })).status).toBe(204);
+    const gone = await refusal(await verb(bob, "inspect", { source: share.link }), 404, "not_found");
+    expect(gone.hint).toBe("No share has this link, and no document of yours.");
+    const { id } = await withModel();
+    expect(await refusal(await verb(bob, "inspect", { source: `${ORIGIN}/p/${id}` }), 404, "not_found")).toEqual(gone);
+    expect(await machine(bob).requests()).toHaveLength(1);
   });
 
   it("answers the command's own refusals as 400, and its failures as 422", async () => {

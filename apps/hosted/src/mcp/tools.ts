@@ -25,7 +25,7 @@ import { answered, contextOf, outcome, refused, routed, type Content, type McpCa
   from "./calls";
 import { http, launchOf, mounting } from "./app";
 import { cadBuild, type Task } from "./tasks";
-import { MAX_WATCHED, viewId, viewsOf, watchable, type Shown } from "./views";
+import { MAX_WATCHED, viewId, viewsOf, watchable, whoOpens, type Shown } from "./views";
 
 /** A tool as the server lists it, and what it needs and does. */
 export interface Tool {
@@ -176,7 +176,8 @@ const OPEN: Tool = {
     return answered({ link: shown.link, name: shown.name, launch: launchOf(shown.link, shown.kind) },
                     `Where this app shows CAD views, ${shown.name} opens in one with this answer, which follows its `
                     + "rebuilds: call nothing more to show it, and do not call cad_open again for it. To show another "
-                    + `document in that view later, call cad_show. Elsewhere, give the person its link: ${shown.link}`);
+                    + `document in that view later, call cad_show. Elsewhere, give the person its link: ${shown.link} `
+                    + `(${whoOpens(shown.kind)})`);
   },
 };
 
@@ -198,7 +199,8 @@ const SHOW: Tool = {
     const view = await viewsOf(contextOf(call, "POST", "/")).showInView(shown, typeof args.view === "string" ? args.view : null);
     if (view === null) {
       return answered({ shown: false, link: shown.link },
-                      `no view is open: call cad_open once, or give the person this link: ${shown.link}`);
+                      `no view is open: call cad_open once, or give the person this link: ${shown.link} `
+                      + `(${whoOpens(shown.kind)})`);
     }
     return answered({ shown: true, view }, `${shown.name} is shown in view ${view}`);
   },
@@ -275,10 +277,14 @@ async function shownOf(call: McpCall, source: string): Promise<Shown | { refusal
 const ENTRY = { type: "object", properties: { name: { type: "string" }, kind: { type: "string" },
   link: { type: ["string", "null"] } } };
 
-/** A file as a tool answers it: by its path in the account (`name`) and its link, never its bare id. */
+/** A file as a tool answers it: by its path in the account (`name`) and its link, never its bare id; its share by
+ * its link too, never the share's id. */
 function entryOf(file: Record<string, unknown>): Record<string, unknown> {
-  const { id: _id, ...said } = file;
-  return said;
+  const { id: _id, share, ...said } = file;
+  if (share === undefined) return said;
+  if (share === null || typeof share !== "object") return { ...said, share };
+  const { id: _share, ...linked } = share as Record<string, unknown>;
+  return { ...said, share: linked };
 }
 
 const LIST: Tool = {
@@ -397,7 +403,7 @@ const UPLOAD: Tool = {
     if ("refusal" in got) return got.refusal;
     const entry = got.body as { name: string; revision: number; link: string | null };
     return answered(entryOf(got.body as Record<string, unknown>), entry.link
-      ? `${entry.name} is in your account, revision ${entry.revision}: ${entry.link}`
+      ? `${entry.name} is in your account, revision ${entry.revision}: ${entry.link} (${whoOpens("document")})`
       : `${entry.name} is in your account, revision ${entry.revision}: build it with cad_build.`);
   },
 };

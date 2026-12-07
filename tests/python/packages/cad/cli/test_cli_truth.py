@@ -230,6 +230,45 @@ class VerbsTest(unittest.TestCase):
             with self.assertRaises(ValueError):
                 verb()
 
+    def test_the_link_cad_viewer_prints_names_its_file_and_its_id_alone_names_nothing(self) -> None:
+        """The link ``cad viewer FILE`` prints names that file wherever a document is taken, before any browser
+        opened its page (a job's input among them); the id in it, given alone, is refused by ``cad fea`` and ``cad
+        viewer`` as by every verb, and a ref that starts with it names another file than the document."""
+        from cad._engine.ids import file_id
+
+        other = self.folder / "other.xbf"
+        shutil.copyfile(self.box, other)
+        dist = self.folder / "dist"
+        dist.mkdir(exist_ok=True)
+        (dist / "index.html").write_text("<!doctype html><title>CAD</title>", encoding="utf-8")
+        done = self.run_("-m", "cad._cli", "viewer", str(other), "--no-open", "--json", "--dist", str(dist))
+        self.assertEqual(done.returncode, 0, done.stderr)
+        link = json.loads(done.stdout)["url"]
+        token = link.partition("token=")[2]
+        ident = file_id(other)
+        self.assertIn(f"/p/{ident}?token=", link)
+        done = self.run_("-m", "cad._cli", "inspect", link, "--json")
+        self.assertEqual(done.returncode, 0, done.stderr)
+        out = self.folder / "job.png"
+        job = json.dumps({"input": link, "outputs": [str(out)]})
+        done = self.run_("-m", "cad._cli", "snapshot", "--job", job)
+        self.assertEqual((done.returncode, out.is_file()), (0, True), done.stderr)
+        done = self.run_("-m", "cad._cli", "snapshot", "--job", json.dumps({"input": ident, "outputs": [str(out)]}))
+        self.assertEqual(done.returncode, 2, done.stderr)
+        self.assertIn(f"{ident} is neither a document (.xbf, .step) nor a file the stills draw", done.stderr)
+        self.assertIn("the cad command takes a link to one too", done.stderr)
+        done = self.run_("-m", "cad._cli", "fea", ident)
+        self.assertEqual(done.returncode, 2, done.stderr)
+        self.assertTrue(done.stderr.startswith(f"cad fea: {ident} is not a file cad fea takes: it takes a file ("),
+                        done.stderr)
+        done = self.run_("-m", "cad._cli", "viewer", ident, "--no-open", "--json", "--dist", str(dist))
+        self.assertEqual((done.returncode, json.loads(done.stdout)),
+                         (2, {"ok": False, "error": f"no such file: {ident}", "reason": "not_found"}))
+        done = self.run_("-m", "cad._cli", "inspect", str(other), f"{ident}#box/link")
+        self.assertEqual(done.returncode, 2, done.stderr)
+        self.assertIn(f"the ref's file is {ident}, not other.xbf", done.stderr)
+        self.assertNotIn(token, done.stdout + done.stderr)
+
     def test_a_step_cadgen_exported_holds_no_closure_because_the_format_carries_none(self) -> None:
         self.assertEqual(self.cli("export", self.box, str(self.folder / "box.step")).returncode, 0)
         closure = self.cli("inspect", "box.step", "--query", "closure")

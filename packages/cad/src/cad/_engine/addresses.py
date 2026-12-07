@@ -14,7 +14,7 @@ from pathlib import Path
 
 from cad._engine.ids import canonical, file_id, is_id
 
-__all__ = ["document_id", "is_id", "key", "parts"]
+__all__ = ["document_id", "key", "parts", "web_link"]
 
 
 def key(value: str | os.PathLike) -> Path | str:
@@ -45,3 +45,16 @@ def parts(value: str | os.PathLike) -> tuple[str, str | None]:
             at = text.rfind("#", 0, at)
     return head, ref if separator else None
 
+
+def web_link(text: str) -> str | None:
+    """``text`` as a refusal names it where it is a web link: by where it points, never by its query, which carries
+    the server's token in a page's link; None for any other text."""
+    if not text.lower().startswith(("http://", "https://")):
+        return None
+    from urllib.parse import urlsplit
+
+    try:
+        where = urlsplit(text)
+        return f"{where.scheme}://{where.netloc.rpartition('@')[2]}{where.path}"
+    except ValueError:
+        return text.partition("?")[0].partition("#")[0]

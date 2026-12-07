@@ -6,7 +6,8 @@ pack named by its bytes' SHA-256), ``PUT /v1/files/<name>`` (a ``cad-file/1`` ma
 new file, ``200`` its next revision, ``409 missing_packs`` naming the packs the account lacks, ``409 conflict``),
 ``GET /v1/files`` (a page at a time, its cursor the last name's base64url), ``POST`` and ``GET /v1/shares``, a share's
 zip (``/p/<id>.zip``, ``/v1/shares/<id>/zip``: its pinned revision, its source only where it was shared with it), a
-document's (``/v1/documents/<id>/zip``, its owner's) and an earlier share service's (``/<id>.zip``, ``legacy``), each
+document's (``/v1/documents/<id>/zip``, its owner's, and its manifest, ``/v1/documents/<id>/manifest``, naming
+the file in ``Cad-File-Name``) and an earlier share service's (``/<id>.zip``, ``legacy``), each
 a zip of one folder made from the stored gzip members, naming its document's file in ``Cad-Share-Document``. Every
 ``/v1`` route but the account's own takes the account's bearer token alone. In memory, on a port of its own.
 
@@ -385,6 +386,14 @@ class Remote:
                                      "name": self.file_of(share["file"])["name"], "revision": share["revision"],
                                      "created": share["created"], "updated": share["updated"]}
                                     for share in sorted(self.shares.values(), key=lambda share: -share["updated"])]}, {}
+        found = re.fullmatch(r"/v1/documents/([A-Za-z0-9_-]{22})/manifest", path)
+        if found and method == "GET":
+            row = self.file_of(found.group(1))
+            if row is None:
+                return refusal(404, "not_found", "You have no document of this id.")
+            return 200, row["manifests"][row["revision"]], {
+                "ETag": f'"{row["revision"]}"', "Cad-Revision": str(row["revision"]),
+                "Cad-File-Name": quote(row["name"], safe="/._~+-")}
         found = re.fullmatch(r"/v1/documents/([A-Za-z0-9_-]{22})/zip", path)
         if found and method == "GET":
             row = self.file_of(found.group(1))

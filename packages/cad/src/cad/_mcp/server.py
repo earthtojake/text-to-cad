@@ -879,6 +879,7 @@ class Server:
                              "its script writes), or a link to one.", "no_path")
         if value.startswith(("http://", "https://")):
             from cad._cli.engine_verbs import linked
+            from cad._engine.addresses import web_link
             from cad._cli.errors import Failure
 
             try:
@@ -886,14 +887,14 @@ class Server:
             except Failure as failure:
                 raise ToolFailed(str(failure), "no_file") from None
             if named == value:
-                raise ToolFailed(f"{value.partition('?')[0]} is a web link, not a CAD file's: name the model by its "
+                raise ToolFailed(f"{web_link(value)} is a web link, not a CAD file's: name the model by its "
                                  "absolute path, or by a link to it: a page of this computer's viewer, or a cad.fun "
                                  "page (https://cad.fun/p/<id>).", "not_cad")
             value = named
         path = local_path(value)
         if not os.path.isabs(path):
-            raise ToolFailed(f"{value} is not an absolute path: name the model by its absolute path{no_drive(path)}.",
-                             "relative_path")
+            raise ToolFailed(f"{value} is not an absolute path: name the model by its absolute path, or by a link to "
+                             f"it{no_drive(path)}.", "relative_path")
         path = os.path.abspath(path)
         if not os.path.isfile(path):
             raise ToolFailed(f"No file at {path}.", "no_file")
@@ -1052,21 +1053,22 @@ class Server:
         return _text(f"Showing {model} in CAD.", {"delivered": 1, "view": view.id})
 
     def _browser_url(self, model: str | None = None) -> str:
-        """The web viewer's page of ``model`` (an absolute path or a document id), or of the home
-        without one: the engine's own (``browser.viewer_url``), started if none runs. Raises
+        """The web viewer's page of ``model`` (a CAD file's absolute path), or of the home without one: the engine's own (``browser.viewer_url``), started if none runs. Raises
         ``ViewerUnavailable`` where the engine can give none."""
         from .browser import viewer_url
 
         return (self._viewer_url or viewer_url)(model)
 
     def _open_in_browser(self, method: str, body: bytes) -> dict[str, Any]:
-        """``POST /api/local/browser/open`` with ``{"model": <path or id> | null}``, the card's Open in
-        browser: this process opens the web viewer's page of that document (the home's with none) in
-        the person's browser, through an owner-only redirect file so the page's token is on no
+        """``POST /api/local/browser/open`` with ``{"model": <id> | null}``, the card's Open in browser: ``model``
+        the id of the document the page shows, as its page's link and its reads carry it, whose file this route
+        finds (``locate``; 404 where none is), and this process opens the web viewer's page of that file (the
+        home's with none) in the person's browser, through an owner-only redirect file so the page's token is on no
         command line (``browser_open``) -- a host may not follow a link to a loopback page, and Codex
         does not. ``{"opened": true}``, or 503 in words where no page or no browser can be opened
         here (no display, a remote shell), when the card opens its launch's page (``browser``)
         through its host instead. The request names a document, never a URL."""
+        from cad._engine.ids import is_id
         from cad._viewer import browser_open
         from .browser import ViewerUnavailable
         from .tunnel import _result
@@ -1083,13 +1085,16 @@ class Server:
         except ValueError:
             return refused(400, "the body is not JSON")
         model = asked.get("model") if isinstance(asked, dict) else None
-        if model is not None and not isinstance(model, str):
-            return refused(400, "model is a path or a document id")
+        if model is not None and not is_id(model):
+            return refused(400, "model is the id of the document the page shows")
         cannot = browser_open.display_refusal()  # said before a page is asked of the engine
         if cannot is not None:
             return refused(503, cannot)
+        path = None if model is None else self.app._file_of(model)
+        if model is not None and path is None:
+            return refused(404, f"no file of document {model} is on this computer")
         try:
-            self._open_page(self._browser_url(model or None))
+            self._open_page(self._browser_url(path))
         except (ViewerUnavailable, browser_open.CannotOpen) as failure:
             return refused(503, str(failure))
         return _result(200, json_type, b'{"opened":true}')
@@ -1179,8 +1184,9 @@ class Server:
                 continue
             path = local_path(value)
             if not os.path.isabs(path):
+                link = ", or by a link to it" if key == "source" else ""
                 raise ToolFailed(f"{name}: {key} {value} is not an absolute path: name it by its absolute "
-                                 f"path{no_drive(path)}.", "relative_path")
+                                 f"path{link}{no_drive(path)}.", "relative_path")
             given[key] = path
         try:
             words = command_line(name, given)

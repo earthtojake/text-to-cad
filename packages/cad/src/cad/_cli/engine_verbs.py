@@ -140,7 +140,7 @@ def _inspect_arguments(parser: argparse.ArgumentParser, document_type: str | Non
     parser.add_argument("document", help=_source_help(
         document_type, "an .xbf or a STEP; a GLB says its nodes, meshes and animations") + _LINKED)
     parser.add_argument("ref", nargs="?", help="[FILE#][OWNER/]ELEMENT or [FILE#]OWNER (cad._engine.refs; FILE a "
-                                               "share's link too): OWNER a "
+                                               "file or a link, as the document is): OWNER a "
                                                "part's or an assembly's label, or its occurrence path (hand/finger.2); "
                                                "ELEMENT an element name (f:..., e:..., v:...) or face N (edge, vertex). "
                                                "An element answers what the kernel measures of it, placed where its "
@@ -205,8 +205,7 @@ def _snapshot_arguments(parser: argparse.ArgumentParser, document_type: str | No
                              "-- its camera, display, hidden and isolated parts, pose -- with the packet's ink and "
                              "dimensions, at its output settings (padding, tightFrame, transparent, background, "
                              "renderScale, sizeProfile), each output at its path or, naming none, in --out; its input "
-                             "(or a job's) may be a share's link, which names this computer's copy of it; the other "
-                             "flags override every job")
+                             "(or a job's) a file or a link, as the source is; the other flags override every job")
     parser.add_argument("--out", metavar="DIR", dest="out_folder",
                         help="with --job, the folder each output that names no path is written into, as <its input's "
                              "stem>-<its label>.png (-2, -3 after it where two would share a name); the current "
@@ -289,8 +288,8 @@ def _snapshot(args: argparse.Namespace, prog: str = "cad snapshot") -> int:
 def _snapshot_job(args: argparse.Namespace, prog: str) -> int:
     """``cad snapshot --job PACKET [SRC] [--out DIR]``: every picture the job names (``api.snapshot(job=)``),
     each one that names no path in ``--out``, a line each saying the file it wrote; with ``--json``, ``{"ok": true,
-    "pictures": [what each drew, its "output" the file]}``. The packet's input, and each job's, that is a share's link
-    is this computer's copy of it (``_linked_inputs``), where no SRC is drawn in their place."""
+    "pictures": [what each drew, its "output" the file]}``. The packet's input, and each job's, that is a link is the
+    file it names (``_linked_inputs``), where no SRC is drawn in their place."""
     import time
 
     from cad._engine import api, snapshot
@@ -350,7 +349,8 @@ def _own_page(text: str) -> str:
     """``text`` as the file it shows where it is a link to a page of THIS server -- ``http://127.0.0.1:<port>/p/<id>?token=...``,
     the page ``cad viewer`` prints, or the ``/<id>`` of a release before it, which the server sends there -- with a
     ``#<selector>`` kept; any other text, and any other link, as it is. The page's id is where the file is found
-    (``_located``), and a page of no file this computer knows is refused (``not_found``). The link's token is never
+    (``_located``), else the file this server was named by it (``cad viewer FILE`` with no page opened yet: its
+    status's ``documents``), and a page of no file this computer knows is refused (``not_found``). The link's token is never
     read, kept or said. The server is asked its address only of a link of this computer's loopback with a document's
     page for its path, and never started for one: with none running, the link is no page of it."""
     from urllib.parse import urlsplit
@@ -377,6 +377,13 @@ def _own_page(text: str) -> str:
     if (served.scheme, served.port) != (parts.scheme, port):
         return text
     found = _located(ident)
+    if found is None:  # a file this server was named whose page no browser opened yet, which the library has not
+        try:
+            listed = ((request({"op": "status"}, start=False) or {}).get("serving") or {}).get("documents") or []
+        except OSError:
+            listed = []
+        found = next((str(row["path"]) for row in listed if isinstance(row, dict) and row.get("id") == ident
+                      and os.path.isfile(str(row.get("path")))), None)
     if found is None:
         from cad._cli.errors import Failure
 
@@ -385,8 +392,8 @@ def _own_page(text: str) -> str:
 
 
 def _linked_inputs(found: Any) -> Any:
-    """A packet, a job or a list of jobs (``snapshot.parse_job``) with its input, and each job's, that is a share's link
-    named by this computer's copy of it (``linked``)."""
+    """A packet, a job or a list of jobs (``snapshot.parse_job``) with its input, and each job's, that is a link named
+    by the file it names (``linked``)."""
 
     def named(item: Any) -> Any:
         if isinstance(item, dict) and isinstance(item.get("input"), str):

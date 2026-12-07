@@ -34,7 +34,8 @@ client, ``cad._account.client``, which is too):
   by the lowercase hex SHA-256 of its bytes; two files of the same bytes are one member, named twice;
 - **the routes** (``Remote``, ``push``, ``download``): ``POST /v1/packs/missing``, ``PUT /v1/packs/<pack id>``,
   ``UPLOADS`` at a time, of the packs the account lacks, then the commit of the file's manifest (``FORMAT``, unsealed),
-  ``PUT /v1/files/<name>``, and ``POST /v1/shares``, each as the signed-in account; and ``GET`` of a link's zip
+  ``PUT /v1/files/<name>``, and ``POST /v1/shares``, each as the signed-in account, and of a clone whether the
+  account owns a page's document (``Remote.document_name``); and ``GET`` of a link's zip
   (``Link.zip``: a share's ``<origin>/p/<id>.zip``, an own document's ``/v1/documents/<id>/zip`` with the account's
   token, an earlier share's ``<origin>/<id>.zip``), its files and its source, and the document among them
   (``Cad-Share-Document``). With ``urllib``, in the calling process, so an agent app's sandbox sees the connection and
@@ -1484,6 +1485,30 @@ class Remote:
         if not all(isinstance(said.get(key), str) for key in ("id", "link", "zip")):
             raise Refused(_status, "the remote answered no share", what="the share")
         return said
+
+    def document_name(self, ident: str) -> str | None:
+        """``GET /v1/documents/<id>/manifest``: whether the account owns a document of the id, in one request: of one
+        it owns, its file's name there (the answer's ``Cad-File-Name``, percent-encoded UTF-8; ``""`` where it names
+        none); None where it owns none (404, as the remote answers for another account's document and for no
+        document alike). ``Refused`` for any other refusal, ``Unreachable`` where the remote does not answer."""
+        from urllib.parse import quote, unquote
+
+        from cad._account import client
+
+        try:
+            answer = client.request("GET", f"/documents/{quote(ident, safe='')}/manifest", origin=self.origin,
+                                    sleep=self._sleep)
+        except client.Unreachable as error:
+            raise Unreachable(str(error)) from None
+        if answer.status == 404:
+            return None
+        if answer.status >= 400:
+            raise _refused(answer.status, answer.body, "the account's files")
+        named = answer.headers.get("Cad-File-Name") if answer.headers is not None else None
+        try:
+            return unquote(str(named or ""), errors="strict")
+        except UnicodeDecodeError:
+            return ""
 
 
 @dataclass(frozen=True)

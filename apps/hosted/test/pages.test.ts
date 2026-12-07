@@ -33,25 +33,31 @@ describe("the viewer's pages", () => {
     const page = await call(`/p/${document}`, { headers: { "Cad-Test-Session": ADA }, bindings: withViewer() });
     expect(page.status).toBe(200);
     expect(await page.text()).toBe(INDEX.replace("<head>", `<head><base href="/">${pageMark("document")}`));
+    // The cookie chose it: no shared cache keeps it, and a browser keeps it for that cookie alone.
+    expect([page.headers.get("Cache-Control"), page.headers.get("Vary")]).toEqual(["private, no-cache", "Cookie"]);
     // Not signed in, an id that is a document's and one that is nothing's answer the same page: not found, with the
     // sign-in that comes back here. A bearer token is no browser's session.
     const anonymous = async (id: string, headers: Record<string, string> = {}) => {
       const answer = await call(`/p/${id}`, { headers, bindings: withViewer() });
-      return { status: answer.status, type: answer.headers.get("Content-Type"), body: await answer.text() };
+      return { status: answer.status, type: answer.headers.get("Content-Type"), cache: answer.headers.get("Cache-Control"),
+        vary: answer.headers.get("Vary"), body: await answer.text() };
     };
     const own = await anonymous(document);
     expect(own.status).toBe(404);
     expect(own.type).toBe("text/html; charset=utf-8");
+    expect([own.cache, own.vary]).toEqual(["private, no-store", "Cookie"]);
     expect(own.body).toContain(`<a\nhref="/signin?next=%2Fp%2F${document}">sign in</a>`);
     expect(await anonymous(ID)).toEqual({ ...own, body: own.body.replaceAll(document, ID) });
     expect(await anonymous(document, { "Cad-Test-Account": ADA })).toEqual(own);
     // Signed in to another account, her document and an id that is nothing's answer alike too, with no sign-in.
     const signedIn = async (id: string) => {
       const answer = await call(`/p/${id}`, { headers: { "Cad-Test-Session": BOB }, bindings: withViewer() });
-      return { status: answer.status, body: await answer.text() };
+      return { status: answer.status, cache: answer.headers.get("Cache-Control"), vary: answer.headers.get("Vary"),
+        body: await answer.text() };
     };
     const hers = await signedIn(document);
     expect(hers.status).toBe(404);
+    expect([hers.cache, hers.vary]).toEqual(["private, no-store", "Cookie"]);
     expect(hers.body).not.toContain("/signin?next=");
     expect(await signedIn(ID)).toEqual({ ...hers, body: hers.body.replaceAll(document, ID) });
     // There is no other page of a document: /d/<id> is nothing.
@@ -83,7 +89,9 @@ describe("the viewer's pages", () => {
     expect(style).toContain("@media (max-width:599.98px){.cad-report{top:56px}}");
     expect(style).not.toMatch(/left:/);
     expect(page.headers.get("Content-Type")).toBe("text/html; charset=utf-8");
+    // The same page whatever the cookie: not private, and varying on nothing.
     expect(page.headers.get("Cache-Control")).toBe("no-cache");
+    expect(page.headers.get("Vary")).toBeNull();
     expect(page.headers.get("ETag")).toBeNull();
     expect(page.headers.get("Content-Security-Policy")).toBe((await pageHeaders(html, { base: true }))["Content-Security-Policy"]);
     expect((await call(`/p/${share}.zip`)).status).toBe(200);

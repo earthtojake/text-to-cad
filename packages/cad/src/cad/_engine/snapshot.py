@@ -807,8 +807,7 @@ def names_a_folder(text: str) -> bool:
 
 
 def stem_of(source: Any) -> str:
-    """What a generated picture name starts with: the drawn file's stem, a model's name, or a
-    document's id."""
+    """What a generated picture name starts with: the drawn file's stem, or a model's name."""
     named = getattr(source, "name", None)
     if isinstance(named, str) and not isinstance(source, Path):
         return named  # a Model
@@ -924,7 +923,8 @@ def _checked(document: Path, out: Path, source: Any = None) -> str:
     _kicad_refused(document)
     if suffix not in DOCUMENTS and suffix not in FILES:
         raise SnapshotRefused(f"{document.name} is neither a document (.xbf, .step) nor a file the stills draw "
-                              f"({', '.join(FILES)})", part="source")
+                              f"({', '.join(FILES)}): name one by its path (the cad command takes a link to one too)",
+                              part="source")
     if source is None and not document.is_file():
         raise SnapshotRefused(f"no document {document}", part="source")
     if out.suffix.lower() != ".png":
@@ -1229,6 +1229,11 @@ def job_pictures(job: Any, source: Any = None, *, folder: Any = None, display: A
             raise SnapshotRefused(f"{where} has no {', '.join(unknown)}; a job takes {', '.join(sorted(JOB_KEYS))}")
         if not named:
             raise SnapshotRefused(f"{where} names no input, and no SRC is given")
+        from cad._engine.addresses import web_link
+
+        if web_link(os.fspath(named)) is not None:
+            raise SnapshotRefused(f"{where}'s input {web_link(os.fspath(named))} is a link: name its file here (the "
+                                  "cad command reads a link)", part="source")
         document = Path(os.fspath(named)).expanduser().resolve()
         drawing = document.suffix.lower() == ".dxf"
         shown_flags = parse_display(display, grid) if display is not None else None

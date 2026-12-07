@@ -652,15 +652,8 @@ def kicad_rules(operation: str, refuse: Callable[[str], None]) -> Callable[[list
         from cad.results import CheckFinding, CheckResult
         from cad._cli.from_function import JSON_FLAG_DEST, emit, generated_parser, run_cli
 
-        parser = generated_parser(target, prog=prog)
         named = _first_parameter(target)
-
-        def check(parsed: argparse.Namespace) -> None:
-            source = getattr(parsed, named, None)
-            if source is not None:
-                refuse(str(source))
-
-        parser.checks.append(check)  # type: ignore[attr-defined]
+        parser = linked_check(linked_source(generated_parser(target, prog=prog)), named, refuse)
         if _runs_kicad_here():
             from cad._cli.from_function import _verb
 
@@ -848,21 +841,55 @@ def build_parser(document_type: str, operation: str, prog: str | None = None) ->
     if (document_type, operation) not in OPERATIONS:
         raise KeyError(f"{document_type} has no operation {operation!r}")
     if document_type == "kicad_pcb":
-        return _board_parser(prog, operation)
+        return linked_source(_board_parser(prog, operation))
     if document_type == "kicad_sch":
-        return _schematic_parser(prog, operation)
+        return linked_source(_schematic_parser(prog, operation))
     if operation in _ENGINE_SOURCES:
         from cad._cli.engine_verbs import parser_for
 
         return parser_for(operation, prog, document_type=document_type)
     if document_type == "urdf":
-        return _urdf_parser(prog)
+        return linked_source(_urdf_parser(prog))
     if operation == "interference":
-        return _interference_parser(document_type, prog)
+        return linked_source(_interference_parser(document_type, prog))
     from cad._cli.from_function import generated_parser
 
-    return flagged(generated_parser((f"cad.{document_type}", operation), prog=prog),
-                   "ranges" if operation == "ranges" else None)
+    return linked_source(flagged(generated_parser((f"cad.{document_type}", operation), prog=prog),
+                                 "ranges" if operation == "ranges" else None))
+
+
+def linked_check(parser: argparse.ArgumentParser, named: str, refuse: Callable[[str], None], *,
+                 documents: bool = True) -> argparse.ArgumentParser:
+    """``parser`` reading its source (``named``) as it was typed, then, where its files are a document type's
+    (``documents``), as the file a link names (``engine_verbs.linked``): ``refuse`` is given it as a refusal says it,
+    never by a link's query (``web_link``), and the operation the path."""
+    from cad._cli.engine_verbs import linked
+    from cad._engine.addresses import web_link
+
+    given = next((action for action in parser._actions if action.dest == named), None)  # noqa: SLF001
+    if given is not None and given.type is Path:
+        given.type = None  # a Path's text is no link (it folds the //), so it is made one once it names a file
+
+    def check(parsed: argparse.Namespace) -> None:
+        source = getattr(parsed, named, None)
+        if source is not None:
+            source = str(linked(str(source)) if documents else source)
+            refuse(web_link(source) or source)
+            setattr(parsed, named, Path(source))
+
+    parser.checks.append(check)  # type: ignore[attr-defined]
+    return parser
+
+
+def linked_source(parser: argparse.ArgumentParser) -> argparse.ArgumentParser:
+    """``parser`` with its source, its first positional, said as every command that takes a document says it: after
+    the files it takes, a link (``engine_verbs._LINKED``)."""
+    from cad._cli.engine_verbs import _LINKED
+
+    source = next(action for action in parser._actions if not action.option_strings)  # noqa: SLF001
+    if source.help and _LINKED not in source.help:
+        source.help = source.help.rstrip(". ") + _LINKED
+    return parser
 
 
 def operations_of(document_type: str) -> tuple[str, ...]:
@@ -879,17 +906,18 @@ def _typed(parser: argparse.ArgumentParser, document_type: str, operation: str, 
 
     def check(parsed: argparse.Namespace) -> None:
         source = getattr(parsed, attribute, None)
-        if isinstance(source, str):
-            from cad._cli.engine_verbs import linked
+        from cad._cli.engine_verbs import linked
+        from cad._engine.addresses import web_link
 
+        if isinstance(source, str):
             # A link: the file it names on this computer (``engine_verbs.linked``).
             source = linked(source)
             setattr(parsed, attribute, source)
         if source is not None:
-            _refuse_other_type(document_type, operation, str(source))
+            _refuse_other_type(document_type, operation, web_link(str(source)) or str(source))
 
     parser.checks.append(check)  # type: ignore[attr-defined]
-    return parser
+    return linked_source(parser)
 
 
 def _refuse_other_type(document_type: str, operation: str, source: str) -> None:

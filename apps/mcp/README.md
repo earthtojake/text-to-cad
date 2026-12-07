@@ -526,7 +526,7 @@ every view, the file handler's too (above). The file menu's
 `openBrowserPage` implements) opens the web viewer's page of the document on screen: the page each launch carries (`browser`: the document's, `/p/<id>`
 with the link, or the home's), and for a file the person opened that no launch named, the
 web viewer's home with the same link, where that file leads the library. The server opens it
-itself, on this computer: a choice posts the document the view shows (its path or id, never a
+itself, on this computer: a choice posts the document the view shows (its id, whose file the server finds, never a
 URL) to `POST /api/local/browser/open`, a `cad_http` route of the app's alone, and the server opens
 the browser on an owner-only redirect file, so the token is on no command line (a host need
 not follow a link to a loopback page, and Codex does not). Only where the server can open no

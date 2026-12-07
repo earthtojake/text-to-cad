@@ -24,6 +24,12 @@ export interface Shown {
   kind: "document" | "share";
 }
 
+/** Who opens a page's link of `kind`, which its address does not say, in the words every answer that gives one says
+ * it in. */
+export function whoOpens(kind: Shown["kind"]): string {
+  return kind === "share" ? "a share: anyone with the link" : "your own document: only you, signed in";
+}
+
 interface View {
   /** What it said it shows. */
   shows: string | null;

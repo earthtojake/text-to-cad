@@ -56,7 +56,12 @@ export async function clone(context: Context, share: string, folder?: string): P
   const row = await env.DB.prepare("SELECT account, file, revision, with_source FROM shares WHERE id = ?1").bind(share)
     .first<{ account: string; file: string; revision: number; with_source: number }>();
   const read = row && await storage.readManifest(row.account, row.file, row.revision);
-  if (!row || !read) return { refusal: refuse("not_found", "No share has this link: it was deleted, or never existed.") };
+  // A document's own link, the caller's or another's, is no share's either: said as any other, with how a document of
+  // one's own is copied.
+  if (!row || !read) {
+    return { refusal: refuse("not_found", "No share has this link: it was deleted, or never existed. A document of "
+      + "yours is copied by building it again.") };
+  }
   const manifest = read.manifest;
   const into = (folder ?? manifest.name).replace(/^\/+|\/+$/g, "");
   if (!into) return { refusal: refuse("bad_request", "folder names a folder: parts, or parts/bracket.") };

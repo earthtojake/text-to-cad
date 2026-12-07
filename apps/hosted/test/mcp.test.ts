@@ -236,11 +236,15 @@ describe("the account's files", () => {
   it("are listed by name, a page at a time, of a prefix and a kind", async () => {
     const { ada, token } = await withModel();
     await pushed(ada, "bracket.py", [["bracket.py", "print()"]]);
+    const share = await (await call("/v1/shares", { method: "POST", as: ada, body: { source: "parts/bracket.xbf" } }))
+      .json<{ link: string; revision: number }>();
     const all = await tool(token, "cad_list");
     expect(all.structuredContent!.files.map((file: { name: string }) => file.name)).toEqual(["bracket.py", "parts/bracket.xbf"]);
     expect(all.structuredContent!.files[1].link).toMatch(new RegExp(`^${ORIGIN}/p/`));
     // Each named by its path and its link, a module by its path alone: no bare id.
     expect(all.structuredContent!.files.filter((file: object) => "id" in file)).toEqual([]);
+    // Its share by its link too: never the share's id.
+    expect(all.structuredContent!.files[1].share).toEqual({ link: share.link, revision: share.revision });
     expect((await tool(token, "cad_list", { prefix: "parts/" })).structuredContent!.files.length).toBe(1);
     expect((await tool(token, "cad_list", { kind: "py" })).structuredContent!.files[0].name).toBe("bracket.py");
     refusedAs(await tool(token, "cad_list", { kind: "txt" }), "bad_request");
@@ -275,7 +279,8 @@ describe("a file uploaded", () => {
     expect(entry).not.toHaveProperty("id");
     expect(entry).toMatchObject({ name: "fixtures/motor.step", kind: "step", bytes: step.length, revision: 1,
                                   link: `${ORIGIN}/p/${id}`, share: null });
-    expect(text(first)).toBe(`fixtures/motor.step is in your account, revision 1: ${ORIGIN}/p/${id}`);
+    expect(text(first)).toBe(`fixtures/motor.step is in your account, revision 1: ${ORIGIN}/p/${id} (your own document: `
+      + "only you, signed in)");
     expect(new TextDecoder().decode(await bytesOf(await call("/v1/files/fixtures/motor.step/content", { as: ada })))).toBe(step);
     expect((await tool(token, "cad_upload", { name: "fixtures/motor.step", text: "ISO" })).structuredContent)
       .toMatchObject({ link: entry.link, revision: 2, bytes: 3 });
@@ -363,12 +368,15 @@ describe("a document shown", () => {
     const opened = await tool(token, "cad_open", { source: "parts/bracket.xbf" });
     expect(opened.structuredContent).toEqual({ link: `${ORIGIN}/p/${id}`, name: "parts/bracket.xbf",
                                                launch: expect.objectContaining({ model: `${ORIGIN}/p/${id}`, kind: "document" }) });
-    expect(text(opened)).toContain(`give the person its link: ${ORIGIN}/p/${id}`);
+    expect(text(opened)).toContain(`give the person its link: ${ORIGIN}/p/${id} (your own document: only you, signed in)`);
     const share = await (await call("/v1/shares", { method: "POST", as: ada, body: { source: id } })).json<{ id: string; link: string }>();
     const other = await tokenOf(await fresh(), ["cad:read"]);
     expect((await tool(other, "cad_open", { source: share.link })).structuredContent)
       .toMatchObject({ link: share.link, name: "bracket.xbf", launch: expect.objectContaining({ kind: "share" }) });
-    refusedAs(await tool(other, "cad_open", { source: `${ORIGIN}/p/${id}` }), "not_found");
+    // Another account's document's link answers as a link of nothing does, naming neither.
+    const hers = await tool(other, "cad_open", { source: `${ORIGIN}/p/${id}` });
+    refusedAs(hers, "not_found");
+    expect(text(hers)).toContain("No share has this link, and no document of yours.");
     // A bare id is no path and no link: refused as any other word, saying how a document is named.
     const bare = await tool(token, "cad_open", { source: id });
     refusedAs(bare, "not_found");

@@ -648,7 +648,9 @@ def check_file(file: str | None, document: Path | None) -> None:
     if file is None or document is None:
         return
     if not _same_document(file, document):
-        raise RefError(f"the ref names {file}, not {os.path.basename(str(document))}")
+        from cad._engine.addresses import web_link
+
+        raise RefError(f"the ref's file is {web_link(file) or file}, not {os.path.basename(str(document))}")
 
 
 # --- a served document's structure (``cad inspect``) ----------------------------------------

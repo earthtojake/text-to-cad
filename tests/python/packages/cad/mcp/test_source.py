@@ -5,6 +5,8 @@ file nor a link is."""
 
 from __future__ import annotations
 
+import base64
+import json
 import os
 import shutil
 import tempfile
@@ -84,18 +86,58 @@ class SourceTest(unittest.TestCase):
         self.assertIn(f"/p/{self.ident}", page)
         self.shows_its_xbf(page)
 
+    def test_the_cards_open_in_browser_opens_the_page_of_the_id_the_page_sends(self) -> None:
+        # The page names the document it shows by its id, on its own route (the card's Open in > Browser): the
+        # route finds its file and the viewer's real launch answers that file's page, which this process opens.
+        from cad._viewer import browser_open
+
+        dist = self.tmp / "dist"
+        dist.mkdir()
+        (dist / "index.html").write_text("<!doctype html><title>CAD</title>", encoding="utf-8")
+        os.environ["CAD_VIEWER_DIST"] = self.env["CAD_VIEWER_DIST"] = str(dist)
+        viewer_service.start(self.env, self.addCleanup)
+        opened: list[str] = []
+
+        def opener(target: str) -> bool:
+            opened.append(Path(target.removeprefix("file://")).read_text(encoding="utf-8"))
+            return True
+
+        self.server._browser_opener = opener
+        route = "http://cad.invalid/api/local/browser/open"
+
+        def post(model: object) -> tuple[int, str]:
+            body = json.dumps({"model": model}).encode("utf-8")
+            reply = self.call("cad_http", {"method": "POST", "url": route, "body": base64.b64encode(body).decode(),
+                                           "headers": {"x-cad-app": self.server._app_token, "x-cad-viewer": "1",
+                                                       "content-type": "application/json"}})["structuredContent"]
+            return reply["status"], base64.b64decode(reply.get("body") or "").decode("utf-8")
+
+        with mock.patch.object(browser_open, "display_refusal", return_value=None):
+            self.assertEqual(post(self.ident), (200, '{"opened":true}'))
+            (page,) = opened
+            self.assertRegex(page, rf"url=http://127\.0\.0\.1:\d+/p/{self.ident}\?token=")
+            # A path is no word of the page's, and an id of no file is said so: neither opens a page.
+            self.assertEqual(post(str(self.xbf))[0], 400)
+            self.assertEqual(post("6f1c2a4e-1b2c-5d3e-8f4a-0123456789ab")[0], 404)
+            self.assertEqual(len(opened), 1)
+
     def test_an_id_alone_is_refused_as_any_other_word_is(self) -> None:
         self.call("cad_sync", {"view": "v1", "surface": "tab"})
         for word in (self.ident, "bracket"):
             with self.subTest(word=word):
-                shown = self.call("cad_show", {"source": word})
-                self.assertTrue(shown["isError"])
-                self.assertEqual(shown["content"][0]["text"],
-                                 f"{word} is not an absolute path: name the model by its absolute path.")
+                for tool in ("cad_show", "cad_open"):
+                    shown = self.call(tool, {"source": word})
+                    self.assertTrue(shown["isError"], tool)
+                    self.assertEqual(shown["content"][0]["text"], f"{word} is not an absolute path: name the model by "
+                                                                  "its absolute path, or by a link to it.")
                 # A verb tool's source the same: refused before its command runs.
-                inspected = self.call("cad_inspect", {"source": word})
-                self.assertTrue(inspected["isError"])
-                self.assertIn(f"cad_inspect: source {word} is not an absolute path", inspected["content"][0]["text"])
+                for tool, rest in (("cad_inspect", {}), ("cad_snapshot", {"out": str(self.tmp / "a.png")}),
+                                   ("cad_export", {"dst": str(self.tmp / "a.step")}),
+                                   ("cad_dfm", {"process": "printing"})):
+                    refused = self.call(tool, {"source": word, **rest})
+                    self.assertTrue(refused["isError"], tool)
+                    self.assertIn(f"{tool}: source {word} is not an absolute path: name it by its absolute path, or "
+                                  "by a link to it.", refused["content"][0]["text"])
 
 
 if __name__ == "__main__":

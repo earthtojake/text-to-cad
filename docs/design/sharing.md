@@ -270,7 +270,7 @@ date is a constant (`document.WRITTEN_DATE`). The agreement of a first share wit
 
 `cad run --share` runs the script as `cad run` does, with `CAD_RUN_MODELS` naming a file each model the run builds
 appends its `.xbf` to; once the run exits 0 it pushes and shares each, as `cad push FILE --share` does, in one line
-each (`Shared /work/arm/XBF/arm.xbf as arm/XBF/arm.xbf (revision 3): <link>`). A run that exits otherwise shares nothing
+each (`Shared /work/arm/XBF/arm.xbf as arm/XBF/arm.xbf (revision 3): <link>   (anyone with the link)`). A run that exits otherwise shares nothing
 and says so, its exit status the command's; one that made no model says that. `--share` takes a script: `-c`, `-m`,
 `-` and a command are refused (`usage`, exit 2), as are `--no-source` and `--yes` without it.
 
@@ -283,8 +283,9 @@ runs again.
 `cad clone LINK [FOLDER] [--json]`, `cad push`'s match: LINK a page's link (`<origin>/p/<id>`: a share's, or a
 document's of the signed-in account's) or a share's files' link (`<origin>/p/<id>.zip`), or an earlier share
 service's link (`<origin>/<id>`, `<origin>/<id>.zip`) while that share lives; a bare id is no link. A page's link does
-not say which it is: where the account is signed in to its origin, its files (`GET /v1/files`) say whether the id is
-a document of its own, which a share's link never needed asking before. The command downloads the link's zip in its
+not say which it is: where the account is signed in to its origin, one request (`GET /v1/documents/<id>/manifest`)
+says whether the id is a document of its own, which a share's link never needed asking before; a sign-in refused
+there is said, naming `cad login`, never cloned as a share in its place. The command downloads the link's zip in its
 own process, as `cad push` uploads -- a share's `<origin>/p/<id>.zip` and an earlier link's `<origin>/<id>.zip`,
 public, and a document's `<origin>/v1/documents/<id>/zip` with the account's token (a page's link no share has, to
 an account not signed in, is `not_found`, naming `cad login` for its owner) -- and writes its files and its source into FOLDER, by default `./<name>`, the folder the zip holds, as
@@ -432,7 +433,8 @@ is not a design file of it inside the project ...`, `Left out, not a file but a 
 a model none of whose source goes, why (`Its source does not go: ...`) or what of it was left out (`Of its source,
 left out, outside the project: ...`, `Of its source, left out, changed since the run that made the model ...; `cad run
 .../arm.py` makes the model again from them`); and the line of its code changed since its last run. Shared, `Shared:
-<origin>/p/<id>      Files: <origin>/p/<id>.zip`; and last `Your copy: <origin>/p/<id>   (only you, signed in)`.
+<origin>/p/<id>   (anyone with the link)      Files: <origin>/p/<id>.zip`; and last `Your copy: <origin>/p/<id>   (only
+you, signed in)`.
 
 `--json` is one object, `{"ok": true, "remote", "files": [...]}`, a row a file: `path`, `name`, `id`, `revision`,
 `link` (the account's own, `/p/<id>`), `made` (whether this push made the file), `share` (null, or `link` and `zip`),
@@ -502,8 +504,9 @@ with the manifest.
 made or `200` moved to the current revision, `{"id", "link": "<origin>/p/<id>", "zip": "<origin>/p/<id>.zip",
 "document", "revision"}`.
 
-**`GET /v1/files?limit=200[&cursor=...]`** and **`GET /v1/shares`**, a clone's: whether the signed-in account owns
-the link's document, and its name there.
+**`GET /v1/documents/<id>/manifest`**, a clone's, signed in: one request, whether the account owns the link's
+document (`200`, the file's name there in `Cad-File-Name`) or not (`404`); of none, **`GET /v1/shares`**, whether
+it owns the link's share, and its document's id and name. A refusal of the first, or no answer, is the clone's.
 
 **The zips**, a clone's: `GET /p/<id>.zip` (a share's, public), `GET /v1/documents/<id>/zip` (a document's, its
 owner's bearer) and `GET /<id>.zip` (an earlier share's, public): its files and its source, as a zip of one folder

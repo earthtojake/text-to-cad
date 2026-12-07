@@ -128,9 +128,13 @@ def refuse_other(document_type: str, source: Any) -> str:
     entry = DOCUMENT_TYPES[document_type]
     if isinstance(source, (str, os.PathLike)):
         text = os.fspath(source)
-        from cad._engine.addresses import parts
+        from cad._engine.addresses import parts, web_link
 
         named = parts(text)[0]  # a FILE#REF's file, a path that holds a '#' itself whole
+        shown = web_link(named)
+        if shown is not None:
+            raise ValueError(f"cad.{entry.id} takes a {entry.suffix} file, not a link ({shown}): the cad command "
+                             "reads a link")
         found = type_of(named)
         if found is not None and found.id != entry.id:
             raise ValueError(f"{text} is a {found.id}, not a {entry.id}: the verbs (cad.export, cad.inspect, ...) take "

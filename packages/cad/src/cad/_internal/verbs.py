@@ -100,11 +100,14 @@ def source_type(source: Any, verb: str) -> str | None:
     a model's handle ``xbf``; None for anything else -- a shape, which ``export`` alone takes. A
     model's script, and a file of no type, are refused by name (``ValueError``)."""
     if isinstance(source, (str, os.PathLike)):
-        from cad._engine.addresses import parts
+        from cad._engine.addresses import parts, web_link
         from cad.registry import type_of
 
         text = os.fspath(source)
         named = parts(text)[0]  # a FILE#REF's file, a path that holds a '#' itself whole
+        shown = web_link(named)
+        if shown is not None:
+            raise ValueError(f"cad.{verb} takes {_takes(verb)}, not a link ({shown}): `cad {verb}` reads a link")
         script = named.partition("::")[0]
         if script.lower().endswith(".py"):
             raise ValueError(f"{text} is a model's script, not a document: running it builds its models (cad run "

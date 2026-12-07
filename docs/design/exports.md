@@ -31,8 +31,8 @@ unchanged file passes, and a changed or new one fails in one line naming the fol
 declared file there is judged so before any file of the model lands, so its refusal leaves every one as it was
 (`build._outputs`).
 
-- **Sources are documents**: an `.xbf` or a `.step` (read into a document first), or a
-  document's id (its file, the model's `.xbf`, read as it is, and nothing is built); from Python, a
+- **Sources are documents**: an `.xbf` or a `.step` (read into a document first), or, from the command, a
+  link (the file it names, read as it is, and nothing is built); from Python, a
   `Model` (called first, as the program's own call of it is: taken from its key or the engine's
   cache, or replayed, when nothing changed; then exported by its handle) too. An xbf is written from a
   STEP, and from another xbf: a copy of its document (`cad export a.xbf b.xbf`, as `cp` makes one), as a
