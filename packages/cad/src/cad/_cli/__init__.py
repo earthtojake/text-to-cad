@@ -11,10 +11,9 @@ the server's (``server``: ``start``, ``stop``, ``status``), the CAD app an agent
 installation's (``requirement``, ``setup``, ``doctor``, ``cache``, ``telemetry``, ``update``, whose ``update auto`` is
 cad's own switch, and ``plugin``). ``cad --help`` lists them all but ``_UNLISTED``'s.
 
-A spelling the command had (``cad xbf export``, ``cad urdf validate``, ``cad kicad_pcb drc``, bare ``cad server``,
-``cad export BOARD DIR --to KIND``, ``cad share`` and ``cad import``) runs nothing: it is answered in one line with
-the spelling it has now, exit 2 (``_hint``, one table: ``_RENAMED``, ``_BARE``, ``_SHARE_NOW``, ``_OPERATIONS_NOW``
-and ``_KICAD_EXPORT``).
+A spelling the command had (``cad xbf export``, ``cad urdf validate``, ``cad kicad_pcb drc``, bare ``cad server``)
+runs nothing: it is answered in one line with the spelling it has now, exit 2 (``_hint``, one table: ``_RENAMED``,
+``_BARE``, ``_OPERATIONS_NOW`` and ``_KICAD_EXPORT``).
 
 A command that reaches the server holds it to its own release (``cad._engine.client.RELEASE``): one of another
 release is refused in one line, but one that finds none, or an older one, while cad's own update switches releases
@@ -139,17 +138,6 @@ _RENAMED: dict[str, str] = {}
 # releases 0.10.0 to 0.11.11 told a person to run outside an agent's sandbox (``cad._cli.server`` asks it).
 _BARE: dict[str, tuple[str, frozenset[str]]] = {
     "server": ("cad viewer", frozenset({"start", "stop", "status", "--rotate-token", "-h", "--help"}))}
-# What ``cad share`` and ``cad import`` did, by the word after them, and what does it now (``_hint``): a model shared
-# by its run, a file by its push, a share deleted on the account's page, sharing's state in ``cad status`` and the
-# viewer's share setting, a link's files by ``cad clone``.
-_SHARE_NOW: dict[str, str] = {
-    "delete": "'cad share delete' is the account page now: https://cad.fun/account",
-    "status": "'cad share status|on|off' is 'cad status' and the share setting now",
-    "on": "'cad share status|on|off' is 'cad status' and the share setting now",
-    "off": "'cad share status|on|off' is 'cad status' and the share setting now",
-}
-_SHARE_FILE = "'cad share FILE' is 'cad run --share SCRIPT.py' (a model) or 'cad push FILE --share' (a file) now"
-_IMPORT_NOW = "'cad import LINK' is 'cad clone LINK' now"
 # The commands the command had and has none in the place of (the migration guide): answered as any unknown command is,
 # with no command named, for none is what they did (``_unknown``).
 _REMOVED = frozenset({"serve", "delete"})
@@ -160,8 +148,7 @@ _OPERATIONS_NOW: dict[str, str] = {
     "dfm": "cad dfm FILE", "interference": "cad inspect FILE --interference", "ranges": "cad inspect FILE --ranges",
     "solve": "cad fea FILE", "validate": "cad inspect FILE", "drc": "cad kicad drc BOARD",
     "erc": "cad kicad erc SCHEMATIC"}
-# A KiCad file's export as the command spelled it (``cad kicad_pcb export``, then ``cad export FILE DIR --to KIND``),
-# and as it is now: the destination says what is written, ``--as`` naming it where the destination cannot.
+# A KiCad file's export as the command spelled it (``cad kicad_pcb export``), and as it is now: the destination says what is written, ``--as`` naming it where the destination cannot.
 _KICAD_EXPORT = "cad export FILE DST --as KIND"
 
 _USAGE_HEAD = ("usage: cad <verb> FILE [args...] | cad <integration> <operation> FILE [args...]\n"
@@ -260,12 +247,6 @@ def _hint(argv: list[str]) -> str | None:
     """The one line that answers a spelling the command had, naming the one it has now (``cad export``: ``cad
     export SRC DST``), or None for a command line that is no such spelling."""
     word = argv[0]
-    if word == "share":
-        return _SHARE_NOW.get(argv[1] if len(argv) > 1 else "", _SHARE_FILE)
-    if word == "import":
-        return _IMPORT_NOW
-    if word == "export" and any(token == "--to" or token.startswith("--to=") for token in argv[1:]):
-        return f"'cad export FILE DIR --to KIND' is '{_KICAD_EXPORT}' now; 'cad export --help' says its options"
     if word in _BARE and not _BARE[word][1] & set(argv[1:]):
         return (f"'cad {word}' is gone: the viewer is '{_BARE[word][0]}', what runs 'cad status', and 'cad stop' "
                 "stops it")

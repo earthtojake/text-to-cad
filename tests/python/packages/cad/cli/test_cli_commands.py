@@ -553,9 +553,8 @@ class KicadChecks(unittest.TestCase):
 
 class KicadExports(unittest.TestCase):
     """``cad export FILE DST [--as KIND]`` of a KiCad board or schematic: DST says what is written, ``--as`` naming it
-    where DST cannot. Every refusal is said before KiCad runs and writes nothing; the earlier spelling, ``cad export
-    FILE DIR --to KIND``, runs nothing and names this one. What KiCad writes is the KiCad suite's
-    (``tests/python/packages/kicad``)."""
+    where DST cannot. Every refusal is said before KiCad runs and writes nothing. What KiCad writes is the KiCad
+    suite's (``tests/python/packages/kicad``)."""
 
     def setUp(self) -> None:
         self._tempdir = tempfile.TemporaryDirectory(prefix="kicad-exports-")
@@ -605,22 +604,6 @@ class KicadExports(unittest.TestCase):
         code, _, err = _run(["export", str(self.board), f"{fab}/", "--as", "svg"])
         self.assertEqual(code, 2)
         self.assertIn("argument --as: invalid choice: 'svg'", err)
-
-    def test_the_earlier_spelling_runs_nothing_and_names_the_one_it_has_now(self) -> None:
-        from unittest import mock
-
-        said = ("'cad export FILE DIR --to KIND' is 'cad export FILE DST --as KIND' now; 'cad export --help' says its "
-                "options")
-        with mock.patch("cad.kicad._destination.scratch", side_effect=AssertionError("ran")):
-            for argv in ([str(self.board), "fab", "--to", "gerbers"], ["--to=pdf", str(self.schematic), "sheets"],
-                         [str(self.board), "fab", "--to", "glb", "--json"]):
-                with self.subTest(argv=argv):
-                    code, out, err = _run(["export", *argv])
-                    self.assertEqual(code, 2)
-                    if "--json" in argv:
-                        self.assertEqual((json.loads(out), err), ({"ok": False, "error": said, "reason": "usage"}, ""))
-                    else:
-                        self.assertEqual((out, err), ("", f"cad export: {said}\n"))
 
 
 class KicadViews(unittest.TestCase):

@@ -332,12 +332,6 @@ def dispatch(verb: str, argv: list[str], prog: str | None = None) -> int:
 
     prog = prog or f"cad {verb}"
     argv = pull_value(list(argv)) if verb == "dfm" else list(argv)
-    if verb == "export":  # a spelling it had (``--to KIND``): answered with the one it has now, nothing run
-        from cad._cli import _hint
-
-        hint = _hint(["export", *argv])
-        if hint is not None:
-            return write(Failure(hint, "usage"), prog=prog, as_json=wants_json(argv))
     asked = {"-h", "--help"} & set(argv[: argv.index("--") if "--" in argv else len(argv)])
     if asked and _source(verb, argv) is None:
         return _help(verb, prog)

@@ -796,25 +796,6 @@ class PushTest(unittest.TestCase):
         library = self.state / "library.json"
         self.assertNotIn('"remote"', library.read_text(encoding="utf-8") if library.exists() else "")
 
-    def test_the_old_spellings_name_the_new_commands_and_run_nothing(self) -> None:
-        for args, said in (
-                (("share", "tetra.stl", "--yes"), "'cad share FILE' is 'cad run --share SCRIPT.py' (a model) or 'cad "
-                                                  "push FILE --share' (a file) now"),
-                (("share", "delete", "tetra.stl"), "'cad share delete' is the account page now: "
-                                                   "https://cad.fun/account"),
-                (("share", "off"), "'cad share status|on|off' is 'cad status' and the share setting now"),
-                (("share", "status"), "'cad share status|on|off' is 'cad status' and the share setting now"),
-                (("import", "https://cad.fun/AAAAAAAAAAAAAAAAAAAAAA"), "'cad import LINK' is 'cad clone LINK' now")):
-            with self.subTest(args=args):
-                done = self.cad(*args)
-                self.assertEqual((done.returncode, done.stdout, done.stderr), (2, "", f"cad: {said}\n"))
-                as_json = json.loads(self.cad(*args, "--json").stdout)
-                self.assertEqual((as_json["reason"], as_json["error"]), ("usage", said))
-        self.assertEqual(self.remote.seen, [])
-        from cad._share import sharing
-
-        self.assertTrue(sharing.settings()["on"])
-
 
 class PushProtocolTest(unittest.TestCase):
     """What is sent of a file's files, with no engine: its files, its packs, and the recoveries, in this process
