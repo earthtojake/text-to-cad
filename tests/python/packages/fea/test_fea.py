@@ -598,13 +598,13 @@ class Cantilever(unittest.TestCase):
             solve(self.step, out, self.study)
             self.assertFalse(deck.exists())
 
-    def test_a_model_is_studied_from_an_xbf_of_it_and_named_by_its_document_id(self):
+    def test_a_model_is_studied_from_its_xbf_and_named_by_that_file(self):
         import cad
         from cad._engine import api
 
-        model = "0f0e0d0c-0b0a-4908-8706-050403020100"
         with tempfile.TemporaryDirectory() as tmp:
-            xbf = Path(tmp) / "part.xbf"
+            folder = Path(tmp)
+            xbf = folder / "part.xbf"
             api.export(self.step, xbf, daemon=False, progress=False)
             written = []
 
@@ -612,15 +612,27 @@ class Cantilever(unittest.TestCase):
                 written.append((source, target))
                 shutil.copyfile(xbf, target)
 
+            # A model's handle is its build's .xbf, read as it is: nothing is written for it, and the result names
+            # the model by that file, the GLB from its own folder.
+            handle = api.Document("part", folder / "part.py", {"ok": True, "id": "0f0e0d0c-0b0a-4908-8706-050403020100",
+                                                               "source": {"xbf": "part.xbf"}}, folder)
             with mock.patch.object(api, "export", held), quiet():
-                listing = cad.xbf.solve(model)
-                result = cad.xbf.solve(model, study=self.study, out=Path(tmp) / "model")
-            self.assertEqual([source for source, _ in written], [model, model])
-            self.assertFalse(any(target.exists() for _, target in written))  # its temporary folder is gone
-            self.assertEqual((listing.path, len(listing.faces)), (Path(model), 6))
-            self.assertEqual((result.path, result.ok), (Path(model), True))
-            self.assertEqual(glb_extras(result.glb)["document"], model)
-            self.assertEqual(json.loads((result.folder / "result.json").read_text(encoding="utf-8"))["path"], model)
+                listing = cad.xbf.solve(handle)
+                result = cad.xbf.solve(handle, study=self.study, out=folder / "model")
+            self.assertEqual(written, [])
+            self.assertEqual((listing.path, len(listing.faces)), (xbf, 6))
+            self.assertEqual((result.path, result.ok), (xbf, True))
+            self.assertEqual(glb_extras(result.glb)["document"], "../part.xbf")
+            self.assertEqual(Path(json.loads((result.folder / "result.json").read_text(encoding="utf-8"))["path"]), xbf)
+            # A model held with no file is written to one for the study, in a folder that is gone after it, and named
+            # by its name.
+            shape = api.Document("part", folder / "part.py", {"ok": True, "id": "0f0e0d0c-0b0a-4908-8706-050403020100"},
+                                 folder, shape=object())
+            with mock.patch.object(api, "export", held), quiet():
+                listing = cad.xbf.solve(shape)
+            self.assertEqual([source for source, _ in written], [shape])
+            self.assertFalse(any(target.exists() for _, target in written))
+            self.assertEqual((listing.path, len(listing.faces)), (Path("part"), 6))
 
     def test_a_run_that_fails_at_its_last_file_leaves_the_earlier_result_byte_for_byte(self):
         from unittest import mock

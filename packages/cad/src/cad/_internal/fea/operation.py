@@ -3,8 +3,9 @@
 ``model`` and ``step`` each answer ``solve`` with the same function, made for the type here (``solve_for``):
 its signature takes a source of the type and plain values alone, so it is the type's (the signature rule), and what
 it runs is the integrations' -- the kernel reads the part, netgen meshes it (``cad.netgen``), CalculiX solves it
-(``cad.calculix``) -- imported when it runs. A model, which the engine holds with no file, is written to an ``.xbf`` in
-a temporary folder first, and the study reads that. One operation, one result (``cad.results.FeaResult``, a check's),
+(``cad.calculix``) -- imported when it runs. A model's handle is studied from the ``.xbf`` its build wrote, and named by
+that file's path; one the engine holds with no file is written to an ``.xbf`` in a temporary folder first, and the
+study reads that. One operation, one result (``cad.results.FeaResult``, a check's),
 two uses:
 
 - with no ``study``, the study's setup, which writes nothing: the parts, the pairs that touch and one part's
@@ -120,7 +121,9 @@ def solve_for(document_type: str) -> Any:
 
 class _readable:
     """The file a study reads for ``source`` and what its result names it as: a file of its own type as it is; a
-    model, written to an ``.xbf`` in a temporary folder that is removed once the study is done, named by its id."""
+    model's handle, the ``.xbf`` its build wrote, as that file (a ``Model`` is called first, as an export of it is);
+    a model held with no file, written to an ``.xbf`` in a temporary folder that is removed once the study is done,
+    named by its name."""
 
     def __init__(self, document_type: str, source: Any) -> None:
         self.document_type, self.source = document_type, source
@@ -132,16 +135,33 @@ class _readable:
         if is_file(self.source):
             return Path(self.source), None
         from cad._engine.api import export
+        from cad._engine.model import Model
 
-        ident = getattr(self.source, "id", None) or getattr(self.source, "name", None) or str(self.source)
+        held = self.source() if isinstance(self.source, Model) else self.source
+        saved = _saved(held)
+        if saved is not None:
+            return saved, None
         self.folder = tempfile.TemporaryDirectory(prefix="cad-solve-")
         target = Path(self.folder.name) / "model.xbf"
-        export(self.source, target, progress=False)
-        return target, Path(str(ident))
+        export(held, target, progress=False)
+        return target, Path(str(getattr(held, "name", None) or held))
 
     def __exit__(self, *_exc: object) -> None:
         if self.folder is not None:
             self.folder.cleanup()
+
+
+def _saved(held: Any) -> Path | None:
+    """The ``.xbf`` a model's handle names (its report's ``source.xbf``, a relative one beside the handle's ``cwd``)
+    where that file is there; None for anything else."""
+    report = getattr(held, "report", None)
+    named = (report.get("source") or {}).get("xbf") if isinstance(report, dict) else None
+    if not isinstance(named, str) or not named:
+        return None
+    path = Path(named)
+    if not path.is_absolute():
+        path = Path(getattr(held, "cwd", ".")) / path
+    return path if path.is_file() else None
 
 
 def _missing(error: ModuleNotFoundError) -> None:

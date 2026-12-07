@@ -215,7 +215,8 @@ def setup(target: Path, *, occurrence: str | None = None, verbose: bool = False,
     overlapping pair a warning: real parts can't, and a study does not bond them), and the faces of one part -- the
     one part of a document of one, or ``occurrence`` -- with the refs a study names them by. A document of several
     parts with no ``occurrence`` lists no faces, and says how to list them. ``label`` is what the result names the
-    source as where ``target`` is not it (a model's id, its ``.xbf`` written for the study)."""
+    source as where ``target`` is not it (a model held with no file, by its name: its ``.xbf`` written for the
+    study)."""
     from cad._internal.fea.checks import overlapping_parts
 
     document = _open(Path(target))
@@ -618,7 +619,8 @@ def solve_study(target: Path, out: Path, *, study, deck: bool = False, verbose: 
     the raw fields as attributes), ``result.vtu`` (the volume mesh and its fields), ``stress.png`` and
     ``displacement.png`` (drawn by the engine's stills, where it can draw: a missing display is a ``solver_note``, not a
     failure) and, with ``deck``, ``ccx.inp``. Nothing else in the folder is touched. ``label`` is what the result names
-    the source as where ``target`` is not it (a model's id, its ``.xbf`` written for the study).
+    the source as where ``target`` is not it (a model held with no file, by its name: its ``.xbf`` written for the
+    study).
 
     The physics is :mod:`.static`'s: its solve, checks and summary; this is the orchestration.
 
@@ -795,7 +797,7 @@ def _solved(document: Path, folder: Path, staging: Path, parsed, deck: bool, log
     extras = {
         "name": f"{named.stem} von Mises",
         "generator": "cad solve",
-        # Where the source is from the result's own folder, so a viewer can find it; a model's id.
+        # Where the source is from the result's own folder, so a viewer can find it; a model with no file, its name.
         "document": str(label) if label is not None else _document_ref(document, folder / RESULT_GLB),
         "occurrence": occurrence_ref,
         "deformation_scale": scale,
