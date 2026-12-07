@@ -428,6 +428,10 @@ class DocumentWorkerTest(WorkerCase):
         self.assertEqual(ran.returncode, 0, ran.stderr)
         said = [json.loads(line) for line in (out / "pieces" / "index.jsonl").read_text(encoding="utf-8").splitlines()]
         self.assertEqual(said[-1], {"complete": True})
+        # The first line names what made the meshes, as the local viewer's folder of them is named.
+        from cad._engine.render.kept import mesher_folder
+
+        self.assertEqual(said.pop(0), {"mesher": mesher_folder("native")})
         expected = {ident: data for _kind, ident, data in page_pieces(xbf, version)}
         joined = b""
         for line in said[:-1]:

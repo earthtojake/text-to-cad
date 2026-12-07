@@ -16,7 +16,6 @@ is no author of what it says.
 
 from __future__ import annotations
 
-import argparse
 import hashlib
 import json
 import struct
@@ -86,7 +85,9 @@ def collect(xbf: Path, out: Path, held: frozenset[str], most: int) -> bool:
 
 
 def main(argv: list[str] | None = None) -> int:
-    parser = argparse.ArgumentParser(prog="python -m cad._internal.pieces", description=__doc__.split("\n\n")[0])
+    from cad._cli.parser import parser as command_parser
+
+    parser = command_parser("python -m cad._internal.pieces", description=__doc__.split("\n\n")[0])
     parser.add_argument("xbf", type=Path)
     parser.add_argument("out", type=Path)
     parser.add_argument("--held", type=Path, help="a JSON list of the meshes' ids not to make")
