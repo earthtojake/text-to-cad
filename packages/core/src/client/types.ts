@@ -377,6 +377,7 @@ export interface CadClientOptions {
   resources?: CadResourceProvider;
   origin?: string;
   fetch?: typeof globalThis.fetch;
+  /** The catalog poll's first interval; it doubles, up to 30 s, while the catalog is unchanged. 0 polls nothing. */
   pollIntervalMs?: number;
   /** Host visibility policy, evaluated at each polling interval. */
   shouldPoll?: () => boolean;

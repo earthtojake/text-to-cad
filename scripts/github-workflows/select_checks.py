@@ -10,8 +10,8 @@ reads a file to decide.
 
 One flag, one job: a job runs whole on its flag or is skipped. `static` needs none: the
 version and tree checks, the light contracts (every policy test but HEAVY_POLICY, and
-LIGHT_SKILL_TESTS: tests that need nothing installed) and the API's tests run on every change,
-so a path only they read selects nothing. The release tier (`floor`, `installer`) runs on a
+LIGHT_SKILL_TESTS: tests that need nothing installed) and the API's handler's tests run on every
+change, so a path only they read selects nothing. The release tier (`floor`, `installer`) runs on a
 full run: a VERSION change, the nightly schedule, a dispatch, Publish Release's call.
 
 Outputs (GITHUB_OUTPUT): a flag per job (FLAGS, and `packages`, `skills`), the test paths the
@@ -47,7 +47,7 @@ PACKAGES_SUITE = "tests/python/packages"
 POLICY_SUITE = "tests/python/global"
 SKILL_SUITES = "tests/python/skills"
 FLAGS = ("core_js", "web_ui", "web_client", "web_viewer", "mcp", "docs", "packaging", "kicad", "fea", "bpy", "floor",
-         "routing", "installer")
+         "routing", "installer", "api")
 # How many jobs the packages' suites are split over when they run whole (CAD_TEST_SHARD); a
 # narrowed selection runs in one. Windows starts every process slower, so it takes one more.
 SHARDS = {"linux": 2, "windows": 3}
@@ -193,7 +193,9 @@ RULES: tuple[Rule, ...] = (
     Rule(("packages/ui/**",), select(flags=["web_ui", "web_client", "web_viewer", "mcp", "packaging"])),
     Rule(("apps/web/**",), select(flags=["web_client", "web_viewer", "packaging"])),
     Rule(("apps/mcp/**",), select(flags=["mcp", "packaging"])),
-    Rule(("apps/api/**",), NOTHING),  # its tests need no install: static runs them on every change
+    # The API: its handler's tests need no install, and static runs them on every change; its Worker's entry is
+    # tested in workerd.
+    Rule(("apps/api/**", "scripts/test/test-api-worker.sh"), select(flags=["api"])),
     # js-core, beside docs: check-dependencies.mjs walks every app's source, and the web and mcp
     # jobs run it for theirs.
     Rule(("apps/docs/**",), select(flags=["docs", "core_js"])),
@@ -281,7 +283,7 @@ RULES: tuple[Rule, ...] = (
     # may read.
     Rule((
         "scripts/test/test-api.sh", "scripts/test/test.sh",
-        "scripts/release/**", "scripts/github-workflows/deploy-vercel-app.sh", "scripts/look/**",
+        "scripts/release/**", "scripts/look/**",
         "scripts/git-hooks/**", "scripts/bench/**", "scripts/README.md",
         ".github/workflows/release-publish.yml", ".github/workflows/release-prepare.yml",
         ".github/workflows/deploy-docs.yml", ".github/workflows/deploy-api.yml",

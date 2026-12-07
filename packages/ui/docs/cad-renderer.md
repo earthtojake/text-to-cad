@@ -989,7 +989,8 @@ for the signatures every renderer shares; each renderer adds or declines its own
 
 The injected `CadWorkspaceService` owns its catalog — the files on screen, each read as
 it is asked for — and request controllers. The first
-subscriber starts the catalog and its two-second poll; further subscribers
+subscriber starts the catalog and its poll (every two seconds, then every doubled wait up to 30 s
+while the catalog is unchanged, and again at two seconds after a change or a `refresh`); further subscribers
 share them. The last unsubscribe stops polling. A host may gate the poll with
 `shouldPoll`; the web viewer's pauses while its page is hidden (the CAD app
 polls nothing: its views sync). `CadViewer` connects window focus and visible
