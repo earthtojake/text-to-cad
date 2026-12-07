@@ -54,7 +54,7 @@ Each call in `__main__` prints how its model built and the `.xbf` the run saves 
 
 A number you are likely to tune, such as a wall, a fit or a hole count, can be declared as a parameter at the top of the script, with its range and unit: `WALL = xbf.param("wall", 2.0, min=1, max=5, unit="mm")`. The viewer's Params tab lists the model's parameters: change one there to see the model at that value, and Quick Edit sends the values you chose to your agent, which edits the numbers in the script and runs it.
 
-An assembly's body calls each part model, places it, labels it and returns a `Compound`. Each part keeps its own document and id, and the labels name each placement in the viewer's tree, in references and in exports.
+An assembly's body calls each part model, places it, labels it and returns a `Compound`. Each part keeps its own document and `.xbf`, and the labels name each placement in the viewer's tree, in references and in exports.
 
 ```python
 @xbf

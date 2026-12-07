@@ -92,8 +92,8 @@ if __name__ == "__main__":
     assembly()
 ```
 
-- **A child builds in the same run** and keeps its own document and id, which every
-  command answers. Its `.shape` is what its body returned, before the caller placed or
+- **A child builds in the same run** and keeps its own document and `.xbf`, which every
+  command takes. Its `.shape` is what its body returned, before the caller placed or
   labelled it. Called twice it is built once, each call a new placement of the one
   result; called only to save its `.xbf`, it is a bare call.
 - **A jointed child brings its mechanism**: its joints, states and sequences are in the
@@ -257,8 +257,8 @@ def rig():
 
 ## Documents and workers
 
-- **The id names the model, not a state of it.** It is that of the model's `.xbf`
-  (`bracket.id`, without a call), which is named for the function or for
+- **The `.xbf` names the model, not a state of it.** The handle's id is that file's
+  (`bracket.id`, without a call), and the file is named for the function or for
   `@xbf(name="bracket")`. A renamed function is a new document, and two models of one
   name in a folder, in one script or two, save one file and are one document, the last
   one built: nothing refuses it.
