@@ -48,6 +48,11 @@
 // A browser that cannot run it -- no WebAssembly, no module Workers, a page whose policy refuses either (asked
 // before any of the module is fetched: `probeViewCore`), a module of another ABI -- has every call refused with one
 // error (`VIEW_CORE_UNAVAILABLE`), which the view says as it is.
+//
+// A page of an earlier build than its server has now -- the module its manifest named not served (404, 410), or other
+// bytes under its name -- is no fault of the browser's: the need that met it is refused (`VIEW_CORE_STALE`), the
+// page's window is told (`VIEW_CORE_STALE_EVENT`, for a host to reload into the build it has), and the next need asks
+// for the module again. A fetch that failed is asked again the same way.
 
 import { perfEnabled } from "../viewer/perfMarks.js";
 import { normalizeViewerOrigin, viewerOriginUrl } from "../origin.js";
@@ -61,6 +66,13 @@ export const VIEW_CORE_UNAVAILABLE = "view-core-unavailable";
 export const VIEW_CORE_TOO_LARGE = "view-core-too-large";
 /** A document the core faulted on (its bytes damaged, or a fault of the core's): its error's `code`. */
 export const VIEW_CORE_UNREADABLE = "view-core-unreadable";
+/** A page of an earlier build than its server has now: the module its manifest named is not served, or is not those
+ * bytes (a deploy, a rebuild under a running server). Its error's `code`; the remedy is a reload, never another
+ * browser, and asking again may work (the server back on that build). */
+export const VIEW_CORE_STALE = "view-core-stale";
+/** The event the page's window is sent when a need of the module meets a stale build (`VIEW_CORE_STALE`): a host
+ * reloads into the build its server has now, as for a chunk of an old build (`apps/web`'s `staleBuild.js`). */
+export const VIEW_CORE_STALE_EVENT = "cad:view-core-stale";
 /** A document whose Worker stopped (a deadline passed, the browser ended it): its error's `code`; opening it again may work. */
 export const VIEW_CORE_STOPPED = "view-core-stopped";
 /** How long a Worker that holds no document is kept before it ends. */
@@ -162,6 +174,12 @@ export const VIEW_CORE_BROWSERS = "Chrome or Edge 95, Firefox 114, Safari 15.2 o
 export function viewCoreUnavailable(detail, cause) {
   return Object.assign(new Error(`This browser cannot run the viewer's CAD reader: ${detail} It needs WebAssembly in a `
     + `module Worker, as ${VIEW_CORE_BROWSERS} give, in a page that allows them.`), { code: VIEW_CORE_UNAVAILABLE, ...(cause ? { cause } : {}) });
+}
+
+/** This page is of an earlier build than its server's: the module its manifest named is not served or not those bytes. */
+export function viewCoreStale(detail, cause) {
+  return Object.assign(new Error(`This page is of an earlier build of the viewer than its server has now: ${detail} `
+    + "Reload the page."), { code: VIEW_CORE_STALE, ...(cause ? { cause } : {}) });
 }
 
 /**
@@ -301,44 +319,67 @@ export function createViewCore({ load, workers: most = defaultViewCoreWorkers(),
   /** The SHA-256 the manifest names, or "" where it names none. */
   const namedOf = what => (typeof what?.id === "string" && /^[0-9a-f]{64}$/.test(what.id) ? what.id : "");
   let fetched = null;
-  /** The module's bytes, fetched once: the response (for a streamed compile) and a copy hashed beside it. */
+  /** The module's bytes, fetched once they come: the response (for a streamed compile) and a copy hashed beside it.
+   * A fetch that fails, or bytes that are not the ones the manifest names, are asked again at the next need. */
   // (What the module is named by needs no Worker: a page that cannot run one is refused at `blocked()`, before this.)
-  const fetchModule = () => fetched || (fetched = (async () => {
-    if (typeof WebAssembly !== "object") throw viewCoreUnavailable("it has no WebAssembly.");
-    let what, wasm;
-    try { what = await loaded(); wasm = await what.wasm(); } catch (error) { throw viewCoreUnavailable(`its module could not be fetched (${error?.message || error}).`, error); }
-    if (typeof Response !== "undefined" && wasm instanceof Response && !wasm.ok) throw viewCoreUnavailable(`its module's request answered ${wasm.status}.`);
-    const copy = typeof Response !== "undefined" && wasm instanceof Response ? wasm.clone().arrayBuffer() : Promise.resolve(wasm);
-    // The cache is named by the bytes instantiated: those the manifest names, which the core runs no others than
-    // (`module`), or, where it names none, their own digest.
-    const named = namedOf(what);
-    const id = copy.then(bytes => crypto.subtle.digest("SHA-256", bytes)).then((hash) => {
-      const digest = Array.from(new Uint8Array(hash), b => b.toString(16).padStart(2, "0")).join("");
-      if (named && digest !== named) throw viewCoreUnavailable(`its module is not the one its manifest names (its SHA-256 is ${digest}, not ${named}).`);
-      return digest;
-    });
-    id.catch(() => {});
-    return { wasm, id };
-  })());
+  const fetchModule = () => {
+    if (fetched) return fetched;
+    const mine = fetched = (async () => {
+      if (typeof WebAssembly !== "object") throw viewCoreUnavailable("it has no WebAssembly.");
+      let what, wasm;
+      try { what = await loaded(); wasm = await what.wasm(); } catch (error) { throw viewCoreUnavailable(`its module could not be fetched (${error?.message || error}).`, error); }
+      const named = namedOf(what);
+      if (typeof Response !== "undefined" && wasm instanceof Response && !wasm.ok) {
+        // The module the manifest named, no longer served: the server's build is another now.
+        if (named && (wasm.status === 404 || wasm.status === 410)) throw viewCoreStale(`its module ${named.slice(0, 16)} answered ${wasm.status}.`);
+        throw viewCoreUnavailable(`its module's request answered ${wasm.status}.`);
+      }
+      const copy = typeof Response !== "undefined" && wasm instanceof Response ? wasm.clone().arrayBuffer() : Promise.resolve(wasm);
+      // The cache is named by the bytes instantiated: those the manifest names, which the core runs no others than
+      // (`module`), or, where it names none, their own digest.
+      const id = copy.then(bytes => crypto.subtle.digest("SHA-256", bytes)).then((hash) => {
+        const digest = Array.from(new Uint8Array(hash), b => b.toString(16).padStart(2, "0")).join("");
+        if (named && digest !== named) throw viewCoreStale(`its module is not the one its manifest names (its SHA-256 is ${digest}, not ${named}).`);
+        return digest;
+      });
+      id.catch(() => { if (fetched === mine) fetched = null; });
+      return { wasm, id };
+    })();
+    mine.catch(() => { if (fetched === mine) fetched = null; });
+    return mine;
+  };
   let compiled = null;
-  /** The module, compiled once; a failure is the page's for good (it is the same module next time). */
+  /** The module, compiled once; a failure of the bytes themselves is the page's for good (it is the same module next
+   * time), one of their fetch is asked again at the next need. A stale build is said to the page's window
+   * (`VIEW_CORE_STALE_EVENT`) as it is met by a need. */
   const module = () => compiled || (compiled = (async () => {
     const missing = supported();
     if (missing) throw viewCoreUnavailable(missing);
     const refused = await refusal();
     if (refused) throw refused;
-    const { wasm, id } = await fetchModule();
+    const again = (error) => {
+      compiled = null;
+      if (error?.code === VIEW_CORE_STALE) {
+        try { globalThis.dispatchEvent?.(new Event(VIEW_CORE_STALE_EVENT)); } catch { /* a page with no window */ }
+      }
+      return error;
+    };
+    let wasm, id;
+    try { ({ wasm, id } = await fetchModule()); } catch (error) { throw again(error); }
     const started = now();
     let made;
     try {
       made = await compile(wasm);
       stats.compileMs = Math.round(now() - started);
     } catch (error) {
+      // Bytes that are not the named ones are a stale build, whatever their compile said.
+      const stale = await id.then(() => null, digestError => digestError);
+      if (stale) throw again(stale);
       // A page whose policy allows no compiling of WebAssembly says so here (a CompileError, or the policy's own).
       throw viewCoreUnavailable(`its module did not compile (${error?.message || error}).`, error);
     }
     // Run only as the bytes it is named by: what it derives is kept under that name.
-    await id;
+    try { await id; } catch (error) { throw again(error); }
     return made;
   })());
 
@@ -715,6 +756,9 @@ export function createViewCore({ load, workers: most = defaultViewCoreWorkers(),
     /** The SHA-256 of the module's bytes (what a cache of its answers is named by): the one its manifest names, read
      * without the module (`load`), else its bytes', fetched, not compiled. */
     async id() { return namedOf(await loaded().catch(() => null)) || (await fetchModule()).id; },
+    /** The module fetched now, not awaited (a document drawn from stored pieces, or one of whose pieces none holds, will
+     * want it): fetched while the build that named it is served, its failure said only to a need of it. */
+    prefetch() { if (!supported()) void fetchModule().then(({ id }) => id).catch(() => {}); },
     /** Whether this page's policy refuses the core (cheap: no module fetched): null, or the error it is refused with. */
     blocked: async () => { const missing = supported(); return missing ? viewCoreUnavailable(missing) : refusal(); },
     /** Whether this page can run the core: null, or the error every call is refused with. */
@@ -833,8 +877,9 @@ const hexOf = buffer => Array.from(new Uint8Array(buffer), byte => byte.toString
 
 /**
  * The page's view core over `fetchImpl`, read under `origin`
- * (`VIEW_CORE_PATH`): the manifest when the first document opens, which names the module (`id`), and the module when
- * the core is first asked something: never for a document whose every piece a store holds.
+ * (`VIEW_CORE_PATH`): the manifest when the first document opens, which names the module (`id`), and the module in
+ * the background (`prefetch`) at the first piece no store holds or once a document is drawn, or when the core is first
+ * asked something: a document whose every piece a store holds is drawn before it arrives.
  * `keep`: the module's bytes are kept in the browser's store (`xbfCache.js`), for a page whose fetch the
  * browser's HTTP cache does not see (the CAD app's, through its tunnel); a page that fetches it itself leaves that to
  * the browser, which keeps the module, and the code it compiled from it, by its immutable name.
@@ -860,7 +905,8 @@ export function createViewCoreAt({ origin = "", fetch: fetchImpl = globalThis.fe
         const response = await fetched();
         if (!response.ok) return response;
         const bytes = await response.arrayBuffer();
-        store.put("wasm", module.sha256, bytes);
+        // Kept only as the bytes the manifest names: others are refused as a stale build, never kept under its name.
+        if (hexOf(await crypto.subtle.digest("SHA-256", bytes)) === module.sha256) store.put("wasm", module.sha256, bytes);
         return bytes;
       } };
     },
