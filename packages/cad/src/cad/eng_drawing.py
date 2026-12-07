@@ -982,6 +982,64 @@ def _overlap(box: tuple[float, float, float, float], taken: tuple[float, float, 
     return box[0] < taken[2] and box[2] > taken[0] and box[1] < taken[3] and box[3] > taken[1]
 
 
+#: How near (sheet mm) two drawn lines must come to be one printed over the other: a micron of paper.
+_ON_PAPER = 1e-3
+
+_Segment = tuple[tuple[float, float], tuple[float, float]]
+
+
+def _line_over(line: _Segment, edge: _Segment) -> tuple[float, float] | None:
+    """Where a dimension's line runs over a drawn edge: a point it crosses the edge at, short of the line's own
+    ends (where it meets its extension lines), or the middle of a stretch the two share, one along the other.
+    None where they only touch or miss. A box test cannot say this: a line is a box of no height, and two of
+    them never share area even drawn one on the other."""
+    (ax, ay), (bx, by) = line
+    (cx, cy), (dx, dy) = edge
+    rx, ry, sx, sy = bx - ax, by - ay, dx - cx, dy - cy
+    length, run = math.hypot(rx, ry), math.hypot(sx, sy)
+    if length <= _ON_PAPER or run <= 0.0:
+        return None
+    qx, qy = cx - ax, cy - ay
+    turn = rx * sy - ry * sx
+    if abs(turn) <= 1e-9 * length * run:
+        # Parallel: printed one on the other where the edge lies on the line's own and they share a stretch.
+        if abs(qx * ry - qy * rx) / length > _ON_PAPER:
+            return None
+        t0 = (qx * rx + qy * ry) / length ** 2
+        t1 = ((dx - ax) * rx + (dy - ay) * ry) / length ** 2
+        lo, hi = max(0.0, min(t0, t1)), min(1.0, max(t0, t1))
+        if (hi - lo) * length <= _ON_PAPER:
+            return None
+        middle = (lo + hi) / 2
+        return ax + rx * middle, ay + ry * middle
+    t = (qx * sy - qy * sx) / turn
+    u = (qx * ry - qy * rx) / turn
+    end = _ON_PAPER / length
+    if end < t < 1.0 - end and -1e-9 <= u <= 1.0 + 1e-9:
+        return ax + rx * t, ay + ry * t
+    return None
+
+
+def _edge_through(box: tuple[float, float, float, float], edge: _Segment) -> tuple[float, float] | None:
+    """The middle of the stretch of a drawn edge inside a text's box, or None where it misses it or only runs
+    along its border or through a corner (the edge clipped to the box, Liang-Barsky)."""
+    (cx, cy), (dx, dy) = edge
+    sx, sy = dx - cx, dy - cy
+    t0, t1 = 0.0, 1.0
+    for p, q in ((-sx, cx - box[0]), (sx, box[2] - cx), (-sy, cy - box[1]), (sy, box[3] - cy)):
+        if p == 0.0:
+            if q <= 0.0:
+                return None
+        elif p < 0.0:
+            t0 = max(t0, q / p)
+        else:
+            t1 = min(t1, q / p)
+    if (t1 - t0) * math.hypot(sx, sy) <= _ON_PAPER:
+        return None
+    middle = (t0 + t1) / 2
+    return cx + sx * middle, cy + sy * middle
+
+
 def _render_sheet(sheet: Sheet, *, index: int, count: int, label: str, warnings: list | None = None):
     """Build the ezdxf document for one sheet. Returns the document.
 
@@ -1035,6 +1093,12 @@ def _render_sheet(sheet: Sheet, *, index: int, count: int, label: str, warnings:
     # line reads as part of that dimension -- a view's label hung onto the overall width of the
     # view below -- as surely as text printed over its value does.
     dim_lines: list[tuple[str, tuple[float, float, float, float]]] = []
+    # Every edge the views draw, as (the view's printed name, whether the edge is hidden, the segment), and every
+    # annotation to hold against them, as (what it says, whether it is a dimension's line, its box or its line's
+    # ends, whose it is: a dimension's value and line are one dimension's, said once): judged once all the views
+    # are drawn, so a callout landing on the next view's outline is seen as surely as one on its own.
+    edges_drawn: list[tuple[str, bool, _Segment]] = []
+    marks: list[tuple[str, bool, Any, object]] = []
 
     def claim_rendered(dimension, horizontal: bool | None = None) -> None:
         """A dimension's VALUE lives as MTEXT inside its rendered block, not as
@@ -1059,7 +1123,7 @@ def _render_sheet(sheet: Sheet, *, index: int, count: int, label: str, warnings:
                            abs(width * math.sin(turn)) + abs(tall * math.cos(turn)))
             insert = entity.dxf.insert
             claim(value, (insert.x - width / 2, insert.y - tall / 2,
-                          insert.x + width / 2, insert.y + tall / 2))
+                          insert.x + width / 2, insert.y + tall / 2), owner=dimension)
         if horizontal is None:
             return
         value = " ".join(values) or "a dimension"
@@ -1078,6 +1142,7 @@ def _render_sheet(sheet: Sheet, *, index: int, count: int, label: str, warnings:
                 overlaps(hit, f"the line of {value.strip()!r}", line)
                 said = True
             dim_lines.append((value, line))
+            marks.append((value, True, ((start.x, start.y), (end.x, end.y)), dimension))
 
     def overlaps(value: str, over: str, box: tuple[float, float, float, float]) -> None:
         """Says `value` is printed over `over`: another's text, quoted, or a dimension's line."""
@@ -1088,7 +1153,7 @@ def _render_sheet(sheet: Sheet, *, index: int, count: int, label: str, warnings:
                 "(three_views(gap=...)), or place one of them with offset=."
             )
 
-    def claim(value: str, box: tuple[float, float, float, float]) -> None:
+    def claim(value: str, box: tuple[float, float, float, float], owner: object = None) -> None:
         hit = next((repr(other.strip()) for other, taken in claimed if _overlap(box, taken)), None)
         if hit is None:
             hit = next((f"the line of {other.strip()!r}" for other, taken in dim_lines if _overlap(box, taken)),
@@ -1096,6 +1161,7 @@ def _render_sheet(sheet: Sheet, *, index: int, count: int, label: str, warnings:
         if hit is not None:
             overlaps(value, hit, box)
         claimed.append((value, box))
+        marks.append((value, False, box, owner if owner is not None else object()))
 
     # Frame and title block.
     m = _MARGIN
@@ -1193,7 +1259,7 @@ def _render_sheet(sheet: Sheet, *, index: int, count: int, label: str, warnings:
         def q(value: float) -> float:
             return round(value, 6)
 
-        def put(edges, layer):
+        def put(view_edges, layer):
             """Write projected edges once each.
 
             The hidden-line pass returns an edge per face that hides it, so a slot
@@ -1205,7 +1271,12 @@ def _render_sheet(sheet: Sheet, *, index: int, count: int, label: str, warnings:
             """
             from build123d import GeomType
 
-            for edge in edges:
+            whose, hidden = (view.label or view.name).upper(), layer == "HIDDEN"
+
+            def drawn(points) -> None:
+                edges_drawn.extend((whose, hidden, (a, b)) for a, b in zip(points, points[1:]))
+
+            for edge in view_edges:
                 # A circular edge stays a CIRCLE or ARC: exact on the sheet, so a hole
                 # reads as a hole and a fillet as a radius rather than as a polyline.
                 if edge.geom_type == GeomType.CIRCLE:
@@ -1214,6 +1285,8 @@ def _render_sheet(sheet: Sheet, *, index: int, count: int, label: str, warnings:
                     if edge.is_closed:
                         if once(("circle", q(c[0]), q(c[1]), q(r))):
                             msp.add_circle(c, r, dxfattribs={"layer": layer})
+                            drawn([(c[0] + r * math.cos(k * math.pi / 36), c[1] + r * math.sin(k * math.pi / 36))
+                                   for k in range(73)])
                         continue
                     a, b = edge.position_at(0), edge.position_at(1)
                     mid = edge.position_at(0.5)
@@ -1225,6 +1298,10 @@ def _render_sheet(sheet: Sheet, *, index: int, count: int, label: str, warnings:
                         a0, a1 = a1, a0
                     if once(("arc", q(c[0]), q(c[1]), q(r), q(a0), q(a1))):
                         msp.add_arc(c, r, a0, a1, dxfattribs={"layer": layer})
+                        sweep = (a1 - a0) % 360 or 360.0
+                        steps = max(2, math.ceil(sweep / 5.0))
+                        drawn([(c[0] + r * math.cos(math.radians(a0 + sweep * k / steps)),
+                                c[1] + r * math.sin(math.radians(a0 + sweep * k / steps))) for k in range(steps + 1)])
                     continue
                 poly = [to_sheet(p) for p in _edge_polyline(edge)]
                 points = tuple((q(x), q(y)) for x, y in poly)
@@ -1237,6 +1314,7 @@ def _render_sheet(sheet: Sheet, *, index: int, count: int, label: str, warnings:
                     msp.add_line(poly[0], poly[1], dxfattribs={"layer": layer})
                 else:
                     msp.add_lwpolyline(poly, dxfattribs={"layer": layer})
+                drawn(poly)
 
         put(proj.visible, "VISIBLE")
         if view.hidden:
@@ -1445,6 +1523,36 @@ def _render_sheet(sheet: Sheet, *, index: int, count: int, label: str, warnings:
         # dimension on the bottom side never sits on it.
         text((view.label or view.name).upper(), view.at[0], vy0 - reach["bottom"] - 6, 3.5,
              TextEntityAlignment.TOP_CENTER, "NOTES")
+
+    # Annotation printed over the part's own edges: a dimension's value or a note on an outline, or a dimension's
+    # line run across one or along one -- an offset that does not clear the geometry, on an inside feature.
+    # Reported, not moved, as annotation over annotation is: which gives way is the author's.
+    if warnings is not None:
+        said_for: list[object] = []
+        for value, is_line, where, owner in marks:
+            if any(owner is other for other in said_for):
+                continue
+            if is_line:
+                (ax, ay), (bx, by) = where
+                reach_box = (min(ax, bx), min(ay, by), max(ax, bx), max(ay, by))
+            else:
+                reach_box = where
+            for name, hidden, edge in edges_drawn:
+                (cx, cy), (dx, dy) = edge
+                if (max(cx, dx) < reach_box[0] - _ON_PAPER or min(cx, dx) > reach_box[2] + _ON_PAPER
+                        or max(cy, dy) < reach_box[1] - _ON_PAPER or min(cy, dy) > reach_box[3] + _ON_PAPER):
+                    continue
+                point = _line_over(where, edge) if is_line else _edge_through(where, edge)
+                if point is None:
+                    continue
+                said = f"the line of {value.strip()!r}" if is_line else repr(value.strip())
+                warnings.append(
+                    f"annotation overlaps: {said} is printed over {'a hidden' if hidden else 'an'} edge of the "
+                    f"{name} view around ({point[0]:.0f}, {point[1]:.0f}). Place it clear of the part "
+                    "(offset=), or give the view more room."
+                )
+                said_for.append(owner)
+                break
     return doc
 
 
