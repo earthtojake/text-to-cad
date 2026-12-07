@@ -53,7 +53,7 @@ import struct
 from pathlib import Path
 from typing import Any
 
-__all__ = ["ANSWER_BYTES", "IDS", "KINDS", "LATER", "NONE", "Store", "answer"]
+__all__ = ["ANSWER_BYTES", "ANSWER_HEADER", "IDS", "KINDS", "LATER", "NONE", "Store", "answer", "answer_bytes"]
 
 #: The pieces a page keeps, each with the most bytes one may be: a document's structure, a part's mesh and an
 #: element's facts.
@@ -64,6 +64,9 @@ ID_LENGTH = 512
 #: The most bytes one read's answer carries, its lengths among them, before a piece that would pass them is left for
 #: the next read (``LATER``) with every name after it, the answer's first piece but.
 ANSWER_BYTES = 32 * 2**20
+#: The header that asks for shorter answers: the most bytes one is, ``ANSWER_BYTES`` at most. The CAD app's tunnel
+#: (``cad._mcp.tunnel``) sends it, so that an answer is one of its replies unless one piece is longer.
+ANSWER_HEADER = "x-cad-answer-bytes"
 #: In an answer, in place of a piece's length: none is held; not looked for in this answer, ask again.
 NONE = 0xFFFFFFFF
 LATER = 0xFFFFFFFE
@@ -140,18 +143,27 @@ class Store:
         return self._folder(kind).put(named(kind, ident), data, {})
 
 
-def answer(store: Store, kind: str, idents: list[str]) -> bytes:
+def answer_bytes(asked: str | None) -> int:
+    """The most bytes one answer is, where a request asks for shorter ones (``ANSWER_HEADER``): ``ANSWER_BYTES`` at
+    most, and where it asks for none, or for what is no number of bytes."""
+    if asked is None or not asked.isdigit():
+        return ANSWER_BYTES
+    return max(1, min(ANSWER_BYTES, int(asked)))
+
+
+def answer(store: Store, kind: str, idents: list[str], most: int = ANSWER_BYTES) -> bytes:
     """Each of ``idents``' pieces of ``kind``, in order, as one answer: four bytes, little-endian -- the piece's
     length, ``NONE`` where none is held, or ``LATER`` -- then the piece's bytes. A piece that would take the answer,
-    its lengths among them, past ``ANSWER_BYTES`` is left for the next read (``LATER``), and every name after it, but
-    the answer's first piece: asked for again, it is looked for then."""
+    its lengths among them, past ``most`` (``ANSWER_BYTES``) is left for the next read (``LATER``), and every name
+    after it, but the answer's first piece: asked for again, it is looked for then. Asked again with the store as it
+    was, the answer is the same bytes."""
     out: list[bytes] = []
     size = 0
     pieces = 0
     later = False
     for ident in idents:
         found = None if later else store.get(kind, ident)
-        if found is not None and len(found) < LATER and pieces and size + 4 + len(found) > ANSWER_BYTES:
+        if found is not None and len(found) < LATER and pieces and size + 4 + len(found) > most:
             later = True
         if later or found is None or len(found) >= LATER:
             out.append(_LENGTH.pack(LATER if later else NONE))

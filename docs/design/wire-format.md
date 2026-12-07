@@ -122,7 +122,11 @@ page makes of what the piece was derived from (a mesh's is `<geometry key>@<tess
   one answer (`application/octet-stream`), in the order asked. Each is four bytes, little-endian -- its length,
   `0xFFFFFFFF` where none is held, or `0xFFFFFFFE` for one the answer left out, which the page asks for again: a
   piece that would take the answer past 32 MiB, its lengths among them, and every name after it, the answer's first
-  piece but -- then that many bytes. The hosted service answers a page's read of a revision's
+  piece but -- then that many bytes. A read may ask for less than 32 MiB (`x-cad-answer-bytes: <bytes>`, never
+  more): the CAD app's tunnel (`cad/_mcp/tunnel.py`) asks one host reply's worth less the lengths, so a long batch
+  comes in many reads and only a first piece longer than that comes alone, a range at a time, each later part naming
+  the first's `etag` (the answer's digest: the same pieces are the same bytes). Through the tunnel the page only
+  reads: the frame keeps what it derives in its own IndexedDB. The hosted service answers a page's read of a revision's
   pieces alike, and the page reads both with one client (`@cad/core`'s `createDerivedClient`); the names and
   answers each is held to are one table, `packages/core/src/lib/xbf/derived-wire.json`. `POST /api/derived` with
   `{"producer", "kind", "ids": [name, ...]}` answers the same, for a page of the release before, which asked so.

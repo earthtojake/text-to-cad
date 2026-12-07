@@ -1068,8 +1068,9 @@ class CadApp:
         """``GET /api/derived?producer=<module's SHA-256>&kind=<kind>&id=<name>&id=...``: each piece of that kind the
         store holds by those names, in one answer (``derived.answer``: per name four bytes of length, little-endian,
         then the bytes; ``derived.NONE`` for one not held, ``derived.LATER`` for one to ask for again), as every server
-        of a page's pieces answers the page's one client of them (``@cad/core``'s ``createDerivedClient``). The store is
-        read and nothing else: no document is opened and no process asked (``derived``)."""
+        of a page's pieces answers the page's one client of them (``@cad/core``'s ``createDerivedClient``), no longer
+        than the request asks (``derived.ANSWER_HEADER``: the CAD app's tunnel asks for one reply). The store is read
+        and nothing else: no document is opened and no process asked (``derived``)."""
         from . import derived
 
         idents = request.query.get_all("id")
@@ -1077,7 +1078,8 @@ class CadApp:
             raise ValueError(f"a read of pieces names up to {derived.IDS} of them")
         kind = request.query.get("kind")
         store = self._derived(request.query.get("producer"), kind)
-        response.send_bytes(200, derived.answer(store, kind, idents), "application/octet-stream")
+        most = derived.answer_bytes(request.headers.get(derived.ANSWER_HEADER))
+        response.send_bytes(200, derived.answer(store, kind, idents, most), "application/octet-stream")
 
     def _derived_read(self, request, response) -> None:
         """``POST /api/derived`` with ``{"producer": <module's SHA-256>, "kind": <kind>, "ids": [name, ...]}``: the
@@ -1090,7 +1092,8 @@ class CadApp:
                 or len(payload["ids"]) > derived.IDS:
             raise ValueError(f'a read of pieces is {{"producer", "kind", "ids": [name, ...]}}, of up to {derived.IDS} names')
         store = self._derived(payload["producer"], payload["kind"])
-        response.send_bytes(200, derived.answer(store, payload["kind"], payload["ids"]), "application/octet-stream")
+        most = derived.answer_bytes(request.headers.get(derived.ANSWER_HEADER))
+        response.send_bytes(200, derived.answer(store, payload["kind"], payload["ids"], most), "application/octet-stream")
 
     def _derived_keep(self, request, response) -> None:
         """``PUT /api/derived?producer=<module's SHA-256>&kind=<kind>&id=<name>``, its body the piece: kept in the
