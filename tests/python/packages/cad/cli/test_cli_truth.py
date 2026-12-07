@@ -266,7 +266,7 @@ class VerbsTest(unittest.TestCase):
                          (2, {"ok": False, "error": f"no such file: {ident}", "reason": "not_found"}))
         done = self.run_("-m", "cad._cli", "inspect", str(other), f"{ident}#box/link")
         self.assertEqual(done.returncode, 2, done.stderr)
-        self.assertIn(f"the ref's file is {ident}, not other.xbf", done.stderr)
+        self.assertIn(f"the ref's file is {ident}, not {other.resolve()}", done.stderr)
         self.assertNotIn(token, done.stdout + done.stderr)
 
     def test_a_step_cadgen_exported_holds_no_closure_because_the_format_carries_none(self) -> None:
