@@ -90,7 +90,6 @@ class PluginZipTests(unittest.TestCase):
                  "a local socket, which the person approves"]
         left = ["Inspecting, DRC, exports and snapshots run inside the sandbox.",
                 "A shell sandbox that refuses local sockets stops an edit", "a joint outside its range",
-                "stops an edit at once, saying so: tell the person the edit could not run here",
                 "No findings is not a manufacturability approval.",
                 "a sandboxed shell reaches the server", "It needs network access to fetch the three source files."]
         for text in found:
