@@ -77,7 +77,7 @@ with kicad_pcb.edit(BOARD) as b:       # the board file is the source; the block
     b.update_items(power)
     b.refill_zones()
 subprocess.run(["cad", "kicad", "drc", BOARD], check=True)  # each finding, then FAILED and the count
-for kind in ("gerbers", "drill"):  # several files each: into a folder, --as naming which
+for kind in ("gerbers", "drill"):  # several files each, into a folder
     subprocess.run(["cad", "export", BOARD, f"fab/{kind}/", "--as", kind], check=True)
 for kind in ("pos", "bom"):  # a .csv is either: --as names which
     subprocess.run(["cad", "export", BOARD, f"fab/{kind}.csv", "--as", kind], check=True)

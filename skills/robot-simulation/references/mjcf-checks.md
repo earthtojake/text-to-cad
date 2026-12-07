@@ -13,7 +13,7 @@ info: compiled at /work/sim/scene.xml: compiled by MuJoCo 4.0.1: 3 bodies, 2 joi
 OK /work/sim/scene.xml: MuJoCo model 'gripper scene', 3 bodies, 2 joints, 1 actuator, 4 collision geoms, 2 meshes, 2 keys
 ```
 
-Each line is one finding: its severity, its code (the codes are stable), the file, the message and a hint. An `error` is MuJoCo refusing the model, and the last line is then `FAILED <file>: ...`. A `warning` is one of MuJoCo's own or a modelling error the health checks found. An `info` is a fact. Read the counts on the `OK` line (the joints as MuJoCo counts them, the actuators those `<actuator>` declares): a robot of seven joints that says 0 joints has its joints in the wrong place, one that says 0 actuators has nothing to drive them yet, and 0 collision geoms means nothing collides. A script reads it from `cad mujoco check FILE --json`.
+Each line is one finding: its severity, its code (the codes are stable), the file, the message and a hint. An `error` is MuJoCo refusing the model, and the last line is then `FAILED <file>: ...`. A `warning` is one of MuJoCo's own or a modelling error the health checks found. An `info` is a fact. Read the counts on the `OK` line (the joints as MuJoCo counts them, the actuators those `<actuator>` declares): a robot of seven joints that says 0 joints has its joints in the wrong place, one that says 0 actuators has nothing to drive them yet, and 0 collision geoms means nothing collides. Scripts read `cad mujoco check FILE --json`.
 
 ## MuJoCo's compile
 

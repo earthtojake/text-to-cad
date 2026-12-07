@@ -122,7 +122,7 @@ link's frame and each density in kg/mm³, returns the link's `.mass` (kg), `.cen
 `.inertia` about it (kg·mm²): multiply the centre by `1e-3` and the inertia by `1e-6` for the
 description. Parts in different materials each take their own density, and a bought part weighed at
 its maker's mass takes that mass over its solid's volume. A model's densities, without loading a
-solid, are `summary.materials` of `cad inspect robot.xbf --query structure --json`, in kg/m³: times
+solid, are `cad inspect robot.xbf --query structure --json`'s `summary.materials`, in kg/m³: times
 `1e-9` for kg/mm³.
 
 **From the mesh**, where that is all there is, with `trimesh`:
