@@ -280,7 +280,8 @@ The viewer's dialogs and a phone's sheet come over it. The earlier service's pag
 page gets `<base href="/">` first in its head, as the build's asset URLs are relative and the page is two segments
 deep, and runs under the earlier share service's page policy (`default-src 'self'`, `script-src 'self'
 'wasm-unsafe-eval'` and each inline script by its hash, `connect-src 'self' data: blob:`, `frame-ancestors 'none'`,
-...) with `base-uri 'self'` in place of `'none'`; `Cache-Control: no-cache`.
+...) with `base-uri 'self'` in place of `'none'`; `Cache-Control: no-cache`. A page of `/p/<id>` the session's
+cookie chose, a document's or its not-found page, is `Cache-Control: private` with `Vary: Cookie` besides.
 
 The page (`apps/web`, `main.tsx`; its reader is `@cad/core`'s `openHosted`) reads a revision as a share is read now:
 the manifest (`GET /v1/documents/<id>/manifest` with the session's cookie, or `GET /v1/shares/<id>` with none), then

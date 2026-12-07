@@ -20,8 +20,6 @@ import type { Context } from "../worker";
 import { escape, html, page, redirect } from "./page";
 import { connectGuide } from "./site";
 
-/** A document's or share's id: 22 base64url characters. */
-const ID = /^[A-Za-z0-9_-]{22}$/;
 const UTF8 = new TextEncoder();
 
 // The page's policy. 'wasm-unsafe-eval': the viewer's mesh decoders and view core compile WebAssembly.
@@ -151,10 +149,19 @@ export async function idPage(context: Context): Promise<Response> {
     return viewerPage(context.request, context.env, { base: true, kind: "share", report: `/p/${id}` });
   }
   const caller = await context.who();
-  if (caller?.via !== "cookie") return notFound(id, false);
+  if (caller?.via !== "cookie") return byCookie(notFound(id, false));
   const row = await storageOf(context).fileById(caller.account, id);
-  if (!row || row.kind === "py") return notFound(id, true);
-  return viewerPage(context.request, context.env, { base: true, kind: "document" });
+  if (!row || row.kind === "py") return byCookie(notFound(id, true));
+  return byCookie(await viewerPage(context.request, context.env, { base: true, kind: "document" }));
+}
+
+/** A page of `/p/<id>` the session's cookie chose (a document's, or not found): kept by no shared cache
+ * (`Cache-Control: private`), and by a browser's for that cookie alone (`Vary: Cookie`). A share's page is the same
+ * for everyone, and keeps its headers. */
+function byCookie(answer: Response): Response {
+  answer.headers.set("Cache-Control", `private, ${answer.headers.get("Cache-Control") ?? "no-cache"}`);
+  answer.headers.append("Vary", "Cookie");
+  return answer;
 }
 
 /** The page of `/p/<id>` that shows nothing: `404`, the same for every id; for a browser signed in to none, with the
