@@ -161,9 +161,11 @@ OCCT and the tessellation), which a page of any module of the same numbers reads
 made beside. Only a build makes them (**Builds**): its machine makes them of each `.xbf` it kept, from
 the file's own bytes in a fresh process, never from what the run left in its cache, and the Worker commits them with
 the revision. They are the account's claim about its own document, as its files are: the run's script is the same
-user on the machine as that process, and could change what it says. So nothing relies on them being true: the Worker
-checks each as it keeps it and as it reads it (**Pieces, read**), keeps it for that account's revision alone (no
-other account's build or read reaches it), and the page checks what it reads as it checks its core's answers. Their index (`cad-pieces/1`, `src/api/manifest.ts`'s `checkPieces`) is `{"format", "structurer",
+user on the machine as that process, and could change what it says. So the Worker relies on none being true: it
+checks each as it keeps it and as it reads it (**Pieces, read**), never inflates one, and keeps it for that account's
+revision alone (no other account's build or read reaches it), and the page checks what it reads as it checks its core's
+answers. A false one still costs the pieces read beside it: its member, joined in one gzip stream with theirs, can make
+the whole answer fail to inflate, and the page then derives every piece of that read, of the account's own document. Their index (`cad-pieces/1`, `src/api/manifest.ts`'s `checkPieces`) is `{"format", "structurer",
 "mesher", "document", "pieces": {"structure": {<id>: <file entry>}, "mesh": {...}}}`: `document` is the SHA-256 of the
 document's file they were made of, and each piece is kept as a manifest's file is, its own bytes' SHA-256 and length
 and the ranges of the account's packs its gzip member lies in. They count in the account's stored bytes as its
@@ -477,11 +479,14 @@ together are refused whole (`too_large`), none sent; a stopped run sends none. T
 A build's pieces (`report.json`'s `pieces`: `{"producer", "mesher", "structurer", "documents": [{"name", "sha256", "complete",
 "pieces": [{"kind", "id", "entry", "bytes", "sha256", "stored"} | {"kind", "id", "held": true}]}]}`) are made after
 the run, of each `.xbf` it kept, in a fresh process (`cad._internal.pieces`, started isolated: `python -I`, its home
-the image's empty `/opt/cad/home`, made untraceable before it imports cad), given on its input a copy of the file
+the image's empty `/opt/cad/home`, made untraceable before it imports cad, though not from its start: between its
+exec and that, while the interpreter starts, a process of the same user can open its input and output through
+`/proc/<pid>/fd`, so one the script left can rewrite the file's copy or write on its output in its place), given on its input a copy of the file
 whose SHA-256 is the one the report gives it (read through no symbolic link) and saying each piece with its member on
 its output, which the runner keeps in a file of its own that has no name: the document's structure and its parts'
 meshes as a page names and reads them (`cad._engine.giving.page_pieces`), each one gzip member whose deflate blocks
-end on a byte. The runner, untraceable too, writes its answer in a file that has no name. None of this makes them more
+end on a byte. The runner, untraceable from its own start, writes its answer in a file that has no name, and reads the
+process's output only within its seconds, whoever else holds that pipe. None of this makes them more
 than the account's claim (**Files**): the script runs as the same user, and a process it leaves can act as that
 user. A mesh the request names `held` (one the module's documents' last
 revisions hold, meshed alike) is named, not made. A document whose pieces' process names its meshes or its structure

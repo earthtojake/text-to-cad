@@ -36,7 +36,9 @@ left of `max_bytes` has none. A build stopped or kept whole for its size sends n
 anything that goes wrong making them, or writing them in the answer, drops them.
 
 The pieces are the account's claim about its own documents, as the files the build wrote are: the script and the
-process that makes them run as one user, which a script's leftover process could act as. The service checks every
+process that makes them run as one user, which a script's leftover process could act as (from the process's exec to
+its making itself untraceable, such a process can open its input and output through `/proc/<pid>/fd`; the runner reads
+that output within the pieces' seconds alone, whoever else holds it). The service checks every
 piece as it keeps and reads it, keeps it for that account alone, and a page checks what it reads.
 
 A run is stopped `seconds` after it starts: SIGTERM to the program and every process the runs started (each carries this
