@@ -294,7 +294,10 @@ plugin install` installs, is `latest`, the newest of all.
   without its sign-in or a token it made, or to sign a person's browser in to an
   account not theirs; to make it keep or log a token, a code or a
   secret; to reach beyond an account's own machine from it; or to make its pages fetch
-  from another origin. Its operator's routes (`/v1/admin/...`, which take down shares and
+  from another origin. What a build sends of its documents for a page to read (their
+  pieces) is the account's own claim about them, as its files are, which its script
+  can change: a way for such pieces to reach another account, or to take the service
+  down, is in scope; changing one's own is not. Its operator's routes (`/v1/admin/...`, which take down shares and
   suspend accounts) are in scope too: a way to reach them without the operator's key, to
   tell whether they are on, or to read a share taken down or act for an account suspended.
   Content shared on it that breaks its rules is no vulnerability: report it at

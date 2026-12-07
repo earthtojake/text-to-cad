@@ -204,9 +204,10 @@ asks for no file and opens nothing in its core. Its `state.json` says what it wr
 the parts it `meshed` and the `structure`'s name).
 
 A server that keeps a page's pieces of a document it built makes them another way, the same bytes by the same names:
-`giving.page_pieces`, in a process of its own (`python -P -m cad._internal.pieces`), from the file's own bytes alone,
-its version the bytes' SHA-256, the structure and every part's mesh at the page's tessellation, none of them taken
-from a worker, a reader or the cache (the hosted service's machine, after a build: docs/design/hosted.md).
+`giving.page_pieces`, in a fresh process (`python -I -m cad._internal.pieces`), from the file's own bytes alone, given on
+its input, its version the bytes' SHA-256, the structure and every part's mesh at the page's tessellation, none of them
+taken from a worker, a reader or the cache (the hosted service's machine, after a build: docs/design/hosted.md, where
+they are the account's claim about its own document, checked as they are kept and read).
 
 - **A count.** At most `CAD_ENGINE_READERS` readers (default: the machine's cores); a read's start at the cap asks
   the least recently used idle reader to retire, and a run's hand-off starts none there.
