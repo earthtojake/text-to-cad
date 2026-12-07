@@ -109,9 +109,3 @@ def save(spec, path):
     from cad.mujoco._save import save as _save
 
     return _save(spec, path)
-
-
-def __getattr__(name: str):
-    from cad._compat.aliases import lookup
-
-    return lookup(__name__, name)

@@ -231,6 +231,8 @@ does (`ModuleNotFoundError`, `ImportError`, `AttributeError`):
 | `bd.Plane(face).to_local_coords(face)` for each face | `cad.build123d.flatten_faces(faces)` |
 | `a + b`, or `a.fuse(b).clean()`, build123d's own | `cad.build123d.union_faces(...)` |
 | `bd.offset(profile, amount=...)`, build123d's own | `cad.build123d.offset_profile(profile, ...)` |
+| `mujoco.MjModel.from_xml_path(path)`, MuJoCo's own | `cad.mujoco.compile_model(path)` |
+| `cad.mujoco.check(path)`, whose result holds the compile's findings | `cad.mujoco.compile_findings(path)` |
 
 The drawing checks a DXF export runs are `cad.dxf.check(path)` on any DXF on disk, whoever wrote it: its findings
 (each a `severity`, `code` and `message`), empty for a clean drawing. A script that called the engine's own

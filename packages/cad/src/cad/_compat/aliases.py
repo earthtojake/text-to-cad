@@ -57,9 +57,6 @@ NAME_ALIASES: dict[str, dict[str, str]] = {
         # develops it with the face map a bend's angle, radius and direction are read from.
         "unfold": "cad.build123d._dfm_sheet.unfold",
     },
-    # MuJoCo's own compile under names of ours: a script compiles with MuJoCo, and ``check`` is the check.
-    "cad.mujoco": {"compile_model": "cad.mujoco._compile.compile_model",
-                   "compile_findings": "cad.mujoco._compile.compile_findings"},
 }
 
 #: What the deprecation says to use instead, where the new path is not one object.
@@ -71,8 +68,6 @@ _ADVICE = {
                             "face_map[f].bend_line of each face f where face_map[f].is_bend, read before clean(); and "
                             "the pattern may lie the other side up from this call's, which .mirror(bd.Plane.YZ) turns "
                             "over, with its bend lines (a BuildSheet's own sheet and parameters need no sheet_shells)",
-    "cad.mujoco.compile_model": "mujoco.MjModel.from_xml_path, MuJoCo's own",
-    "cad.mujoco.compile_findings": "cad.mujoco.check, whose result holds the compile's findings",
     "cad.engine": "cad's public names (the engine is private now, as cad._engine)",
 }
 

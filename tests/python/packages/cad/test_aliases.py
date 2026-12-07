@@ -27,8 +27,6 @@ from cad._compat import aliases  # noqa: E402
 NAMES = {
     "cad": {"read_step": "cad.step.read", "memo": "cad.build123d.memo", "paint": "cad.build123d.paint"},
     "cad.build123d": {"unfold": "cad.build123d._dfm_sheet.unfold"},
-    "cad.mujoco": {"compile_model": "cad.mujoco._compile.compile_model",
-                   "compile_findings": "cad.mujoco._compile.compile_findings"},
 }
 MODULES = {
     "cad.ap242": "cad.build123d", "cad.gltf": "cad.build123d",
@@ -101,7 +99,8 @@ class TheAliases(unittest.TestCase):
         for owner, name in (("cad", "read_xbf"), ("cad", "read_mesh"), ("cad.results", "ValidationResult"),
                             ("cad.results", "ValidationIssue"), *(("cad.build123d", name) for name in (
                                 "flat_pattern", "planar_faces", "flatten_face", "flatten_faces", "union_faces",
-                                "offset_profile"))):
+                                "offset_profile")),
+                            ("cad.mujoco", "compile_model"), ("cad.mujoco", "compile_findings")):
             with self.subTest(name=f"{owner}.{name}"), self.assertRaises(AttributeError):
                 getattr(importlib.import_module(owner), name)
         from cad.results import CheckFinding, CheckResult
