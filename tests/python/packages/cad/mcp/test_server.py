@@ -14,7 +14,7 @@ import sys
 import tempfile
 import time
 import unittest
-from pathlib import Path
+from pathlib import Path, PureWindowsPath
 from unittest import mock
 from urllib.parse import quote
 
@@ -1212,6 +1212,20 @@ class LocalPathTest(unittest.TestCase):
         self.assertEqual(local_path("file:///C:/My%20Parts/a.step", windows=True), "C:/My Parts/a.step")
         # A share keeps both its slashes.
         self.assertEqual(local_path("//server/share/a.step", windows=True), "//server/share/a.step")
+
+    def test_the_redirect_file_a_browser_is_given_reads_back_as_that_file_on_windows(self) -> None:
+        # browser_open writes open-<hex>.html in the engine's folder and gives the browser its URI (``as_uri``):
+        # file:///C:/..., whose path is /C:/..., no file on Windows until local_path drops the slash before the drive.
+        from cad._viewer import browser_open
+
+        for folder in (r"C:\Users\runneradmin\AppData\Local\Temp\eng-p48mj01s", r"D:\Users\Jo Doe\AppData\Local\cad"):
+            written = PureWindowsPath(folder) / f"{browser_open.PREFIX}36918521ed77e58f.html"
+            uri = written.as_uri()
+            self.assertTrue(uri.startswith(f"file:///{written.drive}/"), uri)
+            read = local_path(uri, windows=True)
+            self.assertTrue(ntpath.isabs(read), read)
+            self.assertEqual(PureWindowsPath(read), written)
+            self.assertNotEqual(PureWindowsPath(uri.removeprefix("file://")).drive, written.drive)  # what it must not be
 
     def test_a_windows_path_with_no_drive_is_refused_saying_a_path_there_starts_with_its_drive(self) -> None:
         # A POSIX shell's /c/Users/..., a sandbox's /mnt/c/...: an agent told only "not absolute" of a path it wrote
