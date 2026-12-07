@@ -20,3 +20,6 @@ coverage/
 /public/install.sh
 /public/install.ps1
 /public/install.py
+
+# Wrangler's local state
+.wrangler

@@ -130,7 +130,7 @@ Run the smallest check that covers the change, then the broader one before hand-
 | Python | `scripts/test/test-python.sh <test files>`; `--select cadgen\|viewer\|skills\|all` for a suite |
 | Shared JS or the viewer | `npm run build:packages`, then `scripts/test/test-js.sh --select core\|ui\|web\|mcp\|all` |
 | What the bundlers consume | `scripts/bundle/bundle.sh --check` |
-| The docs site, the API | `npm --prefix apps/docs run check`, `npm --prefix apps/api test` |
+| The docs site, the API | `npm --prefix apps/docs run check`, `npm --prefix apps/api test` and `run test:worker` |
 | A skill's behaviour | `scripts/bench/skill_ab.py` ([Writing a skill](docs/contributing/writing-a-skill.md#test-a-large-change-ab)) |
 | The JS, API, Python and policy suites in one run | `scripts/test/test.sh` (CI runs more: [Testing](docs/contributing/testing.md#ci)) |
 

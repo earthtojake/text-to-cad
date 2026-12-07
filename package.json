@@ -8,7 +8,8 @@
     "packages/ui",
     "apps/web",
     "apps/mcp",
-    "apps/docs"
+    "apps/docs",
+    "apps/api"
   ],
   "scripts": {
     "build:packages": "npm run build -w @cad/core && npm run build -w @cad/ui",
