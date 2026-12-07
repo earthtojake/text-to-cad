@@ -158,3 +158,17 @@ test("the one composer says a file with nothing to draw, a print file as such, a
   assert.deepEqual([said.title, said.message, said.recovery, said.reason, said.severity, said.reload], ["Retry", "looked beside it", "put one there", undefined, "error", true]);
   assert.ok(said.details.includes("nothing pairs with it"));
 });
+
+test("an element's facts the core refused are final for the version; a module not come, a Worker lost or a stale page are not", async () => {
+  const { finalForFacts } = await import("./pageRead.js");
+  const replied = (more = {}) => Object.assign(new Error("no such face"), { fault: false, memory: false, gone: false,
+    malformed: false, budget: false, unavailable: false, refused: false, ...more });
+  assert.equal(finalForFacts(replied()), true, "the core's own refusal of the element");
+  assert.equal(finalForFacts(Object.assign(new Error("x"), { code: "view-core-unreadable" })), true);
+  for (const error of [replied({ gone: true }), replied({ memory: true }), replied({ unavailable: true }),
+    Object.assign(new Error("its module could not be fetched"), { code: "view-core-unavailable" }),
+    Object.assign(new Error("stale"), { code: "view-core-stale" }), Object.assign(new Error("stopped"), { stopped: true }),
+    new DOMException("aborted", "AbortError"), undefined]) {
+    assert.equal(finalForFacts(error), false, String(error?.message ?? error));
+  }
+});

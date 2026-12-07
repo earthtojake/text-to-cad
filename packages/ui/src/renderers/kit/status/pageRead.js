@@ -14,3 +14,12 @@ export const LONG_READ_MS = 10_000;
  * server's (`view-core-stale`: a reload reads it) -- may read on another try.
  */
 export const finalForBytes = error => ["view-core-unreadable", "view-core-too-large", "view-core-unavailable"].includes(error?.code);
+
+/**
+ * Whether an element's facts that failed are final for the document's version on screen: the core answered for the
+ * element itself (its own refusal: a reply that is no trap, no lost memory and no Worker gone), or refused the
+ * document's bytes (`VIEW_CORE_UNREADABLE`, `VIEW_CORE_TOO_LARGE`). Anything else -- the module not fetched yet or its
+ * fetch failed, a Worker stopped, a stale page -- is asked again at the next need.
+ */
+export const finalForFacts = error => ["view-core-unreadable", "view-core-too-large"].includes(error?.code)
+  || (error instanceof Error && error.fault === false && !error.gone && !error.memory && !error.unavailable && !error.budget);

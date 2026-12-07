@@ -2,6 +2,7 @@ import { useEffect, useMemo, useRef } from "react";
 import { usePointerPick } from "../kit/tools/select/usePointerPick.js";
 import { useMeasureOverlay } from "../kit/tools/measure/useMeasureOverlay.js";
 import { prefersCoarsePointer } from "../kit/viewport/dom.js";
+import { finalForFacts } from "../kit/status/pageRead.js";
 import { xbfMeasurePick } from "./xbfMeasurePick.js";
 
 // An engine document's Measure, as a STEP's: a press takes a vertex, an edge or a face whole, as
@@ -21,6 +22,8 @@ import { xbfMeasurePick } from "./xbfMeasurePick.js";
  */
 function useMeasureFacts({ scene, document }) {
   const held = useRef(new Map());
+  // An element whose facts failed for good, by the document they failed of: not asked again of that version.
+  const failed = useRef(new Map());
   const heard = useRef(() => {});
   return useMemo(() => {
     const keyOf = (id) => {
@@ -36,12 +39,16 @@ function useMeasureFacts({ scene, document }) {
       },
       want(id) {
         const found = keyOf(id);
-        if (!found || !document || held.current.has(found.key)) return;
+        if (!found || !document || held.current.has(found.key) || failed.current.get(found.key) === document) return;
         held.current.set(found.key, "asked");
-        // One that fails is asked again at the next hover (the core's module may come since, or its fetch work).
+        // One that fails is asked again at the next hover (the core's module may come since, or its fetch work),
+        // but where the core refused it (`finalForFacts`): then not again of this version.
         document.facts(found.element.key, found.element.kind, found.element.ordinal)
-          .then((facts) => { held.current.set(found.key, facts); heard.current(id); },
-            () => { if (held.current.get(found.key) === "asked") held.current.delete(found.key); });
+          .then((facts) => { held.current.set(found.key, facts); heard.current(id); }, (error) => {
+            if (held.current.get(found.key) !== "asked") return;
+            held.current.delete(found.key);
+            if (finalForFacts(error)) failed.current.set(found.key, document);
+          });
       }
     };
   }, [scene, document]);
