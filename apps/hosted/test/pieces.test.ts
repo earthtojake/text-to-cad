@@ -523,7 +523,7 @@ describe("a revision's pieces, read", () => {
     // Directly, the long one is answered: it is no piece's most here.
     const direct = await piecesAt(`/v1/documents/${alone.id}/pieces${query("mesh", ["long@T"])}`, { as: owner });
     expect((await direct.arrayBuffer()).byteLength).toBe(4 + long.length / 2);
-  });
+  }, 30_000);  // some 12 MiB through hex, base64 and gzip: past vitest's 5 s on a CI runner
 
   it("of a share count apart from its other reads, by the same reader", async () => {
     const owner = await fresh();
