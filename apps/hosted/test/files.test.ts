@@ -210,6 +210,47 @@ describe("a revision's pieces", () => {
       .toMatchObject({ ok: true, created: true, pieces: false });
     expect(await storage().storedBytes(quota)).toBe(without);
   });
+
+  it("are left out, the revision committed all the same, where a pack only they name is swept meanwhile", async () => {
+    const owner = await account("pieceswept000000000000");
+    const { manifest, index, pack } = await made(owner);
+    let swept = false;
+    // The sweep takes the pieces' pack between the commit's checks and its rows.
+    const DB = new Proxy(env.DB, {
+      get(target, key) {
+        if (key !== "batch") {
+          const value = Reflect.get(target, key);
+          return typeof value === "function" ? value.bind(target) : value;
+        }
+        return async (statements: D1PreparedStatement[]) => {
+          if (!swept) {
+            swept = true;
+            await target.prepare("DELETE FROM packs WHERE account = ?1 AND id = ?2").bind(owner, pack.id).run();
+          }
+          return target.batch(statements);
+        };
+      },
+    });
+    const committed = await new HostedStorage({ ...env, DB }, "https://cad.fun")
+      .commit(owner, "swept.xbf", manifest as never, null, undefined, index);
+    expect(swept).toBe(true);
+    expect(committed).toMatchObject({ ok: true, created: true, pieces: false });
+    const { entry } = committed as { entry: { id: string; revision: number } };
+    expect(await storage().readPieces(owner, entry.id, entry.revision)).toBeNull();
+  });
+
+  it("left at a revision's key by an earlier write are deleted where its commit keeps none", async () => {
+    const owner = await account("piecestale000000000000");
+    const { manifest, index } = await made(owner);
+    const first = await storage().commit(owner, "stale.xbf", manifest as never, null);
+    const { entry } = first as { entry: { id: string; revision: number } };
+    // An index of another document at the next revision's key (an orphaned write, a delete cut short).
+    const key = `a/${owner}/m/${entry.id}/${entry.revision + 1}.pieces`;
+    await env.FILES.put(key, JSON.stringify({ ...index, document: "cd".repeat(32) }));
+    expect(await storage().commit(owner, "stale.xbf", manifest as never, null)).toMatchObject({ ok: true, pieces: false });
+    expect(await env.FILES.head(key)).toBeNull();
+    expect(await storage().readPieces(owner, entry.id, entry.revision + 1)).toBeNull();
+  });
 });
 
 describe("an account's files", () => {

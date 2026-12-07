@@ -100,9 +100,12 @@ export async function sweep(env: Env, now: number = Date.now()): Promise<Swept> 
       + "RETURNING file, revision, (SELECT account FROM files WHERE id = file) AS account",
     ).bind(before, BATCH).all<{ file: string; revision: number; account: string }>();
     if (!results.length) break;
-    // (A delete takes 1000 keys at most: a batch's of each.)
-    await env.FILES.delete(results.map((row) => at.manifest(row.account, row.file, row.revision)));
-    await env.FILES.delete(results.map((row) => at.pieces(row.account, row.file, row.revision)));
+    // A revision's manifest and pieces' index in one delete, so neither outlives the other (a delete takes 1000 keys
+    // at most: 500 revisions').
+    for (let from = 0; from < results.length; from += 500) {
+      await env.FILES.delete(results.slice(from, from + 500).flatMap((row) => [
+        at.manifest(row.account, row.file, row.revision), at.pieces(row.account, row.file, row.revision)]));
+    }
     swept.revisions += results.length;
   }
 

@@ -301,13 +301,13 @@ export class HostedStorage implements Storage {
       if (!orphan || orphan.uploaded.getTime() > this.now() - ORPHAN_MS) return { ok: false, reason: "conflict" };
       put = await this.env.FILES.put(key, body, { ...options, onlyIf: { etagMatches: orphan.etag } });
       if (!put) return { ok: false, reason: "conflict" };
-      // The orphan's pieces' index, if it had one, is of another document.
-      if (!kept) await this.env.FILES.delete(at.pieces(account, file, revision));
     }
 
-    // Its pieces' index beside it (no commit but this one writes this revision's), gone with it if the rows fail.
+    // Its pieces' index beside it (no commit but this one writes this revision's), gone with it if the rows fail; one
+    // left at its key (an orphan's, a delete cut short) is of another document, and goes where it keeps none.
     const piecesKey = at.pieces(account, file, revision);
     if (kept) await this.env.FILES.put(piecesKey, JSON.stringify(pieces), options);
+    else await this.env.FILES.delete(piecesKey);
 
     // Then the rows, as one transaction that fails whole: the file's revision compared and set (a new file's name
     // taken only where its key is free), the revision, and the packs it names, each of which must still be held (a
@@ -340,7 +340,13 @@ export class HostedStorage implements Storage {
       await this.env.FILES.delete(kept ? [key, piecesKey] : key);
       if (!/constraint/i.test(String(error))) throw error;
       const gone = await this.missingPacks(account, [...checked.packs.keys()]);
-      return gone.length ? { ok: false, reason: "missing_packs", missing: gone } : { ok: false, reason: "conflict" };
+      if (gone.length) return { ok: false, reason: "missing_packs", missing: gone };
+      // A pack only its pieces named, swept meanwhile: the revision once more, without them (pieces never fail a
+      // commit).
+      if (kept && pieces && await this.missingPacks(account, [...kept.keys()]).then((lost) => lost.length > 0)) {
+        return this.commit(account, name, manifest, expect, build);
+      }
+      return { ok: false, reason: "conflict" };
     }
     const row = await this.fileById(account, file);
     return { ok: true, created: !current, entry: this.entry(row!), pieces: !!kept };
@@ -375,8 +381,15 @@ export class HostedStorage implements Storage {
   }
 
   async readPieces(account: string, file: string, revision: number): Promise<PiecesIndex | null> {
+    return (await this.readPiecesSized(account, file, revision))?.index ?? null;
+  }
+
+  /** The pieces' index of a file's revision and its length as kept (what holding it costs, read); null where it has
+   * none. */
+  async readPiecesSized(account: string, file: string, revision: number):
+    Promise<{ index: PiecesIndex; bytes: number } | null> {
     const object = await this.env.FILES.get(at.pieces(account, file, revision));
-    return object ? object.json<PiecesIndex>() : null;
+    return object ? { index: await object.json<PiecesIndex>(), bytes: object.size } : null;
   }
 
   /** A pack the account holds, as kept; null for none. */
@@ -390,6 +403,17 @@ export class HostedStorage implements Storage {
       const object = await this.env.FILES.get(at.pack(account, pack));
       if (!object) throw new Error("A pack the manifest names is not held.");
       return new Uint8Array(await object.arrayBuffer());
+    };
+  }
+
+  /** The bytes of a range of a pack the account holds, read alone: one not held, or shorter, fails the read. */
+  rangeReader(account: string): (pack: string, offset: number, length: number) => Promise<Uint8Array> {
+    return async (pack, offset, length) => {
+      const object = await this.env.FILES.get(at.pack(account, pack), { range: { offset, length } });
+      if (!object) throw new Error("A pack the index names is not held.");
+      const bytes = new Uint8Array(await object.arrayBuffer());
+      if (bytes.byteLength !== length) throw new Error("A range runs past the end of its pack.");
+      return bytes;
     };
   }
 
