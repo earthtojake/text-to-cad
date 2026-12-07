@@ -277,7 +277,20 @@ async function withPieces(owner: string, held: Record<string, Record<string, str
 
 /** A read of pieces at `path`, of a Worker whose page's module is `module`. */
 function piecesAt(path: string, init: Parameters<typeof call>[1] = {}, module: string | null = WIRE.producer) {
-  return call(path, { ...init, bindings: served(module) });
+  return readOf(path, { ...init, bindings: init.bindings ?? served(module) });
+}
+
+/** A read of pieces as a browser reads it: asked with gzip, the answer inflated where it says it is gzip. Where `init`
+ * names its own `Accept-Encoding`, the answer as it came. */
+async function readOf(path: string, init: Parameters<typeof call>[1] = {}): Promise<Response> {
+  const headers = new Headers(init.headers);
+  if (headers.has("Accept-Encoding")) return call(path, init);
+  headers.set("Accept-Encoding", "gzip");
+  const answer = await call(path, { ...init, headers });
+  if (answer.headers.get("Content-Encoding") !== "gzip" || !answer.body) return answer;
+  const plain = new Headers(answer.headers);
+  plain.delete("Content-Encoding");
+  return new Response(answer.body.pipeThrough(new DecompressionStream("gzip")), { status: answer.status, headers: plain });
 }
 
 /** A read's query: `producer`, `kind` and each name. */
@@ -335,10 +348,12 @@ describe("a revision's pieces, read", () => {
     const trailer = new DataView(gzip.buffer, gzip.byteOffset + gzip.byteLength - 8);
     expect(trailer.getUint32(0, true)).toBe(crc32(read));
     expect(trailer.getUint32(4, true)).toBe(read.byteLength);
-    // A client that takes no gzip has the answer itself.
-    const plain = await piecesAt(`/v1/documents/${entry.id}/pieces${query("mesh", ids)}`, { as: owner, headers: { "Accept-Encoding": "identity" } });
-    expect(plain.headers.get("content-encoding")).toBeNull();
-    expect(toHex(new Uint8Array(await plain.arrayBuffer()))).toBe(WIRE.reads[0].answer);
+    // A client that takes no gzip is refused: the Worker never inflates a member, whose bytes are the account's claim.
+    for (const coding of ["identity", "gzip;q=0, identity", ""]) {
+      const plain = await piecesAt(`/v1/documents/${entry.id}/pieces${query("mesh", ids)}`, { as: owner, headers: { "Accept-Encoding": coding } });
+      expect(plain.status).toBe(406);
+      expect(await plain.json()).toMatchObject({ error: "not_acceptable" });
+    }
   });
 
   it("go through the Worker as the route made them, gzip once, which a client inflates", async () => {
@@ -438,7 +453,7 @@ describe("a revision's pieces, read", () => {
       gets.push({ key, range: options?.range as R2Range | undefined });
       return env.FILES.get(key, options);
     } } as unknown as R2Bucket;
-    const answer = await call(`/v1/documents/${entry.id}/pieces${query("mesh", ["bomb@T", "k1@T", "long@T"])}`,
+    const answer = await readOf(`/v1/documents/${entry.id}/pieces${query("mesh", ["bomb@T", "k1@T", "long@T"])}`,
                               { as: owner, bindings: { ...served(WIRE.producer), FILES: counted } });
     expect(toHex(new Uint8Array(await answer.arrayBuffer()))).toBe(`ffffffff0b0000006d657368206f66206f6e65ffffffff`);
     // The members' packs are read a range at a time, never whole.
@@ -456,25 +471,11 @@ describe("a revision's pieces, read", () => {
       return env.FILES.get(key, options);
     } } as unknown as R2Bucket;
     const ids = Array.from({ length: 85 }, () => ["k1@T", "k2@T", "k3@T"]).flat();
-    const answer = await call(`/v1/documents/${entry.id}/pieces${query("mesh", ids)}`,
-                              { as: owner, bindings: { ...served(WIRE.producer), FILES: counted } });
+    const answer = await readOf(`/v1/documents/${entry.id}/pieces${query("mesh", ids)}`,
+                                { as: owner, bindings: { ...served(WIRE.producer), FILES: counted } });
     const read = toHex(new Uint8Array(await answer.arrayBuffer()));
     expect(read).toBe(`0b0000006d657368206f66206f6e650f000000746865206d657368206f662074776f01000000ef${"ffffffff".repeat(252)}`);
     expect(gets).toBe(1);
-  });
-
-  it("taken inflated, stop where a member inflates to more than it says", async () => {
-    const owner = await fresh();
-    const entry = await withPieces(owner, { mesh: { "k1@T": "6d657368206f66206f6e65" } });
-    const index = (await new HostedStorage(env, ORIGIN).readPieces(owner, entry.id, entry.revision))!;
-    // 2,000 zeros in 42 bytes, which says it holds 30: as long as a member of 30 bytes may be.
-    const { packs, files } = await packed([["more", { member: fromHex("1f8b08000000000000ff62601805a360148c8251300a46c1500700000000ffff030044f4c9021e000000"), content: "" }]]);
-    await upload(owner, packs);
-    index.pieces.mesh!["more@T"] = { sha256: "0".repeat(64), bytes: 30, at: files.more.at };
-    await env.FILES.put(at.pieces(owner, entry.id, entry.revision), JSON.stringify(index));
-    const plain = await piecesAt(`/v1/documents/${entry.id}/pieces${query("mesh", ["more@T"])}`,
-                                 { as: owner, headers: { "Accept-Encoding": "identity" } });
-    await expect(plain.arrayBuffer()).rejects.toThrow();
   });
 
   it("go through cad_http one reply long at most: a piece longer alone is none, one past the rest left for the next read", async () => {
@@ -515,7 +516,7 @@ describe("a revision's pieces, read", () => {
     const bindings = { ...served(WIRE.producer), LIMIT_PUBLIC: limiter as unknown as RateLimit };
     const headers = { "CF-Connecting-IP": "203.0.113.9" };
     expect((await call(`/v1/shares/${share.id}`, { headers, bindings })).status).toBe(200);
-    expect((await call(`/v1/shares/${share.id}/pieces${query("mesh", ["k1@T"])}`, { headers, bindings })).status).toBe(200);
+    expect((await readOf(`/v1/shares/${share.id}/pieces${query("mesh", ["k1@T"])}`, { headers, bindings })).status).toBe(200);
     expect(keys).toEqual(["203.0.113.9", "pieces/203.0.113.9"]);
   });
 

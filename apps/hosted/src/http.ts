@@ -11,6 +11,8 @@ export const REFUSALS = {
   suspended: 403,
   not_found: 404,
   method_not_allowed: 405,
+  // A read whose answer is sent gzip alone, asked by a client that takes none.
+  not_acceptable: 406,
   conflict: 409,
   missing_packs: 409,
   gone: 410,

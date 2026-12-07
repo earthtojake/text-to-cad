@@ -9,8 +9,9 @@
  * bytes. It goes as one gzip stream made of the pieces' members as they are kept, never compressed again: a member's
  * deflate blocks end on a byte (`cad._internal.pieces.joinable`), so its blocks, cut of its header, last block and
  * trailer, follow one another in one deflate stream, the lengths between them in stored blocks, and the stream's
- * CRC-32 is the members' trailers' combined. Sent `Content-Encoding: gzip` to a client that takes it, which a
- * browser inflates as it reads; inflated here for one that does not, never past what the answer says it holds.
+ * CRC-32 is the members' trailers' combined. Sent `Content-Encoding: gzip`, which a browser inflates as it reads and
+ * `cad_http` passes on as it is; a client that takes no gzip is refused (406): the Worker never inflates a member, whose
+ * bytes are the account's claim (an inflater holds all it makes of one write).
  *
  * A piece is the account's claim about its own document (docs/design/hosted.md, **Files**), so nothing here relies on
  * its bytes: a member is read a range at a time and never held whole; one longer than deflate makes of what it says
@@ -143,6 +144,11 @@ async function indexOf(context: Context, account: string, file: string, revision
  * this release's machine makes them (`STRUCTURER`, `MESHER`: as its page's module makes them), whatever module they
  * were made beside. */
 async function answered(context: Context, asked: Asked, index: PiecesIndex | null, read: RangeRead): Promise<Response> {
+  const gzip = (context.request.headers.get("Accept-Encoding") ?? "").split(",")
+    .some((coding) => /^(gzip|\*)(;|$)/i.test(coding.trim()) && !/;\s*q=0(\.0*)?\s*$/i.test(coding));
+  if (!gzip) {
+    return refuse("not_acceptable", "This answer is sent gzip alone: ask with Accept-Encoding: gzip.", {}, { Vary: "Accept-Encoding" });
+  }
   if (asked.producer !== await pageModule(context.env)) {
     return refuse("conflict", "The artifacts the viewer needs to draw the document here are for this release's page: reload the page.");
   }
@@ -154,35 +160,15 @@ async function answered(context: Context, asked: Asked, index: PiecesIndex | nul
   const readable = asked.kind === "structure" ? structures : asked.kind === "mesh" && meshes;
   const pieces = (readable && (index.pieces as Record<string, Record<string, ManifestFile>>)[asked.kind]) || {};
   const kind = asked.kind as keyof typeof PIECE_KINDS;
-  const told = { inflated: 0 };
   const stream = streamOf(gzipOf(asked.ids, pieces, PIECE_KINDS[kind] ?? 0, windowed(read, asked.ids, pieces),
-                                 told, context.oneReply));
+                                 context.oneReply));
   const headers: Record<string, string> = {
     "Content-Type": "application/octet-stream",
     "Cache-Control": "no-store",
     "X-Content-Type-Options": "nosniff",
     Vary: "Accept-Encoding",
   };
-  const gzip = (context.request.headers.get("Accept-Encoding") ?? "").split(",")
-    .some((coding) => /^(gzip|\*)(;|$)/i.test(coding.trim()) && !/;\s*q=0(\.0*)?\s*$/i.test(coding));
-  if (!gzip) {
-    return new Response(stream.pipeThrough(new DecompressionStream("gzip")).pipeThrough(heldTo(told)),
-                        { status: 200, headers });
-  }
   return new Response(stream, { status: 200, headers: { ...headers, "Content-Encoding": "gzip" }, encodeBody: "manual" });
-}
-
-/** The inflated answer, as it comes, stopped once it is longer than the answer said so far (`told`): a member that
- * inflates to more than it says ends the answer there, as a broken one. */
-function heldTo(told: { inflated: number }): TransformStream<Uint8Array, Uint8Array> {
-  let seen = 0;
-  return new TransformStream({
-    transform(chunk, controller) {
-      seen += chunk.byteLength;
-      if (seen > told.inflated) controller.error(new Error("An artifact the viewer needs to draw the document inflates to more than it says."));
-      else controller.enqueue(chunk);
-    },
-  });
 }
 
 /** `read`, a short range read with what follows it in its pack up to WINDOW (no further than the furthest range of
@@ -237,12 +223,11 @@ async function bytesOf(at: ManifestFile["at"], from: number, to: number, read: R
   return bytes;
 }
 
-/** The answer's gzip stream, a piece at a time (see the module): `told.inflated`, what it says it inflates to so far.
- * A member not of its form, past `most` bytes, or (for `cad_http`, `oneReply`) longer than one reply alone is
+/** The answer's gzip stream, a piece at a time (see the module). A member not of its form, past `most` bytes, or (for `cad_http`, `oneReply`) longer than one reply alone is
  * answered NONE; one that would take the answer past its length is left for the next read (LATER), with every name
  * after it. */
 async function* gzipOf(ids: string[], pieces: Record<string, ManifestFile>, most: number, read: RangeRead,
-                       told: { inflated: number }, oneReply?: number): AsyncGenerator<Uint8Array> {
+                       oneReply?: number): AsyncGenerator<Uint8Array> {
   yield HEADER;
   // The most the answer inflates to, and (for one reply) the most its gzip is: the first piece is answered whatever
   // its length but where the answer is one reply.
@@ -266,7 +251,6 @@ async function* gzipOf(ids: string[], pieces: Record<string, ManifestFile>, most
     lengths = [];
     crc = crc32(data, crc);
     size += data.byteLength;
-    told.inflated += data.byteLength;
     return storedBlock(data);
   };
   for (const id of ids) {
@@ -298,7 +282,6 @@ async function* gzipOf(ids: string[], pieces: Record<string, ManifestFile>, most
     }
     said(entry.bytes);
     yield flushed();
-    told.inflated += entry.bytes;
     yield* spansOf(entry.at, HEAD, length - TAIL, read);
     crc = crc32Combine(crc, trailer.getUint32(0, true), entry.bytes);
     size += entry.bytes;

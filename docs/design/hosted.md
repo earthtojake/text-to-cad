@@ -46,7 +46,7 @@ request to `MCP_ORIGIN`'s host never reaches the router: it is the MCP server's 
 
 **Answers.** A refusal is `{"error": <word>, "hint": <a sentence>}` with its word's one status (`src/http.ts`,
 `REFUSALS`: `bad_request` and `bad_pack` 400, `unauthorized` 401, `forbidden`, `quota_exceeded` and `suspended` 403, `not_found` 404,
-`method_not_allowed` 405, `conflict` and `missing_packs` 409, `gone` 410, `length_required` 411, `too_large` 413,
+`method_not_allowed` 405, `not_acceptable` 406, `conflict` and `missing_packs` 409, `gone` 410, `length_required` 411, `too_large` 413,
 `rate_limited` and `busy` 429), as the share service's are; a read's own are not (**Reads**, below: the command's
 words, `not_found` among them, are `400`, and `failed` is `422`). Every answer carries `X-Robots-Tag: noindex, nofollow`,
 and `Cache-Control: no-store` unless it says otherwise. Only the authorization server's own endpoints (its
@@ -252,12 +252,14 @@ which the page derives (the hypercar's largest mesh is), and the pieces past tha
 share's pieces count apart from its other reads (`pieces/<client>` in the same limit), so a page's many reads of them
 never hold up its manifest and packs.
 `409` for a page of another module than this release's, `404` where the revision has none this page reads, `400` for a
-kind that is none or too many names, `Cache-Control: no-store`. The answer is one gzip stream made of the pieces'
+kind that is none or too many names, `406` (`not_acceptable`) for a client that takes no gzip, `Cache-Control: no-store`. The answer is one gzip stream made of the pieces'
 members as they are kept, never compressed again: a member's deflate blocks end on a byte (the machine makes them so),
 so its blocks, cut of its header, last block and trailer, follow one another in one deflate stream, the lengths
 between them in stored blocks, and its CRC-32 is the members' trailers' combined. It is sent `Content-Encoding: gzip`,
-one gzip member, which every browser inflates as it reads it, to a client that takes gzip, inflated for one that does
-not, never past what the answer says it holds; `cad_http` hands the page that gzip as it is, never inflating it.
+one gzip member, which every browser inflates as it reads it; `cad_http` hands the page that gzip as it is, never
+inflating it. The Worker never inflates a member, whose bytes are the account's claim (an inflater holds all it makes
+of one write before any of it is read, so one member could take the isolate's memory): a client that takes no gzip is
+refused. Every client it has takes gzip: a browser always asks with it, and `cad_http` does.
 The page reads an answer as it arrives and 256 MiB of it at most (`createDerivedClient`): a piece past that is none,
 as is each after it, and is derived. A revision's index is read once a minute an isolate at most, and the indexes an
 isolate holds come to 8 MiB at most.
