@@ -793,7 +793,7 @@ class HeadlessCodexTest(_Session):
         # Text alone: an app that shows a result's structured content shows it in place of its text.
         self.assertNotIn("structuredContent", shown)
         self.assertEqual(shown["content"][0]["text"],
-                         "bracket.stl opened in your browser at http://127.0.0.1:3245/6f1c2a4e-1b2c-5d3e-8f4a-0123456789ab.\n"
+                         f"{self.bracket} opened in your browser at http://127.0.0.1:3245/6f1c2a4e-1b2c-5d3e-8f4a-0123456789ab.\n"
                          "This app shows no CAD view itself: give the user this URL. The page follows the model: "
                          "rebuilds for a document, saves for a file, so show a model once, not after every rebuild.")
         # Opened once, through a redirect file (the page's token is on no command line), and the engine
@@ -831,7 +831,7 @@ class HeadlessCodexTest(_Session):
     def test_a_model_a_browser_page_shows_already_is_not_opened_again(self) -> None:
         self.server._in_browser = lambda model: model == self.bracket
         shown = self.call("cad_show", {"source": self.bracket})["content"][0]["text"]
-        self.assertTrue(shown.startswith("bracket.stl is already open in your browser at "
+        self.assertTrue(shown.startswith(f"{self.bracket} is already open in your browser at "
                                          "http://127.0.0.1:3245/6f1c2a4e-1b2c-5d3e-8f4a-0123456789ab; nothing was opened."), shown)
         self.assertIn("give the user this URL", shown)
         self.assertEqual(self.opened, [])
@@ -845,7 +845,7 @@ class HeadlessCodexTest(_Session):
                 mock.patch.object(transport, "display_refusal", return_value=refusal):
             shown = self.call("cad_show", {"source": self.bracket})["content"][0]["text"]
         self.assertTrue(shown.startswith("No browser can be opened from here (there is no display to open a browser on); "
-                                         "bracket.stl's page is http://127.0.0.1:3245/"), shown)
+                                         f"{self.bracket}'s page is http://127.0.0.1:3245/"), shown)
         self.assertEqual(self.opened, [])
 
     def test_the_server_asks_its_stdio_peer_to_open_the_page_and_opens_nothing_itself(self) -> None:
@@ -864,9 +864,9 @@ class HeadlessCodexTest(_Session):
         with mock.patch.object(webbrowser, "open", refuse), mock.patch.object(browser_open, "open_page", refuse):
             raw = self.server.handle("tools/call", {"name": "cad_show", "arguments": {"source": self.bracket}}, context)
         link = "http://127.0.0.1:3245/6f1c2a4e-1b2c-5d3e-8f4a-0123456789ab"
-        self.assertEqual(raw["_meta"], {OPEN: {"url": link, "said": f"bracket.stl opened in your browser at {link}.",
+        self.assertEqual(raw["_meta"], {OPEN: {"url": link, "said": f"{self.bracket} opened in your browser at {link}.",
                                                "failed": "No browser can be opened from here ({reason}); "
-                                                         f"bracket.stl's page is {link}."}})
+                                                         f"{self.bracket}'s page is {link}."}})
         # Asked, not opened: nothing counts the page as open in a browser until the peer says it opened.
         self.assertEqual((self.opened, told), ([], []))
         delivered = deliver(raw, self.record, self.tell)
@@ -884,10 +884,10 @@ class HeadlessCodexTest(_Session):
         pages: set[str] = set()
         self.server._in_browser, self.server._browser_opened = pages.__contains__, pages.add
         first = self.call("cad_show", {"source": self.bracket})["content"][0]["text"]
-        self.assertTrue(first.startswith("bracket.stl opened in your browser at "), first)
+        self.assertTrue(first.startswith(f"{self.bracket} opened in your browser at "), first)
         self.assertEqual(pages, {self.bracket})  # the peer said it opened
         again = self.call("cad_show", {"source": self.bracket})["content"][0]["text"]
-        self.assertTrue(again.startswith("bracket.stl is already open in your browser at "), again)
+        self.assertTrue(again.startswith(f"{self.bracket} is already open in your browser at "), again)
         self.assertEqual(len(self.opened), 1)
 
     def test_a_page_the_peer_could_not_open_is_not_open_and_the_next_show_opens_it_again(self) -> None:
@@ -904,7 +904,7 @@ class HeadlessCodexTest(_Session):
             shown = deliver(self.server.handle("tools/call", {"name": "cad_show", "arguments": {"source": self.bracket}}, context),
                             failing, self.tell)["content"][0]["text"]
             self.assertTrue(shown.startswith("No browser can be opened from here (no browser could be started here (no "
-                                             "display, or no browser to open)); bracket.stl's page is "
+                                             f"display, or no browser to open)); {self.bracket}'s page is "
                                              "http://127.0.0.1:3245/"), (attempt, shown))
         self.assertEqual((len(tried), pages), (2, set()))
 
@@ -945,7 +945,7 @@ class HeadlessCodexTest(_Session):
                               RequestContext(1, self.EXEC))
         self.assertNotIn("_meta", shown)
         self.assertTrue(shown["content"][0]["text"].startswith(
-            "bracket.stl's page is http://127.0.0.1:3245/6f1c2a4e-1b2c-5d3e-8f4a-0123456789ab; nothing was opened, "
+            f"{self.bracket}'s page is http://127.0.0.1:3245/6f1c2a4e-1b2c-5d3e-8f4a-0123456789ab; nothing was opened, "
             "as this client opens no browser.\nThis app shows no CAD view itself: give the user this URL."), shown)
         # Its word that the page opened anyway is no open this server asked for.
         server.notify(OPENED, {"url": "http://127.0.0.1:3245/6f1c2a4e-1b2c-5d3e-8f4a-0123456789ab", "opened": True})
@@ -966,7 +966,7 @@ class HeadlessCodexTest(_Session):
         self.assertNotIn("_meta", shown)
         self.assertTrue(shown["content"][0]["text"].startswith(
             "No browser can be opened from here (this is a remote session with no display to open a browser on); "
-            "bracket.stl's page is http://127.0.0.1:3245/"), shown)
+            f"{self.bracket}'s page is http://127.0.0.1:3245/"), shown)
 
     def test_a_viewer_that_will_not_start_leaves_the_command_to_run(self) -> None:
         from cad._mcp.browser import ViewerUnavailable
@@ -1006,14 +1006,14 @@ class CodexExecTest(_Session):
         self.assertNotIn("structuredContent", opened)
         self.assertNotIn("_meta", opened)
         text = opened["content"][0]["text"]
-        self.assertTrue(text.startswith("bracket.stl opened in your browser at http://127.0.0.1:3245/"), text)
+        self.assertTrue(text.startswith(f"{self.bracket} opened in your browser at http://127.0.0.1:3245/"), text)
         self.assertNotIn("tab", text)
         self.assertEqual(len(self.opened), 1)
         # The next turn (`codex exec resume`, a new server process: the engine still knows the page).
         again = self.greet(None, in_browser=lambda model: model in pages)
         shown = deliver(again.handle("tools/call", {"name": "cad_show", "arguments": {"source": self.bracket}},
                                      RequestContext(1, {"threadId": "t", **self.EXEC})), self.record)["content"][0]["text"]
-        self.assertTrue(shown.startswith("bracket.stl is already open in your browser at http://127.0.0.1:3245/"), shown)
+        self.assertTrue(shown.startswith(f"{self.bracket} is already open in your browser at http://127.0.0.1:3245/"), shown)
         self.assertEqual(len(self.opened), 1)
 
     def test_a_server_codex_exec_launched_offers_no_tools_whatever_it_declares(self) -> None:
@@ -1033,7 +1033,7 @@ class CodexExecTest(_Session):
         server = self.greet(None, RENDERS_APPS)
         opened = deliver(server.handle("tools/call", {"name": "cad_open", "arguments": {"source": self.bracket}},
                                        RequestContext(1, {"threadId": "t", **self.EXEC})), self.record)
-        self.assertTrue(opened["content"][0]["text"].startswith("bracket.stl opened in your browser"), opened)
+        self.assertTrue(opened["content"][0]["text"].startswith(f"{self.bracket} opened in your browser"), opened)
         self.assertEqual(len(self.opened), 1)
 
     def test_the_codex_apps_own_turns_keep_their_tabs_and_open_no_browser(self) -> None:

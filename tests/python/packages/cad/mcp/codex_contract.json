@@ -54,19 +54,17 @@
       "pickAny": "<pickAny>",
       "reveal": "<reveal>"
      },
-     "home": "<home>",
      "identityToken": "<identityToken>",
      "instance": "<instance>",
      "notices": "<notices>",
      "platform": "<platform>",
      "release": "<release>",
-     "start": "<start>",
      "update": "<update>"
     }
    },
    "content": [
     {
-     "text": "bracket.stl is open in CAD.",
+     "text": "<tmp>/project/parts/bracket.stl is open in CAD.",
      "type": "text"
     }
    ],
@@ -100,13 +98,11 @@
       "pickAny": "<pickAny>",
       "reveal": "<reveal>"
      },
-     "home": "<home>",
      "identityToken": "<identityToken>",
      "instance": "<instance>",
      "notices": "<notices>",
      "platform": "<platform>",
      "release": "<release>",
-     "start": "<start>",
      "update": "<update>"
     }
    },
@@ -154,13 +150,11 @@
       "pickAny": "<pickAny>",
       "reveal": "<reveal>"
      },
-     "home": "<home>",
      "identityToken": "<identityToken>",
      "instance": "<instance>",
      "notices": "<notices>",
      "platform": "<platform>",
      "release": "<release>",
-     "start": "<start>",
      "update": "<update>"
     }
    },
@@ -220,13 +214,11 @@
       "pickAny": "<pickAny>",
       "reveal": "<reveal>"
      },
-     "home": "<home>",
      "identityToken": "<identityToken>",
      "instance": "<instance>",
      "notices": "<notices>",
      "platform": "<platform>",
      "release": "<release>",
-     "start": "<start>",
      "update": "<update>"
     }
    },

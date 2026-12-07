@@ -9,6 +9,7 @@ import http.client
 import json
 import os
 import queue
+import re
 import shutil
 import subprocess
 import sys
@@ -163,10 +164,11 @@ class CadMcpTest(unittest.TestCase):
         stdio.result("initialize", CODEX)
         shown = stdio.tool("cad_show", {"source": str(self.model)}, HEADLESS)
         text = shown["content"][0]["text"]
-        self.assertRegex(text, r"^bracket\.stl opened in your browser at http://127\.0\.0\.1:\d+/p/[0-9a-f-]{36}\?token=")
+        self.assertRegex(text, "^" + re.escape(str(self.model))
+                         + r" opened in your browser at http://127\.0\.0\.1:\d+/p/[0-9a-f-]{36}\?token=")
         # The viewer was told the page opened (its ``page`` op): a second show opens nothing.
         again = stdio.tool("cad_show", {"source": str(self.model)}, HEADLESS)["content"][0]["text"]
-        self.assertTrue(again.startswith("bracket.stl is already open in your browser at "), again)
+        self.assertTrue(again.startswith(f"{self.model} is already open in your browser at "), again)
         opened = [json.loads(line) for line in self.record.read_text(encoding="utf-8").splitlines()]
         self.assertEqual([row["pid"] for row in opened], [stdio.process.pid], "opened by cad mcp, never the viewer")
 

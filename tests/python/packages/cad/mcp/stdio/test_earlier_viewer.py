@@ -65,14 +65,14 @@ class EarlierViewerTest(unittest.TestCase):
 
     def test_a_model_is_opened_in_the_browser_once_and_another_model_once_too(self) -> None:
         first = self.show(self.model)
-        self.assertTrue(first.startswith("bracket.stl opened in your browser at "), first)
+        self.assertTrue(first.startswith(f"{self.model} opened in your browser at "), first)
         self.assertEqual(len(self.opened), 1)
         again = self.show(self.model)
-        self.assertTrue(again.startswith("bracket.stl is already open in your browser at "), again)
+        self.assertTrue(again.startswith(f"{self.model} is already open in your browser at "), again)
         self.assertEqual(len(self.opened), 1, "never opened again")
         other = self.model.with_name("other.stl")
         other.write_bytes(STL)
-        self.assertTrue(self.show(other).startswith("other.stl opened in your browser at "))
+        self.assertTrue(self.show(other).startswith(f"{other} opened in your browser at "))
         self.assertEqual(len(self.opened), 2)
         self.assertIn({"op": "page", "document": str(self.model)}, [call.args[0] for call in self.asked.call_args_list],
                       "the viewer is asked first, as one that knows the op is")
@@ -81,7 +81,7 @@ class EarlierViewerTest(unittest.TestCase):
         self.transport.opener = lambda url: self.opened.append(url) or False
         self.show(self.model)
         self.transport.opener = lambda url: self.opened.append(url) or True
-        self.assertTrue(self.show(self.model).startswith("bracket.stl opened in your browser at "))
+        self.assertTrue(self.show(self.model).startswith(f"{self.model} opened in your browser at "))
         self.assertEqual(len(self.opened), 2)
 
 
