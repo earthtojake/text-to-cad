@@ -842,6 +842,37 @@ class TurnTest(WorkerCase):
         self.assertEqual(workers.last_reason, "the worker did not answer within 0.6 s")
         workers.last_reason = None
 
+    def test_a_start_that_exits_before_it_answers_says_its_status_and_on_windows_what_stops_one_silently(self) -> None:
+        from cad._engine import record, workers
+
+        for platform, words, said in (
+                ("linux", "", "the worker exited (5) as it started"),
+                ("linux", "no module", "the worker exited (5) as it started: no module"),
+                ("win32", "no module", "the worker exited (5) as it started: no module"),
+                ("win32", "", "the worker exited (5) as it started, and said nothing: security software that stops new "
+                              f"programs does this; allow {sys.executable} in it")):
+            with self.subTest(platform=platform, words=words):
+                held = record.claim("a" * 16)
+                self.addCleanup(shutil.rmtree, held.entry.folder, True)
+                held.handle.close()
+                (held.entry.folder / record.STDERR).unlink(missing_ok=True)
+                with open(held.entry.folder / record.STDERR, "ab") as log:  # as ``spawn`` hands it its output
+                    gone = subprocess.Popen([sys.executable, "-c", f"import os, sys; sys.stderr.write({words!r}); "
+                                             "sys.stderr.flush(); os._exit(5)"], stdout=log, stderr=log)
+                gone.wait()
+                with mock.patch.object(workers.sys, "platform", platform):
+                    self.assertIsNone(workers.awaited(held.entry, gone))
+                self.assertEqual(workers.last_reason, said)
+        # A process Windows stopped or faulted ends with a 32-bit status, said as one.
+        faulted = mock.Mock(args=["C:\\env\\Scripts\\python.exe", "-P"])
+        faulted.poll.return_value = 0xC0000005
+        with mock.patch.object(workers.sys, "platform", "win32"):
+            self.assertIsNone(workers.awaited(record.entry("b" * 16), faulted))
+        self.assertEqual(workers.last_reason, "the worker exited (0xC0000005) as it started, and said nothing: security "
+                                              "software that stops new programs does this; allow "
+                                              "C:\\env\\Scripts\\python.exe in it")
+        workers.last_reason = None
+
     def started_as(self, state: dict, held: list, pid: int, port: int | None = None):
         """A start that stands for the worker a run starts (``workers._start``): it takes the entry in this process,
         writes what it is (``pid``) and ``state`` and, with ``port``, a door that takes a hello and greets nobody; the

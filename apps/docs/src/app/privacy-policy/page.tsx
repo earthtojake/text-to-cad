@@ -12,7 +12,7 @@ export const metadata: Metadata = {
 
 export default function PrivacyPolicyPage() {
   return (
-    <LegalPage title="Privacy Policy" updated="December 5, 2026">
+    <LegalPage title="Privacy Policy" updated="December 7, 2026">
       <LegalSection>
         <p>
           This policy describes how Thompson Labs LLC (“we”, “us”) handles personal data for
@@ -193,8 +193,9 @@ export default function PrivacyPolicyPage() {
             the check and the updates off.
           </li>
           <li>
-            <strong>This website:</strong> nothing of your visit is counted, and it sets no cookies. Each
-            request includes standard metadata: your IP address, the time and the user agent.
+            <strong>This website:</strong> page views, with the referring page, browser, device type
+            and country, counted by Cloudflare Web Analytics, which sets no cookies. Each request also
+            includes standard metadata: your IP address, the time and the user agent.
           </li>
         </ul>
         <p>
@@ -210,6 +211,7 @@ export default function PrivacyPolicyPage() {
             Request metadata: only to deliver, secure and troubleshoot api.texttocad.dev and this
             website.
           </li>
+          <li>Page-view statistics: only to understand, in aggregate, how this website is used.</li>
           <li>Version checks: only to answer them; we keep nothing from them.</li>
           <li>
             Telemetry: only to understand, in aggregate, how many people use text-to-cad and how
@@ -266,6 +268,10 @@ export default function PrivacyPolicyPage() {
             IP address, time and user agent it arrived with, and uses them only to deliver and protect the
             services. We keep no request logs: api.texttocad.dev’s log holds only the lines our server
             writes (below), never an IP address, and they are deleted within 7 days.
+          </li>
+          <li>
+            Website analytics are kept by Cloudflare as aggregate page-view statistics, with no identifier
+            of a visitor.
           </li>
           <li>
             Telemetry is kept by PostHog for as long as our plan with it keeps events, currently one

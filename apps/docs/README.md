@@ -52,6 +52,8 @@ the site's own 404 page. What a server did for the site, the build writes beside
   where GitHub does not answer, the page shows none.
 - **Images** are served as the files they are (`images.unoptimized`): the one `next/image`, the header's
   logo, already was, and the rest are plain `<img>` of small SVGs, PNGs and WebPs.
+- **Visits** are counted by Cloudflare Web Analytics, turned on for the zone `texttocad.dev` in the Cloudflare
+  dashboard (automatic setup: Cloudflare adds its beacon as it serves a page); nothing in the code counts them.
 
 To look at the built site as Cloudflare serves it: `npx wrangler dev` in `apps/docs` after the build.
 

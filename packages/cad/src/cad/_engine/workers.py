@@ -481,8 +481,7 @@ def awaited(item: record.Entry, process: Any, what: str = "worker") -> Worker | 
         # Its exit, which the thread that collects it records (``spawn``); ``poll`` alone where none does.
         code = process.returncode if isinstance(process, subprocess.Popen) else process.poll()
         if code:  # it failed at its start; 0 is one that lost its entry to another start, which answers
-            tail = _tail(item)
-            return _none(f"the {what} exited ({code}) as it started" + (f": {tail[-1]}" if tail else ""))
+            return _none(_unstarted(what, code, _tail(item), process))
         if code == 0 and time.monotonic() - looked >= LOOK_SECONDS:
             looked = time.monotonic()
             try:
@@ -495,6 +494,23 @@ def awaited(item: record.Entry, process: Any, what: str = "worker") -> Worker | 
                              + (f": {tail[-1]}" if tail else ""))
         time.sleep(0.02)
     return _none(f"the {what} did not answer within {START_SECONDS:g} s")
+
+
+def _unstarted(what: str, code: int, tail: list[str], process: Any) -> str:
+    """The line a member that exited (``code``) before it answered at its door leaves in ``last_reason``: its exit
+    status (Windows' status of a process stopped or faulted is a 32-bit code, said as one) and the last line it
+    printed. One that printed nothing, on Windows, is most often one the system's security software stopped as it
+    started (a new program it does not know): said so, with the program to allow, since nothing else will say it."""
+    status = f"0x{code:08X}" if sys.platform == "win32" and code >= 0x80000000 else str(code)
+    said = f"the {what} exited ({status}) as it started"
+    if tail:
+        return f"{said}: {tail[-1]}"
+    if sys.platform != "win32":
+        return said
+    args = getattr(process, "args", None)
+    program = args[0] if isinstance(args, (list, tuple)) and args else args or sys.executable
+    return (f"{said}, and said nothing: security software that stops new programs does this; allow {program} "
+            "in it")
 
 
 def _start(script: Path, item: record.Entry) -> Any:
@@ -917,13 +933,15 @@ def spawn(script: str | os.PathLike, item: record.Entry, *, module: str = MODULE
             env.pop("PYTHONDONTWRITEBYTECODE", None)
         except OSError:
             pass
+    command = [python or sys.executable, "-P", "-m", module, "--serve", item.key, str(script)]
     log = open(item.folder / record.STDERR, "ab")  # noqa: SIM115 - handed to the child, closed here after
     try:
-        process = places.outside_package(
-            [python or sys.executable, "-P", "-m", module, "--serve", item.key, str(script)], stdin=subprocess.DEVNULL,
-            stdout=log, stderr=log, env=env, cwd=str(item.folder), **places.detached(breakaway=True))
+        process = places.outside_package(command, stdin=subprocess.DEVNULL, stdout=log, stderr=log, env=env,
+                                         cwd=str(item.folder), **places.detached(breakaway=True))
     finally:
         log.close()
+    if getattr(process, "args", None) is None:
+        process.args = command  # what it runs, as ``subprocess.Popen`` keeps it: a start that fails names it
     if isinstance(process, subprocess.Popen):
         # Its exit collected whenever it comes, while this process lives: a caller that lives long (a viewer, a
         # test) keeps no exited worker as a zombie.
