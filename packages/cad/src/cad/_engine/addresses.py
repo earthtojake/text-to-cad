@@ -14,7 +14,7 @@ from pathlib import Path
 
 from cad._engine.ids import canonical, file_id, is_id
 
-__all__ = ["document_id", "is_id", "key", "parts", "web_link"]
+__all__ = ["document_id", "key", "parts", "web_link"]
 
 
 def key(value: str | os.PathLike) -> Path | str:
