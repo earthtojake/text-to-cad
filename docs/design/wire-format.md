@@ -126,7 +126,7 @@ page makes of what the piece was derived from (a mesh's is `<geometry key>@<tess
   more): the CAD app's tunnel (`cad/_mcp/tunnel.py`) asks one host reply's worth less the lengths, so a long batch
   comes in many reads and only a first piece longer than that comes alone, a range at a time, each later part naming
   the first's `etag` (the answer's digest: the same pieces are the same bytes). Through the tunnel the page only
-  reads: the frame keeps what it derives in its own IndexedDB. The hosted service answers a page's read of a revision's
+  reads (it refuses a write there, 405): the frame keeps what it derives in its own IndexedDB. The hosted service answers a page's read of a revision's
   pieces alike, and the page reads both with one client (`@cad/core`'s `createDerivedClient`); the names and
   answers each is held to are one table, `packages/core/src/lib/xbf/derived-wire.json`. `POST /api/derived` with
   `{"producer", "kind", "ids": [name, ...]}` answers the same, for a page of the release before, which asked so.

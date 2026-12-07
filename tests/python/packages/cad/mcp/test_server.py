@@ -1487,6 +1487,25 @@ class TunnelDerivedTest(_Session):
         self.assertEqual(body[4 + 3 * 1024 * 1024:], b"\xfe\xff\xff\xff" * 2, "the rest left for later")
 
 
+    def test_the_cad_app_s_page_may_read_the_store_and_never_write_it(self) -> None:
+        from cad._viewer import derived
+
+        store = derived.Store(self.MODULE)
+        url = f"http://cad.invalid/api/derived?producer={self.MODULE}&kind=mesh&id=k@0.25-28.5"
+        for method in ("PUT", "PATCH", "DELETE"):
+            with self.subTest(method):
+                reply = self.server.tunnel.serve(method=method, url=url, headers={"x-cad-viewer": "1"}, body=b"a mesh")
+                self.assertEqual(reply["status"], 405)
+                self.assertEqual(reply["headers"]["allow"], "GET, HEAD, POST")
+        self.assertIsNone(store.get("mesh", "k@0.25-28.5"), "nothing was kept")
+        # Its reads go through: by the query, and by the body (a page of the release before's).
+        store.put("mesh", "k@0.25-28.5", b"a mesh")
+        self.assertEqual(self.server.tunnel.serve(method="GET", url=url, headers={}, body=b"")["status"], 200)
+        asked = json.dumps({"producer": self.MODULE, "kind": "mesh", "ids": ["k@0.25-28.5"]}).encode()
+        reply = self.server.tunnel.serve(method="POST", url="http://cad.invalid/api/derived",
+                                         headers={"content-type": "application/json", "x-cad-viewer": "1"}, body=asked)
+        self.assertEqual(reply["status"], 200, reply.get("body", "")[:200])
+
 class TunnelBodyTest(unittest.TestCase):
     """A large JSON body crosses the host's channel gzipped and says so; nothing else changes."""
 

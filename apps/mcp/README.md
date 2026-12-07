@@ -362,7 +362,7 @@ list CAD twice in the Code tab.
   frame's IndexedDB by its document, name and version, so it is sent once a version. The artifacts the viewer needs
   to draw the document that this computer's pages already derived (`/api/derived`, the viewer service's store of
   them) are read through `cad_http` too, before the page derives any (`tunnel.ts`: `createTunnelDerived`, the CAD
-  client's `derived` store): reads only, never a write, since the frame keeps what it derives in its own IndexedDB.
+  client's `derived` store): reads only, never a write (the tunnel refuses one, 405), since the frame keeps what it derives in its own IndexedDB.
   The tunnel asks each read for one reply's worth at most (`x-cad-answer-bytes`, 4 MiB less its framing), so a long
   batch comes in many reads and a single artifact longer than a reply alone, a part at a time like any long body,
   every part naming the first's `etag`. A read that fails, is refused (another release's page: 409) or whose answer
