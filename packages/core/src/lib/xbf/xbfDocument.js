@@ -146,6 +146,7 @@ function samePrototypes(one, other) {
 class OtherStructure extends Error {
   constructor(structure, bytes) {
     super("the structure a store held is not the core's");
+    this.name = "OtherStructure";
     this.structure = structure;
     this.bytes = bytes;
   }
