@@ -20,15 +20,22 @@ Routes, one run at a time (the account's object never sends two; a second is `40
 
 The pieces of a build (`report.json`'s `pieces`: `{"producer", "mesher", "documents": [{"name", "sha256", "complete",
 "pieces": [{"kind", "id", "entry", "bytes", "sha256", "stored"} | {"kind", "id", "held": true}]}]}`): of each `.xbf`
-the build kept, in a process of its own started from a copy of the file whose SHA-256 is the one the report gives it
-(`python -P -m cad._internal.pieces`), the document's structure and its parts' meshes as a page names and reads them,
-the structure for the module the image's page serves (`producer`, its SHA-256), the meshes named by what decides
-their bytes (`mesher`: the image's `mesher.generated.json`, which the process that makes them names alike, or none is
-sent), each one gzip member at its `entry`, its own `bytes`
-and `sha256`, its member's length `stored`; a mesh `held` (the request named it) is named, not sent. They take what is
-left of the run's `seconds`, PIECE_SECONDS at most, and a document's `complete` is false where its time ran out first;
-a document whose members would pass what is left of `max_bytes` has none. A build stopped or kept whole for its size
-sends none, and pieces never fail a build.
+the build kept, the document's structure and its parts' meshes as a page names and reads them, the structure for the
+module the image's page serves (`producer`, its SHA-256), the meshes named by what decides their bytes (`mesher`: the
+image's `mesher.generated.json`, which the process that makes them names alike, or none of the document is sent),
+each one gzip member at its `entry`, its own `bytes` and `sha256`, its member's length `stored`; a mesh `held` (the
+request named it) is named, not sent. They are made in a fresh process (`cad._internal.pieces`, isolated: `python -I`,
+its home an empty folder, made one no other process of its user may trace before it imports cad), given the held ids
+and a copy of the file whose SHA-256 is the one the report gives it on its input, and saying each piece with its
+member on its output, which the runner keeps in a file of its own that has no name. They take what is left of the
+run's `seconds` since its request began to come, PIECE_RESERVE_SECONDS kept back for the answer and PIECE_SECONDS at
+most, and a document's `complete` is false where its time ran out first; a document whose members would pass what is
+left of `max_bytes` has none. A build stopped or kept whole for its size sends none, and pieces never fail a build:
+anything that goes wrong making them, or writing them in the answer, drops them.
+
+The pieces are the account's claim about its own documents, as the files the build wrote are: the script and the
+process that makes them run as one user, which a script's leftover process could act as. The service checks every
+piece as it keeps and reads it, keeps it for that account alone, and a page checks what it reads.
 
 A run is stopped `seconds` after it starts: SIGTERM to the program and every process the runs started (each carries this
 runner's mark in its environment, so the engine's workers and readers go too), then SIGKILL 5 s later.
@@ -76,6 +83,26 @@ OUTPUT_CHARACTERS = 20_000
 MAX_REQUEST_BYTES = 300 * 1024 * 1024
 # The most seconds a build's pieces take, after it ran (within its own seconds).
 PIECE_SECONDS = 60.0
+# The seconds of a build's own that its pieces leave for its answer: the process that makes them ended, the answer's
+# tar written and begun to be sent, within the time its caller waits for it.
+PIECE_RESERVE_SECONDS = 10.0
+# The longest line the pieces' process says (a piece's id is 512 characters at most).
+PIECE_LINE_BYTES = 64 * 1024
+# The folder the pieces' process has for its home: empty, and not its user's to write (the image's is root's).
+HOME = Path("/opt/cad/home")
+# How the pieces' process starts: made one no other process of its user may trace or read the memory of (Linux's
+# PR_SET_DUMPABLE 0) before it imports anything of cad, then the module run as `-m` runs it.
+BOOT = """\
+import sys
+if sys.platform.startswith("linux"):
+    import ctypes
+    try:
+        ctypes.CDLL(None).prctl(4, 0, 0, 0, 0)
+    except (OSError, AttributeError):
+        pass
+import runpy
+runpy.run_module("cad._internal.pieces", run_name="__main__", alter_sys=True)
+"""
 # Where the image keeps its page's module's manifest (`libcad/manifest.json` of the viewer the service serves).
 PRODUCER = Path("/opt/cad/libcad-manifest.json")
 # What names the meshes the image's library makes (`cad._engine.render.kept.meshes_json`).
@@ -100,16 +127,25 @@ class Runner:
     """The working folder, the run going (one at a time), and how a run is started and stopped."""
 
     def __init__(self, work: Path, python: str, scratch: Path, producer: str | None = None,
-                 mesher: str | None = None) -> None:
+                 mesher: str | None = None, home: Path | None = None) -> None:
         self.work = work
         self.python = python
         self.scratch = scratch
+        # The pieces' process's home and working folder: empty, and where none is given one of the scratch folder's
+        # this process cannot write (its user could make it writable again: the image gives one of root's).
+        if home is None:
+            home = scratch / "home"
+            home.mkdir(parents=True, exist_ok=True)
+            home.chmod(0o500)
+        self.home = home
         # The SHA-256 of the module the page that reads a build's pieces runs; None: no pieces are made.
         self.producer = producer
         # What names the meshes this image's library makes, as the image says it; None: no pieces are made.
         self.mesher = mesher
-        # The members of the run going's pieces, by their entries in its answer.
-        self.piece_files: list[tuple[str, Path]] = []
+        # The members of the run going's pieces, by their entries in its answer: each its place in `spool`, a file of
+        # the scratch folder's that has no name, which only this process holds.
+        self.piece_files: list[tuple[str, int, int]] = []
+        self.spool: Any = None
         # Held by the run going, which `/health` calls busy. It is let go once the run is over and before its answer
         # is written, so a caller that has read its answer finds the runner idle: the next request it sends is never
         # `409 busy`. `answering` is taken before it is let go and held until the answer is out.
@@ -305,18 +341,35 @@ class Runner:
 
     # ---- a build ----------------------------------------------------------------------------------
 
-    def run(self, request: dict[str, Any]) -> tuple[dict[str, Any], list[dict[str, Any]]]:
-        started = time.monotonic()
-        self.piece_files = []
+    def run(self, request: dict[str, Any], begun: float | None = None) -> tuple[dict[str, Any], list[dict[str, Any]]]:
+        """A build, and its pieces where asked, within what is left of its seconds since its request began to come
+        (`begun`, by `time.monotonic`; now where not given), PIECE_RESERVE_SECONDS kept back for its answer."""
+        begun = time.monotonic() if begun is None else begun
+        self.dropped()
         report, outputs = self.build(request)
         asked = request.get("pieces")
-        if isinstance(asked, dict) and self.producer and self.mesher and outputs:
-            report["pieces"] = self.pieces(outputs, asked, seconds_of(request) - (time.monotonic() - started))
+        seconds = seconds_of(request) - (time.monotonic() - begun) - PIECE_RESERVE_SECONDS
+        if isinstance(asked, dict) and self.producer and self.mesher and outputs and seconds > 0:
+            try:
+                self.spool = tempfile.TemporaryFile(dir=self.scratch)
+                report["pieces"] = self.pieces(outputs, asked, seconds)
+            except Stopping:
+                raise
+            except Exception:  # noqa: BLE001 -- the pieces never fail a build: anything wrong drops them
+                self.dropped()
+                report.pop("pieces", None)
             if self.stopped:  # stopped while its pieces were made: the build was stopped
                 report["error"] = {"reason": "cancelled", "message": "the build was stopped"}
                 report["outputs"] = outputs = []
-                report.pop("pieces")
+                report.pop("pieces", None)
         return report, outputs
+
+    def dropped(self) -> None:
+        """The pieces of the run going, let go."""
+        self.piece_files = []
+        if self.spool is not None:
+            self.spool.close()
+            self.spool = None
 
     def build(self, request: dict[str, Any]) -> tuple[dict[str, Any], list[dict[str, Any]]]:
         module = request.get("module")
@@ -360,26 +413,14 @@ class Runner:
         most = asked.get("max_bytes")
         left = most if isinstance(most, int) and most > 0 else None
         until = time.monotonic() + min(PIECE_SECONDS, seconds)
-        folder = self.scratch / "pieces"
-        shutil.rmtree(folder, ignore_errors=True)
-        folder.mkdir(parents=True)
-        (folder / "held.json").write_text(json.dumps(held), encoding="utf-8")
         documents: list[dict[str, Any]] = []
-        for number, output in enumerate(outputs):
+        for output in outputs:
             if output["kind"] != "xbf" or self.stopped:
                 continue
             seconds_left = until - time.monotonic()
             if seconds_left <= 0 or left is not None and left <= 0:
                 break
-            # A copy of its own, as the report says it (a process the run left cannot change it under the pieces), of
-            # its own base name, which its pieces are named by.
-            place = folder / str(number)
-            place.mkdir()
-            copy = place / PurePosixPath(output["name"]).name
-            shutil.copyfile(self.work / output["name"], copy)
-            if sha256_file(copy) != output["sha256"]:
-                continue
-            made = self.collect(copy, place / "made", folder / "held.json", left or 0, seconds_left)
+            made = self.collect(output, held, left or 0, seconds_left)
             if made is None:
                 continue
             lines, complete = made
@@ -389,10 +430,9 @@ class Runner:
                 if line.get("held"):
                     pieces.append({"kind": line["kind"], "id": line["id"], "held": True})
                     continue
-                path = place / "made" / line["file"]
                 entry = f"pieces/{len(self.piece_files)}"
-                size = path.stat().st_size
-                self.piece_files.append((entry, path))
+                offset, size = line["at"]
+                self.piece_files.append((entry, offset, size))
                 pieces.append({"kind": line["kind"], "id": line["id"], "entry": entry, "bytes": line["bytes"],
                                "sha256": line["sha256"], "stored": size})
                 stored += size
@@ -402,22 +442,33 @@ class Runner:
                               "pieces": pieces})
         return {"producer": self.producer, "mesher": self.mesher, "documents": documents}
 
-    def collect(self, xbf: Path, out: Path, held: Path, most: int, seconds: float) -> tuple[list[dict[str, Any]], bool] | None:
-        """The pieces of `xbf` made in `out` by a process of its own, stopped past `seconds`: each said, and whether
-        that was all of them; None where it was stopped as the run is, its members came to more than `most`, or it
-        names its meshes otherwise than the image does."""
-        env = {**os.environ, MARK: self.mark, "PYTHONDONTWRITEBYTECODE": "1", "CAD_TELEMETRY": "0",
-               "CAD_UPDATE_CHECK": "0", "CAD_READER": "0"}
-        command = [self.python, "-P", "-m", "cad._internal.pieces", "--held", str(held), "--most", str(most), str(xbf),
-                   str(out)]
-        with self.stopping:
-            if self.closing:
-                raise Stopping
-            if self.stopped:
+    def collect(self, output: dict[str, Any], held: list[str], most: int,
+                seconds: float) -> tuple[list[dict[str, Any]], bool] | None:
+        """The pieces of `output` (a `.xbf` the build kept) made by a process of its own (`BOOT`), stopped past
+        `seconds`: each said, its member's place in `spool` its `at`, and whether that was all of them; None where the
+        file is not the one the report says, it was stopped as the run is, its members came to more than `most`, or it
+        names its meshes otherwise than the image does. Its input is a copy of the file in a file that has no name,
+        taken through no symbolic link, and its output is read as it comes, from a pipe."""
+        source = tempfile.TemporaryFile(dir=self.scratch)
+        with source:
+            source.write(json.dumps(held).encode("utf-8") + b"\n")
+            if not copied(self.work / output["name"], source, output["sha256"]):
                 return None
-            process = self.process = subprocess.Popen(command, cwd=self.scratch, env=env, stdin=subprocess.DEVNULL,
-                                                      stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL,
-                                                      start_new_session=True)
+            source.seek(0)
+            env = {**os.environ, MARK: self.mark, "HOME": str(self.home), "CAD_TELEMETRY": "0",
+                   "CAD_UPDATE_CHECK": "0", "CAD_READER": "0"}
+            command = [self.python, "-I", "-B", "-c", BOOT, "--most", str(most), PurePosixPath(output["name"]).name]
+            with self.stopping:
+                if self.closing:
+                    raise Stopping
+                if self.stopped:
+                    return None
+                process = self.process = subprocess.Popen(command, cwd=self.home, env=env, stdin=source,
+                                                          stdout=subprocess.PIPE, stderr=subprocess.DEVNULL,
+                                                          start_new_session=True)
+        said: list[dict[str, Any]] = []
+        reading = threading.Thread(target=self.heard, args=(process.stdout, said, most), daemon=True)
+        reading.start()
         try:
             process.wait(timeout=max(seconds, 0.0))
         except subprocess.TimeoutExpired:
@@ -426,29 +477,61 @@ class Runner:
             except (ProcessLookupError, PermissionError):
                 pass
             process.wait()
+        reading.join(KILL_GRACE_SECONDS)
+        process.stdout.close()  # type: ignore[union-attr]
+        reading.join()
         with self.stopping:
             self.process = None
-        if self.stopped:
-            return None
-        said: list[dict[str, Any]] = []
-        named = False
-        index = out / "index.jsonl"
-        for text in index.read_text(encoding="utf-8").splitlines() if index.exists() else []:
-            try:
-                line = json.loads(text)
-            except ValueError:
-                break  # its last line, cut where the process was stopped
-            if not named:  # its first line names its meshes as the image does, or none of it is sent
-                if line.get("mesher") != self.mesher:
-                    return None
-                named = True
-                continue
+        if self.stopped or not said or said[0] != {"mesher": self.mesher}:
+            return None  # stopped as the run is, or its first line names its meshes otherwise than the image does
+        pieces: list[dict[str, Any]] = []
+        for line in said[1:]:
             if "complete" in line:
-                return (None if line.get("over") else (said, bool(line["complete"])))
-            if isinstance(line.get("id"), str) and line.get("kind") in ("structure", "mesh") and \
-                    (line.get("held") is True or safe(str(line.get("file", ""))) and (out / str(line["file"])).is_file()):
+                return None if line.get("over") else (pieces, line.get("complete") is True)
+            if not isinstance(line.get("id"), str) or line.get("kind") not in ("structure", "mesh"):
+                return pieces, False
+            if line.get("held") is not True and not (isinstance(line.get("bytes"), int) and line["bytes"] >= 0
+                                                     and isinstance(line.get("sha256"), str) and "at" in line):
+                return pieces, False
+            pieces.append(line)
+        return pieces, False
+
+    def heard(self, stream: Any, said: list[dict[str, Any]], most: int) -> None:
+        """What the pieces' process says on `stream`, each line in `said`, each member, `stored` bytes after its
+        line, kept in `spool` at its `at`, until it ends, a line is not one, or the members come to more than
+        `most` (0: no most)."""
+        left = most or None
+        try:
+            while True:
+                text = stream.readline(PIECE_LINE_BYTES)
+                if not text.endswith(b"\n"):
+                    return  # the end, or a line cut where the process was stopped
+                line = json.loads(text)
+                if not isinstance(line, dict):
+                    return
+                if "stored" in line:
+                    stored = line["stored"]
+                    if not isinstance(stored, int) or stored <= 0 or (left is not None and stored > left):
+                        return
+                    at = self.spool.seek(0, os.SEEK_END)
+                    need = stored
+                    while need:
+                        chunk = stream.read(min(1 << 20, need))
+                        if not chunk:
+                            break
+                        self.spool.write(chunk)
+                        need -= len(chunk)
+                    if need:  # cut where the process was stopped
+                        self.spool.truncate(at)
+                        return
+                    line["at"] = (at, stored)
+                    if left is not None:
+                        left -= stored
                 said.append(line)
-        return said, False
+                if "complete" in line:
+                    return
+        except (OSError, ValueError):
+            return
 
     def model(self, found: dict[str, Any]) -> dict[str, Any]:
         """A model's report as a build's result says it."""
@@ -544,21 +627,69 @@ class Runner:
 
     def answer(self, report: dict[str, Any], outputs: list[dict[str, Any]]) -> Any:
         """`report.json`, then each output at `out/<name>`, then each piece's member at its entry, as a tar: a file of
-        the scratch folder's, read from its start, which goes once it is closed."""
-        answer = tempfile.TemporaryFile(dir=self.scratch)
-        with tarfile.open(fileobj=answer, mode="w", format=tarfile.PAX_FORMAT) as archive:
-            data = json.dumps(report).encode()
-            info = tarfile.TarInfo("report.json")
-            info.size = len(data)
-            archive.addfile(info, io.BytesIO(data))
-            files = [(f"out/{output['name']}", self.work / output["name"]) for output in outputs]
-            for name, path in files + (self.piece_files if "pieces" in report else []):
-                info = tarfile.TarInfo(name)
-                info.size = path.stat().st_size
-                with open(path, "rb") as file:
-                    archive.addfile(info, file)
+        the scratch folder's that has no name, read from its start, which goes once it is closed. Where it cannot be
+        written (a disk the run filled), the tar without the pieces, in memory, as bytes."""
+        try:
+            return self.tar(tempfile.TemporaryFile(dir=self.scratch), report, outputs)
+        except OSError:
+            report.pop("pieces", None)
+            return self.tar(io.BytesIO(), report, outputs).getvalue()
+        finally:
+            self.dropped()
+
+    def tar(self, answer: Any, report: dict[str, Any], outputs: list[dict[str, Any]]) -> Any:
+        try:
+            with tarfile.open(fileobj=answer, mode="w", format=tarfile.PAX_FORMAT) as archive:
+                data = json.dumps(report).encode()
+                info = tarfile.TarInfo("report.json")
+                info.size = len(data)
+                archive.addfile(info, io.BytesIO(data))
+                for output in outputs:
+                    info = tarfile.TarInfo(f"out/{output['name']}")
+                    path = self.work / output["name"]
+                    info.size = path.stat().st_size
+                    with open(path, "rb") as file:
+                        archive.addfile(info, file)
+                for name, offset, size in self.piece_files if "pieces" in report else []:
+                    info = tarfile.TarInfo(name)
+                    info.size = size
+                    self.spool.seek(offset)
+                    archive.addfile(info, self.spool)
+        except BaseException:
+            answer.close()
+            raise
         answer.seek(0)
         return answer
+
+
+def copied(path: Path, into: Any, sha256: str) -> bool:
+    """The bytes of the regular file at `path`, read through no symbolic link at its name, written to `into`: whether
+    their SHA-256 is `sha256`."""
+    try:
+        descriptor = os.open(path, os.O_RDONLY | getattr(os, "O_NOFOLLOW", 0))
+    except OSError:
+        return False
+    digest = hashlib.sha256()
+    with open(descriptor, "rb") as file:
+        if not stat.S_ISREG(os.fstat(file.fileno()).st_mode):
+            return False
+        for chunk in iter(lambda: file.read(1 << 20), b""):
+            digest.update(chunk)
+            into.write(chunk)
+    return digest.hexdigest() == sha256
+
+
+def undumpable() -> None:
+    """This process made one no other process of its user may trace, or read the memory or open the files of
+    (Linux's PR_SET_DUMPABLE 0): a run's leftover process cannot reach the answer it writes, or the pieces it keeps."""
+    if not sys.platform.startswith("linux"):
+        return
+    import ctypes
+
+    try:
+        ctypes.CDLL(None).prctl(4, 0, 0, 0, 0)
+    except (OSError, AttributeError):
+        pass
 
 
 def failed(message: str) -> dict[str, Any]:
@@ -658,11 +789,12 @@ def handler(runner: Runner) -> type[BaseHTTPRequestHandler]:
         def refuse(self, status: int, error: str, hint: str) -> None:
             self.send(status, json.dumps({"error": error, "hint": hint}).encode())
 
-        def ran(self, body: bytes) -> tuple[int, Any, str]:
-            """The answer to a run or a read, worked out while it holds the runner: its status, body and kind."""
+        def ran(self, body: bytes, begun: float) -> tuple[int, Any, str]:
+            """The answer to a run or a read, worked out while it holds the runner: its status, body and kind.
+            `begun`: when its request began to come."""
             try:
                 request = runner.place(body)
-                report, outputs = runner.run(request) if self.path == "/run" else runner.verb(request)
+                report, outputs = runner.run(request, begun) if self.path == "/run" else runner.verb(request)
                 if runner.closing:  # stopped by the machine's stop, not by its caller: no report of it
                     raise Stopping
                 return 200, runner.answer(report, outputs), "application/x-tar"
@@ -681,6 +813,7 @@ def handler(runner: Runner) -> type[BaseHTTPRequestHandler]:
             self.send(503, STOPPING)
 
         def do_POST(self) -> None:  # noqa: N802 -- http.server's name
+            begun = time.monotonic()
             if self.path == "/stop":
                 self.send(200, json.dumps({"stopped": runner.stop()}).encode())
                 return
@@ -700,7 +833,7 @@ def handler(runner: Runner) -> type[BaseHTTPRequestHandler]:
                 return
             with runner.answering:
                 try:
-                    answer = self.ran(body)
+                    answer = self.ran(body, begun)
                 finally:
                     runner.lock.release()  # the run is over: its caller, once answered, finds the runner idle
                 self.send(*answer)
@@ -720,15 +853,20 @@ def main(argv: list[str] | None = None) -> None:
     parser.add_argument("--mesher", type=Path, default=MESHER,
                         help="what names the meshes the image's library makes (mesher.generated.json); none there: a "
                              "build makes no pieces")
+    parser.add_argument("--home", type=Path, default=HOME,
+                        help="the pieces' process's home: an empty folder it cannot write (none there: one of the "
+                             "scratch folder's)")
     parser.add_argument("--producer", type=Path, default=PRODUCER,
                         help="the page's module's manifest (libcad/manifest.json), whose SHA-256 a build's pieces are "
                              "made for; none there: a build makes none")
     args = parser.parse_args(argv)
+    undumpable()
     for limit, value in ((resource.RLIMIT_NPROC, args.max_processes), (resource.RLIMIT_FSIZE, args.max_file_bytes)):
         if value > 0:
             resource.setrlimit(limit, (value, value))
     scratch = args.scratch or Path(tempfile.mkdtemp(prefix="cad-runner-"))
-    runner = Runner(args.work.resolve(), args.python, scratch, producer_of(args.producer), mesher_of(args.mesher))
+    runner = Runner(args.work.resolve(), args.python, scratch, producer_of(args.producer), mesher_of(args.mesher),
+                    args.home if args.home.is_dir() else None)
     server = ThreadingHTTPServer((args.host, args.port), handler(runner))
 
     def close() -> None:

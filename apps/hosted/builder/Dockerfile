@@ -22,8 +22,10 @@ RUN set -eu; \
 # A name lookup fails at once, from the hosts file alone, instead of waiting out a resolver that is not there.
 RUN sed -i 's/^hosts:.*/hosts: files/' /etc/nsswitch.conf
 
+# The pieces' process's home (the runner's --home): empty, and root's, so no run of cad's can write it.
 RUN useradd --system --create-home --uid 10001 cad \
  && mkdir -p /work /cache /opt/cad \
+ && mkdir -m 0555 /opt/cad/home \
  && chown cad:cad /work /cache
 # The runner, what names the meshes the wheel's library makes (generated, committed), and the page's module's manifest
 # where there is one (a pattern that matches nothing copies nothing).
