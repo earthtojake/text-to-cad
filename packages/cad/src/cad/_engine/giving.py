@@ -37,6 +37,12 @@ opens of the description (``open_parts``: the bytes a reader's ``structure()`` o
 asks for it by (``structure/xbf:<the file's state>:<its stem>``), the structure it wrote of the file's version before
 removed. Nothing is written of a file no longer in the state the build left it in. A newer version of the file stops
 it between two parts, the parts it had yet to mesh carried to that version.
+
+**The same pieces, of the file alone** (``page_pieces``): a server that keeps a page's pieces of the documents it
+builds (the hosted service's machine, by ``cad._internal.pieces``) makes them of the file's own bytes in a process of
+its own, waiting on no worker and reading nothing a run's process could have written: libcad makes of the document it
+opens of the file the bytes it makes of the description, so the structure and each mesh are what ``write`` and a
+reader keep, by the same names (``structure_id``, ``mesh_id``).
 """
 
 from __future__ import annotations
@@ -50,9 +56,10 @@ import time
 from collections import OrderedDict
 from dataclasses import dataclass, field
 from pathlib import Path
-from typing import Any, Callable
+from typing import Any, Callable, Iterator
 
-__all__ = ["Giver", "Row", "Writer", "hand", "promised", "rows", "structure_name", "write"]
+__all__ = ["Giver", "Row", "Writer", "hand", "mesh_id", "page_pieces", "promised", "rows", "structure_id", "structure_name",
+           "write"]
 
 # The most bytes, and parts, one frame carries; past them the parts go first, in ``parts`` frames.
 PARTS_BYTES = 8 << 20
@@ -155,10 +162,55 @@ def hand(row: Row) -> str:
         return "taken" if answer["done"].get("taken") else "holds"
 
 
+def structure_id(path: str | os.PathLike, version: str) -> str:
+    """What a page names the structure of the ``.xbf`` at ``path`` by, the file in state ``version`` (its
+    ``CadDocumentFile.version``: here ``ids.stamp``, as the viewer says it; on the hosted service the SHA-256 of its
+    bytes): ``xbf:<version>:<stem>``, the stem the name it is read under."""
+    return f"xbf:{version}:{Path(path).stem}"
+
+
+def mesh_id(key: str, tessellation: str) -> str:
+    """What a page names a part's mesh by: its geometry key and the tessellation it was made at."""
+    return f"{key}@{tessellation}"
+
+
 def structure_name(path: str | os.PathLike, version: str) -> str:
-    """What a page names the structure of the ``.xbf`` at ``path`` by, the file in state ``version`` (``ids.stamp``, as
-    the viewer says it), as a piece kept in a reader's folder (``kept.Parts``)."""
-    return f"structure/xbf:{version}:{Path(path).stem}"
+    """What a page names the structure of the ``.xbf`` at ``path`` by (``structure_id``), as a piece kept in a
+    reader's folder (``kept.Parts``)."""
+    return f"structure/{structure_id(path, version)}"
+
+
+def page_pieces(path: str | os.PathLike, version: str, held: frozenset[str] | set[str] = frozenset()) \
+        -> Iterator[tuple[str, str, bytes | None]]:
+    """What a page reads of the ``.xbf`` at ``path`` (the file in state ``version``), made of its own bytes, with no
+    hand-off and nothing kept read: the pieces ``write`` and the reader would keep of it, by the names a page asks for
+    them by -- its structure (``structure_id``), then, in prototype order, the mesh of each part a reader keeps by its
+    bare key (``serve._kept_by``: a part keyed by its own geometry; a key a file's claims made of several finds none,
+    as a page's read of it in a reader's folder does), at cad's tessellation (``mesh_id``), each once. Each is
+    ``(kind, id, bytes)``; a mesh named in ``held`` is ``(kind, id, None)``, not made. A document libcad opens at
+    another tessellation than cad's gives its structure alone. libcad makes each piece of the document it opens of
+    the file the bytes ``write`` makes of the description the file was saved of, as a reader does."""
+    import cad._libcad
+
+    from cad._engine.mesh_format import TESSELLATION
+    from cad._engine.serve import _kept_by
+
+    with cad._libcad.open(Path(path).read_bytes(), "xbf", Path(path).stem) as document:
+        structure = document.structure()
+        yield "structure", structure_id(path, version), structure
+        parsed = json.loads(structure)
+        if str(parsed.get("tessellation")) != TESSELLATION:
+            return
+        seen: set[str] = set()
+        for prototype in parsed.get("prototypes") or []:
+            key = str(prototype["key"])
+            if key in seen:
+                continue
+            seen.add(key)
+            ident = mesh_id(key, TESSELLATION)
+            if "~" in key or "/" in key or _kept_by(key, document.shape_bytes(prototype["index"])) != key:
+                continue
+            yield "mesh", ident, None if ident in held else document.mesh(prototype["index"])
 
 
 def write(row: Row, go_on: Callable[[], bool] = lambda: True, before: str | None = None) -> dict[str, Any]:

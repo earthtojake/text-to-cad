@@ -11,8 +11,11 @@ run wrote again, is its reader's as the file is. Every test's record is a folder
 
 from __future__ import annotations
 
+import json
 import os
 import shutil
+import subprocess
+import sys
 import tempfile
 import textwrap
 import threading
@@ -22,7 +25,10 @@ from unittest import mock
 
 from cad._engine.snapshot import Still
 from tests.python.packages.cad.engine.test_worker_channel import WorkerCase, awaited
+from tests.python.support.paths import add_sources
 from tests.python.support.render_stills import SIZE
+
+SRC = add_sources()
 
 PLATE = """\
     import build123d as bd
@@ -392,6 +398,55 @@ class DocumentWorkerTest(WorkerCase):
         # Each mesh the bytes a reader makes of the file's own part.
         for key, made in mesh_parts(xbf, {cad._libcad.part_give(shape, canonical=True): shape for shape in shapes}).items():
             self.assertEqual(parts.get(key), made)
+        # What a server that keeps a page's pieces makes of the file's own bytes, by the names a page asks for them by,
+        # is what the viewer's store answers a page of what the worker wrote: the same pieces, the same bytes.
+        from cad._engine.giving import page_pieces
+        from cad._viewer.derived import Store
+
+        made = list(page_pieces(xbf, stamp(xbf.stat())))
+        self.assertEqual([kind for kind, _ident, _data in made], ["structure", "mesh", "mesh"])
+        store = Store("ab" * 32)
+        for kind, ident, data in made:
+            self.assertEqual(store.get(kind, ident), data, ident)
+        held = {ident for kind, ident, _data in made if kind == "mesh"}
+        self.assertEqual({ident for kind, ident, data in page_pieces(xbf, "v", held) if data is None}, held)
+        # Written by a process of its own (``cad._internal.pieces``), under the file's SHA-256: each piece one gzip
+        # member, and the members of all of them, joined, one deflate stream of all of them.
+        import gzip
+        import hashlib
+        import zlib
+
+        from cad._internal import pieces
+
+        version = hashlib.sha256(xbf.read_bytes()).hexdigest()
+        out = Path(tempfile.mkdtemp(dir=self.root))
+        [first_mesh, *_] = sorted(held)
+        (out / "held.json").write_text(json.dumps([first_mesh]), encoding="utf-8")
+        ran = subprocess.run([sys.executable, "-P", "-m", "cad._internal.pieces", "--held", str(out / "held.json"),
+                              str(xbf), str(out / "pieces")], env={**os.environ, "PYTHONPATH": str(SRC)},
+                             capture_output=True, text=True, timeout=120)
+        self.assertEqual(ran.returncode, 0, ran.stderr)
+        said = [json.loads(line) for line in (out / "pieces" / "index.jsonl").read_text(encoding="utf-8").splitlines()]
+        self.assertEqual(said[-1], {"complete": True})
+        expected = {ident: data for _kind, ident, data in page_pieces(xbf, version)}
+        joined = b""
+        for line in said[:-1]:
+            if line.get("held"):
+                self.assertEqual((line["kind"], line["id"]), ("mesh", first_mesh))
+                continue
+            member = (out / "pieces" / line["file"]).read_bytes()
+            self.assertEqual(gzip.decompress(member), expected[line["id"]])
+            self.assertEqual((line["bytes"], line["sha256"]), (len(expected[line["id"]]),
+                                                                hashlib.sha256(expected[line["id"]]).hexdigest()))
+            self.assertTrue(member[:-8].endswith(pieces.JOINED_END))
+            joined += member[len(pieces.HEADER):-10]
+        self.assertEqual([line["id"] for line in said[:-1]], list(expected))
+        self.assertEqual(zlib.decompress(joined + b"\x03\x00", -15),
+                         b"".join(data for ident, data in expected.items() if ident != first_mesh))
+        # Past its most bytes it stops, and says so.
+        self.assertFalse(pieces.collect(xbf, out / "over", frozenset(), 10))
+        self.assertEqual(json.loads((out / "over" / "index.jsonl").read_text(encoding="utf-8").splitlines()[-1]),
+                         {"complete": False, "over": True})
         # A still meshes none of them: they are read from the disk.
         drawn = readers_draw(xbf)
         self.assertEqual((drawn["meshed"], drawn["reused"]["disk"]), (0, 2))

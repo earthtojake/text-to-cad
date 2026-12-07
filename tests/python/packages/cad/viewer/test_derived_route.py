@@ -281,6 +281,17 @@ class DerivedRouteTestCase(unittest.TestCase):
         self.assertEqual(self.served.files(), {})
         self.assertEqual(self.served.request("DELETE", "/api/derived")[0], 405)
 
+    def test_the_names_the_worker_and_a_build_s_pieces_are_kept_by_are_the_page_s(self) -> None:
+        from cad._engine.giving import mesh_id, structure_id
+
+        wire = json.loads(repo_path("packages/core/src/lib/xbf/derived-wire.json").read_text(encoding="utf-8"))
+        named = [entry for entry in wire["names"]["structure"] if entry["format"] == "xbf"]
+        self.assertTrue(named)
+        for entry in named:
+            self.assertEqual(structure_id(entry["file"], entry["version"]), entry["id"])
+        for entry in wire["names"]["mesh"]:
+            self.assertEqual(mesh_id(entry["key"], entry["tessellation"]), entry["id"])
+
     def test_every_read_is_answered_as_the_wire_every_server_of_pieces_keeps_says(self) -> None:
         # The table a page's client and the hosted service's pieces are held to too (``derived-wire.json``): what it
         # says is held put, then each read asked of it as a page asks it, and as a page of the release before did.
