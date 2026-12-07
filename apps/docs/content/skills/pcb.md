@@ -63,7 +63,6 @@ The destination says what is written. A file is written by its suffix: `.step`, 
 ## What it needs
 
 - Reading, plotting, DRC, ERC, every export and every edit run KiCad itself through the `kicad` integration (`cad[kicad]`), installed the first time a board command needs it: about 100 MB to download and 340 MB on disk, once. It runs headless and never opens the KiCad app. A KiCad you installed yourself is never run.
-- Reading a board and editing it start a local KiCad server on a Unix socket in a private temporary folder (a named pipe on Windows); it reaches no network host. A sandbox that refuses local sockets, as Codex's default does, stops that run, and your agent asks you to approve that one run for that socket. DRC, ERC, exports and plots run inside the sandbox.
 
 ## Ask for it
 

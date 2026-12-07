@@ -851,6 +851,27 @@ class StepTest(unittest.TestCase):
         write_document(document.read_bytes(document.saved_bytes(tree, name)), path)
         return path
 
+    def test_a_single_part_is_one_product_with_no_usage_occurrence(self) -> None:
+        import build123d as bd
+        import cad._libcad
+
+        # libcad writes the STEP of every document it reads (``export._by_libcad``), from the document's xbf; this
+        # module's writer only where it does not: the part is one product in both.
+        def by_libcad() -> str:
+            data = document.saved_bytes(document.collect(bd.Box(4, 4, 4), "spline"), "spline")
+            with cad._libcad.open(data, format="xbf", stem="spline") as opened:
+                return opened.export("step").decode("ascii")
+
+        written = {"kernel": lambda: self.write(bd.Box(4, 4, 4), "spline").read_text(encoding="ascii")}
+        if not cad._libcad.unavailable():
+            written["libcad"] = by_libcad
+        for writer, text in written.items():
+            with self.subTest(writer=writer):
+                text = text()
+                self.assertEqual(text.count("PRODUCT('spline'"), 1)
+                self.assertNotIn("PRODUCT('part1'", text)
+                self.assertNotIn("NEXT_ASSEMBLY_USAGE_OCCURRENCE", text)
+
     def test_a_colour_written_to_step_reads_back_as_written(self) -> None:
         import build123d as bd
 

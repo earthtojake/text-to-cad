@@ -13,9 +13,10 @@
                                         "id": "<document id>", "name": "plate.xbf"}}}}
 
 A project is a folder a person opened as one, keyed by ``ids.derived_id`` of its canonical ``root``. A file is
-a CAD file a page opened, a person pinned, a run wrote as a model's ``.xbf``, ``cad push`` pushed or ``cad clone``
-wrote, keyed by ``ids.file_id`` of its canonical ``path``: ``created`` when the library first knew it, ``opened``
-once a page opened it, ``pinned`` only when true, ``reached`` only while a page named it by another path that still
+a CAD file a page opened, a launch named (``cad viewer FILE``: its link outlives the engine that printed it), a
+person pinned, a run wrote as a model's ``.xbf``, ``cad push`` pushed or ``cad clone`` wrote, keyed by
+``ids.file_id`` of its canonical ``path``: ``created`` when the library first knew it, ``opened`` once a page opened
+it, ``pinned`` only when true, ``reached`` only while a page named it by another path that still
 reaches it (a file in a linked folder); ``remote`` only once it is pushed, by each remote's origin: its file there
 (the document's id, the file's name and the revision last pushed) and, once shared, the share's id and link;
 ``origin`` only for a file a clone wrote, the link it came from and whether the account owns it, with, of one it

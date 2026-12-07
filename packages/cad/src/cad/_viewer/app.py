@@ -194,7 +194,8 @@ class EngineApp:
     def launch(self, options):
         """A launch of the one page (``cad viewer``, a text-only host's link, the dev client's
         ``--api-only``): each file it names (``files``: on-disk CAD files, a relative one read from its
-        folder, ``start``) is registered and given its page, ``/p/<id>``, and each
+        folder, ``start``) is registered, known to the library so that its page outlives this engine, and given
+        its page, ``/p/<id>``, and each
         folder it names is opened as a project (``projects``: ``{id, name, root, made, url}``, ``projects.py``), its ``url`` the
         home at that project. The launch's ``url`` is the first file's page, else the first project's, else the home's
         (``home``), each with the link (``link``), which ``token`` is too -- the user's token itself only for the dev
@@ -227,6 +228,13 @@ class EngineApp:
         link = self.link()
         for document in documents:
             document['url'] = f'{self.server.url}{document_page(document["id"])}?token={link}'
+            # Known to the library (``Library.know``), so the link printed outlives this engine: one that starts
+            # later finds the file by its entry (``CadApp._file_of``), though no page opened it. A library this
+            # launch cannot write leaves the link this engine's alone: never a failed launch.
+            try:
+                app.library.know(document['file'])
+            except OSError:
+                pass
         for project in projects:
             # The page's own address for a project (``apps/web``'s ``fileParam.js``): the home at the project.
             project['url'] = f'{self.server.url}/?' + urlencode([('project', project['id']), ('token', link)])
