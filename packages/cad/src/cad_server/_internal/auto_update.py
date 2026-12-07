@@ -48,8 +48,9 @@ update due by the feed as last read, never a network wait (``restart``: the star
 failed, the feed read first where an hour has passed (``after_failed_start``): a release whose server cannot start
 still updates. The server's tending only reads the feed (``updates.refresh``). A server never restarted, whose person
 never asks, stays on the release it runs, the button showing the update and ``notice`` and ``cad doctor`` saying so.
-Nothing waits for what is in flight: the update stops the server at once, as ``cad server stop`` does, and a command
-it cuts short says cad updated itself while it ran.
+Nothing waits for what is in flight: the update stops the server, as ``cad server stop`` does -- on Windows at
+once, before the upgrade; elsewhere after it, so a service manager that stops the update with the server cannot
+kill it before it upgrades -- and a command it cuts short says cad updated itself while it ran.
 
 **The trigger** (``trigger``) begins the update in one step across processes (``_claim``, under the state folder's
 lock): where an attempt is underway none begins (an automatic update) or it is joined (``cad update``); else the

@@ -31,7 +31,11 @@ repairs it where it fails anyway. In order (``update``):
 
    a. Refused, nothing touched: on Windows inside an app package (``places.packaged``), cause ``packaged``; run from
       the environment it would replace, cause ``helper_start``.
-   b. The server that answers stopped at once, as ``cad server stop`` stops it (``stop``).
+   b. The server that answers stopped, as ``cad server stop`` stops it (``stop``): on Windows before the
+      upgrade -- a running program's files cannot be replaced there --; elsewhere after it, so a service manager
+      that stops the update with the server (its control group: a new session is no escape from it) cannot kill
+      the worker before it upgrades. A supervisor restarts the server on the new release; without one the worker
+      starts it as it does today (f).
    c. On Windows, the installer's bin ``cad.exe`` (``tool_command``) moved aside, so a
       new ``cad`` fails at once rather than open the files being replaced, and the environment's own
       ``Scripts\\cad.exe`` beside it: a process spared that runs it (the starter, where something started the server
@@ -264,7 +268,9 @@ def same(one, other):
 def switch(told, run, log, system=None, mark=lambda phase: None):
     """Step 2 (see the module): the environment upgraded in place to ``target`` (with none named, the newest the
     requirement allows), checked, and repaired where that fails. ``system``: Windows' process calls (``Windows``; a
-    test's stand-in); ``mark``: the record's phase kept (``Beat.mark``)."""
+    test's stand-in); ``mark``: the record's phase kept (``Beat.mark``). The server that answers is stopped before
+    the upgrade on Windows, whose files a running program holds, and after it elsewhere, so a service manager
+    that stops the update with the server cannot kill the worker before it upgrades."""
     target = told.get("target")
     named_ = {"release": target or "latest"}
     if places.packaged():
@@ -276,10 +282,12 @@ def switch(told, run, log, system=None, mark=lambda phase: None):
                 "detail": "refused: this worker runs from the environment it would replace, and nothing was changed"}
     command = tool_command(told, run)
     server = answering()
-    if server is not None:
-        stop(server, log)
     wanted = server is not None or told.get("start") is True
+    if WINDOWS and server is not None:
+        stop(server, log)
     code, said, left = upgrade(told, run, installing(told), command, log, system)
+    if not WINDOWS and server is not None:
+        stop(server, log)
     if WINDOWS and code != 0 and not left and classify(code, said) in ("in_use", "denied") \
             and auto_update.installed(prefix) == told["from"] and not unrecorded(prefix):
         # A ``cad`` Windows was still starting as the bin command was moved aside is among the processes only after
