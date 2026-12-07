@@ -3,7 +3,9 @@
 # runner, on port 8080, as an unprivileged user. It holds no credential, and the container reaches no network.
 #
 # The wheel is not in the repository: the deploy puts the one the wheels workflow built for this commit (manylinux_2_28
-# x86_64) in wheels/ beside this file before it builds the image.
+# x86_64) in wheels/ beside this file before it builds the image, and beside it libcad-manifest.json, the manifest of
+# the page's module the service serves (its viewer's libcad/manifest.json), which names the module a build's pieces are
+# made for (the runner's --producer). An image built without it makes none.
 FROM python:3.14-slim-trixie
 
 # The kernel's OpenGL library and the stills' font: the stills are drawn in software, with no display.
@@ -23,7 +25,8 @@ RUN sed -i 's/^hosts:.*/hosts: files/' /etc/nsswitch.conf
 RUN useradd --system --create-home --uid 10001 cad \
  && mkdir -p /work /cache /opt/cad \
  && chown cad:cad /work /cache
-COPY runner.py /opt/cad/runner.py
+# The runner, and the page's module's manifest where there is one (a pattern that matches nothing copies nothing).
+COPY runner.py libcad-manifest.jso[n] /opt/cad/
 
 # The working folder and the library's cache on the instance's disk, the cache kept as long as the machine is awake.
 ENV CAD_CACHE_DIR=/cache \

@@ -169,6 +169,14 @@ jobs:
           python scripts/release/wheel_contents.py build apps/hosted/builder/wheels --platform manylinux_2_28_x86_64
           ls -l apps/hosted/builder/wheels
 
+      # Beside it, the manifest of the page's module the Worker serves (the viewer's libcad/manifest.json): the machine
+      # makes a build's pieces for that module, and the Worker keeps only pieces made for its own.
+      - name: Give the machine the page's module
+        run: |
+          cp apps/web/dist/libcad/manifest.json apps/hosted/builder/libcad-manifest.json
+          cmp apps/web/dist/libcad/manifest.json apps/hosted/viewer/libcad/manifest.json
+          jq -e '.module.sha256 | test("^[0-9a-f]{64}$")' apps/hosted/builder/libcad-manifest.json
+
       # Each resource made where the account has none of its name, so a first deploy needs nothing made by hand and
       # a later one changes nothing: the database (before its migrations), the KV namespace, whose id is written
       # into this run's copy of wrangler.jsonc (never committed), and the files bucket, its lifecycle rule

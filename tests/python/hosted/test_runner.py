@@ -112,6 +112,30 @@ if __name__ == "__main__":
 # A model that fails, its .xbf declared outside the project: it writes nothing, there or anywhere.
 FAILS_AWAY = BAD.replace("@xbf\n", '@xbf("../../bad.xbf")\n')
 
+# A plate and its two pegs: one document, its parts' meshes for a page.
+PEGS = """\
+import build123d as bd
+from cad import xbf
+
+
+@xbf
+def pegs():
+    block = bd.Box(40, 20, 6)
+    block.label = "block"
+    peg = bd.Pos(0, 0, 8) * bd.Cylinder(3, 10)
+    peg.label = "peg"
+    wide = bd.Pos(12, 0, 8) * bd.Cylinder(5, 10)
+    wide.label = "wide"
+    return bd.Compound(children=[block, peg, wide], label="pegs")
+
+
+if __name__ == "__main__":
+    pegs()
+"""
+
+# The module a page that reads the machine's pieces runs, as the image's manifest names it.
+PRODUCER = "5e" * 32
+
 SLOW = """\
 import time
 
@@ -171,9 +195,11 @@ def start_runner(root: Path) -> tuple[subprocess.Popen[str], dict[str, str], str
     env = {**os.environ, "PYTHONPATH": SOURCE_PATH, "CAD_RUNTIME_DIR": str(root / "engine"),
            "CAD_STATE_DIR": str(root / "state"), "CAD_CACHE_DIR": str(root / "cache"),
            "CAD_UPDATE_CHECK": "0", "CAD_TELEMETRY": "0"}
+    manifest = root / "libcad-manifest.json"
+    manifest.write_text(json.dumps({"module": {"wasm": "libcad.wasm", "sha256": PRODUCER, "bytes": 1}}), encoding="utf-8")
     runner = subprocess.Popen(
         [sys.executable, str(RUNNER), "--host", "127.0.0.1", "--port", "0", "--work", str(root / "work"),
-         "--scratch", str(root / "runner")], env=env, stdout=subprocess.PIPE, text=True)
+         "--scratch", str(root / "runner"), "--producer", str(manifest)], env=env, stdout=subprocess.PIPE, text=True)
     line = runner.stdout.readline()
     return runner, env, f"http://127.0.0.1:{int(line.split()[-1])}"
 
@@ -317,6 +343,54 @@ class RunnerTest(unittest.TestCase):
         [model] = report["models"]
         self.assertEqual((model["ok"], model["xbf"], model["notice"]), (False, None, None))
 
+    def test_a_build_asked_for_its_pieces_answers_what_a_page_reads_of_each_xbf_it_kept(self) -> None:
+        import gzip
+
+        from cad._engine.giving import page_pieces
+
+        files = {"parts/pegs.py": PEGS.encode()}
+        report, sent = self.build("parts/pegs.py", files, pieces={"held": [], "max_bytes": 1 << 26})
+        self.assertIsNone(report["error"], report["stderr"])
+        xbf = sent["parts/pegs.xbf"]
+        made = Path(self.folder.name) / "pegs.xbf"
+        made.write_bytes(xbf)
+        version = hashlib.sha256(xbf).hexdigest()
+        expected = [(kind, ident, data) for kind, ident, data in page_pieces(made, version)]
+        self.assertEqual([kind for kind, _ident, _data in expected], ["structure", "mesh", "mesh", "mesh"])
+        self.assertEqual(expected[0][1], f"xbf:{version}:pegs", "named as a page names the file's structure")
+        [document] = report["pieces"]["documents"]
+        self.assertEqual(report["pieces"]["producer"], PRODUCER)
+        self.assertEqual((document["name"], document["sha256"], document["complete"]), ("parts/pegs.xbf", version, True))
+        self.assertEqual([(piece["kind"], piece["id"]) for piece in document["pieces"]],
+                         [(kind, ident) for kind, ident, _data in expected])
+        for piece, (_kind, _ident, data) in zip(document["pieces"], expected):
+            member = sent[piece["entry"]]
+            self.assertEqual(gzip.decompress(member), data)
+            self.assertEqual((piece["bytes"], piece["sha256"], piece["stored"]),
+                             (len(data), hashlib.sha256(data).hexdigest(), len(member)))
+        self.assertEqual(sorted(sent), sorted(["parts/pegs.xbf"] + [piece["entry"] for piece in document["pieces"]]))
+
+        # Built again, warm: the meshes the service holds are named, not sent; a document whose members would pass
+        # what is left of the bytes has none; a build that asks for none, as an earlier service's, gets none.
+        files["parts/pegs.py"] = PEGS.replace("Cylinder(5, 10)", "Cylinder(6, 10)").encode()
+        held = [ident for kind, ident, _data in expected[1:]]
+        report, sent = self.build("parts/pegs.py", files, pieces={"held": held, "max_bytes": 1 << 26})
+        [document] = report["pieces"]["documents"]
+        said = {piece["id"]: piece for piece in document["pieces"]}
+        self.assertEqual(sum(1 for piece in said.values() if piece.get("held")), 2, "the block and the narrow peg")
+        self.assertEqual([piece["kind"] for piece in said.values() if "entry" in piece], ["structure", "mesh"])
+        self.assertTrue(all(piece["entry"] in sent for piece in said.values() if "entry" in piece))
+        report, sent = self.build("parts/pegs.py", files, pieces={"held": [], "max_bytes": 1000})
+        self.assertEqual((report["error"], report["pieces"]["documents"]), (None, []))
+        self.assertEqual(sorted(sent), ["parts/pegs.xbf"])
+        report, sent = self.build("parts/pegs.py", files)
+        self.assertNotIn("pieces", report)
+        self.assertEqual(sorted(sent), ["parts/pegs.xbf"])
+        # Kept whole for its size, a build sends none.
+        report, sent = self.build("parts/pegs.py", files, max_bytes=100, pieces={"held": [], "max_bytes": 1 << 26})
+        self.assertEqual((report["error"]["reason"], sent), ("too_large", {}))
+        self.assertNotIn("pieces", report)
+
     def test_documents_past_the_build_bytes_are_refused_whole(self) -> None:
         report, files = self.build("parts/bracket.py", {"parts/bracket.py": BRACKET.encode()}, max_bytes=1000)
         self.assertEqual((report["error"]["reason"], report["outputs"], files), ("too_large", [], {}))
@@ -396,6 +470,28 @@ class RunnerAnswerTest(unittest.TestCase):
             self.assertEqual((refused.exception.code, json.loads(refused.exception.read())["error"]),
                              (400, "bad_request"))
         self.assertEqual(held, [False])
+
+
+class RunnerProducerTest(unittest.TestCase):
+    """The module a build's pieces are made for is the one the image's manifest names; an image with none, or one
+    that names none, makes none."""
+
+    def test_the_producer_is_the_manifest_s_module(self) -> None:
+        import importlib.util
+
+        spec = importlib.util.spec_from_file_location("hosted_runner", RUNNER)
+        module = importlib.util.module_from_spec(spec)
+        spec.loader.exec_module(module)
+        folder = temporary_directory(prefix="runner-producer-")
+        self.addCleanup(folder.cleanup)
+        manifest = Path(folder.name) / "manifest.json"
+        self.assertIsNone(module.producer_of(manifest))
+        for written, named in ((json.dumps({"module": {"sha256": PRODUCER}}), PRODUCER),
+                               (json.dumps({"module": {"sha256": "not a digest"}}), None), ("{", None),
+                               (json.dumps({"module": None}), None)):
+            manifest.write_text(written, encoding="utf-8")
+            self.assertEqual(module.producer_of(manifest), named, written)
+        self.assertEqual(module.PRODUCER, Path("/opt/cad/libcad-manifest.json"))
 
 
 class RunnerStopTest(unittest.TestCase):
