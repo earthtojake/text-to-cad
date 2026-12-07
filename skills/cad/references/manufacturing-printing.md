@@ -67,6 +67,9 @@ cad stl dfm stand.stl --technology fdm --material petg --candidates
   height. Other bed shapes use their rectangular bounding box and printable height. Excluded zones
   are not checked. A preset that holds only its differences from a parent (`inherits`) has no volume: give a 3MF the
   slicer saved. Ask the person for the file rather than copying the printer's numbers.
+  `CAD_PRINTER` names the same kind of file and is used where no `--printer` is given (`--printer`,
+  `--build-volume` and `--nozzle` win; the verdict names `CAD_PRINTER` as the source). One that cannot be
+  read is an error, never 200 mm; another technology than FDM ignores it.
 - `--layer-height`: stair-stepping and, on FDM, a lying skin's layers. `--nozzle` (FDM): the wall
   minimum, two beads of it (0.4 mm assumed, and said, where none is given).
 - `--angle-limit`: the printer's own self-supporting angle, from its datasheet, in place of the
