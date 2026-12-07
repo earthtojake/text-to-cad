@@ -321,27 +321,36 @@ class EngineApp:
         dist = '' if options.get('api_only') else resolve_dist_dir(options.get('dist') or '')
         if not options.get('api_only') and not dist:
             return {'failed': 'The viewer client is not built; build apps/web or install the cad wheel'}
+        with self.lock:
+            reused = self._default is not None
+            app = self.default_app(dist or None)
         try:
-            documents = [self.document(name, start) for name in options.get('files') or []]
+            documents = [self.document(name, start, app) for name in options.get('files') or []]
         except ValueError as error:
             # With the ``cad`` command's reason for a FILE it does not open (``main.Unopened``), which the
             # launcher exits by.
             return {'failed': str(error), **({'reason': error.reason} if isinstance(error, Unopened) else {})}
         with self.lock:
-            reused = self._default is not None
-            app = self.default_app(dist or None)
             app.start = to_posix_path(start)
         link = self.link()
         for document in documents:
             document['url'] = f'{self.server.url}/{document["id"]}?token={link}'
+            if document['file'] is not None:
+                # Its record (``RecentStore.registered``), so the link printed outlives this engine. One the
+                # state folder will not take leaves the link this engine's alone, as before: never a failed launch.
+                try:
+                    app.recents.registered(self.server.file_of(document['id']))
+                except OSError:
+                    pass
         return {'ok': True, 'url': documents[0]['url'] if documents else f'{self.server.url}/?token={link}',
                 'apiUrl': self.server.url, 'token': self.token if options.get('api_only') else link,
                 'port': self.server.port, 'pid': os.getpid(),
                 'start': app.start, 'documents': documents, 'action': 'reused' if reused else 'started'}
 
-    def document(self, name, start):
+    def document(self, name, start, app):
         """A file or an id a launch names, as ``{id, file}``: a file registered by its canonical path
-        (its id derived from it), an id taken as the engine holds it. ``Unopened`` (a ``ValueError``) for
+        (its id derived from it), an id taken as the engine holds it, or as the page ``app`` finds a
+        file's by its record after a restart. ``Unopened`` (a ``ValueError``) for
         another: an id the engine does not hold, or a FILE the viewer does not open (``main.unopened``, the
         rule the launcher refuses one by before it asks)."""
         from cad.engine.ids import is_id
@@ -351,7 +360,7 @@ class EngineApp:
         if is_id(name):
             if not self.server.holds(name):
                 self.server.revive(name)  # a document the engine's cache holds, after a restart
-            if not (self.server.holds(name) or self.server.file_of(name)):
+            if not (self.server.holds(name) or self.server.file_of(name) or app._file_of(name)):
                 raise Unopened(f'no document {name} is held', 'not_found')
             return {'id': name, 'file': self.server.file_of(name)}
         refused = unopened(name, start)

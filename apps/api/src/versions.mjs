@@ -28,12 +28,12 @@
  *   2. is at least an hour old by PyPI's own upload time (`upload-time`) of every unyanked file of it: the hour in
  *      which a bad release can be held before any computer installs it. A file with no usable upload time makes
  *      its release not old enough;
- *   3. is not held: `held` is a set of `X.Y.Z` the feed never names, from the Vercel project's `CAD_HELD_RELEASES`
+ *   3. is not held: `held` is a set of `X.Y.Z` the feed never names, from the Worker's `CAD_HELD_RELEASES`
  *      (`heldOf`, README "Holding a release").
  * A release that is held or too new is passed over, never answered as nothing: each address names the newest
  * release that qualifies (and `/v1/versions`, the newest below 0.12.0 that does).
  *
- * Each instance keeps what it last read for a few minutes, and keeps answering it while PyPI fails. With
+ * Each isolate keeps what it last read for a few minutes, and keeps answering it while PyPI fails. With
  * nothing read yet and PyPI failing, there is no feed (`null`): the handler answers 503, which a released
  * server takes as a check that failed -- silently, keeping the feed it last read, and trying again an hour
  * later. `fetch` and `now` are handed in, so the tests need no network and no clock.
@@ -48,7 +48,7 @@ const RELEASE = /^(0|[1-9]\d*)\.(0|[1-9]\d*)\.(0|[1-9]\d*)$/; // `cad_server/upd
 const FILE = /^cadgen-([^-]+?)(?:-.+\.whl|\.tar\.gz|\.zip)$/; // a wheel's or an sdist's name, and its version
 const UPLOADED = /^\d{4}-\d{2}-\d{2}T\d{2}:\d{2}:\d{2}(?:\.\d+)?(?:Z|[+-]\d{2}:\d{2})$/; // PEP 700's ISO 8601
 const TIMEOUT_MS = 3000; // well inside the server's own wait (5 s): a PyPI that hangs is a PyPI that failed
-const FRESH_MS = 5 * 60 * 1000; // the edge keeps a reply far longer (handler.mjs); this only spares PyPI
+const FRESH_MS = 5 * 60 * 1000; // each location keeps a reply far longer (cache.mjs); this only spares PyPI
 
 const parts = version => version.split('.').map(Number);
 const newer = (a, b) => {
@@ -63,7 +63,7 @@ const uploadedAt = file => {
 };
 
 /**
- * The releases `X.Y.Z` the Vercel project holds back: `CAD_HELD_RELEASES`, versions separated by commas or
+ * The releases `X.Y.Z` the Worker holds back: `CAD_HELD_RELEASES`, versions separated by commas or
  * spaces. Anything else in it is ignored, and logged so a typo is seen.
  */
 export function heldOf(env = {}, log = console.error) {

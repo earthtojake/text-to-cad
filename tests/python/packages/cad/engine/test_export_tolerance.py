@@ -147,7 +147,7 @@ class ExportToleranceTest(unittest.TestCase):
 
         with mock.patch.object(mesh, "mesh_shape", leaving_a_face):
             translate(self.xbf, None, self.folder / "told.glb", told=lines.append, angle=5)
-        self.assertEqual(lines, ["told.glb: 1 face of part1 left without triangles meshing to within 5 degrees"])
+        self.assertEqual(lines, ["told.glb: 1 face of tube left without triangles meshing to within 5 degrees"])
 
     def test_a_server_too_old_for_an_option_is_said_by_the_option_it_did_not_honour(self) -> None:
         target = self.folder / "old.stl"

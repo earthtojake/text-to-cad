@@ -31,7 +31,8 @@ browser: made here, in the environment the host gave this process, never in the 
   cad's one line
   (``client.NotRunning``, ``client.OtherRelease``, ``client.Unanswered``), which the agent reads and relays; any other
   request a JSON-RPC error carrying it. Where the start could not install cad (``install``), that line is
-  ``NOT_INSTALLED``. The host's ``initialize`` is answered within ``ANSWER_SECONDS`` in every case:
+  ``NOT_INSTALLED``; where it failed otherwise, ``client.NotRunning``'s line ends with why, in parentheses
+  (``Holder``). The host's ``initialize`` is answered within ``ANSWER_SECONDS`` in every case:
   greeted here, as while the start runs, where the server does not answer in time.
 """
 from __future__ import annotations
@@ -264,6 +265,10 @@ class Holder:
             LOG.info("%s", start_server())
         except Exception as error:  # noqa: BLE001 - said here, and to each request that needs the server (``Proxy``)
             LOG.info("%s", error)
+            if not isinstance(error, client.NotRunning):  # ``install``'s line says it already
+                # Why the start failed, which this log alone would otherwise keep: every request that finds no server
+                # says it after cad's line (an app's views show nothing else).
+                client.NOT_RUNNING = f"{client.NOT_RUNNING} ({error})"
         finally:
             self.started.set()
         while True:
