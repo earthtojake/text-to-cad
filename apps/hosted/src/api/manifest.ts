@@ -46,8 +46,10 @@ export const PIECES_FORMAT = "cad-pieces/1";
  * 706 parts: its largest mesh 4.0 MiB, its structure 1.8 MiB; the robot arm's largest mesh 0.5 MiB); a longer one the
  * page derives. (A local viewer keeps up to 256 MiB of each, cad's `derived.KINDS`.) */
 export const PIECE_KINDS = { structure: 32 * 1024 * 1024, mesh: 32 * 1024 * 1024 } as const;
-/** The most pieces a revision's index holds (its JSON some 4 MiB at most): past it, a document has none. */
-export const PIECES_MOST = 20_000;
+/** The most pieces a revision's index holds: past it, a document has none. Some seven times the hypercar's 694 meshes,
+ * and its JSON some 1 MiB at most, so the indexes read at once in one isolate (one a read of another revision) stay far
+ * inside its memory (one of 20,000 was some 7 MiB parsed). */
+export const PIECES_MOST = 5_000;
 /** The shortest a piece's gzip member is: its header (10 bytes), an empty block and the last (6), its trailer (8). */
 export const MEMBER_LEAST = 24;
 

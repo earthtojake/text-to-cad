@@ -3,7 +3,7 @@ import { env } from "cloudflare:workers";
 import { afterEach, describe, expect, it } from "vitest";
 
 import WIRE from "../../../packages/core/src/lib/xbf/derived-wire.json";
-import { PIECE_KINDS } from "../src/api/manifest";
+import { checkPieces, PIECE_KINDS, PIECES_MOST } from "../src/api/manifest";
 import { answering, crc32Combine } from "../src/api/pieces";
 import { newId } from "../src/ids";
 import { type BuildJob, MESHER, pageModule, runBuild, STRUCTURER } from "../src/objects/runs";
@@ -535,5 +535,22 @@ describe("a revision's pieces, read", () => {
       expect(toHex(fromHex(toHex(new Uint8Array(await new Response(new Blob([bytes]).stream()
         .pipeThrough(new DecompressionStream("gzip"))).arrayBuffer()))))).toBe(read.answer);
     }
+  });
+});
+
+describe("a revision's pieces' index", () => {
+  it("holds 5,000 pieces at most, so the indexes one isolate parses at once stay small", () => {
+    expect(PIECES_MOST).toBe(5_000);
+    const pack = "a".repeat(64);
+    const indexOf = (count: number) => ({
+      format: "cad-pieces/1", structurer: STRUCTURER, mesher: MESHER, document: "b".repeat(64),
+      pieces: { mesh: Object.fromEntries(Array.from({ length: count }, (_, at) =>
+        [`${at.toString(16).padStart(32, "0")}@0.25-28.5`, { sha256: "c".repeat(64), bytes: 100, at: [[pack, at * 40, 40]] }])) },
+    });
+    const most = indexOf(PIECES_MOST);
+    expect(checkPieces(most)).toMatchObject({ index: most });
+    // Its JSON, of the names a page gives meshes, some 1 MiB.
+    expect(JSON.stringify(most).length).toBeLessThan(1.5 * 1024 * 1024);
+    expect(checkPieces(indexOf(PIECES_MOST + 1))).toEqual({ problem: `A pieces' index holds at most ${PIECES_MOST} pieces.` });
   });
 });

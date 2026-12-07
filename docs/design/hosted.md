@@ -170,7 +170,7 @@ and the ranges of the account's packs its gzip member lies in. They count in the
 manifest's packs do. A commit keeps them only where their index is of its shape, of the revision's own document, each
 pack held and each range inside it, and the account within its stored bytes with them; else the revision is committed
 without them: pieces never fail a commit (a pack only they name, swept between the commit's checks and its rows, is
-the revision committed once more without them). An index holds 20,000 pieces at most (`PIECES_MOST`), each 32 MiB at
+the revision committed once more without them). An index holds 5,000 pieces at most (`PIECES_MOST`: some seven times the hypercar's 694 meshes, its JSON some 1 MiB, so the indexes parsed at once in one isolate stay far inside its memory), each 32 MiB at
 most (`PIECE_KINDS`: some eight times the largest measured, the hypercar's 706 parts, its largest mesh 4.0 MiB and its
 structure 1.8 MiB, the robot arm's largest mesh 0.5 MiB; a longer one the page derives), and each member between the
 shortest a gzip member is and the longest deflate makes of its bytes (`MEMBER_LEAST`, `memberMost`). A revision without them is read as ever: the page derives what it reads.
@@ -542,7 +542,7 @@ RPC from the Worker:
 A build places the module, its inputs and every document the module's last build wrote, each at its name, and runs the
 module. Where the Worker serves a page (its view core's `libcad/manifest.json`), it asks the machine for each `.xbf`'s
 pieces, naming the meshes held already (`held`: those of the module's documents' last
-revisions whose `mesher` is the Worker's, 20,000 at most) and the most bytes their members come to (`max_bytes`:
+revisions whose `mesher` is the Worker's, 5,000 at most) and the most bytes their members come to (`max_bytes`:
 `MAX_PIECES_BYTES`, 256 MiB, or what the account's stored bytes leave, if less; none asked where they leave none); it
 keeps a document's pieces only where its report's meshes are of the Worker's `mesher` (its structure only where of the
 Worker's `structurer`), each piece's member sent as said and of its form (a piece past its kind's most, or its member longer
