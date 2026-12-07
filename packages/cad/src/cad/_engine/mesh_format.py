@@ -8,8 +8,12 @@ from __future__ import annotations
 import math
 import struct
 from dataclasses import dataclass, field
+from typing import TYPE_CHECKING
 
-import numpy as np
+# numpy is loaded by a mesh's bytes alone (``Mesh.to_bytes``, ``Mesh.from_bytes``): what names a kept mesh or structure
+# (``meshed_by``, ``structured_by``) is read where numpy is not installed, as the generated files' check reads it.
+if TYPE_CHECKING:
+    import numpy as np
 
 # The tessellation (``mesh.py`` says why): a deviation of 0.25 (per cent of the box's mean side,
 # its summed sides /300 as FreeCAD writes its own default of 0.5) and FreeCAD's angular deflection
@@ -93,6 +97,8 @@ class Mesh:
                                               self.edge_points, self.vertices))
 
     def to_bytes(self) -> bytes:
+        import numpy as np
+
         arrays = [np.ascontiguousarray(self.positions, "<f4"), np.ascontiguousarray(self.normals, "<f4"),
                   np.ascontiguousarray(self.indices, "<u4"), np.ascontiguousarray(self.faces, "<u4"),
                   np.ascontiguousarray(self.edges, "<u4"), np.ascontiguousarray(self.edge_points, "<f4"),
@@ -112,6 +118,8 @@ class Mesh:
         (magic, version, *rest) = HEADER.unpack_from(data)
         if magic != MAGIC or version != VERSION:
             raise ValueError("not a mesh buffer")
+        import numpy as np
+
         counts, offsets, (linear, angular) = rest[:6], rest[6:13], rest[13:15]
         nodes, indices, faces, edges, points, vertices = counts
 
