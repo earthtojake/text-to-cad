@@ -362,6 +362,42 @@ class RunnerTest(unittest.TestCase):
             self.assertEqual((status, json.loads(answer)["error"]), (400, "bad_request"), body[:120])
 
 
+class RunnerAnswerTest(unittest.TestCase):
+    """A run is over before its answer is written: the runner is let go first, so a caller that has read its answer
+    and sends the next request (as the account's object does, one at a time) is never answered `409 busy`. Held in
+    this process, where the handler's write is watched: the runner's own module, served on a free port."""
+
+    def test_the_runner_is_idle_when_its_answer_is_written(self) -> None:
+        import importlib.util
+        from http.server import ThreadingHTTPServer
+
+        spec = importlib.util.spec_from_file_location("hosted_runner", RUNNER)
+        module = importlib.util.module_from_spec(spec)
+        spec.loader.exec_module(module)
+        folder = temporary_directory(prefix="runner-answer-")
+        self.addCleanup(folder.cleanup)
+        runner = module.Runner(Path(folder.name) / "work", sys.executable, Path(folder.name) / "runner")
+        held: list[bool] = []
+
+        class Watched(module.handler(runner)):
+            def send(self, status: int, body: bytes, kind: str = "application/json") -> None:
+                held.append(runner.lock.locked())
+                super().send(status, body, kind)
+
+        server = ThreadingHTTPServer(("127.0.0.1", 0), Watched)
+        threading.Thread(target=server.serve_forever, daemon=True).start()
+        self.addCleanup(server.server_close)
+        self.addCleanup(server.shutdown)
+        request = urllib.request.Request(f"http://127.0.0.1:{server.server_address[1]}/run", data=b"not a tar",
+                                         method="POST")
+        with self.assertRaises(urllib.error.HTTPError) as refused:
+            urllib.request.urlopen(request, timeout=30)
+        with refused.exception:
+            self.assertEqual((refused.exception.code, json.loads(refused.exception.read())["error"]),
+                             (400, "bad_request"))
+        self.assertEqual(held, [False])
+
+
 class RunnerStopTest(unittest.TestCase):
     """The machine's stop: at its sleep the platform sends the runner, the container's PID 1, SIGTERM. PID 1 dies of
     no signal it does not handle, so the runner handles it: every process the runs started ended, the run going

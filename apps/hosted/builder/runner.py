@@ -62,6 +62,8 @@ OUTPUT_CHARACTERS = 20_000
 MAX_REQUEST_BYTES = 300 * 1024 * 1024
 # The environment's mark on every process a run starts.
 MARK = "CAD_RUNNER_RUN"
+# The answer to a run the machine's stop ended: its caller sends it again.
+STOPPING = json.dumps({"error": "stopping", "hint": "The machine is stopping: send the run again."}).encode()
 # A PEP 723 block (the reference expression of the specification).
 PEP723 = re.compile(r"(?m)^# /// (?P<type>[a-zA-Z0-9-]+)$\s(?P<content>(^#(| .*)$\s)+)^# ///$")
 
@@ -81,7 +83,11 @@ class Runner:
         self.work = work
         self.python = python
         self.scratch = scratch
+        # Held by the run going, which `/health` calls busy. It is let go once the run is over and before its answer
+        # is written, so a caller that has read its answer finds the runner idle: the next request it sends is never
+        # `409 busy`. `answering` is taken before it is let go and held until the answer is out.
         self.lock = threading.Lock()
+        self.answering = threading.Lock()
         self.process: subprocess.Popen[bytes] | None = None
         # Every process a run starts carries this mark, the runner's own: an engine's worker a run started serves the
         # next runs of its script too, so stopping one run stops every process any run left.
@@ -487,6 +493,19 @@ def handler(runner: Runner) -> type[BaseHTTPRequestHandler]:
         def refuse(self, status: int, error: str, hint: str) -> None:
             self.send(status, json.dumps({"error": error, "hint": hint}).encode())
 
+        def ran(self, body: bytes) -> tuple[int, bytes, str]:
+            """The answer to a run or a read, worked out while it holds the runner: its status, body and kind."""
+            try:
+                request = runner.place(body)
+                report, outputs = runner.run(request) if self.path == "/run" else runner.verb(request)
+                if runner.closing:  # stopped by the machine's stop, not by its caller: no report of it
+                    raise Stopping
+                return 200, runner.answer(report, outputs), "application/x-tar"
+            except Refused as refusal:
+                return 400, json.dumps({"error": "bad_request", "hint": str(refusal)}).encode(), "application/json"
+            except Stopping:
+                return 503, STOPPING, "application/json"
+
         def do_GET(self) -> None:  # noqa: N802 -- http.server's name
             if self.path == "/health":
                 self.send(200, json.dumps({"ok": True, "busy": runner.lock.locked()}).encode())
@@ -494,7 +513,7 @@ def handler(runner: Runner) -> type[BaseHTTPRequestHandler]:
                 self.refuse(404, "not_found", f"Nothing is at {self.path}.")
 
         def stopping(self) -> None:
-            self.refuse(503, "stopping", "The machine is stopping: send the run again.")
+            self.send(503, STOPPING)
 
         def do_POST(self) -> None:  # noqa: N802 -- http.server's name
             if self.path == "/stop":
@@ -514,18 +533,12 @@ def handler(runner: Runner) -> type[BaseHTTPRequestHandler]:
             if not runner.lock.acquire(blocking=False):
                 self.refuse(409, "busy", "A run is going: one at a time.")
                 return
-            try:
-                request = runner.place(body)
-                report, outputs = runner.run(request) if self.path == "/run" else runner.verb(request)
-                if runner.closing:  # stopped by the machine's stop, not by its caller: no report of it
-                    raise Stopping
-                self.send(200, runner.answer(report, outputs), "application/x-tar")
-            except Refused as refusal:
-                self.refuse(400, "bad_request", str(refusal))
-            except Stopping:
-                self.stopping()
-            finally:
-                runner.lock.release()
+            with runner.answering:
+                try:
+                    answer = self.ran(body)
+                finally:
+                    runner.lock.release()  # the run is over: its caller, once answered, finds the runner idle
+                self.send(*answer)
 
     return Handler
 
@@ -550,8 +563,9 @@ def main(argv: list[str] | None = None) -> None:
     def close() -> None:
         runner.close()
         # The run's request answered (`503 stopping`) before the port closes, within the answer's own time.
-        if runner.lock.acquire(timeout=KILL_GRACE_SECONDS):
-            runner.lock.release()
+        for held in (runner.lock, runner.answering):
+            if held.acquire(timeout=KILL_GRACE_SECONDS):
+                held.release()
         server.shutdown()
 
     asked = threading.Event()
