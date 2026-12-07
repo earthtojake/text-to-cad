@@ -88,6 +88,28 @@ class RootExports(unittest.TestCase):
                     call()
                 self.assertEqual(str(refused.exception), said)
 
+    def test_a_verb_takes_no_bare_id_and_says_a_link_by_where_it_points_never_its_token(self):
+        """A bare id is no source of a verb's; a link is the command's to read (``cad inspect LINK``), so a verb
+        refuses one by name, with none of its query: a page's link carries the viewer's token."""
+        from cad._engine import api
+
+        ident = "0b4c5f1e-1a2b-4c3d-8e9f-0123456789ab"
+        with self.assertRaisesRegex(ValueError, f"^cad.inspect takes a model's handle, or a .* file, not '{ident}'$"):
+            cad.inspect(ident)
+        page = f"http://127.0.0.1:3245/p/{ident}"
+        link = f"{page}?token=secret"
+        for name, call in (("cad.inspect", lambda: cad.inspect(link)), ("cad.export", lambda: cad.export(link, "a.glb")),
+                           ("cad.snapshot", lambda: cad.snapshot(link, "a.png")), ("cad.dfm", lambda: cad.dfm(link)),
+                           ("cad.fea", lambda: cad.fea(link)), ("cad.step.export", lambda: cad.step.export(link, "a.glb")),
+                           ("api.export", lambda: api.export(link, "a.glb")), ("api.inspect", lambda: api.inspect(link)),
+                           ("api.snapshot", lambda: api.snapshot(link, "a.png")),
+                           ("a job's input", lambda: cad.snapshot(job={"input": link, "outputs": ["a.png"]}))):
+            with self.subTest(name), self.assertRaises(ValueError) as refused:
+                call()
+            self.assertIn(page, str(refused.exception))
+            self.assertNotIn("secret", str(refused.exception))
+            self.assertRegex(str(refused.exception), r"(`cad \w+`|the cad command) reads a link\)?$")
+
     def test_cad_model_is_a_model_held_or_saved_and_its_operations_run_on_the_file_as_the_file_s(self):
         """``cad.xbf``'s operations take the ``.xbf`` a model is saved as, as ``cad inspect arm.xbf`` does: the source
         says which of the two it is, and the operation is the model's either way -- the engine's verb given the

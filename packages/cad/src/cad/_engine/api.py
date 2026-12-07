@@ -667,7 +667,11 @@ def _source(source: Any) -> dict[str, Any]:
         return {"script": str(source.script), "function": source.name}
     if isinstance(source, Document):
         return {"id": source.id}
+    from cad._engine.addresses import web_link
+
     text = os.fspath(source)
+    if web_link(text) is not None:
+        raise ExportRefused(f"{web_link(text)} is a link: name its file here (the cad command reads a link)")
     path = Path(text).resolve()
     if path.suffix.lower() not in SOURCES + MESHES:
         raise ExportRefused(f"{path.name} is no document: an export reads an .xbf, a .step or a mesh "
@@ -1361,7 +1365,11 @@ def _pictured(source: Any, out: Any, *, job: Any, folder: Any, display: Any, cam
     if source is None or out is None:
         raise TypeError(f"snapshot() missing required argument: {'source' if source is None else 'out'!r}")
     from cad._engine import snapshot as drawing
+    from cad._engine.addresses import web_link
 
+    if isinstance(source, (str, os.PathLike)) and web_link(os.fspath(source)) is not None:
+        raise drawing.SnapshotRefused(f"{web_link(os.fspath(source))} is a link: name its file here (the cad command "
+                                      "reads a link)", part="source")
     out = drawing.picture_path(out, source)
     return _snapshot(source, out, display=display, camera=camera, grid=grid, preview=preview, pose=pose,
                      width=width, height=height, size_profile=size_profile, daemon=daemon, annotation=annotation,
@@ -1446,17 +1454,19 @@ def _job(job: Any, source: Any, folder: Any, *, display: Any, camera: Any, grid:
             for found in drawing.draw_pictures(pictures, daemon=daemon, progress=progress)]
 
 
-def _document(source: Any, verb: str, named: str | None = None) -> Path:
+def _document(source: str) -> Path:
     """The document ``inspect`` reads: an on-disk ``.xbf`` or STEP by its canonical path; anything else is no
-    document, refused by name (``ValueError``)."""
+    document, refused by name (``ValueError``), a link by where it points (``web_link``)."""
+    from cad._engine.addresses import web_link
     from cad._engine.ids import canonical
 
-    path = Path(canonical(Path(os.fspath(source)).expanduser()))
+    if web_link(source) is not None:
+        raise ValueError(f"{web_link(source)} is a link: name its file here (the cad command reads a link)")
+    path = Path(canonical(Path(source).expanduser()))
     if path.suffix.lower() not in (".xbf", ".step", ".stp"):
-        raise ValueError(f"{named or os.fspath(source)} is no document: {verb} reads an .xbf or a .step"
-                         f"{_run_first(os.fspath(source), verb)}")
+        raise ValueError(f"{source} is no document: inspect reads an .xbf or a .step{_run_first(source, 'inspect')}")
     if not path.is_file():
-        raise ValueError(f"no document {named or source}")
+        raise ValueError(f"no document {source}")
     return path
 
 
@@ -1525,7 +1535,7 @@ def _inspected(source: Any, ref: str | None, query: str | None, progress: Callab
         from cad._engine.ids import canonical
 
         return _mesh(Path(canonical(Path(named).expanduser())), named, query)
-    path: Path | str = handle.id if handle is not None else _document(named, "inspect", named)
+    path: Path | str = handle.id if handle is not None else _document(named)
     if query == "build":
         if not isinstance(path, Path):
             live = _live(path)  # a model's: its live record, where something here tells it

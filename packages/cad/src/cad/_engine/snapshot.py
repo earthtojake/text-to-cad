@@ -1230,6 +1230,11 @@ def job_pictures(job: Any, source: Any = None, *, folder: Any = None, display: A
             raise SnapshotRefused(f"{where} has no {', '.join(unknown)}; a job takes {', '.join(sorted(JOB_KEYS))}")
         if not named:
             raise SnapshotRefused(f"{where} names no input, and no SRC is given")
+        from cad._engine.addresses import web_link
+
+        if web_link(os.fspath(named)) is not None:
+            raise SnapshotRefused(f"{where}'s input {web_link(os.fspath(named))} is a link: name its file here (the "
+                                  "cad command reads a link)", part="source")
         document = Path(os.fspath(named)).expanduser().resolve()
         drawing = document.suffix.lower() == ".dxf"
         shown_flags = parse_display(display, grid) if display is not None else None
