@@ -49,12 +49,11 @@ function engineOf(value) {
     update: record(said.update), notices: Array.isArray(said.notices) ? said.notices.filter(notice => typeof notice?.id === 'string') : [] });
 }
 
-/** `GET /api/server`, as a page keeps it: the engine's facts, the system, the folders, what it does for who asks. */
+/** `GET /api/server`, as a page keeps it: the engine's facts, the system, what it does for who asks. */
 function serverOf(value) {
   const said = record(value) || {};
   const platform = ['darwin', 'win32', 'linux'].includes(said.platform) ? said.platform : 'linux';
-  return Object.freeze({ ...engineOf(said), platform, home: text(said.home), start: text(said.start),
-    capabilities: capabilitiesOf(said.capabilities) });
+  return Object.freeze({ ...engineOf(said), platform, capabilities: capabilitiesOf(said.capabilities) });
 }
 
 /** One row of the home, as the engine lists it in every list (`docs/wire-format.md`, "The home"). */

@@ -53,7 +53,7 @@ class Status { constructor(readonly status: number, readonly body: unknown) {} }
 
 /** What the engine says of itself to this session (`GET /api/server`), as a launch carries it, with `more`. */
 const facts = (more: Record<string, unknown> = {}) => ({ instance: 'first', identityToken: 't1', release: version, update: null,
-  notices: [], platform: 'darwin', home: '/Users/me', start: '/work', capabilities: { pick: true, pickAny: false, reveal: true, link: true,
+  notices: [], platform: 'darwin', capabilities: { pick: true, pickAny: false, reveal: true, link: true,
     activity: true }, ...more });
 /** A launch of protocol 11, with `more`: the engine's facts in its UI-only metadata, as `readLaunch` puts them. */
 // Each file's document id, as the engine derives it, made up here once per path.
@@ -153,8 +153,8 @@ it("the home's first read and the engine's facts came with its launch: nothing i
   render(<App bridge={bridge as any} server={server as any} launch={{ ...home, home: { place: 'recents', q: null, rows: [row], recent: [], projects: [],
     truncated: false, revision: 'r1' } }} />);
   const workspace = viewer.props!.workspace!;
-  // The engine as the launch said it is: its platform, its folders, what it can do here.
-  expect([workspace.server.platform, workspace.server.start, workspace.server.capabilities.reveal]).toEqual(['darwin', '/work', true]);
+  // The engine as the launch said it is: its platform, what it can do here.
+  expect([workspace.server.platform, workspace.server.capabilities.reveal]).toEqual(['darwin', true]);
   // The launch's read of Recents is the home's first; the next is the engine's.
   expect((await workspace.home('recents')).rows).toEqual([expect.objectContaining({ id: ID, kind: 'step', picture: 'a.png' })]);
   expect(server.asked('/api/home')).toEqual([]);
@@ -369,14 +369,14 @@ it('a Quick Edit queues into a tab host\'s composer always, and sends where the 
   const reach = (capabilities: Record<string, unknown>) => {
     const { bridge, server } = host({ displayMode: 'fullscreen' }, capabilities);
     render(<App bridge={bridge as any} server={server as any} launch={model} />);
-    const { promptContext, promptFiles } = viewer.props!.host;
-    const reached = [promptContext.getSnapshot().kind, typeof promptContext.send === 'function' ? 'send' : '', Boolean(promptFiles)];
+    const { promptContext } = viewer.props!.host;
+    const reached = [promptContext.getSnapshot().kind, typeof promptContext.send === 'function' ? 'send' : ''];
     cleanup();
     return reached;
   };
   // Codex declares model context only sometimes and always forwards it: a tab is never asked.
-  expect(reach({ message: { text: {}, image: {} } })).toEqual(['composer', 'send', true]);
-  expect(reach({})).toEqual(['composer', '', true]);
+  expect(reach({ message: { text: {}, image: {} } })).toEqual(['composer', 'send']);
+  expect(reach({})).toEqual(['composer', '']);
 });
 
 it('a Quick Edit that reached its destination, and the controls a person used, are counted by the engine, told nothing of the edit', async () => {

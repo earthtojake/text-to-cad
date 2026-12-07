@@ -1,16 +1,15 @@
-import type { PromptContext, PromptFolders, PromptPart, PromptReference, PromptMessageOptions, PromptContextPort, PromptDeliveryResult, ResourceRef,
+import type { PromptContext, PromptPart, PromptReference, PromptMessageOptions, PromptContextPort, PromptDeliveryResult, ResourceRef,
   SnapshotAnnotation, SnapshotPacket, SnapshotView } from './types.js';
 export type * from './types.js';
 export declare function validatePromptReference(reference: unknown): PromptReference;
 export declare function validatePromptContext(context: unknown): PromptContext;
-export declare function createPromptContext(parts: readonly PromptPart[], operationId?: string, options?: { folders?: PromptContext['folders'] }): PromptContext;
-export declare function displayPath(path: string, folders?: PromptFolders | null): string;
-/** A document's address as a message names it: a file as `displayPath` names it (a model's, its .xbf), a link as it is. */
-export declare function promptAddress(resource: ResourceRef, folders?: PromptFolders | null): string;
+export declare function createPromptContext(parts: readonly PromptPart[], operationId?: string): PromptContext;
+/** A document's address as a message names it: a file by its absolute path (a model's, its .xbf), a link as it is. */
+export declare function promptAddress(resource: ResourceRef): string;
 export declare function referencePart(reference: PromptReference, id?: string): Extract<PromptPart, { kind: 'reference' }>;
 export declare function textPart(text: string, id?: string): Extract<PromptPart, { kind: 'text' }>;
 export declare function promptReferenceIds(reference: PromptReference): string[];
-export declare function formatPromptReference(reference: PromptReference, folders?: PromptFolders | null): string;
+export declare function formatPromptReference(reference: PromptReference): string;
 export declare function parsePromptReference(text: string): PromptReference | null;
 export declare function formatPromptContextText(context: PromptContext): string;
 export declare function formatPromptMessage(context: PromptContext, options?: PromptMessageOptions): string;

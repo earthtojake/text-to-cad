@@ -386,9 +386,7 @@ revisions by asking for the manifest with the revision it holds every 3 s while 
 ([docs/documents.md](docs/documents.md), "The backends"). A manifest names a document's kind by its type's id
 (`threemf`), which a share's or a revision's page opens by its reader's spelling (`3mf`).
 
-A Quick Edit's message names the files on the engine's computer from the folders the engine says it is in (its
-description's `start`, the folder of the latest launch, and the person's `home`: the shared shell's `promptFiles`,
-over the workspace), each by `displayPath`. The page makes a Quick Edit's snapshot packet itself (below), and asks the
+A Quick Edit's message names each file on the engine's computer by its absolute path. The page makes a Quick Edit's snapshot packet itself (below), and asks the
 engine nothing for it. The annotation format, and
 the code that draws an annotation in a scene for the viewer and for a snapshot alike, is
 `common/annotation.js`, which reads a packet's shortened marks as the page's own: one with no id takes one
@@ -420,10 +418,9 @@ canonical release versions during normal development.
 runtime validation and canonical text serialization: `formatPromptContextText`, the
 parts as lines, and `formatPromptMessage`, the one message a Quick Edit is — what the
 person wrote, then `File:`, `References:` and each attachment, inline where it is text (a Quick Edit's
-snapshot packet) or, for one that travels as a file, by its label and path. A context's `folders`
-(`{ start, home }`, which the host says) name every file in that
-message as `displayPath` does (`promptAddress`: a model's `.xbf` as every other file; a document the engine holds by its id alone by that id; a link as it is): relative to the
-workspace, else `~/`, so the person's home is never in it; its parts, and Copy References, keep the absolute path. Text, typed resource
+snapshot packet) or, for one that travels as a file, by its label and path. That message, its parts and Copy
+References name every file by its absolute path (`promptAddress`: a model's `.xbf` as every other file; a link as it
+is), so it reads the same wherever the agent reading it works. Text, typed resource
 references and attachments travel in one ordered, immutable snapshot with an
 operation ID; attachment relationships name reference parts, and an attachment's
 optional `label` ("Annotation") names it in that message. Text ranges use

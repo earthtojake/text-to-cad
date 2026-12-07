@@ -166,9 +166,7 @@ class LauncherTest(unittest.TestCase):
         self.assertEqual({r['port'] for r in (first, again, latest)}, {first['port']})
         self.assertEqual([urlsplit(r['url']).path for r in (first, latest)], ['/', '/'])
         # One page: the most recent launch's folder, c, replacing b, which its relative files are read from.
-        status, _, data = self.get(first, '/api/server')
-        self.assertEqual(status, 200)
-        self.assertEqual(os.path.realpath(json.loads(data)['start']), os.path.realpath(c))
+        self.assertEqual([os.path.realpath(r['start']) for r in (first, latest)], [os.path.realpath(b), os.path.realpath(c)])
         # Both launchers have exited; the shared server still serves the page.
         self.assertEqual(self.get(first, '/')[0], 200)
         self.assertIn('already serves', self.launch('--port', str(first['port']+1), ok=False))
@@ -349,9 +347,7 @@ class LauncherTest(unittest.TestCase):
         done = launch()
         self.assertEqual(done.returncode, 0, done.stderr)
         launched = json.loads(done.stdout)
-        status, _, data = self.get(launched, '/api/server')
-        self.assertEqual((status, os.path.realpath(json.loads(data)['start'])),
-                         (200, os.path.realpath(os.path.expanduser('~'))))
+        self.assertEqual(os.path.realpath(launched['start']), os.path.realpath(os.path.expanduser('~')))
         gone.mkdir()
         done = launch('part.step')
         self.assertEqual((done.returncode, json.loads(done.stdout)), (2, {

@@ -102,7 +102,7 @@ process working directory, accepting either only outside `apps/web`. If neither
 qualifies, Vite defaults to the app's parent, `<checkout>/apps`. npm sets
 `INIT_CWD` to the directory where you invoked it, so `--prefix` selects the app
 without changing that folder. It is only the folder a launch's relative files are read from
-(`GET /api/server`'s `start`, the most recent launch's): the backend opens any file by its absolute path.
+(the most recent launch's): the backend opens any file by its absolute path.
 
 Dev announces itself to the same engine with
 `python -m cad._viewer --api-only --json` (a launch, from its folder), then
@@ -492,9 +492,8 @@ text goes through the clipboard port's `writeText`, which takes pending text: a
 text itself once it arrives where the browser takes no pending item. At the press,
 the page makes the snapshot packet (`snapshotPacket`, `@cad/core/prompt`) of the current view and the distinct
 drawn views, with the annotation (Measure's measurements are the person's: a packet carries none), and the prompt
-carries it inline and whole, whatever its size, after the references. The host's `promptFiles`
-(`createHttpPromptFiles`) says only the folders the prompt names this machine's files from. Nothing is written,
-and no image is rendered.
+carries it inline and whole, whatever its size, after the references; it names every file by its absolute path.
+Nothing is written, and no image is rendered.
 
 ### The home
 

@@ -15,15 +15,6 @@ export interface ClipboardPort {
   writeImage(image: Blob | Promise<Blob>): Promise<void>;
 }
 /**
- * How a host's Quick Edit names the files on this computer (a Quick Edit's snapshot packet is the page's own, made
- * for every host alike: `@cad/core/prompt`'s `snapshotPacket`). `createHttpPromptFiles` (`@cad/core/client`) is the
- * viewer server's.
- */
-export interface PromptFiles {
-  /** The folders a Quick Edit's message names its files by (`displayPath`): the workspace and the home. */
-  folders(): Promise<{ start?: string; home?: string }>;
-}
-/**
  * What this host's prompts name the document on screen by, where an agent reading them could not reach it as the
  * view names it (a shared model, whose page is on another computer than the agent): `resource` stands for it in a
  * Quick Edit's and a screenshot's prompt, as its file, in each reference into it, which keeps its target, and in its
@@ -106,8 +97,6 @@ export interface ViewerHost {
   fileActions?: FileActions;
   clipboard: ClipboardPort;
   promptContext: PromptContextPort;
-  /** How a Quick Edit's message names this computer's files: from the workspace, else `~/`. Absent: each by its absolute path. */
-  promptFiles?: PromptFiles;
   /** What a prompt names the document on screen by. Absent: as the view names it. */
   promptSubject?: PromptSubject;
   /**

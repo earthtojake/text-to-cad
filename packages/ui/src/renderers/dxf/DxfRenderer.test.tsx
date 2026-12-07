@@ -68,7 +68,7 @@ beforeEach(() => {
 afterEach(() => { cleanup(); vi.unstubAllGlobals(); vi.restoreAllMocks(); });
 
 /** One pane of the harness: a host, a workspace, host commands and a live binding, and the tab. */
-async function openDrawing(destinationKind = 'composer', notice: ReactNode = null, promptFiles?: any, { drawn = true, subject = null as object | null } = {}) {
+async function openDrawing(destinationKind = 'composer', notice: ReactNode = null, { drawn = true, subject = null as object | null } = {}) {
   const fetch = vi.fn(async (input: RequestInfo | URL) => {
     const url = new URL(String(input));
     // The document's read: its one file at the version it is now.
@@ -104,7 +104,7 @@ async function openDrawing(destinationKind = 'composer', notice: ReactNode = nul
   const destination = { kind: destinationKind, available: destinationKind !== 'unavailable' };
   const delivered: Array<{ type: string; parts: string[] }> = [];
   const host = {
-    promptFiles, ...(subject ? { promptSubject: subject } : {}),
+    ...(subject ? { promptSubject: subject } : {}),
     files: {
       id: 'one',
       stat: async (path: string) => ({ path, name: path.split('/').pop(), kind: 'file', size: 400, extension: 'dxf' })
@@ -277,7 +277,7 @@ it('Select picks an entity by handle: lit, a Quick Edit chip by type and layer (
 
 it("where the host's prompts name the drawing otherwise (a shared model's link), Copy Reference names an entity by it", async () => {
   const link = 'https://cad.example/AbCdEfGhIjKlMnOpQrSt_-';
-  const drawing = await openDrawing('clipboard', null, undefined, { subject: { resource: { kind: 'url', url: link } } });
+  const drawing = await openDrawing('clipboard', null, { subject: { resource: { kind: 'url', url: link } } });
   // A secondary press on the red circle (handle 33): its reference first in the view's menu.
   drawing.tap(34, 40, { pointerId: 2, button: 2 });
   const menu = await screen.findByRole('menu');
@@ -473,7 +473,7 @@ it('a select-reference request is consumed without a notification', async () => 
 
 it('a drawing the core answers no drawing of is said as a drawing the CAD reader could not read, and an empty one says it is empty', async () => {
   readDrawing = () => ({ ...SAMPLE, primitives: [{ type: 'nurbs-surface', layer: '0', color: null, geometry: [] }] });
-  const broken = await openDrawing('composer', null, undefined, { drawn: false });
+  const broken = await openDrawing('composer', null, { drawn: false });
   const text = (await within(broken.pane).findByRole('alert')).textContent;
   for (const said of [/The drawing could not be read/, /The viewer’s CAD reader failed while reading “\/models\/sample\.dxf”/, /nurbs-surface/, /Retry/]) expect(text).toMatch(said);
   expect(text).not.toMatch(/the model|other open models|3D kernel/i);
@@ -483,7 +483,7 @@ it('a drawing the core answers no drawing of is said as a drawing the CAD reader
 
   readDrawing = () => ({ schemaVersion: SAMPLE.schemaVersion, units: SAMPLE.units, bounds: null, layers: [], entities: [], fonts: [], primitives: [],
     skipped: { '3DSOLID': 2 } });
-  const empty = await openDrawing('composer', null, undefined, { drawn: false });
+  const empty = await openDrawing('composer', null, { drawn: false });
   const said = await waitFor(() => { const found = empty.pane.querySelector('[data-drawing-empty]'); expect(found).not.toBeNull(); return found!; });
   expect(said.textContent).toMatch(/no geometry in its modelspace/);
   // What it holds and does not draw is in its details, as the core names it.
@@ -497,7 +497,7 @@ it('a drawing the core answers no drawing of is said as a drawing the CAD reader
 it('a drawing has its Layers from the first frame, open as it stays once the drawing is in', async () => {
   let release = noop;
   readDrawing = () => new Promise(resolve => { release = () => resolve(LAYERED); });
-  const { pane, dispose } = await openDrawing('composer', null, undefined, { drawn: false });
+  const { pane, dispose } = await openDrawing('composer', null, { drawn: false });
   const aside = await waitFor(() => { const element = pane.querySelector<HTMLElement>('aside[data-flat-panel]'); expect(element).not.toBeNull(); return element!; });
   const toggle = () => pane.querySelector('[data-viewer-navbar] [data-navbar-panel]')!.getAttribute('aria-expanded');
   const rows = () => [...aside.querySelectorAll('[data-layer-row]')].map(row => row.getAttribute('data-layer-row'));

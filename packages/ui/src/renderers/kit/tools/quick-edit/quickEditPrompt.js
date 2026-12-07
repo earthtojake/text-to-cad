@@ -16,11 +16,6 @@ const typeOf = path => {
   return found ? found.id : "xbf";
 };
 const drawsStills = id => DOCUMENT_TYPE_REGISTRY.documentTypes.find(type => type.id === id)?.operations.includes("snapshot") ?? true;
-// Made the first time something reads it: no host carries the packet's bytes beside its text.
-const lazy = start => {
-  let started = null;
-  return { then: (resolve, reject) => (started ??= Promise.resolve().then(start)).then(resolve, reject) };
-};
 
 /**
  * A paste into the note, line by line: each line that is a reference and nothing else — a file's
@@ -60,8 +55,7 @@ export const quickEditSelection = references => references.filter(reference => r
  * annotation, read at the press) of a file cad draws stills of, its snapshot packet, made in the page
  * (`snapshotPacket`) and carried inline, whole, after the references: the same for every host, whatever its size.
  * Nothing is written and no picture is rendered or attached. Built at the press.
- * `folders` (the host's promise of `{ start, home }`): the message names every file by them — relative to
- * the workspace, else `~/` — the packet's `input` too, so no message carries the person's home.
+ * The message names every file by its absolute path, the packet's `input` too.
  * `notes`: what the view itself has to tell the agent with this message, each a line or two of plain
  * text (what a person changed from the view since the last message), said after what the person wrote
  * and before the file. `subject` (the host's `promptSubject`): what the host's prompts name the file by,
@@ -69,10 +63,10 @@ export const quickEditSelection = references => references.filter(reference => r
  *
  * @param {{ resource: object, references?: object[], text: string,
  *   snapshot?: { views: { label: string }[], annotation?: object | null, references?: string[] } | null,
- *   notes?: readonly string[], viewUnavailable?: string, folders?: Promise<{ start?: string, home?: string }> | null,
+ *   notes?: readonly string[], viewUnavailable?: string,
  *   subject?: import("../../../../host/types.js").PromptSubject | null }} quickEdit
  */
-export function createQuickEditContext({ resource, references = [], text, snapshot = null, viewUnavailable = "", folders = null, notes = [], subject = null }) {
+export function createQuickEditContext({ resource, references = [], text, snapshot = null, viewUnavailable = "", notes = [], subject = null }) {
   const named = reference => subjectReference(reference, resource, subject);
   const file = named({ resource: { ...resource }, target: { kind: "whole-resource" } });
   const parts = [
@@ -84,22 +78,18 @@ export function createQuickEditContext({ resource, references = [], text, snapsh
   ];
   const type = typeOf(pathOf(resource));
   if (snapshot?.views?.length && drawsStills(type)) {
-    // Made now, of the views as they are; addressed once the host has said the folders its files are named by, its
-    // `input` the file's address as `File:` names it (`promptAddress`).
-    const made = snapshotPacket({ input: "", type, views: snapshot.views, annotation: snapshot.annotation ?? null,
-      references: snapshot.references ?? null });
-    const packet = Promise.resolve(folders).catch(() => null).then(where => snapshotPacketText({ ...made,
-      input: promptAddress(file.resource, where && typeof where === "object" ? where : null) }));
-    packet.catch(() => {});
+    // Made now, of the views as they are, its `input` the file's address as `File:` names it (`promptAddress`).
+    const json = snapshotPacketText(snapshotPacket({ input: promptAddress(file.resource), type, views: snapshot.views,
+      annotation: snapshot.annotation ?? null, references: snapshot.references ?? null }));
     parts.push({ id: "snapshot", kind: "attachment", name: `${stemOf(resource)}-snapshot.json`, mimeType: "application/json",
-      inlineText: packet.then(json => `Snapshot JSON (\`cad snapshot --job\`):\n\`\`\`json\n${json}\n\`\`\``),
-      content: lazy(() => packet.then(json => new Blob([json], { type: "application/json" }))), about: ["file"] });
+      inlineText: `Snapshot JSON (\`cad snapshot --job\`):\n\`\`\`json\n${json}\n\`\`\``,
+      content: new Blob([json], { type: "application/json" }), about: ["file"] });
   }
-  return createPromptContext(parts, undefined, folders ? { folders } : {});
+  return createPromptContext(parts);
 }
 
 /**
- * A Quick Edit as the person copies it: its references by their files' paths (from the workspace, else `~/`), and its
+ * A Quick Edit as the person copies it: its references by their files' absolute paths, and its
  * snapshot packet inline.
  * @returns {Promise<string>}
  */

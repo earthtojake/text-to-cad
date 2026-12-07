@@ -152,16 +152,14 @@ test('prompt serialization prefers inline text and preserves references without 
   await assert.rejects(resolvePromptMessage(createPromptContext([{ ...small, inlineText: Promise.reject(new Error('save failed')) }])), /save failed/);
 });
 
-test("a document's address is its message's one spelling of it: a file from the workspace, a link as it is", async () => {
+test("a document's address is its message's one spelling of it: a file by its absolute path, a link as it is", async () => {
   const { promptAddress } = await import('./index.js');
-  const folders = { start: '/Users/jake/robots/demo', home: '/Users/jake' };
   const file = { kind: 'workspace-file', path: '/Users/jake/robots/demo/my board.kicad_pcb' };
-  assert.deepEqual([promptAddress(file, folders), promptAddress(file), promptAddress({ kind: 'workspace-file', path: '/Users/jake/a.step' }, folders)],
-    ['my board.kicad_pcb', file.path, '~/a.step']);
-  assert.equal(promptAddress({ kind: 'url', url: 'https://cad.example/AbCdEfGhIjKlMnOpQrSt_-' }, folders), 'https://cad.example/AbCdEfGhIjKlMnOpQrSt_-');
+  assert.equal(promptAddress(file), file.path);
+  assert.equal(promptAddress({ kind: 'url', url: 'https://cad.example/AbCdEfGhIjKlMnOpQrSt_-' }), 'https://cad.example/AbCdEfGhIjKlMnOpQrSt_-');
   // The file a message's `File:` line names, unquoted.
-  const message = formatPromptMessage(createPromptContext([referencePart({ resource: file, target: { kind: 'whole-resource' } }, 'file')]), { folders });
-  assert.equal(message, `File: ${JSON.stringify(promptAddress(file, folders))}`);
+  const message = formatPromptMessage(createPromptContext([referencePart({ resource: file, target: { kind: 'whole-resource' } }, 'file')]));
+  assert.equal(message, `File: ${JSON.stringify(file.path)}`);
 });
 
 test('a model is referenced by its .xbf, in the engine grammar; a document id names no file', () => {
@@ -173,30 +171,16 @@ test('a model is referenced by its .xbf, in the engine grammar; a document id na
   assert.equal(parsePromptReference('/m/parts.py::cube#face 1'), null);
 });
 
-test('a message names each file from the workspace or the home, never by the home itself; the parts keep absolute paths', async () => {
-  const { displayPath, resolvePromptMessage } = await import('./index.js');
-  const folders = { start: '/Users/jake/robots/demo', home: '/Users/jake' };
-  assert.equal(displayPath('/Users/jake/robots/demo/boards/lfo.kicad_pcb', folders), 'boards/lfo.kicad_pcb');
-  assert.equal(displayPath('/Users/jake/robots/other/a.step', folders), '~/robots/other/a.step');
-  assert.equal(displayPath('/Users/jakeX/a.step', folders), '/Users/jakeX/a.step', 'a folder by its name, not its prefix');
-  assert.equal(displayPath('/tmp/cad-quick-edit-x/a.snapshot.json', folders), '/tmp/cad-quick-edit-x/a.snapshot.json');
-  assert.equal(displayPath('/Users/jake/robots/demo/a.step', null), '/Users/jake/robots/demo/a.step');
-  // The root, the home and a folder above it are no workspace (a desktop host's server starts in one).
-  for (const start of ['/', '/Users', '/Users/jake', '']) assert.equal(displayPath('/Users/jake/w/a.step', { ...folders, start }), '~/w/a.step', start);
-  assert.equal(displayPath('C:/Users/Jake/w/a.step', { start: 'c:/users/jake/w', home: 'C:/Users/Jake' }), 'a.step', 'a drive in either case');
-  assert.equal(displayPath('0123456789abcdef', folders), '0123456789abcdef', 'an id as it is');
-
+test('a message names each file by its absolute path, wherever the page was opened', async () => {
+  const { resolvePromptMessage } = await import('./index.js');
   const board = { kind: 'workspace-file', path: '/Users/jake/robots/demo/my board.kicad_pcb' };
   const snapshot = { id: 'snapshot', kind: 'attachment', name: 'b.snapshot.json', mimeType: 'application/json', content: new Blob(),
     label: 'Snapshot', path: Promise.resolve('/Users/jake/robots/demo/tmp/b.snapshot.json'), about: ['file'] };
   const parts = [textPart('Add a logo.'), referencePart({ resource: board, target: { kind: 'whole-resource' } }, 'file'),
     referencePart({ resource: board, target: { kind: 'cad-selector', selectors: ['#R1'] } }, 'r1'), snapshot];
-  const context = createPromptContext(parts, undefined, { folders: Promise.resolve(folders) });
-  assert.equal(await resolvePromptMessage(context),
-    'Add a logo.\n\nFile: "my board.kicad_pcb"\nReferences:\n"my board.kicad_pcb"#R1\nSnapshot: tmp/b.snapshot.json');
-  assert.equal(context.parts[1].reference.resource.path, board.path, 'the part keeps the absolute path');
+  const context = createPromptContext(parts);
+  assert.equal(await resolvePromptMessage(context), 'Add a logo.\n\nFile: "/Users/jake/robots/demo/my board.kicad_pcb"\nReferences:\n'
+    + '"/Users/jake/robots/demo/my board.kicad_pcb"#R1\nSnapshot: /Users/jake/robots/demo/tmp/b.snapshot.json');
   assert.equal(formatPromptReference(context.parts[2].reference), '"/Users/jake/robots/demo/my board.kicad_pcb"#R1', 'Copy References writes it whole');
-  // Folders the host could not say: every file by its absolute path.
-  assert.match(await resolvePromptMessage(createPromptContext(parts, undefined, { folders: Promise.reject(new Error('offline')) })),
-    /File: "\/Users\/jake\/robots\/demo\/my board.kicad_pcb"/);
+  assert.deepEqual(Object.keys(context), ['schemaVersion', 'operationId', 'parts'], 'a context carries no folders to name files from');
 });

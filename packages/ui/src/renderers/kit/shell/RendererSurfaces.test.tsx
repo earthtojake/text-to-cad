@@ -172,7 +172,7 @@ const ink = (id: string) => ({ id, kind: 'stroke', points: new Float32Array([0, 
 it("an annotation is Quick Edit's attachment, which sends the note with the packet the page made of its view and its annotation, and goes with them", async () => {
   const destination = { kind: 'composer', available: true } as const;
   const send = vi.fn(async (_context: unknown) => ({ status: 'sent' as const, partIds: [] }));
-  // A host with no folders to name files from (a shared page's): the packet is the page's, all the same.
+  // The packet is the page's own, whatever the host.
   const host = testHost({ promptContext: { getSnapshot: () => destination, subscribe: () => () => {}, deliver: async () => ({ status: 'added', partIds: [] }), send } as any });
   mount(host);
   fireEvent.click(screen.getByRole('button', { name: 'Draw' }));

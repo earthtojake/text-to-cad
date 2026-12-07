@@ -68,7 +68,7 @@ VIEWER_PYTHON=<checkout>/.venv/bin/python \
 The launch's folder is the first of `INIT_CWD` and the process working
 directory that is outside `apps/web`; otherwise Vite launches in `<checkout>/apps`. npm preserves its
 invocation directory in `INIT_CWD`, so the command above chooses that folder
-while `--prefix` locates the app. The folder is `GET /api/server`'s `start`: a launch's relative files
+while `--prefix` locates the app. The folder is the launch's: a launch's relative files
 are read from it, and it bounds nothing.
 
 Vite serves the client from source with HMR. It spawns
@@ -178,7 +178,7 @@ it does not take a 405 naming the ones it does (`Allow`), a body over its route'
 | `GET /api/events?doc=&home=&export=` | The page's one stream of the engine's events: its documents' versions and builds, the home's places' revisions, the engine's facts and the settings, each as it changes; a name it does not watch said among its first events (`refused`). |
 | `GET /api/home?place=&q=`, `POST /api/home` | The home's read of a place, and a change to what it shows (above). |
 | `POST /api/projects`, `DELETE /api/projects/<id>` | A folder opened as a project (`201 {project, made: true}`, or `200` with the project it already is or is inside; 400 for the home folder, one above it or a disk's root), a project forgotten (nothing in its folder; its documents are standalone again). |
-| `GET /api/server` | Who this engine is (`instance`, `identityToken`, `release`, `update`, `notices`, `platform`, `home`, `start`), what it does here for who asks, as data (`capabilities`: `pick`, `pickAny`, `reveal`, `link`, `activity`). What a document exports is its read's `exports`. |
+| `GET /api/server` | Who this engine is (`instance`, `identityToken`, `release`, `update`, `notices`, `platform`), what it does here for who asks, as data (`capabilities`: `pick`, `pickAny`, `reveal`, `link`, `activity`). What a document exports is its read's `exports`. |
 | `GET`/`PUT /api/settings` | The person's settings, one for every CAD view: `{background: {mode}, grid: {show}, language: {locale}, navigation: {gizmo}, telemetry: {share, reason, policy}, whats_new: {seen, release}, notices: {dismissed}}` (`cad/_state/background.py`, the model area's Background, `system` by default (the app's theme), `light` or `dark`; `cad/_state/navigation.py`, the axis balls `axes` by default or the view cube `cube` in every 3D view's corner; `cad/_state/grid.py`, the floor grid, on by default). PUT takes part of it and answers the whole; it takes what GET answers, the read-only fields ignored. `telemetry` is null on an engine that keeps no usage stats. |
 | `POST /api/local/reveal` | `{path}`: show a file in the desktop's file manager; 404 for a file that is not there, 501 where the machine has no file manager to open (`capabilities.reveal`) or it fails to open. |
 | `POST /api/local/pick` | Open the machine's own chooser (`cad._viewer.picker`) and answer the file picked, `{path}` or `{cancelled: true}`; with `{folder: true, start?}`, a folder, the chooser opening in `start`; with `{any: true}`, either, where one chooser takes both (`capabilities.pickAny`), answered `{path, folder}`. |

@@ -56,7 +56,7 @@ export function quickEditReferenceIds(selection) {
  * that reference's text, in its place (`noteEditor.js`). The file always goes and is not named. The buttons, at the note's right on its last line, are the ones this
  * host can carry out, the rightmost primary and pressed by Enter (Shift+Enter is a new line): Copy
  * Prompt always — the note as text to paste into an agent's prompt box, its references by their
- * files' paths from the workspace the host names (`host.promptFiles.folders`; else from `~/`), and the
+ * files' absolute paths, and the
  * snapshot packet of the views it carries (`prompt.snapshot`: the view on screen and the views with ink, the ink
  * among them), made in the page at the press and pasted inline, without rendering. Every way
  * it goes carries the same. A displayed unsaved or retained revision instead carries explicit
@@ -200,7 +200,7 @@ export default function QuickEdit({ resource, references = EMPTY, chips = null, 
     copiedTimer.current = setTimeout(() => setCopied(false), 1600);
   };
   // Everything happens inside the press: the views are read as they are and their packet made, and the host binds
-  // its destination (and the clipboard its write) before the folders its files are named by are known.
+  // its destination (and the clipboard its write).
   const run = action => {
     if (!actionReady(action)) return;
     setError("");
@@ -212,10 +212,7 @@ export default function QuickEdit({ resource, references = EMPTY, chips = null, 
       const unavailable = prompt?.unavailable?.() || "";
       // The selection goes with the views: a board's packet lights what it names when it is drawn again.
       const snapshot = unavailable ? null : prompt?.snapshot?.(selection) ?? null;
-      // The folders the message names its files by, asked at the press (a browser's workspace is its last launch's).
-      const folders = host.promptFiles?.folders?.() ?? null;
-      void folders?.catch(() => {});
-      const context = createQuickEditContext({ resource, references: selection, text, snapshot, viewUnavailable: unavailable, folders,
+      const context = createQuickEditContext({ resource, references: selection, text, snapshot, viewUnavailable: unavailable,
         notes: note?.text ? [note.text] : [], subject: host.promptSubject });
       if (action === "send") outcome = host.promptContext.send(context);
       else if (action === "queue") outcome = host.promptContext.deliver(context);
