@@ -263,7 +263,7 @@ class Edits(unittest.TestCase):
             self.assertTrue((self.folder / "power.kicad_sch").is_file())
             return
         self.assertEqual("KicadRunError", ran["raised"], ran)
-        self.assertIn("KiCad could not save design.kicad_sch: failed to save schematic", ran["said"])
+        self.assertIn(f"KiCad could not save {schematic}: failed to save schematic", ran["said"])
         self.assertEqual(before, _files(self.folder), "the root as it was, no new sheet file, nothing beside them")
 
     def test_copper_kicad_moves_onto_a_pads_net_is_said_and_what_the_block_set_is_not(self) -> None:
@@ -278,7 +278,8 @@ class Edits(unittest.TestCase):
                           ("shape", polygon, "GND", "VBUS", None, f"#via:{dropped}")], said)
         warned = [line for line in done.stderr.splitlines() if "KiCad saved" in line]
         self.assertEqual(2, len(warned), done.stderr)
-        self.assertIn(f"KiCad saved via #via:{dropped} on VBUS, not GND: it overlaps pad #R1.1 of VBUS", warned[0])
+        self.assertTrue(warned[0].startswith(f"warning: {board}: KiCad saved via #via:{dropped} on VBUS, not GND: it "
+                                             "overlaps pad #R1.1 of VBUS"), warned[0])
         self.assertEqual(("VBUS", "VBUS", "LED"), (ran["nets"][dropped], ran["nets"][VIA], ran["nets"][LONE]),
                          "the board as KiCad saved it; the block's net kept")
         # The file's own via KiCad took onto R1.1's net as it loaded the board: the block began with it there, and the

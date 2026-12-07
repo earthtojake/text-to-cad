@@ -478,7 +478,7 @@ def _save(opened: Any, path: Path, kind: _Kind, server: _Server) -> None:
                 pass
         said = str(error).removeprefix("KiCad returned error: ")
         logged = _logged(server.log, since)
-        raise KicadRunError(f"KiCad could not save {path.name}: {said}" + (f" ({logged})" if logged else "")
+        raise KicadRunError(f"KiCad could not save {path}: {said}" + (f" ({logged})" if logged else "")
                             + "; nothing is saved: every file the save writes is as it was") from None
 
 
@@ -495,7 +495,7 @@ def _moved(watch: Any, path: Path, opened: Any) -> None:
         print(f"warning: {path}: its nets could not be checked after the save ({error})", file=sys.stderr)
         return
     opened.net_changes = tuple(changes)
-    say(changes, path.name)
+    say(changes, str(path))
 
 
 # The servers the edits of this process run, by project: its folder, its name and the thread editing it.
@@ -567,7 +567,7 @@ def edit(path: Path | str, document_type: str, *, cli: Path | None = None) -> It
     kind = _KINDS.get(path.suffix.lower())
     if kind is None or kind.type_id != document_type:
         found = f"a {kind.type_id}" if kind is not None else "no KiCad file"
-        raise ValueError(f"{path.name} is {found}, not a {document_type}"
+        raise ValueError(f"{path} is {found}, not a {document_type}"
                          + (f": use cad.{kind.type_id}.edit" if kind is not None else ""))
     if path.exists() and not path.is_file():
         raise IsADirectoryError(f"{document_type}.edit: {path} is not a file")

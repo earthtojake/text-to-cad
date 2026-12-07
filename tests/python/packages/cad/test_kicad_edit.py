@@ -273,12 +273,15 @@ class TheTransaction(EditTest):
             self.assertTrue(Path(server.env[variable]).is_relative_to(private), variable)
 
     def test_a_file_of_the_other_type_is_refused_by_name_before_anything_starts(self) -> None:
-        with self.assertRaisesRegex(ValueError, r"design.kicad_sch is a kicad_sch, not a kicad_pcb: use cad.kicad_sch.edit"):
+        with self.assertRaises(ValueError) as caught:
             with kicad_pcb.edit(self.schematic):
                 pass
-        with self.assertRaisesRegex(ValueError, "board.step is no KiCad file, not a kicad_sch"):
+        self.assertEqual(str(caught.exception),
+                         f"{self.schematic} is a kicad_sch, not a kicad_pcb: use cad.kicad_sch.edit")
+        with self.assertRaises(ValueError) as caught:
             with kicad_sch.edit(self.folder / "board.step"):
                 pass
+        self.assertEqual(str(caught.exception), f"{self.folder / 'board.step'} is no KiCad file, not a kicad_sch")
         self.assertEqual([], _Server.started)
 
     def test_the_type_has_no_decorator_and_names_its_edit(self) -> None:
