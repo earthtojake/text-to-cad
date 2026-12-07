@@ -27,7 +27,11 @@ const HOME = new RegExp(String.raw`(?:(^|\W)[a-z](?::|%3a)${SLASH}users${SEPARAT
 // digit or another slash (`and/or`, `1/2`, `https://host/a/b`) is no path's. A segment is anything but a space,
 // a separator, a quote, a bracket or what ends a clause (`:` before a line number, `,`, `;`).
 const SEGMENT = String.raw`(?:(?!${SLASH})[^\s"'\u201c\u201d\u2018\u2019\u0060<>|,;:()[\]{}*?])+`;
-const TAIL = String.raw`(?:${SEGMENT}(?:${SEPARATOR}${SEGMENT})*(?:${SEPARATOR})?)`;
+// A folder's name may hold spaces (`/Volumes/Work Drive/arm.py`, `C:\Program Files\Acme\arm.step`) where more of a
+// path follows it: another folder, or a file's name with its extension. `/tmp/x and/or y` is a path and words.
+const SPACED = String.raw`${SEGMENT}(?: ${SEGMENT})+(?=${SEPARATOR}${SEGMENT}(?: ${SEGMENT})*(?:${SLASH}|\.[a-z0-9]{1,8}(?![\w-])))`;
+const NAME = String.raw`(?:${SPACED}|${SEGMENT})`;
+const TAIL = String.raw`(?:${NAME}(?:${SEPARATOR}${NAME})*(?:${SEPARATOR})?)`;
 const ROOT = String.raw`(?:file:(?:${SLASH}){2,3}(?:[a-z](?::|%3a)${SLASH})?|[a-z](?::|%3a)${SEPARATOR}|${SLASH}{2}(?=${SEGMENT}${SLASH})|~${SEPARATOR}|${SEPARATOR})`;
 const LOCAL = new RegExp(String.raw`(^|[\s"'\u201c\u2018\u0060(<[{=,;])${ROOT}${TAIL}`, "giu");
 // The same, whole between quotes, where a name may hold spaces (`"/Volumes/Work Drive/arm.py"`).
