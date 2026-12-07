@@ -7,7 +7,7 @@
 # each document with no file, from what the engine says of the same build and its parts given by key
 # (tools/describe.py, tools/smoke.py --parts), byte for byte, exports too; the engine's again on
 # two other BLAS kernels (which its own arithmetic does not reach), and the module to the native build within the parity
-# bar, its STEP export byte for byte; a STEP's read by the module across the two
+# bar, its structure and its STEP export byte for byte; a STEP's read by the module across the two
 # builds' C maths libraries (compare.py --libm: a part's geometry moved a last bit counted, everything else held);
 # the bars themselves held to the far fixture's mesh (compare.py --bars: a last bit apart passes; a node moved, every
 # normal turned and a face turned over fail); the acceptance parity (tools/accept.py: every fixture, eight

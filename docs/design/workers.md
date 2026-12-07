@@ -196,8 +196,9 @@ it handed, where the viewer's store answers a page (`giving.Writer`): the mesh o
 of the part's canonical bytes as a reader makes it, where none is kept yet (the commands' own meshes, in this
 install's reader's folder, which a reader meshing meanwhile reads as each part's turn comes rather than mesh it
 again), and the document's structure, of the document libcad opens of the description, by the name a page asks for
-it (`xbf:<the file's state>:<its stem>`, kept under the build of libcad that made it, so a release whose library
-makes another structure of the file reads none an earlier one's worker wrote; the one of the file's version before
+it (`xbf:<the file's state>:<its stem>`, kept under what decides its bytes, `mesh_format.structured_by`, and in a
+checkout its library's build besides, so a release whose library makes another structure of the file reads none an
+earlier one's worker wrote, and one that makes the same reads them all; the one of the file's version before
 removed). A newer version of
 the file stops it between two parts, the rest carried to that version. A page that opens a model a run built so
 asks for no file and opens nothing in its core. Its `state.json` says what it wrote (`pieces`: by file, the version,

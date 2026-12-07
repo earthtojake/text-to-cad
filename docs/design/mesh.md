@@ -70,6 +70,16 @@ same code in both, so a change to it moves the native digests too, but a change 
 compiler's release) is held by nothing yet; it could cost a page a mesh within the tolerance of its own, as the
 native library's meshes a page reads already are.
 
+**A document's structure kept** (a page's, a script's worker's, a hosted revision's) is named the same way, by what
+decides its bytes (`mesh_format.structured_by`): the structure's number (`STRUCTURE`), the OCCT release and the
+tessellation, and nothing of cad's release or of the module that made it. libcad's library and its module make the
+same structure of a file, byte for byte (`packages/libcad/tools/compare.py` holds them so on every fixture
+document), so one folder of them serves both. `STRUCTURE` moves with every change to the structure libcad makes of the
+same file's bytes: `tests/python/packages/cad/engine/test_structure_digests.py` makes fixture documents in a folder
+of its own (a saved `.xbf`, the STEP libcad exports of it and the `.xbf` libcad writes of that STEP: libcad's bytes
+alone, never cad's engine's, whose files record its own sources' digest), reads each with the native library, and
+holds the structures' digests to the ones recorded under those numbers, failing until `STRUCTURE` moves.
+
 A GLB, an STL or a 3MF export may give its own tolerance instead: `cad export part.xbf part.stl
 --tolerance 0.01`, `cad.export(doc, "part.3mf", tolerance=0.01)`, `@glb("part.glb", tolerance=0.01)`. It is
 an absolute ceiling on the linear deflection in millimetres, at least 0.001 (`export.MIN_TOLERANCE`),

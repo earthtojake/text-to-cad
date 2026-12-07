@@ -82,6 +82,19 @@ def _reader() -> bytes:
     return json.dumps(named).encode("utf-8")
 
 
+def _structurer() -> bytes:
+    """What names the structures this process's library makes (``giving.kept_structure``, ``cad._internal.pieces``):
+    only what decides their bytes (``mesh_format.structured_by``), so every release whose library makes the same
+    structure of a file reads the ones another kept; in a checkout its library's size and time besides
+    (``_library``), as for its meshes (``_reader``). Read without loading the library."""
+    from cad._engine.mesh_format import structured_by
+
+    named = structured_by()
+    if not _wheel():
+        named += _library()
+    return json.dumps(named).encode("utf-8")
+
+
 def read_shapes(where: Path, data: bytes, digest: str, state: tuple[str, int]) -> tuple[dict[str, Any], dict[str, bytes]]:
     """``data``, the file at ``where`` (an ``.xbf``, or a STEP whose bytes' digest is ``digest``; ``state`` its
     ``ids.stamp`` and size), read by libcad: its structure as the page reads it, before any part is meshed, and each

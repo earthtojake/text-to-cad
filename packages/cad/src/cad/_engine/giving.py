@@ -34,7 +34,7 @@ preview runs or waits, writes where the viewer's store answers a page (``kept.Pa
 which the commands' meshes are kept in): the mesh of each part this build gave libcad first, made by libcad of its
 canonical bytes as a reader makes it, where none is kept yet, then the document's structure, of the document libcad
 opens of the description (``open_parts``: the bytes a reader's ``structure()`` of the file answers), by the name a page
-asks for it by (``xbf:<the file's state>:<its stem>``) under the build of libcad that made it (``kept_structure``),
+asks for it by (``xbf:<the file's state>:<its stem>``) under what decides its bytes (``kept_structure``),
 the structure it wrote of the file's version before removed. Nothing is written of a file no longer in the state the
 build left it in. A newer version of the file stops it between two parts, the parts it had yet to mesh carried to that
 version.
@@ -182,13 +182,13 @@ def structure_name(path: str | os.PathLike, version: str) -> str:
 
 
 def kept_structure(ident: str) -> str:
-    """The name the structure a page names ``ident`` is kept by in a reader's folder: under the build of libcad that
-    made it (``stills._library``). The folder is named by what decides a mesh's bytes alone; a structure's bytes are
-    the library's too, so a release whose library makes another structure of a file, and meshes it alike, reads none
-    an earlier release's worker wrote of it."""
-    from cad._engine.render.stills import _library
+    """The name the structure a page names ``ident`` is kept by in a reader's folder: under what decides its bytes
+    (``stills._structurer``: ``mesh_format.structured_by``, and a checkout's library's build besides). The folder is
+    named by what decides a mesh's bytes alone, so a release whose library makes another structure of a file, and
+    meshes it alike, reads none an earlier release's worker wrote of it; one that makes the same reads them all."""
+    from cad._engine.render.stills import _structurer
 
-    made_by = hashlib.blake2b(json.dumps(_library()).encode("utf-8"), digest_size=8).hexdigest()
+    made_by = hashlib.blake2b(_structurer(), digest_size=8).hexdigest()
     return f"structure/{made_by}/{ident}"
 
 

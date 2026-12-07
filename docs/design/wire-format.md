@@ -132,14 +132,19 @@ page makes of what the piece was derived from (a mesh's is `<geometry key>@<tess
 
 A page's pieces are kept as the command line keeps a part's mesh (`parts/` in the cache folder: one file a piece,
 written whole and moved into place, a file that is not whole no piece, each read a use), in folders of the pages'
-own that no command reads: a still never depends on what a page wrote. A structure and a fact are kept in the
-module's own folder, named by its SHA-256. A mesh is kept by what decides its bytes (**Mesh**): a page of the module
-cad's wheel carries keeps it in the one folder every install on the computer whose module meshes the same bytes
-shares, whatever its release; a page of any other build (a checkout's) in its module's folder. A mesh is looked for
+own that no command reads: a still never depends on what a page wrote. A fact is kept in the module's own folder,
+named by its SHA-256. A structure and a mesh are each kept by what decides its bytes: a page of the module cad's
+wheel carries keeps a structure in the one folder named by the structure's number, the OCCT release and the
+tessellation (`mesh_format.structured_by`; libcad's library and its module make a file's structure alike, byte for
+byte), and a mesh in the one named by its mesher's numbers (**Mesh**), which every install on the computer whose
+module makes the same bytes shares, whatever its release; a page of any other build (a checkout's) keeps both in its
+module's folder. So a page of a later release reads the structures an earlier one kept while the number is the same
+(it reads one as it reads its core's, and derives one that does not read, never failing the read), and none once it
+moves; structures kept in a module's own folder before this release are not read. A mesh is looked for
 first among the ones this install's own reader kept (what a still, an export or an inspection meshed), by the part's
 geometry key at the reader's tessellation, so a page meshes no part a command meshed, nor one a script's worker
 meshed behind its run; and a structure first among the ones a script's worker wrote there of each `.xbf` its run
-wrote (`xbf:<the file's state>:<its stem>`, under the build of libcad that made it, [workers.md](workers.md) **What a page reads of a run's
+wrote (`xbf:<the file's state>:<its stem>`, under what decides its bytes, [workers.md](workers.md) **What a page reads of a run's
 document**), so a page that opens a model a run built derives nothing; those are read here and never written. `cad cache prune` holds the pages' folders and the reader's to one size together, the least recently used
 first, and removes any other reader's.
 

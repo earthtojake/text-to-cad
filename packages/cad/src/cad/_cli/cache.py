@@ -240,16 +240,18 @@ def _reader() -> str | None:
 
 def _page_readers() -> list[str]:
     """The folders the pages this cad's viewer serves keep what they derived in: the module's own
-    (``kept.page_reader``: named by the module its build carries, ``assets.page_module``) and the one they keep their
-    meshes in (``kept.page_meshes``), which may be the same; none where it has no build of the page."""
+    (``kept.page_reader``: named by the module its build carries, ``assets.page_module``) and the ones they keep their
+    structures and meshes in (``kept.page_structures``, ``kept.page_meshes``), which may be the same; none where it has
+    no build of the page."""
     try:
-        from cad._engine.render.kept import page_meshes, page_reader
+        from cad._engine.render.kept import page_meshes, page_reader, page_structures
         from cad._viewer.assets import page_module, runtime_root
 
         module = page_module()
         if module is None:
             return []
-        return list(dict.fromkeys((page_reader(module), page_meshes(module, page_module(runtime_root() / "viewer")))))
+        carried = page_module(runtime_root() / "viewer")
+        return list(dict.fromkeys((page_reader(module), page_structures(module, carried), page_meshes(module, carried))))
     except Exception:  # noqa: BLE001 - no page here: its folders are another reader's
         return []
 

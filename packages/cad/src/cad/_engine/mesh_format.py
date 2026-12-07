@@ -48,6 +48,23 @@ def meshed_by(mesher: str) -> list:
     sources or its file: a release that changes none of these keeps its meshes."""
     return [mesher, VERSION, MESHING, OCCT, TESSELLATION]
 
+
+# The structure's own number: another where libcad makes another structure of the same file's bytes (a document's
+# prototypes, their keys, names, colours and placements, as ``structure()`` answers them) at the same tessellation on
+# the same OCCT release. Its library and its module make the same bytes of a file (``packages/libcad/tools/compare.py``
+# holds the two byte for byte), so a structure kept is read by every page and reader whose numbers are the ones it was
+# made by (``structured_by``), whatever release made it; the structures' digests the tests keep fail until it moves
+# (tests/python/packages/cad/engine/test_structure_digests.py).
+STRUCTURE = 1
+
+
+def structured_by() -> list:
+    """What decides the bytes of a document's structure beside the file's: the structure's number (``STRUCTURE``), the
+    OCCT release (``OCCT``: a STEP's parts are what OCCT reads of it) and the tessellation the structure names
+    (``TESSELLATION``). The same for libcad's library and its module; never the release of cad, the digest of libcad's
+    sources or its file: a release that changes none of these reads the structures an earlier one kept."""
+    return ["structure", STRUCTURE, OCCT, TESSELLATION]
+
 FEATURE, TANGENT, SEAM, BOUNDARY, NONMANIFOLD = 1, 2, 3, 5, 6
 CLASS_NAMES = {FEATURE: "feature", TANGENT: "tangent", SEAM: "seam", BOUNDARY: "boundary",
                NONMANIFOLD: "non-manifold"}

@@ -18,7 +18,9 @@ length differ in its last digit. --libm is for a STEP read by two builds whose C
 module's and the engine's or the native build's): OCCT's STEP transfer computes a value now and then (an angle
 through acos, atan2) that two libraries round apart in its last bit, so a part's shape bytes may differ; they are
 counted, not failed, and everything else is held as above, the structure exactly. The structure is compared whatever
-the order of an object's keys. A number that is NaN never passes any bar: every comparison here is one NaN fails,
+the order of an object's keys; without --exact (two builds of the core, the module and a native one), its bytes are
+held identical besides: a structure is kept by the numbers that decide its bytes (cad's ``mesh_format.STRUCTURE``),
+whichever build made it, so a page reads the native library's as its own. A number that is NaN never passes any bar: every comparison here is one NaN fails,
 and an angle with a NaN normal is pi. Standard library only.
 """
 from __future__ import annotations
@@ -419,6 +421,8 @@ def compare(ref: Path, out: Path, exact: bool = False, libm: bool = False) -> di
     sa, sb = json.loads((ref / "structure.json").read_bytes()), json.loads((out / "structure.json").read_bytes())
     found = diff(sa, sb, 0, 0, ordered=False) if libm else diff(sa, sb, 1e-12, 1e-9, ordered=False)
     report["structure"] = "ok" if not found else found
+    if not exact and (ref / "structure.json").read_bytes() != (out / "structure.json").read_bytes():
+        report["structure"] = "ok, but not the same bytes" if not found else found
     shape, meshes, elements, measures = [], [], [], []
     for part in sorted((ref / "parts").iterdir(), key=lambda p: int(p.name)):
         other = out / "parts" / part.name

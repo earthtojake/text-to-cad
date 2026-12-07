@@ -10,11 +10,14 @@ nothing of a reader; what a piece's bytes are is the page's to check as it reads
 (``render.kept.Parts``: one file a piece under the cache folder's ``parts/<reader>/``, written whole and moved into
 place, a file not whole or of another name no piece, each read marked used), in folders of the pages' own, which no
 command reads, so a still never depends on what a page wrote: the module and the native library are built from one
-core and held to each other within a tolerance, not to the same bytes. A document's structure and an element's facts
-are kept in the folder named by the module's SHA-256 (``kept.page_reader``): what else of a module they depend on is
-not numbered, so they are its alone. Its meshes are kept by what decides their bytes, as the command line's are
-(``kept.page_meshes``): every install on the computer whose wheel's module meshes the same bytes keeps them in one
-folder, whatever its release. ``cad cache prune`` holds the pages' folders and the command line's to one size
+core and held to each other within a tolerance, not to the same bytes. An element's facts are kept in the folder named
+by the module's SHA-256 (``kept.page_reader``): what else of a module they depend on is not numbered, so they are its
+alone. A document's structure is kept by what decides its bytes (``kept.page_structures``: ``mesh_format.STRUCTURE``,
+the OCCT release and the tessellation), which a wheel's module and library make alike: every release whose module
+makes the same structures reads the ones an earlier one kept, and one whose number moved reads none of them (they
+are left for ``cad cache prune``). Until this release they were kept in the module's own folder, and are not read.
+Its meshes are kept by what decides their bytes, as the command line's are (``kept.page_meshes``): every install on
+the computer whose wheel's module meshes the same bytes keeps them in one folder, whatever its release. ``cad cache prune`` holds the pages' folders and the command line's to one size
 together and removes every other reader's.
 
 **A mesh the command line made is read, never written.** A part's mesh is looked for first where this install's own
@@ -27,8 +30,8 @@ of several geometries finds none, and is the page's to mesh and keep in its own 
 
 **A structure a script's worker wrote is read the same way.** Behind each run's answer, a script's worker writes,
 of each ``.xbf`` its build wrote, the document's structure, of the document libcad opens of what it saved the file
-of, under the name a page asks for it by and the build of libcad that made it (``giving.kept_structure``: a release
-whose library makes other structures reads none an earlier one's worker wrote), and each new part's mesh, in this
+of, under the name a page asks for it by and what decides its bytes (``giving.kept_structure``: a release whose
+library makes other structures reads none an earlier one's worker wrote), and each new part's mesh, in this
 install's reader's folder (``cad._engine.giving``); a structure is looked for there first, so a page that opens a
 model a run built derives none, and of a part the worker meshed reads the mesh as it reads a command's. The library
 makes a structure the same bytes as the module (a page checks a structure as it reads it either way); nothing ties
@@ -37,9 +40,11 @@ is the one place they could differ.
 
 **Whose pieces.** A request names its producer, the SHA-256 of the module that derived the piece or would read it; one
 that is not the module this viewer serves (a page an earlier release left open) is refused, so a page reads and writes
-only through the viewer of its own module. No structure or fact another module's page wrote is ever answered; a mesh
-is where another install's viewer kept it in the folder both name alike (``kept.page_meshes``), which only modules that
-mesh the same bytes do.
+only through the viewer of its own module. No fact another module's page wrote is ever answered; a structure or a mesh
+is where another release's viewer kept it in the folder both name alike (``kept.page_structures``,
+``kept.page_meshes``), which only modules that make the same bytes do. A page reads a structure from here as it reads
+its core's (its prototypes and instances, every placement finite numbers, each prototype's index and key); one that
+does not read is derived, never a failed read.
 """
 
 from __future__ import annotations
@@ -76,17 +81,19 @@ def named(kind: Any, ident: Any) -> str:
 
 class Store:
     """The pieces the pages of module ``module`` keep (the module docstring), under ``root`` (the cache folder's
-    ``parts``): a document's structure and an element's facts in the module's folder (``page``), the meshes in the
-    folder ``kept.page_meshes`` names (``meshes``)."""
+    ``parts``): an element's facts in the module's folder (``page``), the structures in the folder
+    ``kept.page_structures`` names (``structures``), the meshes in the one ``kept.page_meshes`` names (``meshes``)."""
 
     def __init__(self, module: str, root: Path | None = None) -> None:
-        from cad._engine.render.kept import Parts, page_meshes, page_reader
+        from cad._engine.render.kept import Parts, page_meshes, page_reader, page_structures
 
         from .assets import page_module, runtime_root
 
         self.page = Parts(root, reader=page_reader(module))
-        meshes = page_meshes(module, page_module(runtime_root() / "viewer"))
+        carried = page_module(runtime_root() / "viewer")
+        meshes, structures = page_meshes(module, carried), page_structures(module, carried)
         self.meshes = self.page if meshes == self.page.reader else Parts(root, reader=meshes)
+        self.structures = self.page if structures == self.page.reader else Parts(root, reader=structures)
         self._root = root
         self._own: Any = None
 
@@ -122,12 +129,15 @@ class Store:
                 found = reader[0].get(key)
                 if found is not None:
                     return found[0]
-        found = (self.meshes if kind == "mesh" else self.page).get(name)
+        found = self._folder(kind).get(name)
         return None if found is None else found[0]
+
+    def _folder(self, kind: str) -> Any:
+        return self.meshes if kind == "mesh" else self.structures if kind == "structure" else self.page
 
     def put(self, kind: str, ident: str, data: bytes) -> bool:
         """Piece ``ident`` of ``kind`` kept in the pages' own folder for it; False where it cannot be written."""
-        return (self.meshes if kind == "mesh" else self.page).put(named(kind, ident), data, {})
+        return self._folder(kind).put(named(kind, ident), data, {})
 
 
 def answer(store: Store, kind: str, idents: list[str]) -> bytes:
