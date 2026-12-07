@@ -638,7 +638,7 @@ class RunnerPiecesTest(unittest.TestCase):
 
         def gone() -> None:
             try:
-                os.kill(int(holder.read_text()), signal.SIGKILL)
+                os.kill(int(holder.read_text(encoding="utf-8")), signal.SIGKILL)
             except (OSError, ValueError):
                 pass
         self.addCleanup(gone)
@@ -647,7 +647,7 @@ class RunnerPiecesTest(unittest.TestCase):
             made = runner.collect(output, [], 0, 3.0)
         took = time.monotonic() - started
         self.assertTrue(holder.exists(), "the holder was left")
-        os.kill(int(holder.read_text()), 0)  # and still holds the pipe
+        os.kill(int(holder.read_text(encoding="utf-8")), 0)  # and still holds the pipe
         self.assertLess(took, 3.0 + 2.0, "ended within its seconds, the pipe still held")
         self.assertGreaterEqual(took, 2.5, "read until its seconds were over, the pipe never ending")
         self.assertIsNotNone(made)
