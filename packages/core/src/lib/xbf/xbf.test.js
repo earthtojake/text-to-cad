@@ -450,6 +450,17 @@ test("a part whose buffer holds a non-finite number refuses the document and is 
   assert.deepEqual(good.core.asked[0], ["structure"]);
   assert.deepEqual(JSON.parse(new TextDecoder().decode(await torn.get("structure", STRUCTURE_ID))).prototypes.length, 2, "and the core's takes its place");
   again.release();
+  // So is one that reads but is not of this page's shape (kept by a structure number a page of another module made
+  // otherwise): a prototype with no index or key is derived again, never a failed read.
+  for (const prototype of [{ key: PEG.key }, { index: 0 }, { index: -1, key: PEG.key }, { index: 0.5, key: PEG.key }]) {
+    const other = createXbfCache({ core: `other-shape-${JSON.stringify(prototype)}`, indexedDB: null });
+    await other.put("structure", STRUCTURE_ID, new TextEncoder().encode(JSON.stringify({ ...STRUCTURE, prototypes: [prototype] })).buffer);
+    const derived = engine();
+    const document = await read(derived, { cache: other });
+    assert.equal(document.load.structureCached, false, JSON.stringify(prototype));
+    assert.deepEqual(derived.core.asked[0], ["structure"]);
+    document.release();
+  }
   // A part a store holds that does not read is the core's to mesh again, and the others are still the store's.
   const mixed = createXbfCache({ core: "torn-part", indexedDB: null });
   (await read(engine(), { cache: mixed })).release();

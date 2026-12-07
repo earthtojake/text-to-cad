@@ -113,15 +113,20 @@ function unreadable(stem, what, cause) {
 }
 
 const finiteMatrix = matrix => matrix == null || (Array.isArray(matrix) && matrix.every(Number.isFinite));
+const prototypeOf = prototype => Number.isInteger(prototype?.index) && prototype.index >= 0
+  && (typeof prototype.key === 'string' || typeof prototype.key === 'number');
 /**
- * A structure's bytes read and checked: its prototypes and instances, each instance's matrix finite numbers. Null for
- * none or, unless `strict` (the core's own answer, which then throws), for one that does not read (a cache's).
+ * A structure's bytes read and checked: its prototypes (each its index and key) and instances, each instance's matrix
+ * finite numbers. Null for none or, unless `strict` (the core's own answer, which then throws), for one that does not
+ * read (a store's: kept by the numbers that decide a structure's bytes, whatever module made it, and derived again
+ * where it does not read, never a failed read).
  */
 function structureOf(bytes, strict = false) {
   if (!bytes) { if (strict) throw new Error("it is empty"); return null; }
   try {
     const value = JSON.parse(new TextDecoder().decode(bytes));
     if (!Array.isArray(value?.prototypes) || !Array.isArray(value?.instances)) throw new Error("it has no prototypes and instances");
+    if (!value.prototypes.every(prototypeOf)) throw new Error("a prototype has no index and key");
     if (!value.instances.every(instance => finiteMatrix(instance?.matrix))) throw new Error("an instance's placement is not finite numbers");
     return value;
   } catch (error) {
