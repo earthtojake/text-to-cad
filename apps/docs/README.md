@@ -132,7 +132,7 @@ page, and its contents at the right, in the site's tokens and primitives.
   docstrings, each made by `scripts/generated/regenerate.py` and held to its source by its test
   (`test_cli_reference.py`, `test_library_reference.py`). `src/lib/docs/reference/` turns them into
   Markdown (every command with its usage, arguments and options; every name with its signature and
-  docstring, a heading id its dotted path, `#cad.step.export`), so the contents, the `.md` page, the
+  docstring, a heading id its dotted path, `#cad.step.read`), so the contents, the `.md` page, the
   search and `/llms.txt` read them as any page. Nothing on them is written by hand but each page's
   introduction and the command line's groups (`GROUPS` in `reference/cli.ts`; a command none names is
   listed under Other). `/docs/reference/commands`, the earlier page, redirects to the command's.

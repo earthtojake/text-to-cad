@@ -513,7 +513,7 @@ def answered(runner: Callable[[argparse.Namespace, str], int], args: argparse.Na
 
 
 def found_here() -> None:
-    """What the library's verbs (``cad._engine.api``) ask of this command, set as it starts: where a handle's
+    """What the engine's verbs (``cad._engine.api``) ask of this command, set as it starts: where a handle's
     file is (``api.LOCATE``, ``_located``: the library's files, every one a page opened, then where a build said it wrote one), what a
 live worker holds of a model (``api.LIVE``, from the workers' record) and the Python of the
     kernel's environment for a process whose own holds none (``api.KERNEL``: the installation's base, made here on

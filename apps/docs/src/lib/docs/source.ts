@@ -31,7 +31,7 @@ const parser = unified().use(remarkParse).use(remarkGfm);
 
 export type DocHeading = { depth: number; id: string; text: string };
 
-// A generated page's heading may end with its own id and its kind, `{#cad.step.export kind=function}`:
+// A generated page's heading may end with its own id and its kind, `{#cad.step.read kind=function}`:
 // the id is the heading's, the kind a badge beside it (and, in the page's Markdown, a word after it).
 const HEADING_ATTRIBUTES = /[ \t]+\{#([^\s}]+)(?:[ \t]+kind=([a-z]+))?\}[ \t]*$/;
 
