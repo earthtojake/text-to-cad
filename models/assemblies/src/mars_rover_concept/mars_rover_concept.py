@@ -1,8 +1,8 @@
 from __future__ import annotations
 
 from cad import xbf
-from cad.ap242 import configuration_sequence, gear_pair, mechanism_state
-from cad.gltf import animation
+from cad.build123d import configuration_sequence, gear_pair, mechanism_state
+from cad.build123d import animation
 
 import math
 from collections.abc import Sequence

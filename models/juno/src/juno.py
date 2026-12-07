@@ -43,8 +43,9 @@ and every other call is a new placement of its result.
 
 from __future__ import annotations
 
-from cad import memo, xbf
-from cad.ap242 import configuration_sequence, mechanism_state
+from cad import xbf
+from cad.build123d import memo
+from cad.build123d import configuration_sequence, mechanism_state
 
 import build123d as bd
 

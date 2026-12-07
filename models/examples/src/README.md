@@ -9,7 +9,7 @@ exports the two STEPs it reads.
 | `l_bracket.py` | — | L-bracket with gussets and a filleted transition (`lib/part_common.safe_fillet`) |
 | `electronics_enclosure_base.py` | — | Open-top enclosure with rounded corners and standoffs |
 | `basic_shape_mating_test_fixture.py` | — | Seven parts and a sub-assembly seated on a base plate by build123d joints |
-| `electronics_enclosure_base_import.py` | `STEP/electronics_enclosure_base.step`, `STEP/basic_shape_mating_test_fixture.step` (its `__main__` exports them) | The enclosure's and the fixture's STEP read back with `read_step` |
+| `electronics_enclosure_base_import.py` | `STEP/electronics_enclosure_base.step`, `STEP/basic_shape_mating_test_fixture.step` (its `__main__` exports them) | The enclosure's and the fixture's STEP read back with `step.read` |
 | `electronics_enclosure_base_drawing.py` | `PDF/electronics_enclosure_base_drawing.pdf` | **Engineering drawing** (`@eng_drawing`) of the enclosure, calling its model: three views with hidden lines and centre marks, measured dimensions, hole callouts, title block. Build the enclosure first. |
 | `cam_follower_roller.py` | — | Cam follower roller with central bearing bore and rounded outer profile (Steel 4140) |
 | `centrifugal_impeller.py` | — | Single solid centrifugal impeller (Aluminum 6061-T6) |
@@ -79,6 +79,6 @@ engine builds (a replay when current) and hands back as a shape, and takes every
 dimension's constants from the model module. Its PDF (`../PDF/`, gitignored) carries no
 date: an unchanged drawing writes the same bytes.
 
-`electronics_enclosure_base_import.py` keeps the drawing's old read: `read_step` of
+`electronics_enclosure_base_import.py` keeps the drawing's old read: `step.read` of
 the enclosure's STEP, plus a read of the fixture's STEP to exercise an imported
 assembly's names and colours.

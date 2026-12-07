@@ -11,8 +11,9 @@ place `continuous_supports()`, a `@memo` stage (about 20 s of kernel work), clip
 
 import copy
 
-from cad import memo, xbf
-from cad.ap242 import gear_pair, mechanism_state
+from cad import xbf
+from cad.build123d import memo
+from cad.build123d import gear_pair, mechanism_state
 
 import build123d as bd
 
