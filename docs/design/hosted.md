@@ -240,7 +240,8 @@ up to 256 names. A structure is found where the index's `structurer` is the one 
 structures by, a mesh where its `mesher` is the one it meshes by (`builder/pieces.generated.json`), whatever module
 it was made beside: a page of this deploy reads a revision an earlier deploy built while the numbers are the same. The
 page reads a structure as it reads its core's (its prototypes, each its index and key, and its instances, every
-placement finite numbers); one that does not read it derives, never failing the read. The answer is
+placement finite numbers); one that does not read it derives, never failing the read, and one its core's own does not
+confirm, where the core is open to mesh, it reads again by the core's (`docs/design/mesh.md`). The answer is
 per name four bytes, little-endian, of the piece's length (`0xFFFFFFFF`: none held; `0xFFFFFFFE`: left for the next
 read), then its bytes; a piece that would take the answer past 4 MiB, its lengths among them, is left for the next
 read with every name after it, the first but, so that an answer is one `cad_http` reply unless one piece is longer.

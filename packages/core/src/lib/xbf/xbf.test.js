@@ -315,7 +315,8 @@ test("a store a page may not write to is read alone; one that fails, or a core t
   seeding.core.asked.length = 0;
   const v2 = await read(second, { cache: browser() });
   assert.deepEqual([v2.load.structureFrom, v2.load.from], ["disk", { memory: 0, browser: 0, disk: 1, service: 0, core: 1 }]);
-  assert.deepEqual(seeding.core.asked, [["mesh", 1]]);
+  // Its structure confirmed (the store's is the core's to confirm before it meshes by it), then the one part meshed.
+  assert.deepEqual(seeding.core.asked, [["structure"], ["mesh", 1]]);
   assert.deepEqual(readOnly.asked.map(([op]) => op), ["read", "read"]);
   v2.release();
   // A store that fails is a miss, never the document's error.
@@ -401,7 +402,7 @@ test("a file its backend gives no version is opened every time, its structure ke
   core.asked.length = 0;
   const mended = await read(engine({ core }), { cache: partial });
   assert.deepEqual([mended.load.cached, mended.load.derived], [[PLATE.key], [PEG.key]]);
-  assert.deepEqual(core.asked, [["mesh", 1]]);
+  assert.deepEqual(core.asked, [["structure"], ["mesh", 1]]);
   mended.release();
 });
 
@@ -429,6 +430,41 @@ test("a structure the core wrote a non-finite number in refuses the document, as
   await assert.rejects(read(engine({ core: huge }), { cache }), error => error.code === VIEW_CORE_UNREADABLE
     && /placement is not finite/.test(error.message));
   assert.equal(await keptStructures(cache), undefined);
+});
+
+test("a stored structure is the core's to confirm before it meshes by its indices: another is read again by the core's, and kept", async () => {
+  const keep = (cache, structure) => cache.put("structure", STRUCTURE_ID, new TextEncoder().encode(JSON.stringify(structure)).buffer);
+  // Kept by a release whose numbers said the same and whose bytes did not: its parts' indices the other way round.
+  const swapped = { ...STRUCTURE, prototypes: [{ ...PLATE, index: PEG.index }, { ...PEG, index: PLATE.index }] };
+  const cache = createXbfCache({ core: "other-structure", indexedDB: null });
+  await keep(cache, swapped);
+  const reading = engine();
+  const document = await read(reading, { cache });
+  assert.equal(document.load.structureFrom, "core", "the core's structure, not the store's");
+  assert.deepEqual(document.structure.prototypes.map(({ key, index }) => [key, index]),
+    STRUCTURE.prototypes.map(({ key, index }) => [key, index]));
+  // Each part meshed by its own index, once: none under another's key.
+  assert.deepEqual(reading.core.asked.filter(([op]) => op === "mesh").map(([, index]) => index).sort(), [0, 1]);
+  for (const prototype of [PLATE, PEG]) {
+    assert.equal(document.parts.get(prototype.key).bytes, partBytes(prototype.key).byteLength, prototype.key);
+  }
+  await new Promise(resolve => setTimeout(resolve, 0));
+  assert.deepEqual(JSON.parse(new TextDecoder().decode(await cache.get("structure", STRUCTURE_ID))).prototypes
+    .map(({ key, index }) => [key, index]), STRUCTURE.prototypes.map(({ key, index }) => [key, index]), "and kept in its place");
+  document.release();
+  // The same structure as the core's: read from the store, the core asked for its own once, to confirm it.
+  const same = createXbfCache({ core: "same-structure", indexedDB: null });
+  await keep(same, STRUCTURE);
+  const confirming = engine();
+  const confirmed = await read(confirming, { cache: same });
+  assert.equal(confirmed.load.structureCached, true);
+  assert.deepEqual(confirming.core.asked.filter(([op]) => op === "structure"), [["structure"]]);
+  confirmed.release();
+  // Every part a store's too: the core is never opened, and the store's structure is read as it is.
+  const whole = engine();
+  const held = await read(whole, { cache: same });
+  assert.deepEqual([held.load.structureCached, held.load.opened, whole.core.asked], [true, false, []]);
+  held.release();
 });
 
 test("a part whose buffer holds a non-finite number refuses the document and is never cached; a cache's broken structure is read again", async () => {
@@ -468,7 +504,7 @@ test("a part whose buffer holds a non-finite number refuses the document and is 
   const patched = engine();
   const mended = await read(patched, { cache: mixed });
   assert.deepEqual([mended.load.cached, mended.load.derived, mended.load.structureCached], [[PLATE.key], [PEG.key], true]);
-  assert.deepEqual(patched.core.asked, [["mesh", 1]], "opened for the one part, which alone it meshed");
+  assert.deepEqual(patched.core.asked, [["structure"], ["mesh", 1]], "opened for the one part, which alone it meshed, its structure confirmed");
   mended.release();
 });
 

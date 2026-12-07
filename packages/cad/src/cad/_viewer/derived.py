@@ -44,7 +44,8 @@ only through the viewer of its own module. No fact another module's page wrote i
 is where another release's viewer kept it in the folder both name alike (``kept.page_structures``,
 ``kept.page_meshes``), which only modules that make the same bytes do. A page reads a structure from here as it reads
 its core's (its prototypes and instances, every placement finite numbers, each prototype's index and key); one that
-does not read is derived, never a failed read.
+does not read is derived, never a failed read, and one its core's own does not confirm, where the core is open to mesh,
+is read again by the core's and kept in its place.
 """
 
 from __future__ import annotations

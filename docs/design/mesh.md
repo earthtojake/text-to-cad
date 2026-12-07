@@ -78,7 +78,11 @@ document), so one folder of them serves both. `STRUCTURE` moves with every chang
 same file's bytes: `tests/python/packages/cad/engine/test_structure_digests.py` makes fixture documents in a folder
 of its own (a saved `.xbf`, the STEP libcad exports of it and the `.xbf` libcad writes of that STEP: libcad's bytes
 alone, never cad's engine's, whose files record its own sources' digest), reads each with the native library, and
-holds the structures' digests to the ones recorded under those numbers, failing until `STRUCTURE` moves.
+holds the structures' digests to the ones recorded under those numbers, failing until `STRUCTURE` moves. A page
+reads a kept structure only where it is of its shape (its prototypes, each its index and key, and its instances, every
+placement finite numbers), and where it opens the document in its core to mesh a part no store holds, it first asks
+the core for its own structure: one whose prototypes (each index and key, in order) are not the kept one's is read in
+its place and kept in its place, so no part is ever meshed by another's index.
 
 A GLB, an STL or a 3MF export may give its own tolerance instead: `cad export part.xbf part.stl
 --tolerance 0.01`, `cad.export(doc, "part.3mf", tolerance=0.01)`, `@glb("part.glb", tolerance=0.01)`. It is
