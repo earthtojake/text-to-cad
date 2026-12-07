@@ -154,7 +154,7 @@ export function cacheOf(core) {
  * @property {(format: string) => Promise<Uint8Array>} exportBytes  The document as a STEP, an STL, a 3MF or a GLB.
  * @property {() => Promise<void>} ready  Opens the document in the core, and settles once the core holds it.
  * @property {{ derived: string[], cached: string[], kept: string[], fetched: string[],
- *   from: { memory: number, browser: number, disk: number, core: number }, opened: boolean, sourceMs: number,
+ *   from: { memory: number, browser: number, disk: number, service: number, core: number }, opened: boolean, sourceMs: number,
  *   sourceBytes: number, structureMs: number, partsMs: number, bytes: number, structureCached: boolean,
  *   structureFrom: string }} load
  *   `derived`: the parts the core meshed; `cached`: read from a store; `kept`: held by `previous`; `fetched`: every
@@ -233,7 +233,7 @@ export async function loadXbfDocument(document, { core, previous = null, cache, 
   const derived = [];
   const cached = [];
   const keptKeys = [];
-  const from = { memory: 0, browser: 0, disk: 0, core: 0 };
+  const from = { memory: 0, browser: 0, disk: 0, service: 0, core: 0 };
   // A part is named to the core by its prototype's index, to everything else by its geometry key.
   const indexOf = new Map();
   for (const prototype of structure.prototypes) if (!indexOf.has(String(prototype.key))) indexOf.set(String(prototype.key), prototype.index);
@@ -250,6 +250,10 @@ export async function loadXbfDocument(document, { core, previous = null, cache, 
   let done = keptKeys.length;
   let partBytes = 0;
   const progress = () => onProgress?.({ phase: "geometry", done, total: wanted.length });
+  // The core's module, fetched in the background (`ViewCore.prefetch`) once: at the first part no store holds, or once
+  // the document is drawn. Never awaited: a document its stores hold is drawn before the module arrives.
+  let prefetched = false;
+  const prefetch = () => { if (!prefetched) { prefetched = true; core.prefetch?.(); } };
   progress();
   const partsStarted = performance.now();
   const releaseAll = () => {
@@ -274,6 +278,8 @@ export async function loadXbfDocument(document, { core, previous = null, cache, 
           done += 1;
         });
         progress();
+        // A part none holds is the core's to mesh: its module is fetched now, beside the reads still to come.
+        if (still.length) prefetch();
       }
       missing = still;
     }
@@ -317,6 +323,9 @@ export async function loadXbfDocument(document, { core, previous = null, cache, 
     releaseAll();
     throw error;
   }
+  // Drawn from what the stores held: the module is fetched now, not awaited, while the build that named it is
+  // served, for what the person asks of the document next (an element's facts, an export, a new version).
+  prefetch();
   return heldDocument({
     source: { doc: String(document.id || ""), kind: String(document.kind || ""), file: own.name, fileVersion: String(own.version || "") },
     structure, parts, look, indexOf, kept, inCore,
