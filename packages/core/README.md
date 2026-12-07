@@ -285,7 +285,10 @@ none holds it (`lib/xbf/derivedStore.js`):
 3. the document's own store, where its backend gives one (`CadDocument.derived`, a `CadDerivedStore`:
    `read(producer, kind, ids)` and, where it takes pieces, `write(producer, kind, entries)`). A local viewer's is its
    computer's disk cache (`createEngineDerived`, `client/derivedClient.js`, over `/api/derived`), which another
-   browser, another profile and another port read; a share's and a file's in hand have none;
+   browser, another profile and another port read; a hosted revision's `.xbf`'s is what the service's machine made of
+   it as it built it (`HostedService.derived`, read-only, the same client over the revision's `/pieces`); a share
+   file's and a file's in hand have none. Every such server answers one read alike, held to one table
+   (`lib/xbf/derived-wire.json`);
 4. the view core, which alone reads the document.
 
 A piece is its bytes, named by the core's build (the module's SHA-256), its kind and what it was derived from: a
@@ -357,9 +360,11 @@ and inspection. The resolver is held to the engine's record by one fixture, `lib
 `robotDescription.test.js` holds it to, every number within one unit of its twelfth decimal or 1e-9 of itself.
 
 `openHosted(address, service)` (`client/share.js`) opens a hosted service's document or share (both at `/p/<id>`,
-which is which the service says: `readHostedAddress(href, kind)`). `service` is the host's two reads of the service
-(`HostedService`): `manifest()`, a revision's manifest (`cad-file/1`, plain JSON), and `pack(id)`, one of its packs, as
-it is stored. The manifest names the document (`name`), the document among its files (`document`: its kind, its name
+which is which the service says: `readHostedAddress(href, kind)`). `service` is the host's reads of the service
+(`HostedService`): `manifest()`, a revision's manifest (`cad-file/1`, plain JSON), `pack(id)`, one of its packs, as
+it is stored, and, where it keeps them, `derived(revision)`, the store of what a page reads of that revision's `.xbf`
+(`createDerivedClient` over `/v1/documents/<id>/pieces` or `/v1/shares/<id>/pieces`), which `openHosted` gives the
+revision's document. The manifest names the document (`name`), the document among its files (`document`: its kind, its name
 and its own file; of a robot, what its page needs beside them) and lists its files and, where the source that made the
 document travels with them, its source (`source`, which the service serves in the zip, `/p/<id>.zip`), each by its
 path with its size, its SHA-256 and the ranges of packs its gzip member lies in, in order. A file is read by fetching

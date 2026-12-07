@@ -336,6 +336,7 @@ describe("the account page", () => {
     const page = await (await browser.fetch("/account")).text();
     expect(page).toContain(`<tr><td>Storage</td><td>0 bytes of ${amount("storage", account.limits.stored_bytes)}</td></tr>`);
     expect(page).toContain(`<tr><td>Machine time</td><td>0 min of ${amount("time", account.limits.builder_seconds)}</td></tr>`);
+    expect(page).toContain("Storage counts every revision kept, compressed: its files and, for a model a build made, what a page");
     expect(page).not.toMatch(/\d (B|KiB|MiB|GiB)\b/);
   });
 

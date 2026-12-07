@@ -138,6 +138,7 @@ at most. Packs are an account's, held once whatever names them.
 |---|---|
 | A pack | `a/<account>/p/<pack>` in R2; a `packs` row (its size, when it was uploaded) |
 | A revision's manifest | `a/<account>/m/<file>/<revision>` in R2, its JSON; a `revisions` row, and a `revision_packs` row a pack it names |
+| A revision's pieces | `a/<account>/m/<file>/<revision>.pieces` in R2, its index (below); a `revision_packs` row a pack it names, as its manifest's |
 | A file | A `files` row: its name, its collision key (unique in the account), its kind, its current revision, the size of its document's own file, and the build and module that made it |
 
 **A commit** checks the manifest, then that every pack it names is held (`409 missing_packs`, each missing pack once,
@@ -150,6 +151,18 @@ writes the rows as one D1 transaction that fails whole: the file's revision comp
 replaces only revision n, `If-None-Match: *` makes only a new file, neither replaces whichever is current; another
 commit's win is `409 conflict`), the revision, and a row for each pack it names, each of which must still be held (a
 pack the sweep took meanwhile is `missing_packs`). A commit that fails takes its manifest back.
+
+**A revision's pieces** are what a page reads of its `.xbf` instead of deriving it: the document's structure and its
+parts' meshes, by the names a page asks for them by, made for one module of the page's (`producer`, its SHA-256).
+Only a build makes them (**Builds**): its machine makes them of each `.xbf` it kept, from the file's own bytes in a
+process of its own, never from what the run left in its cache, and the Worker commits them with the revision. Their
+index (`cad-pieces/1`, `src/api/manifest.ts`'s `checkPieces`) is `{"format", "producer", "document", "pieces":
+{"structure": {<id>: <file entry>}, "mesh": {...}}}`: `document` is the SHA-256 of the document's file they were made
+of, and each piece is kept as a manifest's file is, its own bytes' SHA-256 and length and the ranges of the account's
+packs its gzip member lies in. They count in the account's stored bytes as its manifest's packs do. A commit keeps them
+only where their index is of its shape, of the revision's own document, each pack held and each range inside it, and
+the account within its stored bytes with them; else the revision is committed without them: pieces never fail a
+commit. A revision without them is read as ever: the page derives what it reads.
 
 **Stored bytes** are the distinct packs the account's revisions name, together (`HostedStorage.storedBytes`): what
 the quota counts and `GET /v1/account` says. A revision no longer current is counted until the sweep takes it; a file
@@ -177,6 +190,7 @@ revision, created, updated, link, share, made_by}`: `bytes` is its document's ow
 | `GET /v1/documents/<id>/manifest` | read, owner | The current revision's manifest, `ETag: "<revision>"`, `Cad-Revision`, and the file's name (`Cad-File-Name`, percent-encoded UTF-8); `304` to an `If-None-Match` of that revision |
 | `GET /v1/documents/<id>/packs/<pack>` | read, owner | A pack, `Cache-Control: private, max-age=31536000, immutable` |
 | `GET /v1/documents/<id>/zip` | read, owner | The current revision's files and source as a zip |
+| `GET /v1/documents/<id>/pieces?revision=&producer=&kind=&id=...` | read, owner | A revision's pieces (its current one by default), as **Pieces, read** says |
 
 A document another account owns, and a module, is `404` to the documents' routes.
 
@@ -194,6 +208,7 @@ share's revision is kept as long as it pins it.
 | `GET /v1/shares/<id>` | public | The pinned revision's manifest, without `source` where it was shared without it; `Cache-Control: no-store`, `Cad-Revision` |
 | `GET /v1/shares/<id>/packs/<pack>` | public | A pack the pinned manifest names (its source's only with the source), immutable; any other `404` |
 | `GET /p/<id>.zip`, `GET /v1/shares/<id>/zip` | public | The pinned revision's files (and source) as a zip |
+| `GET /v1/shares/<id>/pieces?revision=&producer=&kind=&id=...` | public | The pinned revision's pieces (`revision`, where given, must be it: else `404`), as **Pieces, read** says |
 
 A share that is down -- taken down by an operator, or its owner's account suspended -- answers `410 gone`, "This share
 is no longer available.", to every public read (and to a clone, a read on a machine, and its page),
@@ -201,6 +216,22 @@ whatever took it down (**Reports and takedowns**). Public reads count in
 `LIMIT_PUBLIC`, by the client (**Signing in, sessions and tokens**), `429` past it. A share's reads
 through the MCP server's `cad_http` (below) count in `LIMIT_ACCOUNT` instead, by the reading account, and not in
 `LIMIT_PUBLIC`: the share routes choose by the caller such a read carries (`readLimited`, `src/api/shares.ts`).
+
+**Pieces, read** (`src/api/pieces.ts`). A page asks a revision's pieces as it asks the local viewer's store
+(`/api/derived`, docs/design/wire-format.md), through the one client of both (`@cad/core`'s `createDerivedClient`),
+and both servers are held to one table (`packages/core/src/lib/xbf/derived-wire.json`): `producer`, the page's
+module; `kind`, `structure`, `mesh` or `fact` (a fact is never held); up to 256 names. The answer is per name four
+bytes, little-endian, of the piece's length (`0xFFFFFFFF`: none held; `0xFFFFFFFE`: left for the next read), then its
+bytes; a piece that would take the answer past 4 MiB, its lengths among them, is left for the next read with every
+name after it, the first but, so that an answer is one `cad_http` reply unless one piece is longer. `409` where the
+pieces were made for another module, `404` where the revision has none, `400` for a kind that is none or too many
+names, `Cache-Control: no-store`. The answer is one gzip stream made of the pieces' members as they are kept, never
+compressed again: a member's deflate blocks end on a byte (the machine makes them so), so its blocks, cut of its
+header, last block and trailer, follow one another in one deflate stream, the lengths between them in stored blocks,
+and its CRC-32 is the members' trailers' combined. It is sent `Content-Encoding: gzip`, one gzip member, which every
+browser inflates as it reads it, to a client that takes gzip, inflated for one that does not; `cad_http` hands the
+page that gzip as it is where the whole answer fits one reply. A revision's index is read once a minute an isolate at
+most.
 
 **A share cloned** (`src/api/clone.ts`): `POST /v1/clone {"link": "<origin>/p/<id>", "folder"?}` (build) copies the
 share's revision into the caller's account under `folder` (the manifest's name by default): its document at its
@@ -295,8 +326,8 @@ through the page's memory of files by their SHA-256.
 
 Daily (the cron trigger, `src/sweep.ts`, the Worker's `scheduled` handler):
 
-- A revision not its file's current one, pinned by no share and made over a day ago is deleted, with its manifest:
-  a page may be reading one younger.
+- A revision not its file's current one, pinned by no share and made over a day ago is deleted, with its manifest
+  and its pieces' index: a page may be reading one younger. The packs only its pieces named go as any other below.
 - A pack no kept revision names, uploaded over a day ago, is deleted: its row first, in one statement that holds only
   while it is still unnamed and old, then its object, unless it was uploaded again meanwhile. A commit may be about to
   name one younger.
@@ -383,7 +414,9 @@ or account, the report, the note.
 
 An account's builds and reads run on its machine: one container, the `Builder` (`apps/hosted/builder/`), that holds
 no credential and reaches no network. Its image (`Dockerfile`) is Python 3.14 with cad's wheel of the commit for
-Linux x86_64 and the integrations a build and a read use (`cad[build123d,trimesh]`), the runner, an unprivileged
+Linux x86_64 and the integrations a build and a read use (`cad[build123d,trimesh]`), the runner, the manifest of the
+module the Worker's page reads documents with (`/opt/cad/libcad-manifest.json`, put beside the Dockerfile by the
+deploy, the same file the Worker serves at `/libcad/manifest.json`), an unprivileged
 user, the working folder `/work` and the library's cache `/cache` on the instance's disk (kept while the machine is
 awake), and `/etc/nsswitch.conf` resolving names from the hosts file alone, so a lookup fails at once. The wheel is
 put beside the Dockerfile, in `wheels/`, by the deploy.
@@ -395,7 +428,7 @@ answer a tar, `report.json` first, then each file it keeps at `out/<name>`.
 | Route | Request | Answer |
 |---|---|---|
 | `GET /health` | | `{"ok": true, "busy"}` |
-| `POST /run` | `{"module", "seconds", "max_bytes"}` and the files | The module run as `cad run <name>` runs it, in the image's one environment (`python -P -m cad._internal.program <name>`), in the working folder emptied and holding the files placed alone. `report.json`: `exit`, `seconds`, `warm`, each model's report (`model`, `ok`, `state` `built`, `cached` or `failed`, its run `line`, `summary`, `delta`, `xbf`, the `files` it wrote, the `sources` its build record names, its `notice`, the one line saying its file was written outside the working folder (an absolute path, or one that climbs out with `..`) and is not kept, and its `error`: message, type, frames and the kernel's call), the `outputs` (each file of a document's kind the run wrote or changed, by digest against what was placed), `left_out` (any other file, by name), the last 20,000 characters of `stdout` and `stderr`, `error` (`timeout`, `cancelled`, `failed`, `too_large`) and the files a failed run's words name that were not placed (`missing`) |
+| `POST /run` | `{"module", "seconds", "max_bytes", "pieces"?: {"held", "max_bytes"}}` and the files | The module run as `cad run <name>` runs it, in the image's one environment (`python -P -m cad._internal.program <name>`), in the working folder emptied and holding the files placed alone. `report.json`: `exit`, `seconds`, `warm`, each model's report (`model`, `ok`, `state` `built`, `cached` or `failed`, its run `line`, `summary`, `delta`, `xbf`, the `files` it wrote, the `sources` its build record names, its `notice`, the one line saying its file was written outside the working folder (an absolute path, or one that climbs out with `..`) and is not kept, and its `error`: message, type, frames and the kernel's call), the `outputs` (each file of a document's kind the run wrote or changed, by digest against what was placed), `left_out` (any other file, by name), the last 20,000 characters of `stdout` and `stderr`, `error` (`timeout`, `cancelled`, `failed`, `too_large`) and the files a failed run's words name that were not placed (`missing`); where the request asks and the image names its page's module, `pieces` (below), each piece's member at `pieces/<n>` after the outputs |
 | `POST /verb` | `{"argv", "seconds", "max_bytes"}` and the files | `cad ARGV` (`inspect`, `snapshot`, `dfm` or `export` alone) in the working folder: `exit`, `seconds`, `stdout`, `stderr`, its `json`, `outputs` (every file it wrote or changed), `error` |
 | `POST /stop` | | The run going stopped: `{"stopped"}` |
 
@@ -407,6 +440,15 @@ SIGTERM to its program and to every process any run started (each carries the ru
 the engine's workers and readers go too, the warm ones with them), SIGKILL 5 s later. Documents past `max_bytes`
 together are refused whole (`too_large`), none sent; a stopped run sends none. The image sets a run's processes to
 512 and its files to 2 GiB each.
+
+A build's pieces (`report.json`'s `pieces`: `{"producer", "documents": [{"name", "sha256", "complete", "pieces":
+[{"kind", "id", "entry", "bytes", "sha256", "stored"} | {"kind", "id", "held": true}]}]}`) are made after the run,
+of each `.xbf` it kept, in a process of its own (`python -P -m cad._internal.pieces`, which no other process of its
+user may attach to) started from a copy of the file whose SHA-256 is the one the report gives it: the document's
+structure and its parts' meshes as a page names and reads them (`cad._engine.giving.page_pieces`), each one gzip
+member whose deflate blocks end on a byte. A mesh the request names `held` (one the module's documents' last
+revisions hold for that module) is named, not made. They take what is left of the run's seconds, 60 s at most, and a
+document whose members would pass what is left of `max_bytes` has none; a run stopped meanwhile is `cancelled`.
 
 The runner is the container's PID 1 (no init: it is the one process the image starts), and PID 1 receives only the
 signals it handles, so it handles the machine's stop itself. At SIGTERM (or SIGINT) it takes no new request, stops the
@@ -456,7 +498,13 @@ RPC from the Worker:
 | `GET /v1/builds?limit=` | The account's builds, the newest first, 50 at most |
 
 A build places the module, its inputs and every document the module's last build wrote, each at its name, and runs
-the module. Each document it wrote or changed is committed as its file's next revision, made by the build: a
+the module. Where the Worker serves a page (its view core's `libcad/manifest.json`), it asks the machine for each
+`.xbf`'s pieces made for that page's module, naming the meshes held already (`held`) and `MAX_PIECES_BYTES` (256
+MiB); it keeps a document's pieces only where its report's are of that module, each piece's member sent as said and
+of its form, within the build's most, and packs the members as they come into the account's packs, back to back,
+never compressed again; a mesh held is the last revision's entry, its pack named by the new revision too. A
+document's pieces are committed with its revision (**Files**), and left out, never the build, where anything of
+them is not so. Each document it wrote or changed is committed as its file's next revision, made by the build: a
 model's `.xbf` with its `source`, the module and each placed file its build record names. A module that raised
 keeps what it wrote before; a run stopped (`timeout`, `cancelled`) or past its bytes (`too_large`) keeps nothing,
 nor one past the account's stored bytes (`quota_exceeded`). A file whose name is not a name is in `left_out`; a
@@ -707,8 +755,8 @@ The frame reaches no origin of its own. The resource declares the computer's pol
 app holds: no cookie, no CORS and no credential is in the frame, and each request is the token's account's under its
 scopes (`cad:read`). `cad_http` answers reads alone (`GET`, `HEAD`; any other method `405`) of `/app`, the view core's
 files (`/libcad/<file>`, the viewer's own assets), and a document's or share's reads by the routes the web viewer's
-page reads them by (`/v1/documents/<id>/manifest` and `/packs/<pack>`, the owner's alone; `/v1/shares/<id>` and its
-packs, anyone's, counted in `LIMIT_ACCOUNT` by the reading account, not in `LIMIT_PUBLIC` by a client, since every
+page reads them by, their query with them (`/v1/documents/<id>/manifest`, `/packs/<pack>` and `/pieces`, the owner's
+alone; `/v1/shares/<id>`, its packs and pieces, anyone's, counted in `LIMIT_ACCOUNT` by the reading account, not in `LIMIT_PUBLIC` by a client, since every
 MCP call comes from its app's own servers; an account's reads of its own documents are not limited);
 anything else is `404`. A reply is the computer's (`cad._mcp.tunnel`): a body past 4 MiB is answered a range at a time
 as the page asks for it (`206`, `Content-Range`, the route's `ETag` or one of the body's SHA-256):
@@ -716,7 +764,8 @@ as the page asks for it (`206`, `Content-Range`, the route's `ETag` or one of th
 `416` for one that asks for none of it (a first byte past the end, `bytes=-0`); any other `Range` is no range, as RFC
 9110 allows (the API's own routes take none, and send a file whole). One longer without a range is `502`, and a body
 over 4 KiB travels gzipped (`encoding: "gzip"`) where it is JSON or that saves a tenth (a pack, gzip members already,
-never). A `HEAD` answers the headers its `GET` carries, the body's whole length (`content-length`) among them, and no
+never; a pieces' answer travels in the gzip its route made, as it is, where its whole body fits one reply, and is
+inflated to be answered a range at a time where it does not). A `HEAD` answers the headers its `GET` carries, the body's whole length (`content-length`) among them, and no
 body, so the page can size a file and plan its ranges before it reads one. `cad_open`, `cad_sync` and `cad_http` keep
 the computer's names; the computer's page capability (`dev.texttocad/httpToken`) has no part here, as the token is the
 app's and every call is the account's own.
@@ -768,7 +817,7 @@ environment (`cad-fun-staging`), each its own, by name and never by id; staging'
 
 Variables: `ORIGIN` and `MCP_ORIGIN` (`https://cad.fun`, `https://mcp.cad.fun`; staging's own), and the free
 tier's `FREE_BUILDER_SECONDS` (18000), `FREE_STORED_BYTES` (1 GiB), `BUILD_SECONDS` (300), `IDLE_SECONDS` (90),
-`MAX_BUILD_BYTES` (256 MiB), `MAX_PACK_BYTES` (8 MiB). A daily cron runs the sweep. The secrets
+`MAX_BUILD_BYTES` (256 MiB), `MAX_PACK_BYTES` (8 MiB), `MAX_PIECES_BYTES` (256 MiB, a build's pieces as stored). A daily cron runs the sweep. The secrets
 (`GITHUB_CLIENT_ID/SECRET`, `GOOGLE_CLIENT_ID/SECRET`, `EXPORT_KEY`) are never in the file: they are set on the Worker
 by hand and kept by every deploy (the client ids may be plain variables, kept by `keep_vars`). One more is set the
 same way where an operator acts on reports, and the deploy never asks for it: `ADMIN_TOKEN`, without which the
@@ -778,7 +827,9 @@ operator's routes answer `404`.
 a push to `deploy/hosted-staging` or `deploy/hosted-production` (any commit), to `staging` or `production`, each a
 GitHub environment (`hosted-staging`, `hosted-production`, production with a required reviewer) holding no secret of
 its own (the repository's `CLOUDFLARE_API_TOKEN` and `CLOUDFLARE_ACCOUNT_ID` are the deploy's): it runs the tests,
-builds the viewer, the CAD app's page and the assets, and cad's Linux x86_64 wheel into `builder/wheels/`; makes the D1 database, the KV
+builds the viewer, the CAD app's page and the assets, and cad's Linux x86_64 wheel into `builder/wheels/`, and
+puts the page's view core's manifest beside the machine's Dockerfile (`builder/libcad-manifest.json`, checked the
+same as the assets'); makes the D1 database, the KV
 namespace (writing its id into its own copy of `wrangler.jsonc`) and the buckets the account has none of by name, and
 sets the files bucket's lifecycle rule; applies the migrations; checks the Worker holds its five secrets and client
 ids (a first deploy makes it, and they are set after); and `wrangler deploy`s, sending none, which builds and pushes the machine's image and attaches the Worker's custom domains (`routes`, `custom_domain`: `cad.fun`
@@ -877,5 +928,7 @@ test runs the CLI against the Worker itself.
 - Remembering an app's consent (each authorization asks again).
 - The home's projects (documents in folders, as the viewer's own home has them), its pictures of each document, more
   than its newest 200, and making a share from the browser.
+- Pieces of a revision no build made (an upload, a push, a clone): the machine would make them as a read of its own
+  after the commit (a runner route `POST /pieces` and a job of the account's object), each one waking the machine.
 - The end-to-end run under `wrangler dev` (the CLI's push and clone against the Worker itself, and a browser gate on
   the shares' page opened from it).
