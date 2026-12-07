@@ -157,13 +157,13 @@ def write_description(description: Description, path: Any, *, assets: str = "ass
         beside = path.parent / SCENE
         if beside.exists():
             if not _includes(beside, path):
-                note(f"the existing {SCENE} beside it includes no {path.name}, so it shows another robot: it is "
+                note(f"the existing {beside} includes no {path.name}, so it shows another robot: it is "
                      f"yours to edit, and an export never writes over it")
         else:
             from cad._engine.atomic_replace import put
 
             put(beside, lambda temporary: Path(temporary).write_text(scene_of(description, path.name), encoding="utf-8"))
-            note(f"wrote {SCENE} beside it: a floor and a light around the robot, yours to edit (an export never "
+            note(f"wrote {beside}: a floor and a light around the robot, yours to edit (an export never "
                  "writes over it)")
             written.append(beside)
     return written
@@ -295,8 +295,8 @@ def _stale(path: Path, folder: Path, files: dict[str, bytes], writer: str = "exp
     if not same_text(listed, text):
         listed.write_text(text, encoding="utf-8")
     if removed:
-        note(f"removed {removed} mesh{'es' if removed != 1 else ''} from {folder.name}/ that the last {writer} of "
-             f"{path.name} wrote and this one no longer names")
+        note(f"removed {removed} mesh{'es' if removed != 1 else ''} from {folder} that the last {writer} of "
+             f"{path} wrote and this one no longer names")
 
 
 def same_text(path: Path, text: str) -> bool:

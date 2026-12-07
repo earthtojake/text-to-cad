@@ -344,7 +344,7 @@ class MemoTest(MemoCase):
         self.write("parts.py", PARTS.format(thickness=3))
         engine_restart.restart()
         report = build()
-        self.assertEqual(report["cache"]["reason"], "../parts.py: plate changed")
+        self.assertEqual(report["cache"]["reason"], f"{self.folder / 'parts.py'}: plate changed")
 
 
 # A shape made with OCCT's own makers, which no key names: alone in a model's body it keeps

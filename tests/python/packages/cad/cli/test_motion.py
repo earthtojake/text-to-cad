@@ -321,14 +321,14 @@ class MotionReadsTest(unittest.TestCase):
         self.assertEqual(self.hinge()["cache"], {"used": True, "from": "memory"})
         self.table(45)
         report = self.hinge()
-        self.assertEqual(report["cache"]["reason"], "../table.json changed")
+        self.assertEqual(report["cache"]["reason"], f"{self.folder / 'table.json'} changed")
         self.assertEqual((report["bodies"], report["harvest"]), ({"hinge.py::hinge": "replayed"}, "run"),
                          "the body replayed, and its harvest is not reused: a file its function read changed")
         self.assertEqual(self.first(), 45.0, "sampled again, from the file as it is")
         self.restart()
         self.assertEqual(self.hinge()["cache"], {"used": True, "from": "xbf"})
         self.table(50)
-        self.assertEqual(self.hinge()["cache"]["reason"], "../table.json changed")
+        self.assertEqual(self.hinge()["cache"]["reason"], f"{self.folder / 'table.json'} changed")
         self.assertEqual(self.first(), 50.0)
 
     def test_a_verifying_build_runs_the_body_and_samples_as_ever(self) -> None:

@@ -749,11 +749,11 @@ class ReadTracingTest(unittest.TestCase):
 
     def test_a_body_that_loads_a_file_replays_on_a_no_op(self) -> None:
         first = self.build(3)
-        self.assertEqual(first["retention"]["reads"], {"reader.py::reader": ["data.json"]})
+        self.assertEqual(first["retention"]["reads"], {"reader.py::reader": [str(self.folder / "data.json")]})
         self.assertEqual(first["retention"]["fallbacks"], {})
         again = self.build(3)
         self.assertEqual(_counts(again), (0, 2), "a no-op replays the holder and the reader")
-        self.assertEqual(again["retention"]["reads"], {"reader.py::reader": ["data.json"]})
+        self.assertEqual(again["retention"]["reads"], {"reader.py::reader": [str(self.folder / "data.json")]})
 
     def test_it_runs_when_the_file_s_bytes_change(self) -> None:
         self.build(3)
@@ -815,7 +815,8 @@ class ReadTracingTest(unittest.TestCase):
         self.assertEqual(_counts(again), (1, 0))
         self.assertEqual(again["retention"]["reads"], {})
         self.assertEqual(again["retention"]["fallbacks"],
-                         {"reader.py::piped": ["reads pipe, not a regular file: it runs on every build"]})
+                         {"reader.py::piped": [f"reads {self.folder / 'pipe'}, not a regular file: it runs on every "
+                                               "build"]})
 
 
 LISTER = """

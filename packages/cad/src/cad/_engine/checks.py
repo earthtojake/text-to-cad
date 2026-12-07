@@ -351,7 +351,7 @@ def measure(path: str, check: dict[str, Any]) -> dict[str, Any]:
         loaded = document.load(where, before)
         source = export.Source.from_loaded(loaded)
     except Exception as error:  # noqa: BLE001 - a document that does not read is the check's answer
-        return {"unmeasured": {"code": "document_unreadable", "message": f"failed to read {where.name}: {error}"},
+        return {"unmeasured": {"code": "document_unreadable", "message": f"failed to read {os.path.abspath(where)}: {error}"},
                 "digest": before, "by": measuring()}
     after = digest(where)
     if after != before and loaded.converted is not None:

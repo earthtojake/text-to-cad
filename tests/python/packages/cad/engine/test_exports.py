@@ -506,8 +506,8 @@ class RobotExportTest(unittest.TestCase):
         self.assertEqual({key: row["robot"][key] for key in ("kind", "links", "joints", "base", "zero", "poses")},
                          {"kind": "mjcf", "links": ["plate", "upper", "fore"], "joints": {"revolute": ["shoulder", "elbow"]},
                           "base": "free", "zero": "home", "poses": ["home", "up"]})
-        self.assertIn("wrote scene.xml beside it: a floor and a light around the robot, yours to edit (an export never "
-                      "writes over it)", row["robot"]["notes"])
+        self.assertIn(f"wrote {robot.parent / 'scene.xml'}: a floor and a light around the robot, yours to edit (an "
+                      "export never writes over it)", row["robot"]["notes"])
         self.assertIn('range="-0.698131701 1.57079633"', robot.read_text(encoding="utf-8"))
         self.assertTrue((robot.parent / "scene.xml").is_file())
         # Without --json: the file's line on stdout, then what it holds on stderr, terse; a STEP says none.
@@ -587,7 +587,7 @@ class BuildFilesTest(unittest.TestCase):
         refusal = f"its folder {out} is read-only (mode 0555)"
         with self.assertRaises(PermissionError) as raised:
             translate(source, None, out / "plate.glb")
-        self.assertEqual(str(raised.exception), f"plate.glb is new and cannot be written: {refusal}")
+        self.assertEqual(str(raised.exception), f"{out / 'plate.glb'} is new and cannot be written: {refusal}")
         self.write("plate.py", text.format(height=7))
         [report] = engine_build.build(script, ["plate"], cwd=self.folder)
         self.assertFalse(report["ok"])
@@ -625,7 +625,7 @@ class BuildFilesTest(unittest.TestCase):
         [report] = engine_build.build(script, ["plate"], cwd=self.folder)
         self.assertFalse(report["ok"])
         self.assertEqual(report["error"],
-                         f"plate.step changed and cannot be written: its folder {ro} is read-only (mode 0555)")
+                         f"{ro / 'plate.step'} changed and cannot be written: its folder {ro} is read-only (mode 0555)")
         self.assertEqual({path: path.stat().st_mtime_ns for path in declared}, stats, "every file as it was")
         ro.chmod(0o755)  # once the folder takes it, the next run writes every file
         [report] = engine_build.build(script, ["plate"], cwd=self.folder)
@@ -765,7 +765,7 @@ class BuildFilesTest(unittest.TestCase):
             done = worker._export({"source": {"path": str(declared)}, "destinations": [str(self.folder / "file.step")]},
                                   said.append)
         self.assertEqual([Path(row["path"]).name for row in done["files"]], ["file.step"])
-        self.assertTrue(any(line.startswith("read plate.xbf in ") for line in said), said)
+        self.assertTrue(any(line.startswith(f"read {declared} in ") for line in said), said)
         translate(engine_build.held(script, "plate"), None, self.folder / "model.step")
         self.assertEqual((self.folder / "file.step").read_bytes(), (self.folder / "model.step").read_bytes())
 

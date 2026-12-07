@@ -18,8 +18,8 @@ from typing import Any
 # standard-library pure, so the helpers are a module of their own).
 from cad._engine.bounded import plain, quoted
 
-__all__ = ["COMMAND", "SERVER", "describe", "files", "given", "log", "number", "plain", "quoted", "reported", "robot",
-           "shown", "sink", "size", "weighed", "written"]
+__all__ = ["COMMAND", "SERVER", "describe", "files", "log", "number", "plain", "quoted", "reported", "robot", "sink",
+           "size", "weighed", "written"]
 
 # The command, as every line of the library names it: one place to rename it. ``SERVER``: what an earlier release's
 # build server was called in the lines it said of a contract (``contract.refusal`` and ``contract.notice``, which
@@ -29,34 +29,6 @@ SERVER, COMMAND = "the cad server", "cad"
 
 def log(text: str) -> None:
     print(text, file=sys.stderr)
-
-
-def shown(path: Any) -> str:
-    """A path relative to the working folder, or whole where none can be: on Windows, a path on
-    another drive than the folder's."""
-    try:
-        return os.path.relpath(path)
-    except ValueError:
-        return str(path)
-
-
-def given(path: Any, given: Any = ()) -> str:
-    """A path a ``wrote`` line names, as the command was given it: the argument that names it,
-    as typed (absolute stays absolute, a relative one stays relative to the working folder);
-    one no argument names, relative where it lies under the working folder and whole where it
-    does not. A job's pictures are named whole: its packet, not the command, gave them."""
-    for typed in [given] if isinstance(given, (str, os.PathLike)) else given:
-        try:
-            if os.path.realpath(os.path.expanduser(typed)) == os.path.realpath(path):
-                return os.fspath(typed)
-        except (TypeError, ValueError, OSError):
-            continue
-    text = os.fspath(path)
-    try:
-        relative = os.path.relpath(text)
-    except ValueError:
-        return text
-    return text if relative == os.pardir or relative.startswith(os.pardir + os.sep) else relative
 
 
 def size(count: Any) -> str:
@@ -77,7 +49,7 @@ def files(report: dict[str, Any]) -> list[str]:
     found = []
     for path, row in (report.get("files") or {}).items():
         state = "written" if row.get("written") else "kept"
-        found.append(f"{shown(path)} ({state}, {size(row.get('bytes'))})")
+        found.append(f"{path} ({state}, {size(row.get('bytes'))})")
     return found
 
 
@@ -246,15 +218,15 @@ def sink(reports: list[dict[str, Any]], wall: float, fresh: bool | None) -> None
                                   "said": describe(report, wall, fresh)}) + "\n")
 
 
-def written(rows: Any, typed: Any) -> None:
+def written(rows: Any) -> None:
     """A line on stdout per file an export wrote or found holding its bytes already (``rows``), each
-    named as ``typed`` names it (``given``): ``cad export``'s, and a program's own ``export()`` call's;
+    by its absolute path: ``cad export``'s, and a program's own ``export()`` call's;
     after a robot description's, what it holds on stderr (``robot``)."""
     for row in rows:
         if row.written:
-            print(f"wrote {given(row.path, typed)} ({size(row.bytes)}) in {row.seconds:.2f}s")
+            print(f"wrote {row.path} ({size(row.bytes)}) in {row.seconds:.2f}s")
         else:
-            print(f"unchanged {given(row.path, typed)} ({size(row.bytes)}): it holds these bytes already")
+            print(f"unchanged {row.path} ({size(row.bytes)}): it holds these bytes already")
         if getattr(row, "robot", None):
             if sys.stdout is not None:  # None: a process started with it closed
                 sys.stdout.flush()

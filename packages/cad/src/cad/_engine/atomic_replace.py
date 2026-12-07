@@ -294,7 +294,7 @@ def refused_folder(target: Path) -> str:
     except OSError:
         mode = "its mode unreadable"
     change = "changed" if target.exists() else "is new"
-    return f"{target.name} {change} and cannot be written: its folder {target.parent} is read-only ({mode})"
+    return f"{target} {change} and cannot be written: its folder {target.parent} is read-only ({mode})"
 
 
 def same_bytes(first: Path, second: Path) -> bool:

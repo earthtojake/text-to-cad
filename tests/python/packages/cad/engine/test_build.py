@@ -416,7 +416,8 @@ class BuildTest(EngineCase):
             warnings.simplefilter("ignore", DeprecationWarning)  # as Python has it outside ``__main__``
             report = self.build("plate")["plate"]
         self.assertTrue(report["ok"], report)
-        self.assertEqual(["frame.py:10: DeprecationWarning: SortBy.LENGTH is deprecated; use Edge.length instead."],
+        self.assertEqual([f"{self.folder / 'frame.py'}:10: DeprecationWarning: SortBy.LENGTH is deprecated; use "
+                          "Edge.length instead."],
                          [line for line in said.getvalue().splitlines() if "Warning" in line])
 
     def test_a_file_read_hits_whether_or_not_a_child_reading_it_ran_alone(self) -> None:

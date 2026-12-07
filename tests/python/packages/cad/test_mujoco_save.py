@@ -314,7 +314,7 @@ class MuJoCoFunctionTest(unittest.TestCase):
         made.add_material(name="checker").textures = roles
         out = self.folder / "robot" / "hinge.xml"
         said = self.saved(made, "robot/hinge.xml")  # relative: the working directory's
-        self.assertIn("wrote scene.xml beside it", said)
+        self.assertIn(f"wrote {out.parent / 'scene.xml'}: a floor", said)  # given relative, named absolute
         self.assertTrue(said.endswith(f"wrote {out}\n"), said)
         assets = out.parent / "assets"
         self.assertEqual(sorted(path.name for path in assets.iterdir()),
@@ -327,7 +327,7 @@ class MuJoCoFunctionTest(unittest.TestCase):
         made.delete(made.geom("base_collision"))
         made.delete(made.mesh("base"))
         said = self.saved(made, out)
-        self.assertIn("removed 1 mesh from assets/ that the last save of hinge.xml wrote", said)
+        self.assertIn(f"removed 1 mesh from {assets} that the last save of {out} wrote", said)
         self.assertNotIn("scene.xml", said)
         self.assertEqual(sorted(path.name for path in assets.iterdir()),
                          [".hinge.xml.meshes", "floor.png", "grid.png", "hinge_arm.stl"])

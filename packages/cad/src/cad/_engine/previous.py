@@ -478,8 +478,8 @@ def text(record: dict[str, Any]) -> str:
 def again(record: dict[str, Any], model: Any, folder: Path, modules: dict[str, str],
           symbols: dict[str, dict[str, str]] | None = None) -> tuple[str, list[str]]:
     """The closure ``record`` names, made again now: its key, and what differs from the
-    record, each said by name (``../src/arm.py: WIDTH, plate changed``, ``../STEP/gripper.step
-    is missing``). ``modules`` is the model's closure by file now, ``symbols`` what it reaches in
+    record, each said by name and its file by its absolute path (``/work/src/arm.py: WIDTH, plate changed``,
+    ``/work/STEP/gripper.step is missing``). ``modules`` is the model's closure by file now, ``symbols`` what it reaches in
     each by name (a changed module names what changed in it where this process holds the names the
     record's build reached, ``_NAMED``; else the module alone)."""
     from cad._engine.kernel import memo
@@ -505,25 +505,27 @@ def again(record: dict[str, Any], model: Any, folder: Path, modules: dict[str, s
         changes.append("the packages of its environment changed")
     if {name: now["source"][name] for name in ("kind", "path", "function")} != told:
         source = now["source"]
-        changes.append(f"the model is now {source['path']}::{source['function']}")
+        changes.append(f"the model is now {absolute(source['path'], folder)}::{source['function']}")
     held, current = {row[0]: row[1] for row in record["modules"]}, dict(map(tuple, now["modules"]))
     named, previously = _named(symbols or {}, folder), _NAMED.get(str(record.get("key")), {})
     for path in sorted(set(held) | set(current)):
         if path not in current:
-            changes.append(f"{path} is no longer imported")
+            changes.append(f"{absolute(path, folder)} is no longer imported")
         elif path not in held:
-            changes.append(f"{path} is new")
+            changes.append(f"{absolute(path, folder)} is new")
         elif held[path] != current[path]:
             was, now_named = previously.get(path), named.get(path, {})
             differ = [] if was is None else sorted(name for name in set(was) | set(now_named)
                                                    if was.get(name) != now_named.get(name))
-            changes.append(f"{path}: {', '.join(differ)} changed" if differ else f"{path} changed")
+            changes.append(f"{absolute(path, folder)}: {', '.join(differ)} changed" if differ
+                           else f"{absolute(path, folder)} changed")
     inputs = []
     for row in record["inputs"] or []:
         if row[0] == "folder":  # where a relative path it named resolves now
             now_in = _relative(memo.recheck(("folder",)), folder)
             if now_in != row[1]:
-                changes.append(f"the working folder its relative paths resolve in is {now_in}, not {row[1]}")
+                changes.append(f"the working folder its relative paths resolve in is {absolute(now_in, folder)}, "
+                               f"not {absolute(row[1], folder)}")
             inputs.append([row[0], now_in])
             continue
         recipe = _recipe(row, folder)
@@ -531,7 +533,8 @@ def again(record: dict[str, Any], model: Any, folder: Path, modules: dict[str, s
             value = _value(row[0], memo.recheck(recipe))
         except Exception:  # noqa: BLE001 - a file it read that reads no more: missing
             value = None
-        shown = f"font {row[1]}" if row[0] == "font" else f"the folder {row[1]}" if row[0] == "list" else row[1]
+        shown = (f"font {row[1]}" if row[0] == "font" else f"the folder {absolute(row[1], folder)}" if row[0] == "list"
+                 else absolute(row[1], folder))
         if value != row[-1]:
             changes.append(f"{shown} is missing" if value is None else f"{shown} changed")
         inputs.append([*row[:-1], value])

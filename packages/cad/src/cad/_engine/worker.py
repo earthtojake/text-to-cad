@@ -480,7 +480,7 @@ def _export(request: dict[str, Any], log: Callable[[str], None]) -> dict[str, An
             source = export.Held.file(path)  # every file libcad's: read by libcad as it writes them, not by the kernel
         else:
             source = export.Source.read(path)
-        log(f"read {path.name} in {time.perf_counter() - clock:.2f}s")
+        log(f"read {path} in {time.perf_counter() - clock:.2f}s")
     if source.path is not None:
         for destination in request["destinations"]:  # every one, before anything is written
             why = export.refused(source.path, destination)
@@ -959,7 +959,7 @@ class Serving:
                 elif op == "build" and request.get("key") != self.key:
                     refusal = {"failed": "this worker builds for another environment", "code": OTHER_ENV}
                 elif op == "preview" and (self.builds_waiting or self.state["state"] == "building"):
-                    refused = busy(f"{Path(self.script).name} is building now")
+                    refused = busy(f"{self.script} is building now")
                     refusal = {"failed": str(refused), "code": refused.code, "hint": refused.hint}
                 job = _Job(request, payload, send)
                 if refusal is None and op == "build":

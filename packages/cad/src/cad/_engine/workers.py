@@ -387,7 +387,7 @@ def reach(script: str | os.PathLike, *, start: bool = True,
             pid = (item.record() or {}).get("pid")
             if readers.given_up(item, record.WORKERS):
                 if say is not None:
-                    say(f"{script.name}'s worker (pid {pid}) was idle and did not answer within {timeout:g} s: it was "
+                    say(f"{script}'s worker (pid {pid}) was idle and did not answer within {timeout:g} s: it was "
                         "ended, and a fresh one builds")
                 continue
             try:
@@ -395,7 +395,7 @@ def reach(script: str | os.PathLike, *, start: bool = True,
             except OSError:
                 stays = False
             if stays:
-                return _none(f"{script.name}'s worker (pid {pid}) is idle and does not answer, and could not be "
+                return _none(f"{script}'s worker (pid {pid}) is idle and does not answer, and could not be "
                              "ended; `cad stop` ends it")
             continue  # it went meanwhile
         if started:  # the one this run started did not answer, and none is at work there
@@ -425,7 +425,7 @@ def busy_with(script: str | os.PathLike, item: record.Entry) -> str | None:
     if not isinstance(since, (int, float)) or isinstance(since, bool):
         return None
     pid = identity(item.record())[0]
-    return (f"{Path(script).name}'s worker (pid {pid}) is still in a build it began {_span(time.time() - since)} ago"
+    return (f"{script}'s worker (pid {pid}) is still in a build it began {_span(time.time() - since)} ago"
             " and finishes it before it takes another; `cad stop` ends it")
 
 
@@ -459,7 +459,7 @@ def _waited_for(script: str | os.PathLike, item: record.Entry, working: str, wai
                                 "is retiring: a fresh one builds once it has gone")
         return said
     pid = (item.record() or {}).get("pid")
-    return (f"{Path(script).name}'s worker (pid {pid}) is starting and has not answered for {_span(waited)}: it is "
+    return (f"{script}'s worker (pid {pid}) is starting and has not answered for {_span(waited)}: it is "
             "waited for; `cad stop` ends it")
 
 

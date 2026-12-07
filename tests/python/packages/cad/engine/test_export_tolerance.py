@@ -155,7 +155,7 @@ class ExportToleranceTest(unittest.TestCase):
 
         with mock.patch.object(mesh, "_within", leaving_a_face):
             translate(self.xbf, None, self.folder / "told.glb", told=lines.append, angle=5)
-        self.assertEqual(lines, ["told.glb: 1 face of part1 left without triangles meshing to within 5 degrees"])
+        self.assertEqual(lines, [f"{self.folder / 'told.glb'}: 1 face of part1 left without triangles meshing to within 5 degrees"])
 
     def test_a_tolerance_is_refused_by_name_before_anything_is_written(self) -> None:
         for tolerance, destination, said in ((0.0001, "a.stl", "at least 0.001 mm"), (float("nan"), "a.stl", "at least"),

@@ -73,9 +73,10 @@ class VerbsTest(unittest.TestCase):
         script.write_text(textwrap.dedent(SCRIPT.format(fail=False)), encoding="utf-8")
         built = cls.run_("parts.py")
         assert built.returncode == 0, built.stderr
-        # Each model named by the .xbf its run wrote, beside the script, as the run's report says it.
+        # Each model named by the .xbf its run wrote, beside the script, as the run's report says it: by its absolute
+        # path, though the script was given relative.
         cls.box, cls.bad = str(cls.folder / "box.xbf"), str(cls.folder / "bad.xbf")
-        assert all(f"\n  {Path(xbf).name} (written" in built.stdout for xbf in (cls.box, cls.bad)), built.stdout
+        assert all(f"\n  {xbf} (written" in built.stdout for xbf in (cls.box, cls.bad)), built.stdout
         with mock.patch.dict(os.environ, {"CAD_RUNTIME_DIR": str(engine)}):  # a page opened on it, by the viewer
             from cad._engine.client import request
 
@@ -148,9 +149,9 @@ class VerbsTest(unittest.TestCase):
             self.assertEqual(done.returncode, 0, done.stderr)
             self.assertNotIn("failed", done.stderr)
 
-    def test_a_wrote_line_names_each_path_as_it_was_given(self) -> None:
-        """An absolute path outside the working folder stays absolute, unresolved (macOS's /var is
-        /private/var), and a relative one stays relative, for export and snapshot alike."""
+    def test_a_wrote_line_names_each_path_absolute_however_it_was_given(self) -> None:
+        """An absolute path outside the working folder and a relative one are each named by an absolute path, for
+        export and snapshot alike."""
         elsewhere = Path(tempfile.mkdtemp(prefix="engine-wrote-"))
         self.addCleanup(shutil.rmtree, elsewhere, True)
         small = ["--width", "64", "--height", "48"]
@@ -159,7 +160,10 @@ class VerbsTest(unittest.TestCase):
         for verb, out, extra in verbs:
             done = self.cli(verb, self.box, out, *extra)
             self.assertEqual(done.returncode, 0, done.stderr)
-            self.assertTrue(done.stdout.startswith(f"wrote {out} ("), f"{verb} {out}: {done.stdout}")
+            self.assertTrue(done.stdout.startswith("wrote "), f"{verb} {out}: {done.stdout}")
+            named = done.stdout.removeprefix("wrote ").split(" (")[0]
+            self.assertTrue(os.path.isabs(named), f"{verb} {out}: {done.stdout}")
+            self.assertEqual(os.path.realpath(named), os.path.realpath(self.folder / out), f"{verb} {out}")
             if verb == "export":  # a small file's size in KB (or bytes), never "0.0 MB"
                 self.assertRegex(done.stdout, r"\((\d+ B|\d+\.\d KB)\) in ", done.stdout)
             else:  # a model's picture says its display as a file's does
@@ -232,7 +236,7 @@ class VerbsTest(unittest.TestCase):
         self.assertEqual(closure.returncode, 1)
         self.assertEqual(closure.stderr, "python -m cad._cli.engine_verbs inspect: box.step holds no build closure: a STEP file "
                                          "carries none, only an .xbf does; inspect the model's .xbf for its closure, or "
-                                         "name a ref in the file (cad inspect box.step REF)\n")
+                                         f"name a ref in the file (cad inspect {self.folder / 'box.step'} REF)\n")
         summary = self.cli("inspect", "box.step")
         self.assertEqual(summary.returncode, 0, summary.stderr)
         self.assertEqual(summary.stdout.splitlines()[-1], "closure     none: a STEP file carries none, only an .xbf "
@@ -307,17 +311,18 @@ class MeshTest(unittest.TestCase):
             return subprocess.run([sys.executable, "-m", "cad._cli.engine_verbs", "inspect", *args], cwd=folder, env=env,
                                   capture_output=True, text=True, timeout=120)
 
+        here = Path(os.path.realpath(folder))  # each file named by its absolute path, given relative
         shown = inspect("rotor.glb")
         self.assertEqual((shown.returncode, shown.stdout.splitlines()), (0, [
-            "rotor.glb  a mesh (GLB)", "nodes       2", "meshes      1", "animations", "  spin  2.5 s",
+            f"{here / 'rotor.glb'}  a mesh (GLB)", "nodes       2", "meshes      1", "animations", "  spin  2.5 s",
             "closure     none: a mesh carries none, only an .xbf does"]))
         refused = inspect("rotor.stl")
         self.assertEqual(refused.returncode, 2)
         self.assertEqual(refused.stderr, "python -m cad._cli.engine_verbs inspect: rotor.stl is a mesh: it has no B-rep for a "
                                          "ref to name and no build closure (only an .xbf carries one); inspect reads "
-                                         "nothing more of it: `cad viewer rotor.stl` shows it, and the document it "
+                                         f"nothing more of it: `cad viewer {here / 'rotor.stl'}` shows it, and the document it "
                                          "was exported from, inspected, tells the rest\n")
-        self.assertIn("`cad inspect rotor.glb` alone tells its nodes, meshes and animations",
+        self.assertIn(f"`cad inspect {here / 'rotor.glb'}` alone tells its nodes, meshes and animations",
                       inspect("rotor.glb", "rotor").stderr)
         # A GLB cut short -- its accessor reads more than its buffer holds -- is refused as the snapshot and the
         # export refuse it: one verdict per file.

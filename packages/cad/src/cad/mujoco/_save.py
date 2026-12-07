@@ -191,7 +191,7 @@ def _scene(mujoco: Any, target: Path, name: str) -> str:
         low, high = np.full(3, -0.05), np.full(3, 0.05)
     text = scene_around(name, low, high, target.name)
     put(target.parent / SCENE, lambda staged: Path(staged).write_text(text, encoding="utf-8"))
-    return f"wrote {SCENE} beside it: a floor and a light around the robot, yours to edit (save never writes over it)"
+    return f"wrote {target.parent / SCENE}: a floor and a light around the robot, yours to edit (save never writes over it)"
 
 
 def _findings(target: Path) -> list[str]:

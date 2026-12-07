@@ -236,7 +236,7 @@ class Document:
         3MF meshed to within ``tolerance`` (mm) and ``angle`` (degrees) when either is given, a robot
         description taken at the mechanism state ``zero`` when one is given, as ``export`` does."""
         self._outside("export")
-        return _said(_exporting(self, destinations, tolerance=tolerance, angle=angle, zero=zero), destinations)
+        return _said(_exporting(self, destinations, tolerance=tolerance, angle=angle, zero=zero))
 
     def snapshot(self, out: Any, *, display: Any = None, camera: Any = None, grid: bool = False,
                  preview: bool = False, pose: Any = None, width: int | None = None, height: int | None = None,
@@ -334,7 +334,6 @@ def hand_over(shape: Any, name: Any, *, animations: Any = None, frame: Any = Non
     (``ids.file_id``). The handle's ``shape`` is ``shape`` itself."""
     from cad._engine import model as declaring
     from cad._engine.ids import canonical, check_name, file_id
-    from cad._engine.said import shown
 
     if getattr(declaring._CONTEXT, "build", None) is not None:
         raise TypeError("cad.save(shape, 'part.xbf') saves a shape from a script or a REPL; a model's body returns "
@@ -361,7 +360,7 @@ def hand_over(shape: Any, name: Any, *, animations: Any = None, frame: Any = Non
               "source": {"script": scope, "name": name, "xbf": str(saved)}, "kind": "shape", "bytes": len(data)}
     if frame is not None and frame.f_globals.get("__name__") == "__main__":
         print(f"{name}: handed over ({len(data) / 1e6:.1f} MB)")
-        print(f"  {shown(saved)}")
+        print(f"  {saved}")
         if sys.stdout is not None:  # None: a program started with it closed
             sys.stdout.flush()  # read now, as a model call's report is (``cli._reported``)
     return Document(name, Path(scope), report, Path.cwd(), shape=shape)
@@ -592,7 +591,7 @@ def _asked(script: Path, functions: list[str] | None, cwd: Path, verify: bool, p
         except KeyboardInterrupt as interrupted:
             # The run stops waiting; its build goes on in the worker, which outlives it. Said in one line where the
             # program is ``cad run``'s (``cad._internal.program``), and beside the traceback elsewhere.
-            line = (f"cad: interrupted; the build of {script.name} goes on in its worker (pid {worker.pid}): "
+            line = (f"cad: interrupted; the build of {script} goes on in its worker (pid {worker.pid}): "
                     "`cad stop` ends it")
             interrupted.add_note(line)
             interrupted.cad_said = line  # type: ignore[attr-defined]
@@ -714,13 +713,13 @@ def export(source: Any, *destinations: Any, tolerance: float | None = None, angl
     if bar is not None:
         log = bar.around(log or (lambda _text: None))  # a line of the log goes above the bar
     try:
-        return _said(_exporting(source, destinations, log, daemon, frames, tolerance, angle, zero), destinations)
+        return _said(_exporting(source, destinations, log, daemon, frames, tolerance, angle, zero))
     finally:
         if bar is not None:
             bar.close()
 
 
-def _said(written: list[Written], destinations: tuple) -> list[Written]:
+def _said(written: list[Written]) -> list[Written]:
     """``written``, a line said of each file when the call is the program's own (the first frame
     outside this module and the library's dispatch of it -- a verb's, ``cad.export``, and a document type's --,
     past the verb's observer, is ``__main__``'s), as a model call's report is said (``Model.__call__``)."""
@@ -731,7 +730,7 @@ def _said(written: list[Written], destinations: tuple) -> list[Written]:
     if frame is not None and frame.f_globals.get("__name__") == "__main__":
         from cad._engine.said import written as said_written
 
-        said_written(written, destinations)
+        said_written(written)
     return written
 
 
@@ -1223,7 +1222,7 @@ def check(source: Any, check: dict[str, Any], measured: Callable[..., dict[str, 
     for _try in range(3):
         version = checks.digest(path)
         if version is None:
-            return {"unmeasured": {"code": "document_unreadable", "message": f"failed to read {path.name}"},
+            return {"unmeasured": {"code": "document_unreadable", "message": f"failed to read {path}"},
                     "release": ours, "measured_in": IN_CALLER}
         kept = checks.disk().get(ident, version, asked)
         if kept is not None and measures_for(mine, kept[1]):
@@ -1701,9 +1700,9 @@ def _mesh(path: Path, named: str, query: str) -> Facts:
     if query not in ("summary", "structure") or path.suffix.lower() != ".glb":
         from cad._engine.said import COMMAND
 
-        said = (f"`{COMMAND} inspect {path.name}` alone tells its nodes, meshes and animations, and "
-                f"`{COMMAND} viewer {path.name}` shows it" if path.suffix.lower() == ".glb" else
-                f"inspect reads nothing more of it: `{COMMAND} viewer {path.name}` shows it, and the document it "
+        said = (f"`{COMMAND} inspect {path}` alone tells its nodes, meshes and animations, and "
+                f"`{COMMAND} viewer {path}` shows it" if path.suffix.lower() == ".glb" else
+                f"inspect reads nothing more of it: `{COMMAND} viewer {path}` shows it, and the document it "
                 "was exported from, inspected, tells the rest")
         raise ValueError(f"{path.name} is a mesh: it has no B-rep for a ref to name and no build closure (only an "
                          f".xbf carries one); {said}")
@@ -1759,7 +1758,7 @@ def _no_closure(path: Path) -> str:
     from cad._engine.said import COMMAND
 
     return (f"{path.name} holds no build closure: a STEP file carries none, only an .xbf does; inspect the model's "
-            f".xbf for its closure, or name a ref in the file ({COMMAND} inspect {path.name} REF)")
+            f".xbf for its closure, or name a ref in the file ({COMMAND} inspect {path} REF)")
 
 
 def couplings_of(kinematics: dict[str, Any]) -> list[dict[str, Any]]:

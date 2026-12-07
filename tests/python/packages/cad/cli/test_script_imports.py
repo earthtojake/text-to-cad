@@ -89,7 +89,7 @@ class PackageScriptTest(unittest.TestCase):
         write(self.root, {"proj/common/dims.py": "HEIGHT = 7\n"})
         edited = self.build(self.script)
         self.assertEqual(edited["bodies"], {"model.py::bracket": "run"})
-        self.assertIn("../../common/dims.py: HEIGHT changed", edited["cache"]["changed"])
+        self.assertIn(f"{self.root / 'proj' / 'common' / 'dims.py'}: HEIGHT changed", edited["cache"]["changed"])
         self.assertAlmostEqual(read_xbf(self.xbf).bounding_box().size.Z, 7)
 
     def test_a_namespace_package_s_modules_are_the_model_s_imported_again_and_keyed(self) -> None:
@@ -115,7 +115,7 @@ class PackageScriptTest(unittest.TestCase):
         write(self.root, {"craft/lib/empennage.py": "SPAN = 9\n"})
         edited = self.build(script)
         self.assertEqual(edited["bodies"], {"f14.py::f14": "run"})
-        self.assertIn("../lib/empennage.py: SPAN changed", edited["cache"]["changed"])
+        self.assertIn(f"{self.root / 'craft' / 'lib' / 'empennage.py'}: SPAN changed", edited["cache"]["changed"])
         self.assertAlmostEqual(read_xbf(xbf).bounding_box().size.Y, 9)
 
     def test_a_loose_script_is_the_module_its_stem_names(self) -> None:
@@ -374,7 +374,7 @@ class PackageScriptRunTest(unittest.TestCase):
         write(self.root, {"proj/common/dims.py": "HEIGHT = 7\n"})
         edited = self.run_script()
         self.assertIn("bodies 1 run", edited)
-        self.assertIn("rebuilt: ../../common/dims.py: HEIGHT changed", edited)
+        self.assertIn(f"rebuilt: {self.root / 'proj' / 'common' / 'dims.py'}: HEIGHT changed", edited)
         workers = json.loads(self.python("-m", "cad._cli.engine_verbs", "status", "--json").stdout)["workers"]
         self.assertEqual([(Path(worker["script"]).name, worker["builds"]) for worker in workers], [("model.py", 2)],
                          "one warm worker built both, not the script's own process")
@@ -463,11 +463,11 @@ class LibraryRootsTest(unittest.TestCase):
             write(root, {"proj/work/helpers.py": "WIDTH = 5\n"})
             [edited] = engine_build.build(script, cwd=script.parent, log=heard)
             self.assertEqual(edited["bodies"], {"block.py::block": "run"})
-            self.assertIn("helpers.py: WIDTH changed", edited["cache"]["changed"])
+            self.assertIn(f"{prefix / 'work' / 'helpers.py'}: WIDTH changed", edited["cache"]["changed"])
             self.assertEqual(lines, [], "the project's own script is no library's")
             [shipped] = engine_build.build(site / "shipped.py", cwd=site, log=heard)
         self.assertTrue(shipped["ok"], shipped.get("error"))
-        said = (f"cad: shipped.py lies in a library folder, {site}: edits to it and to what it "
+        said = (f"cad: {site / 'shipped.py'} lies in a library folder, {site}: edits to it and to what it "
                 "imports rebuild nothing; keep the project outside the interpreter's library folders")
         self.assertEqual(lines, [said])
         # On Windows the venv's standard library folder (proj\Lib) holds its site-packages too: the

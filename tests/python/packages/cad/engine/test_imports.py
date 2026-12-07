@@ -330,7 +330,7 @@ class ReadsTest(unittest.TestCase):
         self.assertEqual(self.size("enclosure"), (56.0, 36.0, 6.0))
         self.restart()
         self.scan(60)
-        self.assertEqual(self.built("enclosure")["cache"]["changed"], ["../scans/pcb.stl changed"])
+        self.assertEqual(self.built("enclosure")["cache"]["changed"], [f"{self.folder / 'scans' / 'pcb.stl'} changed"])
         self.assertEqual(self.size("enclosure"), (66.0, 36.0, 6.0))
 
     def test_build123d_s_importers_are_inputs_by_their_bytes_and_keep_their_bodies(self) -> None:
@@ -354,7 +354,7 @@ class ReadsTest(unittest.TestCase):
         bd.export_brep(bd.Box(12, 10, 10), str(self.folder / "part.brep"))
         report = self.built("by_import_brep")
         self.assertEqual((report["bodies"], report["cache"]["changed"]),
-                         ({"reads.py::by_import_brep": "run"}, ["part.brep changed"]))
+                         ({"reads.py::by_import_brep": "run"}, [f"{self.folder / 'part.brep'} changed"]))
         self.assertEqual(self.built("by_import_brep")["bodies"], {"reads.py::by_import_brep": "loaded"})
 
     def test_a_file_read_past_the_engine_is_an_input_by_its_bytes_and_its_body_never_retained(self) -> None:
@@ -367,7 +367,7 @@ class ReadsTest(unittest.TestCase):
                 if status == "loaded":
                     break
                 self.assertEqual(report["retention"]["fallbacks"], {f"reads.py::{name}": [
-                    f"reads {path} through {call}: its body is never retained (any edit runs it whole); use step.read/xbf.read/stl.read"]})
+                    f"reads {self.folder / path} through {call}: its body is never retained (any edit runs it whole); use step.read/xbf.read/stl.read"]})
                 # The report is the build's, its memo tally whole: `python model.py` prints it.
                 self.assertIn("misses", report["memo"], name)
                 self.assertTrue(said.describe(report, 1.0, None).startswith(f"built reads.py::{name} in"), name)
@@ -400,7 +400,7 @@ class ReadsTest(unittest.TestCase):
 
         bd.export_brep(bd.Box(12, 10, 10), str(moved / "part.brep"))
         self.restart()
-        self.assertEqual(build()["cache"]["changed"], ["../part.brep changed"])
+        self.assertEqual(build()["cache"]["changed"], [f"{moved / 'part.brep'} changed"])
 
     def test_a_model_sized_by_import_stl_builds_again_when_the_stl_changes(self) -> None:
         """The probe: a model sized from cube.stl by build123d's import_stl kept its 40 mm box

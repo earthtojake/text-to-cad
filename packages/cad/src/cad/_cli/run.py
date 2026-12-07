@@ -375,7 +375,7 @@ def prepare(plan: Plan, release: str, engine: str | None = None) -> Prepared:
     lock_options: list[str] = []
     project_options = list(_words(plan.project_options, here))
     if project is not None:
-        where = f"{Path(project.root).name}'s pyproject.toml"
+        where = str(Path(project.root) / "pyproject.toml")
         for item in project.dependencies:
             extra = extras.pinned(item, release, where)
             if extra is not None:

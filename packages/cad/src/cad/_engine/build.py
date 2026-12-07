@@ -408,7 +408,6 @@ def _deprecations() -> Iterator[None]:
         return
     import linecache
 
-    from cad._compat.aliases import _shown as shown
     from cad._engine.kernel.trace import first_party_file
 
     said: set[tuple[str, int, str]] = set()
@@ -425,7 +424,7 @@ def _deprecations() -> Iterator[None]:
             if key in said or loading or not first_party_file(filename):
                 return
             said.add(key)
-            show(message, category, shown(filename), lineno, file, linecache.getline(filename, lineno))
+            show(message, category, filename, lineno, file, linecache.getline(filename, lineno))
 
         warnings.showwarning = heard
         warnings.filterwarnings("always", category=DeprecationWarning)
@@ -751,7 +750,7 @@ def _build(script: Path, functions: list[str] | None = None, *, log: Callable[[s
     library = max((root for root in _library_roots() if root in script.parents), key=lambda root: len(root.parts), default=None)
     if library is not None:
         # Never right for a model's own script: its edits, and its modules', would rebuild nothing.
-        log(f"cad: {shown} lies in a library folder, {library}: edits to it and to what it imports "
+        log(f"cad: {script} lies in a library folder, {library}: edits to it and to what it imports "
             "rebuild nothing; keep the project outside the interpreter's library folders")
     reports: list[dict[str, Any]] = []
     started = time.perf_counter()
@@ -813,7 +812,7 @@ def _build(script: Path, functions: list[str] | None = None, *, log: Callable[[s
 
                 left = sources.unsettled(script, sorted(context.loaded))
                 if left is not None:
-                    raise Unsettled(f"its worker ran top-level statements of {Path(left).name} that this load does "
+                    raise Unsettled(f"its worker ran top-level statements of {left} that this load does "
                                     "not run as they were, and what they did may remain there: the next run starts "
                                     "a fresh one")
             context.opened, context.opened_in, context.listed = _opened(run), run.loaded_in, dict(run.listing)
@@ -911,7 +910,7 @@ def _build(script: Path, functions: list[str] | None = None, *, log: Callable[[s
                 for body_name, paths in table.items():
                     body_script, _, function = body_name.rpartition("::")
                     identity = f"{Path(body_script).name}::{function}"
-                    shown_paths = [_shown(Path(path), Path(body_script).parent) for path in paths]
+                    shown_paths = [os.path.abspath(path) for path in paths]
                     if into is None:
                         retention["reads"][identity] = shown_paths
                     else:
@@ -921,7 +920,7 @@ def _build(script: Path, functions: list[str] | None = None, *, log: Callable[[s
             for body_name, paths in run.unsourced.items():
                 body_script, _, function = body_name.rpartition("::")
                 retention["fallbacks"].setdefault(f"{Path(body_script).name}::{function}", []).extend(
-                    f"runs code of {_shown(Path(path), Path(body_script).parent)}, compiled from bytes that were "
+                    f"runs code of {os.path.abspath(path)}, compiled from bytes that were "
                     "not read as it ran: it has no key, and runs on every build" for path in paths)
             # A process a body, or the load it is held to, started or connected to (``memo._start_heard``), or what a
             # thread it started took in (``memo._took``): no key holds it. Each is said with why.
@@ -934,7 +933,7 @@ def _build(script: Path, functions: list[str] | None = None, *, log: Callable[[s
             for body_name, reads in run.bypassed.items():
                 body_script, _, function = body_name.rpartition("::")
                 retention["fallbacks"].setdefault(f"{Path(body_script).name}::{function}", []).extend(
-                    f"reads {_shown(Path(path), Path(body_script).parent) if path else 'a file'} through {call}: "
+                    f"reads {os.path.abspath(path) if path else 'a file'} through {call}: "
                     "its body is never retained (any edit runs it whole); use step.read/xbf.read/stl.read" for call, path in reads)
             # Each call a body ran uncached (``memo._ran_uncached``), which keeps it from being retained:
             # an OCCT maker no key names, or a build123d call given what no keyed call made.
@@ -1340,7 +1339,7 @@ def _outputs(plan: list, report: dict[str, Any], log: Callable[[str], None],
 
         for path, row in written.items():
             if row["written"]:
-                log(f"wrote {_shown(Path(path), None)} ({said(row['bytes'])}) in {row['seconds']:.2f}s")
+                log(f"wrote {path} ({said(row['bytes'])}) in {row['seconds']:.2f}s")
         raise
     report["files"] = {str(target.path): written[str(target.path)] for target in plan}
 

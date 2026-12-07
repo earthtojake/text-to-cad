@@ -543,8 +543,8 @@ def _unlike(model: Model, report: dict[str, Any]) -> None:
         mine = scope.get(name, _plain)
         if _plain(mine) and repr(mine) != built and (str(model.script), name) not in _UNLIKE:
             _UNLIKE.add((str(model.script), name))
-            print(f"cad: {model.script.name}: {name} is {mine!r} in this program and {built} in the build of "
-                  f"{model.name}: a build loads {model.script.name} itself, so what the program sets after the "
+            print(f"cad: {model.script}: {name} is {mine!r} in this program and {built} in the build of "
+                  f"{model.name}: a build loads {model.script} itself, so what the program sets after the "
                   "file's own lines is not in the model", file=sys.stderr)
 
 

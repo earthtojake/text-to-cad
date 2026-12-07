@@ -1042,7 +1042,7 @@ def _written(document: Path, out: Path, data: bytes, report: dict[str, Any], sta
     _warn(report.get("unmeshed") or {})
     _warn_untextured(report.get("untextured") or {})
     for warning in report.get("warnings") or []:
-        print(f"warning: {Path(named).name if named else 'the document'}: {warning}", file=sys.stderr)
+        print(f"warning: {named or 'the document'}: {warning}", file=sys.stderr)
     write_png(out, data)
     report["timings"]["totalMs"] = round((time.perf_counter() - started) * 1000)
     found = {"ok": True, "output": str(out), **report, "bytes": out.stat().st_size}

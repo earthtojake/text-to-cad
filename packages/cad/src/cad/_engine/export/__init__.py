@@ -728,24 +728,24 @@ class Prepared:
                 summary({**found, "notes": list(self.heard)})
         for text in self.heard:
             if told is not None:
-                told(f"{path.name}: {text}")
+                told(f"{path}: {text}")
             else:
                 import warnings
 
-                warnings.warn(f"{path.name}: {text}", ExportWarning, stacklevel=3)
+                warnings.warn(f"{path}: {text}", ExportWarning, stacklevel=3)
         for line in self.said:
             if told is not None:
                 told(line)
         if told is not None and view is not None:
             for name, faces in (view.unmeshed or {}).items():
-                told(left_unmeshed(path.name, faces, name, view.tolerance, self.angle))
+                told(left_unmeshed(str(path), faces, name, view.tolerance, self.angle))
             if kind in LOOKS:  # a file of looks writes each part's scalar look, its texture maps left out
                 from cad._engine.document import untextured_said
 
                 for index in view.used():
                     prototype = view.prototypes[index]
                     if prototype.get("untextured"):
-                        told(f"{path.name}: " + untextured_said(prototype.get("name") or prototype["key"],
+                        told(f"{path}: " + untextured_said(prototype.get("name") or prototype["key"],
                                                                 prototype["untextured"], "written"))
         return size
 
@@ -914,13 +914,13 @@ def told_meshed(document: Any, structure: dict[str, Any], target: Path, looks: b
     for prototype in structure.get("prototypes") or []:
         faces = len(json.loads(document.unmeshed(prototype["index"])) or {})
         if faces:
-            told(left_unmeshed(target.name, faces, prototype.get("name"), None, None))
+            told(left_unmeshed(str(target), faces, prototype.get("name"), None, None))
     if looks:
         from cad._engine.document import untextured_said
 
         for prototype in structure.get("prototypes") or []:
             if prototype.get("untextured"):
-                told(f"{target.name}: " + untextured_said(prototype.get("name") or prototype["key"],
+                told(f"{target}: " + untextured_said(prototype.get("name") or prototype["key"],
                                                           prototype["untextured"], "written"))
 
 

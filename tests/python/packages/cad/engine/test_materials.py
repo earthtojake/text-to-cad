@@ -278,7 +278,7 @@ class MaterialsTest(unittest.TestCase):
         self.assertEqual((drawn["metallic"], drawn["ior"]), (0.3, 1.45), "the still: its scalar look")
         told: list[str] = []
         export.translate(export.Source.read(self.folder / "test.xbf"), "glb", self.folder / "test.glb", told=told.append)
-        self.assertEqual(told, [f"test.glb: board: {name}'s color map not written: textures are not drawn yet, "
+        self.assertEqual(told, [f"{self.folder / 'test.glb'}: board: {name}'s color map not written: textures are not drawn yet, "
                                 "so the part wears its material's scalar look"])
         data = (self.folder / "test.glb").read_bytes()
         gltf = json.loads(data[20:20 + int.from_bytes(data[12:16], "little")])
