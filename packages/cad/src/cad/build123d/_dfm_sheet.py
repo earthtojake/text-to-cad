@@ -3476,7 +3476,7 @@ def _unfolded(shape: Any, thickness: float | None, k_factor: float | None,
         if fraction is not None and abs(fraction - 1.0) > rules_side.FLAT_MATERIAL_SLACK:
             raise ValueError(f"{name}'s flat pattern holds {100 * fraction:.0f}% of its material, so it is not its "
                              "blank: a stretch off the sheet's thickness, or a flange or a bend that did not unfold "
-                             "(check it with cad.build123d.sheet_metal)")
+                             "(check it with cad dfm FILE --process sheet)")
         lines, tangents = [], []
         for bend in analysis.bends:
             if bend.frame is None:

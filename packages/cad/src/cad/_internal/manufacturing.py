@@ -139,18 +139,17 @@ def _flag(name: str) -> str:
 
 def _give_process(document_type: str, why: str = "") -> ArgumentRefused:
     named = processes_for(document_type)
-    # No caller's name: the command says it as ``cad dfm`` and a script as ``cad.dfm``, and the text is both's.
     return ArgumentRefused(f"a check measures for a process{why}: give --process "
                            + (f"{', '.join(named[:-1])} or {named[-1]}" if len(named) > 1 else named[0]))
 
 
-#: The options written out as text (``3,6,10``, ``100x60x25``) that a Python caller may give as numbers: each
+#: The options written out as text (``3,6,10``, ``100x60x25``) that the function's caller may give as numbers: each
 #: with what joins them.
 _SEQUENCES = {"tools": ",", "stock": "x", "build_volume": "x", "sheet_size": "x", "pull": ","}
 
 
 def _spelled(given: dict[str, Any]) -> dict[str, Any]:
-    """``given`` with each option a Python caller gave as numbers (``tools=[3, 6]``, ``stock=(100, 60, 25)``,
+    """``given`` with each option its caller gave as numbers (``tools=[3, 6]``, ``stock=(100, 60, 25)``,
     ``pull=(0, 0, 1)``, one tool as ``tools=6``) written out as the command line writes it, and the material
     by its name in the table (``_material``). Anything else is as given, for ``_kinds`` to refuse by name."""
     spelled = dict(given)

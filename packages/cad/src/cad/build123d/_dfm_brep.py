@@ -6,8 +6,8 @@ part, its faces and their ordinals are the ones ``cad inspect`` names: a finding
 in its grammar (``plate/face 7``; ``bracket/face 3`` in a document of one part, under its name), which
 ``cad inspect DOC REF`` resolves to the very face. A check of a file is measured in the process its caller
 starts for it (``cad._engine.checks.measure``, ``of_source``): a STEP's or an xbf's file as its reader read it --
-nothing exported or written. A live shape
-(``cad.build123d.cnc(shape)``) is read by its labels, as the engine would name its document.
+nothing exported or written. A live shape (``parts_of``, which no command reaches) is read by its labels, as the
+engine would name its document.
 
 **Every occurrence as it stands.** A part used several times is one ``Part`` for each way it stands
 (``_Standing``): the occurrences turned alike -- moved apart, never turned against each other -- are one

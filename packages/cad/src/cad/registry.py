@@ -130,8 +130,8 @@ class Integration:
     extra: str | None
     process: str
     probe: Probe | None = None
-    #: What it does to its tool's own files (``INTEGRATION_OPERATIONS``): ``cad <integration> <operation>`` and
-    #: ``cad.<integration>.<operation>``, one to one, as a verb's are. A file of no document type (a MuJoCo
+    #: What it does to its tool's own files (``INTEGRATION_OPERATIONS``): ``cad <integration> <operation>``, the
+    #: command's alone, as a verb's are. A file of no document type (a MuJoCo
     #: model) has only these; a document type's file has its verbs, and an integration's check of it only where
     #: that check is its tool's own, by its tool's name (KiCad's ``drc`` and ``erc``). ``files`` are the suffixes
     #: its operations on a file take (``FILE_OPERATIONS``; each operation's own, ``Operation.files``, where they
@@ -560,7 +560,7 @@ _KIPY = {"kicad_pcb": "a board is read through KiPy inside its edit (with kicad_
 #: What does now what cad did of a type's files until 0.12, by type and by what it did -- a verb (``snapshot``,
 #: ``inspect``) or a name of the type's package (``read``) --, in words: KiCad's own plots and reports, run by its
 #: kicad-cli (``cad run kicad-cli``), and KiPy inside the file's edit. Each is answered in one line wherever it is
-#: asked, nothing run (``removed``): the command, the library's verbs, the engine's snapshot, the type's package.
+#: asked, nothing run (``removed``): the command, the engine's snapshot, the type's package.
 INSTEAD: Mapping[str, Mapping[str, str]] = MappingProxyType({
     "kicad_pcb": MappingProxyType({
         "snapshot": "KiCad's own plot of a board is cad run kicad-cli pcb export png ...",

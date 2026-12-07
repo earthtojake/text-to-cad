@@ -256,7 +256,7 @@ def _check_lines(s: dict) -> list[str]:
 
 @dataclass(frozen=True)
 class FeaResult(CheckResult):
-    """The outcome of a stress study (``cad.fea``, ``cad fea``; ``result.json`` in the folder a solve
+    """The outcome of a stress study (``cad fea``; ``result.json`` in the folder a solve
     writes holds it): a check, so ``ok``, the document
     (``path``), its findings and ``measurements`` are every check's, and ``--json`` is this whole result.
 
