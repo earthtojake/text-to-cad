@@ -54,9 +54,7 @@ ALLOWED: dict[str, frozenset[str] | None] = {
     "tests/python/packages/cad/cli/test_cli.py": None,
     # ...and the module 0.11 ran a command as, which answers with that table's line: its test.
     "tests/python/packages/cad/compat/test_forwarders.py": frozenset({"cad xbf export", "cad step snapshot"}),
-    "tests/python/packages/cad/share/test_share.py": frozenset({"cad share", "cad import"}),
-    "tests/python/packages/cad/cli/test_cli_commands.py": frozenset({"cad orcaslicer", "cad export",
-                                                                         "cad kicad_pcb snapshot",
+    "tests/python/packages/cad/cli/test_cli_commands.py": frozenset({"cad orcaslicer", "cad kicad_pcb snapshot",
                                                                          "cad kicad_sch inspect"}),
     "tests/python/packages/cad/viewer/test_engine_port.py": frozenset({"cad server"}),
     "tests/python/packages/cad/viewer/test_viewer_service.py": frozenset({"cad server"}),
