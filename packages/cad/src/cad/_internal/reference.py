@@ -5,17 +5,16 @@ its kind, its signature and its docstring.
 the site's copy to it, so the reference cannot drift from the code. What is public is what the package
 declares, never a guess:
 
-* the root's ``__all__`` (``__version__``, ``CadDeprecationWarning``, the verbs: ``export``, ``inspect``, ...)
-  and its document types, one object each (``cad.registry.DOCUMENT_TYPES``; an earlier spelling, an alias, is left
+* the root's ``__all__`` (``__version__``, ``CadDeprecationWarning``, the two verbs on what a program holds:
+  ``export``, ``save``) and its document types, one object each (``cad.registry.DOCUMENT_TYPES``; an earlier spelling, an alias, is left
   out as the root's ``__all__`` leaves it out);
 * of each document type, what its registry entry gives it -- its decorator, its reader and its edit -- and whatever
-  else its package's own ``__all__`` names (``cad._internal.document_type``); its operations under its own name
-  are aliases of the verbs, left out as every alias is;
+  else its package's own ``__all__`` names (``cad._internal.document_type``); what is done to its files is the
+  ``cad`` command's, and no name of the library's;
 * each integration's namespace (``cad.registry.INTEGRATIONS``, in its order) and the names its ``__all__``
   declares, a public submodule's (``cad.build123d.materials``) with its own ``__all__``.
 
-The document types are read at run time: ``import cad`` loads no CAD kernel, and their operations are
-objects the registry makes. An integration's names are read from its source with ``ast`` instead, never
+The document types are read at run time: ``import cad`` loads no CAD kernel. An integration's names are read from its source with ``ast`` instead, never
 imported: each is defined by a module that needs its extra (build123d, trimesh, MuJoCo, Blender, KiCad's
 kicode), and the reference must come out the same where none is installed. Only the package itself is
 imported, for its ``__all__``, which loads nothing of its tool's.
@@ -344,8 +343,8 @@ def _static_member(module: str, name: str) -> dict[str, Any]:
 # --- the document types, read at run time ------------------------------------------------------------------
 
 def _type_members(entry: Any) -> list[dict[str, Any]]:
-    """A document type's names: its decorator, its reader, its operations, its edit, then whatever else its
-    package's ``__all__`` declares."""
+    """A document type's names: its decorator, its reader, its edit, then whatever else its package's ``__all__``
+    declares."""
     import cad
     from cad._engine import model as engine_model
 
@@ -385,9 +384,9 @@ def as_docs() -> dict[str, Any]:
                           "doc": "The release of the library this is, as its distribution's metadata says it."})
             continue
         value = getattr(cad, name)
-        if inspect.isfunction(value):  # a verb, one to one with the command's (``cad export``)
-            names.append({"name": name, "kind": "function", "operation": name != "save",
-                          "signature": _runtime_signature(value), "doc": _doc(value.__doc__)})
+        if inspect.isfunction(value):  # a verb on what a program holds: ``export``, ``save``
+            names.append({"name": name, "kind": "function", "signature": _runtime_signature(value),
+                          "doc": _doc(value.__doc__)})
             continue
         names.append({"name": name, "kind": "class" if isinstance(value, type) else "object",
                       "bases": [base.__qualname__ for base in value.__bases__] if isinstance(value, type) else None,

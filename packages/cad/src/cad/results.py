@@ -1,10 +1,12 @@
-"""The operations' shared result types: what every check returns, typed.
+"""The operations' shared result types: what every check of the ``cad`` command answers, typed.
 
-Every check -- ``dfm``, ``solve``, ``drc``, ``erc`` and ``validate`` (``cad.dfm``, ``cad.fea``, ``cad.kicad.drc``,
-``cad.inspect`` of a URDF, ...) -- answers with a ``CheckResult`` (a stress study's, ``FeaResult``, one with its setup and
+Every check -- ``dfm``, ``solve``, ``drc``, ``erc`` and ``validate`` (``cad dfm``, ``cad fea``, ``cad kicad drc``,
+``cad inspect`` of a URDF, ...) -- answers with a ``CheckResult`` (a stress study's, ``FeaResult``, one with its setup and
 the files its solve wrote) -- whether it passed, the file, its findings, each with a severity, a code
-and a location, and what it measured, where it measures -- rather than a loose dict, so the library call
-and the CLI carry the SAME shape: ``cad dfm FILE --json`` is ``dataclasses.asdict`` of the value the library returned.
+and a location, and what it measured, where it measures -- rather than a loose dict, so every check carries
+the SAME shape: ``cad dfm FILE --json`` is ``dataclasses.asdict`` of the value its function returned.
+No function of the library returns one (what is done to a file is the command's), so the module has no public
+name: a program reads a result as the command's ``--json``.
 A check has three states (``CheckResult.status``): ``ok``, ``failed`` and ``not_checked`` -- it did not judge
 what it was asked to, which is never a pass; ``ok`` is true for the first alone.
 
@@ -17,7 +19,7 @@ from dataclasses import dataclass, field
 from pathlib import Path
 from typing import Any
 
-__all__ = ["STATES", "CheckFinding", "CheckResult", "ExportResult", "FeaFace", "FeaPair", "FeaPart", "FeaResult"]
+__all__: list[str] = []
 
 #: A check's states (``CheckResult.status``).
 STATES = ("ok", "failed", "not_checked")
@@ -154,8 +156,8 @@ class CheckResult:
 
 @dataclass(frozen=True)
 class ExportResult:
-    """The outcome of an ``export`` that writes files of its own kinds (a KiCad file's, ``cad.export(board, dst,
-    as_=...)``): the source, the kind it was exported as (``to``, what ``as_`` names), the files written, and what
+    """The outcome of an ``export`` that writes files of its own kinds (a KiCad file's, ``cad export BOARD DST
+    --as KIND``): the source, the kind it was exported as (``to``, what ``as_`` names), the files written, and what
     was said beside (a part without its 3D model), one line each."""
 
     path: Path

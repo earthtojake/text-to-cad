@@ -23,16 +23,16 @@ ENGINE = ("model", "xbf", "step", "glb", "stl", "threemf", "dxf", "memo", "paint
 # The root: the version, the deprecation's class, and the document types as the library spells them (``xbf``:
 # a model the engine holds, or the ``.xbf`` it is saved as).
 TYPES = ("xbf", "step", "stl", "glb", "threemf", "dxf", "urdf", "srdf", "kicad_pcb", "kicad_sch")
-# The verbs: what is done to a document, one to one with the command's (``cad export``), and a shape's save.
-VERBS = ("export", "inspect", "snapshot", "dfm", "fea", "save")
+# The verbs on what a program holds: a shape or a model's handle written to a file, a shape saved as a model. What
+# is done to a file is the ``cad`` command's.
+VERBS = ("export", "save")
 ROOT = ("__version__", "CadDeprecationWarning", *VERBS, *TYPES)
 # The build123d integration's names: our helpers that take build123d's objects.
 NAMESPACES = {
     "cad.build123d": ("mechanism_state", "configuration_sequence", "gear_pair", "rack_and_pinion_pair", "screw_pair",
                       "posed", "animation", "memo", "paint", "GeometryError", "GeometryIssue", "ClosestPoints",
                       "MassProperties", "closest_points", "overlap_volume", "is_sound", "topology_errors",
-                      "boundary_edges", "self_intersections", "mass_properties", "cnc",
-                      "sheet_metal", "molding", "printing", "frame", "leaves", "body", "limits", "mass",
+                      "boundary_edges", "self_intersections", "mass_properties", "frame", "leaves", "body", "limits", "mass",
                       "point_mass", "free", "link", "materials"),
 }
 # The namespaces' public submodules, offered with their names and imported on first use.
@@ -46,14 +46,13 @@ class RootExports(unittest.TestCase):
 
     def test_the_root_is_exactly_its_declared_names(self):
         """A model imports ``xbf`` and the document types from ``cad`` itself: each type one object,
-        its decorator, its reader and its operations (``cad._internal.document_type``)."""
+        its decorator and its reader (``cad._internal.document_type``)."""
         import cad._engine
         from cad._internal.document_type import DocumentType
-        from cad._engine import api
 
         self.assertEqual(sorted(ROOT), sorted(cad.__all__))
         self.assertEqual(sorted(cad._engine.__all__), sorted(ENGINE))
-        # ``xbf`` is a type held by the engine: its decorator is the engine's model, its operations a model's.
+        # ``xbf`` is a type held by the engine: its decorator is the engine's model.
         self.assertEqual(cad.xbf.__call__.__doc__.split(":")[0],
                          '``@xbf``, ``@xbf(name=...)`` or ``@xbf("XBF/arm.xbf")``')
         for name in ("Material", "materials"):
@@ -64,75 +63,39 @@ class RootExports(unittest.TestCase):
         self.assertIs(cad.step.read, cad._engine.model.read_step)
         self.assertIs(cad.xbf.read, cad._engine.read_xbf)
         self.assertIs(cad.stl.read, cad._engine.read_mesh)
-        self.assertIs(cad.urdf.validate, cad.urdf.__dict__["validate"])
-        # An operation's docstring ends with its verb's, without the indentation Python strips by itself only from 3.13.
-        import inspect
 
-        self.assertTrue(cad.xbf.export.__doc__.endswith(inspect.cleandoc(api.export.__doc__)))
-
-    def test_a_types_operations_take_its_own_sources_alone(self):
-        """A source of another type is refused by name before anything runs (law 23): a file of another type, and
-        any file given to ``cad.xbf`` but the one a model is saved as; a bare id is a word that names no file."""
-        ident = "0b4c5f1e-1a2b-4c3d-8e9f-0123456789ab"
-        anyone = "the verbs (cad.export, cad.inspect, ...) take a file of any type"
-        for call, said in (
-                (lambda: cad.xbf.export("arm.step", "arm.glb"), f"arm.step is a step, not a xbf: {anyone}"),
-                (lambda: cad.xbf.inspect("arm"), "cad.xbf takes a model's handle or the .xbf file a model is saved as, "
-                                                 "not 'arm'"),
-                (lambda: cad.step.export("share/arm.xbf", "arm.glb"), f"share/arm.xbf is a xbf, not a step: {anyone}"),
-                (lambda: cad.step.export(ident, "arm.glb"), f"{ident} is no document: an export reads an .xbf, a "
-                                                            ".step or a mesh (.glb, .stl, .3mf)"),
-                (lambda: cad.stl.export("part.glb", "part.3mf"), f"part.glb is a glb, not a stl: {anyone}")):
-            with self.subTest(said=said):
-                with self.assertRaises(ValueError) as refused:
-                    call()
-                self.assertEqual(str(refused.exception), said)
-
-    def test_a_verb_takes_no_bare_id_and_says_a_link_by_where_it_points_never_its_token(self):
-        """A bare id is no source of a verb's; a link is the command's to read (``cad inspect LINK``), so a verb
-        refuses one by name, with none of its query: a page's link carries the viewer's token."""
+    def test_the_engine_s_verbs_take_no_bare_id_and_say_a_link_by_where_it_points_never_its_token(self):
+        """A bare id is no source of the engine's verbs; a link is the command's to read (``cad inspect LINK``), so
+        the engine refuses one by name, with none of its query: a page's link carries the viewer's token."""
         from cad._engine import api
 
         ident = "0b4c5f1e-1a2b-4c3d-8e9f-0123456789ab"
-        with self.assertRaisesRegex(ValueError, f"^cad.inspect takes a model's handle, or a .* file, not '{ident}'$"):
-            cad.inspect(ident)
         page = f"http://127.0.0.1:3245/p/{ident}"
         link = f"{page}?token=secret"
-        for name, call in (("cad.inspect", lambda: cad.inspect(link)), ("cad.export", lambda: cad.export(link, "a.glb")),
-                           ("cad.snapshot", lambda: cad.snapshot(link, "a.png")), ("cad.dfm", lambda: cad.dfm(link)),
-                           ("cad.fea", lambda: cad.fea(link)), ("cad.step.export", lambda: cad.step.export(link, "a.glb")),
-                           ("api.export", lambda: api.export(link, "a.glb")), ("api.inspect", lambda: api.inspect(link)),
+        for name, call in (("api.export", lambda: api.export(link, "a.glb")), ("api.inspect", lambda: api.inspect(link)),
                            ("api.snapshot", lambda: api.snapshot(link, "a.png")),
-                           ("a job's input", lambda: cad.snapshot(job={"input": link, "outputs": ["a.png"]}))):
+                           ("a job's input", lambda: api.snapshot(job={"input": link, "outputs": ["a.png"]}))):
             with self.subTest(name), self.assertRaises(ValueError) as refused:
                 call()
             self.assertIn(page, str(refused.exception))
             self.assertNotIn("secret", str(refused.exception))
             self.assertRegex(str(refused.exception), r"(`cad \w+`|the cad command) reads a link\)?$")
 
-    def test_cad_model_is_a_model_held_or_saved_and_its_operations_run_on_the_file_as_the_file_s(self):
-        """``cad.xbf``'s operations take the ``.xbf`` a model is saved as, as ``cad inspect arm.xbf`` does: the source
-        says which of the two it is, and the operation is the model's either way -- the engine's verb given the
-        path, a check asked of the engine as a model's, its source the file."""
+    def test_an_xbf_s_operations_run_on_the_file_as_the_engine_s_verbs(self):
+        """The operations the command runs of the ``.xbf`` a model is saved as (``cad inspect arm.xbf``) are the
+        engine's verbs given the path, and a check asked of the engine as a model's, its source the file."""
         from unittest import mock
 
-        from cad._internal.document_type import refuse_other
         from cad._engine import api
+        from cad._internal.verbs import _make
 
-        ident = "0b4c5f1e-1a2b-4c3d-8e9f-0123456789ab"
-        self.assertEqual([refuse_other("xbf", source) for source in ("share/arm.xbf", "ARM.XBF", None)],
-                         ["xbf", "xbf", "xbf"])
-        with self.assertRaisesRegex(ValueError, f"the .xbf file a model is saved as, not '{ident}'$"):
-            refuse_other("xbf", ident)
         for name, rest in (("export", ("arm.glb",)), ("inspect", ()), ("snapshot", ("arm.png",))):
             with self.subTest(operation=name), mock.patch.object(api, name, return_value="done") as verb:
                 # An operation binds the engine's verb when it is made: a fresh one here (``verbs._make``).
-                from cad._internal.verbs import _make
-
                 self.assertEqual(_make("xbf", name)("share/arm.xbf", *rest), "done")
                 verb.assert_called_once_with("share/arm.xbf", *rest)
         with mock.patch.object(api, "check", return_value={"unmeasured": {"message": "gone", "code": "stopped"}}) as check:
-            cad.inspect("share/arm.xbf", interference=True)
+            _make("xbf", "interference")("share/arm.xbf")
         self.assertEqual([(call.args[0], call.args[1]["type"]) for call in check.call_args_list],
                          [("share/arm.xbf", "xbf")])
 
@@ -192,7 +155,7 @@ class RootExports(unittest.TestCase):
     def test_each_namespace_is_exactly_its_declared_names(self):
         import importlib
 
-        from cad.build123d import _dfm_check, _geometry, _leaves
+        from cad.build123d import _geometry, _leaves
         from cad._engine import declarations, mechanism, model
 
         defined = {"mechanism_state": model, "configuration_sequence": model, "animation": model, "memo": model,
@@ -200,8 +163,7 @@ class RootExports(unittest.TestCase):
                    "screw_pair": mechanism, "posed": mechanism, "frame": declarations, "leaves": _leaves,
                    "body": declarations, "limits": declarations, "mass": declarations, "point_mass": declarations,
                    "free": declarations, "link": declarations,
-                   **{name: _geometry for name in _geometry.__all__},
-                   **{name: _dfm_check for name in ("cnc", "sheet_metal", "molding", "printing")}}
+                   **{name: _geometry for name in _geometry.__all__}}
         for namespace, names in NAMESPACES.items():
             module = importlib.import_module(namespace)
             self.assertEqual(sorted(names), sorted(module.__all__))
@@ -211,8 +173,7 @@ class RootExports(unittest.TestCase):
                         self.assertIs(getattr(module, name), importlib.import_module(f"{namespace}.{name}"))
                     else:
                         self.assertIs(getattr(module, name), getattr(defined[name], name))
-                    # A name is a type's, an integration's or a verb's, never two (law 26): ``cad.dfm`` checks a live
-                    # shape too, and ``cad.build123d.dfm`` is its earlier spelling.
+                    # A name is a type's, an integration's or a verb's, never two (law 26).
                     self.assertNotIn(name, cad.__all__, f"{name} is {namespace}'s, not the root's")
 
     def test_the_blender_namespace_loads_no_bpy_and_a_script_without_it_is_told_the_extra(self):

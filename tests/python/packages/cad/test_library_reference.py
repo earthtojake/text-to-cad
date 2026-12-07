@@ -39,10 +39,9 @@ class TheCopyIsTheLibrary(unittest.TestCase):
         self.assertIn("read", [member["name"] for member in xbf["members"]])
         self.assertEqual([entry["name"] for entry in docs["integrations"]], list(INTEGRATIONS))
         self.assertEqual({entry["name"] for entry in docs["names"]} | set(spelled), set(cad.__all__))
-        # A type is its decorator, its reader and its edit; what it does for a verb is the verb's (``cad.export``,
-        # ``cad.dfm``: the root's names), and its own spelling of one an alias, listed nowhere.
-        for verb in ("export", "inspect", "snapshot", "dfm", "fea", "save"):
-            self.assertIn(verb, {entry["name"] for entry in docs["names"]})
+        # A type is its decorator, its reader and its edit; what is done to its files is the cad command's, and
+        # the root's two verbs are of what a program holds.
+        self.assertEqual({"export", "save"}, {entry["name"] for entry in docs["names"] if entry["kind"] == "function"})
         for entry in docs["documentTypes"]:
             with self.subTest(type=entry["name"]):
                 registry = DOCUMENT_TYPES[entry["name"]]
@@ -70,7 +69,7 @@ class Signatures(unittest.TestCase):
         def f(*args, **kwargs): ...
 
         # Values, not this module's strings (``from __future__ import annotations``), as a signature made at run
-        # time has them (``cad.<type>.dfm``'s), beside a string annotation quoted twice.
+        # time has them (a check's, generated from its options), beside a string annotation quoted twice.
         keyword = inspect.Parameter.KEYWORD_ONLY
         f.__signature__ = inspect.Signature([  # type: ignore[attr-defined]
             inspect.Parameter("source", inspect.Parameter.POSITIONAL_OR_KEYWORD, annotation=Path),

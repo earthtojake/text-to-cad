@@ -38,9 +38,7 @@ const HEADING_ATTRIBUTES = /[ \t]+\{#([^\s}]+)(?:[ \t]+kind=([a-z]+))?\}[ \t]*$/
 // The Markdown of a generated page (nav.ts), made from its file as the site builds.
 function generatedMarkdown(page: "cli" | "library") {
   if (page === "cli") return cliPage(libraryIds());
-  const version = fs.readFileSync(inRepo("VERSION"), "utf8").trim();
-  const operations = cli.integrations.flatMap((group) => group.operations);
-  return libraryPage(version, new Set([...cli.verbs, ...cli.commands, ...operations].map((cmd) => cmd.command)));
+  return libraryPage(fs.readFileSync(inRepo("VERSION"), "utf8").trim());
 }
 
 export type LoadedDoc = {
