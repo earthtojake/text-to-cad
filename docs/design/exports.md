@@ -161,7 +161,7 @@ declared file there is judged so before any file of the model lands, so its refu
   writes. The drawing checks run on the document before it is written -- units set, no
   zero-length or duplicate entity, every cut profile closed, something drawn; open geometry
   only on a layer its name's whole tokens make a bend, engrave or reference one -- and an
-  error refuses the file, saying which. `export.dxf.validate_dxf_file` runs them on any DXF.
+  error refuses the file, saying which. `cad inspect plate.dxf` runs them on any DXF.
 - **No option selects a part or a state**: a file of one part is that part's own
   model (a function returning it), and a posed file a model returning the assembly posed
   (`posed(arm(), "folded")`, `cad.build123d`). Snapshot's `--pose` is the picture's: ad

@@ -16,7 +16,7 @@ do not compare.
 .venv/bin/python scripts/bench/dfm_bench.py --dry-run --root models                           # the files, smallest first
 ```
 
-`dfm_bench.py` runs `cad.step.dfm` for each process (`cnc`, `sheet`, `molding`, `printing`, or the
+`dfm_bench.py` runs what `cad dfm PART.step` runs for each process (`cnc`, `sheet`, `molding`, `printing`, or the
 `--process` given) on every STEP file under each `--root`, smallest first, `--limit` of them, in this
 process (the checkout's environment holds both integrations). A worktree holds no built model, so point
 `--root` at a checkout whose models are built, or at any folder of STEP files (KiCad's 3D models). It

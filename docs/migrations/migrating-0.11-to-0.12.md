@@ -193,7 +193,8 @@ read a function's result runs the command with `--json` and reads the same field
 
 | Removed | 0.12 |
 | --- | --- |
-| `cad.inspect(source)`, `cad.inspect(source, ref)`, `cad.inspect(source, query=...)`, and 0.11's `cad.<type>.inspect(...)` | `cad inspect FILE [REF] [--query QUERY]` |
+| `cad.inspect(source)`, which answered the file's closure | `cad inspect FILE --query closure` (without `--query`, a summary and the closure) |
+| `cad.inspect(source, ref)`, `cad.inspect(source, query=...)`, and 0.11's `cad.<type>.inspect(...)` | `cad inspect FILE [REF] [--query QUERY]` |
 | `cad.inspect(source, interference=True, poses=[...], fits=[...])`, `cad.xbf.interference(...)`, `cad.step.interference(...)` | `cad inspect FILE --interference`, a `--pose POSE` and a `--fit A B` for each |
 | `cad.inspect(source, ranges=True)`, `cad.xbf.ranges(...)`, `cad.step.ranges(...)` | `cad inspect FILE --ranges` |
 | `cad.inspect("robot.urdf")`, `cad.inspect("robot.srdf", urdf=...)`, `cad.urdf.validate(...)`, `cad.srdf.validate(...)` | `cad inspect robot.urdf`, `cad inspect robot.srdf --urdf robot.urdf` |

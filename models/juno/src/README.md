@@ -11,7 +11,7 @@ degrees of freedom, and the 28 link meshes its URDF references. One script,
 
 Build from this folder: `python juno.py` builds all 29. `../juno.urdf` and
 `../juno.srdf` are authored (not generated); the URDF's meshes are `3MF/<link>.3mf`, which `exports.py` writes
-(`export(link, ...)` for each link model): run it after changing a link, before loading the
+(`export(link(), ...)` for each link model): run it after changing a link, before loading the
 URDF.
 
 ```

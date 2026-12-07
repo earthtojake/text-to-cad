@@ -11,7 +11,7 @@ URDF references. One script, `lyra.py`, holds every model:
 
 Build from this folder: `python lyra.py` builds all 18. `../lyra.urdf` and
 `../lyra.srdf` are authored (not generated); the URDF's meshes are `3MF/<link>.3mf`, which `exports.py` writes
-(`export(link, ...)` for each link model): run it after changing a link, before loading the
+(`export(link(), ...)` for each link model): run it after changing a link, before loading the
 URDF.
 
 ```
