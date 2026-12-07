@@ -1585,9 +1585,9 @@ class CloneTest(unittest.TestCase):
         self.assert_written(self.here / "empty")
         gone = self.clone(f"{self.remote.url}/p/{'A' * 22}", "--json")
         self.assertEqual(gone.returncode, 2, gone.stdout + gone.stderr)
-        self.assertEqual(json.loads(gone.stdout), {"ok": False, "error": "This shared model has expired or was "
-                                                                         "deleted. A document's own link is cloned by "
-                                                                         "its owner, signed in: cad login.",
+        self.assertEqual(json.loads(gone.stdout), {"ok": False, "error": "This shared model was deleted, or its "
+                                                                         "link names none. A document's own link is "
+                                                                         "cloned by its owner, signed in: cad login.",
                                                    "reason": "not_found"})
         # A share's link is <origin>/p/<id>, and no other path of its id.
         for link in ("https://cad.fun/nope", "not a link", self.share["id"], f"{self.remote.url}/p/{'A' * 22}?x=1",

@@ -317,7 +317,9 @@ names none, is refused the same way, naming `cad update` and the browser its lin
 folder made beside FOLDER, checked against its CRC-32 and the size the zip says, and moved in once all are whole,
 never over a file put in FOLDER meanwhile, so a refused or broken zip leaves nothing. The zip, which the remote makes
 from the revision's manifest's files, is what a clone judges. A share
-the remote holds no more: "This shared model has expired or was deleted." (`not_found`); a document's link the
+the remote holds no more, deleted by its owner, or a link that names none: "This shared model was deleted, or its link
+names none." (`not_found`); a share taken down: the remote's own `410` ("This share is no longer available."); a
+document's link the
 account does not hold: `<link> is no document of this account's.` (`not_found`); a document's link refused the
 account's token: `signin_required`.
 

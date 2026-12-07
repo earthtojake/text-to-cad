@@ -199,7 +199,7 @@ def _clone(given_link: str, given: str | None, *, as_json: bool, prog: str) -> i
         except sharing.Refused as refusal:
             if refusal.status == 404:
                 raise Failure(f"{link.view} is no document of this account's." if link.kind == "document" else
-                              "This shared model has expired or was deleted." + (
+                              "This shared model was deleted, or its link names none." + (
                                   "" if client.signed_in(link.origin) else
                                   " A document's own link is cloned by its owner, signed in: cad login."),
                               "not_found") from None
