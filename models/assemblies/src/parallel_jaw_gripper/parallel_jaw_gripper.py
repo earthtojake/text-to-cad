@@ -22,8 +22,9 @@ exactly MAX_GRASP_DIA down to MIN_GRASP_DIA, so widening the grasp range
 or the stroke reshapes the groove automatically (see `groove_half_gap`).
 
 Each jaw rides the rail on its own LinearJoint ("jaw_right"/"jaw_left"),
-0 (touching at center) to HALF_STROKE (fully open), moving in opposite
-directions so the two stay symmetric. As built, both sit at
+0 (touching at center) to HALF_STROKE (fully open), on opposite +X/-X
+axes. The two joints are independent; the named states below (open,
+closed, grip) hold them symmetric. As built, both sit at
 DISPLAY_HALF_GAP, the pose that grips SAMPLE_WORKPIECE_DIA, shown with a
 reference cylinder standing in for the gripped object (toggle
 SHOW_SAMPLE_WORKPIECE off to see the gripper alone). Named states:
