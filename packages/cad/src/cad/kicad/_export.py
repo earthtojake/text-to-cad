@@ -292,5 +292,5 @@ def export(board: Path, to: str, out_dir: Path, *, cli: Path | None = None, time
         raise KicadRunError(f"kicad-cli {what} wrote no file for {board}")
     if to == "gerbers" and not any("edge_cuts" in path.stem.lower() or path.suffix.lower() == ".gm1" for path in written):
         # The board's own plot settings choose the layers (--board-plot-params); a fab needs the outline.
-        say(f"the gerbers of {board.name} have no board outline (Edge.Cuts): the board's plot settings leave it out")
+        say(f"the gerbers of {board} have no board outline (Edge.Cuts): the board's plot settings leave it out")
     return written

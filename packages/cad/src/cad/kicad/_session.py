@@ -261,7 +261,7 @@ def _document(kicad: Any, server: subprocess.Popen, log: Path, kind: "_Kind", pa
 def _waiting(kind: "_Kind", path: Path, listened: bool) -> str:
     """What a slow start says, once: what it waits for, and that it is still going."""
     if listened:
-        return f"{kind.type_id}.edit: KiCad is loading {path.name}; waiting for it (up to {START_SECONDS:g} s)"
+        return f"{kind.type_id}.edit: KiCad is loading {path}; waiting for it (up to {START_SECONDS:g} s)"
     return (f"{kind.type_id}.edit: waiting for KiCad's edit server to start (up to {START_SECONDS:g} s): its first "
             "start from a new environment can take a minute")
 
@@ -492,7 +492,7 @@ def _moved(watch: Any, path: Path, opened: Any) -> None:
     except Exception as error:  # noqa: BLE001 - KiPy's ApiError, by kind: the board is saved either way
         if type(error).__name__ != "ApiError":
             raise
-        print(f"warning: {path.name}: its nets could not be checked after the save ({error})", file=sys.stderr)
+        print(f"warning: {path}: its nets could not be checked after the save ({error})", file=sys.stderr)
         return
     opened.net_changes = tuple(changes)
     say(changes, path.name)
@@ -598,8 +598,8 @@ def edit(path: Path | str, document_type: str, *, cli: Path | None = None) -> It
     if create:
         made = None if project or path.with_suffix(".kicad_pro") in server.said else path.with_suffix(".kicad_pro")
         server.said.add(path.with_suffix(".kicad_pro"))
-        print(f"made {path}, a new {kind.noun}" + (f", and its project {made.name}" if made else ""), file=sys.stderr)
+        print(f"made {path}, a new {kind.noun}" + (f", and its project {made}" if made else ""), file=sys.stderr)
     after = format_of(path)
     if saved and before and after and before != after:
-        print(f"warning: {path.name} is saved in the {kind.noun} format of the KiCad that ran it ({after}, was "
+        print(f"warning: {path} is saved in the {kind.noun} format of the KiCad that ran it ({after}, was "
               f"{before}): a KiCad older than that can no longer open it", file=sys.stderr)

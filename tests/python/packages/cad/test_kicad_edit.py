@@ -253,7 +253,7 @@ class TheTransaction(EditTest):
         self.assertEqual("--socket", server.command[-2], "the server starts on no file")
         self.assertIn(("create", str(board), "pcb"), self.kicad.calls)
         self.assertEqual((["pcb"], [True]), (self.kicad.saved, folders), "its folder made for KiCad to make it in")
-        self.assertIn(f"made {board}, a new board, and its project fresh.kicad_pro", said)
+        self.assertIn(f"made {board}, a new board, and its project {board.with_suffix('.kicad_pro')}", said)
 
     def test_a_raise_on_a_file_not_there_yet_leaves_no_folder_it_made(self) -> None:
         def broken(opened):
@@ -354,7 +354,7 @@ class TheServer(EditTest):
         self.kicad.dialing, self.kicad.loading = 0, 4
         with mock.patch.object(_session, "NOTICE_SECONDS", 0.0), mock.patch.object(_session, "_POLL", 0.0):
             said = self.edit(self.board)
-        self.assertEqual(1, said.count("KiCad is loading design.kicad_pcb"), said)
+        self.assertEqual(1, said.count(f"KiCad is loading {self.board}"), said)
 
     def test_no_kicode_is_refused_before_a_server_starts(self) -> None:
         with mock.patch.dict(sys.modules, {"kicode": None}), self.assertRaisesRegex(ImportError, "cad\\[kicad\\]"):
