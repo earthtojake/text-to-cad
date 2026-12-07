@@ -45,7 +45,8 @@ class SnapshotHandleFileTest(unittest.TestCase):
                 self.assertRaises(snapshot.SnapshotRefused) as refused:
             api.snapshot(ident, self.folder / "box.png")
         self.assertEqual(str(refused.exception), f"{ident} is neither a document (.xbf, .step) nor a file the stills "
-                                                 "draw (.stl, .3mf, .glb, .urdf, .srdf, .dxf)")
+                                                 "draw (.stl, .3mf, .glb, .urdf, .srdf, .dxf): name one by its path (the "
+                                                 "cad command takes a link to one too)")
 
 if __name__ == "__main__":
     unittest.main()
