@@ -6,7 +6,8 @@ through its tunnel).
 
 Recents is a view of the registry (``cad_server.engine.registry``, ``<state>/documents/<id>/document.json``):
 a CAD file opened on a page is a record of its own (``kind: "file"``: its path, when it was first
-opened, ``created``, and last, ``opened``, whether it is pinned), and every model a script built is one already (``kind: "model"``, which the
+opened, ``created``, and last, ``opened``, whether it is pinned) -- one a launch registered
+(``registered``) is too, with no ``opened``, which Recents does not list -- and every model a script built is one already (``kind: "model"``, which the
 engine writes when it registers the build), as is every shape a program handed over (``kind:
 "shape"``). The home's picture of each is UI state on its record (``preview``), the PNG under
 ``recents/thumbnails`` named by the record and its content: the light viewport's, which the home
@@ -184,17 +185,30 @@ class RecentStore:
         """A CAD file opened on a page: its record, opened now, and made now (``created``) when it had
         none. A model's id: its record (the engine's, written by its run) says when a page opened it,
         and nothing else of it changes. The record as it is now: None for an id no document has."""
-        from cad.engine.ids import canonical, file_id, is_id
+        from cad.engine.ids import canonical, is_id
 
         now = time.time()
         if is_id(path):
             return self._change(path, lambda record: {**record, "opened": now})
-        found = canonical(path)
+        return self._file(canonical(path), now, opened=now)
+
+    def registered(self, path: str) -> dict | None:
+        """A CAD file a launch registered (``cad viewer FILE``): its record, made now (``created``) when
+        it had none, and never ``opened``. A link to its page then outlives the engine -- one that starts
+        later finds the file by its record (``CadApp._file_of``) -- and Recents lists it only once a page
+        opens it. The record as it is now."""
+        from cad.engine.ids import canonical
+
+        return self._file(canonical(path), time.time())
+
+    def _file(self, found: str, now: float, **fields) -> dict | None:
+        """The record of the file at canonical path ``found``, made now when it had none, with ``fields``."""
+        from cad.engine.ids import file_id
 
         def change(record):
             record = dict(record or {"id": file_id(found), "kind": "file", "created": now})
-            record.update(root=os.path.dirname(found), home=os.path.basename(found), opened=now,
-                          namespace=os.path.dirname(found), name=os.path.basename(found))
+            record.update(root=os.path.dirname(found), home=os.path.basename(found),
+                          namespace=os.path.dirname(found), name=os.path.basename(found), **fields)
             return record
 
         return self.registry.update(file_id(found), change)
@@ -237,7 +251,8 @@ class RecentStore:
         return path if is_id(path) else file_id(path)
 
     def _change(self, path: str, change) -> dict | None:
-        """A change to an entry's record, when it has one (a file not opened has none): the record as it is now."""
+        """A change to an entry's record, when it has one (a file no page opened and no launch registered has
+        none): the record as it is now."""
         return self.registry.update(self._ident(path), lambda record: change(record) if record is not None else None)
 
     # -- reads -----------------------------------------------------------------
