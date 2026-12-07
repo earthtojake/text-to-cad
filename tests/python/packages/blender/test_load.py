@@ -468,10 +468,9 @@ class LoadTest(unittest.TestCase):
         cls.env = viewer_service.watched(dict(os.environ), cls.addClassCleanup)
         (cls.project / "model.py").write_text(MODEL, encoding="utf-8")
         built = cls.cad("run", "model.py")
-        ids = re.findall(r"^\s*id: (\S+)$", built.stdout, re.M)
-        if built.returncode != 0 or not ids:
+        if built.returncode != 0 or not (cls.project / "rig.xbf").is_file():
             raise AssertionError(f"the model did not build:\n{built.stdout}\n{built.stderr}")
-        exported = cls.cad("export", ids[0], "scene.glb", "--tolerance", "0.05", "--angle", "10")
+        exported = cls.cad("export", "rig.xbf", "scene.glb", "--tolerance", "0.05", "--angle", "10")
         if exported.returncode != 0:
             raise AssertionError(f"the GLB was not exported:\n{exported.stdout}\n{exported.stderr}")
         _nameless(cls.project / "scene.glb", cls.project / "nameless.glb")
