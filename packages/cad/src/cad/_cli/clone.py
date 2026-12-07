@@ -3,9 +3,9 @@ of this computer's, and the file added to its library with the link it came from
 engine's **Sharing**): ``cad push``'s match.
 
 LINK is a page's link (``<origin>/p/<id>``): a share's, or its files' ``<origin>/p/<id>.zip``, or a document's of the
-signed-in account's, which only the account tells apart from a share's, asked once (``_owner``); or an earlier share
-service's link (``<origin>/<id>``) while it lives. This process downloads the link's zip (``sharing.download``:
-``<origin>/p/<id>.zip``, ``<origin>/v1/documents/<id>/zip`` with the account's token, ``<origin>/<id>.zip``), as
+signed-in account's, which only the account tells apart from a share's, asked once (``_owner``). This process
+downloads the link's zip (``sharing.download``: ``<origin>/p/<id>.zip``, ``<origin>/v1/documents/<id>/zip`` with the
+account's token), as
 ``cad push`` uploads, so an agent app's sandbox sees the connection and its network rules apply; the server is never
 asked. The account's token goes only to the origin it belongs to (``cad._account.client``: ``CAD_TOKEN`` to the
 configured remote alone, a sign-in to the origin it was made with, over https or to this computer itself), so a link
@@ -63,8 +63,8 @@ DESCRIPTION = (
     "settings or instructions, a file Python or a loader runs unread) is refused whole and nothing is written. A "
     "source is its author's code: any command run in that folder runs it, and its matching the record proves only "
     "that it is what the record, also its author's, names; read it before running anything there. LINK is a share's "
-    "link (https://cad.fun/p/<id>), its files' link (<link>.zip), your own document's (the same form, signed in), or "
-    "an earlier share link (https://cad.fun/<id>) while it lives. It runs nothing: it says what it "
+    "link (https://cad.fun/p/<id>), its files' link (<link>.zip) or your own document's (the same form, signed "
+    "in). It runs nothing: it says what it "
     "wrote, the command that shows it and, of a model with its source, the one that builds it again. It adds the "
     "file to the library with the link it came from, so it is among the viewer's Recents and the link names it here "
     "wherever cad takes a document; a push of a clone of your own document commits to that document again, any "
@@ -77,8 +77,7 @@ def build_parser(prog: str = DEFAULT_PROG):
 
     parser = command_parser(prog=prog, description=DESCRIPTION)
     parser.add_argument("link", metavar="LINK",
-                        help="a share's link, its files' link (.zip), your own document's link, or an earlier share "
-                             "link")
+                        help="a share's link, its files' link (.zip) or your own document's link")
     parser.add_argument("folder", nargs="?", metavar="FOLDER",
                         help="where its files go: a folder not there yet, or an empty one (default: ./<its name>); "
                              "not used for a share this computer pushed")
@@ -177,7 +176,7 @@ def _clone(given_link: str, given: str | None, *, as_json: bool, prog: str) -> i
     if link is None:
         # Not said back: a mistyped link may still hold a share's id.
         raise Failure("that is no link cad clone takes: a share's link, and your own document's, is <origin>/p/<id>, "
-                      "a share's files' <origin>/p/<id>.zip, and an earlier share's <origin>/<id>", "invalid_argument")
+                      "and a share's files' <origin>/p/<id>.zip", "invalid_argument")
     mine = sharing.made_here(link)
     if mine is not None:
         return _local(mine, link, given, as_json=as_json)
@@ -201,8 +200,8 @@ def _clone(given_link: str, given: str | None, *, as_json: bool, prog: str) -> i
         except sharing.Refused as refusal:
             if refusal.status == 404:
                 raise Failure(f"{link.view} is no document of this account's." if link.kind == "document" else
-                              "This shared model has expired or was deleted." + (
-                                  "" if link.kind == "legacy" or client.signed_in(link.origin) else
+                              "This shared model was deleted, or its link names none." + (
+                                  "" if client.signed_in(link.origin) else
                                   " A document's own link is cloned by its owner, signed in: cad login."),
                               "not_found") from None
             if refusal.status == 401:

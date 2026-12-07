@@ -271,7 +271,8 @@ class DocumentedModules(unittest.TestCase):
     that moved leaves the document teaching Python's own `No module named ...`. So each module of cad's (`cad...`,
     and the top-level packages beside it, `cad_<name>...`) a document names after `python -m` is found in the
     package's source tree, as a module file or as a package with a `__main__`. Migration guides name the spellings
-    that went: of them only the newest guide's right-hand column, what its table says to write now, is held.
+    that went: of them only the newest guide's right-hand column, what its table says to write now, is held, but in
+    a table of removed spellings (its right-hand column headed ``Removed``), whose right-hand column is what went.
     """
 
     MODULE = re.compile(r"python3?(?:\s+-[A-Za-z]+)*\s+-m\s+(cad(?:_\w+)?(?:\.\w+)*\.?)(?![\w-])")
@@ -312,9 +313,14 @@ class DocumentedModules(unittest.TestCase):
             for module in self.MODULE.findall(path.read_text(encoding="utf-8")):
                 named.append((str(path.relative_to(root)), module))
         guide = self._newest_guide()
+        removed = False  # in a table of removed spellings
         for line in guide.read_text(encoding="utf-8").splitlines():
             cells = re.split(r"(?<!\\)\|", line.strip())[1:-1]
-            if len(cells) >= 2:
+            if len(cells) < 2:
+                removed = False
+            elif cells[1].strip() == "Removed":
+                removed = True
+            elif not removed:
                 for module in self.MODULE.findall(cells[1]):
                     named.append((str(guide.relative_to(root)), module))
         return named

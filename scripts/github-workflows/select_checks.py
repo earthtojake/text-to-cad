@@ -217,8 +217,8 @@ RULES: tuple[Rule, ...] = (
     # tested in workerd.
     Rule(("apps/api/**", "scripts/test/test-api-worker.sh"), select(flags=["api"])),
     Rule(("apps/share/**",), NOTHING),  # the share service's tests need no install: static runs them on every change
-    # The hosted service: its tests in workerd, which hold its names to the share service's table of them and read
-    # the earlier share links that service's Worker writes, its zips held to that Worker's; and its machine's runner's.
+    # The hosted service: its tests in workerd, which hold its names to the share service's table of them and its zips
+    # to that service's Worker's; and its machine's runner's.
     Rule(("apps/hosted/**", "scripts/test/test-hosted.sh", "apps/share/src/share-names.json",
           "apps/share/src/worker.mjs", "tests/python/hosted/**"),
          select(flags=["hosted"])),

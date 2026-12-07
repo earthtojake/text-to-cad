@@ -11,7 +11,8 @@ functions: each model that shows them makes its own.
 
 import copy
 
-from cad import memo, xbf
+from cad import xbf
+from cad.build123d import memo
 
 import build123d as bd
 

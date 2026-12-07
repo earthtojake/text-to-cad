@@ -230,7 +230,7 @@ export interface CadClient extends CadService {
 }
 /**
  * One file of a share (`ShareManifest`): the SHA-256 and the size of its own bytes, and where its gzip member
- * lies: `[pack id, offset, length]` ranges of the packs' bytes (before sealing), joined in order.
+ * lies: `[pack id, offset, length]` ranges of the packs' bytes, joined in order.
  */
 export interface ShareFile { sha256: string; bytes: number; at: [pack: string, offset: number, length: number][] }
 /**
@@ -251,12 +251,11 @@ export interface ShareDocument {
   leftOut?: { name: string; reason: string; said: string }[];
 }
 /**
- * A share's manifest (`cad-share/3`, sealed by its service), or a hosted revision's (`cad-file/1`, the same, unsealed):
- * its name, its document, its document's files (what a page reads) and, where it travels with them, the source that
- * made them (what its zip holds beside them, never a page's).
+ * A hosted revision's manifest (`cad-file/1`): its name, its document, its document's files (what a page reads) and,
+ * where it travels with them, the source that made them (what its zip holds beside them, never a page's).
  */
 export interface ShareManifest {
-  format: 'cad-share/3' | 'cad-file/1';
+  format: 'cad-file/1';
   /** The share's name (its zip is named for it). */
   name: string;
   document: ShareDocument;
@@ -265,17 +264,9 @@ export interface ShareManifest {
   /** The source that made the document, by their paths under the same root; absent where none travels. */
   source?: Record<string, ShareFile>;
 }
-/**
- * The share service's reads of one share (`openShare`), each its sealed bytes (`IV || ciphertext-and-tag`): its
- * manifest, and one of its packs by its id. A share the service has none of is the host's to say.
- */
-export interface ShareService {
-  manifest(options?: CadRequestOptions): Promise<ArrayBuffer>;
-  pack(pack: string, options?: CadRequestOptions): Promise<ArrayBuffer>;
-}
-/** A share's files as a page reads them (`openShareFiles`): its manifest's document and files, and each file's bytes. */
+/** A revision's files as a page reads them: its manifest's document and files, and each file's bytes. */
 export interface ShareFiles {
-  /** The page's id for the document: made from the share's id alone, the same in every commit of it. */
+  /** The page's id for the document: made from its kind and id alone, the same in every revision. */
   id: string;
   name: string;
   document: ShareDocument;
@@ -299,7 +290,7 @@ export interface CadFilesDocument extends CadDocument {
   readonly facts?: Pick<ShareDocument, 'urdf' | 'packages' | 'references' | 'leftOut'>;
   dispose(): void;
 }
-/** The viewer's CAD service over one document read from files (`openLocalDocument`, `openShare`): that document alone. */
+/** The viewer's CAD service over one document read from files (`openLocalDocument`): that document alone. */
 export interface CadFilesClient extends CadService {
   readonly document: CadFilesDocument;
   /** What the viewer shows it by: `/<its name>`. */

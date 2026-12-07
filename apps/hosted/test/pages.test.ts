@@ -93,7 +93,7 @@ describe("the viewer's pages", () => {
     expect(page.headers.get("Cache-Control")).toBe("no-cache");
     expect(page.headers.get("Vary")).toBeNull();
     expect(page.headers.get("ETag")).toBeNull();
-    expect(page.headers.get("Content-Security-Policy")).toBe((await pageHeaders(html, { base: true }))["Content-Security-Policy"]);
+    expect(page.headers.get("Content-Security-Policy")).toBe((await pageHeaders(html))["Content-Security-Policy"]);
     expect((await call(`/p/${share}.zip`)).status).toBe(200);
     // A share no one made is no zip.
     await refusal(await call(`/p/${ID}.zip`), 404, "not_found");
@@ -102,14 +102,12 @@ describe("the viewer's pages", () => {
   });
 
   it("runs under one policy: its own origin, each inline script by its hash, its base its own", async () => {
-    const policy = (await pageHeaders(INDEX, { base: true }))["Content-Security-Policy"];
+    const policy = (await pageHeaders(INDEX))["Content-Security-Policy"];
     const digest = new Uint8Array(await crypto.subtle.digest("SHA-256", new TextEncoder().encode("globalThis.__cadChunkIds={}")));
     expect(policy).toContain(`script-src 'self' 'wasm-unsafe-eval' 'sha256-${btoa(String.fromCharCode(...digest))}'`);
     expect(policy).toContain("connect-src 'self' data: blob:");
     expect(policy).toContain("base-uri 'self'");
     expect(policy).toContain("frame-ancestors 'none'");
-    // The earlier share service's page sets no base: none is allowed there.
-    expect((await pageHeaders(INDEX))["Content-Security-Policy"]).toContain("base-uri 'none'");
   });
 
   it("says the viewer is not there where none is deployed, or its page has no head", async () => {

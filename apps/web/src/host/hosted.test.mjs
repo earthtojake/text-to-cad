@@ -1,7 +1,6 @@
 import assert from "node:assert/strict";
 import test from "node:test";
-import { hostedApiUrl, hostedFilesUrl, hostedLink, hostedPromptSubject, hostedService, readHostedPage, SIGNED_OUT, signinUrl } from "./hosted.js";
-import { SHARE_GONE } from "./share.js";
+import { hostedApiUrl, hostedFilesUrl, hostedLink, hostedPromptSubject, hostedService, readHostedPage, SHARE_GONE, SIGNED_OUT, signinUrl } from "./hosted.js";
 
 const ID = "AbCdEfGhIjKlMnOpQrSt_-";
 const PACK = "d61037e21c7e5fc5318069739439f61ccea49f6b11a1dad1ecf15cb0d831e680";

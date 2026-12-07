@@ -35,7 +35,7 @@ OCCURRENCE ORDER IS FROZEN — top to bottom below.
 from __future__ import annotations
 
 from cad import xbf
-from cad.ap242 import configuration_sequence, mechanism_state
+from cad.build123d import configuration_sequence, mechanism_state
 
 import build123d as bd
 

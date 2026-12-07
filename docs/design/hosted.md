@@ -41,12 +41,11 @@ facts (`facts.ts`: the operator, the contact address, and each fact not settled 
 then leave out), rendered by `markdown.ts` as each is asked for, every heading with its anchor, and served as the
 service's pages (`src/pages/legal.ts`); texttocad.dev's own terms and policy do not cover the service; `GET /acceptable-use` and `GET`/`POST /report` are the rules and the report form (**Reports
 and takedowns**, below), and `/v1/admin/...` the operator's; the routes of signing in are below (`src/auth/routes.ts`), the storage routes and the
-machine's are `src/api/routes.ts`'s, and the earlier share service's pages come last, since any path of one segment is theirs. A
+machine's are `src/api/routes.ts`'s. A
 request to `MCP_ORIGIN`'s host never reaches the router: it is the MCP server's (below).
 
 **Answers.** A refusal is `{"error": <word>, "hint": <a sentence>}` with its word's one status (`src/http.ts`,
-`REFUSALS`: `bad_request` and `bad_pack` 400 (and the earlier share service's `bad_id`, `bad_pack_id` and
-`bad_secret`), `unauthorized` 401, `forbidden`, `quota_exceeded` and `suspended` 403, `not_found` 404,
+`REFUSALS`: `bad_request` and `bad_pack` 400, `unauthorized` 401, `forbidden`, `quota_exceeded` and `suspended` 403, `not_found` 404,
 `method_not_allowed` 405, `conflict` and `missing_packs` 409, `gone` 410, `length_required` 411, `too_large` 413,
 `rate_limited` and `busy` 429), as the share service's are; a read's own are not (**Reads**, below: the command's
 words, `not_found` among them, are `400`, and `failed` is `422`). Every answer carries `X-Robots-Tag: noindex, nofollow`,
@@ -197,8 +196,8 @@ share's revision is kept as long as it pins it.
 | `GET /p/<id>.zip`, `GET /v1/shares/<id>/zip` | public | The pinned revision's files (and source) as a zip |
 
 A share that is down -- taken down by an operator, or its owner's account suspended -- answers `410 gone`, "This share
-is no longer available.", to every public read (and to a clone, a read on a machine, and its page), of this service's
-ids and the earlier service's alike, whatever took it down (**Reports and takedowns**). Public reads count in
+is no longer available.", to every public read (and to a clone, a read on a machine, and its page),
+whatever took it down (**Reports and takedowns**). Public reads count in
 `LIMIT_PUBLIC`, by the client (**Signing in, sessions and tokens**), `429` past it. A share's reads
 through the MCP server's `cad_http` (below) count in `LIMIT_ACCOUNT` instead, by the reading account, and not in
 `LIMIT_PUBLIC`: the share routes choose by the caller such a read carries (`readLimited`, `src/api/shares.ts`).
@@ -209,9 +208,8 @@ file's path under the folder, its manifest as shared (without `source` where it 
 was shared with its source each file of the source on its own, a module or a document, at its path under the folder.
 The packs are copied from the owner's in the service; a name taken is `409 conflict` (naming it) before anything is
 made. `201 {"folder", "files": [Entry], "modules": [{"name", "code"}], "left_out"}`: each module's text, 200,000
-characters at most (cut short, it says `"truncated": true`), so an agent can edit it and build it. An earlier share
-service's link is not cloned here (`400`: `cad clone` reads it on a computer), nor a document of one's own: its
-link is no share's, `404` as any other, whose hint says a document of one's own is copied by building it again.
+characters at most (cut short, it says `"truncated": true`), so an agent can edit it and build it. A document of one's
+own is not cloned here: its link is no share's, `404` as any other, whose hint says a document of one's own is copied by building it again.
 
 ## The zip
 
@@ -219,8 +217,8 @@ link is no share's, `404` as any other, whose hint says a document of one's own 
 every file of `files` and `source` under it sorted by the bytes of its path, UTF-8 names, every time 1980-01-01 00:00,
 a plain gzip member's deflate stream taken as the entry's data with its trailer's CRC-32 and size (any other member
 inflated and stored), Zip64 where needed, made as it is read and holding two packs at most; `Content-Disposition:
-attachment; filename="<name>.zip"`, `Cad-Share-Document` the document's own file. A document's, a share's and an
-earlier link's zip are the share service's, byte for byte, for the same manifest and packs (tested so).
+attachment; filename="<name>.zip"`, `Cad-Share-Document` the document's own file. A document's and a share's
+zip are the share service's, byte for byte, for the same manifest and packs (tested so).
 
 ## The home
 
@@ -277,7 +275,7 @@ client knows nothing of it. It wears the viewer's palette, light or dark as the 
 the viewer does: the view's bottom-right corner in a window 720px wide or more (Quick Edit's bar, at most 560px, is
 centred); in a narrower one, whose bottom is Quick Edit's, the view's top-right under the navbar, with the viewer's
 corner control lowered clear of it by `--cad-viewport-corner-top`, the viewer's variable for a host's control there.
-The viewer's dialogs and a phone's sheet come over it. The earlier service's page (`/<id>`) carries it too, and is `410` where its id was taken down. Each
+The viewer's dialogs and a phone's sheet come over it. Each
 page gets `<base href="/">` first in its head, as the build's asset URLs are relative and the page is two segments
 deep, and runs under the earlier share service's page policy (`default-src 'self'`, `script-src 'self'
 'wasm-unsafe-eval'` and each inline script by its hash, `connect-src 'self' data: blob:`, `frame-ancestors 'none'`,
@@ -292,17 +290,6 @@ the manifest every 3 s with `If-None-Match: "<revision>"` (`304` while current),
 a new revision is read behind the one on screen and replaces it when it is drawn. A share's page shows its pinned
 revision and never asks again. The files a later revision names unchanged are never fetched again: they are read
 through the page's memory of files by their SHA-256.
-
-## The earlier share service's links
-
-`src/legacy/share.ts` reads the share service's bucket (`SHARES`, `cad-shares`) as that service answered it, until
-each share expires (7 days after its last commit, enforced on read: an expired share's read deletes it):
-`GET`/`HEAD /<id>` (the viewer, under the service's page policy), `/<id>.zip`, `/v1/shares/<id>` (the sealed
-manifest) and `/v1/shares/<id>/packs/<pack>` (a sealed pack), and `DELETE /v1/shares/<id>` with its delete or write
-secret. Under `/v1/shares/<id>`, D1's `shares` is asked first: an id it holds is a share of this service; any other
-goes to the earlier reader. Its uploads are over: `PUT /v1/shares/<id>[/packs/<pack>]`, whatever the id, is `410
-gone`, "Sharing needs a cad.fun account now: update cad (cad update), then cad login and cad run --share SCRIPT.py,
-or cad push FILE --share." Nothing here writes a share.
 
 ## The sweep
 
@@ -346,11 +333,11 @@ the page while null. The operator's procedure is [apps/hosted/ABUSE.md](../../ap
 `migrations/0002_abuse.sql` adds the tables.
 
 **The report form** (`src/pages/report.ts`): `GET /report?share=<link or path>` is the form, the share's link filled
-in; `POST /report` takes `share` (a share's link, either kind, or its id), `reason` (one of `illegal`, `copyright`,
+in; `POST /report` takes `share` (a share's link or its id), `reason` (one of `illegal`, `copyright`,
 `malware`, `harassment`, `other`), `details` (1 to 4,000 characters) and an optional `contact` (an email address).
 No sign-in. It is taken only with the service's own `Origin` (`403` otherwise), counts in `LIMIT_PUBLIC` by client,
 is refused (`429`, naming the abuse address) past 10 reports of one share in a day or 1,000 of all, and names a share
-this service holds or took down, or a live earlier link (`400` otherwise, saying what to change, the form filled
+this service holds or took down (`400` otherwise, saying what to change, the form filled
 again). It keeps a `reports` row (the share's id, the reason, the words, the contact or null, the time, `state` open)
 and nothing of where it came from, and answers a page with the report's id as its reference. The form says what is
 kept.
@@ -381,9 +368,9 @@ does the same work (the limiter, both digests, their comparison) whether a key i
 | `GET reports?state=open\|resolved\|all` | `{"reports": [...]}`, the oldest first, 500 at most |
 | `GET reports/<id>` | `{"report", "share", "actions"}`: the share as below |
 | `POST reports/<id>/resolve` | `{"resolution"}`: the report resolved, with what was done |
-| `GET shares/<id>` | Its kind (`share`, `earlier`, `gone`), owner, document, takedown, reports and actions |
+| `GET shares/<id>` | Its kind (`share`, `gone`), owner, document, takedown, reports and actions |
 | `GET shares/<id>/zip` | The pinned files (and source, where shared with it), taken down or not |
-| `POST shares/<id>/takedown` | `{"report"?, "note"?}`: down for good; an earlier link is deleted from its bucket |
+| `POST shares/<id>/takedown` | `{"report"?, "note"?}`: down for good |
 | `POST shares/<id>/restore` | `{"report"?, "note"?}`: the takedown lifted |
 | `GET accounts/<id>` | The account, its suspension, its shares and actions |
 | `POST accounts/<id>/suspend` | `{"reason", "report"?, "note"?}`: the reason one line of 200 characters at most |
@@ -766,7 +753,7 @@ was called.
 
 `apps/hosted/wrangler.jsonc` binds every resource, in production (the Worker `cad-fun`) and in the `staging`
 environment (`cad-fun-staging`), each its own, by name and never by id; staging's names are production's with
-`-staging` (`cad-fun-staging`, `cad-shares-staging`), its KV namespace `cad-fun-staging-oauth`:
+`-staging` (`cad-fun-staging`), its KV namespace `cad-fun-staging-oauth`:
 
 | Binding | What |
 |---|---|
@@ -774,7 +761,7 @@ environment (`cad-fun-staging`), each its own, by name and never by id; staging'
 | `BUILDER` | The `Builder` Durable Object and its container (`standard-1`), one an account; `dev.enable_containers` off, so tests and a plain `wrangler dev` need no Docker |
 | `DB` | D1 `cad-fun`: `migrations/0001_init.sql` makes `accounts`, `identities`, `sessions`, `tokens`, `files`, `revisions`, `packs`, `revision_packs`, `shares`, `builds`, `usage`, `exports`; an account's rows go with it; `0002_abuse.sql` adds `reports`, `takedowns`, `actions` and the accounts' suspension, whose rows outlast what they name; `0003_signin.sql` adds `email_codes` and `counters`, the email code's sign-in, keyed by digests and swept past their time |
 | `OAUTH_KV` | KV `cad-fun-oauth`: the provider's clients, grants and tokens; device flows and, for a code's 10 minutes, what its computer said of itself; sign-in round trips, used refresh tokens' marks; upload tokens |
-| `FILES`, `SHARES` | R2 `cad-fun` (packs, manifests, exports; its lifecycle rule, `files-lifecycle.json`, deletes `x/` a day after it is written) and `cad-shares` (the share service's, read and deleted from only: where the account holds none, the deploy makes it empty, and every earlier link answers `404`) |
+| `FILES` | R2 `cad-fun` (packs, manifests, exports; its lifecycle rule, `files-lifecycle.json`, deletes `x/` a day after it is written) |
 | `MAIL` | `send_email`, from `login@cad.fun`: sign-in codes |
 | `LIMIT_ACCOUNT`, `LIMIT_BUILDS`, `LIMIT_SIGNIN`, `LIMIT_PUBLIC`, `LIMIT_ADMIN` | 600 reads of shares a minute an account through `cad_http`, 30 builds a minute an account, 10 sign-ins a minute a client, 120 public reads and reports a minute a client, 60 of the operator's requests a minute a client (a client: an IPv4 address, or an IPv6 /64) |
 | `ASSETS` | The viewer's built client, the front pages (`site/`) and their pictures (`agents/`), the logo's files (`brand/`), and the CAD app's page (`mcp/shell.html`, `mcp/app.js`) |
@@ -816,9 +803,8 @@ page's mark for a known redirect and for a name that only claims one, what a com
 absent), "Signed out.", and that a device page and an authorization each come back whole through GitHub, Google and
 an email code. `apps.test.mjs`, which `npm test` runs in Node after Vitest, holds every picture `apps.json` names
 to be a file the service serves. GitHub's and Google's client ids and
-secrets there are placeholders. The earlier share service's links are written in the tests by that service's own
-Worker (`apps/share/src/worker.mjs`) into the bucket this one reads, and every legacy answer and zip is held to the
-one that service gives.
+secrets there are placeholders. Its zips are held to the share service's Worker's (`apps/share/src/worker.mjs`), byte for
+byte.
 
 The runner's tests (`tests/python/hosted/test_runner.py`) start it as the machine does, a process of its own on a
 port, on this checkout's `cad`, its working folder and the engine's folders in a temporary folder: real builds and
@@ -875,7 +861,7 @@ keychain in memory.
 requests the account's, `cad._account.client`) speak the files' and shares' routes above: `POST /v1/packs/missing`,
 `PUT /v1/packs/<hex>` for those missing, `PUT /v1/files/<name>` with a `cad-file/1` manifest (a commit's
 `missing_packs` packed again and a `conflict` committed again, once each), and with `--share` `POST /v1/shares`. A
-clone downloads `/p/<id>.zip`, `/v1/documents/<id>/zip` with the bearer, or an earlier share's `/<id>.zip`, and asks
+clone downloads `/p/<id>.zip` or `/v1/documents/<id>/zip` with the bearer, and asks
 `GET /v1/documents/<id>/manifest` once, and of no document of its own `GET /v1/shares`, whether the account owns
 what it cloned: of the configured remote's links, or
 another origin's where a sign-in is kept for it; a share of any other origin is cloned with no bearer. No route here

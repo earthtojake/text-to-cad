@@ -171,7 +171,7 @@ cad push FILE... [--name NAME] [--share] [--no-source] [--yes] [--json]
                                              first share on a computer refused without --yes, the person's
                                              yes; needs a sign-in, failing signin_required naming cad login
                                              without one (Sharing)
-cad clone LINK [FOLDER] [--json]             a share's, an own document's or an earlier share's files and
+cad clone LINK [FOLDER] [--json]             a share's or an own document's files and
                                              source (LINK a link, never a bare id), downloaded by this process
                                              into FOLDER (./<name>; one that holds files is refused), every
                                              entry kept inside it, the
@@ -206,13 +206,12 @@ runner, `cad._cli.document_types`), each verb's its own module (`python -m cad._
 `python -m cad._cli.engine_verbs VERB ...` takes the engine's verbs, its own entry.
 
 A spelling the command had runs nothing (law 14's first tier): `cad xbf export a.xbf a.step`, `cad model ...`,
-`cad step solve`, `cad urdf validate`, `cad kicad_pcb drc`, `cad kicad_pcb export`, bare `cad server` and
-`cad orcaslicer` are each answered in one line with the spelling the command has now, exit 2
-(`usage`): `'cad xbf export' is 'cad export SRC DST' now; 'cad export --help' says its options`; `cad kicad_pcb
+`cad step solve`, `cad urdf validate`, `cad kicad_pcb drc`, `cad kicad_pcb export` and bare `cad server` are
+each answered in one line with the spelling the command has now, exit 2 (`usage`): `'cad xbf export' is 'cad export SRC DST' now; 'cad export --help' says its options`; `cad kicad_pcb
 snapshot` and `cad kicad_pcb inspect` with what does it now, KiCad's own plot and summary and KiPy
-(`cad.registry.INSTEAD`). One table holds them (`cad._cli._hint`:
-`_RENAMED`, `_BARE`, `_OPERATIONS_NOW`, `_KICAD_EXPORT`, the registry's `INSTEAD`, and a deprecated integration's
-words).
+(`cad.registry.INSTEAD`); `cad orcaslicer` with what to do instead, OrcaSlicer's own command line. One table
+holds them (`cad._cli._hint`: `_RENAMED`, `_BARE`, `_OPERATIONS_NOW`, `_KICAD_EXPORT`, the registry's `INSTEAD`,
+and `_GONE`).
 
 Every `SRC` and `FILE` is an on-disk CAD file's path, a model's its `.xbf`, which `cad run SCRIPT.py` writes,
 printing its id and the files it wrote. The id a document is named by (`ids`), which the viewer's pages and the CAD
@@ -250,8 +249,7 @@ own yes, once a computer, by the same `--yes` (**Sharing**).
 
 **The account** (`cad._account`, imported by `cad login`, `cad logout`, `cad status`, `cad push`, `cad run --share` and
 `cad clone` alone). The remote is
-`CAD_REMOTE_URL` where it is an http(s) URL (`CAD_SHARE_URL`, its earlier name, read for one more minor release and
-said once on stderr when it is), else the `remote` setting `cad login URL` keeps (`cad/_state/remote.py`),
+`CAD_REMOTE_URL` where it is an http(s) URL, else the `remote` setting `cad login URL` keeps (`cad/_state/remote.py`),
 else `https://cad.fun` (`services.remote_url()`). `cad login` signs in by the device flow (RFC 8628, client
 `cad-cli`, scopes `cad:read cad:build`). Starting it, the command also tells the remote this computer's name
 (`device_name`: `socket.gethostname()`, 64 characters at most, left out where the system gives none) and itself

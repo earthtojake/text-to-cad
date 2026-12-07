@@ -6,8 +6,7 @@ integration's ``operations`` and the ``files`` they take), one to one with ``cad
 file of no document type, which cad writes and asks the tool about and the tool's own app shows (``cad mujoco check
 robot.xml`` is ``cad.mujoco.check``), and a tool's own checks of a document type's file, by the tool's name
 (KiCad's: ``cad kicad drc board.kicad_pcb``, ``cad kicad erc sheet.kicad_sch``, ``cad.kicad.drc``,
-``cad.kicad.erc``). A deprecated integration has no command: its command line answers with what to do instead
-(``cad._cli``'s hints).
+``cad.kicad.erc``).
 
 An operation's options are its function's signature (``cad._cli.from_function``). It runs
 in this process where this environment holds the integration (a checkout's; always, for an integration with no
@@ -126,11 +125,10 @@ def _kicad(operation: str) -> Callable[[list[str], str], int]:
     return kicad_rules(operation, lambda source: _refuse_other_file("kicad", operation, source))
 
 
-#: ``(integration, operation) -> run(argv, prog)``: each integration's operations, its registry entry's; a deprecated
-#: integration's none (its command line is answered with what to do instead: ``cad._cli``).
+#: ``(integration, operation) -> run(argv, prog)``: each integration's operations, its registry entry's.
 OPERATIONS: dict[tuple[str, str], Callable[[list[str], str], int]] = {
     (entry.name, name): _kicad(name) if entry.name == "kicad" else _run(entry.name, name)
-    for entry in INTEGRATIONS.values() if not entry.deprecated for name in entry.operation_names}
+    for entry in INTEGRATIONS.values() for name in entry.operation_names}
 
 
 def integration_usage(integration: str) -> str:

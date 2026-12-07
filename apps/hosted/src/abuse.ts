@@ -14,7 +14,7 @@ export const ABUSE_ADDRESS = "contact@cad.fun";
 /** How long a resolved report, and an operator's action, are kept: a year. */
 export const KEPT_REPORT_MS = 365 * 24 * 3600 * 1000;
 
-/** Whether the share `id` (this service's or the earlier one's) is down: taken down, or its owner suspended. */
+/** Whether the share `id` is down: taken down, or its owner suspended. */
 export async function shareDown(env: Env, id: string): Promise<boolean> {
   const down = await env.DB.prepare(
     "SELECT EXISTS (SELECT 1 FROM takedowns WHERE share = ?1) OR EXISTS (SELECT 1 FROM shares s JOIN accounts a "

@@ -68,8 +68,8 @@ class Refused(Failed, Failure):
 
 def carries(integration: Integrations) -> bool:
     """Whether this process's environment holds ``integration``'s modules (found, none loaded): each one's, for
-    several. An integration with no extra (orcaslicer's: the standard library alone) is the library's own code,
-    which every environment that runs the library holds."""
+    several. An integration with no extra (none today) is the library's own code, which every environment that
+    runs the library holds."""
     import importlib.util
 
     from cad.registry import INTEGRATIONS

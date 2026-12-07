@@ -74,8 +74,7 @@ describe("a share cloned", () => {
     await refusal(await clone(bob, {}), 400, "bad_request");
     await refusal(await clone(bob, { link: 7 }), 400, "bad_request");
     await refusal(await clone(bob, { link: `${ORIGIN}/x/${newId()}` }), 400, "bad_request");
-    expect((await refusal(await clone(bob, { link: `${ORIGIN}/${newId()}#key` }), 400, "bad_request")).hint)
-      .toContain("cad clone");
+    await refusal(await clone(bob, { link: `${ORIGIN}/${newId()}` }), 400, "bad_request");
     // A link of no share: one deleted or never made, and a document's own, the caller's or another's, alike.
     const none = await refusal(await clone(bob, { link: `${ORIGIN}/p/${newId()}` }), 404, "not_found");
     expect(none.hint).toBe("No share has this link: it was deleted, or never existed. A document of yours is copied by "

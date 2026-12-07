@@ -2,14 +2,13 @@
  * The viewer's pages: the built client's `index.html` (`ASSETS`), which opens what its address names. `/home` is the
  * home of the account the browser is signed in to, its documents (a browser signed in to none is sent to sign in
  * first, and back); `/p/<id>` a share, for anyone, or a document of the account the browser is signed in to, for it
- * alone (`idPage`); the earlier share service's `/<id>` (`legacy/share.ts`) the same page under that service's
- * policy. The build's asset URLs are relative (`./assets/...`): a page two
- * segments deep is given `<base href="/">`, so they resolve from the root as they do from `/<id>`, and the service's
+ * alone (`idPage`). The build's asset URLs are relative (`./assets/...`): a page two
+ * segments deep is given `<base href="/">`, so they resolve from the root, and the service's
  * own pages are marked as what they are (`pageMark`), which the client reads to know them. Each page runs under
  * one content security policy: the viewer fetches from its own origin only, each inline script of the HTML allowed by
  * its hash, never by 'unsafe-inline'. What the document holds, the page's own reads say
  * (`/v1/documents/<id>/manifest`, `/v1/shares/<id>`); a share that is down (`src/abuse.ts`) is `410`, and every page
- * of a share carries the link to report it (`/report?share=<its path>`), the earlier service's among them. */
+ * of a share carries the link to report it (`/report?share=<its path>`). */
 
 import { shareDown } from "../abuse";
 import { shareOf } from "../api/shares";
@@ -32,15 +31,14 @@ const CSP: Record<string, string[]> = {
   "connect-src": ["'self'", "data:", "blob:"],
   "worker-src": ["'self'", "blob:"],
   "frame-ancestors": ["'none'"],
-  "base-uri": ["'none'"],
+  // Every page sets its own base (`<base href="/">`), which the policy allows, and no other.
+  "base-uri": ["'self'"],
   "form-action": ["'none'"],
 };
 
-/** The security headers of an HTML answer, its inline scripts allowed by their hashes; `base` where the page sets
- * its own base (`<base href="/">`), which the policy then allows, and no other. */
-export async function pageHeaders(html: string, { base = false } = {}): Promise<Record<string, string>> {
+/** The security headers of an HTML answer, its inline scripts allowed by their hashes. */
+export async function pageHeaders(html: string): Promise<Record<string, string>> {
   const policy = structuredClone(CSP);
-  if (base) policy["base-uri"] = ["'self'"];
   for (const [, attributes, text] of html.matchAll(/<script\b([^>]*)>([\s\S]*?)<\/script\s*>/gi)) {
     // A script of another type is data the page reads, never run: the policy has nothing to allow.
     if (/\bsrc\s*=/i.test(attributes) || /\btype\s*=\s*["']?application\/json/i.test(attributes) || text.length === 0) continue;
@@ -68,7 +66,7 @@ const REPORT_STYLE = ".cad-report{position:fixed;right:8px;bottom:8px;z-index:1;
   + "@media (max-width:719.98px){:root{--cad-viewport-corner-top:30px}.cad-report{bottom:auto;top:48px}}"
   + "@media (max-width:599.98px){.cad-report{top:56px}}";
 
-/** The link to report what a page shows, `reported` its path (`/p/<id>`, `/<id>`): over the viewer, in a corner of the
+/** The link to report what a page shows, `reported` its path (`/p/<id>`): over the viewer, in a corner of the
  * view nothing else holds (`REPORT_STYLE`), styled by an inline stylesheet (the page's policy takes inline styles). */
 export function reportLink(reported: string): string {
   return `<style>${REPORT_STYLE}</style><a class="cad-report" href="/report?share=${escape(encodeURIComponent(reported))}" `
@@ -99,23 +97,21 @@ export const HOME_MARK = pageMark("home");
  * home shows while the account has no document. */
 export const CONNECT_ID = "cad-connect";
 
-/** The viewer's `index.html`, under the page's policy; with `base`, its `<base href="/">` first in its head, and with
+/** The viewer's `index.html`, under the page's policy, its `<base href="/">` first in its head, and with
  * `kind` that page's mark after it (`pageMark`), the home's with the guide to connecting an agent where the deploy
  * built one; with `report`, the link to report the share at that path last in its body. */
 export async function viewerPage(request: Request, env: Env,
-  { base = false, kind, report }: { base?: boolean; kind?: PageKind; report?: string } = {}): Promise<Response> {
+  { kind, report }: { kind?: PageKind; report?: string } = {}): Promise<Response> {
   const index = await env.ASSETS.fetch(new Request(new URL("/index.html", request.url), { method: "GET" }));
   if (!index.ok) return refuse("not_found", "The viewer is not deployed with this service.");
   let html = await index.text();
-  if (base) {
-    const head = /<head\b[^>]*>/i.exec(html);
-    if (!head) return refuse("not_found", "The viewer deployed with this service has no head to its page.");
-    // JSON in a script that is data: no `<` of it can end the script.
-    const guide = kind === "home" ? (await connectGuide(request, env))?.replace(/</g, "\\u003c") : null;
-    html = `${html.slice(0, head.index + head[0].length)}<base href="/">${kind ? pageMark(kind) : ""}`
-      + (guide ? `<script type="application/json" id="${CONNECT_ID}">${guide}</script>` : "")
-      + html.slice(head.index + head[0].length);
-  }
+  const head = /<head\b[^>]*>/i.exec(html);
+  if (!head) return refuse("not_found", "The viewer deployed with this service has no head to its page.");
+  // JSON in a script that is data: no `<` of it can end the script.
+  const guide = kind === "home" ? (await connectGuide(request, env))?.replace(/</g, "\\u003c") : null;
+  html = `${html.slice(0, head.index + head[0].length)}<base href="/">${kind ? pageMark(kind) : ""}`
+    + (guide ? `<script type="application/json" id="${CONNECT_ID}">${guide}</script>` : "")
+    + html.slice(head.index + head[0].length);
   if (report !== undefined) {
     const end = html.search(/<\/body\s*>/i);
     html = end === -1 ? html + reportLink(report) : `${html.slice(0, end)}${reportLink(report)}${html.slice(end)}`;
@@ -125,7 +121,7 @@ export async function viewerPage(request: Request, env: Env,
   headers.delete("ETag");
   headers.set("Content-Type", "text/html; charset=utf-8");
   headers.set("Cache-Control", "no-cache");
-  for (const [name, value] of Object.entries(await pageHeaders(html, { base }))) headers.set(name, value);
+  for (const [name, value] of Object.entries(await pageHeaders(html))) headers.set(name, value);
   return new Response(html, { status: index.status, headers });
 }
 
@@ -134,7 +130,7 @@ export async function viewerPage(request: Request, env: Env,
 export async function homePage(context: Context): Promise<Response> {
   const caller = await context.who();
   if (caller?.via !== "cookie") return redirect("/signin?next=%2Fhome");
-  return viewerPage(context.request, context.env, { base: true, kind: "home" });
+  return viewerPage(context.request, context.env, { kind: "home" });
 }
 
 /** `GET /p/<id>`: the viewer on what the id is. A share's: its page, for anyone, with the link to report it (`410` for
@@ -146,13 +142,13 @@ export async function idPage(context: Context): Promise<Response> {
   const id = context.params.file;
   if (await shareDown(context.env, id)) return sharePageGone();
   if (await shareOf(context, id)) {
-    return viewerPage(context.request, context.env, { base: true, kind: "share", report: `/p/${id}` });
+    return viewerPage(context.request, context.env, { kind: "share", report: `/p/${id}` });
   }
   const caller = await context.who();
   if (caller?.via !== "cookie") return byCookie(notFound(id, false));
   const row = await storageOf(context).fileById(caller.account, id);
   if (!row || row.kind === "py") return byCookie(notFound(id, true));
-  return byCookie(await viewerPage(context.request, context.env, { base: true, kind: "document" }));
+  return byCookie(await viewerPage(context.request, context.env, { kind: "document" }));
 }
 
 /** A page of `/p/<id>` the session's cookie chose (a document's, or not found): kept by no shared cache

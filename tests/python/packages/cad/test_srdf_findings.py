@@ -182,7 +182,7 @@ class SrdfFindingsTests(unittest.TestCase):
         self._tempdir.cleanup()
 
     def _report(self, srdf_text: str, *, strict: bool = False):
-        """The public verb's ValidationResult for this SRDF.
+        """The public verb's CheckResult for this SRDF.
 
         The findings ARE the result now: `cad.srdf.validate` answers with the
         typed issues (code included) that the CLI prints, so these tests read the
@@ -194,7 +194,7 @@ class SrdfFindingsTests(unittest.TestCase):
             return srdf.validate(srdf_path, strict=strict)
 
     def _codes(self, srdf_text: str) -> tuple[set[str], set[str]]:
-        issues = self._report(srdf_text).issues
+        issues = self._report(srdf_text).findings
         return (
             {issue.code for issue in issues if issue.severity == "error"},
             {issue.code for issue in issues if issue.severity == "warning"},
@@ -220,13 +220,13 @@ class SrdfFindingsTests(unittest.TestCase):
             '  <disable_collisions link1="base" link2="island" reason="Adjacent"/>\n'
         )
         report = self._report(srdf_text)
-        self.assertTrue(report.ok, report.issues)
-        self.assertEqual((), report.issues)
+        self.assertTrue(report.ok, report.findings)
+        self.assertEqual((), report.findings)
 
     def test_legacy_explorer_namespace_is_clean(self) -> None:
         header = '<robot name="edge" xmlns:explorer="https://text-to-cad.dev/explorer">\n  <explorer:urdf path="robot.urdf"/>\n'
         report = self._report(_srdf("", header=header))
-        self.assertTrue(report.ok, report.issues)
+        self.assertTrue(report.ok, report.findings)
 
     def test_many_manual_pairs_warns(self) -> None:
         # 25+ pairs with free-text reasons classify as "manual" provenance.

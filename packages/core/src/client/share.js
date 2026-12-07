@@ -1,48 +1,32 @@
-// A share (`cad-share/3`): one document's files kept by a share service, every object of it sealed, for a page to open
-// by a link that is the share's address alone:
-//
-//   https://<service>/<id>                  the view: the page reads the share's manifest, then the packs it reads
-//   https://<service>/<id>#delete=<secret>  the page that deletes the share
-//
-// `<id>` is 16 random bytes and `<secret>` 32, each base64url with no padding (22 and 43 characters). The id is
-// the capability: the key the share is sealed with is derived from it (HKDF-SHA256 over the id's text, the salt
-// `cad-share/3`, the info `key`), by the service and by the page alone, so no link holds a key and nothing keeps
-// one. A stored object is `IV || AES-256-GCM(key, IV, plaintext, AAD)`, the IV 12 bytes and the tag at the end,
-// its AAD naming what it is (`cad-share/3 manifest`, `cad-share/3 pack <pack id>`), so neither stands in for the
-// other.
-//
 // A share is its document's files: the share's manifest names the document (its kind, its name and its own file among
 // the files, and of a robot what its page needs beside them to find each file its description names), and lists every
 // file by its path, with its size, its SHA-256 and where its gzip member lies: one or more ranges of packs, joined in
 // order. Beside them it may list the source that made the document (`source`), which the service's zip holds
-// (`/<id>.zip`) and no page reads. A pack is named by the SHA-256 of its bytes and never changes, so the browser keeps
+// (`/p/<id>.zip`) and no page reads. A pack is named by the SHA-256 of its bytes and never changes, so the browser keeps
 // it, and a document shared again fetches only the packs it lacks. A file is read here by fetching each pack it names
-// once, opening it, joining the ranges, gunzipping them (`DecompressionStream`) and checking the size and the SHA-256
-// (`openShareFiles`); the packs of the document's own file are fetched ahead as soon as the manifest is read, a few at
+// once, opening it, joining the ranges, gunzipping them (`DecompressionStream`) and checking the size and the SHA-256;
+// the packs of the document's own file are fetched ahead as soon as the manifest is read, a few at
 // a time, so a whole model arrives at full speed while each read takes what has come. Then the document opens from its
-// files as files in hand do (`openLocalDocument`). No pack only the source names is ever fetched.
+// files as files in hand do (`openFilesDocument`). No pack only the source names is ever fetched.
 //
-// A hosted service's document (an account's own) and share, each at `/p/<id>`, are the same files under a manifest
-// that is not sealed (`cad-file/1`: the share's, plain JSON, its packs stored as they are), a revision at a time: read
-// by the same reader, through the page's one memory of files, and a document's page follows its revisions
-// (`openHosted`).
+// A hosted service's document (an account's own) and share, each at `/p/<id>`, are those files under a manifest
+// (`cad-file/1`, plain JSON, its packs stored as they are), a revision at a time: read through the page's one memory
+// of files, and a document's page follows its revisions (`openHosted`).
 //
 // Failures are told apart by `code`: SHARE_DAMAGED, a manifest that does not open or is not one, or a file that is
-// not what the manifest says (a pack that does not open, a range past its end, bytes that are no gzip member or not
+// not what the manifest says (a range past its end, bytes that are no gzip member or not
 // the file's size or SHA-256); SHARE_UNAVAILABLE, a pack the service did not give, which may pass; SHARE_UNSUPPORTED,
 // a document this viewer does not open (a kind it has no reader for, files its reader refuses). What the service
 // answers for the manifest (a share it has none of, a refusal) is the host's read's own failure, passed on as it is.
 
-import { LOCAL_DOCUMENT_KINDS, openFilesDocument, openLocalDocument } from './localFiles.js';
+import { LOCAL_DOCUMENT_KINDS, openFilesDocument } from './localFiles.js';
 import { createFileCache } from './fileCache.js';
 import { missingDocument } from './engineDocuments.js';
 import { createViewCoreAt, viewCoreBudget } from '../lib/xbf/libcad.js';
 import { normalizePath } from '../lib/urdf/meshReference.js';
 import { DOCUMENT_TYPE_REGISTRY } from '../lib/documentTypes.generated.js';
 
-/** The format of a share's manifest, sealed: a share's manifest of another is refused, as a damaged link. */
-export const SHARE_FORMAT = 'cad-share/3';
-/** The format of a hosted revision's manifest: a share's, unsealed, under its own name. */
+/** The format of a hosted revision's manifest. */
 export const FILE_FORMAT = 'cad-file/1';
 /** How often a hosted document's page asks whether its document moved on, while it is visible. */
 export const HOSTED_POLL_MS = 3000;
@@ -59,8 +43,6 @@ export const SHARE_UNSUPPORTED = 'share-unsupported';
 /** A shared file larger than this device lets the page read, or a share that would hold more than that, twice. */
 export const SHARE_TOO_LARGE = 'share-too-large';
 
-// A delete or write secret: 32 random bytes, base64url without padding.
-const SECRET_PATTERN = /^[A-Za-z0-9_-]{43}$/;
 const HEX_SHA256 = /^[0-9a-f]{64}$/;
 // What a share's manifest holds, and nothing else (`source` where the source travels with the files), and what its
 // document holds (of a robot, `urdf`, `packages`, `references` and `leftOut` beside the rest).
@@ -69,16 +51,12 @@ const DOCUMENT_MEMBERS = new Set(['kind', 'name', 'file', 'urdf', 'packages', 'r
 const KIND = /^[a-z0-9_]{1,32}$/;
 // How a refusal names the manifest of each format.
 const MANIFEST_WORDS = Object.freeze({
-  [SHARE_FORMAT]: { the: "the share's manifest", a: "a share's manifest" },
   [FILE_FORMAT]: { the: "the document's manifest", a: "a document's manifest" },
 });
 // A manifest's limits: the files it lists over both its maps, a path's length, the document's name in characters.
 const MAX_FILES = 200_000;
 const MAX_PATH_BYTES = 1024;
 const MAX_NAME = 200;
-const IV_BYTES = 12;
-const TAG_BYTES = 16;
-const MANIFEST_AAD = `${SHARE_FORMAT} manifest`;
 const encoder = new TextEncoder();
 const text = new TextDecoder('utf-8', { fatal: true });
 
@@ -99,60 +77,6 @@ function isText(value, least, most) {
 /** A value as a refusal names it: in JSON, cut short where it is long. */
 const quote = value => (JSON.stringify(typeof value === 'string' ? value.slice(0, 80) : value) ?? 'nothing').slice(0, 80);
 const hex = bytes => Array.from(new Uint8Array(bytes), byte => byte.toString(16).padStart(2, '0')).join('');
-
-/** Base64url without padding as bytes, or null where it is none. */
-function base64url(value) {
-  if (typeof value !== 'string' || !/^[A-Za-z0-9_-]*$/.test(value) || value.length % 4 === 1) return null;
-  const binary = atob(value.replaceAll('-', '+').replaceAll('_', '/') + '='.repeat((4 - (value.length % 4)) % 4));
-  return Uint8Array.from(binary, char => char.charCodeAt(0));
-}
-
-/**
- * What a page's address says of a share, or null where it names none: its path exactly one share id, and its
- * fragment `delete=<secret>` (the page that deletes it) or anything else (the view: the address alone opens it, so
- * a fragment it once carried, such as a key, is passed over). A path of anything else is the page's other modes'.
- * The secret is as the address spells it, checked only when it is used (`isShareSecret`).
- * @param {string | URL} href  The page's address.
- * @returns {{ id: string } | { id: string, deleteSecret: string } | null}
- */
-export function readShareAddress(href) {
-  const address = new URL(String(href));
-  const id = address.pathname.slice(1);
-  if (!SHARE_ID_PATTERN.test(id)) return null;
-  const said = /^delete=(.*)$/s.exec(address.hash.slice(1));
-  return said ? { id, deleteSecret: said[1] } : { id };
-}
-
-/** Whether `value` has a delete or write secret's form (43 base64url characters, 32 bytes). */
-export function isShareSecret(value) {
-  return SECRET_PATTERN.test(String(value ?? '')) && base64url(value)?.length === 32;
-}
-
-/**
- * 32 bytes derived from share `id` with HKDF-SHA256: the input the UTF-8 bytes of the id's text, the salt those of
- * `cad-share/3` (the format's own name, `SHARE_FORMAT`: one string, which moves with the format), the info those of `info`: `key`, the AES-256-GCM key the share is sealed with, or `name`, the
- * share's storage name at its service (written as hex).
- * @param {string} id
- * @param {'key' | 'name'} info
- * @returns {Promise<Uint8Array>}
- */
-export async function deriveShareBits(id, info) {
-  const input = await crypto.subtle.importKey('raw', encoder.encode(id), 'HKDF', false, ['deriveBits']);
-  return new Uint8Array(await crypto.subtle.deriveBits({ name: 'HKDF', hash: 'SHA-256', salt: encoder.encode(SHARE_FORMAT),
-    info: encoder.encode(info) }, input, 256));
-}
-
-/** The plaintext of a sealed object (`IV || ciphertext-and-tag`) with its `aad`, or SHARE_DAMAGED saying `what` did not open. */
-async function unseal(key, sealed, aad, what) {
-  const bytes = sealed instanceof Uint8Array ? sealed : new Uint8Array(sealed);
-  if (bytes.byteLength < IV_BYTES + TAG_BYTES) throw damaged(`${what} does not open.`);
-  try {
-    return new Uint8Array(await crypto.subtle.decrypt({ name: 'AES-GCM', iv: bytes.subarray(0, IV_BYTES),
-      additionalData: encoder.encode(aad), tagLength: 128 }, key, bytes.subarray(IV_BYTES)));
-  } catch (error) {
-    throw damaged(`${what} does not open.`, error);
-  }
-}
 
 /** Whether `path` names a file inside a folder: relative, `/` separated, no empty, `.` or `..` segment, not too long. */
 function relativePath(path) {
@@ -219,7 +143,7 @@ function bareHead(paths) {
 const isPaths = value => isObject(value) && Object.entries(value).every(([key, path]) => isText(key, 1, MAX_PATH_BYTES) && isText(path, 1, MAX_PATH_BYTES));
 
 /**
- * The manifest this reader believes, a share's (`cad-share/3`) or a hosted revision's (`cad-file/1`, `format`), and
+ * The manifest this reader believes, a hosted revision's (`cad-file/1`, `format`), and
  * nothing else, each refusal a damaged link saying what: its `format` the one asked for; its `name` (1 to 200 characters of text, no control character); its `document` (its kind, a
  * type's id; its name, as the share's; its own file, one of its files; of a robot, `urdf`, one of its files, `packages`
  * and `references`, names to paths, and `leftOut`, each file left out with its name, reason and words); its `files`,
@@ -227,7 +151,7 @@ const isPaths = value => isObject(value) && Object.entries(value).every(([key, p
  * the ranges of packs that hold its gzip member, at most 200,000 over both.
  * @returns {import('./types.js').ShareManifest}
  */
-function readShareManifest(value, format = SHARE_FORMAT) {
+function readShareManifest(value, format = FILE_FORMAT) {
   const said = MANIFEST_WORDS[format];
   if (!isObject(value)) throw damaged(`${said.the} is not an object.`);
   if (value.format !== format) throw damaged(`${said.the} is ${JSON.stringify(value.format ?? null)}, not ${format}.`);
@@ -304,7 +228,7 @@ export const shareFileMaxBytes = () => viewCoreBudget();
  * claims is held to what the ranges can inflate to before anything is kept, and the inflated bytes are kept as they
  * come, never in a buffer of the claimed size: a stream that passes the claim stops there.
  */
-async function gunzip(ranges, size, path, signal, admit = () => {}, said = MANIFEST_WORDS[SHARE_FORMAT]) {
+async function gunzip(ranges, size, path, signal, admit = () => {}, said = MANIFEST_WORDS[FILE_FORMAT]) {
   const packed = ranges.reduce((sum, range) => sum + range.byteLength, 0);
   if (size > packed * GZIP_MOST_RATIO + GZIP_SLACK_BYTES) {
     throw damaged(`${path} is said to be ${size} bytes, more than its ${packed} packed bytes can hold.`);
@@ -339,14 +263,13 @@ async function gunzip(ranges, size, path, signal, admit = () => {}, said = MANIF
 
 /**
  * The files a manifest lists (`files`: each path to its SHA-256, size and ranges of packs), each read from the packs
- * that hold it (`pack`, the service's read of one), opened (`open(id, bytes)`: a share's unsealed with its key, a hosted
- * pack as it came): `read(path)`, its bytes, checked. Each pack is fetched once and kept while the reader is (a pack
+ * that hold it (`pack`, the service's read of one), opened (`open(id, bytes)`: a hosted pack as it came): `read(path)`, its bytes, checked. Each pack is fetched once and kept while the reader is (a pack
  * that did not come is asked for again by the next read of it); from the start the packs of `first` (the document's own
  * file, unless the page holds it already) are fetched ahead, SHARE_PREFETCH at a time, and a read's packs go to the head
  * of the line. No pack is fetched but for a file of `files`. `dispose()` stops what is under way and lets the packs go.
  * @param {import('./types.js').ShareManifest['files']} files
  * @param {{ open: (id: string, bytes: ArrayBuffer) => Promise<Uint8Array> | Uint8Array,
- *   pack: import('./types.js').ShareService['pack'], first: string | null, said: { the: string } }} options
+ *   pack: import('./types.js').HostedService['pack'], first: string | null, said: { the: string } }} options
  */
 function shareReader(files, { open, pack: fetchPack, first, said }) {
   const lifetime = new AbortController();
@@ -447,10 +370,6 @@ async function documentIdOf(words) {
   return `${digest.slice(0, 8)}-${digest.slice(8, 12)}-${digest.slice(12, 16)}-${digest.slice(16, 20)}-${digest.slice(20, 32)}`;
 }
 
-/** The id a share's page names its document by: one made from the share's id alone, the same in every commit of it, so
- * the page keeps what it remembers of the document across them, and of no path of the computer it was shared from. */
-const shareDocumentId = id => documentIdOf(`${SHARE_FORMAT} document ${id}`);
-
 // A manifest names its document's kind by its type's id (`threemf`); the page's readers take its wire spelling (`3mf`).
 const WIRE_KINDS = new Map(DOCUMENT_TYPE_REGISTRY.documentTypes.map(type => [type.id, type.wire]));
 const readerKind = kind => WIRE_KINDS.get(kind) ?? kind;
@@ -502,54 +421,6 @@ function unopened(error, what) {
   if (error?.name === 'AbortError' || [SHARE_DAMAGED, SHARE_UNAVAILABLE, SHARE_TOO_LARGE].includes(error?.code)) return error;
   return Object.assign(new Error(`${what} holds no document this viewer opens: ${error?.message || error}`),
     { code: SHARE_UNSUPPORTED, cause: error });
-}
-
-/**
- * Share `id`'s files, as the share service gives them: its key derived from the id, its manifest read
- * (`service.manifest`), opened and believed (`readShareManifest`), and a reader of its files (`read`, each from the
- * packs, `service.pack`; null for a path that is none of them), the packs of the document's own file fetched ahead from
- * the start, and never a pack only its source names. `name` the share's; `document` its manifest's (the document's
- * kind, name and own file, and of a robot what its page needs beside its files); `files` each path to its size and
- * SHA-256, in the manifest's order; `id` the page's id for the document (`shareDocumentId`). SHARE_DAMAGED where the
- * manifest does not open or is not one; a failure of `service.manifest` as it is. `dispose()` stops its fetches and lets
- * its packs go.
- * @param {string} id
- * @param {import('./types.js').ShareService} service
- * @param {{ signal?: AbortSignal }} [options]
- * @returns {Promise<import('./types.js').ShareFiles>}
- */
-export async function openShareFiles(id, service, { signal } = {}) {
-  if (!SHARE_ID_PATTERN.test(String(id))) throw damaged('it names no share.');
-  checkSignal(signal);
-  const key = await crypto.subtle.importKey('raw', await deriveShareBits(id, 'key'), 'AES-GCM', false, ['decrypt']);
-  const sealed = await service.manifest({ signal });
-  checkSignal(signal);
-  const said = MANIFEST_WORDS[SHARE_FORMAT];
-  const manifest = readShareManifest(parseManifest(await unseal(key, sealed, MANIFEST_AAD, said.the), said));
-  return manifestFiles(manifest, { id: await shareDocumentId(id), said, pack: (pack, options) => service.pack(pack, options),
-    open: (pack, bytes) => unseal(key, bytes, `${SHARE_FORMAT} pack ${pack}`, `the pack ${pack}`) });
-}
-
-/**
- * Open share `id` as the viewer's service over its document: its files (`openShareFiles`), opened as files in hand are
- * (`openLocalDocument`: the one reader of a set of files), each file's version its SHA-256, the document named by the
- * share's id for it. SHARE_DAMAGED where the manifest does not open or is not one, or a file is not as it says;
- * SHARE_UNAVAILABLE where a pack did not come; SHARE_UNSUPPORTED where the document is one this viewer does not open;
- * a failure of `service.manifest` as it is. Disposing the service stops the share's fetches and lets its packs go.
- * @param {string} id
- * @param {import('./types.js').ShareService} service
- * @param {{ signal?: AbortSignal, viewCore?: (() => object) | null, DOMParser?: any, release?: string }} [options]
- *   `release`: the cad release the page was built from, which a STEP's `.xbf` names as its writer.
- * @returns {Promise<import('./types.js').CadFilesClient>}
- */
-export async function openShare(id, service, { signal, viewCore = null, DOMParser, release = '' } = {}) {
-  const shared = await openShareFiles(id, service, { signal });
-  try {
-    return await openLocalDocument({ ...filesOptions(shared), signal, viewCore, release, ...(DOMParser ? { DOMParser } : {}) });
-  } catch (error) {
-    shared.dispose();
-    throw unopened(error, 'This shared model');
-  }
 }
 
 // ---- the hosted service's pages ------------------------------------------------------------------------------------

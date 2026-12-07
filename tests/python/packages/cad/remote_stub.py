@@ -7,7 +7,7 @@ new file, ``200`` its next revision, ``409 missing_packs`` naming the packs the 
 ``GET /v1/files`` (a page at a time, its cursor the last name's base64url), ``POST`` and ``GET /v1/shares``, a share's
 zip (``/p/<id>.zip``, ``/v1/shares/<id>/zip``: its pinned revision, its source only where it was shared with it), a
 document's (``/v1/documents/<id>/zip``, its owner's, and its manifest, ``/v1/documents/<id>/manifest``, naming
-the file in ``Cad-File-Name``) and an earlier share service's (``/<id>.zip``, ``legacy``), each
+the file in ``Cad-File-Name``), each
 a zip of one folder made from the stored gzip members, naming its document's file in ``Cad-Share-Document``. Every
 ``/v1`` route but the account's own takes the account's bearer token alone. In memory, on a port of its own.
 
@@ -55,7 +55,6 @@ MEMBERS = {"format", "name", "document", "files", "source"}
 REQUIRED = {"format", "name", "document", "files"}
 DOCUMENT = {"kind", "name", "file", "urdf", "packages", "references", "leftOut"}
 PAGE = 200
-GONE = "No share has this id: it expired, was deleted, or never existed."
 
 
 def sha(data: bytes) -> str:
@@ -169,7 +168,6 @@ class Remote:
     packs: dict[str, bytes] = field(default_factory=dict)  # the account's, by pack id
     files: dict[str, dict[str, Any]] = field(default_factory=dict)  # by name: id, kind, revision, manifests
     shares: dict[str, dict[str, Any]] = field(default_factory=dict)  # by id: file, revision, with_source
-    legacy: dict[str, tuple[bytes, str]] = field(default_factory=dict)  # an earlier share's zip and document, by id
     zips: dict[str, bytes] = field(default_factory=dict)  # a crafted zip in a share's place, by its id
     documents: dict[str, str] = field(default_factory=dict)  # the file a crafted zip names, by the share's id
     cut: int | None = None
@@ -188,7 +186,7 @@ class Remote:
     def reset(self) -> None:
         """What a push, a share and a clone left, and every knob of theirs, gone: an account that holds nothing."""
         with self._lock:
-            for kept in (self.packs, self.files, self.shares, self.legacy, self.zips, self.documents):
+            for kept in (self.packs, self.files, self.shares, self.zips, self.documents):
                 kept.clear()
             self.log.clear()
             self.seen.clear()
@@ -314,13 +312,6 @@ class Remote:
                 return refusal(404, "not_found", "No share of this id.")
             row = self.file_of(share["file"])
             return 200, *self.zip_of(row["manifests"][share["revision"]], share["with_source"])
-        earlier = re.fullmatch(r"/([A-Za-z0-9_-]{22})\.zip", path)
-        if earlier and method == "GET":
-            if earlier.group(1) not in self.legacy:
-                return refusal(404, "not_found", GONE)
-            body, document = self.legacy[earlier.group(1)]
-            return 200, body, {"Content-Type": "application/zip", **(
-                {"Cad-Share-Document": quote(document, safe="/._~+-")} if document else {})}
         if not path.startswith("/v1/"):
             return refusal(404, "not_found", f"Nothing is at {path}.")
         if not self.signed(bearer):

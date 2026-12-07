@@ -41,7 +41,7 @@ from typing import Any, Callable
 
 __all__ = ["BYTECODE", "EXTRAS", "FOLDERS", "HOME", "KERNEL", "SEPARATE", "NAME", "RESTARTS", "WINDOWS", "Endpoint",
            "absolute", "address", "alive", "appdata_cache_dir", "appdata_engine_dir", "appdata_state_dir", "bytecode",
-           "bytecode_tag", "cache_dir", "current", "detached", "door_path", "earlier_cache_dir", "earlier_state_dir", "endpoints",
+           "bytecode_tag", "cache_dir", "current", "detached", "door_path", "earlier_state_dir", "endpoints",
            "engine_dir", "engine_root", "extras", "failure_path", "folder_refusal", "home", "installation",
            "kernel", "lock", "lock_path", "make_engine_dir", "make_spare_cache_dir", "outside_package", "packaged", "port_path",
            "readers_dir", "registered", "spare_cache_dir", "state_dir", "tidy_handoff", "used", "windowless", "workers_dir"]
@@ -92,7 +92,7 @@ STATE = "cad"
 EARLIER_STATE = ("cadgen", "cadgen-state")
 SETTINGS = "settings.json"
 ADOPTED = (SETTINGS, "documents", "recents", "install-receipt.json")
-CACHE, EARLIER_CACHE = "cad", "cadgen"
+CACHE = "cad"
 # On Windows, 0.10.0 kept its folders in the local application data (``appdata_state_dir`` and the
 # others), which Windows virtualizes for every process an app package (MSIX) starts -- the Claude desktop
 # app's shell, its CAD app's server and the viewer service that server starts --: what such a process creates
@@ -276,7 +276,7 @@ def cache_dir() -> Path:
     ``~/.cache/cad`` -- on Windows too, out of the local application data an app package virtualizes
     (``APPDATA_STATE``). An earlier release's cache (named for cadgen, or 0.10.0's on Windows) is not read: it
     is a cache."""
-    return _cache_dir(CACHE, appdata=False)
+    return _cache_dir(CACHE)
 
 
 def used(path: str | os.PathLike) -> None:
@@ -314,25 +314,14 @@ def make_spare_cache_dir() -> Path | None:
     return folder if WINDOWS or _users_own(str(folder)) else None
 
 
-def earlier_cache_dir() -> Path:
-    """Where the releases before 0.10 kept their cache (``EARLIER_CACHE``, by ``cache_dir``'s rule), or the folder
-    ``CAD_CACHE_DIR`` names: what they left there, which nothing reads, removes or reports (``cad doctor`` neither)."""
-    return _cache_dir(EARLIER_CACHE, appdata=True)
-
-
-def _cache_dir(name: str, appdata: bool) -> Path:
+def _cache_dir(name: str) -> Path:
     absolute()
     override = os.environ.get("CAD_CACHE_DIR", "").strip()
     if override:
         return Path(override)
-    if os.name == "nt" and appdata:
-        local = os.environ.get("LOCALAPPDATA", "").strip()
-        if local:
-            return Path(local) / name
-    else:
-        xdg = _xdg("XDG_CACHE_HOME")
-        if xdg:
-            return Path(xdg) / name
+    xdg = _xdg("XDG_CACHE_HOME")
+    if xdg:
+        return Path(xdg) / name
     return Path.home() / ".cache" / name
 
 

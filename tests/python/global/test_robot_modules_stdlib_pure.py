@@ -101,7 +101,7 @@ ALLOWED_CADGEN = {
     "cad.build123d._producers",
     "cad.kicad._producers",
     "cad._cli.document_types",  # every type's commands, from the registry
-    "cad._internal.validation_door",  # findings -> ValidationResult, stdlib only
+    "cad._internal.validation_door",  # findings -> CheckResult, stdlib only
     "cad._cli.from_function",  # argparse over a signature, stdlib only
     # A mesh reference's scheme and local file, read the same way by the engine's stills
     # (which may import nothing of the library outside the engine): stdlib only.

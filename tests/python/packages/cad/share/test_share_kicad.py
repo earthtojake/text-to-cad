@@ -1,6 +1,6 @@
-"""A KiCad board and a KiCad schematic, which stay on this computer: ``cad push`` refuses each, and what an earlier
-share of each held -- gathered as ``sharing.file_sources`` gathers it -- clones back from an earlier share link, as
-another computer clones one while the link lives.
+"""A KiCad board and a KiCad schematic, which stay on this computer: ``cad push`` refuses each, and what a share of
+each held -- gathered as ``sharing.file_sources`` gathers it -- clones back from a share's link that serves those
+files, as another computer clones one.
 
 What a share of each held: the file itself and what a clone needs to open it and work on it -- of a board, its project
 file, its custom rules, its project's footprint and symbol libraries and the 3D model files its footprints name in the
@@ -128,13 +128,14 @@ class KiCadShare(unittest.TestCase):
         return sharing.file_sources(str(target), kind, projects=[])
 
     def cloned(self, found: Any, ident: str) -> tuple[dict[str, Any], Path]:
-        """``found``'s files as an earlier share of them served them (a zip of one folder, naming its document), cloned
-        by the share's link on another computer: what it said, and the folder it wrote."""
-        self.remote.legacy[ident] = (remote_stub.zipped(remote_stub.safe(Path(found.file).name), [
-            (file.path, gzip.compress(file.read(), mtime=0)) for file in found.files]), found.shared)
+        """``found``'s files as a share's link serves them (a zip of one folder, naming its document), cloned by the
+        share's link on another computer: what it said, and the folder it wrote."""
+        self.remote.zips[ident] = remote_stub.zipped(remote_stub.safe(Path(found.file).name), [
+            (file.path, gzip.compress(file.read(), mtime=0)) for file in found.files])
+        self.remote.documents[ident] = found.shared
         other = Path(tempfile.mkdtemp(prefix="elsewhere-", dir=self.base))
         folder = other / "cloned"
-        done = self.cad("clone", f"{self.remote.url}/{ident}", str(folder), "--json", cwd=other)
+        done = self.cad("clone", f"{self.remote.url}/p/{ident}", str(folder), "--json", cwd=other)
         self.assertEqual(done.returncode, 0, done.stdout + done.stderr)
         return json.loads(done.stdout), folder
 

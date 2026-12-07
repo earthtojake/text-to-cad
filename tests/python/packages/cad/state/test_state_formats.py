@@ -33,8 +33,6 @@ from cad._viewer.projects import Projects  # noqa: E402
 
 GOLDEN = Path(__file__).resolve().parent / "golden"
 NOW = 1_764_000_000.0
-SHARE = "A" * 22
-SECRET = "w" * 43
 
 
 def typed(value: Any) -> Any:
@@ -114,15 +112,11 @@ class LibraryFormatTest(_Folders):
         library.pin(self.names["arm"], True)
         plate, copy = str(self.names["plate"]), str(self.names["copy"])
 
-        def earlier(data: dict[str, Any]) -> None:
-            """What an earlier release kept of a share it made and of a file it imported, which this one reads."""
+        def known(data: dict[str, Any]) -> None:
             for path in (plate, copy):
                 data["files"].setdefault(file_id(path), {"path": path, "created": NOW})
-            data["files"][file_id(plate)]["shares"] = {"https://cad.fun": {
-                "link": f"https://cad.fun/{SHARE}", "write": SECRET, "delete": "d" * 43, "expires": "2999-01-01T00:00:00Z"}}
-            data["files"][file_id(copy)]["imported"] = f"https://cad.fun/{'B' * 22}"
 
-        library.update(earlier)
+        library.update(known)
         with mock.patch.object(sharing.time, "time", lambda: NOW):  # when a push's or a clone's entry is made
             entry = {"id": "P" * 22, "name": "plate.xbf", "revision": 2}
             self.assertEqual(sharing.change({"remote": sharing.remote_record(
@@ -143,11 +137,6 @@ class LibraryFormatTest(_Folders):
         arm = library.read()["files"][file_id(str(self.names["arm"]))]
         self.assertEqual((arm["path"], arm["pinned"]), (str(self.names["arm"]), True))
         self.assertEqual(library.path_of(file_id(str(self.names["named"]))), str(self.names["named"]))
-        self.assertEqual(library.read()["files"][file_id(str(self.names["plate"]))]["shares"]["https://cad.fun"],
-                         {"link": f"https://cad.fun/{SHARE}", "write": SECRET, "delete": "d" * 43,
-                          "expires": "2999-01-01T00:00:00Z"})
-        self.assertEqual(library.read()["files"][file_id(str(self.names["copy"]))]["imported"],
-                         f"https://cad.fun/{'B' * 22}")
         self.assertEqual(library.read()["files"][file_id(str(self.names["plate"]))]["remote"]["https://cad.fun"],
                          {"id": "P" * 22, "name": "plate.xbf", "revision": 2,
                           "share": {"id": "S" * 22, "link": f"https://cad.fun/p/{'S' * 22}"}})

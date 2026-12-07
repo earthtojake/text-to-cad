@@ -20,7 +20,6 @@ There are three Workers. Each name is fixed in its `wrangler.jsonc`, and no id i
 | `DB` | D1 | `cad-fun` | `cad-fun-staging` | By `database_name`. The workflow creates it first if missing, and Wrangler finds it by name (source: `D1Handler.isConnectedToExistingResource`) |
 | `OAUTH_KV` | KV | namespace titled `cad-fun-oauth` | `cad-fun-staging-oauth` | The workflow finds it by title, or creates it, and then `sed`s its id into the run's own copy of `wrangler.jsonc`. The id is never committed |
 | `FILES` | R2 | `cad-fun` | `cad-fun-staging` | By `bucket_name`. The workflow creates it if missing and sets its lifecycle rule |
-| `SHARES` | R2 | `cad-shares` | `cad-shares-staging` | By `bucket_name`. The workflow creates it **empty** if missing (see decision D5) |
 | `MAIL` | send_email | sender `login@cad.fun` (`allowed_sender_addresses`) | same | No resource. Needs cad.fun onboarded to Email Sending |
 | `ACCOUNT` | Durable Object (SQLite) | class `Account` | same | Migration tag `v1` |
 | `BUILDER` | Durable Object + container | class `Builder`; container app `cad-fun-builder`, `standard-1`, max 100 | app `cad-fun-staging-builder-staging`, `standard-1`, max 10 | `image: "./builder/Dockerfile"`. `wrangler deploy` builds it with Docker and pushes it to the account's registry (`registry.cloudflare.com`) |
@@ -108,7 +107,7 @@ OCCT native and wasm builds take 36 and 30 min when their caches are cold.
 1. **Check the settings.** The input must be valid, and the two Cloudflare secrets must be present. (The Worker's own five are checked against the Worker in step 14.)
 2. **Check out** the repo, without persisting credentials.
 3. **Set up dependencies** (`setup-deps`): Python 3.14 and `uv sync`; npm workspaces core, ui, web, mcp, docs and hosted; apt packages `libgl1-mesa-dri` and `fonts-dejavu-core`.
-4. **Read the environment's names from `wrangler.jsonc`.** It parses the file with TypeScript's JSONC reader and writes `WRANGLER_ENV`, `WORKER`, `ORIGIN`, `MCP_ORIGIN`, `DATABASE`, `KV_TITLE`, `FILES_BUCKET` and `SHARES_BUCKET` to `GITHUB_ENV`. It fails if the custom domains are not exactly the two origins' hosts. Run locally for both environments, it gives the names section 1 lists.
+4. **Read the environment's names from `wrangler.jsonc`.** It parses the file with TypeScript's JSONC reader and writes `WRANGLER_ENV`, `WORKER`, `ORIGIN`, `MCP_ORIGIN`, `DATABASE`, `KV_TITLE` and `FILES_BUCKET` to `GITHUB_ENV`. It fails if the custom domains are not exactly the two origins' hosts. Run locally for both environments, it gives the names section 1 lists.
 5. **Link libcad's native library**, for Linux x86_64 in the manylinux_2_28 image (`libcad-native from: here`).
 6. **Run the hosted tests** (`scripts/test/test-hosted.sh`): the logo check, typecheck, Vitest in workerd, then the machine's runner tests.
 7. **Build the shared packages** (`npm run build:packages`).
@@ -119,7 +118,7 @@ OCCT native and wasm builds take 36 and 30 min when their caches are cold.
 12. **Create the environment's resources**, each idempotent:
     - **D1:** `d1 list --json`, then `d1 create <name>` if missing.
     - **KV:** `kv namespace list`, then `kv namespace create <title>` if missing. The step fails unless exactly one 32-hex id is found, then writes that id into both `{ "binding": "OAUTH_KV" }` lines of the run's own copy of `wrangler.jsonc`. It checks that there are exactly 2 such lines.
-    - **R2:** `r2 bucket info <bucket>` for FILES and SHARES, then `r2 bucket create` for any that is missing.
+    - **R2:** `r2 bucket info <bucket>` for FILES, then `r2 bucket create` if it is missing.
     - **Lifecycle:** `r2 bucket lifecycle set <FILES> --file files-lifecycle.json --force`.
 13. **Apply the migrations:** `wrangler d1 migrations apply DB --remote --env=<"" | staging>`. In CI it does not prompt; Wrangler captures a backup after applying.
 14. **Deploy:** the Worker must hold its five (above), unless it is not there yet. Then `wrangler deploy --env=<"" | staging> --containers-rollout immediate`, sending no secret. This one command:
@@ -135,7 +134,6 @@ OCCT native and wasm builds take 36 and 30 min when their caches are cold.
     | `GET $ORIGIN/privacy` | 200 |
     | `GET $ORIGIN/v1/account` | 401 |
     | `GET $ORIGIN/v1/shares/AAAAAAAAAAAAAAAAAAAAAA` | 404 |
-    | `PUT` the same path | 410 |
     | `GET $ORIGIN/.well-known/oauth-authorization-server` | 200 |
     | `GET $MCP_ORIGIN/.well-known/oauth-protected-resource/mcp` | 200 |
     | `POST $MCP_ORIGIN/mcp` | 401 |
@@ -289,11 +287,9 @@ Containers Edit, and scope its zones to exactly `cad.fun` and `texttocad.dev`.
   - It has two rules: `x/` deleted after 1 day (86400 s), and incomplete multipart uploads aborted after 7 days.
   - The second keeps the default rule a new bucket gets, which `lifecycle set` would otherwise remove.
   - Any rule added in the dashboard is overwritten.
-- **D5. SHARES (`cad-shares`) is kept and created empty.**
-  - Wrangler 4.167.0 does **not** fail when a bound bucket is missing; it creates it (source: `R2Handler`, which provisions a named bucket that does not exist). The workflow now creates it explicitly as well.
-  - With an empty bucket, every earlier share link (`/<id>`, `/<id>.zip`, `/v1/shares/<id>…`) answers 404 `not_found` ("expired, deleted, or never existed"); `DELETE` answers the same; `PUT` answers 410. Nothing breaks, and the empty bucket costs nothing.
-  - If no earlier share bucket exists anywhere, the legacy reader is dead code serving no one.
-  - **Recommendation:** decide whether any earlier links ever existed. If they did, they are in a bucket on another account and can't be read from here. If they didn't, remove `src/legacy`, the SHARES binding and `apps/share` in a follow-up change. The feature is not removed here.
+- **D5. SHARES (`cad-shares`): resolved, removed.**
+  - No release printed an earlier share link, so the reader of those links (`src/legacy`) and the SHARES binding are removed, and the workflow no longer makes the bucket. An earlier link's path (`/<id>`, `/<id>.zip`) answers 404 `not_found`, as any path nothing is at.
+  - A `cad-shares` or `cad-shares-staging` bucket an earlier deploy made is no longer bound, and can be deleted by hand. `apps/share` itself is not removed here.
 - **D6. `--containers-rollout immediate`.** Every running machine moves to the new image at once, instead of gradually. A build that is running is cut off; the design already says "a deploy fails `machine`". This keeps the Worker's code and the image in step.
 - **D7. The machine's wheel is built inside Deploy Hosted** (libcad-native `from: here`, then `wheel_contents.py build`), not downloaded from a wheels-workflow run, because that workflow is not reusable. Like the wheels workflow, the wheel carries no bundled viewer (`_static`); the machine never serves pages.
 - **D8. /terms and /privacy serve cad.fun's own Terms of Use and Privacy Policy**, separate from texttocad.dev's.
@@ -322,13 +318,12 @@ Containers Edit, and scope its zones to exactly `cad.fun` and `texttocad.dev`.
 - **Email Sending's daily quota** for a new account (not published), and whether onboarding a zone with no MX on the apex has any side effect (not stated).
 - **Image storage cost** in the containers registry (not stated).
 - **Durable Objects, R2, D1 and KV prices:** Their pricing pages were not re-read. The figures above are their standard Workers Paid prices.
-- **The `cad-shares` bucket's history:** Not checked: whether any earlier bucket or links exist on another account (there was no API access).
 
 ---
 
 ## 10. Follow-ups
 
-- **Legacy share reader and `apps/share`:** see D5.
+- **`apps/share`:** see D5.
 - **Remembering consent:** see D1. If it's built, it needs a new secret, which should be added to the environments and the workflow.
 - **Homepage:** Google's brand verification may ask for a homepage on the authorized domain. `cad.fun/` is the service's own landing page; the terms are at `https://cad.fun/terms`.
 

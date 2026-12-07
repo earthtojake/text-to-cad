@@ -49,7 +49,7 @@ describe("the MCP server's host", () => {
     }
     // Nothing else is on its host, and the service's host has no MCP server.
     expect((await page("https://mcp.cad.fun/v1/account")).status).toBe(404);
-    expect((await page(`${ORIGIN}/mcp`, { method: "POST" })).status).toBe(405);
+    expect((await page(`${ORIGIN}/mcp`, { method: "POST" })).status).toBe(404);
   });
 
   it("takes a token its authorization server issued for it, and never the API's", async () => {

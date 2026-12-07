@@ -18,7 +18,7 @@ name: Deploy Hosted
 # a Worker that lacks one. One more may be set the same way, and is never checked: ADMIN_TOKEN, the operator's key
 # (32 random bytes, `openssl rand -base64 32`), without which the operator's routes (/v1/admin/...) answer 404 and the
 # deploy goes on as ever. Nothing else is set by hand but what apps/hosted/README.md's "Set-up, once" lists: every resource is named in wrangler.jsonc, and the deploy makes each the account has not (the D1 database,
-# the KV namespace, the R2 buckets), sets the files bucket's lifecycle rule, and attaches the custom domains, whose
+# the KV namespace, the R2 bucket), sets the files bucket's lifecycle rule, and attaches the custom domains, whose
 # DNS records and certificates Cloudflare makes.
 
 on:
@@ -116,7 +116,6 @@ jobs:
             DATABASE: target.d1_databases.find((entry) => entry.binding === "DB").database_name,
             KV_TITLE: `${target.name}-oauth`,
             FILES_BUCKET: bucket("FILES"),
-            SHARES_BUCKET: bucket("SHARES"),
           };
           const domains = target.routes.filter((route) => route.custom_domain).map((route) => route.pattern).sort();
           const origins = [names.ORIGIN, names.MCP_ORIGIN].map((origin) => new URL(origin).host).sort();
@@ -172,7 +171,7 @@ jobs:
 
       # Each resource made where the account has none of its name, so a first deploy needs nothing made by hand and
       # a later one changes nothing: the database (before its migrations), the KV namespace, whose id is written
-      # into this run's copy of wrangler.jsonc (never committed), and both buckets, the files bucket's lifecycle rule
+      # into this run's copy of wrangler.jsonc (never committed), and the files bucket, its lifecycle rule
       # set as files-lifecycle.json says, every rule of the bucket replaced by its.
       - name: Make the environment's resources
         working-directory: apps/hosted
@@ -202,7 +201,7 @@ jobs:
           [ "$(grep -c '{ "binding": "OAUTH_KV" }' wrangler.jsonc)" = 2 ] || { echo "wrangler.jsonc's OAUTH_KV bindings are not as this step expects" >&2; exit 1; }
           sed -i "s/{ \"binding\": \"OAUTH_KV\" }/{ \"binding\": \"OAUTH_KV\", \"id\": \"$id\" }/" wrangler.jsonc
 
-          for bucket in "$FILES_BUCKET" "$SHARES_BUCKET"; do
+          for bucket in "$FILES_BUCKET"; do
             if wrangler r2 bucket info "$bucket" >/dev/null 2>&1; then
               echo "R2 $bucket: there"
             else
@@ -331,7 +330,6 @@ jobs:
           # A page's id that is no share's, asked by no browser signed in: nothing is there, whatever the id.
           check "An unknown page is missing" "404 " "$ORIGIN/p/AAAAAAAAAAAAAAAAAAAAAA" || status=1
           check "A document has no page but /p/<id>" "404 " "$ORIGIN/d/AAAAAAAAAAAAAAAAAAAAAA" || status=1
-          check "The earlier service's uploads are over" "410 " "$ORIGIN/v1/shares/AAAAAAAAAAAAAAAAAAAAAA" PUT || status=1
           check "The authorization server's metadata" "200 " "$ORIGIN/.well-known/oauth-authorization-server" || status=1
           check "The MCP server's metadata" "200 " "$MCP_ORIGIN/.well-known/oauth-protected-resource/mcp" || status=1
           check "The MCP server needs a token" "401 " "$MCP_ORIGIN/mcp" POST || status=1

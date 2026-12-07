@@ -27,21 +27,11 @@ from cad._compat import aliases  # noqa: E402
 from cad._engine.ids import canonical  # noqa: E402
 
 NAMES = {
-    "cad": {"read_step": "cad.step.read", "read_xbf": "cad.xbf.read", "read_mesh": "cad.stl.read",
-            "memo": "cad.build123d.memo", "paint": "cad.build123d.paint"},
-    "cad.results": {"ValidationResult": "cad.results._ValidationResult", "ValidationIssue": "cad.results._ValidationIssue"},
-    "cad.build123d": {**{name: f"cad.build123d._flatten.{name}" for name in (
-        "flat_pattern", "planar_faces", "flatten_face", "flatten_faces", "union_faces", "offset_profile")},
-        "unfold": "cad.build123d._dfm_sheet.unfold"},
-    "cad.mujoco": {"compile_model": "cad.mujoco._compile.compile_model",
-                   "compile_findings": "cad.mujoco._compile.compile_findings"},
+    "cad": {"read_step": "cad.step.read", "memo": "cad.build123d.memo", "paint": "cad.build123d.paint"},
+    "cad.build123d": {"unfold": "cad.build123d._dfm_sheet.unfold"},
 }
 MODULES = {
-    "cad.ap242": "cad.build123d", "cad.gltf": "cad.build123d", "cad.geometry": "cad.build123d._geometry",
-    "cad.flatten": "cad.build123d._flatten", "cad.findings": "cad._internal.findings",
-    "cad.xml_common": "cad._internal.xml_common", "cad.check_fonts": "cad._internal.check_fonts",
-    "cad.urdf_source": "cad.urdf._source",
-    "cad.srdf_source": "cad.srdf._source", "cad.srdf_validation": "cad.srdf._validation",
+    "cad.ap242": "cad.build123d", "cad.gltf": "cad.build123d",
     "cad.model": "cad.xbf", "cad.engine.places": "cad._state.places",
 }
 # An integration's function a verb does now: what it runs, and the verb its warning names.
@@ -124,27 +114,22 @@ class TheAliases(unittest.TestCase):
         self.assertEqual([f"{named}:6: CadDeprecationWarning: cad.memo is deprecated; use cad.build123d.memo"],
                          [line for line in proc.stderr.splitlines() if "CadDeprecationWarning" in line])
 
-    def test_the_old_result_types_take_their_0_10_call_shapes(self) -> None:
-        from cad import results
+    def test_a_removed_spelling_fails_as_a_name_the_library_never_had(self) -> None:
+        # Spellings that warned through 0.11 and nothing of cad's used: no alias answers them, and no pointer.
+        for module in ("cad.findings", "cad.xml_common", "cad.check_fonts", "cad.urdf_source", "cad.srdf_source",
+                       "cad.srdf_validation", "cad.geometry", "cad.flatten"):
+            with self.subTest(module=module), self.assertRaises(ModuleNotFoundError):
+                importlib.import_module(module)
+        for owner, name in (("cad", "read_xbf"), ("cad", "read_mesh"), ("cad.results", "ValidationResult"),
+                            ("cad.results", "ValidationIssue"), *(("cad.build123d", name) for name in (
+                                "flat_pattern", "planar_faces", "flatten_face", "flatten_faces", "union_faces",
+                                "offset_profile")),
+                            ("cad.mujoco", "compile_model"), ("cad.mujoco", "compile_findings")):
+            with self.subTest(name=f"{owner}.{name}"), self.assertRaises(AttributeError):
+                getattr(importlib.import_module(owner), name)
+        from cad.results import CheckFinding, CheckResult
 
-        with warnings.catch_warnings(record=True) as said:
-            warnings.simplefilter("always")
-            ValidationIssue, ValidationResult = results.ValidationIssue, results.ValidationResult
-        self.assertTrue(any(issubclass(item.category, cad.CadDeprecationWarning) for item in said) or
-                        "cad.results.ValidationIssue" in aliases._WARNED)
-        issue = ValidationIssue("error", "a joint has no parent", "/robot/joint[1]", "missing_parent", "name one")
-        self.assertIsInstance(issue, results.CheckFinding)
-        self.assertEqual(("error", "a joint has no parent", "/robot/joint[1]", "missing_parent", "name one"),
-                         (issue.severity, issue.message, issue.element, issue.code, issue.hint))
-        self.assertEqual("/robot/joint[1]", issue.location)
-        keyword = ValidationIssue(severity="warning", message="m", element="e", code="c")
-        self.assertEqual(("warning", "m", "e", "c", None), (keyword.severity, keyword.message, keyword.element,
-                                                            keyword.code, keyword.hint))
-        result = ValidationResult(False, Path("robot.urdf"), issues=(issue,), summary="")
-        self.assertIsInstance(result, results.CheckResult)
-        self.assertEqual(((issue,), (issue,), False), (result.issues, result.findings, result.ok))
-        self.assertEqual(ValidationResult(True, Path("r.urdf")).issues, ())
-        self.assertEqual(issue.human_line(), "error: missing_parent at /robot/joint[1]: a joint has no parent Hint: name one")
+        self.assertFalse(hasattr(CheckResult, "issues") or hasattr(CheckFinding, "element"))
 
     def test_every_module_alias_answers_every_name_its_0_10_module_exported(self) -> None:
         # What each 0.10 module exported, beyond its private names: each resolves through its alias.
@@ -152,11 +137,6 @@ class TheAliases(unittest.TestCase):
             "cad.ap242": ("configuration_sequence", "gear_pair", "mechanism_state", "posed", "rack_and_pinion_pair",
                           "screw_pair"),
             "cad.gltf": ("animation",),
-            "cad.geometry": ("GeometryError", "GeometryIssue", "ClosestPoints", "MassProperties", "Matrix3",
-                             "closest_points", "overlap_volume", "is_sound", "topology_errors", "boundary_edges",
-                             "self_intersections", "mass_properties"),
-            "cad.flatten": ("axis_value", "snap", "planar_faces", "flatten_face", "flatten_faces", "union_faces",
-                            "offset_profile", "flat_pattern"),
         }
         with warnings.catch_warnings():
             warnings.simplefilter("ignore", cad.CadDeprecationWarning)
@@ -165,14 +145,6 @@ class TheAliases(unittest.TestCase):
                 for name in names:
                     with self.subTest(name=f"{old}.{name}"):
                         self.assertTrue(hasattr(module, name))
-            self.assertIs(importlib.import_module("cad.geometry").Matrix3,
-                          importlib.import_module("cad.build123d._geometry").Matrix3, "a name cad.build123d does not list")
-
-    def test_a_module_alias_still_runs_as_a_program(self) -> None:
-        proc = subprocess.run([sys.executable, "-m", "cad.check_fonts", "--help"], capture_output=True, text=True,
-                              timeout=120)
-        self.assertEqual(0, proc.returncode, proc.stderr)
-        self.assertIn("cad.check_fonts is deprecated", proc.stderr)
 
 
 if __name__ == "__main__":

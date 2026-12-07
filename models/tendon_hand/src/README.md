@@ -36,7 +36,7 @@ script: every model replays.
 
 - `@step(out="../STEP/x.step")` became `@xbf`; `build123d` is imported directly, `cadgen.srgb("#…")` is the hex itself, which
   a shape takes as it is, `cadgen.report` is gone (the engine names each body it runs) and
-  `read_step` is the engine's. `lib/` holds the 56 factory
+  `step.read` is the engine's. `lib/` holds the 56 factory
   modules these models reach, unchanged but for those imports, and the JSON data they
   read. `lib/assembly.integration_bodies` and `lib/palm_frame.make_palm_frame_bodies`
   still read frozen STEP snapshots outside Git; no ported model calls them.

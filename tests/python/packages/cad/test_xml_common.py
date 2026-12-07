@@ -16,7 +16,7 @@ import xml.etree.ElementTree as ET
 
 sys.path.insert(0, str(pathlib.Path(__file__).resolve().parents[2]))
 
-from cad import srdf_source  # noqa: E402
+from cad.srdf import _source as srdf_source  # noqa: E402
 from cad._internal.xml_common import children, display_path, duplicate_values, local_name  # noqa: E402
 
 
@@ -103,7 +103,7 @@ class InvalidRobotFileText(unittest.TestCase):
                     path.write_bytes(b"<robot name='sample'>\xff</robot>")
                     result = validate(path)
                     self.assertFalse(result.ok)
-                    self.assertEqual([issue.code for issue in result.issues], ["unreadable_file"])
+                    self.assertEqual([issue.code for issue in result.findings], ["unreadable_file"])
 
 
 if __name__ == "__main__":

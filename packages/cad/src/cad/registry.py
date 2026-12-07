@@ -66,10 +66,8 @@ VERBS: Mapping[str, tuple[str, ...]] = MappingProxyType({
 MODES: Mapping[str, str] = MappingProxyType({"interference": "interference", "ranges": "ranges"})
 #: What an integration does to its tool's own files: a closed set too. ``check`` takes one file and answers
 #: findings, as a type's check does (``cad.results.CheckResult``), as do ``drc`` and ``erc``, KiCad's own checks
-#: of a board and of a schematic, named as KiCad names them; ``presets`` lists the presets of one kind the tool's
-#: own folders hold, by name, and ``complete`` writes chosen ones complete for the tool's command line, answering
-#: the files it wrote (the orcaslicer integration's, whose presets are found by name, never handed over as a file).
-INTEGRATION_OPERATIONS = ("check", "drc", "erc", "presets", "complete")
+#: of a board and of a schematic, named as KiCad names them.
+INTEGRATION_OPERATIONS = ("check", "drc", "erc")
 #: The integration operations that take a file of the tool's (``cad <integration> <operation> FILE``), whose
 #: suffixes the operation names (``Operation.files``), else the integration (``files``).
 FILE_OPERATIONS = ("check", "drc", "erc")
@@ -139,10 +137,6 @@ class Integration:
     #: differ), and an integration with none of those names none.
     operations: tuple[Operation, ...] = ()
     files: tuple[str, ...] = ()
-    #: Set where its operations are deprecated: what to do instead, in a line. Its command runs nothing: it answers
-    #: with this line (the compatibility law's first tier, ``cad._cli._hint``), and ``cad --help`` and the
-    #: reference list it nowhere.
-    deprecated: str = ""
     modules: tuple[str, ...] = ()
     distributions: tuple[str, ...] = ()
     #: The distributions that ARE it (its own and the other builds of its modules), of which one a resolution
@@ -523,23 +517,6 @@ INTEGRATIONS: Mapping[str, Integration] = MappingProxyType({
                "BLENDER_USER_EXTENSIONS"),
         # PyPI's wheels with what they need: 262 MB on macOS arm64, 356 on Windows x86-64, 429 on Linux x86-64.
         holds="Blender as a Python module", download_mb=430),
-    "orcaslicer": Integration(
-        "orcaslicer", "OrcaSlicer, the slicer, whose command line slices only with complete presets: "
-                      "`cad.orcaslicer.presets(\"machine\")` lists the presets a person can select, from their own "
-                      "OrcaSlicer folders and the app's profiles, and `cad.orcaslicer.complete(...)` writes a printer, "
-                      "a process and filaments complete, every parent merged in and the printer named as compatible, "
-                      "for OrcaSlicer's own command line to slice with",
-        # The person's own OrcaSlicer: our code never runs it (so no probe), and reads and writes its presets, JSON
-        # files, with the standard library alone (so no extra), in the process that calls it.
-        extra=None, process="in-process",
-        deprecated="OrcaSlicer's own command line slices a project saved from the app (File > Save Project) as it "
-                   "is, and from OrcaSlicer 2.5 the built-in presets are binary caches this command cannot read",
-        operations=(Operation("presets", "list the presets of one kind a person can select (machine, process or "
-                                         "filament), from their own OrcaSlicer folders and the app's profiles",
-                              "orcaslicer"),
-                    Operation("complete", "write a printer, a process and filaments complete for OrcaSlicer's "
-                                          "command line: every parent merged in, the printer named as compatible",
-                              "orcaslicer"))),
 })
 
 _BY_EXTENSION = MappingProxyType({extension: entry for entry in _TYPES for extension in entry.extensions})

@@ -1,15 +1,13 @@
 /** Shares: a document's one public, read-only link, pinned to a revision (`/v1/shares`, `/p/<id>.zip`). A later commit
  * changes nothing anyone sees until the owner shares again, which moves the link to the current revision; reading a
- * share never changes it. Under `/v1/shares/<id>`, an id D1 holds is a share; any other goes to the earlier share
- * service's links, which `src/legacy/share.ts` reads and deletes. A share that is down (taken down by an operator, or
- * its owner suspended: `src/abuse.ts`) answers `410 gone` to every public read, of either kind of id; a document taken
- * down is never shared again, neither its file nor the same bytes under another. */
+ * share never changes it. A share that is down (taken down by an operator, or its owner suspended: `src/abuse.ts`)
+ * answers `410 gone` to every public read; a document taken down is never shared again, neither its file nor the same
+ * bytes under another. */
 
 import { ABUSE_ADDRESS, shareDown, shareGone } from "../abuse";
 import type { Env } from "../env";
 import { json, limited, refuse } from "../http";
 import { ID, newId } from "../ids";
-import { legacyDelete, legacyManifest, legacyPack, uploadsGone } from "../legacy/share";
 import type { HostedStorage, Manifest } from "../storage";
 import type { Context } from "../worker";
 import { accountOf, storageOf } from "./common";
@@ -130,7 +128,7 @@ function noShare(): Response {
 export async function readShare(context: Context): Promise<Response> {
   if (await shareDown(context.env, context.params.id)) return shareGone();
   const share = await shareOf(context, context.params.id);
-  if (!share) return legacyManifest(context.request, context.env, context.params.id, () => readLimited(context));
+  if (!share) return noShare();
   const slow = await readLimited(context);
   if (slow) return slow;
   const manifest = await pinned(storageOf(context), share);
@@ -143,7 +141,7 @@ export async function readSharePack(context: Context): Promise<Response> {
   const { id, pack } = context.params;
   if (await shareDown(context.env, id)) return shareGone();
   const share = await shareOf(context, id);
-  if (!share) return legacyPack(context.request, context.env, id, pack, () => readLimited(context));
+  if (!share) return noShare();
   if (!HEX_SHA256.test(pack)) return refuse("bad_request", "A pack id is the lowercase hex SHA-256 of the pack's bytes.");
   const slow = await readLimited(context);
   if (slow) return slow;
@@ -181,11 +179,10 @@ export async function shareZipPage(context: Context): Promise<Response> {
   return zipOfShare(context, share);
 }
 
-/** `DELETE /v1/shares/<id>`: a share, by its owner's bearer token with `cad:build`; for an id D1 does not hold, the
- * earlier service's delete, by the share's delete secret. */
+/** `DELETE /v1/shares/<id>`: a share, by its owner's bearer token with `cad:build`. */
 export async function deleteShare(context: Context): Promise<Response> {
   const share = await shareOf(context, context.params.id);
-  if (!share) return legacyDelete(context.request, context.env, context.params.id);
+  if (!share) return noShare();
   // A public route's caller is a bearer token's: the router's `who` takes no cookie here.
   const caller = await context.who();
   if (!caller) {
@@ -204,9 +201,4 @@ export async function deleteShare(context: Context): Promise<Response> {
 export async function removeShare(env: Env, account: string, id: string): Promise<boolean> {
   const done = await env.DB.prepare("DELETE FROM shares WHERE id = ?1 AND account = ?2").bind(id, account).run();
   return (done.meta.changes ?? 0) > 0;
-}
-
-/** `PUT /v1/shares/<id>[/packs/<pack id>]`: the earlier service's uploads, over. */
-export function shareUploadGone(): Response {
-  return uploadsGone();
 }

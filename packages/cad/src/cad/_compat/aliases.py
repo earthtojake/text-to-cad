@@ -50,44 +50,18 @@ class CadDeprecationWarning(FutureWarning):
 NAME_ALIASES: dict[str, dict[str, str]] = {
     "cad": {
         "read_step": "cad.step.read",
-        "read_xbf": "cad.xbf.read",
-        "read_mesh": "cad.stl.read",
         "memo": "cad.build123d.memo",
         "paint": "cad.build123d.paint",
     },
-    # The 0.10 call shapes, each a CheckResult or a CheckFinding.
-    "cad.results": {"ValidationResult": "cad.results._ValidationResult", "ValidationIssue": "cad.results._ValidationIssue"},
-    # build123d's own calls under names of ours (``Plane.to_local_coords``, ``offset``, ``fuse``): a drawing calls them.
     "cad.build123d": {
-        "flat_pattern": "cad.build123d._flatten.flat_pattern",
-        "planar_faces": "cad.build123d._flatten.planar_faces",
-        "flatten_face": "cad.build123d._flatten.flatten_face",
-        "flatten_faces": "cad.build123d._flatten.flatten_faces",
-        "union_faces": "cad.build123d._flatten.union_faces",
-        "offset_profile": "cad.build123d._flatten.offset_profile",
         # build123d 0.14's sheet metal unfolds a sheet: ``sheet_shells`` takes a solid back to its sheet, ``unfold``
         # develops it with the face map a bend's angle, radius and direction are read from.
         "unfold": "cad.build123d._dfm_sheet.unfold",
     },
-    # MuJoCo's own compile under names of ours: a script compiles with MuJoCo, and ``check`` is the check.
-    "cad.mujoco": {"compile_model": "cad.mujoco._compile.compile_model",
-                   "compile_findings": "cad.mujoco._compile.compile_findings"},
 }
 
 #: What the deprecation says to use instead, where the new path is not one object.
 _ADVICE = {
-    "cad.results.ValidationResult": "cad.results.CheckResult (findings=, each with location=)",
-    "cad.results.ValidationIssue": "cad.results.CheckFinding (severity, code, message, location=, hint=)",
-    "cad.flatten": "build123d's own calls: bd.Plane(face).to_local_coords(face) lays a face into XY, bd.offset "
-                   "compensates for kerf",
-    "cad.build123d.flat_pattern": "build123d's own calls: bd.Plane(face).to_local_coords(face) on the part's "
-                                  "face, then bd.offset(profile, amount=kerf)",
-    "cad.build123d.planar_faces": "build123d's own selectors: shape.faces().filter_by(bd.GeomType.PLANE), then "
-                                  ".filter_by(bd.Axis.Z) and .sort_by(bd.Axis.Z)",
-    "cad.build123d.flatten_face": "bd.Plane(face).to_local_coords(face), build123d's own",
-    "cad.build123d.flatten_faces": "bd.Plane(face).to_local_coords(face) for each face, build123d's own",
-    "cad.build123d.union_faces": "a + b, or a.fuse(b).clean(), build123d's own",
-    "cad.build123d.offset_profile": "bd.offset(profile, amount=...), build123d's own",
     "cad.build123d.unfold": "build123d's own sheet metal, one part at a time: sheet, _, t = bd.sheet_shells(part), then "
                             "flat, face_map = bd.unfold(sheet, bd.SheetMetalParameters(thickness=t, k_factor=K)) with "
                             "the K this call used (the one given, else Hubs's chart's: for steel 0.38 to an inside "
@@ -95,8 +69,6 @@ _ADVICE = {
                             "face_map[f].bend_line of each face f where face_map[f].is_bend, read before clean(); and "
                             "the pattern may lie the other side up from this call's, which .mirror(bd.Plane.YZ) turns "
                             "over, with its bend lines (a BuildSheet's own sheet and parameters need no sheet_shells)",
-    "cad.mujoco.compile_model": "mujoco.MjModel.from_xml_path, MuJoCo's own",
-    "cad.mujoco.compile_findings": "cad.mujoco.check, whose result holds the compile's findings",
     "cad.engine": "cad's public names (the engine is private now, as cad._engine)",
 }
 
@@ -105,14 +77,6 @@ MODULE_ALIASES: dict[str, str] = {
     "cad.engine.places": "cad._state.places",
     "cad.ap242": "cad.build123d",
     "cad.gltf": "cad.build123d",
-    "cad.geometry": "cad.build123d._geometry",
-    "cad.flatten": "cad.build123d._flatten",
-    "cad.findings": "cad._internal.findings",
-    "cad.xml_common": "cad._internal.xml_common",
-    "cad.check_fonts": "cad._internal.check_fonts",
-    "cad.urdf_source": "cad.urdf._source",
-    "cad.srdf_source": "cad.srdf._source",
-    "cad.srdf_validation": "cad.srdf._validation",
     # The word for writing the file a model is saved as, before the file's own type named it: ``cad.xbf``, its
     # decorator (@model is @xbf), its reader (model.read is xbf.read) and its operations (cad.model.export is
     # cad.xbf.export).
@@ -299,7 +263,7 @@ def _said(fullname: str) -> str:
 
 class _ModuleAliases:
     """``import cad.ap242`` found as the module ``cad.build123d``: imported under its old name, handed
-    out as is, after the warning. Run as a program (``python -m cad.check_fonts``), it runs the new one. A finder and
+    out as is, after the warning. Run as a program (``python -m cad.engine.worker``), it runs the new one. A finder and
     its loader by what they answer, with no base of ``importlib.abc``: importing it reads ``importlib.resources``, which
     every process would pay for at its start."""
 

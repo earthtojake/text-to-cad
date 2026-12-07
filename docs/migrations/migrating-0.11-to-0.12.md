@@ -7,7 +7,7 @@ file. A document is its file: cad keeps one small library file (the project fold
 opened or pinned) and nothing else about a document. Nothing needs doing by hand: the first start of the new
 release carries what it can and removes the rest; a command line of 0.11 says what to type now, and a script
 of 0.11 keeps running, with a warning for each spelling it should change, but for the few changes that end
-without one ([How long an earlier spelling lasts](#how-long-an-earlier-spelling-lasts) names them). Three cases
+([How long an earlier spelling lasts](#how-long-an-earlier-spelling-lasts) names them). Three cases
 need a step of yours: [a project that pins cad in its own environment](#a-project-that-pins-cad), [a plugin cad
 does not keep up to date](#the-skills-and-the-cad-app-of-011), and [going back to 0.11](#going-back-to-011).
 
@@ -167,13 +167,6 @@ A spelling 0.11 had runs nothing now: it answers in one line with the one that d
 | `cad export <id> arm.step` | `cad export arm.xbf arm.step`: a bare id is refused as any word that is no file is |
 | `cad snapshot BOARD.kicad_pcb OUT.png` (`--display MODE`, `--window X0,Y0,X1,Y1`), `cad snapshot SCHEMATIC.kicad_sch OUT.png` (`--sheet PATH`, `--border`), and `cad snapshot --job` of a board's Quick Edit packet | none in cad: KiCad's own plot, `cad run kicad-cli pcb export png ...` (a schematic's `sch export png ...`), which the line names ([What cad drew and read of a board or a schematic](#what-cad-drew-and-read-of-a-board-or-a-schematic)) |
 | `cad inspect BOARD.kicad_pcb`, `cad inspect SCHEMATIC.kicad_sch [REF]` | none in cad: KiCad's own summary of a board, `cad run kicad-cli pcb export stats ...`, and KiPy, which reads a board or a schematic inside its edit, which the line names |
-| `cad share FILE [--yes] [--no-source]` (a development build of 0.12's) | `cad push FILE --share [--yes] [--no-source]`, the file kept in your cad.fun account (`cad login` first, which makes one for any address on its first sign-in; without a sign-in it fails, naming `cad login`, and never signs in itself) and its link anyone can open; or `cad run --share SCRIPT.py`, which pushes and shares each model the run makes once it exits 0. A robot description and a KiCad board or schematic are not pushed: they stay on your computer |
-| `cad share status`, `cad share on`, `cad share off` (the same build's) | `cad status`'s sharing line, and the viewer's share setting |
-| `cad share delete FILE\|LINK` (the same build's) | the account's page, `https://cad.fun/account` |
-| `cad import LINK [FOLDER]` (the same build's) | `cad clone LINK [FOLDER]`: a share's link or your own document's (both `/p/<id>`), or an earlier share link while it lives (one of a board, a schematic or a robot too); a link, never a bare id |
-
-`CAD_SHARE_URL`, which that build's sharing read, is `CAD_REMOTE_URL` now, the remote `cad login`, `cad push` and
-`cad clone` use; the old name is read for one more minor release, said once in a line on stderr when it is.
 
 `cad export a.xbf b.xbf`, refused in 0.11, writes a copy of the document, its build closure with it.
 `cad dfm` of a KiCad board or schematic is refused, naming `cad kicad drc` or `cad kicad erc`; `cad snapshot` of one,
@@ -210,8 +203,50 @@ Each spelling of 0.11 still works, says once a process that it is deprecated and
 | `cad.export(shape, "plate.step")` | `step(shape, "plate.step")`, and `glb`, `stl`, `threemf` and `dxf` given a shape |
 | `from cad import xbf`, `@xbf`, `@xbf("XBF/arm.xbf")` | `from cad import model` and `@model` (`cad.model is deprecated; use cad.xbf`) |
 | `xbf.param(...)`, `xbf.read(path)` | the same on `model` |
-| `cad.xbf.read(path)` | `cad.read_xbf(path)` |
 | `sheet, _, t = bd.sheet_shells(solid)`, `flat, face_map = bd.unfold(sheet, bd.SheetMetalParameters(thickness=t, k_factor=K))`, `flat.clean()`: build123d 0.14's own ([Sheet metal](migrating-to-build123d-0.14.md#sheet-metal)) | `cad.build123d.unfold(solid, k_factor=K)` |
+
+The earlier names that nothing of cad's used are removed, and each now fails as a name the library never had does
+(`ModuleNotFoundError`, `ImportError`, `AttributeError`):
+
+- the eight modules, `cad.read_xbf`, `cad.read_mesh`, `cad.results.ValidationResult` and `ValidationIssue`, which
+  0.11.0 deprecated and which warned through every release of 0.11;
+- the six flattening helpers on `cad.build123d` and `cad.mujoco.compile_model` and `compile_findings`, which warned
+  from 0.11.16 alone;
+- `CheckResult.issues` and `CheckFinding.element`, the names a check's findings and a finding's place had before the
+  checks shared one shape, `cad.orcaslicer` (below), and `cad.engine.places.earlier_cache_dir()`, which never warned.
+
+
+| 0.12 writes | Removed |
+| --- | --- |
+| `from cad.build123d import overlap_volume, closest_points, mass_properties, ...` | `cad.geometry` (its `Matrix3` has no public name) |
+| build123d's own calls: `bd.Plane(face).to_local_coords(face)` lays a face into XY, `bd.offset(profile, amount=kerf)` | `cad.flatten` |
+| `cad.inspect("robot.urdf")` and `cad.inspect("robot.srdf", urdf=...)`, a `cad.results.CheckResult` | `cad.findings` (private: nothing of a model's needs it) |
+| the same | `cad.xml_common` (private) |
+| the same | `cad.urdf_source` (private) |
+| the same | `cad.srdf_source` (private) |
+| the same | `cad.srdf_validation` (private) |
+| nothing: cad hides a font file that breaks `import build123d` itself | `cad.check_fonts`, `python -m cad.check_fonts` |
+| `from cad import xbf`, `xbf.read(path)` | `cad.read_xbf(path)` |
+| `from cad import stl`, `stl.read(path)` | `cad.read_mesh(path)` |
+| `cad.results.CheckResult(ok, path, findings, summary)`, read as `.findings` | `cad.results.ValidationResult(ok, path, issues=, summary=)` |
+| `cad.results.CheckFinding(severity, code, message, location, hint)`, its place read as `.location` | `cad.results.ValidationIssue(severity, message, element=, code=, hint=)` |
+| `result.findings` | `result.issues`, of a `CheckResult` |
+| `finding.location` | `finding.element`, of a `CheckFinding` |
+| build123d's own: `bd.Plane(face).to_local_coords(face)` on the part's face, then `bd.offset(profile, amount=kerf)` | `cad.build123d.flat_pattern(...)` |
+| build123d's own selectors: `shape.faces().filter_by(bd.GeomType.PLANE)`, then `.filter_by(bd.Axis.Z)` and `.sort_by(bd.Axis.Z)` | `cad.build123d.planar_faces(...)` |
+| `bd.Plane(face).to_local_coords(face)`, build123d's own | `cad.build123d.flatten_face(face)` |
+| `bd.Plane(face).to_local_coords(face)` for each face | `cad.build123d.flatten_faces(faces)` |
+| `a + b`, or `a.fuse(b).clean()`, build123d's own | `cad.build123d.union_faces(...)` |
+| `bd.offset(profile, amount=...)`, build123d's own | `cad.build123d.offset_profile(profile, ...)` |
+| `mujoco.MjModel.from_xml_path(path)`, MuJoCo's own | `cad.mujoco.compile_model(path)` |
+| `cad.mujoco.check(path)`, whose result holds the compile's findings | `cad.mujoco.compile_findings(path)` |
+| nothing: the folder it named, `cadgen` in the cache folder (`~/.cache/cadgen`, on Windows `%LOCALAPPDATA%\cadgen`), is what the releases before 0.10 cached, which no release reads; delete it by hand | `cad.engine.places.earlier_cache_dir()` |
+| OrcaSlicer's own command line on a project saved from its app (File > Save Project), which slices as it is | `cad.orcaslicer.presets(kind)` |
+| the same | `cad.orcaslicer.complete(...)` |
+
+`cad.orcaslicer`, the library behind `cad orcaslicer`, warned of nothing: its command said from 0.11.16 that it was
+deprecated, and the library goes with it, for from OrcaSlicer 2.5 the built-in presets it completed are binary
+caches it cannot read.
 
 The drawing checks a DXF export runs are `cad.dxf.check(path)` on any DXF on disk, whoever wrote it: its findings
 (each a `severity`, `code` and `message`), empty for a clean drawing. A script that called the engine's own
@@ -318,8 +353,9 @@ An agent session that started before keeps the entry it started with: start a ne
 ## How long an earlier spelling lasts
 
 A `cad` command or option the skills used is replaced, not kept: its old spelling answers in one line with the
-new one. A library spelling keeps working, with a warning, for at least one minor release. These changes of 0.12
-end without that release, because what they answered is no longer in cad to answer it:
+new one. A library spelling keeps working, with a warning, for at least one minor release: the spellings of 0.10
+that warned through 0.11 have had theirs, and those no file of cad's used are removed ([The library](#the-library-tier-2)
+lists them). These changes of 0.12 end without that release, because what they answered is no longer in cad to answer it:
 
 - `cad.kicad.route` and `cad.kicad.Routed` ([The router is no longer part of cad](#the-router-is-no-longer-part-of-cad)):
   the router left the product, and cad refers to no code outside itself that could take the call;
@@ -332,7 +368,12 @@ end without that release, because what they answered is no longer in cad to answ
   KiCad's own plots and reports and KiPy are what is left;
 - `cad.kicad_pcb.read`, `cad.kicad_pcb.inside` and `cad.kicad_sch.read` (the same section): the reader they answered
   with is the viewer's alone now, and leaves cad when the page reads the files itself; a release that kept them working
-  would keep it in the library a script imports, and KiPy, inside the file's edit, is what is left.
+  would keep it in the library a script imports, and KiPy, inside the file's edit, is what is left;
+- the names [The library](#the-library-tier-2) removes that warned for less than a minor release or not at all: the
+  six flattening helpers on `cad.build123d` and `cad.mujoco.compile_model` and `compile_findings`, which warned from
+  0.11.16, and `CheckResult.issues`, `CheckFinding.element`, `cad.orcaslicer` and
+  `cad.engine.places.earlier_cache_dir()`, which never did: nothing of cad's used them, and each is the tool's own
+  call, a name cad has kept, or, for `cad.orcaslicer` and `earlier_cache_dir`, nothing cad can still do.
 
 Nothing another program calls (an installer, an earlier release's updater, an agent app's launch) is removed
 before its replacement ships: `cad setup --engine-update`, `cad plugin update` and `cad plugin --refresh` run as they did.

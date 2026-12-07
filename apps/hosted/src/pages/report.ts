@@ -12,7 +12,6 @@ import { plausibleEmail } from "../auth/accounts";
 import { sameOrigin } from "../auth/sessions";
 import { newId } from "../auth/secrets";
 import { clientAddress, lengthOf, readAtMost } from "../http";
-import { legacyHeld } from "../legacy/share";
 import type { Context } from "../worker";
 import { FOOTER, html, page } from "./page";
 
@@ -44,14 +43,12 @@ interface Given {
   contact?: string;
 }
 
-/** The share a link names: `<origin>/p/<id>` (or its zip), the earlier service's `<origin>/<id>`, either path alone,
- * or a bare id (this service's). Its id, and the path its page is at. */
+/** The share a link names: `<origin>/p/<id>` (or its zip), its path alone, or a bare id. Its id, and the path its
+ * page is at. */
 export function reportedShare(text: string): { id: string; path: string } | null {
   const given = text.trim();
   const ours = /^(?:https?:\/\/[^/\s]+)?\/p\/([A-Za-z0-9_-]{22})(?:\.zip)?\/?(?:[?#]\S*)?$/.exec(given);
   if (ours) return { id: ours[1], path: `/p/${ours[1]}` };
-  const earlier = /^(?:https?:\/\/[^/\s]+)?\/([A-Za-z0-9_-]{22})(?:\.zip)?\/?(?:[?#]\S*)?$/.exec(given);
-  if (earlier) return { id: earlier[1], path: `/${earlier[1]}` };
   return /^[A-Za-z0-9_-]{22}$/.test(given) ? { id: given, path: `/p/${given}` } : null;
 }
 
@@ -114,7 +111,7 @@ export async function reportRoute(context: Context): Promise<Response> {
   if (given.contact && !plausibleEmail(given.contact)) return refused("That is not an email address: leave it empty, or give one.");
   const known = await env.DB.prepare("SELECT EXISTS (SELECT 1 FROM shares WHERE id = ?1) "
     + "OR EXISTS (SELECT 1 FROM takedowns WHERE share = ?1) AS known").bind(share.id).first<number>("known");
-  if (known !== 1 && !(await legacyHeld(env, share.id))) return refused("No share is at that link.");
+  if (known !== 1) return refused("No share is at that link.");
 
   const now = Date.now();
   const since = new Date(now - DAY_MS).toISOString();

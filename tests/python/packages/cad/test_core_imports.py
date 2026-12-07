@@ -53,7 +53,7 @@ MODEL_ENTRY_POINTS = ("cadgen", "cad", "cad._engine", "cad._engine.api", "cad._e
                       "cad._engine.worker", "cad._engine.client", "cad._engine.serve", "cad._engine.reader",
                       "cad._engine.render.service", "cad._engine.snapshot", "cad.build123d", "cad.registry",
                       "cad.step", "cad.xbf",
-                      "cad.build123d._geometry", "cad.build123d._flatten", "cad.eng_drawing", "cad.urdf",
+                      "cad.build123d._geometry", "cad.eng_drawing", "cad.urdf",
                       "cad.srdf")
 
 

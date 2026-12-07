@@ -9,7 +9,6 @@
 
 import { newId, sha256, same } from "../auth/secrets";
 import { clientAddress, json, readAtMost, refuse } from "../http";
-import { legacyHeld, legacyRemove } from "../legacy/share";
 import type { Context, Route } from "../worker";
 import { storageOf } from "./common";
 import { zipAnswer } from "./zip";
@@ -117,8 +116,8 @@ async function shareView(context: Context, id: string) {
     .first<{ id: string; email: string; suspended: string | null }>();
   return {
     id,
-    kind: row ? "share" : (await legacyHeld(env, id)) ? "earlier" : takedown ? "gone" : null,
-    link: row ? `${context.url.origin}/p/${id}` : `${context.url.origin}/${id}`,
+    kind: row ? "share" : takedown ? "gone" : null,
+    link: `${context.url.origin}/p/${id}`,
     account: owner ? { id: owner.id, email: owner.email, suspended: owner.suspended } : (takedown?.account ?? null),
     document: row ? { id: row.file, name: row.name, revision: row.revision, with_source: !!row.with_source } : null,
     taken_down: takedown ?? null,
@@ -153,7 +152,7 @@ async function shareZip(context: Context, id: string): Promise<Response> {
   const row = await shareRow(context, id);
   const storage = storageOf(context);
   const read = row && await storage.readManifest(row.account, row.file, row.revision);
-  if (!row || !read) return refuse("not_found", "No share of this service has this id (an earlier link is `GET /<id>.zip`).");
+  if (!row || !read) return refuse("not_found", "No share has this id.");
   if (!row.with_source) delete read.manifest.source;
   return zipAnswer(context.request, read.manifest, storage.packReader(row.account));
 }
@@ -174,8 +173,7 @@ async function getAccount(context: Context, id: string): Promise<Response> {
 // ---- changes ------------------------------------------------------------------------------------------------------
 
 /** Takes a share down: its id answers `410` for good, and its document (its file, and the same bytes anywhere) is
- * shared again by no one; the share's row and its revision are kept, preserved, for a restore. An earlier service's
- * link is deleted from its bucket. */
+ * shared again by no one; the share's row and its revision are kept, preserved, for a restore. */
 async function takedown(context: Context, id: string): Promise<Response> {
   const change = await changeOf(context);
   if (change instanceof Response) return change;
@@ -185,8 +183,7 @@ async function takedown(context: Context, id: string): Promise<Response> {
   if (row) {
     const read = await storageOf(context).readManifest(row.account, row.file, row.revision);
     sha256 = read?.manifest.files[read.manifest.document.file]?.sha256 ?? null;
-  } else if (!(await legacyRemove(env, id))
-             && !(await env.DB.prepare("SELECT 1 AS hit FROM takedowns WHERE share = ?1").bind(id).first())) {
+  } else if (!(await env.DB.prepare("SELECT 1 AS hit FROM takedowns WHERE share = ?1").bind(id).first())) {
     return refuse("not_found", "No share has this id.");
   }
   await env.DB.prepare("INSERT INTO takedowns (share, account, file, sha256, created, report) VALUES (?1, ?2, ?3, ?4, ?5, ?6) "
@@ -196,7 +193,7 @@ async function takedown(context: Context, id: string): Promise<Response> {
   return json(200, await shareView(context, id));
 }
 
-/** Lifts a takedown: the share answers again where it is still there (an earlier link deleted is not). */
+/** Lifts a takedown: the share answers again where it is still there. */
 async function restore(context: Context, id: string): Promise<Response> {
   const change = await changeOf(context);
   if (change instanceof Response) return change;

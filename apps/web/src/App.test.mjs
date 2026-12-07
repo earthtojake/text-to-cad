@@ -12,7 +12,7 @@ const require = createRequire(import.meta.url);
 const temporary = await mkdtemp(join(tmpdir(), 'text-to-cad-web-app-'));
 const output = join(temporary, 'app.mjs');
 await build({
-  stdin: { contents: `export {default as App} from './App.tsx'; export {default as BundleApp} from './BundleApp.tsx'; export {sharePromptSubject} from './host/share.js'; export {LinkReplaced} from './LinkReplaced.tsx'; export {createAddressHistory} from './host/history.ts'; export {createCadClient, createWorkspace} from '@cad/core/client'; export {act,createElement} from 'react'; export {createRoot} from 'react-dom/client'; export {snapshot} from '@cad/ui/cad-viewer'; export {createTabStore} from '@cad/ui/tab-store'; export {sessionTabRecord, TAB_RECORD_KEY} from './persistence/tabRecord.ts';`, resolveDir: fileURLToPath(new URL('.', import.meta.url)) },
+  stdin: { contents: `export {default as App} from './App.tsx'; export {default as BundleApp} from './BundleApp.tsx'; export {hostedPromptSubject} from './host/hosted.js'; export {LinkReplaced} from './LinkReplaced.tsx'; export {createAddressHistory} from './host/history.ts'; export {createCadClient, createWorkspace} from '@cad/core/client'; export {act,createElement} from 'react'; export {createRoot} from 'react-dom/client'; export {snapshot} from '@cad/ui/cad-viewer'; export {createTabStore} from '@cad/ui/tab-store'; export {sessionTabRecord, TAB_RECORD_KEY} from './persistence/tabRecord.ts';`, resolveDir: fileURLToPath(new URL('.', import.meta.url)) },
   bundle: true, platform: 'node', format: 'esm', jsx: 'automatic', outfile: output, loader: { '.css': 'empty', '.svg': 'dataurl' },
   banner: { js: `import {createRequire} from 'node:module'; const require=createRequire(import.meta.url);` },
   plugins: [{ name: 'host-boundaries', setup(plugin) {
@@ -32,7 +32,7 @@ await build({
     });
   } }],
 });
-const { App, BundleApp, sharePromptSubject, LinkReplaced, createAddressHistory, createCadClient, createWorkspace, act, createElement, createRoot, snapshot,
+const { App, BundleApp, hostedPromptSubject, LinkReplaced, createAddressHistory, createCadClient, createWorkspace, act, createElement, createRoot, snapshot,
   createTabStore, sessionTabRecord, TAB_RECORD_KEY } = await import(pathToFileURL(output).href);
 after(() => rm(temporary, { recursive: true, force: true }));
 
@@ -359,7 +359,7 @@ test('the notice of a replaced link names the new link, and offers nothing to pr
 
 test("a share's page hands the viewer what its prompts name the model by, nothing in its navbar, and a file document's files", async () => {
   const id = 'AbCdEfGhIjKlMnOpQrSt_-';
-  const dom = new JSDOM('<div id="root"></div>', { url: `https://cad.example/${id}` });
+  const dom = new JSDOM('<div id="root"></div>', { url: `https://cad.example/p/${id}` });
   const { window } = dom;
   const matchMedia = () => ({ matches: false, addEventListener() {}, removeEventListener() {} });
   for (const [key, value] of Object.entries({ window, document: window.document, navigator: window.navigator, localStorage: window.localStorage, sessionStorage: window.sessionStorage, matchMedia, IS_REACT_ACT_ENVIRONMENT: true })) Object.defineProperty(globalThis, key, { configurable: true, writable: true, value });
@@ -367,14 +367,14 @@ test("a share's page hands the viewer what its prompts name the model by, nothin
   // A share's service, as far as its host reads it: its one document.
   const client = { document: { id: '1024a2f2-2b65-5151-8299-282973f2a9fc', kind: 'xbf', name: 'bracket.xbf', version: 'v1' },
     file: '/bracket.xbf' };
-  const subject = sharePromptSubject(id);
+  const subject = hostedPromptSubject({ kind: 'share', id });
   const root = createRoot(window.document.getElementById('root'));
   const tabStore = createTabStore(sessionTabRecord(window.sessionStorage));
   try {
     await act(() => root.render(createElement(BundleApp, { client, tabStore, promptSubject: subject })));
     // The tab is named after the model as the navbar names it, with no .xbf.
     assert.equal(window.document.title, 'bracket');
-    assert.deepEqual(snapshot().host.promptSubject, { resource: { kind: 'url', url: `https://cad.example/${id}` } });
+    assert.deepEqual(snapshot().host.promptSubject, { resource: { kind: 'url', url: `https://cad.example/p/${id}` } });
     // What the page offers of the files is its prompt's line: no host action in the navbar, and no file menu.
     assert.deepEqual(['fullSize', 'navbarActions'].filter(name => name in snapshot()), []);
     assert.equal(snapshot().host.fileActions, undefined);
