@@ -47,6 +47,12 @@
      "kind": "function",
      "signature": "(path: Any) -> Any",
      "doc": 7
+    },
+    {
+     "name": "param",
+     "kind": "function",
+     "signature": "(name: str, default: int | float, *, min: int | float | None = None, max: int | float | None = None, step: int | float | None = None, unit: str | None = None, **unknown: Any) -> int | float",
+     "doc": 8
     }
    ]
   },
@@ -54,19 +60,19 @@
    "name": "step",
    "module": "cad.step",
    "title": "STEP",
-   "doc": 8,
+   "doc": 9,
    "members": [
     {
      "name": "step",
      "kind": "decorator",
      "signature": "(target: Any = None, file: Any = None, /, *, out: Any = None, name: str | None = None) -> Any",
-     "doc": 9
+     "doc": 10
     },
     {
      "name": "read",
      "kind": "function",
      "signature": "(path: Any) -> Any",
-     "doc": 10
+     "doc": 11
     }
    ]
   },
@@ -74,19 +80,19 @@
    "name": "stl",
    "module": "cad.stl",
    "title": "STL",
-   "doc": 11,
+   "doc": 12,
    "members": [
     {
      "name": "stl",
      "kind": "decorator",
      "signature": "(target: Any = None, file: Any = None, /, *, out: Any = None, name: str | None = None, tolerance: float | None = None, angle: float | None = None) -> Any",
-     "doc": 12
+     "doc": 13
     },
     {
      "name": "read",
      "kind": "function",
      "signature": "(path: Any) -> Mesh",
-     "doc": 13
+     "doc": 14
     }
    ]
   },
@@ -94,13 +100,13 @@
    "name": "glb",
    "module": "cad.glb",
    "title": "GLB",
-   "doc": 14,
+   "doc": 15,
    "members": [
     {
      "name": "glb",
      "kind": "decorator",
      "signature": "(target: Any = None, file: Any = None, /, *, out: Any = None, name: str | None = None, tolerance: float | None = None, angle: float | None = None) -> Any",
-     "doc": 15
+     "doc": 16
     }
    ]
   },
@@ -108,13 +114,13 @@
    "name": "threemf",
    "module": "cad.threemf",
    "title": "3MF",
-   "doc": 16,
+   "doc": 17,
    "members": [
     {
      "name": "threemf",
      "kind": "decorator",
      "signature": "(target: Any = None, file: Any = None, /, *, out: Any = None, name: str | None = None, tolerance: float | None = None, angle: float | None = None) -> Any",
-     "doc": 17
+     "doc": 18
     }
    ]
   },
@@ -122,13 +128,13 @@
    "name": "dxf",
    "module": "cad.dxf",
    "title": "DXF",
-   "doc": 18,
+   "doc": 19,
    "members": [
     {
      "name": "dxf",
      "kind": "decorator",
      "signature": "(target: Any = None, file: Any = None, /, *, out: Any = None, name: str | None = None) -> Any",
-     "doc": 19
+     "doc": 20
     }
    ]
   },
@@ -136,25 +142,25 @@
    "name": "urdf",
    "module": "cad.urdf",
    "title": "URDF",
-   "doc": 20
+   "doc": 21
   },
   {
    "name": "srdf",
    "module": "cad.srdf",
    "title": "SRDF",
-   "doc": 21
+   "doc": 22
   },
   {
    "name": "kicad_pcb",
    "module": "cad.kicad_pcb",
    "title": "KiCad PCB",
-   "doc": 22,
+   "doc": 23,
    "members": [
     {
      "name": "edit",
      "kind": "function",
      "signature": "(board: Path | str) -> AbstractContextManager[Any]",
-     "doc": 23
+     "doc": 24
     }
    ]
   },
@@ -162,13 +168,13 @@
    "name": "kicad_sch",
    "module": "cad.kicad_sch",
    "title": "KiCad schematic",
-   "doc": 24,
+   "doc": 25,
    "members": [
     {
      "name": "edit",
      "kind": "function",
      "signature": "(schematic: Path | str) -> AbstractContextManager[Any]",
-     "doc": 25
+     "doc": 26
     }
    ]
   }
@@ -177,7 +183,7 @@
   {
    "name": "build123d",
    "module": "cad.build123d",
-   "doc": 26,
+   "doc": 27,
    "members": [
     {
      "name": "ClosestPoints",
@@ -190,7 +196,7 @@
      "bases": [
       "RuntimeError"
      ],
-     "doc": 27
+     "doc": 28
     },
     {
      "name": "GeometryIssue",
@@ -206,211 +212,211 @@
      "name": "animation",
      "kind": "function",
      "signature": "(assembly: Any, name: str, *, duration: Any) -> Any",
-     "doc": 28
+     "doc": 29
     },
     {
      "name": "body",
      "kind": "function",
      "signature": "(part: Any, name: str | None = None) -> Any",
-     "doc": 29
+     "doc": 30
     },
     {
      "name": "boundary_edges",
      "kind": "function",
      "signature": "(shell: Shell) -> tuple[Edge, ...]",
-     "doc": 30
+     "doc": 31
     },
     {
      "name": "closest_points",
      "kind": "function",
      "signature": "(a: Shape, b: Shape) -> ClosestPoints",
-     "doc": 31
+     "doc": 32
     },
     {
      "name": "configuration_sequence",
      "kind": "function",
      "signature": "(assembly: Any, name: str, waypoints_or_fn: Any = None, *, sweep: Any = None, duration: Any = None, ease: str = 'cubic', **removed: Any) -> Any",
-     "doc": 32
+     "doc": 33
     },
     {
      "name": "frame",
      "kind": "function",
      "signature": "(part: Any, name: str, location: Any) -> Any",
-     "doc": 33
+     "doc": 34
     },
     {
      "name": "free",
      "kind": "function",
      "signature": "(shape: Any) -> Any",
-     "doc": 34
+     "doc": 35
     },
     {
      "name": "gear_pair",
      "kind": "function",
      "signature": "(assembly: Any, name: str, **joints: Any) -> Any",
-     "doc": 35
+     "doc": 36
     },
     {
      "name": "is_sound",
      "kind": "function",
      "signature": "(shape: Shape) -> bool",
-     "doc": 36
+     "doc": 37
     },
     {
      "name": "limits",
      "kind": "function",
      "signature": "(assembly: Any, joint: str, *, effort: float | None = None, velocity: float | None = None) -> Any",
-     "doc": 37
+     "doc": 38
     },
     {
      "name": "link",
      "kind": "function",
      "signature": "(shape: Any, name: str) -> Any",
-     "doc": 38
+     "doc": 39
     },
     {
      "name": "mass",
      "kind": "function",
      "signature": "(shape: Any, grams: float) -> Any",
-     "doc": 39
+     "doc": 40
     },
     {
      "name": "mass_properties",
      "kind": "function",
      "signature": "(bodies: Iterable[tuple[Solid, float]]) -> MassProperties",
-     "doc": 40
+     "doc": 41
     },
     {
      "name": "materials",
      "kind": "module",
      "module": "cad.build123d.materials",
-     "doc": 41,
+     "doc": 42,
      "members": [
       {
        "name": "soldermask",
        "kind": "function",
        "signature": "(color: Color = 'green', finish: Finish = 'glossy') -> FinishedMaterial",
-       "doc": 42
+       "doc": 43
       },
       {
        "name": "soldermask_green",
        "kind": "function",
        "signature": "() -> FinishedMaterial",
-       "doc": 43
+       "doc": 44
       },
       {
        "name": "soldermask_matte_black",
        "kind": "function",
        "signature": "() -> FinishedMaterial",
-       "doc": 44
+       "doc": 45
       },
       {
        "name": "fr4",
        "kind": "function",
        "signature": "() -> FinishedMaterial",
-       "doc": 45
+       "doc": 46
       },
       {
        "name": "silkscreen",
        "kind": "function",
        "signature": "(color: Color = 'white') -> FinishedMaterial",
-       "doc": 46
+       "doc": 47
       },
       {
        "name": "bare_copper",
        "kind": "function",
        "signature": "(oxidized: bool = False) -> FinishedMaterial",
-       "doc": 47
+       "doc": 48
       },
       {
        "name": "enig",
        "kind": "function",
        "signature": "() -> FinishedMaterial",
-       "doc": 48
+       "doc": 49
       },
       {
        "name": "hasl",
        "kind": "function",
        "signature": "(lead_free: bool = True) -> FinishedMaterial",
-       "doc": 49
+       "doc": 50
       },
       {
        "name": "solder",
        "kind": "function",
        "signature": "() -> FinishedMaterial",
-       "doc": 50
+       "doc": 51
       },
       {
        "name": "mold_compound",
        "kind": "function",
        "signature": "() -> FinishedMaterial",
-       "doc": 51
+       "doc": 52
       },
       {
        "name": "ceramic",
        "kind": "function",
        "signature": "(color: Color = 'white') -> FinishedMaterial",
-       "doc": 52
+       "doc": 53
       },
       {
        "name": "led_lens",
        "kind": "function",
        "signature": "(color: Color = 'clear', diffused: bool = False) -> FinishedMaterial",
-       "doc": 53
+       "doc": 54
       },
       {
        "name": "connector_housing",
        "kind": "function",
        "signature": "(color: Color = 'black') -> FinishedMaterial",
-       "doc": 54
+       "doc": 55
       },
       {
        "name": "anodized",
        "kind": "function",
        "signature": "(color: Color = 'clear', substrate: FinishedMaterial | None = None) -> FinishedMaterial",
-       "doc": 55
+       "doc": 56
       },
       {
        "name": "anodized_black",
        "kind": "function",
        "signature": "() -> FinishedMaterial",
-       "doc": 56
+       "doc": 57
       },
       {
        "name": "powder_coat",
        "kind": "function",
        "signature": "(color: Color = 'black', finish: Sheen = 'satin', substrate: FinishedMaterial | None = None) -> FinishedMaterial",
-       "doc": 57
+       "doc": 58
       },
       {
        "name": "powder_coat_black",
        "kind": "function",
        "signature": "() -> FinishedMaterial",
-       "doc": 58
+       "doc": 59
       },
       {
        "name": "bead_blasted",
        "kind": "function",
        "signature": "(substrate: FinishedMaterial | None = None) -> FinishedMaterial",
-       "doc": 59
+       "doc": 60
       },
       {
        "name": "brushed",
        "kind": "function",
        "signature": "(substrate: FinishedMaterial | None = None) -> FinishedMaterial",
-       "doc": 60
+       "doc": 61
       },
       {
        "name": "zinc_plated",
        "kind": "function",
        "signature": "(passivation: str = 'clear', substrate: FinishedMaterial | None = None) -> FinishedMaterial",
-       "doc": 61
+       "doc": 62
       },
       {
        "name": "black_oxide",
        "kind": "function",
        "signature": "(oiled: bool = True, substrate: FinishedMaterial | None = None) -> FinishedMaterial",
-       "doc": 62
+       "doc": 63
       }
      ]
     },
@@ -418,162 +424,162 @@
      "name": "mechanism_state",
      "kind": "function",
      "signature": "(assembly: Any, name: str, **values: Any) -> Any",
-     "doc": 63
+     "doc": 64
     },
     {
      "name": "memo",
      "kind": "function",
      "signature": "(function: Any = None, /, **options: Any) -> Any",
-     "doc": 64
+     "doc": 65
     },
     {
      "name": "overlap_volume",
      "kind": "function",
      "signature": "(a: Solid | Compound, b: Solid | Compound) -> float",
-     "doc": 65
+     "doc": 66
     },
     {
      "name": "paint",
      "kind": "function",
      "signature": "(shape: Any, faces: Any, color: Any) -> Any",
-     "doc": 66
+     "doc": 67
     },
     {
      "name": "point_mass",
      "kind": "function",
      "signature": "(part: Any, grams: float, at: Any, *, name: str | None = None, inertia: tuple[float, float, float] | None = None) -> Any",
-     "doc": 67
+     "doc": 68
     },
     {
      "name": "posed",
      "kind": "function",
      "signature": "(assembly: Any, state: Any) -> Any",
-     "doc": 68
+     "doc": 69
     },
     {
      "name": "rack_and_pinion_pair",
      "kind": "function",
      "signature": "(assembly: Any, name: str, **joints: Any) -> Any",
-     "doc": 69
+     "doc": 70
     },
     {
      "name": "screw_pair",
      "kind": "function",
      "signature": "(assembly: Any, name: str, **joints: Any) -> Any",
-     "doc": 70
+     "doc": 71
     },
     {
      "name": "self_intersections",
      "kind": "function",
      "signature": "(shape: Shape) -> tuple[GeometryIssue, ...]",
-     "doc": 71
+     "doc": 72
     },
     {
      "name": "topology_errors",
      "kind": "function",
      "signature": "(shape: Shape) -> tuple[GeometryIssue, ...]",
-     "doc": 72
+     "doc": 73
     }
    ]
   },
   {
    "name": "kicad",
    "module": "cad.kicad",
-   "doc": 73
+   "doc": 74
   },
   {
    "name": "trimesh",
    "module": "cad.trimesh",
-   "doc": 74,
+   "doc": 75,
    "members": [
     {
      "name": "orientations",
      "kind": "function",
      "signature": "(mesh: Any, *, units: str = 'mm', angle_limit: float = 45.0) -> dict[str, Any]",
-     "doc": 75
+     "doc": 76
     },
     {
      "name": "printing",
      "kind": "function",
      "signature": "(mesh: Any, *, units: str = 'mm', samples: int = 2000, angle_limit: float = 45.0) -> dict[str, Any]",
-     "doc": 76
+     "doc": 77
     }
    ]
   },
   {
    "name": "mujoco",
    "module": "cad.mujoco",
-   "doc": 77,
+   "doc": 78,
    "members": [
     {
      "name": "collisions",
      "kind": "function",
      "signature": "(spec, part)",
-     "doc": 78
+     "doc": 79
     },
     {
      "name": "decompose",
      "kind": "function",
      "signature": "(spec, part, *, max_hulls=16, threshold=None)",
-     "doc": 79
+     "doc": 80
     },
     {
      "name": "fit",
      "kind": "function",
      "signature": "(spec, part, kind)",
-     "doc": 80
+     "doc": 81
     },
     {
      "name": "parts",
      "kind": "function",
      "signature": "(spec)",
-     "doc": 81
+     "doc": 82
     },
     {
      "name": "save",
      "kind": "function",
      "signature": "(spec, path)",
-     "doc": 82
+     "doc": 83
     },
     {
      "name": "spec",
      "kind": "function",
      "signature": "(thing, *, assets=None, tolerance=None, zero=None)",
-     "doc": 83
+     "doc": 84
     }
    ]
   },
   {
    "name": "coacd",
    "module": "cad.coacd",
-   "doc": 84
+   "doc": 85
   },
   {
    "name": "netgen",
    "module": "cad.netgen",
-   "doc": 85
+   "doc": 86
   },
   {
    "name": "calculix",
    "module": "cad.calculix",
-   "doc": 86
+   "doc": 87
   },
   {
    "name": "blender",
    "module": "cad.blender",
-   "doc": 87,
+   "doc": 88,
    "members": [
     {
      "name": "Clip",
      "kind": "class",
      "signature": "(name: str, kind: str, duration: float)",
-     "doc": 88
+     "doc": 89
     },
     {
      "name": "Model",
      "kind": "class",
      "signature": "(root: bpy.types.Object, roots: list, objects: dict, nodes: dict, clips: dict, box: tuple, fps: int, clip: str | None = None)",
-     "doc": 89,
+     "doc": 90,
      "members": [
       {
        "name": "center",
@@ -589,13 +595,13 @@
        "name": "play",
        "kind": "method",
        "signature": "(name: str | None) -> None",
-       "doc": 90
+       "doc": 91
       },
       {
        "name": "bounds",
        "kind": "method",
        "signature": "() -> tuple",
-       "doc": 91
+       "doc": 92
       }
      ]
     },
@@ -603,7 +609,7 @@
      "name": "load",
      "kind": "function",
      "signature": "(path: str | Path, clip: str | None = None, fps: int = 24) -> Model",
-     "doc": 92
+     "doc": 93
     }
    ]
   }
@@ -617,6 +623,7 @@
   "``cad.xbf``: the XBF document type, the engine's own document, saved as a file, its ``.xbf``\n(``cad.registry``).\n\n``@xbf`` declares a model (``@xbf(name=...)``), and ``@xbf(\"XBF/arm.xbf\")`` has each run save it as that ``.xbf``,\nrelative to the script (bare: ``<name>.xbf`` beside it); its other files are the other types' decorators\n(``@step(\"arm.step\")``), and a shape a program holds is saved as one by ``cad.save(shape, \"plate.xbf\")``.\n``xbf.read(\"vendor/motor.xbf\")`` reads a saved model into a body as a build123d shape, keyed by the file's bytes;\nany other file is refused with the reader that takes it (``step.read``, ``stl.read``). Its script declares its\nparameters with it at a module's top level, ``WALL = xbf.param(\"wall\", 2.0, min=1, max=5)``\n(``cad._engine.parameters.param``, the standard library alone); a value changes in the script, by an edit and a\nrun.\n\nWhat is done to a model's ``.xbf`` is the ``cad`` command's: ``cad export arm.xbf arm.glb``, ``cad snapshot``,\n``cad inspect`` (with ``--interference`` or ``--ranges`` too), ``cad dfm arm.xbf --process cnc`` (or ``sheet``,\n``molding``, ``printing``), which checks it for manufacturing on its exact geometry\n(``cad._internal.manufacturing``), and ``cad fea arm.xbf --study S --out DIR``, a stress study of it\n(``cad._internal.fea.operation``). The file is snapshotted and inspected by its reader (one process per document\nfile, ``cad._engine.readers``), never by the worker that built it: its inspection says the file's state and\nclosure, lists its parameters read-only, and ``made_by`` comes from the record the build wrote in the file\n(``cad._engine.provenance``). A program writes the model it holds, by the handle its call returns, with\n``cad.export(handle, \"arm.glb\")``.\n\nEverything loads on first use: ``import cad.xbf`` imports no CAD kernel (``cad._internal.document_type``).",
   "``@xbf``, ``@xbf(name=...)`` or ``@xbf(\"XBF/arm.xbf\")``: declare a model and the ``.xbf`` each\nrun saves it as, at its path relative to the script, else ``<name>.xbf`` beside it\n(``cad._engine.model.model``). A shape a program holds is saved as a model by ``cad.save(shape,\n\"plate.xbf\")``.",
   "``xbf.read(path)``: a model saved as a file (``.xbf``) as a build123d shape: a copy of its\ngeometry, as ``step.read`` gives a STEP's -- a compound tree of its assembly, every part and group\nnamed, coloured and given its materials (painted faces too) as the document has them,\neach element named as the document names it. Its mechanism and configurations are not\nimported: a part is a part. Read once per worker and held, keyed by the file's bytes, as\n``step.read`` is. The fast way to bring a vendor STEP in: convert it once (``cad export\nvendor.step vendor.xbf``) and read the xbf. Any other file is refused by name, with\nthe reader that takes it (``step.read``, ``stl.read``).",
+  "Declare a parameter of this script's models: ``WALL = xbf.param(\"wall\", 2.0, min=1, max=5)``.\n\nReturns ``default`` unchanged, the plain number the script goes on with. An ``int`` default declares an\ninteger parameter, a ``float`` default a float one; ``min`` and ``max`` bound the values it may be\ngiven, ``step`` is how far a control moves it, ``unit`` (``\"mm\"`` or ``\"deg\"``) what it is shown in.\n``name`` is a lower-case identifier, one declaration per name in a run. A parameter is declared at a\nmodule's top level: a body can be replayed without running, and a declaration inside one would be\nlost. A build records each declaration in the model's document, where the CAD Viewer lists them;\nthe value changes only in the code: an edit and a run (the agent's, where a person chose the value in the\nCAD Viewer and sent it in a prompt). (The one load that returns another number is a page's preview, in the\nengine's worker: the value a person is trying, which no document and no file keeps.)",
   "``cad.step``: the STEP document type, an ISO 10303 (AP242) exchange file (``cad.registry``).\n\n``@step(\"arm.step\")`` declares a model's STEP file; ``step.read(path)`` reads one into a model.\nWhat is done to a STEP is the ``cad`` command's: ``cad export arm.step arm.glb``, ``cad snapshot``, ``cad inspect``\n(with ``--interference`` or ``--ranges`` too), ``cad dfm arm.step --process cnc`` (or ``sheet``, ``molding``,\n``printing``), its manufacturing check on its exact geometry, with the build123d integration\n(``cad._internal.manufacturing``), and ``cad fea arm.step --study S --out DIR``, a stress study of its part or\nbonded assembly (with no study, the parts, pairs and faces a study names), with the kernel, netgen and calculix\nintegrations (``cad._internal.fea.operation``).\n\nEverything loads on first use: ``import cad.step`` imports no CAD kernel (``cad._internal.document_type``).",
   "Write a .step file. On a function: declare the file it writes and nothing else, @step('path.step') or out=, relative to the script; with none (@step, @step()), <name>.step beside the script, the model's name= or its function's. Decoration builds nothing. A shape a program holds is written as this file by cad.export(shape, 'path.step'), relative to the calling script's folder.",
   "A STEP file as a build123d shape: a compound tree of its assembly, every part and\ngroup labelled, coloured and given its material as the file has them. Parsed once per\nworker and held, in a reader process of the build's (its working memory never the\nworker's): a later build's read of the same bytes is the memo's hit, the same objects.",

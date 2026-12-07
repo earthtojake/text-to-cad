@@ -8,9 +8,10 @@ declares, never a guess:
 * the root's ``__all__`` (``__version__``, ``CadDeprecationWarning``, the two verbs on what a program holds:
   ``export``, ``save``) and its document types, one object each (``cad.registry.DOCUMENT_TYPES``; an earlier spelling, an alias, is left
   out as the root's ``__all__`` leaves it out);
-* of each document type, what its registry entry gives it -- its decorator, its reader and its edit -- and whatever
-  else its package's own ``__all__`` names (``cad._internal.document_type``); what is done to its files is the
-  ``cad`` command's, and no name of the library's;
+* of each document type, what its registry entry gives it -- its decorator, its reader and its edit --, what a
+  script declares with it (``xbf.param``) and whatever else its package's own ``__all__`` names
+  (``cad._internal.document_type``); what is done to its files is the ``cad`` command's, and no name of the
+  library's;
 * each integration's namespace (``cad.registry.INTEGRATIONS``, in its order) and the names its ``__all__``
   declares, a public submodule's (``cad.build123d.materials``) with its own ``__all__``.
 
@@ -343,8 +344,8 @@ def _static_member(module: str, name: str) -> dict[str, Any]:
 # --- the document types, read at run time ------------------------------------------------------------------
 
 def _type_members(entry: Any) -> list[dict[str, Any]]:
-    """A document type's names: its decorator, its reader, its edit, then whatever else its package's ``__all__``
-    declares."""
+    """A document type's names: its decorator, its reader, its edit, what a script declares with it (``xbf.param``),
+    then whatever else its package's ``__all__`` declares."""
     import cad
     from cad._engine import model as engine_model
 
@@ -360,7 +361,7 @@ def _type_members(entry: Any) -> list[dict[str, Any]]:
             maker = getattr(engine_model, entry.id)
             signature, doc = _runtime_signature(maker), _doc(maker.__doc__)
         members.append({"name": entry.id, "kind": "decorator", "signature": signature, "doc": doc})
-    names = [*(["read"] if entry.reader else []), *(["edit"] if entry.edit else [])]
+    names = owner._names()
     names += sorted(set(getattr(owner, "__all__", ())) - set(names))
     for name in names:
         value = getattr(owner, name)

@@ -89,8 +89,7 @@ class DocumentType(types.ModuleType):
             pass
         from cad.registry import VERBS, operation_for
 
-        has = [*([entry.id] if entry.decorator else []), *(["read"] if entry.reader else []),
-               *(["edit"] if entry.edit is not None else []), *self._declarations]
+        has = [*([entry.id] if entry.decorator else []), *self._names()]
         verbs = [f"cad {verb}" for verb in VERBS if operation_for(verb, entry.id) is not None]
         takes = f"{', '.join(verbs[:-1])} and {verbs[-1]}" if len(verbs) > 1 else verbs[0]
         raise AttributeError(f"cad.{entry.id} has no {name!r}; it has {', '.join(has) or 'no names of its own'}, and "
@@ -101,10 +100,16 @@ class DocumentType(types.ModuleType):
     #: What a script declares with the type beside its decorator, by name: none but the model's (``ModelType``).
     _declarations: tuple[str, ...] = ()
 
-    def __dir__(self) -> list[str]:
+    def _names(self) -> list[str]:
+        """The names the type has beside its decorator: its reader, its edit and what a script declares with it."""
         entry = self.entry
-        names = {*super().__dir__(), *(["read"] if entry.reader else []), *self._declarations}
-        return sorted(name for name in names if not name.startswith("_") or name.startswith("__"))
+        return [*(["read"] if entry.reader else []), *(["edit"] if entry.edit is not None else []),
+                *self._declarations]
+
+    def __dir__(self) -> list[str]:
+        """Its names (``_names``) and Python's own: what ``dir()`` and completion offer, nothing of its package's
+        imports."""
+        return sorted({*(name for name in super().__dir__() if name.startswith("__")), *self._names()})
 
     def __repr__(self) -> str:
         entry = self.entry
