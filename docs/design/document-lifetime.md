@@ -65,7 +65,7 @@ when a person pins it (`pinned`, kept only while true), and when a command or th
 its file is, and when `cad push` pushes it (`remote`: its file on each remote and, once shared, its share) or `cad clone`
 writes it (`origin`: the link it came from) ([sharing.md](sharing.md), **What is kept**). Nothing else makes one: not an export, not a folder's listing, not a picture, not a count.
 `reached` is kept only while a page named the file by another path that still reaches it (a file in a linked
-folder is in the project it was reached in). An entry goes once a write of the library finds its file gone, unless it is pinned or a share of it is live
+folder is in the project it was reached in). An entry goes once a write of the library finds its file gone, unless it is pinned
 (`library._kept`): a pinned file comes back with its file (**Forgetting**).
 Recents is every entry (`GET /api/home?place=recents`, `cad._viewer.home`): pinned first, then by last
 activity, the later of a row's `opened` and `updated` (the file's time on disk), with the file's size from the
@@ -184,7 +184,7 @@ file is the document until a run builds it again.
 **Forgetting.** cad deletes no document: a document is its file, and deleting a file is the person's own act,
 after which its id names nothing. The library keeps an entry for every file it knows, and Recents lists 200 of them at
 most (starred first, then the latest); the entry of a file that is gone is listed `gone` until a write of the library finds it gone, and then
-goes, unless it is starred or a share of it is live (**The library**). Nothing a page asks forgets a file that is
+goes, unless it is starred (**The library**). Nothing a page asks forgets a file that is
 there: what a person takes back is its star (`POST /api/home`'s `unstar`). No file is touched, nor what the cache
 derived of its bytes (its note, its kept checks), which is the file's whether or not Recents lists it.
 A file in a project's folder stays on its folder's page: the folder lists it. An

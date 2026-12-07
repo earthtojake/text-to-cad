@@ -1,6 +1,6 @@
 """The library file (the project folders, the files a person opened, pinned, built, shared or forked) and the note
 the cache keeps of a file: one entry of one file, written whole under one lock, readable by this user alone; a shared
-file's entry kept while a share of it is live, its expired shares going as the library is written; a note that holds
+file's entry kept while it is pinned or its file is there, as any entry is; a note that holds
 for one version of its file; and what 0.11.17 kept, a record per document, carried once and removed."""
 
 from __future__ import annotations
