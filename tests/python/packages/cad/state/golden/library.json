@@ -8,7 +8,6 @@
     },
     "<id:copy>": {
       "created": 1764000000.0,
-      "imported": "https://cad.fun/BBBBBBBBBBBBBBBBBBBBBB",
       "origin": {
         "id": "CCCCCCCCCCCCCCCCCCCCCC",
         "link": "https://cad.fun/p/CCCCCCCCCCCCCCCCCCCCCC",
@@ -35,14 +34,6 @@
             "id": "SSSSSSSSSSSSSSSSSSSSSS",
             "link": "https://cad.fun/p/SSSSSSSSSSSSSSSSSSSSSS"
           }
-        }
-      },
-      "shares": {
-        "https://cad.fun": {
-          "delete": "ddddddddddddddddddddddddddddddddddddddddddd",
-          "expires": "2999-01-01T00:00:00Z",
-          "link": "https://cad.fun/AAAAAAAAAAAAAAAAAAAAAA",
-          "write": "wwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwww"
         }
       }
     }

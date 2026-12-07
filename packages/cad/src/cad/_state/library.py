@@ -10,11 +10,7 @@
                                                             "share": {"id": "<share id>",
                                                                       "link": "https://cad.fun/p/<share id>"}}},
                              "origin": {"link": "https://cad.fun/p/<document id>", "owned": true,
-                                        "id": "<document id>", "name": "plate.xbf"},
-                             "shares": {"https://cad.fun": {"link": "https://cad.fun/<share id>",
-                                                            "write": "<write secret>", "delete": "<delete secret>",
-                                                            "expires": "2026-12-01T10:00:00Z"}},
-                             "imported": "https://cad.fun/<share id>"}}}
+                                        "id": "<document id>", "name": "plate.xbf"}}}}
 
 A project is a folder a person opened as one, keyed by ``ids.derived_id`` of its canonical ``root``. A file is
 a CAD file a page opened, a person pinned, a run wrote as a model's ``.xbf``, ``cad push`` pushed or ``cad clone``
@@ -24,12 +20,9 @@ reaches it (a file in a linked folder); ``remote`` only once it is pushed, by ea
 (the document's id, the file's name and the revision last pushed) and, once shared, the share's id and link;
 ``origin`` only for a file a clone wrote, the link it came from and whether the account owns it, with, of one it
 owns, its document's id and its file's name, which a push of it commits to again. ``cad._share.sharing`` keeps
-both. ``shares`` and ``imported`` are an earlier release's, still read: a share it made, by each share service's
-origin (the share's view link, its two keys and when it expires), while it is live, and the share's view link a
-file it imported came from, which then names it here. Nothing else is kept of a document: it is its file, and
-everything said of it is read from the file or worked out from its path. An entry goes with any write once its file is gone, unless it is pinned
-or a share of it is live: a pinned file comes back with its file. A share past its expiry goes from its entry as the library is written. The
-file is this user's alone to read or write (0600 where the system has modes), since it holds the shares' keys.
+both. Nothing else is kept of a document: it is its file, and everything said of it is read from the file or worked
+out from its path. An entry goes with any write once its file is gone, unless it is pinned: a pinned file comes back
+with its file. The file is this user's alone to read or write (0600 where the system has modes).
 
 ``<cache>/documents/<id>/note.json`` (``places.cache_dir``) is what was last seen of the file of that id, with
 ``picture.png`` beside it::
@@ -65,7 +58,6 @@ import json
 import os
 import sys
 import time
-from datetime import datetime, timezone
 from pathlib import Path
 from typing import Any, Callable
 
@@ -73,11 +65,11 @@ from cad._engine.ids import canonical, derived_id, file_id, is_id
 from cad._state import file_lock
 from cad._state.folder import Folder, file_version, lock
 
-__all__ = ["LIBRARY", "Library", "Notes", "live", "notes_written", "reaching"]
+__all__ = ["LIBRARY", "Library", "Notes", "notes_written", "reaching"]
 
 LIBRARY = "library.json"
 SCHEMA = 1
-# The library holds the keys of the person's shares: this user's alone to read or write.
+# The library: this user's alone to read or write.
 MODE = 0o600
 # Where the cache keeps what it derived of the file of an id: its note and picture here, its kept checks and a
 # board's kept exports beside them.
@@ -115,27 +107,9 @@ def reaching(given: Any, path: str) -> str | None:
         return None
 
 
-def live(share: Any) -> bool:
-    """Whether ``share`` (an entry's of ``shares``) is before its expiry, as the share service said it."""
-    try:
-        when = datetime.fromisoformat(str((share or {}).get("expires")).replace("Z", "+00:00"))
-    except (AttributeError, ValueError):
-        return False
-    if when.tzinfo is None:
-        when = when.replace(tzinfo=timezone.utc)
-    return when > datetime.now(timezone.utc)
-
-
 def _kept(entry: dict[str, Any]) -> bool:
-    """Whether a file's ``entry`` stays as the library is written: pinned, its file there, or a share of it live.
-    Its shares past their expiry go from it here."""
-    shares = entry.get("shares")
-    if isinstance(shares, dict):
-        for service in [service for service, share in shares.items() if not live(share)]:
-            del shares[service]
-        if not shares:
-            del entry["shares"]
-    return bool(entry.get("pinned")) or os.path.isfile(entry["path"]) or bool(entry.get("shares"))
+    """Whether a file's ``entry`` stays as the library is written: pinned, or its file there."""
+    return bool(entry.get("pinned")) or os.path.isfile(entry["path"])
 
 
 def _empty() -> dict[str, Any]:
@@ -242,8 +216,8 @@ class Library:
 
     def update(self, fn: Callable[[dict[str, Any]], Any]) -> dict[str, Any]:
         """``fn(the library)`` changes it in place, under the state folder's one lock with the file read again
-        under it; written when it differs, without the entries that are not pinned, whose file is gone and of which
-        no share is live (``_kept``), and readable by this user alone (``MODE``). Every field the library holds that
+        under it; written when it differs, without the entries that are not pinned and whose file is gone
+        (``_kept``), and readable by this user alone (``MODE``). Every field the library holds that
         ``fn`` does not change stays as it is, those of a release that knows more included (the module). ``fn`` may
         run another change of the library: it joins this one. The library as it is then; ``OSError`` where the
         state folder cannot be written."""

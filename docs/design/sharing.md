@@ -369,8 +369,6 @@ reads here as a local page's does:
   `remote` in the library;
 - **else a clone of it**: the file of the clone's the link is of, by its entry's `origin`, whose file is there; a
   model's `.xbf` is there with nothing run;
-- **else**, of an earlier share's link, the file an earlier release shared under it or imported from it (an entry's
-  `shares` or `imported`);
 - **else** -- none, or one whose file is gone -- it is refused in one line, ``<link> is a shared model this computer
   has no copy of: run `cad clone <link>`.`` (`not_found`, exit 2, with `next`).
 
@@ -405,9 +403,7 @@ id and its file's name there, which a push of it commits to again; one entry hol
  "origin": {"link": "https://cad.fun/p/<document id>", "owned": true, "id": "<document id>", "name": "arm/XBF/arm.xbf"}}
 ```
 
-An earlier release's `shares` (each share service's view link, its two keys and its expiry) and `imported` (the share's
-view link an import came from) are read as they are, and kept: such a link still names its file here, and an entry
-whose file is gone stays while such a share lives, until its expiry. The library holds no secret of a push: the account's tokens are the keychain's
+The library holds no secret of a push: the account's tokens are the keychain's
 (**The account**). What a command says of a push is worked out from there and from the remote's answer. The command
 is counted as any command is, nothing of the push.
 

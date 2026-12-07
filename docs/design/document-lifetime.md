@@ -63,8 +63,7 @@ function of the path, never read back as its authority. An entry is made when a 
 when a person pins it (`pinned`, kept only while true), and when a command or the viewer first finds a model's
 `.xbf` by the id its build recorded (**An id's path**), so a model a run just built answers its page's link wherever
 its file is, and when `cad push` pushes it (`remote`: its file on each remote and, once shared, its share) or `cad clone`
-writes it (`origin`: the link it came from) ([sharing.md](sharing.md), **What is kept**). An earlier release's `shares`
-and `imported` are still read. Nothing else makes one: not an export, not a folder's listing, not a picture, not a count.
+writes it (`origin`: the link it came from) ([sharing.md](sharing.md), **What is kept**). Nothing else makes one: not an export, not a folder's listing, not a picture, not a count.
 `reached` is kept only while a page named the file by another path that still reaches it (a file in a linked
 folder is in the project it was reached in). An entry goes once a write of the library finds its file gone, unless it is pinned or a share of it is live
 (`library._kept`): a pinned file comes back with its file (**Forgetting**).

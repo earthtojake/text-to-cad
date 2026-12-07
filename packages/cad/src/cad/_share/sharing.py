@@ -2067,8 +2067,7 @@ def copy_of(link: Link) -> str:
     """The path of this computer's copy of what ``link`` names, as the library holds it: the file pushed as the
     document of the page's id, or shared under it (an entry's ``remote``: which of the two the id is, the library's
     ids say, never the link); else the file a clone of it wrote (an entry's
-    ``origin``), there still; else, of an earlier share's link, the file an earlier release shared under it or
-    imported from it (an entry's ``shares`` or ``imported``). ``NoCopy``, in a line naming the clone that makes one,
+    ``origin``), there still. ``NoCopy``, in a line naming the clone that makes one,
     for a link this computer has no copy of."""
     command = f"cad clone {link.view}"
     for entry in _library().read()["files"].values():
@@ -2087,11 +2086,6 @@ def copy_of(link: Link) -> str:
         cloned = entry.get("origin")
         if isinstance(cloned, dict) and _same(cloned.get("link"), link):
             return path
-        if link.kind == "legacy":
-            earlier = entry.get("shares")
-            shared = earlier.get(link.origin) if isinstance(earlier, dict) else None
-            if (isinstance(shared, dict) and _same(shared.get("link"), link)) or _same(entry.get("imported"), link):
-                return path
     raise NoCopy(f"{link.view} is a shared model this computer has no copy of: run `{command}`.", (command,))
 
 
