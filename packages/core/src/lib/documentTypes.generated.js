@@ -126,7 +126,8 @@ export const DOCUMENT_TYPE_REGISTRY = Object.freeze({
       "view": "drawing",
       "operations": [
         "snapshot",
-        "dfm"
+        "dfm",
+        "validate"
       ],
       "decorator": true,
       "held": false

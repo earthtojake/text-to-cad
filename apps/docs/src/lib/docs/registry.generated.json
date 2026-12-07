@@ -420,6 +420,13 @@
       ],
       "operations": [
         {
+          "name": "validate",
+          "summary": "check it as a drawing: its units set, nothing of no length or drawn twice, every cut profile closed",
+          "integration": "build123d",
+          "engine": false,
+          "files": []
+        },
+        {
           "name": "snapshot",
           "summary": "draw it as the viewer does, into a PNG",
           "integration": "build123d",

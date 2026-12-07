@@ -71,8 +71,7 @@ def _refuse_other_file(integration: str, operation: str, source: str) -> None:
         if found is not None:
             from cad.registry import operation_for
 
-            check = "inspect" if operation_for("inspect", found.id) == "validate" else \
-                "dfm" if operation_for("dfm", found.id) else "inspect" if operation_for("inspect", found.id) else None
+            check = "dfm" if operation_for("dfm", found.id) else "inspect" if operation_for("inspect", found.id) else None
             raise Failure(f"{source} is a {found.id}, not a file cad {integration} {operation} takes "
                           f"({' or '.join(takes)})" + (f": cad {check} takes it" if check else ""), "wrong_type")
         raise Failure(f"{source} is not a file cad {integration} {operation} takes: it takes "

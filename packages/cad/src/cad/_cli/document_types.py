@@ -138,6 +138,48 @@ def _generated(document_type: str, operation: str) -> Callable[[list[str], str],
     return run
 
 
+def _validate_with(document_type: str, integration: str) -> Callable[[list[str], str], int]:
+    """A type's check whose reader is an integration's (``cad inspect plate.dxf``: ezdxf is the build123d
+    integration's): run here when this environment holds it, else in the environment that does
+    (``cad._envs.integration_env``), its file refused here first."""
+
+    def run(argv: list[str], prog: str) -> int:
+        from cad._envs import integration_env
+        from cad.results import CheckFinding, CheckResult
+        from cad._cli.from_function import (
+            JSON_FLAG_DEST,
+            _call_arguments,
+            _explicit_option_dests,
+            _verb,
+            emit,
+            generated_parser,
+        )
+
+        target = (document_type, "validate")
+        if integration_env.carries(integration):
+            return _checked(document_type, target, argv, prog)
+        parser = _present(_typed(generated_parser(target, prog=prog), document_type, "validate",
+                                 _first_parameter(target)))
+        parsed = parser.parse_args(argv)
+        positional, keywords = _call_arguments(_verb(target), parsed,
+                                               explicit_keywords=_explicit_option_dests(parser, argv))
+
+        def said(line: str) -> None:
+            print(f"{prog}: {line}", file=sys.stderr, flush=True)
+
+        def checked() -> CheckResult:
+            python = integration_env.environment(integration, said)
+            found = integration_env.call(python, document_type, "validate", [_named(value) for value in positional],
+                                         keywords)
+            return CheckResult(ok=bool(found["ok"]), path=Path(found["path"]),
+                               findings=tuple(CheckFinding(**finding) for finding in found.get("findings") or ()),
+                               summary=str(found.get("summary") or ""), measurements=found.get("measurements") or {})
+
+        return emit(checked, prog=prog, as_json=bool(getattr(parsed, JSON_FLAG_DEST)), verbose_hint=False)
+
+    return run
+
+
 def _engine(verb: str, document_type: str) -> Callable[[list[str], str], int]:
     """An operation that is one of the engine's verbs, run for a source of this type."""
 
@@ -827,6 +869,8 @@ for _entry in DOCUMENT_TYPES.values():
             OPERATIONS[(_entry.id, _name)] = _ranges(_entry.id)
         elif (_entry.id, _name) == ("urdf", "validate"):
             OPERATIONS[(_entry.id, _name)] = _urdf_validate
+        elif _name == "validate" and _entry.operation(_name).integration:
+            OPERATIONS[(_entry.id, _name)] = _validate_with(_entry.id, _entry.operation(_name).integration)
         else:
             OPERATIONS[(_entry.id, _name)] = _generated(_entry.id, _name)
 del _entry, _name

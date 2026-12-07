@@ -35,9 +35,10 @@ PUBLIC_SURFACE: dict[str, tuple[str, ...]] = {
     "cad.urdf": (),
     "cad.srdf": (),
 }
-# The robot descriptions' checks, what ``cad inspect`` of each runs: fully annotated, the SRDF's derivable (a
-# mirror's), the URDF's not (an adapter's: ``--packages NAME=PATH`` repeats).
-CHECKS: dict[tuple[str, str], bool] = {("urdf", "validate"): False, ("srdf", "validate"): True}
+# The robot descriptions' checks and a DXF's, what ``cad inspect`` of each runs: fully annotated, the SRDF's and the
+# DXF's derivable (a mirror's), the URDF's not (an adapter's: ``--packages NAME=PATH`` repeats).
+CHECKS: dict[tuple[str, str], bool] = {("urdf", "validate"): False, ("srdf", "validate"): True,
+                                       ("dxf", "validate"): True}
 
 # The file each verb's command lines below name, by type: the verb's runner is its type's.
 FILE = {"xbf": "part.xbf", "step": "part.step", "stl": "part.stl", "glb": "part.glb", "threemf": "part.3mf",
@@ -58,6 +59,8 @@ MIRRORS: dict[str, tuple[str, str]] = {
     "kicad drc": ("kicad", "drc"),
     "kicad erc": ("kicad", "erc"),
     "inspect srdf": ("srdf", "validate"),
+    # A DXF's drawing checks, the ones an export runs on the DXF it writes.
+    "inspect dxf": ("dxf", "validate"),
     # A 3D type's manufacturing check, and a DXF's as a sheet's cut file: one signature for every type.
     **{f"dfm {document_type}": (document_type, "dfm")
        for document_type in ("xbf", "step", "stl", "glb", "threemf", "dxf")},
@@ -255,7 +258,7 @@ class Manifest(unittest.TestCase):
                                         "threemf and dxf files"),
                 (("fea", "part.stl"), "part.stl is an stl, which has no fea: cad fea takes xbf and step files"),
                 (("inspect", "part.stl"), "part.stl is an stl, which has no inspect: cad inspect takes xbf, step, glb, "
-                                          "urdf and srdf files"),
+                                          "dxf, urdf and srdf files"),
                 (("inspect", "part.glb", "--ranges"), "part.glb is a glb, which has no inspect --ranges: cad inspect "
                                                       "--ranges takes xbf and step files"),
                 (("dfm", "board.kicad_pcb"), "board.kicad_pcb is a kicad_pcb: cad dfm checks that a part can be made; "

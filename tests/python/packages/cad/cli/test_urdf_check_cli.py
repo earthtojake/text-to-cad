@@ -127,7 +127,7 @@ class UrdfValidateCliTests(unittest.TestCase):
         exit_code, output = self._run(str(path))
         self.assertEqual(exit_code, 2)
         self.assertIn("robot.txt is not a file cad inspect takes: it takes a file (.xbf, .step, .stp, .glb, "
-                      ".urdf or .srdf) or a link", output)
+                      ".dxf, .urdf or .srdf) or a link", output)
 
     def test_a_package_root_that_is_no_pair_is_refused_by_its_flag(self) -> None:
         urdf_path = self._write("robot.urdf", VALID_URDF)

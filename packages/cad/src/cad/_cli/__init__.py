@@ -76,8 +76,8 @@ del _observers
 _COMMANDS: dict[str, tuple[str, str]] = {
     # The verbs on a file, its type by its suffix (``cad._cli.verbs``).
     "export": ("cad._cli.export", "write a file to DST: a file by its suffix, a folder or a .zip"),
-    "inspect": ("cad._cli.inspect_", "what a document holds; a robot description's check; --interference, "
-                                            "--ranges"),
+    "inspect": ("cad._cli.inspect_", "what a document holds; a robot description's or a DXF's check; "
+                                            "--interference, --ranges"),
     "snapshot": ("cad._cli.snapshot", "draw a file as the viewer does, into a PNG"),
     "dfm": ("cad._cli.dfm", "check that a part can be made, by CNC, sheet metal, molding or 3D printing"),
     "fea": ("cad._cli.fea", "a linear static stress study of a part or a bonded assembly"),

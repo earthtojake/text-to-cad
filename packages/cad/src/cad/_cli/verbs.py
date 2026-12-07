@@ -34,8 +34,8 @@ VERBS = ("export", "inspect", "snapshot", "dfm", "fea")
 SUMMARIES = {
     "export": "write a file to one destination, what DST says: a file by its suffix, or of a KiCad file a folder or a "
               ".zip too (--as KIND where DST cannot say it)",
-    "inspect": "what a document holds, or a ref in it; a robot description's conformance check; --interference: which "
-               "parts share volume; --ranges: each joint's stops",
+    "inspect": "what a document holds, or a ref in it; a robot description's conformance check; a DXF's drawing "
+               "checks; --interference: which parts share volume; --ranges: each joint's stops",
     "snapshot": "draw a file as the viewer does, into a PNG",
     "dfm": "check that a part can be made: CNC, sheet metal, injection molding or 3D printing, against general, cited "
            "rules",
@@ -49,7 +49,8 @@ USAGES = {
                 "cad inspect FILE --interference [--pose POSE]... [--fit A B]... [--min-volume MM3] [--json]",
                 "cad inspect FILE --ranges [--step STEP] [--clearance MM] [--joint NAME]... [--verbose] [--json]",
                 "cad inspect ROBOT.urdf [--packages NAME=PATH]... [--strict] [--verbose] [--json]",
-                "cad inspect ROBOT.srdf [--urdf URDF] [--strict] [--verbose] [--json]"),
+                "cad inspect ROBOT.srdf [--urdf URDF] [--strict] [--verbose] [--json]",
+                "cad inspect PLATE.dxf [--strict] [--json]"),
     "snapshot": ("cad snapshot SRC OUT.png [options]", "cad snapshot --job PACKET [SRC] [--out DIR] [options]"),
     "dfm": ("cad dfm FILE [--process cnc|sheet|molding|printing] [the process's options] [--material M] [--strict] "
             "[--json]",),

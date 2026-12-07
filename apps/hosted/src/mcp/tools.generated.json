@@ -4,7 +4,7 @@
    "name": "cad_inspect",
    "title": "cad inspect",
    "command": "inspect",
-   "description": "What a document holds, or a ref in it; a robot description's conformance check; --interference: which parts share volume; --ranges: each joint's stops. Runs `cad inspect` with --json and answers its JSON. Its forms: cad inspect FILE [REF] [--query Q] [--json]; cad inspect FILE --interference [--pose POSE]... [--fit A B]... [--min-volume MM3] [--json]; cad inspect FILE --ranges [--step STEP] [--clearance MM] [--joint NAME]... [--verbose] [--json]; cad inspect ROBOT.urdf [--packages NAME=PATH]... [--strict] [--verbose] [--json]; cad inspect ROBOT.srdf [--urdf URDF] [--strict] [--verbose] [--json]. Each option is the argument of its name (--min-volume is min_volume), one that repeats an array.",
+   "description": "What a document holds, or a ref in it; a robot description's conformance check; a DXF's drawing checks; --interference: which parts share volume; --ranges: each joint's stops. Runs `cad inspect` with --json and answers its JSON. Its forms: cad inspect FILE [REF] [--query Q] [--json]; cad inspect FILE --interference [--pose POSE]... [--fit A B]... [--min-volume MM3] [--json]; cad inspect FILE --ranges [--step STEP] [--clearance MM] [--joint NAME]... [--verbose] [--json]; cad inspect ROBOT.urdf [--packages NAME=PATH]... [--strict] [--verbose] [--json]; cad inspect ROBOT.srdf [--urdf URDF] [--strict] [--verbose] [--json]; cad inspect PLATE.dxf [--strict] [--json]. Each option is the argument of its name (--min-volume is min_volume), one that repeats an array.",
    "servers": [
     "local",
     "hosted"
@@ -37,7 +37,7 @@
      "required": true,
      "schema": {
       "type": "string",
-      "description": "the file, its type by its suffix: .xbf, .step, .stp, .glb, .urdf or .srdf, a model's .xbf read as the file it is; or a link: a page of this computer's viewer (the link cad viewer prints), or a cad.fun page (https://cad.fun/p/<id>), which names this computer's copy of it: the file pushed or shared, or the copy cad clone wrote. A path is absolute."
+      "description": "the file, its type by its suffix: .xbf, .step, .stp, .glb, .dxf, .urdf or .srdf, a model's .xbf read as the file it is; or a link: a page of this computer's viewer (the link cad viewer prints), or a cad.fun page (https://cad.fun/p/<id>), which names this computer's copy of it: the file pushed or shared, or the copy cad clone wrote. A path is absolute."
      }
     },
     {

@@ -29,7 +29,7 @@ TYPES = {
     "stl": ("export", "snapshot", "dfm"),
     "glb": ("export", "inspect", "snapshot", "dfm"),
     "threemf": ("export", "snapshot", "dfm"),
-    "dxf": ("snapshot", "dfm"),
+    "dxf": ("inspect", "snapshot", "dfm"),
     "urdf": ("inspect", "snapshot"),
     "srdf": ("inspect", "snapshot"),
     "kicad_pcb": ("export",),
@@ -197,11 +197,11 @@ class TheCommandTable(unittest.TestCase):
                                           **state})
         code, _, err = _run(["inspect", "robot.txt"])
         self.assertEqual((code, err), (2, "cad inspect: robot.txt is not a file cad inspect takes: it takes a file "
-                                          "(.xbf, .step, .stp, .glb, .urdf or .srdf) or a link\n"))
+                                          "(.xbf, .step, .stp, .glb, .dxf, .urdf or .srdf) or a link\n"))
         # An .xml is no document type: a MuJoCo model's file, which its integration's command takes.
         code, _, err = _run(["inspect", "robot.xml"])
         self.assertEqual((code, err), (2, "cad inspect: robot.xml is not a file cad inspect takes: it takes a file "
-                                          "(.xbf, .step, .stp, .glb, .urdf or .srdf) or a link (cad mujoco check takes "
+                                          "(.xbf, .step, .stp, .glb, .dxf, .urdf or .srdf) or a link (cad mujoco check takes "
                                           ".xml and .mjcf)\n"))
 
     def test_a_file_whose_path_holds_a_hash_is_its_type_s(self) -> None:
@@ -259,7 +259,7 @@ class TheCommandTable(unittest.TestCase):
         self.assertEqual(("step", "solve", None), resolve("fea", ["arm.STP"]))
         code, _, err = _run(["inspect", "arm"])
         self.assertEqual((code, err), (2, "cad inspect: arm is not a file cad inspect takes: it takes a file (.xbf, "
-                                          ".step, .stp, .glb, .urdf or .srdf) or a link\n"))
+                                          ".step, .stp, .glb, .dxf, .urdf or .srdf) or a link\n"))
         code, _, err = _run(["mujoco", "check", "arm.xbf"])
         self.assertEqual((code, err), (2, "cad mujoco check: arm.xbf is a xbf, not a file cad mujoco check takes (.xml "
                                           "or .mjcf): cad dfm takes it\n"))

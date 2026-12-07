@@ -14,11 +14,11 @@ content it provides. The **operations** are a closed set (``OPERATIONS``), what 
 verb: ``export``, ``snapshot`` and ``inspect``, each its verb's, and the rest named for what they do --
 ``dfm`` a 3D type's manufacturing check, ``interference`` a B-rep type's check that no two parts share volume,
 ``solve`` a B-rep type's stress study, ``ranges`` a mechanism's joint stops found from its geometry,
-``validate`` a robot description's conformance check.
+``validate`` a robot description's conformance check and a DXF's drawing checks.
 
 The **verbs** are what the ``cad`` command and the library name them by (``VERBS``): ``cad <verb> FILE`` and
 ``cad.<verb>``, one to one, each running the operation the file's type has for it -- ``cad export`` a type's
-``export``, ``cad inspect`` its ``inspect`` (a robot description's ``validate``; with ``--interference`` or
+``export``, ``cad inspect`` its ``inspect`` (a robot description's or a DXF's ``validate``; with ``--interference`` or
 ``--ranges``, ``interference=`` or ``ranges=``, those checks: ``MODES``), ``cad snapshot``, ``cad dfm`` and
 ``cad fea``, a B-rep type's ``solve`` (``operation_for``). KiCad's design rule check of a board and its
 electrical rules check of a schematic are the kicad integration's operations, ``drc`` and ``erc``
@@ -57,7 +57,8 @@ __all__ = ["ALIASES", "DOCUMENT_TYPES", "FILE_OPERATIONS", "INSTEAD", "INTEGRATI
 #: sense.
 OPERATIONS = ("export", "snapshot", "inspect", "dfm", "interference", "solve", "ranges", "validate")
 #: The verbs on a file, ``cad <verb> FILE`` and ``cad.<verb>``, each with the operations it runs, the first a
-#: file's type has (``operation_for``): ``inspect`` a robot description's ``validate``, ``fea`` the stress study.
+#: file's type has (``operation_for``): ``inspect`` a robot description's or a DXF's ``validate``, ``fea`` the stress
+#: study.
 VERBS: Mapping[str, tuple[str, ...]] = MappingProxyType({
     "export": ("export",), "inspect": ("inspect", "validate"), "snapshot": ("snapshot",), "dfm": ("dfm",),
     "fea": ("solve",)})
@@ -359,7 +360,9 @@ _TYPES = (
         (_EXPORT_MESH, _SNAPSHOT, _DFM_MESH), decorator=True, wire="3mf"),
     DocumentTypeEntry(
         "dxf", "DXF", "a 2D drawing of a planar document", (".dxf",), "application/dxf", "drawing",
-        ("2D geometry", "layers"), (_SNAPSHOT, _DFM_CUT), decorator=True),
+        ("2D geometry", "layers"),
+        (Operation("validate", "check it as a drawing: its units set, nothing of no length or drawn twice, every "
+                               "cut profile closed", _KERNEL), _SNAPSHOT, _DFM_CUT), decorator=True),
     DocumentTypeEntry(
         "urdf", "URDF", "a robot description (ROS's Unified Robot Description Format)", (".urdf",),
         "application/xml; charset=utf-8", "robot", ("links", "joints", "inertials", "mesh references"),
