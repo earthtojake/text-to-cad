@@ -4,7 +4,7 @@
  * revision of: its document is of the kind the file's name says.
  */
 
-import type { Manifest } from "../storage";
+import type { Manifest, ManifestFile, PiecesIndex } from "../storage";
 import { collisionKey, folded, type Kind, pathProblem, sourceName } from "./names";
 
 export const FORMAT = "cad-file/1";
@@ -38,6 +38,14 @@ const SOURCE_PROBLEM = "a source's path has no hidden segment (.), no __pycache_
   + "and the like)";
 const BARE_PROBLEM = "a path is in no repository's bare form (HEAD beside objects and refs), whose settings would run "
   + "commands where the files are written";
+
+/** The format of a revision's pieces' index (`PiecesIndex`). */
+export const PIECES_FORMAT = "cad-pieces/1";
+/** The pieces a revision's index may hold, each with the most bytes one may be (cad's `derived.KINDS`): a document's
+ * structure and a part's mesh. */
+export const PIECE_KINDS = { structure: 256 * 1024 * 1024, mesh: 256 * 1024 * 1024 } as const;
+/** The longest name a piece has (cad's `derived.ID_LENGTH`). */
+export const PIECE_ID_LENGTH = 512;
 
 /** A checked manifest: the manifest, and each pack it names with the end of the furthest range read there. */
 export type Checked = { manifest: Manifest; packs: Map<string, number> } | { problem: string };
@@ -114,6 +122,35 @@ export function packsOf(manifest: Manifest, withSource = true): Set<string> {
     }
   }
   return named;
+}
+
+/** `index` as a revision's pieces' index, with each pack it names and the end of the furthest range read there, or
+ * what is not of its shape. */
+export function checkPieces(index: unknown): { index: PiecesIndex; packs: Map<string, number> } | { problem: string } {
+  const shape = `A pieces' index is {"format": "${PIECES_FORMAT}", "producer", "document", "pieces": {"structure", "mesh"}}`;
+  if (!isObject(index) || index.format !== PIECES_FORMAT || Object.keys(index).length !== 4) return { problem: `${shape}.` };
+  if (typeof index.producer !== "string" || !HEX_SHA256.test(index.producer)
+      || typeof index.document !== "string" || !HEX_SHA256.test(index.document)) {
+    return { problem: `${shape}: its producer and its document each a SHA-256.` };
+  }
+  const pieces = index.pieces;
+  if (!isObject(pieces) || Object.keys(pieces).some((kind) => !Object.hasOwn(PIECE_KINDS, kind))) {
+    return { problem: `${shape}: its pieces by kind, ${Object.keys(PIECE_KINDS).join(" and ")}.` };
+  }
+  const packs = new Map<string, number>();
+  for (const [kind, named] of Object.entries(pieces)) {
+    if (!isObject(named)) return { problem: `${shape}: each kind's pieces an object, each by its id.` };
+    for (const [id, entry] of Object.entries(named)) {
+      const problem = id.length === 0 || [...id].length > PIECE_ID_LENGTH ? `an id is 1 to ${PIECE_ID_LENGTH} characters`
+        : entryProblem(entry, packs);
+      if (problem) return { problem: `pieces.${kind}[${quote(id)}]: ${problem}.` };
+      if ((entry as ManifestFile).bytes > PIECE_KINDS[kind as keyof typeof PIECE_KINDS]) {
+        return { problem: `pieces.${kind}[${quote(id)}]: a ${kind} is at most ${PIECE_KINDS[kind as keyof typeof PIECE_KINDS]} bytes.` };
+      }
+    }
+  }
+  if (packs.size > MAX_PACKS) return { problem: `A pieces' index names at most ${MAX_PACKS} packs.` };
+  return { index: index as unknown as PiecesIndex, packs };
 }
 
 function documentProblem(document: unknown, files: Record<string, unknown>): string | null {

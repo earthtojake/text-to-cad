@@ -111,7 +111,8 @@
     "BUILD_SECONDS": "300",
     "IDLE_SECONDS": "90",
     "MAX_BUILD_BYTES": "268435456",
-    "MAX_PACK_BYTES": "8388608"
+    "MAX_PACK_BYTES": "8388608",
+    "MAX_PIECES_BYTES": "268435456"
   },
 
   // The Worker logs nothing of a request, and Cloudflare's own record of each one is off.
@@ -175,7 +176,8 @@
         "BUILD_SECONDS": "300",
         "IDLE_SECONDS": "90",
         "MAX_BUILD_BYTES": "268435456",
-        "MAX_PACK_BYTES": "8388608"
+        "MAX_PACK_BYTES": "8388608",
+        "MAX_PIECES_BYTES": "268435456"
       }
     }
   }

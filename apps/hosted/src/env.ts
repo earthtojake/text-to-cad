@@ -45,4 +45,5 @@ export interface Env {
   IDLE_SECONDS: string;
   MAX_BUILD_BYTES: string;
   MAX_PACK_BYTES: string;
+  MAX_PIECES_BYTES: string;
 }
