@@ -349,7 +349,8 @@ def _own_page(text: str) -> str:
     """``text`` as the file it shows where it is a link to a page of THIS server -- ``http://127.0.0.1:<port>/p/<id>?token=...``,
     the page ``cad viewer`` prints, or the ``/<id>`` of a release before it, which the server sends there -- with a
     ``#<selector>`` kept; any other text, and any other link, as it is. The page's id is where the file is found
-    (``_located``), and a page of no file this computer knows is refused (``not_found``). The link's token is never
+    (``_located``), else the file this server was named by it (``cad viewer FILE`` with no page opened yet: its
+    status's ``documents``), and a page of no file this computer knows is refused (``not_found``). The link's token is never
     read, kept or said. The server is asked its address only of a link of this computer's loopback with a document's
     page for its path, and never started for one: with none running, the link is no page of it."""
     from urllib.parse import urlsplit
@@ -376,6 +377,13 @@ def _own_page(text: str) -> str:
     if (served.scheme, served.port) != (parts.scheme, port):
         return text
     found = _located(ident)
+    if found is None:  # a file this server was named whose page no browser opened yet, which the library has not
+        try:
+            listed = ((request({"op": "status"}, start=False) or {}).get("serving") or {}).get("documents") or []
+        except OSError:
+            listed = []
+        found = next((str(row["path"]) for row in listed if isinstance(row, dict) and row.get("id") == ident
+                      and os.path.isfile(str(row.get("path")))), None)
     if found is None:
         from cad._cli.errors import Failure
 
