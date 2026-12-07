@@ -270,7 +270,7 @@ date is a constant (`document.WRITTEN_DATE`). The agreement of a first share wit
 
 `cad run --share` runs the script as `cad run` does, with `CAD_RUN_MODELS` naming a file each model the run builds
 appends its `.xbf` to; once the run exits 0 it pushes and shares each, as `cad push FILE --share` does, in one line
-each (`Shared arm/XBF/arm.xbf as arm/XBF/arm.xbf (revision 3): <link>`). A run that exits otherwise shares nothing
+each (`Shared arm/XBF/arm.xbf as arm/XBF/arm.xbf (revision 3): <link>   (anyone with the link)`). A run that exits otherwise shares nothing
 and says so, its exit status the command's; one that made no model says that. `--share` takes a script: `-c`, `-m`,
 `-` and a command are refused (`usage`, exit 2), as are `--no-source` and `--yes` without it.
 
@@ -433,7 +433,8 @@ is not a design file of it inside the project ...`, `Left out, not a file but a 
 a model none of whose source goes, why (`Its source does not go: ...`) or what of it was left out (`Of its source,
 left out, outside the project: ...`, `Of its source, left out, changed since the run that made the model ...; `cad run
 .../arm.py` makes the model again from them`); and the line of its code changed since its last run. Shared, `Shared:
-<origin>/p/<id>      Files: <origin>/p/<id>.zip`; and last `Your copy: <origin>/p/<id>   (only you, signed in)`.
+<origin>/p/<id>   (anyone with the link)      Files: <origin>/p/<id>.zip`; and last `Your copy: <origin>/p/<id>   (only
+you, signed in)`.
 
 `--json` is one object, `{"ok": true, "remote", "files": [...]}`, a row a file: `path`, `name`, `id`, `revision`,
 `link` (the account's own, `/p/<id>`), `made` (whether this push made the file), `share` (null, or `link` and `zip`),

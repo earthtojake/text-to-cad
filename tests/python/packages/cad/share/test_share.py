@@ -413,8 +413,8 @@ class PushTest(unittest.TestCase):
         lines = done.stdout.splitlines()
         (share,) = self.remote.shares.values()
         row = self.remote.files[self.name]
-        self.assertEqual(lines[2:], [f"Shared: {self.remote.url}/p/{share['id']}      Files: {self.remote.url}/p/"
-                                     f"{share['id']}.zip",
+        self.assertEqual(lines[2:], [f"Shared: {self.remote.url}/p/{share['id']}   (anyone with the link)      Files: "
+                                     f"{self.remote.url}/p/{share['id']}.zip",
                                      f"Your copy: {self.remote.url}/p/{row['id']}   (only you, signed in)"])
         self.assertEqual((share["file"], share["revision"], share["with_source"]), (row["id"], 1, True))
         self.assertEqual(self.entry(self.base / "tetra.stl")["remote"][self.remote.url]["share"],
@@ -664,13 +664,13 @@ class PushTest(unittest.TestCase):
         self.assertEqual(done.returncode, 0, done.stdout + done.stderr)
         (share,) = self.remote.shares.values()
         self.assertEqual(done.stdout.splitlines()[-1], f"Shared plate.xbf as plate/plate.xbf (revision 1): "
-                                                       f"{self.remote.url}/p/{share['id']}")
+                                                       f"{self.remote.url}/p/{share['id']}   (anyone with the link)")
         self.assertIn("plate.py", self.remote.manifest("plate/plate.xbf")["source"])
         # Run again: the model kept whole (nothing to build), its .xbf the run's still, and shared at its next revision.
         again = self.run_model(project, "--share", "--no-source")
         self.assertEqual(again.returncode, 0, again.stdout + again.stderr)
         self.assertEqual(again.stdout.splitlines()[-1], f"Shared plate.xbf as plate/plate.xbf (revision 2): "
-                                                        f"{self.remote.url}/p/{share['id']}")
+                                                        f"{self.remote.url}/p/{share['id']}   (anyone with the link)")
         self.assertNotIn("source", self.remote.manifest("plate/plate.xbf"))
         # A run that fails, though its model was built: nothing shared, its exit code the command's.
         commits = len(self.remote.puts("commit"))

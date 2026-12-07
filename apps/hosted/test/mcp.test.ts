@@ -279,7 +279,8 @@ describe("a file uploaded", () => {
     expect(entry).not.toHaveProperty("id");
     expect(entry).toMatchObject({ name: "fixtures/motor.step", kind: "step", bytes: step.length, revision: 1,
                                   link: `${ORIGIN}/p/${id}`, share: null });
-    expect(text(first)).toBe(`fixtures/motor.step is in your account, revision 1: ${ORIGIN}/p/${id}`);
+    expect(text(first)).toBe(`fixtures/motor.step is in your account, revision 1: ${ORIGIN}/p/${id} (your own document: `
+      + "only you, signed in)");
     expect(new TextDecoder().decode(await bytesOf(await call("/v1/files/fixtures/motor.step/content", { as: ada })))).toBe(step);
     expect((await tool(token, "cad_upload", { name: "fixtures/motor.step", text: "ISO" })).structuredContent)
       .toMatchObject({ link: entry.link, revision: 2, bytes: 3 });
@@ -367,7 +368,7 @@ describe("a document shown", () => {
     const opened = await tool(token, "cad_open", { source: "parts/bracket.xbf" });
     expect(opened.structuredContent).toEqual({ link: `${ORIGIN}/p/${id}`, name: "parts/bracket.xbf",
                                                launch: expect.objectContaining({ model: `${ORIGIN}/p/${id}`, kind: "document" }) });
-    expect(text(opened)).toContain(`give the person its link: ${ORIGIN}/p/${id}`);
+    expect(text(opened)).toContain(`give the person its link: ${ORIGIN}/p/${id} (your own document: only you, signed in)`);
     const share = await (await call("/v1/shares", { method: "POST", as: ada, body: { source: id } })).json<{ id: string; link: string }>();
     const other = await tokenOf(await fresh(), ["cad:read"]);
     expect((await tool(other, "cad_open", { source: share.link })).structuredContent)

@@ -441,14 +441,15 @@ def _one(origin: str, path: str, kind: str, sources: Any, source: Any, edited: l
     if brief:
         link = shared["link"] if shared is not None else entry.get("link")
         print(f"{'Shared' if shared is not None else 'Pushed'} {os.path.relpath(path) if _under(path) else path} as "
-              f"{entry['name']} (revision {entry['revision']}): {link}", flush=True)
+              f"{entry['name']} (revision {entry['revision']}): {link}   "
+              f"({'anyone with the link' if shared is not None else 'only you, signed in'})", flush=True)
         return {}
     print(f"Pushed {os.path.basename(path)} to {host} as {entry['name']} (revision {entry['revision']}): {what}; "
           f"{_travelled(pushed)}.", flush=True)
     for line in _notes(sources, source, edited, path, listed=listed):
         print(line)
     if shared is not None:
-        print(f"Shared: {shared['link']}      Files: {shared['zip']}")
+        print(f"Shared: {shared['link']}   (anyone with the link)      Files: {shared['zip']}")
     print(f"Your copy: {entry.get('link')}   (only you, signed in)", flush=True)
     return {}
 
