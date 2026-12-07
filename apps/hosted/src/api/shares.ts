@@ -113,11 +113,13 @@ async function pinned(storage: HostedStorage, share: ShareRow): Promise<Manifest
 /** Whether a read of a share may go on, asked here for every one. A read the MCP server's `cad_http` makes for the
  * page carries the token's account as its caller (the router gives a share's public routes none), and counts in
  * LIMIT_ACCOUNT by that account, so a signed-in person viewing shares is held to an account's limit, not to the
- * public one; any other read counts in LIMIT_PUBLIC by the client's address. */
-export function readLimited(context: Context): Promise<Response | null> {
+ * public one; any other read counts in LIMIT_PUBLIC by the client's address. A share's pieces count apart
+ * (`bucket`), by the same limit, so a page's many reads of them never hold up its reads of the manifest and packs. */
+export function readLimited(context: Context, bucket?: "pieces"): Promise<Response | null> {
   const reader = context.caller?.account;
-  return reader ? limited(context.env.LIMIT_ACCOUNT, context.request, "reads of shares", reader)
-                : limited(context.env.LIMIT_PUBLIC, context.request, "reads of shares");
+  const what = bucket ? "reads of shares' pieces" : "reads of shares";
+  return reader ? limited(context.env.LIMIT_ACCOUNT, context.request, what, reader, bucket)
+                : limited(context.env.LIMIT_PUBLIC, context.request, what, undefined, bucket);
 }
 
 function noShare(): Response {

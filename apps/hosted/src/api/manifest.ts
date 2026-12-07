@@ -41,9 +41,22 @@ const BARE_PROBLEM = "a path is in no repository's bare form (HEAD beside object
 
 /** The format of a revision's pieces' index (`PiecesIndex`). */
 export const PIECES_FORMAT = "cad-pieces/1";
-/** The pieces a revision's index may hold, each with the most bytes one may be (cad's `derived.KINDS`): a document's
- * structure and a part's mesh. */
-export const PIECE_KINDS = { structure: 256 * 1024 * 1024, mesh: 256 * 1024 * 1024 } as const;
+/** The pieces a revision's index may hold, each with the most bytes one may be here, as kept and read: a document's
+ * structure and a part's mesh. 32 MiB, some eight times the largest of the largest model measured (the hypercar's
+ * 706 parts: its largest mesh 4.0 MiB, its structure 1.8 MiB; the robot arm's largest mesh 0.5 MiB); a longer one the
+ * page derives. (A local viewer keeps up to 256 MiB of each, cad's `derived.KINDS`.) */
+export const PIECE_KINDS = { structure: 32 * 1024 * 1024, mesh: 32 * 1024 * 1024 } as const;
+/** The most pieces a revision's index holds (its JSON some 4 MiB at most): past it, a document has none. */
+export const PIECES_MOST = 20_000;
+/** The shortest a piece's gzip member is: its header (10 bytes), an empty block and the last (6), its trailer (8). */
+export const MEMBER_LEAST = 24;
+
+/** The longest a piece's gzip member of `bytes` bytes is: deflate's worst case for any of its settings (zlib's
+ * `deflateBound`, with its sync flush), its last block, header and trailer. A longer one inflates to more than it
+ * says (a deflate stream inflates to up to 1032 times its length), and is none. */
+export function memberMost(bytes: number): number {
+  return bytes + Math.ceil(bytes / 8) + Math.ceil(bytes / 64) + 5 + 5 + 2 + 18;
+}
 /** The longest name a piece has (cad's `derived.ID_LENGTH`). */
 export const PIECE_ID_LENGTH = 512;
 /** What made a revision's meshes, as cad names it (`kept.mesher_folder`). */
@@ -143,14 +156,21 @@ export function checkPieces(index: unknown): { index: PiecesIndex; packs: Map<st
     return { problem: `${shape}: its pieces by kind, ${Object.keys(PIECE_KINDS).join(" and ")}.` };
   }
   const packs = new Map<string, number>();
+  let count = 0;
   for (const [kind, named] of Object.entries(pieces)) {
     if (!isObject(named)) return { problem: `${shape}: each kind's pieces an object, each by its id.` };
     for (const [id, entry] of Object.entries(named)) {
+      if ((count += 1) > PIECES_MOST) return { problem: `A pieces' index holds at most ${PIECES_MOST} pieces.` };
       const problem = id.length === 0 || [...id].length > PIECE_ID_LENGTH ? `an id is 1 to ${PIECE_ID_LENGTH} characters`
         : entryProblem(entry, packs);
       if (problem) return { problem: `pieces.${kind}[${quote(id)}]: ${problem}.` };
-      if ((entry as ManifestFile).bytes > PIECE_KINDS[kind as keyof typeof PIECE_KINDS]) {
+      const { bytes, at: ranges } = entry as ManifestFile;
+      if (bytes > PIECE_KINDS[kind as keyof typeof PIECE_KINDS]) {
         return { problem: `pieces.${kind}[${quote(id)}]: a ${kind} is at most ${PIECE_KINDS[kind as keyof typeof PIECE_KINDS]} bytes.` };
+      }
+      const stored = ranges.reduce((sum, [, , length]) => sum + length, 0);
+      if (stored < MEMBER_LEAST || stored > memberMost(bytes)) {
+        return { problem: `pieces.${kind}[${quote(id)}]: its member is ${MEMBER_LEAST} to ${memberMost(bytes)} bytes long.` };
       }
     }
   }

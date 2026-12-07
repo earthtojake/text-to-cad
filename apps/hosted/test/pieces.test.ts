@@ -3,13 +3,14 @@ import { env } from "cloudflare:workers";
 import { afterEach, describe, expect, it } from "vitest";
 
 import WIRE from "../../../packages/core/src/lib/xbf/derived-wire.json";
+import { PIECE_KINDS } from "../src/api/manifest";
 import { answering, crc32Combine } from "../src/api/pieces";
 import { newId } from "../src/ids";
 import { type BuildJob, MESHER, pageModule, runBuild } from "../src/objects/runs";
 import { at, HostedStorage, type ManifestFile, type PiecesIndex } from "../src/storage";
 import { call, crc32, inflated, joinable, manifestOf, ORIGIN, packed, pushed, sha256, upload } from "./hosted";
 import { fresh, machine } from "./machine";
-import { ran } from "./main";
+import { type Planned, ran } from "./main";
 import { tokenOf, tool } from "./mcp";
 
 const PRODUCER = "ab".repeat(32);
@@ -188,6 +189,46 @@ describe("a build's pieces", () => {
       expect(made.result.files.map((file) => file.name), why).toEqual(["arm.xbf"]);
       expect(await made.storage.readPieces(owner, made.file, made.revision), why).toBeNull();
     }
+  });
+
+  it("are read from a report whose every piece is held, each member packed once, one past its kind's most left out alone", async () => {
+    const owner = await fresh();
+    const job = await moduleOf(owner);
+    await machine(owner).plan(await answer("the arm", [await sent("mesh", "k1@T", "mesh of one", "pieces/0")]));
+    const first = await built(job, served(PRODUCER));
+    const one = (await first.storage.readPieces(owner, first.file, first.revision))!.pieces.mesh!["k1@T"];
+    // Built again, every mesh held: no member comes, and its index is the report's all the same.
+    await machine(owner).plan(await answer("the arm again", [], ["k1@T"]));
+    const held = await built(job, served(PRODUCER));
+    expect((await held.storage.readPieces(owner, held.file, held.revision))!.pieces.mesh).toEqual({ "k1@T": one });
+    // A member sent twice is packed once; a piece longer than its kind's most here is none, the rest kept.
+    const twice = await sent("mesh", "k2@T", "the mesh of two", "pieces/0");
+    const long = await sent("mesh", "k3@T", "a mesh that says it is long", "pieces/1");
+    long.said.bytes = PIECE_KINDS.mesh + 1;
+    const planned: Planned = { ...await answer("the arm, a third time", [twice, long]),
+                               pieces: [["pieces/0", twice.member], ["pieces/0", twice.member], ["pieces/1", long.member]] };
+    await machine(owner).plan(planned);
+    const third = await built(job, served(PRODUCER));
+    const index = (await third.storage.readPieces(owner, third.file, third.revision))!;
+    expect(Object.keys(index.pieces.mesh!)).toEqual(["k2@T"]);
+    const [[pack]] = index.pieces.mesh!["k2@T"].at;
+    const row = await env.DB.prepare("SELECT bytes FROM packs WHERE account = ?1 AND id = ?2").bind(owner, pack).first<number>("bytes");
+    expect(row).toBe(twice.member.byteLength);
+  });
+
+  it("are asked for within the account's room for them, and not at all where it has none", async () => {
+    const owner = await fresh();
+    const job = await moduleOf(owner);
+    const used = await new HostedStorage(env, ORIGIN).storedBytes(owner);
+    await machine(owner).plan(await answer("the arm", []), await answer("the arm again", []));
+    await built(job, served(PRODUCER, { FREE_STORED_BYTES: String(used + 4096) }));
+    // At its stored bytes' most: none asked for (and the build's document, past it, kept as ever: not at all).
+    const full = await new HostedStorage(env, ORIGIN).storedBytes(owner);
+    await runBuild(served(PRODUCER, { FREE_STORED_BYTES: String(full) }), machine(owner) as never, { ...job, id: newId() },
+                   () => {});
+    const [roomy, none] = await machine(owner).requests();
+    expect(roomy.request).toMatchObject({ pieces: { held: [], max_bytes: 4096 } });
+    expect(none.request).not.toHaveProperty("pieces");
   });
 
   it("names the page's module by its view core's manifest", async () => {
@@ -375,6 +416,106 @@ describe("a revision's pieces, read", () => {
     expect((await piecesAt(`/v1/shares/${share.id}/pieces${mesh}`)).status).toBe(200);
     await env.DB.prepare("INSERT INTO takedowns (share, created) VALUES (?1, ?2)").bind(share.id, new Date().toISOString()).run();
     expect((await piecesAt(`/v1/shares/${share.id}/pieces${mesh}`)).status).toBe(410);
+  });
+
+  it("answer NONE for a member that would inflate past what it says, or longer than a piece's most, reading no member whole", async () => {
+    const owner = await fresh();
+    // A member of a mebibyte of zeros, 1,057 bytes long, which says it holds 10: its header, end and size as a
+    // member's. Answered, a page would inflate a mebibyte for its ten bytes; a member of 10 bytes is 52 at most.
+    const bomb = fromHex(`1f8b08000000000000ffecc13101000000c2a0f54f6d085fa0${"00".repeat(1016)}3e030000ffff03001cea38a70a000000`);
+    expect(bomb.byteLength).toBe(1057);
+    const entry = await withPieces(owner, { mesh: { "k1@T": "6d657368206f66206f6e65" } });
+    const index = (await new HostedStorage(env, ORIGIN).readPieces(owner, entry.id, entry.revision))!;
+    const { packs, files } = await packed([["bomb", { member: bomb, content: "" }], ["long", { member: joinable("long"), content: "" }]]);
+    await upload(owner, packs);
+    index.pieces.mesh!["bomb@T"] = { sha256: "0".repeat(64), bytes: 10, at: files.bomb.at };
+    // One that says it is longer than a piece is here, its member as one of that length would be.
+    index.pieces.mesh!["long@T"] = { ...files.long, bytes: PIECE_KINDS.mesh + 4 };
+    await env.FILES.put(at.pieces(owner, entry.id, entry.revision), JSON.stringify(index));
+    const gets: { key: string; range?: R2Range }[] = [];
+    const counted = { ...env.FILES, get: (key: string, options?: R2GetOptions) => {
+      gets.push({ key, range: options?.range as R2Range | undefined });
+      return env.FILES.get(key, options);
+    } } as unknown as R2Bucket;
+    const answer = await call(`/v1/documents/${entry.id}/pieces${query("mesh", ["bomb@T", "k1@T", "long@T"])}`,
+                              { as: owner, bindings: { ...served(WIRE.producer), FILES: counted } });
+    expect(toHex(new Uint8Array(await answer.arrayBuffer()))).toBe(`ffffffff0b0000006d657368206f66206f6e65ffffffff`);
+    // The members' packs are read a range at a time, never whole.
+    const packReads = gets.filter((get) => get.key.includes("/p/"));
+    expect(packReads.length).toBeGreaterThan(0);
+    expect(packReads.every((get) => get.range && "length" in get.range && get.range.length! <= 256 * 1024)).toBe(true);
+  });
+
+  it("answer a name asked twice once, from as few ranges as the members lie in", async () => {
+    const owner = await fresh();
+    const entry = await withPieces(owner, { mesh: { "k1@T": "6d657368206f66206f6e65", "k2@T": "746865206d657368206f662074776f", "k3@T": "ef" } });
+    let gets = 0;
+    const counted = { ...env.FILES, get: (key: string, options?: R2GetOptions) => {
+      if (key.includes("/p/")) gets += 1;
+      return env.FILES.get(key, options);
+    } } as unknown as R2Bucket;
+    const ids = Array.from({ length: 85 }, () => ["k1@T", "k2@T", "k3@T"]).flat();
+    const answer = await call(`/v1/documents/${entry.id}/pieces${query("mesh", ids)}`,
+                              { as: owner, bindings: { ...served(WIRE.producer), FILES: counted } });
+    const read = toHex(new Uint8Array(await answer.arrayBuffer()));
+    expect(read).toBe(`0b0000006d657368206f66206f6e650f000000746865206d657368206f662074776f01000000ef${"ffffffff".repeat(252)}`);
+    expect(gets).toBe(1);
+  });
+
+  it("taken inflated, stop where a member inflates to more than it says", async () => {
+    const owner = await fresh();
+    const entry = await withPieces(owner, { mesh: { "k1@T": "6d657368206f66206f6e65" } });
+    const index = (await new HostedStorage(env, ORIGIN).readPieces(owner, entry.id, entry.revision))!;
+    // 2,000 zeros in 42 bytes, which says it holds 30: as long as a member of 30 bytes may be.
+    const { packs, files } = await packed([["more", { member: fromHex("1f8b08000000000000ff62601805a360148c8251300a46c1500700000000ffff030044f4c9021e000000"), content: "" }]]);
+    await upload(owner, packs);
+    index.pieces.mesh!["more@T"] = { sha256: "0".repeat(64), bytes: 30, at: files.more.at };
+    await env.FILES.put(at.pieces(owner, entry.id, entry.revision), JSON.stringify(index));
+    const plain = await piecesAt(`/v1/documents/${entry.id}/pieces${query("mesh", ["more@T"])}`,
+                                 { as: owner, headers: { "Accept-Encoding": "identity" } });
+    await expect(plain.arrayBuffer()).rejects.toThrow();
+  });
+
+  it("go through cad_http one reply long at most: a piece longer alone is none, one past the rest left for the next read", async () => {
+    const owner = await fresh();
+    const long = "ab".repeat(4 * 1024 * 1024 + 1);
+    const half = 2200 * 1024;
+    const alone = await withPieces(owner, { mesh: { "long@T": long, "k1@T": "6d657368206f66206f6e65" } });
+    const entry = await withPieces(owner, { mesh: { "half@T": "cd".repeat(half), "other@T": "ce".repeat(2 * 1024 * 1024),
+                                                    "k1@T": "6d657368206f66206f6e65" } }, WIRE.producer, "two.xbf");
+    const token = await tokenOf(owner, ["cad:read"]);
+    const reply = async (id: string, ids: string[]) => {
+      const result = await tool(token, "cad_http", { method: "GET", url: `http://cad.invalid/v1/documents/${id}/pieces${query("mesh", ids)}`,
+                                                     headers: {}, body: "" }, served(WIRE.producer));
+      const answered = result.structuredContent as Record<string, any>;
+      expect(answered).toMatchObject({ status: 200, encoding: "gzip" });
+      const bytes = Uint8Array.from(atob(answered.body), (character) => character.charCodeAt(0));
+      expect(bytes.byteLength).toBeLessThanOrEqual(4 * 1024 * 1024);
+      return new Uint8Array(await new Response(new Blob([bytes]).stream().pipeThrough(new DecompressionStream("gzip"))).arrayBuffer());
+    };
+    expect(toHex(await reply(alone.id, ["long@T", "k1@T"]))).toBe("ffffffff0b0000006d657368206f66206f6e65");
+    // The second of two pieces that do not fit one reply together is left for the next read, with every name after it;
+    // a name asked twice is answered once.
+    const first = await reply(entry.id, ["half@T", "half@T", "other@T", "k1@T"]);
+    expect(first.byteLength).toBe(4 + half + 12);
+    expect(toHex(first.subarray(0, 4))).toBe("00602200");
+    expect(toHex(first.subarray(-12))).toBe("fffffffffefffffffeffffff");
+    // Directly, the long one is answered: it is no piece's most here.
+    const direct = await piecesAt(`/v1/documents/${alone.id}/pieces${query("mesh", ["long@T"])}`, { as: owner });
+    expect((await direct.arrayBuffer()).byteLength).toBe(4 + long.length / 2);
+  });
+
+  it("of a share count apart from its other reads, by the same reader", async () => {
+    const owner = await fresh();
+    const entry = await withPieces(owner);
+    const share = await (await call("/v1/shares", { method: "POST", as: owner, body: { source: entry.id } })).json<{ id: string }>();
+    const keys: string[] = [];
+    const limiter = { limit: async ({ key }: { key: string }) => { keys.push(key); return { success: true }; } };
+    const bindings = { ...served(WIRE.producer), LIMIT_PUBLIC: limiter as unknown as RateLimit };
+    const headers = { "CF-Connecting-IP": "203.0.113.9" };
+    expect((await call(`/v1/shares/${share.id}`, { headers, bindings })).status).toBe(200);
+    expect((await call(`/v1/shares/${share.id}/pieces${query("mesh", ["k1@T"])}`, { headers, bindings })).status).toBe(200);
+    expect(keys).toEqual(["203.0.113.9", "pieces/203.0.113.9"]);
   });
 
   it("go through cad_http in the gzip the route made, with their query, as the owner's and a share's", async () => {

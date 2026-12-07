@@ -4,7 +4,8 @@
  * (`account.ts`). */
 
 import meshes from "../../builder/mesher.generated.json";
-import { DOCUMENT_KINDS, FORMAT, PIECE_ID_LENGTH, PIECE_KINDS, PIECES_FORMAT } from "../api/manifest";
+import { DOCUMENT_KINDS, FORMAT, MEMBER_LEAST, memberMost, PIECE_ID_LENGTH, PIECE_KINDS, PIECES_FORMAT, PIECES_MOST }
+  from "../api/manifest";
 import { kindOf, named } from "../api/names";
 import { PACK_BYTES, packFile } from "../api/uploads";
 import { contentOf } from "../api/zip";
@@ -203,26 +204,31 @@ export async function runBuild(env: Env, machine: Machine, job: BuildJob, answer
     if (entry) placed.push({ name: row.name, entry, holder: job.account });
   }
 
-  // The pieces a page reads, asked for where the Worker serves a page: the meshes this module's documents' last
-  // revisions hold as its machine meshes, whatever module they were made beside, which it names and need not make
-  // again.
+  // The pieces a page reads, asked for where the Worker serves a page and the account has room for them: the meshes
+  // this module's documents' last revisions hold as its machine meshes (PIECES_MOST of them at most), whatever module
+  // they were made beside, which it names and need not make again; and no more bytes of members than the account's
+  // stored bytes have left, MAX_PIECES_BYTES at most.
   const limits = limitsOf(env);
-  const producer = await pageModule(env);
+  let producer = await pageModule(env);
+  const room = producer ? Math.min(limits.pieceBytes, limits.storedBytes - await storage.storedBytes(job.account)) : 0;
+  if (room <= 0) producer = null;
   const before = new Map<string, ManifestFile>();
   if (producer) {
     for (const row of made) {
-      if (kindOf(row.name) !== "xbf") continue;
+      if (kindOf(row.name) !== "xbf" || before.size >= PIECES_MOST) continue;
       const index = await storage.readPieces(job.account, row.id, row.revision);
       if (index?.mesher !== MESHER) continue;
-      for (const [id, entry] of Object.entries(index.pieces.mesh ?? {})) before.set(id, entry);
+      for (const [id, entry] of Object.entries(index.pieces.mesh ?? {})) {
+        if (before.size < PIECES_MOST) before.set(id, entry);
+      }
     }
   }
 
   const written = new Map<string, ManifestFile>();
-  const pieces = new Pieces(storage, job.account, producer, before, limits.pieceBytes);
+  const pieces = new Pieces(storage, job.account, producer, before, room);
   const report = await exchange(machine, "/run", request(storage, {
     module: module.name, seconds: job.seconds, max_bytes: limits.commitBytes,
-    ...(producer ? { pieces: { held: [...before.keys()].sort(), max_bytes: limits.pieceBytes } } : {}),
+    ...(producer ? { pieces: { held: [...before.keys()].sort(), max_bytes: room } } : {}),
   }, placed), async (name, bytes, body, said) => {
     if (KEEPS_NOTHING.has((said as unknown as RunReport).error?.reason ?? "")) {
       await body.cancel();
@@ -240,6 +246,8 @@ export async function runBuild(env: Env, machine: Machine, job: BuildJob, answer
     pieces.said(reported.pieces);
     await pieces.take(entry, bytes, body);
   }) as unknown as RunReport;
+  // A report whose pieces are all held sent no member: it is read here.
+  if (!KEEPS_NOTHING.has(report.error?.reason ?? "")) pieces.said(report.pieces);
   await pieces.close();
 
   const result: BuildResult = {
@@ -320,6 +328,7 @@ export const MESHER: string = meshes.mesher;
 /** The SHA-256 of the module the Worker's page reads documents with (its view core's `libcad/manifest.json`), which
  * the pieces it keeps must be made for; null where it serves none. Kept for the isolate once found. */
 const modules = new WeakMap<object, Promise<string | null>>();
+let unserved = false;
 export function pageModule(env: Env): Promise<string | null> {
   let found = modules.get(env.ASSETS);
   if (!found) {
@@ -327,6 +336,9 @@ export function pageModule(env: Env): Promise<string | null> {
       const answer = await env.ASSETS.fetch(new Request(new URL("/libcad/manifest.json", env.ORIGIN)));
       if (!answer.ok) {
         await answer.body?.cancel();
+        // Said once an isolate: without it, no build's pieces are asked for and every read of them is refused.
+        if (!unserved) console.warn(`pieces are off: /libcad/manifest.json answered ${answer.status}`);
+        unserved = true;
         return null;
       }
       const named = (await answer.json<{ module?: { sha256?: unknown } }>())?.module?.sha256;
@@ -366,6 +378,8 @@ class Pieces {
   private readonly documents = new Map<string, { sha256: string; kept: Map<string, [string, ManifestFile]>;
                                                  broken: boolean }>();
   private reported = false;
+  /** The bytes of members packed so far. */
+  private packed = 0;
   private pack = new Uint8Array(PACK_BYTES);
   private used = 0;
   /** The ranges of the open pack that its members wait for, filled with its id when it closes. */
@@ -376,7 +390,9 @@ class Pieces {
               private readonly most: number) {}
 
   /** The report's `pieces`, read once: the documents of the Worker's own module, in order, as long as their members
-   * come to `most` bytes at most together; past it, a document has none. */
+   * come to `most` bytes at most together; past it, a document has none, as one of more than PIECES_MOST pieces, or
+   * one a piece of which is not as a piece is said. A piece past its kind's most is left out alone (the page derives
+   * it). */
   said(given: unknown): void {
     if (this.reported) return;
     this.reported = true;
@@ -390,8 +406,9 @@ class Pieces {
         continue;
       }
       const listed = document.pieces.filter(saidPiece);
-      if (listed.length !== document.pieces.length) continue;
-      const pieces = listed.filter((piece) => structures || piece.kind !== "structure");
+      if (listed.length !== document.pieces.length || listed.length > PIECES_MOST) continue;
+      const pieces = listed.filter((piece) => (structures || piece.kind !== "structure")
+        && (piece.held || piece.bytes! <= PIECE_KINDS[piece.kind]));
       const bytes = pieces.reduce((sum, piece) => sum + (piece.stored ?? 0), 0);
       if (stored + bytes > this.most) continue;
       stored += bytes;
@@ -408,15 +425,18 @@ class Pieces {
     }
   }
 
-  /** A piece's member, at `entry`: packed where the report said it, `bytes` long and of a member's form. */
+  /** A piece's member, at `entry`: packed where the report said it, `bytes` long and of a member's form, once (an
+   * entry sent again is none's), the members packed `most` bytes at most together. */
   async take(entry: string, bytes: number, body: ReadableStream<Uint8Array>): Promise<void> {
     const place = this.entries.get(entry);
+    this.entries.delete(entry);
     const document = place && this.documents.get(place.document);
-    if (!place || !document || document.broken || bytes !== place.piece.stored) {
+    if (!place || !document || document.broken || bytes !== place.piece.stored || this.packed + bytes > this.most) {
       if (document) document.broken = true;
       await body.cancel();
       return;
     }
+    this.packed += bytes;
     const start: number[] = [];
     let end: number[] = [];
     const ranges: [string, number, number][] = [];
@@ -464,9 +484,10 @@ class Pieces {
     if (!this.producer || !document || document.broken || document.sha256 !== sha256 || !document.kept.size) {
       return undefined;
     }
-    const pieces: PiecesIndex["pieces"] = {};
+    // Of no prototype: a piece's id is any name, `__proto__` too.
+    const pieces: PiecesIndex["pieces"] = Object.create(null);
     for (const [key, [kind, entry]] of document.kept) {
-      (pieces[kind as keyof typeof PIECE_KINDS] ??= {})[key.slice(kind.length + 1)] = entry;
+      (pieces[kind as keyof typeof PIECE_KINDS] ??= Object.create(null))[key.slice(kind.length + 1)] = entry;
     }
     return { format: PIECES_FORMAT, producer: this.producer, mesher: MESHER, document: sha256, pieces };
   }
@@ -487,7 +508,7 @@ function isRecord(value: unknown): value is Record<string, unknown> {
 }
 
 /** Whether `value` is a piece as the runner says one: of a kind a page reads, by a name it asks for, held or sent at
- * an entry, its bytes within its kind's most. */
+ * an entry, its member as long as one of its bytes may be (`MEMBER_LEAST` to `memberMost`). */
 function saidPiece(value: unknown): value is SaidPiece {
   if (!isRecord(value) || typeof value.kind !== "string" || !Object.hasOwn(PIECE_KINDS, value.kind)
       || typeof value.id !== "string" || !value.id || [...value.id].length > PIECE_ID_LENGTH) {
@@ -496,9 +517,9 @@ function saidPiece(value: unknown): value is SaidPiece {
   if (value.held === true) return true;
   return typeof value.entry === "string" && value.entry.startsWith("pieces/")
     && Number.isSafeInteger(value.bytes) && (value.bytes as number) >= 0
-    && (value.bytes as number) <= PIECE_KINDS[value.kind as keyof typeof PIECE_KINDS]
     && typeof value.sha256 === "string" && /^[0-9a-f]{64}$/.test(value.sha256)
-    && Number.isSafeInteger(value.stored) && (value.stored as number) > MEMBER_HEADER.length + MEMBER_END.length;
+    && Number.isSafeInteger(value.stored) && (value.stored as number) >= MEMBER_LEAST
+    && (value.stored as number) <= memberMost(value.bytes as number);
 }
 
 /** A document's manifest as a build commits it: the file at its name; beside a model's .xbf, its source, the module

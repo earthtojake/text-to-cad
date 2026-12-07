@@ -172,11 +172,12 @@ async function routed(call: McpCall, method: string, path: string, search: strin
     const url = new URL(`${env.ORIGIN}${path}${search}`);
     // The caller is the token's account: a share's reads count in LIMIT_ACCOUNT by it (`readLimited`), not by an
     // address, since every call the MCP server takes comes from its app's own servers, whichever person they serve.
-    // A body already gzip (a pieces' answer) is handed on as it is (`reply`).
+    // A body already gzip (a pieces' answer, made to fit one reply: `oneReply`) is handed on as it is (`reply`).
     const headers: Record<string, string> = { "Accept-Encoding": "gzip" };
     if (asked["if-none-match"]) headers["If-None-Match"] = asked["if-none-match"];
     const request = new Request(url, { method, headers });
-    const context: Context = { request, env, ctx: call.ctx, url, params, caller: call.caller, who: async () => call.caller };
+    const context: Context = { request, env, ctx: call.ctx, url, params, caller: call.caller, who: async () => call.caller,
+                               oneReply: REPLY_BYTES };
     return handler(context);
   }
   return Response.json({ error: "not_found", hint: `The CAD app reads no ${path} here.` }, { status: 404 });
@@ -206,16 +207,16 @@ async function reply(answer: Response, method: string, range: string | null): Pr
     if (length !== null && status !== 304) headers["content-length"] = length;
     return { status, headers, body: "" };
   }
-  let body: Uint8Array = status === 304 ? new Uint8Array() : new Uint8Array(await answer.arrayBuffer());
   if (answer.headers.get("content-encoding") === "gzip") {
-    // Gzip as the route sent it: handed on as it is where its whole body fits one reply (its trailer's ISIZE), with no
-    // compressing again; else inflated, to answer a range of it as any other.
-    const size = body.byteLength >= 18 ? new DataView(body.buffer, body.byteOffset + body.byteLength - 4).getUint32(0, true) : -1;
-    if (size >= 0 && size <= REPLY_BYTES && body.byteLength <= REPLY_BYTES) {
-      return { status, headers, body: base64(body), encoding: "gzip" };
-    }
-    body = await gunzip(body);
+    // Gzip as the route sent it (a pieces' answer, which the route makes one reply long at most: `oneReply`), handed on
+    // as it is, with no compressing again, and never inflated here. Read no further than one reply.
+    const body = status === 304 ? new Uint8Array() : await upTo(answer, REPLY_BYTES);
+    const size = body && body.byteLength >= 18 ? new DataView(body.buffer, body.byteOffset + body.byteLength - 4).getUint32(0, true) : -1;
+    if (body && size >= 0 && size <= REPLY_BYTES) return { status, headers, body: base64(body), encoding: "gzip" };
+    return { status: 502, headers: { "content-type": "application/json" },
+             body: btoa(JSON.stringify({ error: "too_large", hint: "The answer is longer than one cad_http reply carries." })) };
   }
+  let body: Uint8Array = status === 304 ? new Uint8Array() : new Uint8Array(await answer.arrayBuffer());
   const span = range && status === 200 && body.byteLength > REPLY_BYTES ? spanOf(range, body.byteLength) : null;
   if (span) {
     const length = body.byteLength;
@@ -262,9 +263,29 @@ function spanOf(range: string, length: number): [number, number] | "unsatisfiabl
   return first >= length ? "unsatisfiable" : [first, Math.min(last, length - 1)];
 }
 
-async function gunzip(bytes: Uint8Array): Promise<Uint8Array> {
-  const stream = new Blob([bytes]).stream().pipeThrough(new DecompressionStream("gzip"));
-  return new Uint8Array(await new Response(stream).arrayBuffer());
+/** `answer`'s body where it is `most` bytes at most, read as it comes; null (the rest let go) where it is longer. */
+async function upTo(answer: Response, most: number): Promise<Uint8Array | null> {
+  const chunks: Uint8Array[] = [];
+  let length = 0;
+  const reader = answer.body?.getReader();
+  if (!reader) return new Uint8Array();
+  for (;;) {
+    const { done, value } = await reader.read();
+    if (done) break;
+    length += value.byteLength;
+    if (length > most) {
+      await reader.cancel();
+      return null;
+    }
+    chunks.push(value);
+  }
+  const body = new Uint8Array(length);
+  let at = 0;
+  for (const chunk of chunks) {
+    body.set(chunk, at);
+    at += chunk.byteLength;
+  }
+  return body;
 }
 
 async function gzip(bytes: Uint8Array): Promise<Uint8Array> {

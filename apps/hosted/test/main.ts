@@ -22,12 +22,12 @@ export default {
 } satisfies ExportedHandler<Env>;
 
 /** An answer the stub gives a run: the runner's report and the files it sends, and after them the pieces' members at
- * their entries; `hold` keeps it until the test releases it, the run is stopped, or the machine is destroyed;
- * `status` answers that status instead. */
+ * their entries (as a list, an entry may come twice); `hold` keeps it until the test releases it, the run is stopped,
+ * or the machine is destroyed; `status` answers that status instead. */
 export interface Planned {
   report?: Record<string, unknown>;
   files?: Record<string, string>;
-  pieces?: Record<string, Uint8Array>;
+  pieces?: Record<string, Uint8Array> | [string, Uint8Array][];
   hold?: boolean;
   status?: number;
 }
@@ -119,7 +119,7 @@ export class StubBuilder extends DurableObject {
       const bytes = UTF8.encode(text);
       files.push({ name: `out/${name}`, bytes: bytes.byteLength, body: () => bytes });
     }
-    for (const [name, bytes] of Object.entries(answer.pieces ?? {})) {
+    for (const [name, bytes] of Array.isArray(answer.pieces) ? answer.pieces : Object.entries(answer.pieces ?? {})) {
       files.push({ name, bytes: bytes.byteLength, body: () => bytes });
     }
     return new Response(tarStream(files), { headers: { "Content-Type": "application/x-tar" } });
