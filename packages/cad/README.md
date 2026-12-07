@@ -46,9 +46,9 @@ cad inspect arm.xbf                         # what it holds, then its build clos
 ```
 
 Every command is a verb, then a file, and the file's suffix says its type; a verb a type lacks is refused
-in one line naming the types that have it. The verbs are the library's too: `cad.export("arm.xbf",
-"arm.glb")`, `cad.snapshot("arm.xbf", "arm.png")`, `cad.inspect("arm.xbf")`; `cad.export(arm(), "arm.glb")`
-exports the model a call returns, `cad.save(shape, "part.xbf")` hands a shape over as a model, and
+in one line naming the types that have it. The library is for writing models, and has no function for a file:
+`cad.export(arm(), "arm.glb")` exports the model a call returns (or a shape a script holds),
+`cad.save(shape, "part.xbf")` hands a shape over as a model, and
 `step.read("vendor.step")` and `xbf.read("vendor.xbf")` read a file into a model.
 
 ## Compatibility

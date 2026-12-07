@@ -28,10 +28,9 @@ if __name__ == "__main__":
 ```
 
 A call returns the document's handle, never a bare shape: `arm()` builds it through the engine and
-returns a `Document` (`api.Document`) -- `.id`, `.name` (`.url` is None, kept for code that reads it), `.shape` (the built
-result, transferred into the caller and the kernel loaded on first access, never before),
-`.export(*paths)` and `.snapshot(out, **picture_options)`, which are `export(handle, ...)` and
-`snapshot(handle, ...)`; an export the program's own code makes says each file it wrote, a line each,
+returns a `Document` (`api.Document`) -- `.id`, `.name`, `.shape` (the built
+result, transferred into the caller and the kernel loaded on first access, never before), `.files`, `.ok` and
+`.export(*paths)`, which is `export(handle, ...)`; an export the program's own code makes says each file it wrote, a line each,
 as `cad export` does. The decorated function stays the function and its id (`arm.id`);
 `arm.build(verify=, profile=)` is the debug seam, a `Report`. Inside another model's body a call
 builds the child document as before and returns its handle too, whose `.shape` is the result in

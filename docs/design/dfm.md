@@ -1,14 +1,14 @@
 # The manufacturing checks
 
-`cad.dfm(source, process=...)` and `cad dfm SRC --process cnc|sheet|molding|printing`:
+`cad dfm SRC --process cnc|sheet|molding|printing`:
 whether a part can be made by a process, and what to change where it cannot. This is the mechanism; the
 library README's **Manufacturing checks** says what the check is for and how it is called.
 
 ## Two layers
 
 **Facts.** An integration measures the part and answers a report of plain data: millimetres, degrees,
-square millimetres, cubic millimetres and ratios. Exact geometry -- a STEP, an xbf, a model's document
-(its id or a model's handle), a live build123d shape -- is measured on its B-rep by the build123d
+square millimetres, cubic millimetres and ratios. Exact geometry -- a STEP, an xbf (a model's
+document) -- is measured on its B-rep by the build123d
 integration (`cad/build123d/_dfm_<process>.py` over the shared core, `_dfm_brep.py`); a mesh -- an STL, a 3MF,
 a GLB -- by the trimesh integration (`cad/trimesh/_printing.py`), for 3D printing alone; a DXF, a sheet's cut
 file, with ezdxf, build123d's own DXF library (`cad/build123d/_dfm_dxf.py`). CNC machining, sheet metal and
@@ -116,9 +116,9 @@ fix (`give --process cnc, sheet, molding or printing`), the command line's mista
 
 Every option has a kind (`manufacturing.KINDS`): a count is an `int` (never a `bool` or a float: `axes=3.7`
 is refused, not taken as 3), a flag a `bool` (`turning="no"` is refused, not truthy), a length or an angle a
-finite number, a list or a size text. A library call of another kind is refused by name
+finite number, a list or a size text. A call of the check's function of another kind is refused by name
 (`_common.require_*`), as the command's parser refuses one, before the process's own `validate` judges the
-range. What the command line writes out as text a Python caller may give as numbers
+range. What the command line writes out as text the function's caller may give as numbers
 (`manufacturing._spelled`: `tools=[3, 6]` or `tools=6`, `stock=(100, 60, 25)`, `build_volume`, `sheet_size`,
 `pull=(0, 0, 1)`), and a material is taken by its name as a person writes it (`_material`: the table's name
 or an alias, else the longest run of its words that is one -- `Aluminium 6061` is aluminum, `stainless steel
@@ -127,8 +127,7 @@ mm across, an FDM layer taller than its nozzle (0.4 mm unless `--nozzle` says), 
 0.5 mm -- cad's own bounds, there because such a value would judge the part against nothing. `units`
 is an STL's, and a DXF's (one that declares none is not checked without it): a type that always declares its
 units takes no such option. A refusal names the command line's
-flag (`--tools is ...`), and to a Python caller the parameter (`tools is ...`: `manufacturing.parameters`;
-the command calls the same function with `_command=True`, a keyword of its own in no signature).
+flag (`--tools is ...`).
 
 The options resolve in two steps when the process comes from the parts. `manufacturing.options(type, None,
 ...)`, the type side, refuses what holds for every process before anything is read -- each option's kind, a
@@ -422,16 +421,14 @@ count a summary says.
   and turns every place back, or rests its verdicts on what no sample turns (molding's floors: a broad wall's
   own thickness, a wall's draft against its depth).
 
-The Python functions: `cad.dfm(source, process=..., ...)`, of a file, a model's handle or a live build123d shape
--- a shape in the process that holds it, with the same options, the same `CheckResult`, refs as the engine would
-name its document, with no process the one its parts declare (`cad.build123d`'s `cnc`, `sheet_metal`, `molding`
-and `printing` check one by a process each) -- and, retired for build123d's own `unfold` of a sheet (`sheet_shells`
-finds a solid's), `cad.build123d.unfold(shape, k_factor=)`; on a mesh a program
-holds `cad.trimesh.printing(mesh)`, `orientations` (the report as data).
+The library has no function for the check (the laws' **Operation**): a shape a script holds is written first
+(`cad.export(shape, "part.step")`) and the file checked. What it keeps takes what a program holds and judges
+nothing: on a mesh, `cad.trimesh.printing(mesh)` and `orientations` (the report as data); and, retired for
+build123d's own `unfold` of a sheet (`sheet_shells` finds a solid's), `cad.build123d.unfold(shape, k_factor=)`.
 
 ## CNC machining
 
-Exact geometry only (STEP, xbf, a model's document by its id, a live build123d shape); a mesh is refused.
+Exact geometry only (STEP, xbf); a mesh is refused.
 Options: `--axes 3|4|5` (default 3), `--turning`, `--tools 3,6,10` (end mill diameters, mm), `--stock 100x60x25`
 (mm; default the part's box), plus `--material`.
 
@@ -883,7 +880,7 @@ costs with the edges of the face it crosses (a plate of 576 holes takes most of 
 
 ## Sheet metal
 
-A STEP, an xbf or a live shape (`cad.build123d.sheet_metal(shape)`) is measured on its exact B-rep
+A STEP or an xbf is measured on its exact B-rep
 (`cad.build123d._dfm_sheet`); a DXF cut file (`cad dfm FILE --process sheet`) with ezdxf
 (`cad.build123d._dfm_dxf`). A mesh is refused (a sheet's radii and thickness are not on a mesh). Options:
 `--thickness` (the stock's, compared with the measured; a mismatch is `sheet.thickness_mismatch`; without it
@@ -1439,8 +1436,7 @@ half of a 107-part check's 1.9 GB.
 
 ### The check
 
-`cad dfm --process printing` (`cad.dfm(..., process="printing")`,
-`cad.build123d.printing(shape, ...)`) measures a part as it stands on the plate (its lowest point, Z up) for one
+`cad dfm --process printing` measures a part as it stands on the plate (its lowest point, Z up) for one
 technology: `--technology fdm|sls|sla|mjf|pbf` (default `fdm`; `pbf` is metal powder bed fusion, DMLS/SLM).
 Options: `--build-volume XxYxZ` (mm, the printer's; default a typical machine of the technology's, assumed), `--angle-limit` (deg from
 horizontal; default the technology's: FDM 45, SLA 19, metal 45, SLS/MJF 0), `--layer-height` (mm; default FDM 0.2,
@@ -1449,7 +1445,7 @@ SLA 0.1, SLS 0.1, MJF 0.08, metal 0.03), `--nozzle` and `--printer` (FDM's only)
 metal powder bed fusion (`pbf`) prints a metal, the others a plastic (`--material aluminum` with `fdm`, `pla` with
 `pbf`), as molding refuses a metal.
 
-A STEP, an xbf or a model's handle is measured on its exact geometry (B-rep), every item at a face ref
+A STEP or an xbf is measured on its exact geometry (B-rep), every item at a face ref
 (`bracket/face 7`, resolved by `cad inspect`); an STL, a 3MF or a GLB as triangles, every item at `x, y, z`.
 The powder processes (SLS, MJF) need no support: their overhangs are facts, never verdicts, and trapped powder is.
 

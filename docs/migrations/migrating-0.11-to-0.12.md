@@ -2,11 +2,12 @@
 
 This guide covers what changes for a person and for a program that talks to cad when the cad server gives
 way to a worker per script, a reader per document file and a viewer that only serves pages; when cad stops
-keeping a record of each document; and when every command and the library's functions become a verb, then a
-file. A document is its file: cad keeps one small library file (the project folders, the files you
+keeping a record of each document; when every command becomes a verb, then a file; and when the library keeps
+what writes a model and leaves every operation on a file to the command. A document is its file: cad keeps one small library file (the project folders, the files you
 opened or pinned) and nothing else about a document. Nothing needs doing by hand: the first start of the new
 release carries what it can and removes the rest; a command line of 0.11 says what to type now, and a script
-of 0.11 keeps running, with a warning for each spelling it should change, but for the few changes that end
+of 0.11 that writes models keeps running, with a warning for each spelling it should change. The library's
+functions for a file end, each naming its command, with the few other changes that end
 ([How long an earlier spelling lasts](#how-long-an-earlier-spelling-lasts) names them). Three cases
 need a step of yours: [a project that pins cad in its own environment](#a-project-that-pins-cad), [a plugin cad
 does not keep up to date](#the-skills-and-the-cad-app-of-011), and [going back to 0.11](#going-back-to-011).
@@ -175,30 +176,50 @@ kicad_pcb inspect` and the schematic's name the same, not the verb.
 
 ## The library (tier 2)
 
-The verbs are the library's too, one to one with the command's, each taking a file, the handle a model's
-call returns, or for `export` and `dfm` a shape: `cad.export(source, dst, as_=None)`, `cad.inspect(source, ...)`
-(`interference=True`, `ranges=True`), `cad.snapshot(source, out)`, `cad.dfm(source, ...)` (a live build123d shape
-checked in the script's own process, as `cad.build123d.dfm` checked it), `cad.fea(source, ...)`, and
-`cad.save(shape, "plate.xbf")`, a shape a program holds saved as a model.
-KiCad's checks are `cad.kicad.drc(board)` and `cad.kicad.erc(schematic)`. A source with no destination is
-refused in one line, as is a `.xbf` given to `cad.export` with a shape (`cad.save`'s) and any other file given
-to `cad.save` (`cad.export`'s). A model's file is its `.xbf`, and the document type is `xbf`.
+The library is for writing models, and the `cad` command is the one home of every operation on a file
+([law 20](../design/laws.md#the-design-laws)). `import cad` holds the document types, each its decorator
+(`@xbf`, `@step("arm.step")`), its reader and its edit, and two functions on what a program holds:
+`cad.save(shape, "plate.xbf")`, a shape saved as a model, and `cad.export(source, dst, as_=None)`, a shape or the
+handle a model's call returns written to one file. A source with no destination is refused in one line, as are a
+`.xbf` given to `cad.export` with a shape (`cad.save`'s), any other file given to `cad.save` (`cad.export`'s), and
+a file's path or a model not yet called given to `cad.export` as its source. A model's file is its `.xbf`, and the
+document type is `xbf`.
 
-Each spelling of 0.11 still works, says once a process that it is deprecated and which spelling to use
+Every function the library had for a file is removed in 0.12, with no release of warning
+([How long an earlier spelling lasts](#how-long-an-earlier-spelling-lasts)): each name raises `ImportError` in
+one line that names the command, which does what the function did, with the same options as flags. A script that
+read a function's result runs the command with `--json` and reads the same fields as keys:
+`json.loads(subprocess.run(["cad", "inspect", "arm.xbf", "--json"], capture_output=True, text=True).stdout)`.
+
+| Removed | 0.12 |
+| --- | --- |
+| `cad.inspect(source)`, `cad.inspect(source, ref)`, `cad.inspect(source, query=...)`, and 0.11's `cad.<type>.inspect(...)` | `cad inspect FILE [REF] [--query QUERY]` |
+| `cad.inspect(source, interference=True, poses=[...], fits=[...])`, `cad.xbf.interference(...)`, `cad.step.interference(...)` | `cad inspect FILE --interference`, a `--pose POSE` and a `--fit A B` for each |
+| `cad.inspect(source, ranges=True)`, `cad.xbf.ranges(...)`, `cad.step.ranges(...)` | `cad inspect FILE --ranges` |
+| `cad.inspect("robot.urdf")`, `cad.inspect("robot.srdf", urdf=...)`, `cad.urdf.validate(...)`, `cad.srdf.validate(...)` | `cad inspect robot.urdf`, `cad inspect robot.srdf --urdf robot.urdf` |
+| `cad.snapshot(source, "arm.png", ...)`, a handle's `handle.snapshot("arm.png", ...)`, `cad.<type>.snapshot(...)` | `cad snapshot FILE arm.png` |
+| `cad.dfm(source, process="cnc", ...)`, `cad.<type>.dfm(...)` | `cad dfm FILE --process cnc` |
+| `cad.dfm(shape, ...)`, `cad.build123d.dfm(shape, ...)`, `cad.build123d.cnc(shape)`, `cad.build123d.sheet_metal(shape)`, `cad.build123d.molding(shape)`, `cad.build123d.printing(shape)`: a live shape checked in the script's process | the check of a file: a model's `.xbf` (`cad dfm part.xbf --process cnc`, `sheet`, `molding` or `printing`), or the shape written first (`cad.export(shape, "part.step")`, then `cad dfm part.step ...`) |
+| `cad.fea(source)`, `cad.fea(source, study=..., out=...)`, `cad.xbf.solve(...)`, `cad.step.solve(...)` | `cad fea FILE`, `cad fea FILE --study STUDY --out DIR` |
+| `cad.export("arm.xbf", "arm.glb")`, a file's path as the source, and `cad.xbf.export(...)`, `cad.step.export(...)`, every `cad.<type>.export` | `cad export arm.xbf arm.glb`; in the script that calls the model, `cad.export(arm(), "arm.glb")` |
+| `cad.export(arm, "arm.glb")`, the model itself as the source | `cad.export(arm(), "arm.glb")`: the handle its call returns |
+| `cad.export(board, "fab/gerbers/", as_="gerbers")`, `cad.export(schematic, "board.net")`, `cad.kicad_pcb.export(board, to="gerbers", out="fab/gerbers")`, a schematic's the same, and the result's `.written` and `.warnings` | `cad export BOARD fab/gerbers/ --as gerbers`, `cad export SCHEMATIC board.net` (`--json`: `written`, `warnings`) |
+| `cad.kicad.drc(board)`, `cad.kicad.erc(schematic)`, `cad.kicad_pcb.drc(...)`, `cad.kicad_sch.erc(...)` | `cad kicad drc BOARD`, `cad kicad erc SCHEMATIC` |
+| `cad.mujoco.check(path)` | `cad mujoco check FILE` |
+| `cad.dxf.check(path)`, and the engine's own `validate_dxf_file(path)` | `cad inspect plate.dxf`, new in 0.12: the drawing checks a DXF export runs, on any DXF on disk, answered as every check is |
+| `cad.build123d.leaves(tree)` | build123d's own: `[leaf.located(leaf.global_location) for leaf in tree.leaves]`, each leaf placed where it stands, out of the tree, on the same B-rep |
+| `cad.build123d.leaves(tree, paths=True)` | the same, with `[node.label for node in leaf.path]` for a leaf's path: a tree `step.read` or `xbf.read` returns has one unlabelled node above its root, so the path begins with `""` |
+| a handle's `.url` | none: it was `None` |
+| a `cad.results.CheckResult`, `FeaResult` or `ExportResult` returned to a script | the command's `--json`, the same fields as keys (`ok`, `status`, `findings`, `measurements`, `written`) |
+
+A script run with `cad run` gets an integration by importing its tool or its `cad.<integration>` module, as
+before; it no longer gets one by calling a function for a file, since there is none to call.
+
+Each other spelling of 0.11 still works, says once a process that it is deprecated and which spelling to use
 (`CadDeprecationWarning`, at the line that spelled it), and keeps working for at least one minor release:
 
 | 0.12 writes | Still works, with a warning |
 | --- | --- |
-| `cad.export("arm.xbf", "arm.glb")`, `cad.export(arm(), "arm.glb")` | `cad.xbf.export(...)`, `cad.step.export(...)` and every `cad.<type>.export` |
-| `cad.snapshot(source, "arm.png")`, `cad.inspect(source)` | `cad.<type>.snapshot(...)`, `cad.<type>.inspect(...)` (a KiCad file's: [gone](#what-cad-drew-and-read-of-a-board-or-a-schematic)) |
-| `cad.inspect(source, interference=True, poses=[...], fits=[...])` | `cad.xbf.interference(...)`, `cad.step.interference(...)` |
-| `cad.inspect(source, ranges=True)` | `cad.xbf.ranges(...)`, `cad.step.ranges(...)` |
-| `cad.inspect("robot.urdf")`, `cad.inspect("robot.srdf", urdf=...)` | `cad.urdf.validate(...)`, `cad.srdf.validate(...)` |
-| `cad.dfm(source, process="cnc", ...)` | `cad.<type>.dfm(...)` |
-| `cad.dfm(shape, process="cnc", ...)`, a live build123d shape | `cad.build123d.dfm(shape, ...)` |
-| `cad.fea(source, study=..., out=...)` | `cad.xbf.solve(...)`, `cad.step.solve(...)` |
-| `cad.kicad.drc(board)`, `cad.kicad.erc(schematic)` | `cad.kicad_pcb.drc(...)`, `cad.kicad_sch.erc(...)` |
-| `cad.export(board, "fab/gerbers/", as_="gerbers")`, `cad.export(board, "board.step")` | `cad.kicad_pcb.export(board, to="gerbers", out="fab/gerbers")`, a schematic's the same |
 | `cad.save(shape, "plate.xbf")` | `xbf(shape, "plate.xbf")`, `xbf(shape, name="plate")`, `model(shape, ...)` |
 | `cad.export(shape, "plate.step")` | `step(shape, "plate.step")`, and `glb`, `stl`, `threemf` and `dxf` given a shape |
 | `from cad import xbf`, `@xbf`, `@xbf("XBF/arm.xbf")` | `from cad import model` and `@model` (`cad.model is deprecated; use cad.xbf`) |
@@ -248,17 +269,16 @@ The earlier names that nothing of cad's used are removed, and each now fails as 
 deprecated, and the library goes with it, for from OrcaSlicer 2.5 the built-in presets it completed are binary
 caches it cannot read.
 
-The drawing checks a DXF export runs are `cad.dxf.check(path)` on any DXF on disk, whoever wrote it: its findings
-(each a `severity`, `code` and `message`), empty for a clean drawing. A script that called the engine's own
-`cad.engine.export.dxf.validate_dxf_file(path)` still runs, warned that `cad.engine` is private now (`cad._engine`);
-`cad.dxf.check` is the name to use.
+The drawing checks a DXF export runs are `cad inspect plate.dxf` on any DXF on disk, whoever wrote it: its findings
+(each a `severity`, `code` and `message`), none for a clean drawing. The engine's own
+`cad.engine.export.dxf.validate_dxf_file(path)` is gone with `cad.dxf.check`.
 
 The decorators, `xbf.read` and `xbf.param` are as they were, and warn of nothing. A model's `.xbf` is written by
 every run that declares a model, at the decorator's path or, with none, `<name>.xbf` beside the script.
 
 ## KiCad's checks and edits (tiers 1 and 2)
 
-What `cad kicad drc`, `cad kicad erc` and a board's edit say, by the command and the library alike:
+What `cad kicad drc`, `cad kicad erc` and a board's edit say:
 
 - **`cad kicad drc` says KiCad's report as KiCad wrote it.** Each item of a finding (its `items`, and
   `measurements["drc"]`'s) is KiCad's `uuid`, `description` and `pos`: `kind`, `layers`, `net`, `ref` and `part`
@@ -294,9 +314,9 @@ kicad-cli`, and read through KiPy inside their edit; the viewer shows them as be
 
 | 0.11 | 0.12 |
 | --- | --- |
-| `cad.snapshot(board, "board.png")`, `cad.snapshot(schematic, ...)` | Refused (`ValueError`), in one line naming KiCad's own plot: `cad run kicad-cli pcb export png ...` (a schematic's `sch export png ...`) |
+| `cad.snapshot(board, "board.png")`, `cad.snapshot(schematic, ...)` | Gone with every function the library had for a file ([The library](#the-library-tier-2)); the command, `cad snapshot BOARD board.png`, is refused in one line naming KiCad's own plot: `cad run kicad-cli pcb export png ...` (a schematic's `sch export png ...`) |
 | `cad.kicad_pcb.snapshot(...)`, `cad.kicad_sch.snapshot(...)` (0.11's spellings of the line above) | Gone: either name raises `ImportError` in one line naming the same plot |
-| `cad.inspect(board)`, `cad.inspect(schematic, ref)`: a board's format, thickness, size, layers, parts and nets; a schematic's sheets, parts and nets, and what a reference names | Refused (`ValueError`), in one line naming what reads it now: KiCad's own summary of a board, `cad run kicad-cli pcb export stats ...`, and KiPy inside the file's edit (`with kicad_pcb.edit(path) as board:` `board.get_footprints()`, `board.get_nets()`; a schematic's `schematic.get_symbols()`) |
+| `cad.inspect(board)`, `cad.inspect(schematic, ref)`: a board's format, thickness, size, layers, parts and nets; a schematic's sheets, parts and nets, and what a reference names | Gone the same way; the command, `cad inspect BOARD`, is refused in one line naming what reads it now: KiCad's own summary of a board, `cad run kicad-cli pcb export stats ...`, and KiPy inside the file's edit (`with kicad_pcb.edit(path) as board:` `board.get_footprints()`, `board.get_nets()`; a schematic's `schematic.get_symbols()`) |
 | `cad.kicad_pcb.inspect(board)`, `cad.kicad_sch.inspect(schematic, ref)` (0.11's spellings of the line above) | Gone: either name raises `ImportError` in one line naming the same |
 | `cad.kicad_pcb.read(board)` (the board's index: its parts, pads, nets, tracks, vias, zones and outline, and `resolve(ref)`), `cad.kicad_pcb.inside(...)` (the even-odd test of its shapes), `cad.kicad_sch.read(schematic)` (the hierarchy's sheets, symbols, pins and nets, and `resolve(ref)`) | Gone: each name raises `ImportError` in one line saying so, and that a board or a schematic is read through KiPy inside its edit: `with kicad_pcb.edit(path) as board:` then `board.get_footprints()`, `board.get_nets()`, `board.get_tracks()`; a schematic's `schematic.get_symbols()`. A block that changes nothing saves nothing, and KiCad's netlist of a schematic is `cad export SCHEMATIC design.net` |
 
@@ -369,6 +389,11 @@ lists them). These changes of 0.12 end without that release, because what they a
 - `cad.kicad_pcb.read`, `cad.kicad_pcb.inside` and `cad.kicad_sch.read` (the same section): the reader they answered
   with is the viewer's alone now, and leaves cad when the page reads the files itself; a release that kept them working
   would keep it in the library a script imports, and KiPy, inside the file's edit, is what is left;
+- every function the library had for a file ([The library](#the-library-tier-2) lists each with its command): the
+  work is still cad's, as the command, and the library keeps no second entry to it; a release that kept the names
+  warning would keep the mirror of the command this change removes, with its own dispatch and its own refusals, so
+  each name says its command in one line from 0.12.0 on;
+- `cad.build123d.leaves` (the same table): build123d 0.14 places a tree's leaf itself, on the tree's own B-rep;
 - the names [The library](#the-library-tier-2) removes that warned for less than a minor release or not at all: the
   six flattening helpers on `cad.build123d` and `cad.mujoco.compile_model` and `compile_findings`, which warned from
   0.11.16, and `CheckResult.issues`, `CheckFinding.element`, `cad.orcaslicer` and

@@ -38,8 +38,7 @@ writes one. (A page's preview of a model's parameters runs its script at other v
 writes nothing: **Parameters**.) A document whose `.xbf` is gone is nothing: a command names no file, and a page's
 link no file this computer holds (**Document lifetime**). The id alone names nothing anywhere: a verb takes a file or a
 link.
-`--query build` returns the saved file's metadata and closure (and, of a model's handle in Python, its live build's
-metadata); `--query closure` and
+`--query build` returns the saved file's metadata and closure; `--query closure` and
 `--query geometry` select the other queries explicitly. In the viewer a model's page is
 `/p/<id>`, and opening its `.xbf` by path opens that page: the model, live -- its parameters editable, its
 provenance asked -- while a worker holds its build, else the file read as any file is. Its ⋯ menu acts on the

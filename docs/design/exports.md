@@ -32,9 +32,9 @@ declared file there is judged so before any file of the model lands, so its refu
 (`build._outputs`).
 
 - **Sources are documents**: an `.xbf` or a `.step` (read into a document first), or, from the command, a
-  link (the file it names, read as it is, and nothing is built); from Python, a
-  `Model` (called first, as the program's own call of it is: taken from its key or the engine's
-  cache, or replayed, when nothing changed; then exported by its handle) too. An xbf is written from a
+  link (the file it names, read as it is, and nothing is built); from Python, the handle a model's call
+  returns, the document the engine holds (`cad.export(arm(), "arm.glb")`: the library's export takes no
+  file and no `Model` not yet called). An xbf is written from a
   STEP, and from another xbf: a copy of its document (`cad export a.xbf b.xbf`, as `cp` makes one), as a
   model's own document, by its handle, is written to any path but the `.xbf` its model saves it as
   (`export.refused`). An `xbf/9`, which releases 0.8.1 to 0.11 wrote, is read
@@ -258,17 +258,15 @@ The xbf is saved first, then each derived file; one that fails as it is written 
 then fails the build. Nothing of them is sent to a page: one serving
 a declared file follows that file's bytes (**Document lifetime**).
 
-**Functions** (`api`, behind the library's verbs, `cad.export`, `cad.snapshot` and `cad.inspect`;
+**Functions** (`api`, the engine's own, behind the commands and the library's `cad.export` of a handle;
 `status` and `stop` only the CLI calls): one per command; a build in its script's worker, `export`, `inspect` and
 `check` in the calling process, reading the file. No function builds source text;
 a shape made elsewhere is saved, never built (`cad.save(shape, "plate.xbf")`, **Shapes handed over**).
 `export(source, *destinations)` a list of `Written`; `check(source, check)` a manufacturing check's report,
 measured by its caller from the file (**Document types and integrations**); `snapshot(source, out, ...)` a `Drawn`, and `snapshot(job=PACKET, ...)` (with `source` in place of the packet's input, as `--job PACKET SRC`) a list of them, one verb with two input shapes, anything else refused as Python refuses a call; `inspect(doc)` what
 the document holds and its build closure (`query="summary"`; `"structure"` the same with nothing measured, and with no
-query the closure alone), `inspect(doc, ref)` an element's facts. Each takes a handle (what a model call
-returns) or a file path; `export` and `snapshot` take the decorated function too,
-building it first. A verb runs the operation of its source's type, which takes its own sources alone: `xbf`'s a
-handle, a decorated function or the `.xbf` a model is saved as (`cad.export("arm.xbf", "arm.glb")`: the file
-read as the file it is), every other type's a file of it. A handle exports and draws its document the same way (`.export()`,
-`.snapshot()`); a `Model`'s `.build(verify=, profile=, daemon=)` is the debug seam, a `Report`: it
+query the closure alone), `inspect(doc, ref)` an element's facts. Each takes a file path or a handle (what a
+model call returns). They are private: a command hands one a file of its type alone (`cad._cli.document_types`),
+and the library's one way in is the export of a handle (`cad.export(handle, dst)`, the handle's `.export()`);
+a `Model`'s `.build(verify=, profile=, daemon=)` is the debug seam, a `Report`: it
 and its children, as declared.

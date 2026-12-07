@@ -37,10 +37,10 @@ guide records what the types so far needed, and is no template for the next.
       standard's own vocabulary. It imports no third-party library; a helper that takes a tool's
       objects is that integration's. `tests/python/packages/cad/test_core_imports.py` holds
       both.
-- [ ] **Its operations.** Every operation it lists must run through the verb that runs it, as a
-      function (`cad.export`, `cad.inspect`, ...: `cad.registry.VERBS`) and as a command (`cad export
-      FILE ...`): the verbs read the type from the file's suffix and run what it does
-      (`operation_for`), so a new type needs no command of its own. `export`, `snapshot` and `inspect`
+- [ ] **Its operations.** Every operation it lists must run through the verb that runs it, a command
+      (`cad export FILE ...`, `cad inspect FILE`: `cad.registry.VERBS`) and never a function of the
+      library's: the verbs read the type from the file's suffix and run what it does (`operation_for`,
+      its function found by `cad._internal.verbs.operation`), so a new type needs no command of its own. `export`, `snapshot` and `inspect`
       of a file cad reads are the engine's verbs; a check is the type's own function, named for
       what it checks (`validate`, which `cad inspect` runs of a robot description; a 3D type's `dfm` is
       the one manufacturing check every 3D type shares), answering `cad.results.CheckResult` (findings

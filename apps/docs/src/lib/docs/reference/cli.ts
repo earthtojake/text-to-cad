@@ -121,7 +121,8 @@ function command(cmd: CliCommand, level: number, library?: string) {
     "```text nocopy\n" + cmd.usage + "\n```",
   ];
   if (cmd.epilog !== undefined) parts.push(blocks(text(cmd.epilog), help));
-  if (library) parts.push(`In Python: [${codeSpan(library)}](/docs/reference/library#${library}).`);
+  // The library has no function for a file: what it has under a command's name writes what a script holds.
+  if (library) parts.push(`Of a shape or a model's handle a script holds, in Python: [${codeSpan(library)}](/docs/reference/library#${library}).`);
   if (cmd.arguments?.length) parts.push(argumentsTable(cmd.arguments));
   if (cmd.options?.length) parts.push(optionsTable(cmd.options));
   return parts.join("\n\n");
@@ -183,8 +184,9 @@ export function cliPage(libraryIds: Set<string>) {
       out.push(`### ${codeSpan(`cad ${group.name}`)}`);
       out.push(sentence(inline(integration?.summary ?? group.summary, help)));
       out.push("```text nocopy\n" + group.usage + "\n```");
-      const library = libraryIds.has(`cad.${group.name}`) ? `cad.${group.name}` : undefined;
-      if (library) out.push(`In Python: [${codeSpan(library)}](/docs/reference/library#${library}).`);
+      // Its helpers for a model's script, where it has any: its operations on a file are the command's alone.
+      const library = [...libraryIds].some((id) => id.startsWith(`cad.${group.name}.`)) ? `cad.${group.name}` : undefined;
+      if (library) out.push(`Its helpers, in Python: [${codeSpan(library)}](/docs/reference/library#${library}).`);
       for (const cmd of group.operations) out.push(command(cmd, 4, libraryOf(cmd)));
     }
   }

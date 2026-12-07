@@ -22,20 +22,19 @@ protocols': `3mf` for `threemf` in a document's `kind` and in the analytics sche
 **A type's object.** Each `cad/<type>/__init__.py` ends by binding its module to `DocumentType`
 (`cad._internal.document_type.bind`), the module class of every type (`XbfType` for `cad.xbf`, whose
 `__call__` is the engine's `model` itself): `__call__` is the decorator (`cad._engine.model`'s, for a type
-with one), and `read` the type's reader. What a type does for the verbs (`cad.export`, `cad.snapshot`,
-`cad.inspect`, `cad.dfm`, `cad.fea`: `cad._internal.verbs`) is its operations: for `export`, `snapshot` and
-`inspect` the engine's functions (`api`) behind a check that the source is the type's (`refuse_other`: no file of
-another type; for `xbf`, a handle, an id or the `.xbf` a model is saved as, and no other file; for a file's type,
-no handle or id), so `xbf` is a model held or saved, one type in every layer, and `.xbf` names it
-(`by_extension(".xbf")`); given that file they read it as the file it is (`is_file`). `cad.xbf.read` is the reader
+with one), and `read` the type's reader. What a type does for the command's verbs (`cad export`, `cad snapshot`,
+`cad inspect`, `cad dfm`, `cad fea`) is its operations, each a private function the command finds by one lookup
+(`cad._internal.verbs.operation(type, name)`) and hands a file of that type alone (`cad._cli.document_types`
+refuses any other by name): for `export`, `snapshot` and `inspect` the engine's functions (`api`), so `xbf` is a
+model saved, one type in every layer, and `.xbf` names it (`by_extension(".xbf")`). `cad.xbf.read` is the reader
 of that file (`cad._engine.model.read_xbf`). `model`, the earlier id of that document, is an alias of `xbf`
 in the registry (`ALIASES`: `DOCUMENT_TYPES["model"]` is `xbf`'s, listed nowhere), and `cad.model` a module
 alias of `cad.xbf` (below); a mesh's `export` takes no `tolerance` or `angle`.
 `dfm` is the manufacturing check's (below), `validate` the type's own function (`cad.<type>._check`), and KiCad's
-`drc` and `erc` the kicad integration's (`cad.kicad.drc`, `cad.kicad.erc`). A type's operation under its own name
-(`cad.<type>.<operation>`) is the verb's earlier spelling: an alias that warns once
-and runs what the verb runs for a source of that type (`verbs.per_type`), as a decorator given a shape warns naming
-`cad.save` or `cad.export`. Each attribute is resolved on first use and kept, so `cad.step.read
+`drc` and `erc` the kicad integration's (`cad.kicad._check`, `cad.kicad._schematic`). The library gives none of
+them a public name (the laws' **Operation**): a type's operation under its own name
+(`cad.<type>.<operation>`) raises `ImportError` in one line naming the command (`DocumentType.__getattr__`), and
+a decorator given a shape warns, naming `cad.save` or `cad.export`. Each attribute is resolved on first use and kept, so `cad.step.read
 is cad._engine.model.read_step` and `import cad` loads no kernel. The earlier spellings resolve through
 `cad._compat.aliases`: names through `lookup` (a module's `__getattr__`), modules through a
 meta-path finder that hands out the new module under the old name (and runs it, for `python -m`), each
@@ -61,8 +60,8 @@ not there yet made by KiCad (`CreateDocument`); a shell whose sandbox refuses th
 line before it starts (`_refused`), and a slow start said once while it waits -- and saved at the block's end when the block changed it
 or KiCad made it, never when it raises. One server serves a project: an edit of the project's other file
 inside the block joins it (`OpenDocument`), each document saved at its own block's end. Nothing is
-declared, and nothing is written from the edited file but what explicit calls after the block write
-(`cad.export(board, dst, as_=kind)`, `cad.kicad.drc`, `cad.kicad.erc`).
+declared, and nothing is written from the edited file but what commands after the block write
+(`cad export BOARD DST [--as KIND]`; `cad kicad drc` and `cad kicad erc` check it).
 
 **The commands.** The verbs (`cad export`, `cad inspect`, `cad snapshot`, `cad dfm`, `cad fea`:
 `cad._cli.verbs`) read a file's type from its suffix and hand its command line to what that type does for
@@ -89,7 +88,7 @@ environment. A name is a type's, an integration's or a verb's, never two.
 
 **The manufacturing check.** A 3D type's `dfm` (`xbf`, `step`, `stl`, `glb`, `threemf`) and a DXF's (a
 sheet's cut file) are the registry's `dfm` operation of family `manufacturing`, one function the library
-makes for each type (`cad._internal.manufacturing.dfm_for`, bound by `DocumentType`), its signature the
+makes for each type (`cad._internal.manufacturing.dfm_for`, found by `verbs.operation`), its signature the
 type's: its processes the `--process` choices (a mesh's `printing`, its default -- `cnc`, `sheet` and
 `molding` offered and refused with the reason and the fix, judged on exact geometry -- a DXF's `sheet`, its
 default), and their options alone; the operation names
@@ -103,8 +102,7 @@ read, as a STEP given no process is (it keeps none). An xbf or a model given non
 its parts declare, its process's options refused once the document is read.
 
 **A B-rep's check is measured from its file: by its reader's kernel process, else by its caller.** The caller
-(the command, or `cad.dfm` in any Python) resolves the options and asks `api.check`: a STEP's or an xbf's file -- a
-model's handle is its `.xbf` (`api._file_of`) -- is measured by the kernel process of the
+(the command) resolves the options and asks `api.check`: a STEP's or an xbf's file is measured by the kernel process of the
 document's reader (`api._kernel_check`, `readers.kernel`, `kernel_child`: warm, holding the file's version it last
 read, held by the reader to the check's limits the caller sends, `api.kernel_limits`); where no reader can be had,
 in a process the caller starts and holds to those limits itself (`manufacturing._watched`, `checks.measure`).
@@ -117,8 +115,7 @@ while it was read is read again, three times at most (`superseded` past them). A
 measured it and `measured_in: "caller"` (`api.IN_CALLER`, wherever it was measured); every finding's location is a ref `inspect` resolves,
 and the result equals the one the same document gets read from its file in any process.
 
-**The interference check** (`cad inspect FILE --interference`, `cad.inspect(source, interference=True)`: a model's,
-an xbf's, a STEP's) is asked and answered the same way and is no manufacturing process's: the caller resolves its
+**The interference check** (`cad inspect FILE --interference`: an xbf's, a STEP's) is asked and answered the same way and is no manufacturing process's: the caller resolves its
 options (`cad._internal.interference.options`: the poses, the mechanism states, the configuration sequences and
 their samples, the named fits, its limits) and asks `api.check` with `process: "interference"`, which the
 measuring process hands to its own measurer (`registry.interference_check`, `cad.build123d._interference`, whose
@@ -191,8 +188,8 @@ here. The families, the JSON and
 every rule are the library's `docs/design/dfm.md`.
 
 **The stress study.** A B-rep type's `solve` (`xbf`, `step`: the registry's `solve` operation of the
-`calculix` integration, which `cad fea` and `cad.fea` run) is one function the library makes for each (`cad._internal.fea.operation.solve_for`, bound by
-`DocumentType`): with no study, the study's setup, which writes nothing; with a study and `--out`, the solve.
+`calculix` integration, which `cad fea` runs) is one function the library makes for each (`cad._internal.fea.operation.solve_for`, found by
+`verbs.operation`): with no study, the study's setup, which writes nothing; with a study and `--out`, the solve.
 The options of the other use (`--out` or `--deck` with no study, `--occurrence` beside one, an `--out` that is a
 file) are refused there, the standard library alone, before anything is read. The study reads a file's B-rep with
 the kernel in its own process (`cad._internal.fea.document`; a model's, from its `.xbf`), meshes it with netgen in a process of netgen's own (`cad.netgen._mesher`) and solves it with
@@ -208,7 +205,7 @@ kernel, netgen and ccx (`integration_env.carries("calculix")`, the kernel and ne
 of one operation, and the result is printed as it would be here (`FeaResult.from_data`).
 
 **The KiCad board's DRC, the schematic's ERC and their exports.** `cad kicad drc BOARD` and `cad export BOARD DST
-[--as KIND]` are the library's `cad.kicad.drc` and `cad.export(board, dst, as_=kind)`, the `kicad` integration's
+[--as KIND]` are the `kicad` integration's
 (`cad.kicad._check`, `_export`), run the same way: in the command's own process where it runs KiCad itself (`cad.kicad._program.carried`: `CAD_KICAD_CLI`
 names a `kicad-cli`, or kicode is installed there), else in the environment of `cad[kicad]` at the
 installation's release, made once by the command (about 100 MB to download from PyPI, mostly kicode, and 340 MB on disk, the first time). kicad-cli
@@ -221,15 +218,15 @@ into the `.zip` (an ODB++ KiCad's own zip, into a folder its tree), KiCad writin
 Its result is a `cad.results.ExportResult` (the files written, the warnings). A board's GLB holds its copper, mask
 and silkscreen too, each KiCad's own mesh named by its layer (`<board>_copper`, `_pad`, `_via`, `_silkscreen`,
 `_soldermask`, `_PCB`); its STEP holds the board and its parts alone. A schematic's `cad kicad erc` and `cad export
-SCHEMATIC DST` (a `.pdf`, a `.net`, a `.csv`; its SVGs into a folder or a `.zip`) are `cad.kicad.erc` and
-`cad.export` (`cad.kicad._schematic`), run the same way. KiCad's own checks are the integration's operations on its tool's
+SCHEMATIC DST` (a `.pdf`, a `.net`, a `.csv`; its SVGs into a folder or a `.zip`) are the same integration's
+(`cad.kicad._schematic`), run the same way. KiCad's own checks are the integration's operations on its tool's
 files (`cad.registry`'s `INTEGRATION_OPERATIONS`, each taking the suffixes its `Operation.files` names), and `cad
 dfm` of a board or a schematic is refused, naming its check.
 
 **A MuJoCo model's check.** An MJCF is MuJoCo's own file and no document type: the engine writes one
 (`export/mjcf.py`) and reads none, the viewer lists none, and no still is drawn of one -- MuJoCo Studio shows
 it (`cad run mujoco-studio --model FILE`). What cad does with one is the `mujoco` integration's operation,
-`cad mujoco check FILE` (`cad.mujoco.check`, `_cli/integrations.py`: the registry gives an integration
+`cad mujoco check FILE` (`cad.mujoco._check`, `_cli/integrations.py`: the registry gives an integration
 operations only on its tool's own files, with the suffixes they take). It is MuJoCo's compiler on the file
 (`cad.mujoco._compile`: `MjModel.from_xml_path`, its warnings caught through `mju_user_warning`), what it
 refuses an error and what it warns a warning, in its words; the model-health checks on the compiled model

@@ -299,9 +299,6 @@ asked by an earlier `cad` (`op: "draw"`) -- answers in one line that the command
   (the drawing's `skipped`: an image's picture, paper space, a 3D solid) is named in a warning,
   `not drawn: ...`, and a file the core does not read as a DXF is refused in its one line.
 
-`SRC` may be a link too: it is drawn from the file it names, by that file's reader, and nothing is built. From
-Python, `cad.snapshot(handle, ...)` and `handle.snapshot(...)` draw the document a model call returned from its
-file, the same way (a shape the program holds and saved to no file, in the program's process); `cad.snapshot(model, ...)`
-with the decorated function itself builds it first, writing what the model declares (law 10), and
-the snapshot nothing but OUT. A picture is never a declaration: no
+`SRC` may be a link too: it is drawn from the file it names, by that file's reader, and nothing is built. The
+library draws none: a script runs the command. A picture is never a declaration: no
 decorator and no build flag draws one.

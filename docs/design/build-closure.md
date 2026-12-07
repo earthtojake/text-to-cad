@@ -93,7 +93,7 @@ memory alone (`previous._NAMED`), never written (a short digest of a small const
 guessed from it); a rebuild of a record read from the file names the module alone.
 `cad inspect DOC` prints the closure and a recipe to build the document again (`rebuild`: the
 script and its function, the files the record names, each by its path here, and the `cad run`
-that builds it; `previous.recipe`), `cad.inspect(doc)` and `document.Loaded.closure` read it.
+that builds it; `previous.recipe`), and `document.Loaded.closure` reads it.
 
 **When the toolchain or the format moves.** The key covers the document format
 (`previous.FORMAT`), the kernel and library versions (`libs`: build123d, OCP,

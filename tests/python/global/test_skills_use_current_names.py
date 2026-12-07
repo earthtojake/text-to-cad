@@ -1,7 +1,7 @@
 """Skills and the docs spell the library's names as they are now: no alias of the library's earlier
 spellings, no operation the library had on a document type (``xbf.export(...)``, ``kicad_pcb.drc(...)``: the
 ``cad`` command's, ``cad export``, ``cad kicad drc``), no file type's call given a shape (``xbf(shape, ...)``:
-``cad.save``) and, in the skills, no function the library had for a file (``cad.inspect``, ``cad.kicad.drc``,
+``cad.save``) and no function the library had for a file (``cad.inspect``, ``cad.kicad.drc``,
 ``cad.build123d.leaves``, ...: each module's ``REMOVED``), which an agent that read it would call and be refused.
 
 An alias (``cad._compat.aliases``) is kept out of every document but the migration guide, and an agent
@@ -34,13 +34,15 @@ CALLED = re.compile(r"(?<![@\w.])(?:cad\.)?(?:xbf|model|step|stl|glb|threemf|dxf
 MODEL = re.compile(r"(?<![\w.])(?:cad\.)?model\.(?:read|param)\b|(?<!\w)@model\b|(?<![\w.])cad\.model\b|"
                    r"\bfrom cad import [^\n`]*\bmodel\b")
 # What the library had for a file and has no more (each module's ``REMOVED``): the root's verbs on a file, the
-# integrations' checks, the in-memory process checks and ``leaves``, by their dotted names, the names a ``from
-# cad.build123d import`` lists, and a handle's snapshot. ``cad inspect``, the command, is no match.
-GONE = re.compile(r"(?<![\w.])cad\.(?:inspect|snapshot|dfm|fea)\b|(?<![\w.])(?:cad\.)?kicad\.(?:drc|erc)\b|"
-                  r"(?<![\w.])(?:cad\.)?mujoco\.check\b|(?<![\w.])(?:cad\.)?dxf\.check\b|"
-                  r"(?<![\w.])cad\.build123d\.(?:dfm|cnc|sheet_metal|molding|printing|leaves)\b|"
-                  r"\bfrom cad\.build123d import [^\n`]*\b(?:dfm|cnc|sheet_metal|molding|printing|leaves)\b|"
-                  r"(?<![\w.])leaves\(|\.snapshot\(")
+# integrations' checks, the in-memory process checks and ``leaves``, by their dotted names and the names a ``from
+# cad.build123d import`` lists (``GONE_NAMES``, held out of every document), and in a skill's code a bare
+# ``leaves(...)`` and a handle's snapshot too (``GONE``). ``cad inspect``, the command, is no match.
+_GONE_NAMES = (r"(?<![\w.])cad\.(?:inspect|snapshot|dfm|fea)\b|(?<![\w.])(?:cad\.)?kicad\.(?:drc|erc)\b|"
+               r"(?<![\w.])(?:cad\.)?mujoco\.check\b|(?<![\w.])(?:cad\.)?dxf\.check\b|"
+               r"(?<![\w.])cad\.build123d\.(?:dfm|cnc|sheet_metal|molding|printing|leaves)\b|"
+               r"\bfrom cad\.build123d import [^\n`]*\b(?:dfm|cnc|sheet_metal|molding|printing|leaves)\b")
+GONE_NAMES = re.compile(_GONE_NAMES)
+GONE = re.compile(_GONE_NAMES + r"|(?<![\w.])leaves\(|\.snapshot\(")
 # What else is read beside the skills: every tracked document (the migration guides, which name the earlier spellings
 # on purpose, aside). The sample models are no test's to read (tests/python/global/test_tests_are_self_contained.py).
 _LISTED = subprocess.run(["git", "-C", str(REPO_ROOT), "ls-files", "*.md"], capture_output=True, text=True, check=True)
@@ -108,10 +110,11 @@ class SkillsUseCurrentNamesTest(unittest.TestCase):
                                     "inspect, cad snapshot, cad dfm, cad fea, cad kicad drc, cad kicad erc); a shape's "
                                     ".xbf is cad.save; the model type is xbf (@xbf, xbf.read, xbf.param)")
 
-    def test_no_skill_names_a_function_the_library_had_for_a_file(self) -> None:
+    def test_no_skill_or_document_names_a_function_the_library_had_for_a_file(self) -> None:
         found = [f"{path.relative_to(REPO_ROOT)}:{number}: {line.strip()[:100]}"
-                 for path in sorted(SKILLS.rglob("*.md"))
-                 for number, line in enumerate(path.read_text(encoding="utf-8").splitlines(), 1) if GONE.search(line)]
+                 for pattern, paths in ((GONE, sorted(SKILLS.rglob("*.md"))), (GONE_NAMES, DOCS)) for path in paths
+                 for number, line in enumerate(path.read_text(encoding="utf-8").splitlines(), 1)
+                 if pattern.search(line)]
         self.assertEqual([], found, "the library has no function for a file: name the command (cad inspect FILE "
                                     "--json, cad dfm FILE, cad kicad drc BOARD), or build123d's own for a tree's "
                                     "leaves ([leaf.located(leaf.global_location) for leaf in tree.leaves])")

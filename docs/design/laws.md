@@ -26,7 +26,7 @@ These words mean one thing each, in the code, the commands and every document.
   helpers that take its objects, producers and operations; and a process kind: in-process, separate process,
   or both. An integration's operations are its tool's own checks of its files -- KiCad's `drc` of a board and
   `erc` of a schematic, `check` of a MuJoCo model's file, which is no document type -- each answering findings
-  as a type's check does (`cad kicad drc board.kicad_pcb`, `cad.kicad.drc`).
+  as a type's check does (`cad kicad drc board.kicad_pcb`).
 - **Dependency**: one installable package or binary, named only in the distribution's metadata and lock
   files, never in the API, the CLI or the docs. It becomes an integration only when we write code for that
   tool: OCP is a dependency of `build123d`, not an integration.
@@ -35,13 +35,15 @@ These words mean one thing each, in the code, the commands and every document.
 - **Edit**: code that changes a native file of a type in place, in the caller's process, rather than
   making it: `kicad_pcb.edit` and `kicad_sch.edit`, a `with` block over the open document. An edit is no
   producer and no operation.
-- **Operation**: one of a closed set: what a document type does for a verb. The verbs are `export`, `inspect`,
-  `snapshot`, `dfm` and `fea`, the same in the library (`cad.export`) and the command (`cad export`), each
-  running the operation its source's type has for it (`cad.registry.VERBS`), or, given a shape a program holds,
-  which has no type, writing it (`export`) or checking it (`dfm`) in that program's process: `inspect` is a robot
-  description's `validate` too, and with `interference` or `ranges` a B-rep's interference check or a
-  mechanism's joint stops; `fea` is a B-rep's `solve`. Each type implements those that make sense for it. A
-  tool's own check of its files is its integration's operation, not a type's (`drc`, `erc`, `check`).
+- **Operation**: one of a closed set: what a document type does for a verb of the `cad` command. The verbs are
+  `export`, `inspect`, `snapshot`, `dfm` and `fea` (`cad export`), each running the operation its source's type
+  has for it (`cad.registry.VERBS`): `inspect` is a robot description's or a DXF's `validate` too, and with
+  `--interference` or `--ranges` a B-rep's interference check or a mechanism's joint stops; `fea` is a B-rep's
+  `solve`. Each type implements those that make sense for it. A tool's own check of its files is its
+  integration's operation, not a type's (`drc`, `erc`, `check`). **The library is for writing models, and the
+  command is the one home of every operation on a file**: the library has no function for one, and a program
+  that wants an operation's result runs the command and reads its `--json`. What a program holds and no file
+  names yet, a shape or the handle a model's call returns, the library writes itself (`cad.save`, `cad.export`).
 
 `python -m cad.registry <type>` prints a type's help, worked out from the registry: the content it carries,
 its operations and what writes it.
@@ -56,15 +58,15 @@ the file with the assets its viewing reads, uploaded to the remote as a revision
 its build record names, which no page reads; `cad clone`: a link's files and source written into a folder, nothing
 run); CAD beside an agent's chat (`cad mcp`: the CAD app's tools and page, served over MCP on
 stdio by a process of its own, which reads documents as the viewer does); the URDF and SRDF checks; a MuJoCo model's
-check (`cad.mujoco.check`: an MJCF compiled by MuJoCo's own compiler, what collides as what, its contact excludes); a 3D
-document's manufacturing check (`cad.dfm(source, process="cnc"|"sheet"|"molding"|"printing")`:
+check (`cad mujoco check`: an MJCF compiled by MuJoCo's own compiler, what collides as what, its contact excludes); a 3D
+document's manufacturing check (`cad dfm FILE --process cnc|sheet|molding|printing`:
 exact geometry measured by the build123d integration, a mesh by trimesh, judged against general, cited rules); a
-B-rep document's interference check (`cad.inspect(source, interference=True, poses=..., fits=...)`: every
+B-rep document's interference check (`cad inspect FILE --interference`: every
 pair of parts whose boxes meet answered, as built and posed, by the engine: exactly, by the kernel, wherever the
 two parts' meshes do not show air between them); a
-B-rep document's stress study (`cad.fea(source, study=..., out=...)`, meshed by netgen and solved by
+B-rep document's stress study (`cad fea FILE --study STUDY --out DIR`, meshed by netgen and solved by
 CalculiX's ccx, its results a folder of standard files); a mechanism's joint stops found from its geometry
-(`cad.inspect(source, ranges=True)`, each joint swept against its parts); and engineering drawings (`@eng_drawing`).
+(`cad inspect FILE --ranges`, each joint swept against its parts); and engineering drawings (`@eng_drawing`).
 
 **MAY DEPEND ON** — the Python ecosystem it declares (OCP/build123d lazily, never at
 `import cad`), and nothing of the commands' side (law 3). Never app code, never JavaScript.
@@ -225,9 +227,10 @@ renumbers the list and every citation in the same change.
       name per process (`CadDeprecationWarning`), naming the new spelling at the line that spelled the
       old. An alias is kept out of every `__all__` and every document but the migration guide; a test
       pins the table (`cad._compat.aliases`). Its removal is the breaking change. A name whose work leaves
-      the product keeps no such release, for nothing is left in cad to answer it: it raises `ImportError` in
+      the product, or leaves the library for the command (0.12: every function it had for a file, law 20), keeps
+      no such release, for nothing is left in the library to answer it: it raises `ImportError` in
       one line saying so and what does the work now (`cad.kicad.route`; `cad.kicad_pcb.read`, KiPy inside
-      the edit), and the migration guide names it among those that end without one.
+      the edit; the library's `inspect` of a file, `cad inspect FILE`), and the migration guide names it among those that end without one.
     - **Tier 3, a person's data**: documents, the state folder's library, settings. A release
       reads what the previous shipped release wrote, writes the current form and migrates on first
       touch, once. Opening, viewing or exporting a document the previous release wrote never needs its
@@ -279,12 +282,12 @@ renumbers the list and every citation in the same change.
     worker, which hands each `.xbf` its build wrote on to that file's reader once the run is answered, starting it where
     none runs and there is room. An id is found from its path alone (the design page **Architecture**, **Starting and updating** and **The
     workers and the viewer**).
-20. **Operations on documents are the verbs the CLI exposes; process control is the CLI's alone.**
-    *Every document.* What is done to a document is a verb, one function of the library's root
-    (`cad.export`, `cad.inspect`, `cad.snapshot`, `cad.dfm`, `cad.fea`; a tool's check, its integration's:
-    `cad.kicad.drc`), one to one with the command that calls it (`cad export`, `cad kicad drc`). Serving, what
-    runs (`cad status`) and stopping it (`cad stop`) are commands only, with no function of the library. Every
-    successful build reports its document's id and files.
+20. **Operations on documents are the `cad` command's verbs, and the command's alone, as process control is.**
+    *Every document.* What is done to a file is a verb of the command (`cad export`, `cad inspect`, `cad
+    snapshot`, `cad dfm`, `cad fea`; a tool's check, its integration's: `cad kicad drc`), with no function of the
+    library (**Operation**); a name the library had for one answers in one line that names the command. Serving,
+    what runs (`cad status`) and stopping it (`cad stop`) are commands only too. Every successful build reports
+    its document's id and files.
 21. **Push, not pull: a model is what its last run told its worker.** *Models.* A worker's knowledge
     of a model comes from a run an agent or a person starts, which pushes the model's code, key and
     document to it. No worker reads a script to learn what a model is, watches one, infers a document from
@@ -309,8 +312,8 @@ renumbers the list and every citation in the same change.
     it, and that side's, the viewer's and the JavaScript's lists of formats are read or generated from
     it (`python -m cad.registry --js`), never kept by hand.
 23. **A document type is one object.** *The package.* `cad.<type>` holds the type's decorator where it
-    has one, its reader and its edit where it has them, and what the verbs run of it; a type's operation
-    under its own name (`cad.<type>.<operation>`) is the verb's earlier spelling (law 14). Its attributes
+    has one, its reader and its edit where it has them, and (privately) what the command's verbs run of it; a
+    type's operation under its own name (`cad.<type>.<operation>`), gone in 0.12, names the command. Its attributes
     load on first use, so `import cad` imports no kernel. A file of another type is refused by name before
     anything runs; `cad.xbf`'s file is the `.xbf` a model is saved as (law 26). A type's package is neutral
     about producers: it imports no third-party library.
@@ -331,7 +334,7 @@ renumbers the list and every citation in the same change.
     it, before anything runs. The verbs are `export` (one destination, its format by its suffix, as `cp`
     writes one), `inspect` (`--interference`, `--ranges`), `snapshot`, `dfm` and `fea`, each meaning one thing;
     a tool's own operation on its files is `cad <integration> <operation> <file>` (`cad kicad drc`, `cad
-    mujoco check`). `xbf` is a model, in the library and the command alike, by its handle or its `.xbf`, which
+    mujoco check`). `xbf` is a model, by its `.xbf`, which
     is its document: live while its worker holds the build that wrote it, else read as the file it is (its
     `made_by` the file's own: law 7). One type, one word, everywhere. One result shape per verb: a check returns
     findings, each with a severity, a code and a location (`cad.results.CheckResult`), and `export` says the
@@ -379,17 +382,17 @@ renumbers the list and every citation in the same change.
 
 ## Inspection
 
-`cad inspect` and `cad.inspect()` read existing files -- a model's document is its `.xbf` (`cad inspect arm.xbf`,
-`cad.inspect(handle)`) -- by the file's reader, one process per document file that holds it between its versions
-(else in their own process, the same answers), with no viewer service and no build's worker; the command takes a
-share's link too, for this computer's copy of it (the design page **Sharing**). They never execute source to obtain a
-missing model or write its declared outputs. A model with no `.xbf` requires an explicit build. With no reference,
+`cad inspect` reads existing files -- a model's document is its `.xbf` (`cad inspect arm.xbf`) -- by the file's
+reader, one process per document file that holds it between its versions
+(else in its own process, the same answers), with no viewer service and no build's worker; it takes a
+share's link too, for this computer's copy of it (the design page **Sharing**). It never executes source to obtain a
+missing model or writes its declared outputs. A model with no `.xbf` requires an explicit build. With no reference,
 `cad inspect` prints what the document holds -- its state, parts, bounds, volume (and a part
 inside out, a solid's faces pointing inward), materials,
 joints, couplings (name, kind, ratio, joints), states, sequences, animations, parameters (each its value, range and
 unit, where it is declared, and whether the viewer's preview may set it) and declared files -- then its build closure (`--json`:
 both as data; `--query structure`, the same with nothing measured: no bounds, volume or masses;
-`--query closure`, and `cad.inspect()` with no reference, the closure alone).
+`--query closure`, the closure alone).
 For an XBF file, the summary and structure include that same saved closure.
 With a reference it returns geometry facts. No form meshes a part, and a part's volume and box
 are measured once and kept by its geometry, in the reader's memory alone. `--interference` and `--ranges` need the
@@ -404,15 +407,15 @@ build metadata. File metadata does not imply a live worker.
 
 ```
 src/cad/
-  __init__.py            # the root, exactly: __version__, CadDeprecationWarning, the verbs (export,
-                         #   inspect, snapshot, dfm, fea) and save, and the document types (model among
-                         #   them), loaded on first use; the font guard, the lazy kernel and the earlier
-                         #   spellings' aliases, first
+  __init__.py            # the root, exactly: __version__, CadDeprecationWarning, save and export (of
+                         #   what a program holds) and the document types, loaded on first use; the
+                         #   font guard, the lazy kernel and the earlier spellings' aliases, first; a
+                         #   function it had for a file answers with the command's name (REMOVED)
   registry.py            # the document types and the integrations: the one table every layer
                          #   reads, kernel-free (`python -m cad.registry --js` writes the JS)
   xbf/                   # the model, held or saved: @xbf (out= the .xbf every run saves it as), its
                          #   parameters (param, declared in the script), xbf.read, and what the
-                         #   verbs run of a model, by its handle or its .xbf (a ModelType)
+                         #   command's verbs run of a model's .xbf (a ModelType)
   step/, stl/,           # the document types, each a DocumentType (`cad.<type>`): its decorator,
   glb/, threemf/, dxf/   #   its reader and what the verbs run of it (a 3D type's dfm among them, and
                          #   a B-rep type's stress study and joint stops: xbf's and step's)
@@ -425,8 +428,9 @@ src/cad/
   kicad/                 # the kicad integration, kicode: its kicad-cli found and run (_program,
                          #   on _internal/programs), `cad run kicad-cli` (_command), an edit of
                          #   a board or a schematic through its headless api-server and KiPy
-                         #   (_session), drc, KiCad's DRC of a board (_check), a board's exports
-                         #   (_export), erc, a schematic's ERC, and its exports (_schematic); and,
+                         #   (_session), KiCad's DRC of a board (_check), a board's exports
+                         #   (_export), a schematic's ERC and its exports (_schematic), each the
+                         #   command's alone (`cad kicad drc`, `cad kicad erc`, `cad export`); and,
                          #   the standard library alone, what a project's own files name (_files:
                          #   its root sheet, a hierarchy's sheet files, a library table's rows,
                          #   KiCad's quoting) and which STEP on this computer each 3D model a board
@@ -438,8 +442,8 @@ src/cad/
                          #   mesh read and cleaned (_mesh), and the check every mesh type runs (_check)
   mujoco/                # the mujoco integration, MuJoCo's headless core and Studio (mujoco-core, mujoco-studio): a
                          #   document as a mujoco.MjSpec (_spec), a part's collision chosen on it
-                         #   (_parts), the spec saved as a folder that travels (_save), and check, its
-                         #   one operation on a MuJoCo model's file, which is no document type: the
+                         #   (_parts), the spec saved as a folder that travels (_save), and `cad mujoco
+                         #   check`, its one operation on a MuJoCo model's file, which is no document type: the
                          #   model compiled by MuJoCo's own compiler, what it refuses and warns as
                          #   findings (_compile), the model-health checks (_health), what collides as
                          #   what and the contact excludes as data (_report, _check)
@@ -469,11 +473,13 @@ src/cad/
                          #   headless (_program, on _internal/programs; `cad run ccx`, _command),
                          #   its input and printed output (_files)
   results.py             # the operations' shared result types: what a check (dfm, interference, solve,
-                         #   drc, erc, validate) and a KiCad export return, typed
+                         #   drc, erc, validate) and a KiCad export answer, which the command prints
+                         #   (--json: as data); no library function returns one
   eng_drawing.py         # @eng_drawing: Sheets and Views over a part, one PDF (open: a future
                          #   pdf document type)
-  _internal/             # the verbs (verbs: each a file's type by its suffix, then what that type
-                         #   runs), DocumentType (document_type), a B-rep type's interference check: its
+  _internal/             # the verbs (verbs: save and export of what a program holds, and the one lookup
+                         #   of the function the command runs for a type or an integration, operation),
+                         #   DocumentType (document_type), a B-rep type's interference check: its
                          #   options and its result (interference), a 3D type's manufacturing check: its
                          #   signature and options, its integration's measuring imported when it
                          #   runs (manufacturing), each process's options, rules and findings
@@ -516,22 +522,22 @@ format of its own, from the project's files the viewer service lists and sends i
 the pours as the file saved them. A script reads a board or a schematic through KiPy inside its edit (below):
 `cad.kicad_pcb.read`, `inside` and `cad.kicad_sch.read`, removed in 0.12, say so in one line. cad draws no still of either and says nothing of one in one look: `cad snapshot
 BOARD OUT.png` answers in one line with KiCad's own plot, `cad run kicad-cli pcb export png ...` (a schematic's `sch
-export png`), and `cad inspect BOARD` with KiCad's own summary, `cad run kicad-cli pcb export stats ...`, and KiPy;
-the library's `cad.snapshot` and `cad.inspect` of one alike. `cad.kicad_pcb` is the document type. KiCad owns
-authoring, DRC (`cad.kicad.drc`, `cad kicad drc BOARD`) and the fabrication, assembly and 3D exports (`cad.export(board, dst, as_=kind)`, `cad export BOARD DST
+export png`), and `cad inspect BOARD` with KiCad's own summary, `cad run kicad-cli pcb export stats ...`, and KiPy.
+`cad.kicad_pcb` is the document type. KiCad owns
+authoring, DRC (`cad kicad drc BOARD`) and the fabrication, assembly and 3D exports (`cad export BOARD DST
 [--as KIND]`: a `.step`, `.glb`, `.dxf`, `.xml` or `.csv` (`--as pos|bom`) at the file named, and `--as
 gerbers|drill|odb|pdf` into a folder or a `.zip`), the `kicad`
-integration's, run by kicode's `kicad-cli` (`cad[kicad]`; a person's own KiCad is never run). A script
-run with `cad run` that calls them gets the extra; the command runs them in the extra's environment. An
+integration's, run by kicode's `kicad-cli` (`cad[kicad]`; a person's own KiCad is never run), in the
+extra's environment. An
 exported STEP enters the ordinary foreign-file path. A board's GLB holds its copper, mask and silkscreen
 as well as the board and its parts, each KiCad's own mesh; its STEP the board and its parts alone.
 
 A `.kicad_sch` is source too, read the same way by the viewer's page: the whole hierarchy from its project's root
 sheet (whichever of its sheets it is given; the viewer service lists every sheet the hierarchy names, `cad.kicad._files`),
 its nets the names `kicad-cli sch export netlist` gives, which are the board's. KiCad owns
-ERC (`cad.kicad.erc`, `cad kicad erc SCHEMATIC`: KiCad's findings alone, of the hierarchy from the project's root
+ERC (`cad kicad erc SCHEMATIC`: KiCad's findings alone, of the hierarchy from the project's root
 sheet, the `<project>.kicad_sch` beside its `.kicad_pro`, `cad.kicad._files`) and the exports
-(`cad.export(schematic, dst)`, `cad export SCHEMATIC DST`: a `.pdf`, a `.net` or a `.csv`, or its SVGs into a
+(`cad export SCHEMATIC DST`: a `.pdf`, a `.net` or a `.csv`, or its SVGs into a
 folder or a `.zip`), the `kicad` integration's, run where the board's are.
 
 A board or a schematic is changed in place through KiCad's IPC API by an edit of it, a `with` block:
@@ -559,60 +565,51 @@ cad does not route a board: an edit's tracks and vias are KiPy's own (`Track`, `
 
 ## The interference check
 
-A B-rep document's interference check says which of its parts share volume: `cad.inspect(source,
-interference=True)` of a model, an `.xbf` or a STEP, one to one with `cad inspect SRC --interference`. Every pair of
-parts whose boxes meet is answered, as built and at each of `poses`: a mechanism state's name, a
-configuration sequence at a time of it (`"walk@0.6"`), or `{joint: value}`, as every command takes a pose. It
-checks the poses it is given and chooses none. `sweep` gives a run of them: a joint or a coupling from one value to
-another (`sweep={"roll": (0, 90)}`, `--sweep roll 0 90`), a pose every `step` (1 by default: degrees or millimetres)
+A B-rep document's interference check says which of its parts share volume: `cad inspect SRC --interference`
+of a model's `.xbf` or a STEP. Every pair of
+parts whose boxes meet is answered, as built and at each `--pose`: a mechanism state's name, a
+configuration sequence at a time of it (`walk@0.6`), or `{joint: value}`, as every command takes a pose. It
+checks the poses it is given and chooses none. `--sweep` gives a run of them: a joint or a coupling from one value to
+another (`--sweep roll 0 90`), a pose every `--step` (1 by default: degrees or millimetres)
 and one at its end, at most 1,441; each row then says the runs of the sweep it holds over (`swept`, in the
-sweep's order, so its first is the first pose that collides). `fits` names the pairs meant to share volume, listed
+sweep's order, so its first is the first pose that collides). `--fit` names a pair meant to share volume, listed
 apart. A pair with air between its two parts is ruled out on their meshes (the kernel's own proximity test, and
 a point of each shell classified against the other's solids, so a part swallowed whole is not missed); every
 other pair is measured exactly, on the parts' own solids. It is measured from the file in a process of the kernel's
 environment: the document's reader's kernel process, else one the caller starts. Each answer is kept by the two parts' geometries and how one stands to the other: a document edited is measured again only where a part
 that changed is one of the two, and the same check of an unchanged document is answered at once.
 
-```python
-import cad
-
-found = cad.inspect(robot(), interference=True, poses=["crouch", "walk@0.6"], fits=[("bearing*", "housing")])
-for finding in found.findings:          # an `overlapping_parts` each: its two occurrences in .refs, mm3 in .value
-    print(finding.human_line())
-assert found.ok, found.summary          # not ok where a pair shares volume, or could not be measured
+```bash
+# a line for each `overlapping_parts` finding (--json: its two occurrences in refs, mm3 in value); the exit
+# status is not 0 where a pair shares volume, or could not be measured
+cad inspect robot.xbf --interference --pose crouch --pose walk@0.6 --fit 'bearing*' housing
 ```
 
 The result is a `CheckResult`: `failed` where a pair shares volume, `not_checked` (its `reason`
 `unmeasured`) where none was found but a pair could not be measured (past its five minutes or the check's
 twenty, its process lost, the kernel's refusal: each row's `reason`) -- never a pass, and asked again the check
 goes on from what it measured -- and `ok` only with every pair answered and none
-sharing. A shared volume of `min_volume` or less (0.001 mm3 by default) is none. `measurements` holds the poses, the pairs counted and how each was answered (`pairs`: `apart`,
+sharing. A shared volume of `--min-volume` or less (0.001 mm3 by default) is none. `measurements` holds the poses, the pairs counted and how each was answered (`pairs`: `apart`,
 `kept`, `measured`), every row of `overlaps`, `fits` and `unmeasured` (each `between` its two parts, with every pose it holds at), and the measurements that took
 longest (`slowest`).
 
 ## Manufacturing checks
 
 A 3D document's `dfm` says whether a part can be made by a process, and what to change where it cannot:
-`cad.dfm` of a model, an `.xbf`, a STEP, an STL, a 3MF or a GLB, one to one
-with `cad dfm SRC --process cnc|sheet|molding|printing` (a mesh -- STL, 3MF, GLB -- takes `printing`
+`cad dfm SRC --process cnc|sheet|molding|printing` of a model's `.xbf`, a STEP, an STL, a 3MF or a GLB (a mesh -- STL, 3MF, GLB -- takes `printing`
 alone, its default: CNC, sheet and molding are judged on exact geometry, and a mesh asked for one is refused
 with the check to run instead, the STEP's or the model's), and a DXF's, `cad dfm part.dxf`, as a sheet's cut file
-(its one process, `sheet`, the default). The source is a file, a model's document (the handle its call returns, read
-as its `.xbf`) or a live build123d shape a script holds, checked in that script's process, so a check script measures
-the model it builds:
+(its one process, `sheet`, the default). The source is a file: a model's document is its `.xbf`, and a shape a
+script holds is written first (`cad.export(shape, "part.step")`):
 
-```python
-import cad
-from part import part                                          # a model
-
-cad.dfm(part(), process="cnc", material="aluminum", axes=3)    # corners, pockets, holes, walls, setups
-cad.dfm("bracket.step", process="sheet", material="5052", bend_radius=1.6)
-cad.dfm("cover.step", process="molding", pull="z", material="abs")   # draft, undercuts, ribs, clamp
-cad.dfm("housing.step", process="printing", technology="sla")         # walls, pins, trapped resin
-found = cad.dfm(shape, process="cnc", tools=[3, 6])            # a live build123d shape, here: the same result
-if found.status != "ok":                                       # "ok", "failed" or "not_checked"
-    for finding in found.findings:                             # a rule's verdict: its figure, limit and refs
-        print(finding.code, finding.location, finding.value, finding.limit, finding.unit, finding.refs)
+```bash
+cad dfm part.xbf --process cnc --material aluminum --axes 3     # corners, pockets, holes, walls, setups
+cad dfm bracket.step --process sheet --material 5052 --bend-radius 1.6
+cad dfm cover.step --process molding --pull z --material abs    # draft, undercuts, ribs, clamp
+cad dfm housing.step --process printing --technology sla        # walls, pins, trapped resin
+# --json, the result as data: its status ("ok", "failed" or "not_checked") and its findings, each a rule's
+# verdict with its code, location, value, limit, unit and refs
+cad dfm part.step --process cnc --tools 3,6 --json
 ```
 
 **Three states.** A check answers one of three (`CheckResult.status`; the command's exit status):
@@ -620,7 +617,7 @@ if found.status != "ok":                                       # "ok", "failed" 
 | `status` | exit | what it says |
 | --- | --- | --- |
 | `ok` | 0 | every part was measured and no finding is an error: the part can be made. Warnings are recommendations: it is made, at a cost or a risk |
-| `failed` | 1 | a finding is an error: the part cannot be made by this process as drawn. With `--strict` (`strict=True`), a warning fails it too |
+| `failed` | 1 | a finding is an error: the part cannot be made by this process as drawn. With `--strict`, a warning fails it too |
 | `not_checked` | 3 | the check did not judge what it was asked to, so it is no verdict and never a pass: a source that does not read or holds nothing to measure (`document_unreadable`, `document_empty`, `not_solid`, a mesh's `mesh_unreadable` or `mesh_empty`, a cut file's `no_cut_geometry`, a file that is not there: `invalid_target`), a family that could not be measured (`measurement_failed`), faces the kernel failed to intersect rays with (`rays_unintersected`), a rule whose features carry no figure that should have been measured (`rule_partly_judged`), rules that judged nothing (`rules_none_evaluated`), a report with a figure that is no finite number (`not_finite`). `reason` is the code of the finding that says so |
 
 `ok` is true for `ok` alone. An error found wins over what was not checked: the part fails whatever else
@@ -696,18 +693,13 @@ xbf's or a model's parts' declared process is read too (a STEP keeps no process)
 `cad dfm part.xbf` alone checks a part for what it says it is; `units` is an STL's, and a DXF's where it
 declares none or the wrong ones (the other types declare their own, and take no such option); an option of another process, a value of another kind
 (`axes=3.7`, `turning="no"`) and a value no machine has (an end mill over 100 mm, an FDM layer taller than
-its nozzle) are refused by name, never coerced -- by the flag on the command line (`--tools`), by the
-parameter in Python (`tools`), where a list of numbers is given as one (`tools=[3, 6]`, `stock=(100, 60,
-25)`) and a material by its name (`"Aluminium 6061"`). Every family, its JSON, every rule with its source and
+its nozzle) are refused by name, never coerced, by the flag on the command line (`--tools`). Every family, its JSON, every rule with its source and
 what each check cannot measure: [the manufacturing checks](dfm.md).
 
 The trimesh integration's functions measure a mesh a program already holds, answering its report as data:
 `cad.trimesh.printing(mesh)` and `cad.trimesh.orientations(mesh)`, each taking a `trimesh.Trimesh` and never changing it. A script run with
 `cad run` that imports `trimesh` or `cad.trimesh` gets that integration and one that imports `build123d`
-gets the other; one that calls `cad.dfm` gets its source's -- an `.stl`, a `.3mf` or a `.glb` trimesh, a
-`.step`, an `.xbf` or a `.dxf` build123d -- found by `cad run`'s scan of its source where the call spells the
-file, with nothing in its header; a source the scan cannot read (a name bound at run time) the run says it
-lacks, in one line.
+gets the other.
 
 **Since 0.11.7** a check judges; before, it measured, and a part passed whatever its figures were. What a
 script or a prompt written for an earlier release meets now:
@@ -726,33 +718,31 @@ script or a prompt written for an earlier release meets now:
   `not_watertight`, a warning before, is an error on a mesh and on exact geometry alike, as `not_sound` is.
 - **Gone.** A mesh's molding check: `cad dfm --process molding` is refused (exit 2), and
   `cad.trimesh.molding` and `cad.trimesh.pulls` are not there -- molding is judged on exact geometry,
-  `cad.build123d.molding(shape)` or `cad.dfm("part.step", process="molding")`. With it went the findings
+  `cad dfm part.step --process molding`. With it went the findings
   `coarse_curved_face`, `mesh_folds` and `probe_resolution`; `sealed_voids` is `internal_void`, one finding for
   each void. Printing's `--candidates` answers the orientations alone, best first: run the check once without
   it for the part's own figures.
 - **`units`** is an STL's and a DXF's (`--units`; a DXF that declares none is `not_checked` without it,
-  `units_not_set`). `cad.dfm` of a STEP, an `.xbf`, a 3MF or a GLB takes none, where it took `mm` alone.
+  `units_not_set`). `cad dfm` of a STEP, an `.xbf`, a 3MF or a GLB takes none, where it took `mm` alone.
 
 ## Stress studies
 
 A B-rep document's stress study is a linear static study of a part or of an assembly bonded where its
-parts touch: `cad.fea` of a model, an `.xbf` or a STEP, one to one with `cad fea SRC` (a mesh has no faces a
+parts touch: `cad fea SRC` of a model's `.xbf` or a STEP (a mesh has no faces a
 study can hold or load by, so the mesh types have none). It is a check (law 26): its answer is a `cad.results.FeaResult`, a `CheckResult` whose
-findings carry a severity, a code and a location, with two uses of one signature:
+findings carry a severity, a code and a location, with two uses of one command:
 
-```python
-import cad
-
-setup = cad.fea("bracket.step")                             # writes nothing
-setup.parts, setup.pairs, setup.faces                       # what a study names, by ref
-result = cad.fea("bracket.step", study="study.json", out="/tmp/bracket")
-result.ok, result.findings, result.measurements["safety_factor"], result.written
+```bash
+cad fea bracket.step                                         # the setup, which writes nothing: the parts,
+                                                             #   pairs and faces a study names, by ref
+cad fea bracket.step --study study.json --out /tmp/bracket   # the solve (--json: ok, findings,
+                                                             #   measurements.safety_factor, written)
 ```
 
 With no study it is the study's setup: the document's parts, the pairs that touch within the contact
 tolerance a study bonds by (an overlapping pair a warning) and one part's faces, each with the engine's
 ref (`bracket/face 17`, the one the viewer copies) and a hint (`plane, normal -Z, largest`). With a
-study (a JSON file, inline JSON or a dict) and `out`, a folder anywhere (made when missing), the solve,
+study (a JSON file or inline JSON) and `--out`, a folder anywhere (made when missing), the solve,
 which writes its results there, each a standard file that stands on its own, and touches nothing else in
 the folder:
 
@@ -787,14 +777,13 @@ one thread, in a private folder with homes of its own, so it reads and writes no
 and the result names the CalculiX version that ran; `cad run ccx ARGS` runs the same program on a deck of
 a person's own (`cad.calculix._command`). The operation is the calculix integration's, which names the
 kernel and netgen `alongside`, so the `cad` command runs a study where all three are: its own process
-when its environment holds them, else the environment of `cad[build123d,calculix,netgen]` (law 27); a
-script run with `cad run` that calls `cad.fea` gets the three, found by its scan, and a study run without
-them says so in one line.
+when its environment holds them, else the environment of `cad[build123d,calculix,netgen]` (law 27), and a
+study run without them says so in one line.
 
 ## Joint stops
 
-A document with a mechanism -- a model, an xbf, a STEP -- answers its joint stops: `cad.inspect(source,
-ranges=True)`, one to one with `cad inspect SRC --ranges`. It is a check (law 26): a `CheckResult` whose finding per joint (`joint_stops`, at the joint) says
+A document with a mechanism -- a model's xbf, a STEP -- answers its joint stops: `cad inspect SRC --ranges`.
+It is a check (law 26): a `CheckResult` whose finding per joint (`joint_stops`, at the joint) says
 where it stops each way and which two parts meet past each, every number in `measurements["joints"]`. The document is read in the
 calling process, as a study reads one (a model's, its `.xbf`), described as a robot (`_engine.describe`) and each joint swept alone against its parts' surfaces
 (`_engine.ranges`: surfaces sampled to a fixed resolution and measured gap by gap, the other joints as
@@ -827,7 +816,7 @@ What 0.11.8 adds:
   exact solid) and `decompose` (CoACD's convex hulls of its mesh, `cad[coacd]`) find and replace a part's
   collision by its label path; everything else is MuJoCo's own API; `save` writes the spec as a folder that
   travels.
-- **`cad.mujoco.check` checks a MuJoCo model's file** (`cad mujoco check robot.xml`): MuJoCo's own compile,
+- **`cad mujoco check robot.xml` checks a MuJoCo model's file**: MuJoCo's own compile,
   the model-health checks, what the model collides as and its contact excludes, as a check's result. An
   MJCF is no document type: cad writes one and asks MuJoCo about one, and MuJoCo Studio shows it (`cad run
   mujoco-studio --model robot.xml`). `check` is the first operation of an integration's own (law 26).
