@@ -328,6 +328,9 @@ jobs:
           check "The privacy policy" "200 " "$ORIGIN/privacy" || status=1
           check "The account needs a caller" "401 " "$ORIGIN/v1/account" || status=1
           check "An unknown share is missing" "404 " "$ORIGIN/v1/shares/AAAAAAAAAAAAAAAAAAAAAA" || status=1
+          # A page's id that is no share's, asked by no browser signed in: nothing is there, whatever the id.
+          check "An unknown page is missing" "404 " "$ORIGIN/p/AAAAAAAAAAAAAAAAAAAAAA" || status=1
+          check "A document has no page but /p/<id>" "404 " "$ORIGIN/d/AAAAAAAAAAAAAAAAAAAAAA" || status=1
           check "The earlier service's uploads are over" "410 " "$ORIGIN/v1/shares/AAAAAAAAAAAAAAAAAAAAAA" PUT || status=1
           check "The authorization server's metadata" "200 " "$ORIGIN/.well-known/oauth-authorization-server" || status=1
           check "The MCP server's metadata" "200 " "$MCP_ORIGIN/.well-known/oauth-protected-resource/mcp" || status=1
