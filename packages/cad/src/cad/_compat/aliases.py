@@ -77,8 +77,6 @@ NAME_ALIASES: dict[str, dict[str, str]] = {
 _ADVICE = {
     "cad.results.ValidationResult": "cad.results.CheckResult (findings=, each with location=)",
     "cad.results.ValidationIssue": "cad.results.CheckFinding (severity, code, message, location=, hint=)",
-    "cad.flatten": "build123d's own calls: bd.Plane(face).to_local_coords(face) lays a face into XY, bd.offset "
-                   "compensates for kerf",
     "cad.build123d.flat_pattern": "build123d's own calls: bd.Plane(face).to_local_coords(face) on the part's "
                                   "face, then bd.offset(profile, amount=kerf)",
     "cad.build123d.planar_faces": "build123d's own selectors: shape.faces().filter_by(bd.GeomType.PLANE), then "
@@ -104,14 +102,6 @@ MODULE_ALIASES: dict[str, str] = {
     "cad.engine.places": "cad._state.places",
     "cad.ap242": "cad.build123d",
     "cad.gltf": "cad.build123d",
-    "cad.geometry": "cad.build123d._geometry",
-    "cad.flatten": "cad.build123d._flatten",
-    "cad.findings": "cad._internal.findings",
-    "cad.xml_common": "cad._internal.xml_common",
-    "cad.check_fonts": "cad._internal.check_fonts",
-    "cad.urdf_source": "cad.urdf._source",
-    "cad.srdf_source": "cad.srdf._source",
-    "cad.srdf_validation": "cad.srdf._validation",
     # The word for writing the file a model is saved as, before the file's own type named it: ``cad.xbf``, its
     # decorator (@model is @xbf), its reader (model.read is xbf.read) and its operations (cad.model.export is
     # cad.xbf.export).
@@ -304,7 +294,7 @@ def _said(fullname: str) -> str:
 
 class _ModuleAliases:
     """``import cad.ap242`` found as the module ``cad.build123d``: imported under its old name, handed
-    out as is, after the warning. Run as a program (``python -m cad.check_fonts``), it runs the new one. A finder and
+    out as is, after the warning. Run as a program (``python -m cad.engine.worker``), it runs the new one. A finder and
     its loader by what they answer, with no base of ``importlib.abc``: importing it reads ``importlib.resources``, which
     every process would pay for at its start."""
 

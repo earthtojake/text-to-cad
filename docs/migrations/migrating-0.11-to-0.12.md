@@ -7,7 +7,7 @@ file. A document is its file: cad keeps one small library file (the project fold
 opened or pinned) and nothing else about a document. Nothing needs doing by hand: the first start of the new
 release carries what it can and removes the rest; a command line of 0.11 says what to type now, and a script
 of 0.11 keeps running, with a warning for each spelling it should change, but for the few changes that end
-without one ([How long an earlier spelling lasts](#how-long-an-earlier-spelling-lasts) names them). Three cases
+([How long an earlier spelling lasts](#how-long-an-earlier-spelling-lasts) names them). Three cases
 need a step of yours: [a project that pins cad in its own environment](#a-project-that-pins-cad), [a plugin cad
 does not keep up to date](#the-skills-and-the-cad-app-of-011), and [going back to 0.11](#going-back-to-011).
 
@@ -213,6 +213,20 @@ Each spelling of 0.11 still works, says once a process that it is deprecated and
 | `cad.xbf.read(path)` | `cad.read_xbf(path)` |
 | `sheet, _, t = bd.sheet_shells(solid)`, `flat, face_map = bd.unfold(sheet, bd.SheetMetalParameters(thickness=t, k_factor=K))`, `flat.clean()`: build123d 0.14's own ([Sheet metal](migrating-to-build123d-0.14.md#sheet-metal)) | `cad.build123d.unfold(solid, k_factor=K)` |
 
+The spellings of 0.10 that 0.11.0 deprecated, which warned through every release of 0.11, are removed: each now
+fails as a name the library never had does (`ModuleNotFoundError`, `ImportError`, `AttributeError`):
+
+| 0.12 writes | Removed |
+| --- | --- |
+| `from cad.build123d import overlap_volume, closest_points, mass_properties, ...` | `cad.geometry` (its `Matrix3` has no public name) |
+| build123d's own calls: `bd.Plane(face).to_local_coords(face)` lays a face into XY, `bd.offset(profile, amount=kerf)` | `cad.flatten` |
+| `cad.inspect("robot.urdf")` and `cad.inspect("robot.srdf", urdf=...)`, a `cad.results.CheckResult` | `cad.findings` (private: nothing of a model's needs it) |
+| the same | `cad.xml_common` (private) |
+| the same | `cad.urdf_source` (private) |
+| the same | `cad.srdf_source` (private) |
+| the same | `cad.srdf_validation` (private) |
+| nothing: cad hides a font file that breaks `import build123d` itself | `cad.check_fonts`, `python -m cad.check_fonts` |
+
 The drawing checks a DXF export runs are `cad.dxf.check(path)` on any DXF on disk, whoever wrote it: its findings
 (each a `severity`, `code` and `message`), empty for a clean drawing. A script that called the engine's own
 `cad.engine.export.dxf.validate_dxf_file(path)` still runs, warned that `cad.engine` is private now (`cad._engine`);
@@ -318,8 +332,9 @@ An agent session that started before keeps the entry it started with: start a ne
 ## How long an earlier spelling lasts
 
 A `cad` command or option the skills used is replaced, not kept: its old spelling answers in one line with the
-new one. A library spelling keeps working, with a warning, for at least one minor release. These changes of 0.12
-end without that release, because what they answered is no longer in cad to answer it:
+new one. A library spelling keeps working, with a warning, for at least one minor release: the spellings of 0.10
+that warned through 0.11 have had theirs, and those no file of cad's used are removed ([The library](#the-library-tier-2)
+lists them). These changes of 0.12 end without that release, because what they answered is no longer in cad to answer it:
 
 - `cad.kicad.route` and `cad.kicad.Routed` ([The router is no longer part of cad](#the-router-is-no-longer-part-of-cad)):
   the router left the product, and cad refers to no code outside itself that could take the call;

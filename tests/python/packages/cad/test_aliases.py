@@ -35,11 +35,7 @@ NAMES = {
                    "compile_findings": "cad.mujoco._compile.compile_findings"},
 }
 MODULES = {
-    "cad.ap242": "cad.build123d", "cad.gltf": "cad.build123d", "cad.geometry": "cad.build123d._geometry",
-    "cad.flatten": "cad.build123d._flatten", "cad.findings": "cad._internal.findings",
-    "cad.xml_common": "cad._internal.xml_common", "cad.check_fonts": "cad._internal.check_fonts",
-    "cad.urdf_source": "cad.urdf._source",
-    "cad.srdf_source": "cad.srdf._source", "cad.srdf_validation": "cad.srdf._validation",
+    "cad.ap242": "cad.build123d", "cad.gltf": "cad.build123d",
     "cad.model": "cad.xbf", "cad.engine.places": "cad._state.places",
 }
 # An integration's function a verb does now: what it runs, and the verb its warning names.
@@ -128,11 +124,6 @@ class TheAliases(unittest.TestCase):
             "cad.ap242": ("configuration_sequence", "gear_pair", "mechanism_state", "posed", "rack_and_pinion_pair",
                           "screw_pair"),
             "cad.gltf": ("animation",),
-            "cad.geometry": ("GeometryError", "GeometryIssue", "ClosestPoints", "MassProperties", "Matrix3",
-                             "closest_points", "overlap_volume", "is_sound", "topology_errors", "boundary_edges",
-                             "self_intersections", "mass_properties"),
-            "cad.flatten": ("axis_value", "snap", "planar_faces", "flatten_face", "flatten_faces", "union_faces",
-                            "offset_profile", "flat_pattern"),
         }
         with warnings.catch_warnings():
             warnings.simplefilter("ignore", cad.CadDeprecationWarning)
@@ -141,14 +132,6 @@ class TheAliases(unittest.TestCase):
                 for name in names:
                     with self.subTest(name=f"{old}.{name}"):
                         self.assertTrue(hasattr(module, name))
-            self.assertIs(importlib.import_module("cad.geometry").Matrix3,
-                          importlib.import_module("cad.build123d._geometry").Matrix3, "a name cad.build123d does not list")
-
-    def test_a_module_alias_still_runs_as_a_program(self) -> None:
-        proc = subprocess.run([sys.executable, "-m", "cad.check_fonts", "--help"], capture_output=True, text=True,
-                              timeout=120)
-        self.assertEqual(0, proc.returncode, proc.stderr)
-        self.assertIn("cad.check_fonts is deprecated", proc.stderr)
 
 
 if __name__ == "__main__":
