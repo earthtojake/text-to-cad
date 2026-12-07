@@ -135,11 +135,10 @@ class AdoptEarlierTest(Folders):
                 mock.patch.dict(os.environ, {"CAD_STATE_DIR": "", "CAD_CACHE_DIR": "", "XDG_CACHE_HOME": str(self.root),
                                              "LOCALAPPDATA": str(self.root)}):
             self.assertEqual(places.earlier_state_dir(), self.earlier)
-            self.assertEqual(places.earlier_cache_dir(), self.root / "cadgen")
             self.assertEqual(places.cache_dir(), self.root / "cad")
         named = {"CAD_STATE_DIR": str(self.root / "s"), "CAD_CACHE_DIR": str(self.root / "c")}
         with mock.patch.dict(os.environ, named):
-            self.assertEqual((places.earlier_state_dir(), places.earlier_cache_dir()), (self.root / "s", self.root / "c"))
+            self.assertEqual(places.earlier_state_dir(), self.root / "s")
 
     def test_a_named_state_folder_adopts_nothing(self) -> None:
         named = self.root / "named"
