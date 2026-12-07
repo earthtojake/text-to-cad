@@ -227,6 +227,10 @@ fails as a name the library never had does (`ModuleNotFoundError`, `ImportError`
 | nothing: cad hides a font file that breaks `import build123d` itself | `cad.check_fonts`, `python -m cad.check_fonts` |
 | `from cad import xbf`, `xbf.read(path)` | `cad.read_xbf(path)` |
 | `from cad import stl`, `stl.read(path)` | `cad.read_mesh(path)` |
+| `cad.results.CheckResult(ok, path, findings, summary)`, read as `.findings` | `cad.results.ValidationResult(ok, path, issues=, summary=)` |
+| `cad.results.CheckFinding(severity, code, message, location, hint)`, its place read as `.location` | `cad.results.ValidationIssue(severity, message, element=, code=, hint=)` |
+| `result.findings` | `result.issues`, of a `CheckResult` |
+| `finding.location` | `finding.element`, of a `CheckFinding` |
 
 The drawing checks a DXF export runs are `cad.dxf.check(path)` on any DXF on disk, whoever wrote it: its findings
 (each a `severity`, `code` and `message`), empty for a clean drawing. A script that called the engine's own

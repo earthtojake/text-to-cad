@@ -7,9 +7,6 @@ and a location, and what it measured, where it measures -- rather than a loose d
 and the CLI carry the SAME shape: ``cad dfm FILE --json`` is ``dataclasses.asdict`` of the value the library returned.
 A check has three states (``CheckResult.status``): ``ok``, ``failed`` and ``not_checked`` -- it did not judge
 what it was asked to, which is never a pass; ``ok`` is true for the first alone.
-``ValidationResult`` and ``ValidationIssue``, their 0.10 names, are aliases that take the 0.10 call shapes
-(``ValidationIssue(severity, message, element=, code=, hint=)``, ``ValidationResult(ok, path, issues=,
-summary=)``) and make these.
 
 Stdlib only, on purpose: importing a result type must never pull in the CAD kernel.
 """
@@ -71,11 +68,6 @@ class CheckFinding:
     #: Every ref the finding names, the most specific first (a corner's edge, then its faces): ``location``
     #: is the first.
     refs: list[str] = field(default_factory=list, compare=False, hash=False)
-
-    @property
-    def element(self) -> str | None:
-        """Its location, by the name it had before checks shared one shape."""
-        return self.location
 
     def human_line(self) -> str:
         code = f"{self.code}" if self.code else ""
@@ -153,11 +145,6 @@ class CheckResult:
         if self.status not in STATES or self.ok != (self.status == "ok"):
             raise ValueError(f"a check's status is one of {', '.join(STATES)} and ok is true for ok alone, "
                              f"not status {self.status!r} with ok {self.ok!r}")
-
-    @property
-    def issues(self) -> tuple[CheckFinding, ...]:
-        """Its findings, by the name they had before checks shared one shape."""
-        return self.findings
 
     def human_lines(self) -> list[str]:
         lines = _finding_lines(self.findings)
@@ -429,26 +416,3 @@ class FeaResult(CheckResult):
             f"wrote {', '.join(Path(path).name for path in self.written)} into {_display(self.folder)} "
             f"(deformation x{s.get('deformation_scale')} in result.glb and the pictures)",
         ]
-
-
-class _ValidationIssue(CheckFinding):
-    """``ValidationIssue``, 0.10's name and call shape for a finding: ``(severity, message, element=None,
-    code=None, hint=None)``, its location read as ``element`` as ever."""
-
-    def __init__(self, severity: str, message: str, element: str | None = None, code: str | None = None,
-                 hint: str | None = None) -> None:
-        super().__init__(severity, code, message, element, hint)
-
-
-class _ValidationResult(CheckResult):
-    """``ValidationResult``, 0.10's name and call shape for a result: ``(ok, path, issues=(), summary="")``, its
-    findings read as ``issues`` as ever."""
-
-    def __init__(self, ok: bool, path: Path, issues: tuple[CheckFinding, ...] = (), summary: str = "") -> None:
-        super().__init__(ok, path, tuple(issues), summary)
-
-
-def __getattr__(name: str):
-    from cad._compat.aliases import lookup
-
-    return lookup(__name__, name)

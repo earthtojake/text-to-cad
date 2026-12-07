@@ -103,7 +103,7 @@ class InvalidRobotFileText(unittest.TestCase):
                     path.write_bytes(b"<robot name='sample'>\xff</robot>")
                     result = validate(path)
                     self.assertFalse(result.ok)
-                    self.assertEqual([issue.code for issue in result.issues], ["unreadable_file"])
+                    self.assertEqual([issue.code for issue in result.findings], ["unreadable_file"])
 
 
 if __name__ == "__main__":

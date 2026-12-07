@@ -34,8 +34,8 @@ class SrdfLinkGroupTests(unittest.TestCase):
     def test_link_group_still_checks_joint_limits(self):
         result = self.validate('<group name="arm"><link name="upper"/></group>',
                                '<joint name="shoulder" value="2"/>')
-        self.assertIn("group_state_above_limit", {item.code for item in result.issues})
-        self.assertNotIn("group_state_joint_not_in_group", {item.code for item in result.issues})
+        self.assertIn("group_state_above_limit", {item.code for item in result.findings})
+        self.assertNotIn("group_state_joint_not_in_group", {item.code for item in result.findings})
 
     def test_subgroup_inherits_link_parent_joints(self):
         result = self.validate('<group name="arm"><group name="part"/></group>',
@@ -46,18 +46,18 @@ class SrdfLinkGroupTests(unittest.TestCase):
     def test_link_group_reports_omitted_joint(self):
         result = self.validate('<group name="arm"><link name="upper"/><link name="tip"/></group>',
                                '<joint name="shoulder" value="0"/>')
-        self.assertIn("incomplete_group_state", {item.code for item in result.issues})
+        self.assertIn("incomplete_group_state", {item.code for item in result.findings})
 
     def test_link_does_not_include_all_ancestor_joints(self):
         result = self.validate('<group name="arm"><link name="tip"/></group>',
                                '<joint name="shoulder" value="0"/>')
-        self.assertIn("group_state_joint_not_in_group", {item.code for item in result.issues})
+        self.assertIn("group_state_joint_not_in_group", {item.code for item in result.findings})
 
     def test_fixed_link_parent_is_not_a_planning_variable(self):
         result = self.validate('<group name="arm"><link name="upper"/><link name="fixed_tip"/></group>',
                                '<joint name="shoulder" value="0"/>')
         self.assertTrue(result.ok, result)
-        self.assertNotIn("incomplete_group_state", {item.code for item in result.issues})
+        self.assertNotIn("incomplete_group_state", {item.code for item in result.findings})
 
 
 if __name__ == "__main__":

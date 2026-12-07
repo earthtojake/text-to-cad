@@ -26,7 +26,6 @@ from cad._compat import aliases  # noqa: E402
 
 NAMES = {
     "cad": {"read_step": "cad.step.read", "memo": "cad.build123d.memo", "paint": "cad.build123d.paint"},
-    "cad.results": {"ValidationResult": "cad.results._ValidationResult", "ValidationIssue": "cad.results._ValidationIssue"},
     "cad.build123d": {**{name: f"cad.build123d._flatten.{name}" for name in (
         "flat_pattern", "planar_faces", "flatten_face", "flatten_faces", "union_faces", "offset_profile")},
         "unfold": "cad.build123d._dfm_sheet.unfold"},
@@ -95,27 +94,19 @@ class TheAliases(unittest.TestCase):
         self.assertEqual(["arm.py:6: CadDeprecationWarning: cad.memo is deprecated; use cad.build123d.memo"],
                          [line for line in proc.stderr.splitlines() if "CadDeprecationWarning" in line])
 
-    def test_the_old_result_types_take_their_0_10_call_shapes(self) -> None:
-        from cad import results
+    def test_a_removed_spelling_fails_as_a_name_the_library_never_had(self) -> None:
+        # 0.10's spellings that warned through 0.11 and nothing of cad's used: no alias answers them, and no pointer.
+        for module in ("cad.findings", "cad.xml_common", "cad.check_fonts", "cad.urdf_source", "cad.srdf_source",
+                       "cad.srdf_validation", "cad.geometry", "cad.flatten"):
+            with self.subTest(module=module), self.assertRaises(ModuleNotFoundError):
+                importlib.import_module(module)
+        for owner, name in (("cad", "read_xbf"), ("cad", "read_mesh"), ("cad.results", "ValidationResult"),
+                            ("cad.results", "ValidationIssue")):
+            with self.subTest(name=f"{owner}.{name}"), self.assertRaises(AttributeError):
+                getattr(importlib.import_module(owner), name)
+        from cad.results import CheckFinding, CheckResult
 
-        with warnings.catch_warnings(record=True) as said:
-            warnings.simplefilter("always")
-            ValidationIssue, ValidationResult = results.ValidationIssue, results.ValidationResult
-        self.assertTrue(any(issubclass(item.category, cad.CadDeprecationWarning) for item in said) or
-                        "cad.results.ValidationIssue" in aliases._WARNED)
-        issue = ValidationIssue("error", "a joint has no parent", "/robot/joint[1]", "missing_parent", "name one")
-        self.assertIsInstance(issue, results.CheckFinding)
-        self.assertEqual(("error", "a joint has no parent", "/robot/joint[1]", "missing_parent", "name one"),
-                         (issue.severity, issue.message, issue.element, issue.code, issue.hint))
-        self.assertEqual("/robot/joint[1]", issue.location)
-        keyword = ValidationIssue(severity="warning", message="m", element="e", code="c")
-        self.assertEqual(("warning", "m", "e", "c", None), (keyword.severity, keyword.message, keyword.element,
-                                                            keyword.code, keyword.hint))
-        result = ValidationResult(False, Path("robot.urdf"), issues=(issue,), summary="")
-        self.assertIsInstance(result, results.CheckResult)
-        self.assertEqual(((issue,), (issue,), False), (result.issues, result.findings, result.ok))
-        self.assertEqual(ValidationResult(True, Path("r.urdf")).issues, ())
-        self.assertEqual(issue.human_line(), "error: missing_parent at /robot/joint[1]: a joint has no parent Hint: name one")
+        self.assertFalse(hasattr(CheckResult, "issues") or hasattr(CheckFinding, "element"))
 
     def test_every_module_alias_answers_every_name_its_0_10_module_exported(self) -> None:
         # What each 0.10 module exported, beyond its private names: each resolves through its alias.

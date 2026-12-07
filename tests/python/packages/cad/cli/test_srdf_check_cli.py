@@ -78,7 +78,7 @@ class SrdfValidateCliTests(unittest.TestCase):
     def _run(self, *argv: str) -> tuple[int, str]:
         """The command's exit code and EVERYTHING it printed.
 
-        Findings now ride the ValidationResult's human lines on stdout rather
+        Findings now ride the CheckResult's human lines on stdout rather
         than being printed to stderr as a side effect, so what a caller reads is
         one stream; the tests assert on both together and stay indifferent to
         which one a given line lands on.

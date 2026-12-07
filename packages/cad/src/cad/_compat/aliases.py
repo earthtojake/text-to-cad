@@ -52,8 +52,6 @@ NAME_ALIASES: dict[str, dict[str, str]] = {
         "memo": "cad.build123d.memo",
         "paint": "cad.build123d.paint",
     },
-    # The 0.10 call shapes, each a CheckResult or a CheckFinding.
-    "cad.results": {"ValidationResult": "cad.results._ValidationResult", "ValidationIssue": "cad.results._ValidationIssue"},
     # build123d's own calls under names of ours (``Plane.to_local_coords``, ``offset``, ``fuse``): a drawing calls them.
     "cad.build123d": {
         "flat_pattern": "cad.build123d._flatten.flat_pattern",
@@ -73,8 +71,6 @@ NAME_ALIASES: dict[str, dict[str, str]] = {
 
 #: What the deprecation says to use instead, where the new path is not one object.
 _ADVICE = {
-    "cad.results.ValidationResult": "cad.results.CheckResult (findings=, each with location=)",
-    "cad.results.ValidationIssue": "cad.results.CheckFinding (severity, code, message, location=, hint=)",
     "cad.build123d.flat_pattern": "build123d's own calls: bd.Plane(face).to_local_coords(face) on the part's "
                                   "face, then bd.offset(profile, amount=kerf)",
     "cad.build123d.planar_faces": "build123d's own selectors: shape.faces().filter_by(bd.GeomType.PLANE), then "
