@@ -3,8 +3,9 @@
 //
 //   1. the page's memory          `xbfCache.js`: what this page read or derived already;
 //   2. the browser's store        `xbfCache.js`: IndexedDB, which outlives the page;
-//   3. the document's own store   `CadDocument.derived`, which its backend gives: a local viewer's disk cache
-//                                 (`client/derivedClient.js`); none where a backend has none;
+//   3. the document's own store   `CadDocument.derived`, which its backend gives (`client/derivedClient.js`): a
+//                                 local viewer's disk cache, or what the hosted service's machine made of a
+//                                 revision it built, read-only; none where a backend has none;
 //   4. the view core              `xbfDocument.js`: the only one that opens the document.
 //
 // A piece is its bytes, named by the module that derived it (`producer`, its SHA-256: one build's pieces are never
@@ -24,7 +25,7 @@
  * @property {(kind: string, ids: readonly string[], options?: { signal?: AbortSignal }) =>
  *   Promise<{ values: (ArrayBuffer | undefined)[], from: (string | undefined)[] }>} find
  *   Each of `ids`' pieces of `kind`, in order (undefined for one no place holds), and the place each was found in:
- *   `"memory"`, `"browser"`, or the document's store's name (`"disk"`).
+ *   `"memory"`, `"browser"`, or the document's store's name (`"disk"`, `"service"`).
  * @property {(kind: string, id: string, options?: { signal?: AbortSignal }) => Promise<ArrayBuffer | undefined>} get
  * @property {(kind: string, id: string, bytes: ArrayBuffer) => void} put  Keep a piece the page derived, in every place.
  * @property {(kind: string, entries: readonly (readonly [string, ArrayBuffer])[]) => void} putMany

@@ -300,12 +300,15 @@ export interface CadFilesClient extends CadService {
 export interface HostedAddress { kind: 'document' | 'share'; id: string }
 /**
  * A hosted service's reads of one document or share (`openHosted`): its current revision's manifest (`cad-file/1`, its
- * JSON's bytes) and that revision, or null where the revision is `revision`, the one the page holds (a 304); and one of
- * its packs by its id, as stored. A document or share not there is an error with `status` 404.
+ * JSON's bytes) and that revision, or null where the revision is `revision`, the one the page holds (a 304); one of
+ * its packs by its id, as stored; and, where it keeps them, the store of what a page reads of a revision's `.xbf`,
+ * which its machine made of the document as it built it (`createDerivedClient` over the revision's pieces, read-only).
+ * A document or share not there is an error with `status` 404.
  */
 export interface HostedService {
   manifest(options?: CadRequestOptions & { revision?: string }): Promise<{ revision: string; manifest: ArrayBuffer | Uint8Array } | null>;
   pack(pack: string, options?: CadRequestOptions): Promise<ArrayBuffer>;
+  derived?(revision: string): CadDerivedStore | null;
 }
 /** Whether the page is seen now, and a listener told when that changes (`openHosted` asks only while it is). */
 export interface HostedVisibility { visible(): boolean; onChange(listener: () => void): () => void }

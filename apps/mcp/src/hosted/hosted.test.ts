@@ -61,6 +61,17 @@ describe('the hosted reads', () => {
     const slow = tunnel(() => Response.json({ error: 'rate_limited', hint: 'Wait a minute.' }, { status: 429 }));
     await expect(tunnelHostedService({ kind: 'share', id: ID }, slow.fetch).pack(PACK)).rejects.toThrow('Wait a minute.');
   });
+  it('read a revision\'s pieces at the document\'s or the share\'s route, with their query, through cad_http\'s origin', async () => {
+    const producer = 'ab'.repeat(32);
+    for (const [kind, route] of [['document', 'documents'], ['share', 'shares']] as const) {
+      const found = tunnel(() => new Response(new Uint8Array([1, 0, 0, 0, 7])));
+      const store = tunnelHostedService({ kind, id: ID }, found.fetch).derived!('2')!;
+      expect([store.name, store.write]).toEqual(['service', undefined]);
+      const read = await store.read(producer, 'structure', ['xbf:1:arm']);
+      expect(read.map((piece) => piece && [...new Uint8Array(piece)])).toEqual([[7]]);
+      expect(found.asked[0].url).toBe(`${TUNNEL_ORIGIN}/v1/${route}/${ID}/pieces?revision=2&producer=${producer}&kind=structure&id=xbf%3A1%3Aarm`);
+    }
+  });
 });
 
 describe('the hosted sync', () => {

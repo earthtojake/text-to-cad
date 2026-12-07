@@ -7,7 +7,7 @@
  * with that revision (`If-None-Match`), which the service answers 304 while it is current; a pack as the browser's cache
  * keeps it, as a pack never changes under its name. What the bytes are, and how they open, is `openHosted`'s.
  */
-import { readHostedAddress, serverErrorMessage } from "@cad/core/client";
+import { createDerivedClient, readHostedAddress, serverErrorMessage } from "@cad/core/client";
 
 /** A document or share the service has none of: its answer was 404. */
 export const SHARE_GONE = "share-gone";
@@ -75,7 +75,8 @@ async function refusal(response, what) {
 /**
  * The service's reads of `address` (`HostedService`): the current revision's manifest, its bytes and the revision it
  * is (`Cad-Revision`, else the `ETag`'s), or null where it is `revision`, the one the page holds (304); a 404 is
- * SHARE_GONE (deleted, or a document no account of this browser's owns), a document's 401 SIGNED_OUT; and one pack.
+ * SHARE_GONE (deleted, or a document no account of this browser's owns), a document's 401 SIGNED_OUT; one pack; and
+ * the store of a revision's pieces, what a page reads of its .xbf (`<api>/pieces?revision=`, read-only).
  * Any other refusal is an error with its `status`, and a network failure is the fetch's own.
  * @param {import("@cad/core/client").HostedAddress} address
  * @param {{ fetch?: typeof globalThis.fetch, origin?: string }} [options]
@@ -108,5 +109,7 @@ export function hostedService(address, { fetch: fetchImpl = globalThis.fetch, or
       if (!response.ok) throw await refusal(response, `the request for a pack of ${document ? "the document" : "the shared model"}`);
       return response.arrayBuffer();
     },
+    derived: (revision) => createDerivedClient({ url: `${api}/pieces?revision=${encodeURIComponent(revision)}`,
+      fetch: fetchImpl, init: quiet, name: "service" }),
   };
 }
