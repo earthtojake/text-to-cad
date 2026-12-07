@@ -622,6 +622,21 @@ class Cantilever(unittest.TestCase):
             self.assertEqual(glb_extras(result.glb)["document"], model)
             self.assertEqual(json.loads((result.folder / "result.json").read_text(encoding="utf-8"))["path"], model)
 
+    def test_a_folder_given_relative_is_resolved_where_the_call_is_made_and_named_absolute(self):
+        import os
+
+        here = os.getcwd()
+        self.addCleanup(os.chdir, here)
+        with tempfile.TemporaryDirectory() as tmp:
+            os.chdir(tmp)
+            result = solve(self.step, Path("out") / "r", self.study)
+            os.chdir(here)
+            folder = Path(tmp).resolve() / "out" / "r"
+            self.assertEqual(result.folder, folder)
+            self.assertTrue((folder / "result.json").is_file())
+            self.assertTrue(any(line.startswith("wrote ") and f" into {folder} " in line for line in result.human_lines()),
+                            result.human_lines())
+
     def test_a_run_that_fails_at_its_last_file_leaves_the_earlier_result_byte_for_byte(self):
         from unittest import mock
 

@@ -110,7 +110,8 @@ def solve_for(document_type: str) -> Any:
                 _missing(error)
                 raise
             assert out is not None
-            return run.solve_study(target, Path(out).expanduser(), study=study, deck=deck, verbose=verbose,
+            # Resolved here, as its source is: the folder it says and returns is absolute, wherever the call is.
+            return run.solve_study(target, Path(out).expanduser().resolve(), study=study, deck=deck, verbose=verbose,
                                    label=label)
 
     solve.__module__ = f"cad.{document_type}"
