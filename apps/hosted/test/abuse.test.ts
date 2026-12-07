@@ -61,12 +61,10 @@ function statusesOf(id: string, got: Record<string, number>) {
 }
 
 describe("the report form", () => {
-  it("is linked from a share's page and an earlier link's page, and opens with the share's link filled in", async () => {
+  it("is linked from a share's page, and opens with the share's link filled in", async () => {
     const { id } = await shared();
     const page = await (await call(`/p/${id}`, { bindings: OPERATOR })).text();
     expect(page).toContain(reportLink(`/p/${id}`));
-    const earlier = "EarlierLinkId_00000000";
-    expect(await (await call(`/${earlier}`, { bindings: OPERATOR })).text()).toContain(reportLink(`/${earlier}`));
 
     const form = await call(`/report?share=${encodeURIComponent(`/p/${id}`)}`);
     expect(form.status).toBe(200);
@@ -233,12 +231,7 @@ describe("a share taken down", () => {
     await refusal(await call(`/v1/shares/${id}`), 410, "gone");
   });
 
-  it("holds for an earlier service's link: its page, its zip and its reads", async () => {
-    const id = "EarlierTakenDown000000";
-    await env.DB.prepare("INSERT INTO takedowns (share, created) VALUES (?1, ?2)").bind(id, new Date().toISOString()).run();
-    for (const path of [`/${id}`, `/${id}.zip`, `/v1/shares/${id}`, `/v1/shares/${id}/packs/${"0".repeat(64)}`]) {
-      expect((await call(path, { bindings: OPERATOR })).status, path).toBe(410);
-    }
+  it("refuses to take down an id no share has", async () => {
     await refusal(await admin(`shares/${"N".repeat(22)}/takedown`, { method: "POST" }), 404, "not_found");
   });
 });

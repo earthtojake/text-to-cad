@@ -108,8 +108,6 @@ describe("the viewer's pages", () => {
     expect(policy).toContain("connect-src 'self' data: blob:");
     expect(policy).toContain("base-uri 'self'");
     expect(policy).toContain("frame-ancestors 'none'");
-    // The earlier share service's page sets no base: none is allowed there.
-    expect((await pageHeaders(INDEX))["Content-Security-Policy"]).toContain("base-uri 'none'");
   });
 
   it("says the viewer is not there where none is deployed, or its page has no head", async () => {

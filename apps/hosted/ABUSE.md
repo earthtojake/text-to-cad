@@ -45,8 +45,7 @@ What each does:
 - **Takedown**: the share's id answers `410 gone` on every read (its page, manifest, packs, zip, a clone, a read
   on a machine, the MCP server's), saying only that it is no longer available, for good. Its owner cannot share the
   document again, nor the same bytes under another file, and is told to write to the abuse address. The share's row
-  and pinned revision are kept, so a restore brings it back as it was. An earlier share-service link is deleted from
-  its bucket (it cannot be restored) and its id answers `410`.
+  and pinned revision are kept, so a restore brings it back as it was.
 - **Suspension**: every share of the account answers `410`; its personal tokens, apps and computers are refused
   (`403 suspended`, with the reason, or `401` on the MCP server), its browser sessions sign in nothing, and signing
   in again shows the one-line reason and how to contest it. It cannot publish, upload or build. Nothing is deleted,

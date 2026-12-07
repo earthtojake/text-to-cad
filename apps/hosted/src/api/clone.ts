@@ -4,7 +4,6 @@
 
 import { shareDown, shareGone } from "../abuse";
 import { json, readAtMost, refuse } from "../http";
-import { ID } from "../ids";
 import { at, type Entry, type Manifest, type ManifestFile } from "../storage";
 import type { Context } from "../worker";
 import { accountOf, committed, storageOf } from "./common";
@@ -37,12 +36,7 @@ export async function cloneRoute(context: Context): Promise<Response> {
   if (!body || typeof body !== "object" || typeof body.link !== "string") return refuse("bad_request", shape);
   if (body.folder !== undefined && typeof body.folder !== "string") return refuse("bad_request", shape);
   const share = /^https?:\/\/[^/]+\/p\/([A-Za-z0-9_-]{22})$/.exec(body.link)?.[1];
-  if (!share) {
-    if (/^https?:\/\/[^/]+\/([A-Za-z0-9_-]{22})(#.*)?$/.exec(body.link) || ID.test(body.link)) {
-      return refuse("bad_request", "An earlier share link is cloned on a computer: cad clone LINK.");
-    }
-    return refuse("bad_request", `${shape} A document of yours is copied by building it again.`);
-  }
+  if (!share) return refuse("bad_request", `${shape} A document of yours is copied by building it again.`);
   const answer = await clone(context, share, body.folder as string | undefined);
   return "refusal" in answer ? answer.refusal : json(201, answer.cloned);
 }

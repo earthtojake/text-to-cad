@@ -2,14 +2,13 @@
  * The viewer's pages: the built client's `index.html` (`ASSETS`), which opens what its address names. `/home` is the
  * home of the account the browser is signed in to, its documents (a browser signed in to none is sent to sign in
  * first, and back); `/p/<id>` a share, for anyone, or a document of the account the browser is signed in to, for it
- * alone (`idPage`); the earlier share service's `/<id>` (`legacy/share.ts`) the same page under that service's
- * policy. The build's asset URLs are relative (`./assets/...`): a page two
- * segments deep is given `<base href="/">`, so they resolve from the root as they do from `/<id>`, and the service's
+ * alone (`idPage`). The build's asset URLs are relative (`./assets/...`): a page two
+ * segments deep is given `<base href="/">`, so they resolve from the root, and the service's
  * own pages are marked as what they are (`pageMark`), which the client reads to know them. Each page runs under
  * one content security policy: the viewer fetches from its own origin only, each inline script of the HTML allowed by
  * its hash, never by 'unsafe-inline'. What the document holds, the page's own reads say
  * (`/v1/documents/<id>/manifest`, `/v1/shares/<id>`); a share that is down (`src/abuse.ts`) is `410`, and every page
- * of a share carries the link to report it (`/report?share=<its path>`), the earlier service's among them. */
+ * of a share carries the link to report it (`/report?share=<its path>`). */
 
 import { shareDown } from "../abuse";
 import { shareOf } from "../api/shares";

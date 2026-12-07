@@ -4,10 +4,6 @@
 export const REFUSALS = {
   bad_request: 400,
   bad_pack: 400,
-  // The earlier share service's, which its links' reads and deletes still answer.
-  bad_id: 400,
-  bad_pack_id: 400,
-  bad_secret: 400,
   unauthorized: 401,
   forbidden: 403,
   quota_exceeded: 403,

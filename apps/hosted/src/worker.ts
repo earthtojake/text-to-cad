@@ -9,7 +9,7 @@
  */
 
 import { ADMIN_ROUTES } from "./api/admin";
-import { LEGACY_ROUTES, MACHINE_ROUTES, STORAGE_ROUTES } from "./api/routes";
+import { MACHINE_ROUTES, STORAGE_ROUTES } from "./api/routes";
 import { authenticate, type Authenticate, type Caller, type Scope } from "./auth/authenticate";
 import { AUTH_ROUTES } from "./auth/routes";
 import { renewed } from "./auth/sessions";
@@ -79,8 +79,6 @@ export const ROUTES: Route[] = [
   ...MACHINE_ROUTES,
   // The operator's: 404 to anyone else (src/api/admin.ts).
   ...ADMIN_ROUTES,
-  // Last: any path of one segment is the earlier share service's.
-  ...LEGACY_ROUTES,
 ];
 
 const READS = new Set(["GET", "HEAD"]);

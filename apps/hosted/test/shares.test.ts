@@ -1,6 +1,8 @@
 import { beforeAll, describe, expect, it } from "vitest";
 
-import { account, call, commit, manifestOf, packed, pushed, refusal, upload } from "./hosted";
+import { zipOf as shareZipOf } from "../../share/src/worker.mjs";
+import { ZIP64, zipOf } from "../src/api/zip";
+import { account, bytesOf, call, commit, gzip, manifestOf, packed, pushed, refusal, sha256, upload } from "./hosted";
 
 const ADA = "adashare00000000000000";
 const BOB = "bobshare00000000000000";
@@ -126,5 +128,82 @@ describe("a document", () => {
     const moved = await call(path, { as: ADA, headers: { "If-None-Match": '"1"' } });
     expect(moved.status).toBe(200);
     expect(moved.headers.get("ETag")).toBe('"2"');
+  });
+});
+
+/** A gzip member of `content` not of the plain form the command writes: its header names a file (FNAME), as other
+ * gzip writers make one. */
+async function namedMember(content: string): Promise<Uint8Array> {
+  const plain = await gzip(content);
+  const name = new TextEncoder().encode("named.txt\0");
+  const member = new Uint8Array(plain.byteLength + name.byteLength);
+  member.set(plain.subarray(0, 10));
+  member[3] = 0x08;
+  member.set(name, 10);
+  member.set(plain.subarray(10), 10 + name.byteLength);
+  return member;
+}
+
+/** One document of every way a member lies: in one pack and alone, beside others, split over two packs, and of
+ * another gzip form; its source beside its files, a path of more than ASCII among them. */
+async function document() {
+  const { packs, files } = await packed(
+    [["XBF/juno.xbf", "a model's document"], ["meshes/base.stl", "solid base".repeat(300)]],
+    [["juno.py", "from cad import model\n"], ["parts/Gehäuse.py", "# housing\n"]],
+    [["notes/odd.stl", { member: await namedMember("stored, not deflated"), content: "stored, not deflated" }]],
+  );
+  // One member split over two packs of its own.
+  const long = "split over two packs ".repeat(2000);
+  const member = await gzip(long);
+  const cut = 100;
+  const halves = [member.slice(0, cut), member.slice(cut)];
+  const ids = await Promise.all(halves.map((half) => sha256(half)));
+  packs.push(...halves.map((bytes, index) => ({ id: ids[index], bytes })));
+  files["meshes/long.stl"] = { sha256: await sha256(long), bytes: long.length, at: [[ids[0], 0, cut], [ids[1], 0, halves[1].byteLength]] };
+  const source = { "juno.py": files["juno.py"], "parts/Gehäuse.py": files["parts/Gehäuse.py"] };
+  delete files["juno.py"];
+  delete files["parts/Gehäuse.py"];
+  return { packs, manifest: manifestOf(files, { name: "Juno arm", source, document: "XBF/juno.xbf" }) };
+}
+
+describe("the zip", () => {
+  it("is the share service's, byte for byte, for one manifest: a document's and a share's", async () => {
+    const { packs, manifest } = await document();
+    const bytes = new Map(packs.map((pack) => [pack.id, pack.bytes]));
+    const files = [...Object.entries(manifest.files), ...Object.entries(manifest.source!)];
+    const expected = await bytesOf(new Response(shareZipOf("Juno_arm", files, async (pack: string) => bytes.get(pack)!)));
+    const theirs = new Headers({ "Content-Type": "application/zip", "Content-Disposition": 'attachment; filename="Juno_arm.zip"',
+                                 "Cad-Share-Document": "XBF/juno.xbf" });
+
+    await upload(ADA, packs);
+    const made = await commit(ADA, "arm/juno.xbf", manifest);
+    expect(made.status, await made.clone().text()).toBe(201);
+    const { id } = await made.json<{ id: string }>();
+    const share = await (await call("/v1/shares", { method: "POST", as: ADA, body: { source: id } })).json<{ id: string }>();
+
+    for (const [path, as] of [[`/v1/documents/${id}/zip`, ADA], [`/p/${share.id}.zip`, undefined],
+                              [`/v1/shares/${share.id}/zip`, undefined]] as const) {
+      const ours = await call(path, { as });
+      expect(ours.status, path).toBe(200);
+      for (const header of ["Content-Type", "Content-Disposition", "Cad-Share-Document"]) {
+        expect(ours.headers.get(header), `${path} ${header}`).toBe(theirs.get(header));
+      }
+      expect(await bytesOf(ours), path).toEqual(expected);
+    }
+    const head = await call(`/p/${share.id}.zip`, { method: "HEAD" });
+    expect(head.headers.get("Cad-Share-Document")).toBe("XBF/juno.xbf");
+    expect(await head.text()).toBe("");
+  });
+
+  it("writes every Zip64 record as the share service does, where a size, an offset or the count needs one", async () => {
+    const { packs, manifest } = await document();
+    const bytes = new Map(packs.map((pack) => [pack.id, pack.bytes]));
+    const read = async (pack: string) => bytes.get(pack)!;
+    const files = [...Object.entries(manifest.files), ...Object.entries(manifest.source!)];
+    const limits = { size: 64, count: 3 };
+    const ours = await bytesOf(new Response(zipOf("juno", files, read, limits)));
+    const theirs = await bytesOf(new Response(shareZipOf("juno", files, read, limits as typeof ZIP64)));
+    expect(ours).toEqual(theirs);
+    expect(new DataView(ours.buffer).getUint32(ours.byteLength - 22 - 20, true)).toBe(0x07064b50);
   });
 });

@@ -1,8 +1,6 @@
-/** The routes of an account's files, packs, uploads, documents and shares, and of the earlier share service's links. */
+/** The routes of an account's files, packs, uploads, documents and shares. */
 
-import { shareDown, shareGone } from "../abuse";
-import { refuse } from "../http";
-import { ID, legacyPage, legacyZip } from "../legacy/share";
+import { ID } from "../ids";
 import type { Route } from "../worker";
 import { cancelBuild, getBuild, listBuilds, startBuild } from "./builds";
 import { cloneRoute } from "./clone";
@@ -10,10 +8,10 @@ import { documentManifest, documentPack, documentZip, listDocuments } from "./do
 import { exportFile } from "./exports";
 import { deleteFile, fileContent, getFile, listFiles, putFile } from "./files";
 import { missingPacks, putPack } from "./packs";
-import { deleteShare, listShares, makeShare, readShare, readSharePack, shareUploadGone, shareZip, shareZipPage } from "./shares";
+import { deleteShare, listShares, makeShare, readShare, readSharePack, shareZip, shareZipPage } from "./shares";
 import { newUpload, putUpload } from "./uploads";
 import { dfmRoute, exportRoute, inspectRoute, snapshotRoute } from "./verbs";
-import { homePage, idPage, sharePageGone } from "../pages/viewer";
+import { homePage, idPage } from "../pages/viewer";
 
 /** `/v1/files`, `/v1/packs`, `/v1/uploads`, `/v1/documents` and `/v1/shares`, a share's zip, `/v1/clone`, and the
  * viewer's pages: the home, a document and a share. */
@@ -39,17 +37,12 @@ export const STORAGE_ROUTES: Route[] = [
     GET: { access: "cad:read", handler: listShares },
     POST: { access: "cad:build", handler: makeShare },
   } },
-  // Public: a share's reads, and the earlier service's reads, deletes (by their own secret) and uploads (410). A
-  // share's delete asks who calls itself.
+  // Public: a share's reads. A share's delete asks who calls itself.
   { path: "/v1/shares/:id", methods: {
     GET: { access: "public", handler: readShare },
     DELETE: { access: "public", handler: deleteShare },
-    PUT: { access: "public", handler: shareUploadGone },
   } },
-  { path: "/v1/shares/:id/packs/:pack", methods: {
-    GET: { access: "public", handler: readSharePack },
-    PUT: { access: "public", handler: shareUploadGone },
-  } },
+  { path: "/v1/shares/:id/packs/:pack", methods: { GET: { access: "public", handler: readSharePack } } },
   { path: "/v1/shares/:id/zip", methods: { GET: { access: "public", handler: shareZip } } },
   // A share's document and source copied into the caller's account.
   { path: "/v1/clone", methods: { POST: { access: "cad:build", handler: cloneRoute } } },
@@ -76,16 +69,4 @@ export const MACHINE_ROUTES: Route[] = [
   { path: "/v1/export", methods: { POST: { access: "cad:read", handler: exportRoute } } },
   // Public: the link is the capability.
   { path: "/x/:id/:name", methods: { GET: { access: "public", handler: exportFile } } },
-];
-
-/** The earlier share service's pages: `/<id>` (the viewer) and `/<id>.zip`. Last of the routes: any path of one
- * segment comes here. */
-export const LEGACY_ROUTES: Route[] = [
-  { path: "/:page", methods: { GET: { access: "public", handler: async ({ request, env, params }) => {
-    const id = /^([A-Za-z0-9_-]{22})(\.zip)?$/.exec(params.page);
-    if (!id) return refuse("not_found", `Nothing is at /${params.page}.`);
-    // One an operator took down is gone, page and zip.
-    if (await shareDown(env, id[1])) return id[2] ? shareGone() : sharePageGone();
-    return id[2] ? legacyZip(request, env, id[1]) : legacyPage(request, env, id[1]);
-  } } } },
 ];

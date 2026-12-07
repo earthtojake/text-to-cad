@@ -289,8 +289,8 @@ plugin install` installs, is `latest`, the newest of all.
   consented analytics), including a way to make the feed name a release it should
   not.
 - The hosted service (`cad.fun` and `mcp.cad.fun`, [apps/hosted](apps/hosted/README.md)):
-  a way to read an account's files or builds without its sign-in, a share without its
-  link, or an earlier share-service link without that link; to act for an account
+  a way to read an account's files or builds without its sign-in, or a share without its
+  link; to act for an account
   without its sign-in or a token it made, or to sign a person's browser in to an
   account not theirs; to make it keep or log a token, a code or a
   secret; to reach beyond an account's own machine from it; or to make its pages fetch

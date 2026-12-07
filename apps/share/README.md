@@ -1,7 +1,7 @@
 # Share
 
-The earlier share service, whose links the hosted service (`apps/hosted`) still reads (its `src/legacy`) and whose
-Worker its tests write those shares with; `cad push` and `cad clone` speak the hosted service now. What follows is
+The earlier share service, whose zip the hosted service's (`apps/hosted`) is held to by its tests; `cad push` and
+`cad clone` speak the hosted service now. What follows is
 the service as it ran at `cad.fun`: where a shared model lived. A share is its document's **files** -- a model's
 `.xbf`, a STEP's, an STL's, a DXF's file itself, a robot description with its meshes, a KiCad board's or
 schematic's design files -- which a browser reads as the viewer reads them, nothing made of them, and beside them,
@@ -24,10 +24,9 @@ the local runner and the tests: no npm dependencies, so there is nothing to inst
 of the root npm workspaces and has no lockfile. Its static assets are `apps/web`'s build output,
 copied in before a deploy; it imports nothing of any app or package.
 
-**DEPENDED ON BY** — nothing in the repo imports it. The hosted service's legacy reader (`apps/hosted/src/legacy`)
-answers its links from its bucket, held to its answers by `apps/hosted/test/legacy.test.ts`, which runs this Worker;
-`cad clone` (`packages/cad`) downloads an earlier share's zip by its link; and the viewer's share mode (`apps/web`,
-`packages/core`) is the page it serves at `/<id>`.
+**DEPENDED ON BY** — nothing in the repo's code imports it. The hosted service's tests
+(`apps/hosted/test/shares.test.ts`) hold its zips to this Worker's `zipOf`, and its names to `src/share-names.json`; and
+the viewer's share mode (`apps/web`, `packages/core`) is the page it serves at `/<id>`.
 
 ## Build, run, deploy
 
@@ -57,7 +56,7 @@ two limiters, which allow everything. A stand-in throws on an option it does not
 answering otherwise than R2. As Cloudflare does, it sends an answer's headers at once and its body
 as the client reads it, and cuts off a body that fails part way rather than ending it as if whole.
 `--port 0` takes any free port. When it is ready it prints its origin, and nothing else, on one
-line (`http://127.0.0.1:8787`). No cad command speaks this Worker now: its own tests and `apps/hosted`'s
+line (`http://127.0.0.1:8787`). No cad command speaks this Worker now: its own tests
 write to it directly (`CAD_REMOTE_URL` names the hosted service's origin). It stops on SIGINT or SIGTERM.
 
 Deployment is the `Deploy Share` workflow only (`.github/workflows/deploy-share.yml`), on
@@ -206,7 +205,7 @@ what a pack holds: a file's size and SHA-256 are for the page to check.
 ## The files' zip
 
 **`GET /<id>.zip`** (and `HEAD`), `<id>` a share's id: its files and its source, as a zip, made from
-the stored members as it is sent. The page links to it; `cad clone` downloads it.
+the stored members as it is sent. The page links to it.
 
 | Status | `error` | When |
 | --- | --- | --- |

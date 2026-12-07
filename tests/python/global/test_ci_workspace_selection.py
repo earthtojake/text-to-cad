@@ -659,8 +659,8 @@ class ChangesRunWhatCanBreak(unittest.TestCase):
             "apps/docs/src/lib/docs/cli-reference.generated.json": jobs_on("docs", "core_js", "packages"),
             "apps/docs/src/lib/docs/library-reference.generated.json": jobs_on("docs", "core_js", "packages"),
             "tests/browser/viewer-e2e.mjs": jobs_on("web_viewer"),
-            # The hosted service's tests read the earlier links the share service's Worker writes and hold its names
-            # to the table of them.
+            # The hosted service's tests hold its zips to the share service's Worker's and its names to the table of
+            # them.
             "apps/share/src/worker.mjs": jobs_on("hosted"),
             "apps/share/src/share-names.json": jobs_on("hosted"),
             "apps/hosted/src/worker.ts": jobs_on("hosted"),

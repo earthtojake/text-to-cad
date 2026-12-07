@@ -15,8 +15,6 @@ export interface Env {
   OAUTH_KV: KVNamespace;
   /** Packs, manifests and exports. */
   FILES: R2Bucket;
-  /** The earlier share service's shares, read and deleted from only. */
-  SHARES: R2Bucket;
   /** Sign-in codes, from login@cad.fun. */
   MAIL: SendEmail;
   LIMIT_ACCOUNT: RateLimit;

@@ -79,18 +79,16 @@
     { "binding": "OAUTH_KV" }
   ],
   // FILES: a/<account>/p/<pack>, a/<account>/m/<file>/<revision>, x/<export>/<name> (its lifecycle rule,
-  // files-lifecycle.json, which the deploy sets, deletes x/ after a day). SHARES: the earlier share service's bucket,
-  // read and deleted from only.
+  // files-lifecycle.json, which the deploy sets, deletes x/ after a day).
   "r2_buckets": [
-    { "binding": "FILES", "bucket_name": "cad-fun" },
-    { "binding": "SHARES", "bucket_name": "cad-shares" }
+    { "binding": "FILES", "bucket_name": "cad-fun" }
   ],
   // Sign-in codes, from login@cad.fun.
   "send_email": [
     { "name": "MAIL", "allowed_sender_addresses": ["login@cad.fun"] }
   ],
   // An account's reads of shares through the MCP server's cad_http, 600 a minute; its builds, 30 a minute; sign-ins,
-  // 10 a minute an address; other reads of shares and of the earlier service's links, and reports, 120 a minute an
+  // 10 a minute an address; other reads of shares, and reports, 120 a minute an
   // address; the operator's routes, 60 a minute an address.
   "ratelimits": [
     { "name": "LIMIT_ACCOUNT", "namespace_id": "47301", "simple": { "limit": 600, "period": 60 } },
@@ -155,8 +153,7 @@
         { "binding": "OAUTH_KV" }
       ],
       "r2_buckets": [
-        { "binding": "FILES", "bucket_name": "cad-fun-staging" },
-        { "binding": "SHARES", "bucket_name": "cad-shares-staging" }
+        { "binding": "FILES", "bucket_name": "cad-fun-staging" }
       ],
       "send_email": [
         { "name": "MAIL", "allowed_sender_addresses": ["login@cad.fun"] }

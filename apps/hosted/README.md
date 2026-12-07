@@ -7,8 +7,7 @@
 `@cloudflare/workers-oauth-provider` and `@cloudflare/containers` (pinned); the project's palette
 (`packages/ui/src/styles/palette.css`), which its pages wear; for its tests, Vitest and `@cloudflare/vitest-plugin`, the share
 service's table of names (`apps/share/src/share-names.json`), which its names are held to, and the share service's
-Worker (`apps/share/src/worker.mjs`), which writes the earlier links its tests read and makes the zips its zips are
-held to; and the verb tools' catalogue (`src/mcp/tools.generated.json`), which `scripts/generated/regenerate.py`
+Worker's zip (`apps/share/src/worker.mjs`), which its zips are held to; and the verb tools' catalogue (`src/mcp/tools.generated.json`), which `scripts/generated/regenerate.py`
 writes from cad's command parsers. Its own code imports nothing of any other app or package. Its build
 (`build.mjs`) copies in the viewer's built client (`apps/web/dist`) and the CAD app's page (`apps/mcp/dist/shell.html`
 and the hosted app, `apps/mcp/dist/hosted/app.js`, into `mcp/`), and renders the landing page and the install guide
@@ -70,7 +69,6 @@ src/pages/apps.ts, apps.json  # the apps the consent page knows, each by where i
 src/pages/logo.ts           # the logo in a page: the mark (the header's) and the word, brand/'s files
 src/pages/palette.ts        # the palette, light and dark, as page.ts declares it: written by build.mjs, never by hand
 src/storage.ts              # the storage interface, and its implementation over R2 and D1
-src/legacy/share.ts         # the share service's links, read and deleted until they expire
 src/abuse.ts                # the abuse address, whether a share is down, whether an account is suspended
 src/pages/report.ts         # GET and POST /report: the form anyone reports a share with, and its confirmation
 src/pages/rules.ts          # GET /acceptable-use: the rules, reporting, contesting, copyright notices; the operator
@@ -140,7 +138,7 @@ Deployment is the `Deploy Hosted` workflow only (`.github/workflows/deploy-hoste
 | Custom domains | `staging.cad.fun`, `mcp.staging.cad.fun` | `cad.fun`, `mcp.cad.fun` |
 | D1 (`DB`) | `cad-fun-staging` | `cad-fun` |
 | KV (`OAUTH_KV`), by title | `cad-fun-staging-oauth` | `cad-fun-oauth` |
-| R2 `FILES`, `SHARES` | `cad-fun-staging`, `cad-shares-staging` | `cad-fun`, `cad-shares` |
+| R2 `FILES` | `cad-fun-staging` | `cad-fun` |
 | The machine's containers | `standard-1`, at most 10 | `standard-1`, at most 100 |
 
 It checks its settings, runs `scripts/test/test-hosted.sh`, builds the viewer and the assets (`build.mjs`) and cad's

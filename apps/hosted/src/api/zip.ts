@@ -1,7 +1,7 @@
 /**
  * A document's files and source as one zip, made from the stored gzip members as it is sent: the share service's
- * zip, byte for byte, for the same manifest and packs (docs/design/hosted.md, "The zip"). Its documents', shares' and
- * the earlier service's links' zips all come from here; only where the packs are read from differs.
+ * zip, byte for byte, for the same manifest and packs (docs/design/hosted.md, "The zip"). Its documents' and shares'
+ * zips both come from here; only where the packs are read from differs.
  */
 
 import type { ManifestFile } from "../storage";
