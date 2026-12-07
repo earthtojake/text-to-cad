@@ -18,7 +18,7 @@ import remarkParse from "remark-parse";
 import { unified } from "unified";
 import { siteConfig } from "@/lib/site";
 import { docHref, docPages, docSections, findPage, type DocPage } from "./nav";
-import { cli, cliPage } from "./reference/cli";
+import { cliPage } from "./reference/cli";
 import { libraryIds, libraryPage } from "./reference/library";
 
 // The app builds from its own folder (`apps/docs`), in a checkout of the whole repository.
