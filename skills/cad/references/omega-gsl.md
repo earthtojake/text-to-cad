@@ -38,7 +38,7 @@ build). `cad run gsl ...` installs it on first use and runs it as it is:
 
 | Task | Command |
 | --- | --- |
-| The language reference, before writing GSL | omega-core's [language specification](https://github.com/Gradient-Control-Laboratories/omega-core/blob/v0.1.3/doc/gsl_lang_spec_current.md) and [standard library](https://github.com/Gradient-Control-Laboratories/omega-core/tree/v0.1.3/stdlib) (`builtin`, and `mechanical`, `map`, `lattice` and the rest beside it) at the pinned release |
+| The language reference, before writing GSL | omega-core's [language specification](https://github.com/Gradient-Control-Laboratories/omega-core/blob/v0.2.0/doc/gsl_lang_spec_current.md) and [standard library](https://github.com/Gradient-Control-Laboratories/omega-core/tree/v0.2.0/stdlib) (`builtin`, and `mechanical`, `domain`, `lattice` and the rest beside it) at the pinned release |
 | Check it parses and links | `cad run gsl compile -t ast --no-meta -o - part.gsl > /dev/null` (silent when it is fine; errors name the line) |
 | Picture the field, no mesh | `cad run gsl render --views iso,top --light -o part.png part.gsl` |
 | Ask the field (values, extrema, volume, proofs) | `cad run gsl eval REQUEST.json`, or `omega_core.Session` in a script run with `cad run` |
@@ -192,7 +192,7 @@ so a departure can be named, and what an exact one costs.
   `unionRound(shell, post, 2)`. Where the request asks for the two to be joined, join them: add a web, widen
   the blend, or move the post, and say which. Leaving the gap open is not the request.
 - When a fillet must keep its radius at any angle, the closing of the two bodies does on straight seams:
-  `unionRoundExact(() { return a - r; }, () { return b - r; }) + r`, with exact distance fields. A max of planes
+  `unionRoundExact(a, b, r, a.dp, b.dp)`, with exact distance fields. A max of planes
   is exact only on its faces; write a rectangle with `m = [max(qx, 0), max(qy, 0)];` and `w = max(m.x, m.y);`
   as `max(qx, qy) + sqrt(dot(m, m) + 1e-30) - sqrt(w * w + 1e-30)`, whose gradient is the normal on the faces
   themselves, which the closing reads. It has costs, so it is not for a concept:
@@ -280,7 +280,7 @@ writing, and `--mesh part.stl` judges a mesh made another way.
 | `cut_off` | The part reaches the box: make `size` larger, or bound a field that never ends (a plane). |
 | `volume_mismatch`, `empty_mesh` | A wall is thinner than a cell: thicken it, or mesh finer (`cad gsl mesh --depth 10`). |
 | `open_edges`, `non_manifold`, `inside_out` | A mesher fault: mesh at another depth, or simplify the blend where it is. |
-| `compile_failed` | gsl's own words: fix the GSL, or a value given outside its slider's range. |
+| `compile_failed` | gsl's own words: fix the GSL. A value given outside a name's `@range` is not refused: the mesh it makes is judged. |
 
 Look at the field too, from two or three sides (`cad run gsl render --views iso,front,top`): holes through,
 fillets on the edges meant, nothing floating. `--views` also takes a direction to look from (`1,-1,0.8`), for

@@ -24,7 +24,7 @@ from cad_server.viewer.compressed import Coded
 from cad_server.viewer.fields import FieldAnswers
 from cad_server.viewer.http_app import create_cad_app
 
-BALL = "@scene(40)\nr = 8.0;\nr.min = 2.0;\nr.max = 15.0;\nball = length(p) - r;\nreturn ball;\n"
+BALL = "@scene(40)\n@range(2.0, 15.0)\nr = 8.0;\nball = length(p) - r;\nreturn ball;\n"
 NOISE = bytes(range(256)) * 16
 
 

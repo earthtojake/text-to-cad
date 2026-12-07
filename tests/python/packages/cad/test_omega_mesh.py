@@ -25,7 +25,7 @@ import numpy as np
 
 HAS_OMEGA = importlib.util.find_spec("omega_core") is not None
 
-BALL = "@scene(40)\nr = 8.0;\nr.min = 2.0;\nr.max = 15.0;\nball = length(p) - r;\nreturn ball;\n"
+BALL = "@scene(40)\n@range(2.0, 15.0)\nr = 8.0;\nball = length(p) - r;\nreturn ball;\n"
 
 
 def _gsl_meshes() -> bool:
@@ -249,12 +249,14 @@ class Mesh(unittest.TestCase):
         # A refusal is not remembered as a mesh: asked again, it is judged again.
         self.assertFalse(mesh(model, out, define=("r=25",), depth=6).ok)
 
-    def test_a_value_outside_its_slider_s_range_is_refused_in_gsl_s_words(self) -> None:
+    def test_a_value_outside_a_name_s_range_is_not_gsl_s_to_refuse_and_the_mesh_it_makes_is_judged(self) -> None:
         from cad.gsl import mesh
 
+        # `@range` is the slider's form: gsl refused a value by `.min` and `.max` alone, which omega-core 0.2.0 removed.
         result = mesh(self.model("ball", BALL), define=("r=25",), depth=6)
-        self.assertEqual({"compile_failed"}, self.codes(result))
-        self.assertIn("outside range [2, 15]", result.findings[0].message)
+        self.assertFalse(result.ok)
+        self.assertNotIn("compile_failed", self.codes(result))
+        self.assertIn("cut_off", self.codes(result))
 
     def test_a_model_without_scene_and_a_value_that_is_no_number_are_refused_before_gsl_runs(self) -> None:
         from cad.gsl import mesh
