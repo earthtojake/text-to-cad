@@ -15,6 +15,7 @@ from pathlib import Path
 
 import cad
 from cad._engine.api import Document
+from cad._internal.document_type import _NEW as NEW_IN_012
 from cad.registry import DOCUMENT_TYPES, INTEGRATIONS
 
 # ``import cad``.
@@ -103,8 +104,13 @@ class LibrarySurface(unittest.TestCase):
                 self.assertIn(f"it has {', '.join(has) or 'no names of its own'}, and the command",
                               str(refused.exception))
                 # Every operation the registry gives the type is the command's: asked of the library, an
-                # ImportError that names it.
+                # ImportError that names it where the type's package had it as a function until 0.12, and a name it
+                # never had where it is new (a DXF's checks).
                 for operation in document_type.entry.operation_names:
+                    if operation in NEW_IN_012.get(document_type.entry.id, ()):
+                        with self.assertRaises(AttributeError):
+                            getattr(document_type, operation)
+                        continue
                     with self.assertRaises(ImportError) as gone:
                         getattr(document_type, operation)
                     self.assertIn("what is done to a file is the cad command's, `cad ", str(gone.exception))

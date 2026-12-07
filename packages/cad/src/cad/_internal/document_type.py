@@ -121,6 +121,9 @@ _COMMANDS = {"export": "cad export SRC DST", "snapshot": "cad snapshot SRC OUT.p
              "dfm": "cad dfm FILE", "interference": "cad inspect FILE --interference",
              "ranges": "cad inspect FILE --ranges", "solve": "cad fea FILE", "validate": "cad inspect FILE",
              "drc": "cad kicad drc BOARD", "erc": "cad kicad erc SCHEMATIC"}
+# What a type's command does that its package never had as a function: nothing to answer for (a DXF's checks,
+# `cad inspect plate.dxf`, are new in 0.12).
+_NEW = {"dxf": ("validate",)}
 # KiCad's own checks, which the KiCad types' packages had too.
 _KICAD_CHECKS = {"kicad_pcb": ("drc",), "kicad_sch": ("erc",)}
 
@@ -131,7 +134,7 @@ def _former(entry: Any) -> dict[str, str]:
     return {name: f"cad.{entry.id}.{name} is no longer part of cad (removed in 0.12): what is done to a file is the "
                   f"cad command's, `{_COMMANDS[name]}` (--json answers its result as data)"
                   + ("; cad.export writes a shape or a model's handle a program holds" if name == "export" else "")
-            for name in (*entry.operation_names, *_KICAD_CHECKS.get(entry.id, ()))}
+            for name in (*entry.operation_names, *_KICAD_CHECKS.get(entry.id, ())) if name not in _NEW.get(entry.id, ())}
 
 
 class XbfType(DocumentType):
