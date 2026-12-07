@@ -675,7 +675,7 @@ its two faces), with the verdict as data -- `rule`, `value`, `limit`, `unit`, `o
 `source` (the guide's publisher and title, or `cad` for a floor of its own) and `refs` (every ref the feature names, `location` first) --
 and a hint saying what to change; an error is a limit the part breaks, a warning a recommendation. The
 command says a rule once -- its hint, its source and how many places -- then a short line a place, and its
-last line leads with the state and the counts, which are the findings': `FAILED part.step: 4 error(s), 2
+last line leads with the state and the counts, which are the findings': `FAILED /work/part.step: 4 error(s), 2
 warning(s); cnc ...; failed: cnc.internal_corner_sharp x4`. Every rule's outcome, its source and every
 failure (with the index of its item in its family) are `measurements["rules"]`, and a figure not measured is
 never a pass: a rule that could not judge some of its features says which (`rule_partly_judged`, its `refs`) and the

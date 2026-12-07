@@ -11,7 +11,7 @@ cad inspect path/to/robot.srdf --strict
 ```
 
 ```text
-OK robot.srdf: robot 'example_arm', urdf example_arm.urdf, 2 groups, 1 end effectors, 1 group states, 1 disabled collision pairs, 1 virtual joints
+OK /work/robot.srdf: robot 'example_arm', urdf example_arm.urdf, 2 groups, 1 end effectors, 1 group states, 1 disabled collision pairs, 1 virtual joints
 ```
 
 - **Two phases.** The SRDF alone first (its XML, names, duplicates, numeric state values, a reason

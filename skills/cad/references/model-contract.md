@@ -115,12 +115,12 @@ docstrings; the constants and defaults they read) and every file it reads, by it
 ```text
 built src/assembly.py::assembly warm in 0.07s: bodies 2 run, 1 replayed; 3 misses, 2 hits; body 0.01s, names 0.00s, document 0.00s, xbf 0.00s
   parts 3 · bounds 60 × 44 × 16 mm (was 60 × 40 × 16) · joints 0 · sequences 0 · changed 1
-  rebuilt: plate.py: DEPTH changed
-  src/assembly.xbf (written, 14.3 KB)
+  rebuilt: /work/src/plate.py: DEPTH changed
+  /work/src/assembly.xbf (written, 14.3 KB)
   src/plate.py::plate, a child
-    src/plate.xbf (written, 8.5 KB)
+    /work/src/plate.xbf (written, 8.5 KB)
   src/standoff.py::standoff_m3, a child
-    src/standoff_m3.xbf (kept, 6.9 KB)
+    /work/src/standoff_m3.xbf (kept, 6.9 KB)
 ```
 
 That run followed an edit of the plate's depth: the plate's body and the assembly's ran,

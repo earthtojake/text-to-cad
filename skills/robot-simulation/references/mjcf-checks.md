@@ -7,10 +7,10 @@ cad mujoco check sim/scene.xml
 ```
 
 ```text
-warning: defaults_after_include at sim/scene.xml: the top-level <default> after <include file="gripper.xml"> sets geom defaults, which miss the geom elements in its classes (collision, gripper, visual): a class takes its parent's defaults where it is defined, so they keep what stood at the include Hint: move the <default> above the <include>
-info: compiled at sim/scene.xml: compiled by MuJoCo 4.0.1: 3 bodies, 2 joints, 7 geoms, 2 meshes, 2 keyframes
+warning: defaults_after_include at /work/sim/scene.xml: the top-level <default> after <include file="gripper.xml"> sets geom defaults, which miss the geom elements in its classes (collision, gripper, visual): a class takes its parent's defaults where it is defined, so they keep what stood at the include Hint: move the <default> above the <include>
+info: compiled at /work/sim/scene.xml: compiled by MuJoCo 4.0.1: 3 bodies, 2 joints, 7 geoms, 2 meshes, 2 keyframes
 ...
-OK sim/scene.xml: MuJoCo model 'gripper scene', 3 bodies, 2 joints, 1 actuator, 4 collision geoms, 2 meshes, 2 keys
+OK /work/sim/scene.xml: MuJoCo model 'gripper scene', 3 bodies, 2 joints, 1 actuator, 4 collision geoms, 2 meshes, 2 keys
 ```
 
 Each line is one finding: its severity, its code (the codes are stable), the file, the message and a hint. An `error` is MuJoCo refusing the model, and the last line is then `FAILED <file>: ...`. A `warning` is one of MuJoCo's own or a modelling error the health checks found. An `info` is a fact. Read the counts on the `OK` line (the joints as MuJoCo counts them, the actuators those `<actuator>` declares): a robot of seven joints that says 0 joints has its joints in the wrong place, one that says 0 actuators has nothing to drive them yet, and 0 collision geoms means nothing collides. In Python it is `cad.mujoco.check(path, strict=False)`, which answers the same result.

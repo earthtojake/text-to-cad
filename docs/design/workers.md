@@ -116,7 +116,7 @@ decides (`workers.reach`):
 - **Idle**, its door open, by its state both as its door took the run's hello and once it had not greeted it: it is
   stuck -- stopped, or hung. (One that came off its work meanwhile is dialled again first.) The run that meets it
   gives it up once (`readers.given_up`, as a read gives up a reader): ends it with its group, sweeps its entry, says
-  so in one line (`cad: NAME's worker (pid N) was idle and did not answer within 5 s: it was ended, and a fresh one
+  so in one line (`cad: /work/arm.py's worker (pid N) was idle and did not answer within 5 s: it was ended, and a fresh one
   builds`) and is answered by a fresh one, so no later run waits on it. Where it cannot be ended, the run builds in
   its own process and says which worker does not answer, and that `cad stop` ends it.
 
