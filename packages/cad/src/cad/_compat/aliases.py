@@ -22,7 +22,8 @@ warning reaches the person or the agent who ran it: in their terminal, before th
 process owns the line: the worker that builds the program's models imports the same script again
 (``cad._engine.build``) with these warnings ignored, each still counting as said, so a run says each
 alias once; an alias only a model's body spells, which runs in the worker alone, the worker says. Its file
-is named by its absolute path (``/work/arm.py:2``), in either process.
+is named by its absolute path (``/work/arm.py:2``), in either process, spelled as the run's other lines spell it
+(``ids.canonical``: links resolved).
 """
 
 from __future__ import annotations
@@ -190,7 +191,9 @@ def warn(old: str, new: str) -> None:
     found = frame.f_globals
     filename = frame.f_code.co_filename
     if not filename.startswith("<"):  # <string>, <stdin>: no file to name
-        filename = os.path.abspath(filename)
+        from cad._engine.ids import canonical
+
+        filename = canonical(filename)  # the one spelling the run's own lines name the script by
     warnings.warn_explicit(message, CadDeprecationWarning, filename, frame.f_lineno,
                            module=found.get("__name__", "<string>"), registry=found.setdefault("__warningregistry__", {}))
 

@@ -24,6 +24,7 @@ add_repo_path("packages/cad/src")
 
 import cad  # noqa: E402
 from cad._compat import aliases  # noqa: E402
+from cad._engine.ids import canonical  # noqa: E402
 
 NAMES = {
     "cad": {"read_step": "cad.step.read", "read_xbf": "cad.xbf.read", "read_mesh": "cad.stl.read",
@@ -81,12 +82,32 @@ class TheAliases(unittest.TestCase):
             proc = subprocess.run([sys.executable, str(script)], capture_output=True, text=True, timeout=120)
             program = subprocess.run([sys.executable, "-P", "-m", "cad._internal.program", str(script)],
                                      capture_output=True, text=True, encoding="utf-8", timeout=120)
+            named = canonical(script)  # the one spelling a run names its script by (a temporary folder's real name)
         self.assertEqual(0, proc.returncode, proc.stderr)
         for said in (proc.stderr, program.stderr):
             lines = [line for line in said.splitlines() if "CadDeprecationWarning" in line]
-            self.assertEqual([f"{script}:1: CadDeprecationWarning: cad.read_step is deprecated; use cad.step.read",
-                              f"{script}:4: CadDeprecationWarning: cad.paint is deprecated; use cad.build123d.paint",
-                              f"{script}:5: CadDeprecationWarning: cad.ap242 is deprecated; use cad.build123d"], lines)
+            self.assertEqual([f"{named}:1: CadDeprecationWarning: cad.read_step is deprecated; use cad.step.read",
+                              f"{named}:4: CadDeprecationWarning: cad.paint is deprecated; use cad.build123d.paint",
+                              f"{named}:5: CadDeprecationWarning: cad.ap242 is deprecated; use cad.build123d"], lines)
+
+    def test_a_file_run_through_a_linked_folder_is_named_as_the_run_names_it(self) -> None:
+        # The run's own lines name the script by its one spelling (``ids.canonical``: links resolved); the warning
+        # names it so too, never by the link it was run through.
+        with tempfile.TemporaryDirectory() as folder:
+            real = Path(folder) / "real"
+            real.mkdir()
+            script = real / "old.py"
+            script.write_text("import cad\ncad.read_step\n", encoding="utf-8")
+            try:
+                os.symlink(real, Path(folder) / "link", target_is_directory=True)
+            except OSError as error:  # Windows without the right to make one
+                self.skipTest(f"no symbolic link here: {error}")
+            proc = subprocess.run([sys.executable, str(Path(folder) / "link" / "old.py")], capture_output=True,
+                                  text=True, timeout=120)
+            named = canonical(script)
+        self.assertEqual(0, proc.returncode, proc.stderr)
+        self.assertEqual([f"{named}:2: CadDeprecationWarning: cad.read_step is deprecated; use cad.step.read"],
+                         [line for line in proc.stderr.splitlines() if "CadDeprecationWarning" in line])
 
     def test_what_another_process_said_is_not_said_again_and_a_file_run_by_a_relative_path_is_named_absolute(self) -> None:
         # A worker importing a script its program imported already ignores what that import says (cad._engine.build),
@@ -98,7 +119,7 @@ class TheAliases(unittest.TestCase):
                               "    warnings.filterwarnings('ignore', category=FutureWarning)\n"
                               "    cad.read_step\ncad.read_step\ncad.memo\n", encoding="utf-8")
             proc = subprocess.run([sys.executable, "arm.py"], capture_output=True, text=True, timeout=120, cwd=folder)
-            named = Path(os.path.realpath(folder)) / "arm.py"  # the working folder as the process reads it
+            named = canonical(Path(folder) / "arm.py")  # the working folder as the process reads it
         self.assertEqual(0, proc.returncode, proc.stderr)
         self.assertEqual([f"{named}:6: CadDeprecationWarning: cad.memo is deprecated; use cad.build123d.memo"],
                          [line for line in proc.stderr.splitlines() if "CadDeprecationWarning" in line])
