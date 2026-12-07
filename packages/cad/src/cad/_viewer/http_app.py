@@ -687,7 +687,8 @@ class CadApp:
         if head == "documents":
             return self._document_routes(request, response, rest)
         if head == "derived" and not rest:
-            return self._methods(request, {"POST": lambda: self._derived_read(request, response),
+            return self._methods(request, {"GET": lambda: self._derived_get(request, response),
+                                           "POST": lambda: self._derived_read(request, response),
                                            "PUT": lambda: self._derived_keep(request, response)})
         if head == "events" and not rest:
             return self._methods(request, {"GET": lambda: self._events(request, response)})
@@ -1063,11 +1064,24 @@ class CadApp:
             store = self._derived_stores[producer] = derived.Store(producer)
         return store
 
+    def _derived_get(self, request, response) -> None:
+        """``GET /api/derived?producer=<module's SHA-256>&kind=<kind>&id=<name>&id=...``: each piece of that kind the
+        store holds by those names, in one answer (``derived.answer``: per name four bytes of length, little-endian,
+        then the bytes; ``derived.NONE`` for one not held, ``derived.LATER`` for one to ask for again), as every server
+        of a page's pieces answers the page's one client of them (``@cad/core``'s ``createDerivedClient``). The store is
+        read and nothing else: no document is opened and no process asked (``derived``)."""
+        from . import derived
+
+        idents = request.query.get_all("id")
+        if len(idents) > derived.IDS:
+            raise ValueError(f"a read of pieces names up to {derived.IDS} of them")
+        kind = request.query.get("kind")
+        store = self._derived(request.query.get("producer"), kind)
+        response.send_bytes(200, derived.answer(store, kind, idents), "application/octet-stream")
+
     def _derived_read(self, request, response) -> None:
-        """``POST /api/derived`` with ``{"producer": <module's SHA-256>, "kind": <kind>, "ids": [name, ...]}``: each
-        piece of that kind the store holds by those names, in one answer (``derived.answer``: per name four bytes of
-        length, little-endian, then the bytes; ``derived.NONE`` for one not held, ``derived.LATER`` for one to ask for
-        again). The store is read and nothing else: no document is opened and no process asked (``derived``)."""
+        """``POST /api/derived`` with ``{"producer": <module's SHA-256>, "kind": <kind>, "ids": [name, ...]}``: the
+        ``GET``'s answer, as a page of the release before asks for it."""
         from . import derived
 
         self._limit(request, 262144)

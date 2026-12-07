@@ -1,11 +1,17 @@
-// A local viewer's store of what pages derive (`engineDerived.js`), over a stand-in for its route (`/api/derived`,
-// answering as `cad/_viewer/derived.py` does): pieces are read many in one guarded POST, in the order asked, an answer
-// cut short asked on; each piece derived is one guarded PUT; and a viewer that does not answer, or refuses this page's
-// pieces, answers nothing and is not asked again, never failing a read.
+// The one client of a server's store of what pages derive (`derivedClient.js`), over a stand-in for a server's route
+// (a local viewer's `/api/derived`, answering as `cad/_viewer/derived.py` does): pieces are read many in one GET, in
+// the order asked, as many as an address holds, an answer cut short asked on; each piece derived is one guarded PUT,
+// where the store takes them; a server that does not answer, or refuses this page's pieces, answers nothing and is not
+// asked again, never failing a read; and the names and answers `lib/xbf/derived-wire.json` holds every server to are
+// what this client and the page's names read and make.
 import assert from 'node:assert/strict';
+import { readFileSync } from 'node:fs';
 import test from 'node:test';
 
-import { createEngineDerived, DERIVED, readDerivedAnswer } from './engineDerived.js';
+import { derivedId, xbfStem } from '../lib/xbf/xbfDocument.js';
+import { createDerivedClient, createEngineDerived, DERIVED, readDerivedAnswer } from './derivedClient.js';
+
+const WIRE = JSON.parse(readFileSync(new URL('../lib/xbf/derived-wire.json', import.meta.url), 'utf8'));
 
 const NONE = 0xFFFFFFFF;
 const LATER = 0xFFFFFFFE;
@@ -32,14 +38,14 @@ function viewer({ held = {}, most = Infinity, refuse = () => 0 } = {}) {
   const asked = [];
   const fetch = async (url, init = {}) => {
     const at = new URL(url, 'http://viewer.test');
-    const request = { method: init.method, path: at.pathname, query: Object.fromEntries(at.searchParams), headers: init.headers,
-      body: init.method === 'POST' ? JSON.parse(init.body) : init.body };
+    const request = { method: init.method, path: at.pathname, query: Object.fromEntries(at.searchParams),
+      ids: at.searchParams.getAll('id'), headers: init.headers, init, url, body: init.body };
     asked.push(request);
     const status = refuse(request);
     if (status) return new Response(JSON.stringify({ error: 'refused', hint: '' }), { status });
-    if (init.method === 'POST') {
-      const { producer, kind, ids } = request.body;
-      return new Response(framed(ids.map((id, index) => (index >= most ? LATER : held[`${producer}/${kind}/${id}`]))));
+    if (init.method === 'GET') {
+      const { producer, kind } = request.query;
+      return new Response(framed(request.ids.map((id, index) => (index >= most ? LATER : held[`${producer}/${kind}/${id}`]))));
     }
     held[`${request.query.producer}/${request.query.kind}/${request.query.id}`] = init.body;
     return new Response('{"kept":true}');
@@ -47,7 +53,7 @@ function viewer({ held = {}, most = Infinity, refuse = () => 0 } = {}) {
   return { asked, held, fetch };
 }
 
-test('pieces are read in one guarded POST, in the order asked, and one not held is none', async () => {
+test('pieces are read in one GET, in the order asked, and one not held is none', async () => {
   const { asked, fetch } = viewer({ held: { 'm1/mesh/a@t': bytes('mesh a'), 'm1/mesh/c@t': bytes(''), 'm1/fact/a@t': bytes('{}') } });
   const store = createEngineDerived({ origin: 'http://viewer.test', fetch });
   assert.equal(store.name, 'disk');
@@ -55,8 +61,9 @@ test('pieces are read in one guarded POST, in the order asked, and one not held 
   assert.deepEqual(found.map(text), ['mesh a', undefined, '']);
   assert.ok(found[0] instanceof ArrayBuffer && found[0].byteLength === 6, 'each piece a buffer of its own bytes alone');
   assert.equal(asked.length, 1);
-  assert.deepEqual([asked[0].method, asked[0].path, asked[0].body], ['POST', DERIVED, { producer: 'm1', kind: 'mesh', ids: ['a@t', 'b@t', 'c@t'] }]);
-  assert.equal(asked[0].headers['x-cad-viewer'], '1', 'guarded: no cross-site form can send it');
+  assert.deepEqual([asked[0].method, asked[0].path, asked[0].query.producer, asked[0].query.kind, asked[0].ids],
+    ['GET', DERIVED, 'm1', 'mesh', ['a@t', 'b@t', 'c@t']]);
+  assert.equal(asked[0].init.cache, 'no-store');
   assert.deepEqual(await store.read('m1', 'mesh', []), []);
   assert.equal(asked.length, 1, 'nothing asked for no piece');
 });
@@ -69,9 +76,36 @@ test('many pieces are asked for 128 at a time, and what an answer leaves for lat
   const ids = Array.from({ length: 300 }, (_, at) => `k${at}`);
   const found = await store.read('m1', 'mesh', ids);
   assert.deepEqual(found.map(text), ids.map((id, at) => (at === 7 ? undefined : `mesh ${at}`)));
-  assert.deepEqual(asked.map(request => request.body.ids.length), [128, 128, 100], 'each read: what the last left, then the next of them');
-  assert.deepEqual(asked[2].body.ids.slice(0, 2), ['k200', 'k201']);
-  assert.deepEqual(asked[1].body.ids.slice(0, 2), ['k100', 'k101']);
+  assert.deepEqual(asked.map(request => request.ids.length), [128, 128, 100], 'each read: what the last left, then the next of them');
+  assert.deepEqual(asked[2].ids.slice(0, 2), ['k200', 'k201']);
+  assert.deepEqual(asked[1].ids.slice(0, 2), ['k100', 'k101']);
+});
+
+test('a read is asked at an address a proxy takes: as many long names as it holds, one at least', async () => {
+  const long = Array.from({ length: 60 }, (_, at) => `${String(at).padStart(3, '0')}${'k'.repeat(300)}`);
+  const held = Object.fromEntries(long.map(id => [`m1/mesh/${id}`, bytes(id.slice(0, 3))]));
+  const { asked, fetch } = viewer({ held });
+  const store = createEngineDerived({ fetch });
+  assert.deepEqual((await store.read('m1', 'mesh', long)).map(text), long.map(id => id.slice(0, 3)));
+  assert.ok(asked.length > 2, `${asked.length} reads`);
+  for (const request of asked) assert.ok(request.url.length <= 8000, `${request.url.length} characters`);
+  assert.deepEqual(asked.flatMap(request => request.ids), long, 'every name, in order, each once');
+  const huge = 'h'.repeat(9000);
+  const lone = viewer({ held: { [`m1/mesh/${huge}`]: bytes('h') } });
+  assert.deepEqual((await createEngineDerived({ fetch: lone.fetch }).read('m1', 'mesh', [huge, 'a'])).map(text), ['h', undefined]);
+  assert.deepEqual(lone.asked.map(request => request.ids.length), [1, 1]);
+});
+
+test('a store a page only reads has no write, and asks with the credentials and the address it was given', async () => {
+  const { asked, fetch } = viewer({ held: { 'm1/structure/xbf:1:a': bytes('{}') } });
+  const store = createDerivedClient({ url: 'https://cad.test/v1/documents/d1/pieces?revision=3', fetch, name: 'service',
+    init: { credentials: 'same-origin', referrerPolicy: 'no-referrer' } });
+  assert.equal(store.name, 'service');
+  assert.equal(store.write, undefined, 'a page writes nothing there');
+  assert.deepEqual((await store.read('m1', 'structure', ['xbf:1:a'])).map(text), ['{}']);
+  assert.equal(asked[0].path, '/v1/documents/d1/pieces');
+  assert.deepEqual(asked[0].query, { revision: '3', producer: 'm1', kind: 'structure', id: 'xbf:1:a' });
+  assert.deepEqual([asked[0].init.method, asked[0].init.credentials, asked[0].init.referrerPolicy], ['GET', 'same-origin', 'no-referrer']);
 });
 
 test('each piece derived is one guarded PUT of its bytes, a few at a time', async () => {
@@ -99,8 +133,9 @@ test('each piece derived is one guarded PUT of its bytes, a few at a time', asyn
 });
 
 test('a viewer that refuses this page\'s pieces is not asked again; one away for a moment is', async () => {
-  // Another release's viewer (409), one with no such route (404), one that refuses the page's token (403).
-  for (const status of [409, 404, 403]) {
+  // Another release's viewer (409), one with no such route or no pieces of this revision (404), one that refuses the
+  // page's token (403), a session gone (401), a share taken down (410).
+  for (const status of [409, 404, 403, 401, 410]) {
     const { asked, fetch } = viewer({ held: { 'm1/mesh/a@t': bytes('a') }, refuse: () => status });
     const store = createEngineDerived({ fetch });
     assert.deepEqual(await store.read('m1', 'mesh', ['a@t', 'b@t']), [undefined, undefined], `${status}: nothing, and no error`);
@@ -143,4 +178,43 @@ test('a read given up is the reader\'s own abort; an answer that is not one is n
   const stuck = createEngineDerived({ fetch: async () => { reads += 1; return new Response(framed([LATER, LATER])); } });
   assert.deepEqual(await stuck.read('m1', 'mesh', ['a@t', 'b@t']), [undefined, undefined]);
   assert.equal(reads, 1);
+});
+
+const fromHex = hex => Uint8Array.from(hex.match(/../g) ?? [], pair => parseInt(pair, 16)).buffer;
+
+test('the page names its pieces as every server that keeps them does (derived-wire.json)', () => {
+  for (const { format, version, file, id } of WIRE.names.structure) assert.equal(derivedId.structure(format, version, xbfStem(file)), id);
+  for (const { key, tessellation, id } of WIRE.names.mesh) assert.equal(derivedId.mesh(key, tessellation), id);
+  for (const { key, kind, ordinal, id } of WIRE.names.fact) assert.equal(derivedId.fact(key, kind, ordinal), id);
+});
+
+test('each answer derived-wire.json holds a server to reads as the pieces it holds, and each refusal as none', async () => {
+  const hexOf = piece => (piece === LATER ? 'later' : piece === undefined ? undefined : Buffer.from(piece).toString('hex'));
+  for (const read of WIRE.reads) {
+    const ids = read.ids ?? Array.from({ length: read.many }, (_, at) => `n${at}`);
+    const producer = read.producer ?? WIRE.producer;
+    if (read.status === 200) {
+      let held = 0;
+      const expected = ids.map((id) => {
+        if (read.answer_bytes !== undefined && held >= read.answer_bytes) return 'later';
+        const hex = WIRE.held[read.kind]?.[id];
+        if (hex !== undefined) held += hex.length / 2;
+        return hex;
+      });
+      assert.deepEqual(readDerivedAnswer(fromHex(read.answer), ids.length).map(hexOf), expected, read.about);
+      if (read.answer_bytes !== undefined) continue;
+    }
+    // The client, asking a server that answers so: each piece held, or none at all for a refusal.
+    const asked = [];
+    const store = createDerivedClient({ url: 'http://server.test/pieces', fetch: async (url) => {
+      const at = new URL(url);
+      asked.push([at.searchParams.get('producer'), at.searchParams.get('kind'), at.searchParams.getAll('id')]);
+      return read.status === 200 ? new Response(fromHex(read.answer))
+        : new Response('{"error":"refused","hint":""}', { status: read.status });
+    } });
+    const some = ids.slice(0, 128);
+    const found = await store.read(producer, read.kind, some);
+    assert.deepEqual(found.map(hexOf), some.map(id => (read.status === 200 ? WIRE.held[read.kind]?.[id] : undefined)), read.about);
+    assert.deepEqual(asked, some.length ? [[producer, read.kind, some]] : [], read.about);
+  }
 });

@@ -1,5 +1,7 @@
 """What a page derived, kept on disk through ``/api/derived`` (``cad._viewer.derived``), against a live server of this
-test's own: a piece put is read back by its name and kind in one answer with the ones not held; it is kept in the
+test's own: a piece put is read back by its name and kind in one answer with the ones not held, asked as every
+server of a page's pieces is asked (``GET``), and answered as ``derived-wire.json`` holds every one to (the ``POST``
+of the release before alike); it is kept in the
 pages' own folders of the cache and never where the command line's reader keeps its meshes, a wheel's pages' meshes in
 the one every install that meshes alike shares; a mesh that reader kept is
 read by the name a page gives it, at the reader's tessellation alone, and a page's put never replaces it, and so is a
@@ -25,6 +27,7 @@ from urllib.parse import quote
 from cad._engine.render.kept import page_reader
 from cad._viewer import derived
 from cad._viewer import handler as handler_module
+from tests.python.support.paths import repo_path
 from tests.python.support.router import router
 
 MODULE = "ab" * 32
@@ -100,6 +103,12 @@ class Served:
         return self.request("PUT", f"/api/derived?producer={module}&kind={quote(kind)}&id={quote(ident, safe='')}", data, guard)
 
     def read(self, kind, idents, module: str = MODULE):
+        """A read as a page asks it: ``GET`` with the names in the query."""
+        names = "".join(f"&id={quote(ident, safe='')}" for ident in idents) if isinstance(idents, list) else ""
+        return self.request("GET", f"/api/derived?producer={quote(module)}&kind={quote(kind)}{names}", guard=False)
+
+    def posted(self, kind, idents, module: str = MODULE):
+        """A read as a page of the release before asks it: ``POST`` with the names in its body."""
         return self.request("POST", "/api/derived", json.dumps({"producer": module, "kind": kind, "ids": idents}).encode())
 
     def held(self, kind: str, idents: list[str]) -> list:
@@ -259,7 +268,9 @@ class DerivedRouteTestCase(unittest.TestCase):
                 self.assertEqual(self.served.put(kind, ident, b"x")[0], 400)
         self.assertEqual(self.served.read("picture", ["k1"])[0], 400)
         self.assertEqual(self.served.read("mesh", ["k"] * (derived.IDS + 1))[0], 400)
-        self.assertEqual(self.served.read("mesh", "k1")[0], 400)
+        self.assertEqual(self.served.read("mesh", [""])[0], 400)
+        self.assertEqual(self.served.posted("mesh", "k1")[0], 400)
+        self.assertEqual(self.served.posted("mesh", ["k"] * (derived.IDS + 1))[0], 400)
         self.assertEqual(self.served.request("POST", "/api/derived", b"[]")[0], 400)
         self.assertEqual(self.served.files(), {})
 
@@ -268,7 +279,27 @@ class DerivedRouteTestCase(unittest.TestCase):
         self.assertEqual(self.served.request("POST", "/api/derived", b"{}", guard=False)[0], 403)
         self.assertEqual(self.served.put("fact", "k1/face/3", b" " * (derived.KINDS["fact"] + 1))[0], 413)
         self.assertEqual(self.served.files(), {})
-        self.assertEqual(self.served.request("GET", "/api/derived")[0], 405)
+        self.assertEqual(self.served.request("DELETE", "/api/derived")[0], 405)
+
+    def test_every_read_is_answered_as_the_wire_every_server_of_pieces_keeps_says(self) -> None:
+        # The table a page's client and the hosted service's pieces are held to too (``derived-wire.json``): what it
+        # says is held put, then each read asked of it as a page asks it, and as a page of the release before did.
+        wire = json.loads(repo_path("packages/core/src/lib/xbf/derived-wire.json").read_text(encoding="utf-8"))
+        self.assertEqual((wire["limits"]["ids"], wire["limits"]["id_length"]), (derived.IDS, derived.ID_LENGTH))
+        self.served.serve(wire["producer"])
+        for kind, pieces_held in wire["held"].items():
+            for ident, data in pieces_held.items():
+                self.assertEqual(self.served.put(kind, ident, bytes.fromhex(data), module=wire["producer"])[0], 200)
+        for read in wire["reads"]:
+            idents = read.get("ids") or [f"n{at}" for at in range(read.get("many", 0))]
+            producer = read.get("producer", wire["producer"])
+            with self.subTest(read["about"]), \
+                    mock.patch.object(derived, "ANSWER_BYTES", read.get("answer_bytes", derived.ANSWER_BYTES)):
+                for status, _headers, body in (self.served.read(read["kind"], idents, module=producer),
+                                               self.served.posted(read["kind"], idents, module=producer)):
+                    self.assertEqual(status, read["status"], body[:200])
+                    if status == 200:
+                        self.assertEqual(body.hex(), read["answer"])
 
 
 if __name__ == "__main__":

@@ -152,7 +152,7 @@ export interface CadDocument {
 /**
  * A store of what pages derive of kernel documents (an `.xbf`'s or a STEP's structure, a part's mesh, an element's
  * facts), which a backend may give beside the browser's own (`lib/xbf/derivedStore.js` looks in it after
- * them, and before the page derives a piece): a local viewer's disk cache (`engineDerived.js`). Each backend writes
+ * them, and before the page derives a piece): a local viewer's disk cache (`derivedClient.js`). Each backend writes
  * its own. A piece is its bytes, named by the module that derived it (`producer`, its SHA-256), its kind and its id.
  * `read` answers each of `ids`' pieces in order, undefined for one not held; `write`, where a page may write there,
  * keeps the pieces a page derived, in the background. Neither may fail a document's read: a store that cannot answer

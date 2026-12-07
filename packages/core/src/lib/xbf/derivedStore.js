@@ -4,7 +4,7 @@
 //   1. the page's memory          `xbfCache.js`: what this page read or derived already;
 //   2. the browser's store        `xbfCache.js`: IndexedDB, which outlives the page;
 //   3. the document's own store   `CadDocument.derived`, which its backend gives: a local viewer's disk cache
-//                                 (`client/engineDerived.js`); none where a backend has none;
+//                                 (`client/derivedClient.js`); none where a backend has none;
 //   4. the view core              `xbfDocument.js`: the only one that opens the document.
 //
 // A piece is its bytes, named by the module that derived it (`producer`, its SHA-256: one build's pieces are never

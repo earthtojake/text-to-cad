@@ -284,7 +284,7 @@ none holds it (`lib/xbf/derivedStore.js`):
    life;
 3. the document's own store, where its backend gives one (`CadDocument.derived`, a `CadDerivedStore`:
    `read(producer, kind, ids)` and, where it takes pieces, `write(producer, kind, entries)`). A local viewer's is its
-   computer's disk cache (`createEngineDerived`, `client/engineDerived.js`, over `/api/derived`), which another
+   computer's disk cache (`createEngineDerived`, `client/derivedClient.js`, over `/api/derived`), which another
    browser, another profile and another port read; a share's and a file's in hand have none;
 4. the view core, which alone reads the document.
 

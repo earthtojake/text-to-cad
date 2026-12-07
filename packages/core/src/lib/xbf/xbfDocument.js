@@ -51,6 +51,19 @@ export function xbfStem(name) {
   return dot <= 0 || dot === base.length - 1 ? base : base.slice(0, dot);
 }
 
+/**
+ * The names a page keeps each piece it derives of a kernel document by, in every place (`derivedStore.js`), and asks a
+ * server's store for it by: a document's structure by its format, its file's version (`CadDocumentFile.version`) and
+ * the stem it is read under (`xbfStem`); a part's mesh by its geometry key and the tessellation it was made at; an
+ * element's facts by its part's key, their kind and the element's ordinal. A server that makes pieces of a document
+ * itself names them alike (`lib/xbf/derived-wire.json` holds every one to these).
+ */
+export const derivedId = {
+  structure: (format, version, stem) => `${format}:${version}:${stem}`,
+  mesh: (key, tessellation) => `${key}@${tessellation}`,
+  fact: (key, kind, ordinal) => `${key}/${kind}/${Number(ordinal)}`,
+};
+
 const hex = bytes => Array.from(new Uint8Array(bytes), byte => byte.toString(16).padStart(2, "0")).join("");
 /** The SHA-256 of `bytes`, as hex: what a document's derived structure is kept under. */
 export async function xbfDigest(bytes) {
@@ -189,7 +202,7 @@ export async function loadXbfDocument(document, { core, previous = null, cache, 
   const open = () => inCore.open({ signal, onProgress, onRead });
   const letCoreGo = inCore.letGo;
   const aborted = () => { letCoreGo(); return signal.reason ?? new DOMException("aborted", "AbortError"); };
-  const structureId = own.version ? `${format}:${own.version}:${stem}` : "";
+  const structureId = own.version ? derivedId.structure(format, own.version, stem) : "";
   // What a store held is read as the core's answer is, and one that does not read is the core's to answer again.
   const held = structureId && kept ? await kept.find("structure", [structureId], { signal }) : null;
   if (signal?.aborted) throw aborted();
@@ -227,7 +240,7 @@ export async function loadXbfDocument(document, { core, previous = null, cache, 
   const wanted = [...indexOf.keys()];
   // A part's buffer is the core's tessellation of its geometry: one made at another tessellation is neither kept nor cached.
   const tessellation = structure.tessellation == null ? "" : String(structure.tessellation);
-  const meshId = key => `${key}@${tessellation}`;
+  const meshId = key => derivedId.mesh(key, tessellation);
   const same = String(previous?.structure?.tessellation ?? "") === tessellation;
   let missing = [];
   for (const key of wanted) {
@@ -431,7 +444,7 @@ function heldDocument({ source, structure, parts, look, load, indexOf, kept, inC
     facts(key, kind, ordinal) {
       if (!["face", "edge", "vertex"].includes(kind)) return Promise.reject(new Error(`no ${kind} facts: an element is a face, an edge or a vertex`));
       if (!indexOf.has(String(key))) return Promise.reject(Object.assign(new Error(`no part ${key} in this document`), { status: 404 }));
-      const id = `${key}/${kind}/${Number(ordinal)}`;
+      const id = derivedId.fact(key, kind, ordinal);
       return once(facts, id, () => valueOf("fact", id, found => found.fact(indexOf.get(String(key)), kind, Number(ordinal))));
     },
     async exportBytes(format) { return (await open()).exportBytes(format); },
