@@ -704,8 +704,9 @@ An alert card's Report Issue opens a new issue too,
 titled "Issue: " and labelled `bug`, filled in from the card (`kit/status/reportIssue.js`): its
 title, message and failure, the file's name, the version and platform, then its Details, cut from
 their end to keep the address, title and labels included, under `ISSUE_URL_MAX`. No path of the
-machine goes with it: the file's path is its name wherever the card writes it, and a home
-directory in anything else is `~/`. A label is a suggestion: GitHub applies a URL's labels only
+machine goes with it: the file's path is its name wherever the card writes it, and so is every
+other path of this machine (POSIX, a drive's with either slash, a share's, a file URL's, one quoted with
+spaces, one encoded in a request's URL); a URL, a version, a fraction and words joined by a slash stay. A label is a suggestion: GitHub applies a URL's labels only
 for someone with triage access to the repository and drops them for everyone else. A link opens
 the ordinary way unless the host supplies
 `links.open` (a page in a sandboxed frame hands it to its host), which every link of
