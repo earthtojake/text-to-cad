@@ -1,8 +1,8 @@
 """``cad push``, ``cad run --share`` and ``cad clone``, the client's half of publishing to the remote, run against the
 stand-in remote (``remote_stub``), which speaks the account's routes as the remote answers them -- a pack named by the
 SHA-256 of its body, a ``cad-file/1`` manifest of its name's kind, a commit's ``409`` naming the packs the account
-lacks, a commit another won meanwhile refused, a share made or moved, and a share's, a document's and an earlier share
-link's files served as a zip of one folder made from their stored gzip members -- and an engine of this file's own that
+lacks, a commit another won meanwhile refused, a share made or moved, and a share's and a document's
+files served as a zip of one folder made from their stored gzip members -- and an engine of this file's own that
 builds a model.
 
 What it holds the commands to: a push commits the file to the account as its path under its project, a push again its
@@ -1506,21 +1506,6 @@ class CloneTest(unittest.TestCase):
             self.assertEqual(stat.S_IMODE(path.stat().st_mode), 0o600)
         found = json.loads(path.read_text(encoding="utf-8"))
         return [{"path": entry["path"], **entry["origin"]} for entry in found["files"].values() if "origin" in entry]
-
-    def test_an_earlier_share_link_clones_while_it_lives_and_one_gone_is_said(self) -> None:
-        ident = "E" * 22
-        self.remote.legacy[ident] = (_zipped("plate", [("plate.xbf", gzip.compress(self.files["plate.xbf"].encode(),
-                                                                                    mtime=0))]), "plate.xbf")
-        done = self.clone(f"{self.remote.url}/{ident}", "earlier", "--json")
-        self.assertEqual(done.returncode, 0, done.stdout + done.stderr)
-        self.assert_written(self.here / "earlier")
-        self.assertEqual((json.loads(done.stdout)["link"], json.loads(done.stdout)["owned"]),
-                         (f"{self.remote.url}/{ident}", False))
-        self.assertEqual(self.downloads(), [f"/{ident}.zip"])
-        gone = self.clone(f"{self.remote.url}/{'A' * 22}", "--json")
-        self.assertEqual(gone.returncode, 2, gone.stdout + gone.stderr)
-        self.assertEqual(json.loads(gone.stdout), {"ok": False, "error": "This shared model has expired or was "
-                                                                         "deleted.", "reason": "not_found"})
 
     def test_a_link_names_the_copy_this_computer_keeps_and_is_refused_where_it_keeps_none(self) -> None:
         """Wherever cad takes a document, a link of this remote or of cad.fun names this computer's copy of it, as the

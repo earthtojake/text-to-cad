@@ -18,7 +18,7 @@ client, ``cad._account.client``, which is too):
   once (``_open_regular``: never a pipe or a device), and sent as the bytes it was judged by or not at all
   (``File.read``); and the manifest's pointer at the document among them (``document``), which is all a page reads:
   the files themselves. The remote keeps the six documents' kinds (``KINDS``); a robot description and a KiCad
-  file stay on this computer, and an import of an earlier share writes theirs;
+  file stay on this computer;
 - **its source** (``source_files``): of a model's ``.xbf``, exactly what made it -- each file its build record names
   (its script, its modules, the files its build read, its dependency files) inside the model's project
   (``source_root``: found from the ``.xbf`` and its script alone; never the home folder, a disk's root or a mount
@@ -37,7 +37,7 @@ client, ``cad._account.client``, which is too):
   ``PUT /v1/files/<name>``, and ``POST /v1/shares``, each as the signed-in account, and of a clone whether the
   account owns a page's document (``Remote.document_name``); and ``GET`` of a link's zip
   (``Link.zip``: a share's ``<origin>/p/<id>.zip``, an own document's ``/v1/documents/<id>/zip`` with the account's
-  token, an earlier share's ``<origin>/<id>.zip``), its files and its source, and the document among them
+  token), its files and its source, and the document among them
   (``Cad-Share-Document``). With ``urllib``, in the calling process, so an agent app's sandbox sees the connection and
   its network rules apply; proxies as ``urllib`` takes them from the environment. A 429 waits for its
   ``Retry-After``; a commit's 409 that names missing packs packs the files in them again, and one that names none
@@ -54,7 +54,7 @@ client, ``cad._account.client``, which is too):
   what the build record its ``.xbf`` holds names, byte for byte, else the whole clone refused (``checked_source``);
   the document, which the library keeps with the link it came from;
 - **a link as a document's name** (``document_link``, ``copy_of``, ``local``): wherever cad takes a document, a link
-  of the remote this computer uses or of cad.fun -- a share's, an own document's, an earlier share's -- names this
+  of the remote this computer uses or of cad.fun -- a share's, an own document's -- names this
   computer's copy of it -- the file it pushed as that document or shared under that link, else the file a clone of it
   wrote, as the library holds them --, a ``#<selector>`` after it the same in the copy as in the share; a link this
   computer has no copy of is refused in a line naming the clone that makes one (``NoCopy``);
@@ -228,7 +228,7 @@ ANSWER_BYTES = 1024 * 1024
 
 _ID = re.compile(r"[A-Za-z0-9_-]{22}")
 # What comes before a link's id, by what it is of (``Link``): a share's page and a document's are one path.
-PLACES = {"share": "p/", "document": "p/", "legacy": ""}
+PLACES = {"share": "p/", "document": "p/"}
 # The kinds of document the remote keeps, by their types' ids, each with the suffixes of its files there: a robot
 # description and a KiCad file stay on this computer.
 KINDS = {"xbf": (".xbf",), "step": (".step", ".stp"), "stl": (".stl",), "threemf": (".3mf",), "glb": (".glb",),
@@ -1667,8 +1667,7 @@ def push(remote: Remote, name: str, sources: Sources, source: Sources | None = N
 class Link:
     """A link ``cad clone`` takes, read (``link_of``): its ``origin``, what it is of (``kind``: ``share``, a page's
     ``<origin>/p/<id>``, read as a share's; ``document``, the same page once the signed-in account's files say it is
-    a document of its own, which the address never says; ``legacy``, a share of the earlier share service's,
-    ``<origin>/<id>``) and its ``id``."""
+    a document of its own, which the address never says) and its ``id``."""
 
     origin: str
     kind: str
@@ -1680,7 +1679,7 @@ class Link:
 
     @property
     def zip(self) -> str:
-        """Where its files are, as one zip: a share's and an earlier link's public, a document's its owner's."""
+        """Where its files are, as one zip: a share's public, a document's its owner's."""
         if self.kind == "document":
             return f"{self.origin}/v1/documents/{self.id}/zip"
         return f"{self.view}.zip"
@@ -1688,8 +1687,7 @@ class Link:
 
 def link_of(text: str) -> Link | None:
     """``text`` as a page's link (``<origin>/p/<id>``, a share's or a document's of the account's own, read as a
-    share's; or a share's files', ``<origin>/p/<id>.zip``), or of the earlier share service (``<origin>/<id>``,
-    ``<origin>/<id>.zip``), whatever its fragment; None for anything else."""
+    share's; or a share's files', ``<origin>/p/<id>.zip``), whatever its fragment; None for anything else."""
     from urllib.parse import urlsplit
 
     try:
@@ -1700,14 +1698,11 @@ def link_of(text: str) -> Link | None:
         return None
     origin = f"{parts.scheme}://{parts.netloc}"
     path = parts.path.strip("/")
-    for prefix, kind in (("p/", "share"), ("", "legacy")):
-        if not path.startswith(prefix):
-            continue
-        ident = path[len(prefix):]
-        ident = ident[:-len(".zip")] if ident.endswith(".zip") else ident
-        if _ID.fullmatch(ident):
-            return Link(origin, kind, ident)
-    return None
+    if not path.startswith("p/"):
+        return None
+    ident = path[len("p/"):]
+    ident = ident[:-len(".zip")] if ident.endswith(".zip") else ident
+    return Link(origin, "share", ident) if _ID.fullmatch(ident) else None
 
 
 def download(link: Link, into: BinaryIO, *, token: str | None = None,
@@ -2040,7 +2035,7 @@ class NoCopy(LookupError):
 
 def document_link(text: object) -> tuple[Link, str | None] | None:
     """A link where cad takes a document -- a page's (``<origin>/p/<id>``: a share's, or a document's of the
-    account's) or an earlier share's (``<origin>/<id>``), of the remote this computer uses (``remote_url``) or of
+    account's), of the remote this computer uses (``remote_url``) or of
     cad.fun -- and the ``#<selector>`` after it where a ref is taken, as ``(link, selector)``,
     the selector None where it has none; None for any other text: a path, a document's id, a link of another origin
     or of a share's files."""
@@ -2076,7 +2071,7 @@ def copy_of(link: Link) -> str:
             continue
         pushed = entry.get("remote")
         kept = pushed.get(link.origin) if isinstance(pushed, dict) else None
-        if isinstance(kept, dict) and link.kind != "legacy" and (kept.get("id") == link.id or (
+        if isinstance(kept, dict) and (kept.get("id") == link.id or (
                 isinstance(kept.get("share"), dict) and kept["share"].get("id") == link.id)):
             return path
     for entry in _library().read()["files"].values():
@@ -2127,7 +2122,7 @@ def pushed(path: str, origin: str) -> dict[str, Any] | None:
 
 def made_here(link: Link) -> str | None:
     """The file this computer pushed and shared under ``link``, a share's (an entry's ``remote``), there still; None
-    for any other -- another computer's, one whose file moved or went, an earlier share -- and where the library
+    for any other -- another computer's, one whose file moved or went -- and where the library
     cannot be read."""
     if link.kind != "share":
         return None
