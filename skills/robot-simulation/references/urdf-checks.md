@@ -12,8 +12,8 @@ cad inspect path/to/robot.urdf --packages robot_description=/path/to/pkg
 ```
 
 ```text
-warning: missing_effort at /robot/joint[@name='shoulder_pitch']/limit: /work/robot.urdf revolute joint 'shoulder_pitch' limit omits 'effort' Hint: The URDF schema requires effort and velocity; simulators misbehave without them.
-OK /work/robot.urdf: robot 'example_arm', root 'base_footprint', 3 links, 2 joints (1 movable), 2 resolved mesh references, total mass 1.8 kg
+warning: missing_effort at /robot/joint[@name='shoulder_pitch']/limit: /work/path/to/robot.urdf revolute joint 'shoulder_pitch' limit omits 'effort' Hint: The URDF schema requires effort and velocity; simulators misbehave without them.
+OK /work/path/to/robot.urdf: robot 'example_arm', root 'base_footprint', 3 links, 2 joints (1 movable), 2 resolved mesh references, total mass 1.8 kg
 ```
 
 Read the `OK` line as a check of its own: a wrong root, a count of moving joints that is off, fewer
