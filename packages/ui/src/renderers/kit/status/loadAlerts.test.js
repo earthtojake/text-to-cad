@@ -48,7 +48,8 @@ test("a page of an earlier build than its server's says so and asks for a reload
     { code: "view-core-stale" });
   const stale = documentAlert({ value: null, failure: { error, version: "" } }, { name: "arm.xbf" });
   assert.equal(stale.title, "This page is from an earlier version of the viewer");
-  assert.equal(stale.recovery, "Reload the page to read it with the viewer’s current version.");
+  // True wherever the page is: a tab reloads, an app's frame (which cannot) is closed and opened again.
+  assert.equal(stale.recovery, "Open it again to read it with the viewer’s current version: reload the page, or in an app, close the view and open it again.");
   assert.doesNotMatch(`${stale.message} ${stale.recovery}`, /Chrome|Firefox|Safari|browser/);
   assert.equal(stale.reason, error.message);
   assert.deepEqual([stale.reportable, stale.reload], [false, true]);

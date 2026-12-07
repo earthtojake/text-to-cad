@@ -933,7 +933,7 @@ export default {
   "alert.staleBuild.summary": "查看器已更新",
   "alert.staleBuild.title": "此页面来自较早版本的查看器",
   "alert.staleBuild.message": "此页面无法读取“{file}”：页面打开后，服务器上的查看器已更新。",
-  "alert.staleBuild.recovery": "请重新加载页面，以当前版本的查看器读取。",
+  "alert.staleBuild.recovery": "请重新打开，以当前版本的查看器读取：重新加载页面，或在应用中关闭视图后重新打开。",
   "alert.tooLarge.summary": "模型对此设备过大",
   "alert.tooLarge.title": "对此设备而言模型过大",
   "alert.tooLarge.message": "“{file}”所需内存超过此设备允许页面读取器使用的内存。",

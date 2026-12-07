@@ -147,7 +147,7 @@ test("the named module gone (a deploy since the page was served) is a stale buil
     // A need meets it: the page is told to reload, the person told this page is of an earlier build, not to change browsers.
     const stale = await view.unavailable();
     assert.equal(stale?.code, VIEW_CORE_STALE);
-    assert.match(stale.message, /earlier build of the viewer .* answered 404\. Reload the page\./);
+    assert.match(stale.message, /earlier build of the viewer .* answered 404\. Reload the page, or in an app close the view and open it again\./);
     assert.doesNotMatch(stale.message, /Chrome|Firefox|Safari/);
     assert.deepEqual([fetches, told], [2, [2]], "the background fetch's failure is not kept: the need asked again");
     // Not cached as final: once the server serves the named bytes (back on the page's build), the next need reads.

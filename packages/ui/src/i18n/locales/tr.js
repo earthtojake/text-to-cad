@@ -870,7 +870,7 @@ export default {
   "alert.staleBuild.summary": "Görüntüleyici güncellendi",
   "alert.staleBuild.title": "Bu sayfa görüntüleyicinin önceki bir sürümüne ait",
   "alert.staleBuild.message": "“{file}” bu sayfada okunamıyor: sayfa açıldıktan sonra sunucudaki görüntüleyici güncellendi.",
-  "alert.staleBuild.recovery": "Görüntüleyicinin güncel sürümüyle okumak için sayfayı yeniden yükleyin.",
+  "alert.staleBuild.recovery": "Görüntüleyicinin güncel sürümüyle okumak için yeniden açın: sayfayı yeniden yükleyin ya da bir uygulamada görünümü kapatıp yeniden açın.",
   "alert.tooLarge.summary": "Model bu cihaz için çok büyük",
   "alert.tooLarge.title": "Model bu cihaz için çok büyük",
   "alert.tooLarge.message": "“{file}”, bu cihazın sayfanın okuyucusuna ayırdığından daha çok bellek gerektiriyor.",

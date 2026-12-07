@@ -933,7 +933,7 @@ export default {
   "alert.staleBuild.summary": "檢視器已更新",
   "alert.staleBuild.title": "此頁面來自較早版本的檢視器",
   "alert.staleBuild.message": "此頁面無法讀取「{file}」：頁面開啟後，伺服器上的檢視器已更新。",
-  "alert.staleBuild.recovery": "請重新載入頁面，以目前版本的檢視器讀取。",
+  "alert.staleBuild.recovery": "請重新開啟，以目前版本的檢視器讀取：重新載入頁面，或在應用程式中關閉檢視後重新開啟。",
   "alert.tooLarge.summary": "模型對此裝置過大",
   "alert.tooLarge.title": "對此裝置而言模型過大",
   "alert.tooLarge.message": "「{file}」所需記憶體超過此裝置允許頁面讀取器使用的記憶體。",

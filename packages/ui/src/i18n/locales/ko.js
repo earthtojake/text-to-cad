@@ -932,7 +932,7 @@ export default {
   "alert.staleBuild.summary": "뷰어가 업데이트됨",
   "alert.staleBuild.title": "이 페이지는 이전 버전의 뷰어입니다",
   "alert.staleBuild.message": "페이지를 연 뒤 서버의 뷰어가 업데이트되어 이 페이지에서는 “{file}”을(를) 읽을 수 없습니다.",
-  "alert.staleBuild.recovery": "페이지를 새로 고쳐 현재 버전의 뷰어로 읽으세요.",
+  "alert.staleBuild.recovery": "현재 버전의 뷰어로 읽으려면 다시 여세요. 페이지를 새로 고치거나, 앱에서는 보기를 닫았다가 다시 여세요.",
   "alert.tooLarge.summary": "이 기기에는 너무 큰 모델",
   "alert.tooLarge.title": "이 기기에는 모델이 너무 큽니다",
   "alert.tooLarge.message": "“{file}”은(는) 이 기기가 페이지의 읽기에 허용하는 메모리보다 더 많이 필요합니다.",

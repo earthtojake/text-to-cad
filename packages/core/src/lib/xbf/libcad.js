@@ -179,7 +179,7 @@ export function viewCoreUnavailable(detail, cause) {
 /** This page is of an earlier build than its server's: the module its manifest named is not served or not those bytes. */
 export function viewCoreStale(detail, cause) {
   return Object.assign(new Error(`This page is of an earlier build of the viewer than its server has now: ${detail} `
-    + "Reload the page."), { code: VIEW_CORE_STALE, ...(cause ? { cause } : {}) });
+    + "Reload the page, or in an app close the view and open it again."), { code: VIEW_CORE_STALE, ...(cause ? { cause } : {}) });
 }
 
 /**

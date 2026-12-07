@@ -876,7 +876,7 @@ export default {
   "alert.staleBuild.summary": "Viewer updated",
   "alert.staleBuild.title": "This page is from an earlier version of the viewer",
   "alert.staleBuild.message": "“{file}” can’t be read by this page: the viewer was updated on its server after the page was opened.",
-  "alert.staleBuild.recovery": "Reload the page to read it with the viewer’s current version.",
+  "alert.staleBuild.recovery": "Open it again to read it with the viewer’s current version: reload the page, or in an app, close the view and open it again.",
   "alert.tooLarge.summary": "Model too large for this device",
   "alert.tooLarge.title": "The model is too large for this device",
   "alert.tooLarge.message": "“{file}” needs more memory than this device lets the page’s reader take.",

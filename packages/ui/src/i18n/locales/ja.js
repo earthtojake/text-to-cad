@@ -932,7 +932,7 @@ export default {
   "alert.staleBuild.summary": "ビューアーが更新されました",
   "alert.staleBuild.title": "このページは以前のバージョンのビューアーのものです",
   "alert.staleBuild.message": "ページを開いた後にサーバー上のビューアーが更新されたため、このページでは“{file}”を読み込めません。",
-  "alert.staleBuild.recovery": "ページを再読み込みして、現在のバージョンのビューアーで読み込んでください。",
+  "alert.staleBuild.recovery": "現在のバージョンのビューアーで読み込むには、もう一度開いてください。ページを再読み込みするか、アプリではビューを閉じてから開き直してください。",
   "alert.tooLarge.summary": "このデバイスには大きすぎるモデル",
   "alert.tooLarge.title": "このデバイスにはモデルが大きすぎます",
   "alert.tooLarge.message": "「{file}」には、このデバイスでページの読み取りに使えるメモリを超える量が必要です。",
