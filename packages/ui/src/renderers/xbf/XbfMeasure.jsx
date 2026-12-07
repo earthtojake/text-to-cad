@@ -38,8 +38,10 @@ function useMeasureFacts({ scene, document }) {
         const found = keyOf(id);
         if (!found || !document || held.current.has(found.key)) return;
         held.current.set(found.key, "asked");
+        // One that fails is asked again at the next hover (the core's module may come since, or its fetch work).
         document.facts(found.element.key, found.element.kind, found.element.ordinal)
-          .then((facts) => { held.current.set(found.key, facts); heard.current(id); }, () => {});
+          .then((facts) => { held.current.set(found.key, facts); heard.current(id); },
+            () => { if (held.current.get(found.key) === "asked") held.current.delete(found.key); });
       }
     };
   }, [scene, document]);

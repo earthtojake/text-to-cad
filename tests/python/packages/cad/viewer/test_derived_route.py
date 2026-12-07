@@ -313,8 +313,10 @@ class DerivedRouteTestCase(unittest.TestCase):
                 self.assertEqual(self.served.put(kind, ident, bytes.fromhex(data), module=wire["producer"])[0], 200)
         for read in wire["reads"]:
             if "kept_by" in read:
-                # Pieces kept beside another module or meshed otherwise: kept here in that module's or mesher's own
-                # folder, which a put of this table's does not reach (the wheel's test above holds those).
+                # Pieces kept beside another module or by another mesher: a server that keeps none so need not answer
+                # them, as the table says, and this one keeps none so (a put is its own module's, and every page of a
+                # wheel meshes alike: the wheel's test above). These five rows are the hosted service's pieces' to
+                # answer, and its tests read them; here they are not asked.
                 continue
             idents = read.get("ids") or [f"n{at}" for at in range(read.get("many", 0))]
             producer = read.get("producer", wire["producer"])

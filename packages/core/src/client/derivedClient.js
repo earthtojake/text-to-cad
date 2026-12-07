@@ -28,7 +28,9 @@ const WRITE_QUEUE_BYTES = 256 * 2 ** 20;
 const NONE = 0xFFFFFFFF;
 const LATER = 0xFFFFFFFE;
 // The answers that say this server keeps none of this page's pieces, now or later: it is not signed in to, refuses
-// this page, has none of this revision's, or no such route; serves another release's module; the share is down.
+// this page, has none of this revision's, or no such route; serves another release's module; the share is down. One
+// stops this client asking (`off`): the hosted service's are one per revision (and a share's), so another revision is
+// asked afresh; a local viewer's is one per page, and answers none of 401 and 410.
 const FINAL = new Set([401, 403, 404, 405, 409, 410, 501]);
 
 /**
