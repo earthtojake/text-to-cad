@@ -87,13 +87,13 @@ interface CadDocumentParameters {
   one: the next `keep` replaces it, an open of any other document drops it, and it is served only within a read's
   timeout of when it was read (`READ_TIMEOUT_MS`). A `version` change of a watched document carries its files' new
   versions, its own first: a picture or a count is kept by its own file's.
-- **A share and files in hand** (`openFilesDocument`, `client/localFiles.js`; `openShare`, `openLocalDocument`): the
+- **Files in hand** (`openFilesDocument`, `client/localFiles.js`; `openLocalDocument`): the
   files of a set, each version its SHA-256, read once each; no `watch`, no `build`; a kernel document's exports made
   in the page by the view core (`client/libcad.js`); a model's parameters are its file's own, read only, which its
   reader reads from it. The service over it (`CadFilesClient`) is that one document's `documents`.
 - **A hosted document or share** (`openHosted`, `client/share.js`; both at `/p/<id>`, an account's own document or a
-  share as the service says, `readHostedAddress`): a revision is a share's manifest unsealed (`cad-file/1`) and the packs it names, read by
-  the share's reader and opened as files in hand are (`openFilesDocument`), its files through the page's memory of
+  share as the service says, `readHostedAddress`): a revision is a manifest (`cad-file/1`) and the packs it names, read by
+  the pack reader and opened as files in hand are (`openFilesDocument`), its files through the page's memory of
   files (below) by the page's id for the document (its kind and id alone, the same in every revision) and each file's
   SHA-256, so a file a later revision names unchanged is never fetched or inflated again; the packs are the browser's
   HTTP cache's (immutable). A share pins its revision: no `watch`. A document's page has `watch`: while it is watched

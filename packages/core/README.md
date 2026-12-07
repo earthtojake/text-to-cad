@@ -314,7 +314,7 @@ tests) and the environment image the page's build holds, which the host provides
 `openLocalDocument({ path, files | read, list?, kind?, id?, versions?, packages?, urdf?, references?, leftOut? })`
 (`client/localFiles.js`) is the same service over ONE document read from a set of files, with no engine behind the
 page: the one reader of a set of files, whether they are in the page's hands (a file dropped or picked, a test's) or
-a share's (`openShare`, below). It reads the document first (`openFilesDocument`, a `CadDocument` it answers as
+a hosted revision's (`openHosted`, below, through `openFilesDocument`). It reads the document first (`openFilesDocument`, a `CadDocument` it answers as
 `client.document` and opens by its `documents`): its kind (`kind`, else its suffix's), its name, its files -- each by
 its path in the set, with its size and its version, its SHA-256 (`versions`, where the set knows them, as a share's
 manifest does; else made of its bytes), the document's own first -- its version (its own file's of a kernel document,
@@ -356,35 +356,24 @@ and inspection. The resolver is held to the engine's record by one fixture, `lib
 `expected.json`, what the engine resolved each to before the page became the one resolver), which
 `robotDescription.test.js` holds it to, every number within one unit of its twelfth decimal or 1e-9 of itself.
 
-`openShare(id, service)` (`client/share.js`) opens a share (`cad-share/3`), whose link is the share's address alone:
-the AES-256-GCM key every object of it is sealed with is derived from its id (`deriveShareBits`: HKDF-SHA256 of the
-id's text, the salt `cad-share/3`, the info `key`), so no link holds a key. `service` is the host's two reads of the
-share service (`ShareService`): `manifest()`, the share's manifest, and `pack(id)`, one of its packs, each sealed (`IV
-|| ciphertext-and-tag`, the IV 12 bytes, its AAD `cad-share/3 manifest` or `cad-share/3 pack <pack id>`). The manifest
-names the share (`name`), the document among its files (`document`: its kind, its name and its own file; of a robot,
-what its page needs beside them) and lists its files and, where the source that made the document travels with them,
-its source (`source`, which the service serves in the share's zip, `/<id>.zip`), each by its path with its size, its
-SHA-256 and the ranges of packs its gzip member lies in, in order. `openShareFiles(id, service)` is the hosted
-backend's files (`ShareFiles`): the manifest's document and files, each path's size and SHA-256 (its version), and
-`read(path)`, which fetches each pack the file names once, kept while the share is open, opens it, joins the ranges,
-gunzips them (`DecompressionStream`) and checks the size and the SHA-256. The packs of the document's own file are
-fetched ahead as soon as the manifest is read, `SHARE_PREFETCH` (6) at a time, and a read's packs go ahead of the
-rest; a pack only the source names is never fetched. `openShare` hands those files to `openLocalDocument`, the one
-reader of a set of files, each file's version its SHA-256 and the document's id made of the share's (the same in
-every commit of it); disposing its service stops what the share still fetches. It fails with one of three codes:
-`SHARE_DAMAGED`, a manifest that does not open or is not one, or a file not as it says; `SHARE_UNAVAILABLE`, a pack the
-service did not give (the next read asks again); and `SHARE_UNSUPPORTED`, a document this viewer does not open. A
-failure of `manifest()` (a share the service has none of) is the host's, passed on as it is. `readShareAddress(href)` reads a share's page address:
-its path exactly one share id (22 base64url characters), and its fragment `delete=<secret>` for the
-delete page; any other fragment (such as an earlier link's key) is passed over, and any other path is
-null. `isShareSecret` checks a delete secret's form.
-
-`openHosted(address, service)` opens a hosted service's document or share (both at `/p/<id>`, which is which the
-service says: `readHostedAddress(href, kind)`): a revision's manifest is a share's unsealed (`cad-file/1`), read by the same reader and
-opened by the same one reader of a set of files, through the page's memory of files; a document's page follows its
-revisions by asking for the manifest with the revision it holds every 3 s while it is visible
-([docs/documents.md](docs/documents.md), "The backends"). A manifest names a document's kind by its type's id
-(`threemf`), which a share's or a revision's page opens by its reader's spelling (`3mf`).
+`openHosted(address, service)` (`client/share.js`) opens a hosted service's document or share (both at `/p/<id>`,
+which is which the service says: `readHostedAddress(href, kind)`). `service` is the host's two reads of the service
+(`HostedService`): `manifest()`, a revision's manifest (`cad-file/1`, plain JSON), and `pack(id)`, one of its packs, as
+it is stored. The manifest names the document (`name`), the document among its files (`document`: its kind, its name
+and its own file; of a robot, what its page needs beside them) and lists its files and, where the source that made the
+document travels with them, its source (`source`, which the service serves in the zip, `/p/<id>.zip`), each by its
+path with its size, its SHA-256 and the ranges of packs its gzip member lies in, in order. A file is read by fetching
+each pack it names once, kept while the revision is open, joining the ranges, gunzipping them (`DecompressionStream`)
+and checking the size and the SHA-256. The packs of the document's own file are fetched ahead as soon as the manifest
+is read, `SHARE_PREFETCH` (6) at a time, and a read's packs go ahead of the rest; a pack only the source names is never
+fetched. The files are opened by the one reader of a set of files, through the page's memory of files, each file's
+version its SHA-256 and the document's id made of its kind and id (the same in every revision); a document's page
+follows its revisions by asking for the manifest with the revision it holds every 3 s while it is visible
+([docs/documents.md](docs/documents.md), "The backends"). It fails with one of three codes: `SHARE_DAMAGED`, a
+manifest that is not one, or a file not as it says; `SHARE_UNAVAILABLE`, a pack the service did not give (the next
+read asks again); and `SHARE_UNSUPPORTED`, a document this viewer does not open. A failure of `manifest()` (a document
+or share the service has none of) is the host's, passed on as it is. A manifest names a document's kind by its type's
+id (`threemf`), which the page opens by its reader's spelling (`3mf`).
 
 A Quick Edit's message names the files on the engine's computer from the folders the engine says it is in (its
 description's `start`, the folder of the latest launch, and the person's `home`: the shared shell's `promptFiles`,

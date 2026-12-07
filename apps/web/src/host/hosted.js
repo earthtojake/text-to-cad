@@ -8,7 +8,9 @@
  * keeps it, as a pack never changes under its name. What the bytes are, and how they open, is `openHosted`'s.
  */
 import { readHostedAddress, serverErrorMessage } from "@cad/core/client";
-import { SHARE_GONE } from "./share.js";
+
+/** A document or share the service has none of: its answer was 404. */
+export const SHARE_GONE = "share-gone";
 
 /** The service's own mark, which its pages' navbar draws as its logo (`ViewerHost.mark`, 16px), and the icon its pages
  * name for a browser's tab: files the service serves (`/brand/`). */

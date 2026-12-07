@@ -333,20 +333,19 @@ nothing moves in place. A share's page there stays the host with no engine below
 
 ## A shared document's host
 
-A shared document is its files a share service keeps, sealed, for anyone with its link, which is the share's address
-alone (beside them, where it travels with them, the source that made the document, which no page reads; `cad clone
-<link>` gets both). Its host is the host with no engine above, unchanged: the web's share mode (`/<id>`,
-[apps/web](../../../apps/web/README.md#a-shared-document)) opens it with `openShare(id, service)`
-(`@cad/core/client`), which reads the share's manifest from the page's own origin, then each file it reads from the
-packs it lies in, fetched once each and kept by the browser (never a pack only the source lies in), and hands the
-files to `openLocalDocument`, each file's version its SHA-256, and shows that service. Everything that view keeps and
-leaves out stays as it is. What the share adds lives in the host alone: its prompts' subject (`promptSubject`): the share's link, `<origin>/<id>`, for the model, so a prompt says
-`File: <origin>/<id>`, each reference `<origin>/<id>#<selectors>` (which Copy Reference and a chip copy too) and its
-snapshot packet's `input` the link, and nothing else of it differs from the engine's page's for the same views,
-selection, ink and words; a file document's Download files, the share's zip (`sharedFiles`: a kernel document's file
-is offered by its exports as it is); the share's status screens (gone, damaged, a document it does not open, a
-failure with Retry) and its delete page (`/<id>#delete=<secret>`). The delete secret never reaches the viewer: no
-port, URL, storage or log carries it.
+A shared document is a hosted service's share, its files for anyone with its link, `<origin>/p/<id>` (beside them,
+where it travels with them, the source that made the document, which no page reads; `cad clone <link>` gets both). Its
+host is the host with no engine above, unchanged: the web's hosted page
+([apps/web](../../../apps/web/README.md#a-hosted-document)) opens it with `openHosted(address, service)`
+(`@cad/core/client`), which reads the revision's manifest from the page's own origin, then each file it reads from the
+packs it lies in, fetched once each and kept by the browser (never a pack only the source lies in), and opens the
+files as files in hand are, each file's version its SHA-256, and shows that service. Everything that view keeps and
+leaves out stays as it is. What the share adds lives in the host alone: its prompts' subject (`promptSubject`): the
+share's link, `<origin>/p/<id>`, for the model, so a prompt says `File: <origin>/p/<id>`, each reference
+`<origin>/p/<id>#<selectors>` (which Copy Reference and a chip copy too) and its snapshot packet's `input` the link,
+and nothing else of it differs from the engine's page's for the same views, selection, ink and words; a file
+document's Download files, the share's zip (`sharedFiles`: a kernel document's file is offered by its exports as it
+is); and the share's status screens (gone, damaged, a document it does not open, a failure with Retry).
 
 ## Adding a shared feature
 
@@ -407,7 +406,7 @@ Where an agent reading a prompt could not reach the document as the view names i
 name it by (`promptSubject`): `resource` stands for the document on screen in a Quick Edit's and a screenshot's
 prompt, as their file, in each reference into it, whose target it keeps, and as a Quick Edit's snapshot packet's
 `input`, and in what Copy Reference and a chip copy (a pick still named in its file's own grammar, or not at all).
-Without it a prompt names the document as the view does. The web's share mode names a shared model by its link
+Without it a prompt names the document as the view does. The web's hosted page names a shared model by its link
 ([below](#a-shared-documents-host)).
 
 `formatPromptMessage(context, { attachmentText, attachmentPath, folders })` is the one

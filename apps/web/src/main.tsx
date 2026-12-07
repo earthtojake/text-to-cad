@@ -1,6 +1,6 @@
 import { StrictMode, type ReactNode } from 'react';
 import { createRoot } from 'react-dom/client';
-import { createCrashReporter, listenForCrashes, openHosted, openShare, provideXbfLookEnvironment, readShareAddress,
+import { createCrashReporter, listenForCrashes, openHosted, provideXbfLookEnvironment,
   type HostedAddress, type HostedClient } from '@cad/core/client';
 import { createTabStore } from '@cad/ui/tab-store';
 import { I18nProvider, resolveLocale } from '@cad/ui/i18n';
@@ -12,11 +12,10 @@ import { browserLanguage } from './host/browserLanguage.js';
 import App from './App';
 import BundleApp from './BundleApp';
 import HostedApp from './HostedApp';
-import { ShareDelete, ShareFailed } from './SharePage';
+import { ShareFailed } from './SharePage';
 import { HOSTED_ICON, HOSTED_MARK, hostedFilesUrl, hostedPromptSubject, hostedService, readHostedPage, signinUrl, SIGNED_OUT } from './host/hosted.js';
 import { isHostedHome } from './host/hostedHome.js';
 import { lookEnvironment } from './host/look.js';
-import { shareFilesUrl, sharePromptSubject, shareService } from './host/share.js';
 import { StartingView } from './StartingView';
 import { sessionTabRecord } from './persistence/tabRecord';
 import faviconUrl from './client/assets/favicon.png';
@@ -38,19 +37,17 @@ const stopStaleBuild = reloadOnStaleBuild();
 // every page this build serves (`host/look.js`): no engine is asked for it.
 provideXbfLookEnvironment(lookEnvironment);
 
-// The page is the engine's (the home, `/`, or a document's, `/p/<id>`), a hosted service's home, document or share
+// The page is the engine's (the home, `/`, or a document's, `/p/<id>`), or a hosted service's home, document or share
 // (`/home`, `/p/<id>`, each marked so by the service: an engine's own page at the same path is no hosted
-// one), or a share service's share (`/<id>`, or its delete page, `/<id>#delete=<secret>`): chosen here, once.
+// one): chosen here, once.
 const home = isHostedHome();
 const hosted = home ? null : readHostedPage();
-const share = home || hosted ? null : readShareAddress(window.location.href);
 // The page's icon: a hosted service's pages wear the service's mark, every other page this build's own.
 let icon = document.querySelector<HTMLLinkElement>('link[rel="icon"]');
 if (!icon) { icon = document.createElement('link'); icon.rel = 'icon'; document.head.append(icon); }
 if (home || hosted) { icon.type = 'image/svg+xml'; icon.href = HOSTED_ICON; } else { icon.type = 'image/png'; icon.href = faviconUrl; }
 if (home) startHostedHome(element);
 else if (hosted) startHosted(element, hosted);
-else if (share) startShare(element, share);
 else startEngine(element);
 
 /** The engine's page: one document at a time by its id, or the home, read from the engine that served it. */
@@ -101,47 +98,6 @@ function startEngine(element: HTMLElement) {
   }).catch(error => {
     started = true;
     if (!controller.signal.aborted) root.render(<StartingView error={error} tabStore={tabStore} />);
-  });
-}
-
-/**
- * A share's page, as a share service serves it at `/<id>`: the view reads the share's manifest and the packs of
- * the document's files from this page's own origin (`shareService`), opens them with the key its id gives
- * (`openShare`) and shows the document
- * (`BundleApp`), its prompts naming the model by the share's link
- * (`sharePromptSubject`), its ⋯ offering a file document's files (`shareFilesUrl`); the delete link (`#delete=<secret>`) is
- * the page that deletes it (`ShareDelete`). The secret is read from the address once, here, and is never written
- * anywhere: not to the address or its history, storage, a log or a request but the DELETE's header. Until the
- * share opens the page is the bar `index.html` drew.
- */
-function startShare(element: HTMLElement, address: NonNullable<ReturnType<typeof readShareAddress>>) {
-  const root = createRoot(element, { onCaughtError: (error, info) => { console.error(error, info.componentStack); } });
-  const controller = new AbortController();
-  let client: Awaited<ReturnType<typeof openShare>> | null = null;
-  function dispose() { controller.abort(); stopStaleBuild(); root.unmount(); client?.dispose(); window.removeEventListener('pagehide', onPageHide); }
-  function onPageHide(event: PageTransitionEvent) { if (!event.persisted) dispose(); }
-  window.addEventListener('pagehide', onPageHide);
-  if (import.meta.hot) import.meta.hot.dispose(dispose);
-  void Promise.resolve(browserLanguage().read()).then(language => {
-    const locale = language ?? resolveLocale(navigator.languages ?? [navigator.language]);
-    const page = (node: ReactNode) => root.render(<I18nProvider locale={locale}>{node}</I18nProvider>);
-    if ('deleteSecret' in address) { page(<ShareDelete id={address.id} secret={address.deleteSecret} locale={locale} />); return; }
-    const { id } = address;
-    const subject = sharePromptSubject(id);
-    const sharedFiles = { url: shareFilesUrl(id) };
-    const open = async () => {
-      page(<div aria-hidden="true" data-boot-navbar="" />);
-      try {
-        client = await openShare(id, shareService(id), { signal: controller.signal, release: viewerPackage.version });
-      } catch (error) {
-        if (!controller.signal.aborted) page(<ShareFailed error={error} locale={locale} onRetry={() => void open()} />);
-        return;
-      }
-      if (controller.signal.aborted) { client.dispose(); return; }
-      root.render(<StrictMode><BundleApp client={client} tabStore={tabStore} language={language} promptSubject={subject}
-        sharedFiles={sharedFiles} /></StrictMode>);
-    };
-    void open();
   });
 }
 

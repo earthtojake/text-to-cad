@@ -5,8 +5,7 @@ import assert from 'node:assert/strict';
 import { createHash, webcrypto } from 'node:crypto';
 import test from 'node:test';
 import { gzipSync } from 'node:zlib';
-import { FILE_FORMAT, HOSTED_POLL_MS, openHosted, openShare, readHostedAddress, SHARE_DAMAGED, SHARE_FORMAT,
-  SHARE_UNSUPPORTED } from './share.js';
+import { FILE_FORMAT, HOSTED_POLL_MS, openHosted, readHostedAddress, SHARE_DAMAGED, SHARE_UNSUPPORTED } from './share.js';
 import { createFileCache } from './fileCache.js';
 
 const encode = value => new TextEncoder().encode(typeof value === 'string' ? value : JSON.stringify(value));
@@ -172,22 +171,6 @@ test("a 3MF's revision opens: its manifest names the type's id, the page's reade
   const client = await openHosted({ kind: 'share', id: newId() }, hostedService(revision(files, { document })).service, { visibility: seen() });
   assert.equal(client.document.kind, '3mf');
   client.dispose();
-  // A share's too, as `cad push --share` names a 3MF's document.
-  const id = newId();
-  const { manifest, packs } = revision(files, { document, format: SHARE_FORMAT });
-  const sealing = async (plain, aad) => {
-    const input = await webcrypto.subtle.importKey('raw', encode(id), 'HKDF', false, ['deriveBits']);
-    const raw = await webcrypto.subtle.deriveBits({ name: 'HKDF', hash: 'SHA-256', salt: encode(SHARE_FORMAT), info: encode('key') }, input, 256);
-    const key = await webcrypto.subtle.importKey('raw', raw, 'AES-GCM', false, ['encrypt']);
-    const iv = webcrypto.getRandomValues(new Uint8Array(12));
-    return Buffer.concat([iv, new Uint8Array(await webcrypto.subtle.encrypt({ name: 'AES-GCM', iv, additionalData: encode(aad) }, key, plain))]);
-  };
-  const share = await openShare(id, {
-    manifest: async () => new Uint8Array(await sealing(encode(manifest), `${SHARE_FORMAT} manifest`)).buffer,
-    pack: async pack => new Uint8Array(await sealing(packs.get(pack), `${SHARE_FORMAT} pack ${pack}`)).buffer,
-  });
-  assert.equal(share.document.kind, '3mf');
-  share.dispose();
 });
 
 test('a manifest that is not a revision, and a file not as it says, are a damaged link; a document not read says so', async () => {
@@ -198,7 +181,7 @@ test('a manifest that is not a revision, and a file not as it says, are a damage
     pack: async id => new Uint8Array(good.packs.get(id)).buffer,
   }, { visibility: seen() });
   await assert.rejects(opening('{"format":'), error => error.code === SHARE_DAMAGED && /the document's manifest is not JSON/.test(error.message));
-  await assert.rejects(opening({ ...good.manifest, format: SHARE_FORMAT }),
+  await assert.rejects(opening({ ...good.manifest, format: 'cad-share/3' }),
     error => error.code === SHARE_DAMAGED && /the document's manifest is "cad-share\/3", not cad-file\/1/.test(error.message));
   await assert.rejects(opening({ ...good.manifest, made: {} }),
     error => error.code === SHARE_DAMAGED && /holds "made", which a document's manifest does not/.test(error.message));

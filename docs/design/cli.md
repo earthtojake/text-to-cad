@@ -171,7 +171,7 @@ cad push FILE... [--name NAME] [--share] [--no-source] [--yes] [--json]
                                              first share on a computer refused without --yes, the person's
                                              yes; needs a sign-in, failing signin_required naming cad login
                                              without one (Sharing)
-cad clone LINK [FOLDER] [--json]             a share's, an own document's or an earlier share's files and
+cad clone LINK [FOLDER] [--json]             a share's or an own document's files and
                                              source (LINK a link, never a bare id), downloaded by this process
                                              into FOLDER (./<name>; one that holds files is refused), every
                                              entry kept inside it, the

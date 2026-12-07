@@ -24,9 +24,9 @@ the local runner and the tests: no npm dependencies, so there is nothing to inst
 of the root npm workspaces and has no lockfile. Its static assets are `apps/web`'s build output,
 copied in before a deploy; it imports nothing of any app or package.
 
-**DEPENDED ON BY** — nothing in the repo's code imports it. The hosted service's tests
-(`apps/hosted/test/shares.test.ts`) hold its zips to this Worker's `zipOf`, and its names to `src/share-names.json`; and
-the viewer's share mode (`apps/web`, `packages/core`) is the page it serves at `/<id>`.
+**DEPENDED ON BY** — nothing in the repo's code imports it. The hosted service's tests hold its zips to this Worker's
+`zipOf` (`apps/hosted/test/shares.test.ts`) and its names to `src/share-names.json`, which `packages/core`'s tests read
+too. The viewer no longer opens a page at `/<id>`: the page this Worker serves there opens nothing.
 
 ## Build, run, deploy
 

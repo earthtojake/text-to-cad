@@ -93,8 +93,7 @@ run` of its script, which makes it again (`--json`'s `edited`). Nothing is refus
 **A file document**: the file itself, at its own name.
 
 **A robot description** and **a KiCad board or schematic** stay on this computer: `cad push` refuses each in one line
-(`wrong_type`). An earlier share service's link to one, which `cad clone` still writes, holds its files by the rules
-the earlier release shared them by, which follow, and a clone of it is judged by them (**Cloning**).
+(`wrong_type`). A zip of one that a clone is given is judged by the rules that follow (**Cloning**).
 
 **A robot description** (a URDF, an SRDF): the file, its mesh files (each `<mesh filename>` of its visuals and
 collisions, resolved as the viewer resolves one -- a path, `package://` -- of a mesh format the viewer knows), and an
@@ -281,13 +280,11 @@ runs again.
 ## Cloning
 
 `cad clone LINK [FOLDER] [--json]`, `cad push`'s match: LINK a page's link (`<origin>/p/<id>`: a share's, or a
-document's of the signed-in account's) or a share's files' link (`<origin>/p/<id>.zip`), or an earlier share
-service's link (`<origin>/<id>`, `<origin>/<id>.zip`) while that share lives; a bare id is no link. A page's link does
+document's of the signed-in account's) or a share's files' link (`<origin>/p/<id>.zip`); a bare id is no link. A page's link does
 not say which it is: where the account is signed in to its origin, one request (`GET /v1/documents/<id>/manifest`)
 says whether the id is a document of its own, which a share's link never needed asking before; a sign-in refused
 there is said, naming `cad login`, never cloned as a share in its place. The command downloads the link's zip in its
-own process, as `cad push` uploads -- a share's `<origin>/p/<id>.zip` and an earlier link's `<origin>/<id>.zip`,
-public, and a document's `<origin>/v1/documents/<id>/zip` with the account's token (a page's link no share has, to
+own process, as `cad push` uploads -- a share's `<origin>/p/<id>.zip`, public, and a document's `<origin>/v1/documents/<id>/zip` with the account's token (a page's link no share has, to
 an account not signed in, is `not_found`, naming `cad login` for its owner) -- and writes its files and its source into FOLDER, by default `./<name>`, the folder the zip holds, as
 one tree, each at its path in the share. The account's token goes to the origin it belongs to alone
 (`cad._account.client`): `CAD_TOKEN` to the configured remote, a sign-in to the origin it was made with, either only
@@ -319,7 +316,7 @@ that record says made the document, and no other file. A share whose document is
 names none, is refused the same way, naming `cad update` and the browser its link opens in. Every file is written into a
 folder made beside FOLDER, checked against its CRC-32 and the size the zip says, and moved in once all are whole,
 never over a file put in FOLDER meanwhile, so a refused or broken zip leaves nothing. The zip, which the remote makes
-from the revision's manifest's files (an earlier share's from its sealed manifest), is what a clone judges. A share
+from the revision's manifest's files, is what a clone judges. A share
 the remote holds no more: "This shared model has expired or was deleted." (`not_found`); a document's link the
 account does not hold: `<link> is no document of this account's.` (`not_found`); a document's link refused the
 account's token: `signin_required`.
@@ -361,8 +358,8 @@ is downloaded as any other.
 
 Wherever cad takes a document -- the source of every verb (`cad snapshot`, `cad inspect`, `cad export`, a
 check), a Quick Edit packet's `input` (and a job's), a ref's FILE, `cad viewer`'s FILEs and `cad push`'s -- a link of
-the remote `CAD_REMOTE_URL` names or of `https://cad.fun` (a page's `<origin>/p/<id>`, a share's or a document's, or an
-earlier share's `<origin>/<id>`) names this computer's copy of what it is of, so that a shared page's prompt
+the remote `CAD_REMOTE_URL` names or of `https://cad.fun` (a page's `<origin>/p/<id>`, a share's or a document's)
+names this computer's copy of what it is of, so that a shared page's prompt
 reads here as a local page's does:
 
 - **a file this computer pushed**: the file pushed as the document of that id, or shared under it, by its entry's
@@ -504,7 +501,7 @@ document (`200`, the file's name there in `Cad-File-Name`) or not (`404`); of no
 it owns the link's share, and its document's id and name. A refusal of the first, or no answer, is the clone's.
 
 **The zips**, a clone's: `GET /p/<id>.zip` (a share's, public), `GET /v1/documents/<id>/zip` (a document's, its
-owner's bearer) and `GET /<id>.zip` (an earlier share's, public): its files and its source, as a zip of one folder
+owner's bearer): its files and its source, as a zip of one folder
 named for the manifest's `name`, each at its path in it, with `Cad-Share-Document`, the path of the file it is of
 among them (percent-encoded UTF-8). `404` for a share or a document the remote holds no more, or never did.
 

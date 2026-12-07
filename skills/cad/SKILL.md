@@ -236,7 +236,7 @@ them. Show a page with the first of these you have:
    (a model's `.xbf`) or `cad run --share SCRIPT.py`, and give them the view link it prints; share it
    again after each change. The first share on a computer is refused until the person agrees: pass on
    what it says, and run it again with `--yes` once they have. A board, a schematic or a robot
-   description is not shared from `cad`: say so (`cad clone` still takes an earlier link of one).
+   description is not shared from `cad`: say so.
 
 The page follows every run of the model. A file you export is a download: give its path. Showing is
 for the person: to check your own work, review with `cad snapshot`, never a screenshot

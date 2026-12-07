@@ -213,7 +213,7 @@ cad_server/              # forwarders alone: the modules earlier releases run by
   unless the viewer's share setting turned it off, which refuses every share; `cad status` says which. The
   agreement, the setting, a push in its file's entry of the library and the cache's folders are written by the
   viewer service that runs, as every change of the library is, else by the command (the viewer service's **Sharing**).
-  **`cad clone LINK [FOLDER]`**: a share's, an own document's or an earlier share's files downloaded by the command
+  **`cad clone LINK [FOLDER]`**: a share's or an own document's files downloaded by the command
   itself into a folder, every entry kept inside it, a model's source beside its `.xbf` (only what its build record
   names, byte for byte, else the whole clone refused; its author's code, which it says), and the file the link is of
   added to the library with the link it came from; it runs and builds nothing and makes no project, and prints the
