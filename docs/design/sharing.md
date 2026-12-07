@@ -270,7 +270,7 @@ date is a constant (`document.WRITTEN_DATE`). The agreement of a first share wit
 
 `cad run --share` runs the script as `cad run` does, with `CAD_RUN_MODELS` naming a file each model the run builds
 appends its `.xbf` to; once the run exits 0 it pushes and shares each, as `cad push FILE --share` does, in one line
-each (`Shared arm/XBF/arm.xbf as arm/XBF/arm.xbf (revision 3): <link>`). A run that exits otherwise shares nothing
+each (`Shared /work/arm/XBF/arm.xbf as arm/XBF/arm.xbf (revision 3): <link>`). A run that exits otherwise shares nothing
 and says so, its exit status the command's; one that made no model says that. `--share` takes a script: `-c`, `-m`,
 `-` and a command are refused (`usage`, exit 2), as are `--no-source` and `--yes` without it.
 

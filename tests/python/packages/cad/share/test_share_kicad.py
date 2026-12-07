@@ -175,7 +175,7 @@ class KiCadShare(unittest.TestCase):
                                                    "file": "blinky.kicad_pcb"})
         cloned, folder = self.cloned(found, "K" * 22)
         self.assertEqual((cloned["file"], cloned["files"]["count"], cloned["owned"]),
-                         ("blinky.kicad_pcb", len(expected), False))
+                         (str(folder / "blinky.kicad_pcb"), len(expected), False))
         self.assertEqual(cloned["next"], [f"cad viewer {folder / 'blinky.kicad_pcb'}"])
         self.same_files(folder, self.board, expected)
 
@@ -190,7 +190,7 @@ class KiCadShare(unittest.TestCase):
                                  (expected, shared, ()))
                 # A clone keeps the sheet that was shared, which the share's zip names.
                 cloned, folder = self.cloned(found, ident)
-                self.assertEqual(cloned["file"], shared)
+                self.assertEqual(cloned["file"], str(folder / shared))
                 self.same_files(folder, self.schematic, expected)
 
 

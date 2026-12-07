@@ -340,10 +340,12 @@ class CloneTest(Linked):
         done = self.import_(_zipped("x", model), document="XBF/m.xbf")
         self.assertEqual(done.returncode, 0, done.stdout + done.stderr)
         told = json.loads(done.stdout)["source"]
-        self.assertEqual((told["paths"], told["script"], told["function"]), (["lib/helper.py", "model.py"], "model.py",
-                                                                              "m"))
-        self.assertEqual(told["differs"], [{"path": "pyproject.toml", "why": "missing"},
-                                           {"path": "../../stock.json", "why": "outside"},
+        # Every file by its absolute path: what it wrote, and where what the share holds not would be.
+        x = self.here / "x"
+        self.assertEqual((told["paths"], told["script"], told["function"]),
+                         ([str(x / "lib" / "helper.py"), str(x / "model.py")], str(x / "model.py"), "m"))
+        self.assertEqual(told["differs"], [{"path": str(x / "pyproject.toml"), "why": "missing"},
+                                           {"path": str(self.here / "stock.json"), "why": "outside"},
                                            {"path": "/dev/zero", "why": "outside"}])
         self.assertIn("any command run in that folder runs it", told["warning"])
         self.assertEqual((self.here / "x" / "model.py").read_bytes(), code)
@@ -445,7 +447,8 @@ class CloneTest(Linked):
         done = self.import_(_zipped("arm", [("arm.urdf", member(URDF.encode())),
                                             ("meshes/base.stl", member(STL.encode()))]), document="arm.urdf")
         self.assertEqual(done.returncode, 0, done.stdout + done.stderr)
-        self.assertEqual(json.loads(done.stdout)["files"]["paths"], ["arm.urdf", "meshes/base.stl"])
+        self.assertEqual(json.loads(done.stdout)["files"]["paths"],
+                         [str(self.here / "arm" / "arm.urdf"), str(self.here / "arm" / "meshes" / "base.stl")])
 
 
 if __name__ == "__main__":
