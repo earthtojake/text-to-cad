@@ -43,7 +43,8 @@ def check(path: Path, *, strict: bool = False, verbose: bool = False) -> CheckRe
     """
     import sys
 
-    from cad._internal.validation_door import blocks, display_path, failed, resolved_target, result_from_findings
+    from cad._internal.validation_door import blocks, failed, resolved_target, result_from_findings
+    from cad._internal.xml_common import display_path
     from cad.mujoco._compile import EXTRA, compile_findings, installed
 
     target = resolved_target(path, label="mujoco")

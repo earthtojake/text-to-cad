@@ -25,7 +25,7 @@ from pathlib import Path
 from typing import Any
 
 from cad._internal.refused import ArgumentRefused
-from cad.results import CheckFinding, CheckResult, _display
+from cad.results import CheckFinding, CheckResult
 
 __all__ = ["INTEGRATION", "StopsResult", "options", "ranges_for"]
 
@@ -186,7 +186,7 @@ class StopsResult(CheckResult):
         if self.ok:
             lines.append(self.summary)
         else:
-            lines.append(f"FAILED {_display(self.path)}: "
+            lines.append(f"FAILED {self.path}: "
                          f"{sum(1 for f in self.findings if f.severity == 'error') or len(self.findings)} blocking finding(s)")
         return lines
 
@@ -267,7 +267,7 @@ class _readable:
         from cad._internal.document_type import is_file
 
         if is_file(self.source):
-            return Path(self.source).expanduser(), None
+            return Path(self.source).expanduser().resolve(), None
         from cad._engine.api import export
 
         ident = getattr(self.source, "id", None) or str(self.source)

@@ -70,7 +70,7 @@ class CommandTest(unittest.TestCase):
         (self.folder / "kit.py").write_text(textwrap.dedent(KIT), encoding="utf-8")
         built = self.run_("kit.py")
         self.assertEqual(built.returncode, 0, built.stderr)
-        self.assertIn("\n  kit.xbf (written", built.stdout)
+        self.assertIn(f"\n  {self.folder / 'kit.xbf'} (written", built.stdout)
 
         # As built the press fit shares volume with the base, and nothing says it is meant to: status 1.
         found = self.check()

@@ -167,7 +167,7 @@ def finish(label: Path, checked: dict[str, Any], resolved: dict[str, Any]) -> An
         return not_checked(label, str(checked["unmeasured"].get("message") or "the document could not be measured"),
                            str(checked["unmeasured"].get("code") or "document_unreadable"))
     report = dict(checked["measured"]["report"])
-    name = report.get("name") or label.name
+    name = report.get("name") or str(label)
     findings: list[Any] = []
     # A sweep's poses are the last the check was given, each named in the report's ``poses`` as its measuring named it:
     # each row says the runs of them it holds over (``swept``), and its finding says them so.

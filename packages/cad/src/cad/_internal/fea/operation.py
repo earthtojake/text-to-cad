@@ -130,7 +130,7 @@ class _readable:
         from cad._internal.document_type import is_file
 
         if is_file(self.source):
-            return Path(self.source), None
+            return Path(self.source).expanduser().resolve(), None
         from cad._engine.api import export
 
         ident = getattr(self.source, "id", None) or getattr(self.source, "name", None) or str(self.source)

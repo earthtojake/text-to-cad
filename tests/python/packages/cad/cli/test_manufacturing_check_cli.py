@@ -222,6 +222,16 @@ class ManufacturingCheckCommand(unittest.TestCase):
         self.assertEqual(code, 0)
         self.assertRegex(out.splitlines()[-1], r"^OK .*box\.stl: printing fdm: 6000 mm3, 1 body\(ies\); overhangs under 30 deg")
 
+    def test_a_file_given_relative_is_named_by_its_absolute_path(self) -> None:
+        here = os.getcwd()
+        os.chdir(self.folder)
+        self.addCleanup(os.chdir, here)
+        code, out, err = _run("box.stl", "--process", "printing")
+        self.assertEqual(code, 0, out + err)
+        self.assertTrue(out.splitlines()[-1].startswith(f"OK {self.box.resolve()}: printing fdm: "), out)
+        code, out, _ = _run("box.stl", "--process", "printing", "--json")
+        self.assertEqual(json.loads(out)["path"], str(self.box.resolve()))
+
     def test_a_mistake_is_refused_before_anything_is_read(self) -> None:
         """An option's value it refuses is the command line's mistake, exit 2, named by its flag: a choice
         its parser does not take (``usage``), or a value the check refuses (``invalid_argument``)."""

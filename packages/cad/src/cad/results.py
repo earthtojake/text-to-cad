@@ -26,16 +26,6 @@ __all__ = ["STATES", "CheckFinding", "CheckResult", "ExportResult", "FeaFace", "
 STATES = ("ok", "failed", "not_checked")
 
 
-def _display(path: Path | None) -> str:
-    """Cwd-relative where that is meaningful, else as given. Messages only."""
-    if path is None:
-        return "-"
-    try:
-        return str(Path(path).resolve().relative_to(Path.cwd().resolve()))
-    except (OSError, ValueError):
-        return str(path)
-
-
 @dataclass(frozen=True)
 class CheckFinding:
     """One finding of a check (``dfm``, ``drc``, ``erc``, ``validate``).
@@ -162,16 +152,16 @@ class CheckResult:
     def human_lines(self) -> list[str]:
         lines = _finding_lines(self.findings)
         if self.ok:
-            lines.append(self.summary or f"OK {_display(self.path)}")
+            lines.append(self.summary or f"OK {self.path}")
         elif self.summary.startswith(("FAILED ", "NOT CHECKED ")):
             lines.append(self.summary)  # a check that words its own last line (a manufacturing check's)
         elif self.status == "not_checked":
             tail = f"; {self.summary}" if self.summary else ""
-            lines.append(f"NOT CHECKED {_display(self.path)}: {self.reason or 'nothing was judged'}{tail}")
+            lines.append(f"NOT CHECKED {self.path}: {self.reason or 'nothing was judged'}{tail}")
         else:
             blocking = sum(1 for finding in self.findings if finding.severity == "error")
             tail = f"; {self.summary}" if self.summary else ""
-            lines.append(f"FAILED {_display(self.path)}: {blocking or len(self.findings)} blocking finding(s){tail}")
+            lines.append(f"FAILED {self.path}: {blocking or len(self.findings)} blocking finding(s){tail}")
         return lines
 
 
@@ -378,12 +368,12 @@ class FeaResult(CheckResult):
         lines += [finding.human_line() for finding in self.findings]
         if not self.ok:
             blocking = sum(1 for finding in self.findings if finding.severity == "error")
-            lines.append(f"FAILED {_display(self.path)}: {blocking or len(self.findings)} blocking finding(s)")
+            lines.append(f"FAILED {self.path}: {blocking or len(self.findings)} blocking finding(s)")
         return lines
 
     def _setup_lines(self) -> list[str]:
         if not self.parts and not self.faces:
-            return [f"not solved: {_display(self.path)}"]
+            return [f"not solved: {self.path}"]
         overlapping = sum(1 for pair in self.pairs if pair.type == "overlapping")
         near = sum(1 for pair in self.pairs if pair.type == "not_connected")
         touching = (
@@ -391,7 +381,7 @@ class FeaResult(CheckResult):
             + (f", {near} near {'miss' if near == 1 else 'misses'}" if near else "")
             + (f", {overlapping} overlapping" if overlapping else "")
         )
-        lines = [f"{_display(self.path)}: {len(self.parts)} parts, {touching}"]
+        lines = [f"{self.path}: {len(self.parts)} parts, {touching}"]
         for part in self.parts:
             lines.append(f"  {part.ref:<8} {part.name}  {part.volume_mm3:.4g} mm^3")
         for pair in self.pairs:
@@ -421,12 +411,12 @@ class FeaResult(CheckResult):
 
         solver = f"; solver {mesh['solver']}" if mesh.get("solver") else ""
         return [
-            f"solved {self.occurrence} of {_display(self.path)}: {size}{solver}",
+            f"solved {self.occurrence} of {self.path}: {size}{solver}",
             *_stress_lines(s, safety_factor_text),
             *_check_lines(s),
             f"max displacement {s.get('max_displacement_mm')} mm at {s.get('max_displacement_at_mm')}",
             f"applied {s.get('applied_force_N')} N, reactions {s.get('reaction_force_N')} N",
-            f"wrote {', '.join(Path(path).name for path in self.written)} into {_display(self.folder)} "
+            f"wrote {', '.join(Path(path).name for path in self.written)} into {self.folder} "
             f"(deformation x{s.get('deformation_scale')} in result.glb and the pictures)",
         ]
 

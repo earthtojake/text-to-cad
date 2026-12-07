@@ -147,7 +147,8 @@ def check(schematic: Path) -> CheckResult:
 
     schematic: the .kicad_sch to check (any sheet of its project: the check reads the whole hierarchy).
     """
-    from cad._internal.validation_door import display_path, failed, resolved_target
+    from cad._internal.validation_door import failed, resolved_target
+    from cad._internal.xml_common import display_path
 
     target = resolved_target(schematic, label="kicad_sch")
     if target.suffix.lower() != ".kicad_sch":
