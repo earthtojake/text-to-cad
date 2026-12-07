@@ -611,8 +611,12 @@ Two checks run in CI (`scripts/test/test-libcad.sh`), the second for drawings to
   seeds. An `.xbf`'s length moves with its build record, and, four bytes at a time, with the text the record holds:
   the Python's version and the release's. The STEPs and the drawings hold neither.
 
-  Measured, the STEPs: the core's fixtures (1680 reads) 604 open, 730 refused, 345 trap (21 %), 1 stops; the sample
-  parts (720) 281 open, 259 refused, 179 trap (25 %), 1 stops. The `.xbf`, measured again when the build record came
+  Measured, the STEPs, again since a model of one part is written as one product with no assembly holding it (eight
+  of the thirteen fixtures' STEPs are 1.5 to 1.8 KB shorter for it): the core's fixtures (1680 reads) 555 open, 736
+  refused, 388 trap (23 %), 1 stops; the sample parts (720) 237 open, 261 refused, 221 trap (31 %), 1 stops. The
+  reader is unchanged: the same module read the earlier bytes 591 open, 733 refused, 356 trap of 1680, and 268, 255,
+  196 and 1 stop of 720, as it had; a STEP's trap ceiling holds what was measured and two reads more (390 of 1680, 223
+  of 720). The `.xbf`, measured again when the build record came
   to name the bytes of a model's source (the reader unchanged: the same module read the earlier sample 383 open,
   1282 refused, 5 trap and 10 stop of 1680, 8 in another run, and 174, 529, 5 and 12 of 720), on three samples: the
   fixtures as this release builds them on Python 3.13.18, and with the record's texts as Python 3.14 and as the next
