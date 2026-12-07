@@ -834,7 +834,7 @@ def _build(script: Path, functions: list[str] | None = None, *, log: Callable[[s
             by_name = {model.name: model for model in models}
             missing = [name for name in functions if name not in by_name]
             if missing:
-                raise BuildError(f"{shown} defines no model {', '.join(missing)}"
+                raise BuildError(f"{script} defines no model {', '.join(missing)}"
                                  + (f"; it defines {', '.join(by_name)}" if by_name else "; it defines none"))
             models = [by_name[name] for name in functions]
         elif not models:
@@ -842,7 +842,7 @@ def _build(script: Path, functions: list[str] | None = None, *, log: Callable[[s
 
             marked = [value.name for value in vars(module).values()
                       if isinstance(value, Memo) and value.script == script]
-            raise BuildError(f"{shown} defines no model" + (
+            raise BuildError(f"{script} defines no model" + (
                 f"; {', '.join(marked)} {'is a @memo function' if len(marked) == 1 else 'are @memo functions'}: "
                 "a model calls it, and it writes no file" if marked else ""))
         # Every model that runs writes its files once a build: a target its own, and a child
@@ -1035,7 +1035,7 @@ def _preview(script: Path, name: str, values: dict[str, Any], *, cwd: Path | Non
         loaded = time.perf_counter()
         model = next((found for found in models_in(vars(module), script) if found.name == name), None)
         if model is None:
-            raise BuildError(f"{shown} defines no model {name}")
+            raise BuildError(f"{script} defines no model {name}")
         try:
             result = context.root(model)
         except BaseException as error:  # noqa: BLE001 - the model's own error at those values, answered

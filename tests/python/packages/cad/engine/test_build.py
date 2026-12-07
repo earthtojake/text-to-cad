@@ -455,9 +455,13 @@ class BuildTest(EngineCase):
         self.assertEqual((stand["memo"]["misses"], stand["memo"]["uncached"]), (0, 0))
 
     def test_a_missing_function_is_the_request_s_error(self) -> None:
+        """It names the script by its absolute path, though the script was given relative."""
         self.write()
-        with self.assertRaises(engine_build.BuildError):
-            self.build("nothing")
+        here = os.getcwd()
+        os.chdir(self.folder)
+        self.addCleanup(os.chdir, here)
+        with self.assertRaisesRegex(engine_build.BuildError, f"^{re.escape(str(self.script))} defines no model nothing"):
+            engine_build.build(Path("frame.py"), ["nothing"], cwd=Path("."))
 
     def test_no_bytecode_and_no_other_file(self) -> None:
         self.write()
