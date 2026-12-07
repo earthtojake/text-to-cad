@@ -86,7 +86,8 @@ src/mcp/tools.generated.json  # the verb tools' catalogue, generated: never edit
 src/objects/                # the Durable Objects: Account (queue, lease, meter), Builder (the container); runs.ts,
                             # what a build or a read sends the machine and keeps of its answer
 src/tar.ts                  # the tar the Worker and the runner speak
-builder/                    # the machine's image (Dockerfile) and its runner (runner.py, the standard library alone)
+builder/                    # the machine's image (Dockerfile) and its runner (runner.py, the standard library alone);
+                            # mesher.generated.json names the meshes its library makes, generated
 test/                       # Vitest in workerd; browser.ts and computer.ts drive the Worker as a browser and as cad,
                             # hosted.ts calls its routes as a test caller and packs files as cad does; main.ts is
                             # the Worker with a stub machine, StubBuilder, that machine.ts drives; mcp.ts speaks to
