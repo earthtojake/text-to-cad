@@ -9,7 +9,7 @@ import { readFileSync } from 'node:fs';
 import test from 'node:test';
 
 import { derivedId, xbfStem } from '../lib/xbf/xbfDocument.js';
-import { createDerivedClient, createEngineDerived, DERIVED, readDerivedAnswer } from './derivedClient.js';
+import { ANSWER_MOST, createDerivedClient, createEngineDerived, DERIVED, readDerivedAnswer, readDerivedStream } from './derivedClient.js';
 
 const WIRE = JSON.parse(readFileSync(new URL('../lib/xbf/derived-wire.json', import.meta.url), 'utf8'));
 
@@ -181,6 +181,60 @@ test('a read given up is the reader\'s own abort; an answer that is not one is n
 });
 
 const fromHex = hex => Uint8Array.from(hex.match(/../g) ?? [], pair => parseInt(pair, 16)).buffer;
+
+/** A body that sends `buffer` in chunks of `size` bytes and records whether it was let go before its end. */
+function chunked(buffer, size) {
+  const all = new Uint8Array(buffer);
+  const body = { sent: 0, cancelled: false };
+  body.stream = new ReadableStream({
+    pull(controller) {
+      if (body.sent >= all.byteLength) { controller.close(); return; }
+      controller.enqueue(all.slice(body.sent, body.sent + size));
+      body.sent += size;
+    },
+    cancel() { body.cancelled = true; },
+  }, { highWaterMark: 0 });
+  return body;
+}
+
+test('an answer is read as it arrives, in chunks of any length, as a whole one is', async () => {
+  const whole = framed([bytes('abc'), undefined, LATER, bytes(''), bytes('a longer piece of a mesh')]);
+  for (const size of [1, 3, 5, 7, 64]) {
+    const read = await readDerivedStream(chunked(whole, size).stream, 5);
+    assert.deepEqual(read.map((piece) => (piece === LATER ? 'later' : text(piece))), ['abc', undefined, 'later', '', 'a longer piece of a mesh'], `${size}`);
+  }
+  assert.equal(await readDerivedStream(chunked(whole.slice(0, whole.byteLength - 1), 4).stream, 5), null);
+  assert.equal(await readDerivedStream(chunked(whole, 4).stream, 4), null);
+  assert.equal(await readDerivedStream(chunked(whole, 4).stream, 6), null);
+  assert.deepEqual(await readDerivedStream(chunked(new ArrayBuffer(0), 4).stream, 0), []);
+});
+
+test('an answer is read no further than its most: a piece past it is none, as is each after, and the rest is let go', async () => {
+  // Past what the page reads: none for it and the rest, what came before kept, the body let go unread.
+  const head = framed([bytes('kept')]);
+  const long = new DataView(new ArrayBuffer(4));
+  long.setUint32(0, ANSWER_MOST, true);
+  const answer = new Uint8Array(head.byteLength + 4 + 64);
+  answer.set(new Uint8Array(head), 0);
+  answer.set(new Uint8Array(long.buffer), head.byteLength);
+  const body = chunked(answer.buffer, 8);
+  assert.deepEqual((await readDerivedStream(body.stream, 3)).map(text), ['kept', undefined, undefined]);
+  assert.equal(body.cancelled, true);
+  assert.ok(body.sent < answer.byteLength);
+  // Each piece within, their lengths among them: the most counts all of them.
+  const two = framed([bytes('abcd'), bytes('efgh')]);
+  assert.deepEqual((await readDerivedStream(chunked(two, 3).stream, 2, 16)).map(text), ['abcd', 'efgh']);
+  assert.deepEqual((await readDerivedStream(chunked(two, 3).stream, 2, 15)).map(text), ['abcd', undefined]);
+
+  // Through a store: a read past the most is not a failed one, and asks again for none of it.
+  const asked = [];
+  const store = createDerivedClient({ url: 'https://cad.test/pieces', fetch: async (url) => {
+    asked.push(url);
+    return new Response(chunked(answer.buffer, 8).stream);
+  } });
+  assert.deepEqual((await store.read('m1', 'mesh', ['a', 'b', 'c'])).map(text), ['kept', undefined, undefined]);
+  assert.equal(asked.length, 1);
+});
 
 test('the page names its pieces as every server that keeps them does (derived-wire.json)', () => {
   for (const { format, version, file, id } of WIRE.names.structure) assert.equal(derivedId.structure(format, version, xbfStem(file)), id);

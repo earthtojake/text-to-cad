@@ -9,7 +9,8 @@
 //
 // A store never fails a document's read: a server that does not answer, or refuses, answers nothing, and the page
 // derives the piece itself. A server that refuses this page's pieces for good (it serves another release's module,
-// holds none of this revision's, or has no such route) is not asked again.
+// holds none of this revision's, or has no such route) is not asked again. An answer is read as it arrives and only so
+// far (`ANSWER_MOST`): a piece past that is none, as a piece not held is.
 
 import { normalizeViewerOrigin, viewerOriginUrl } from '../lib/origin.js';
 
@@ -27,6 +28,9 @@ const WRITE_QUEUE_BYTES = 256 * 2 ** 20;
 // In an answer, in place of a piece's length: none is held; not looked for in this answer, ask again.
 const NONE = 0xFFFFFFFF;
 const LATER = 0xFFFFFFFE;
+// The most bytes one answer is read to, its lengths among them: a piece that would take it past is none, as is each
+// after it, and the rest of the answer is not read (a server answers 4 MiB or so, one longer piece first).
+export const ANSWER_MOST = 256 * 2 ** 20;
 // The answers that say this server keeps none of this page's pieces, now or later: it is not signed in to, refuses
 // this page, has none of this revision's, or no such route; serves another release's module; the share is down. One
 // stops this client asking (`off`): the hosted service's are one per revision (and a share's), so another revision is
@@ -56,6 +60,58 @@ export function readDerivedAnswer(buffer, count) {
 }
 
 /**
+ * One answer's pieces as `readDerivedAnswer` reads them, read from its body as it arrives and never past `most`
+ * bytes: a piece that would take the answer past them is `undefined` (none held, the page derives it), as is each
+ * after it, and the rest of the body is let go. Null for an answer that is not one.
+ * @param {ReadableStream<Uint8Array>} body
+ */
+export async function readDerivedStream(body, count, most = ANSWER_MOST) {
+  const reader = body.getReader();
+  const found = [];
+  const head = new Uint8Array(4);
+  let headAt = 0;
+  let piece = null;
+  let pieceAt = 0;
+  let taken = 0;
+  const over = () => {
+    while (found.length < count) found.push(undefined);
+    void reader.cancel().catch(() => {});
+    return found;
+  };
+  for (;;) {
+    const { done, value } = await reader.read();
+    if (done) return found.length === count && !piece && headAt === 0 ? found : null;
+    let at = 0;
+    while (at < value.byteLength) {
+      if (piece) {
+        const take = Math.min(piece.byteLength - pieceAt, value.byteLength - at);
+        piece.set(value.subarray(at, at + take), pieceAt);
+        pieceAt += take;
+        at += take;
+        if (pieceAt === piece.byteLength) { found.push(piece.buffer); piece = null; }
+        continue;
+      }
+      if (found.length === count) { void reader.cancel().catch(() => {}); return null; }
+      const take = Math.min(4 - headAt, value.byteLength - at);
+      head.set(value.subarray(at, at + take), headAt);
+      headAt += take;
+      at += take;
+      if (headAt < 4) continue;
+      headAt = 0;
+      taken += 4;
+      const length = new DataView(head.buffer).getUint32(0, true);
+      if (length === NONE) { found.push(undefined); continue; }
+      if (length === LATER) { found.push(LATER); continue; }
+      if (taken + length > most) return over();
+      taken += length;
+      if (length === 0) { found.push(new ArrayBuffer(0)); continue; }
+      piece = new Uint8Array(length);
+      pieceAt = 0;
+    }
+  }
+}
+
+/**
  * The store a server keeps at `url`, each request made with `fetch` and `init` (its credentials, its referrer policy,
  * its headers). `write`: whether the page puts the pieces it derived there (`PUT <url>?producer=&kind=&id=`, guarded);
  * a store without has no `write`. `name`: the place, as a page's record of a read says it.
@@ -76,6 +132,7 @@ export function createDerivedClient({ url, fetch: fetchImpl = globalThis.fetch, 
       void response.body?.cancel?.().catch(() => {});
       return null;
     }
+    if (response.body) return readDerivedStream(response.body, count);
     return readDerivedAnswer(await response.arrayBuffer(), count);
   }
 
