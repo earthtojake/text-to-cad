@@ -275,7 +275,12 @@ the client's fetch, so the CAD app reads it through its tunnel a range at a time
 module before its bytes come, so a page asks its stores under it at once and a document whose artifacts the viewer needs
 to draw it they hold is drawn before the module arrives: the module is fetched beside, not before, at the first
 artifact none holds or once the document is drawn, and the core runs no bytes but those it names (a page whose server's build is another since is
-told to reload, `VIEW_CORE_STALE`). Its HTTP adapter owns the protocol;
+told to reload, `VIEW_CORE_STALE`). So every document drawn downloads the module in the background (some 14 MB), a
+share opened on a phone among them, even where its stores held all of it and the person never picks, measures or
+exports: the module is fetched while the build that named it is served, so what the person asks of the document next
+(an element's facts, an export, a part of a new version no store holds) does not wait for it, and a page left open
+across a deploy still has its own build's module (the CAD app's frames keep it). That trade, the module's bytes for a
+document that needs only its stores, is deliberate. Its HTTP adapter owns the protocol;
 renderers consume documents and what their readers make of them.
 
 A kernel document is read in the page (`loadXbfDocument(document, { core })`) a piece at a time: its structure, each
