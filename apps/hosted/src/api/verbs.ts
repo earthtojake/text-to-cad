@@ -97,6 +97,8 @@ export async function documentOf(context: Context, source: string): Promise<Plac
     if (row) return { owner: row.account, file: row.file, revision: row.revision, as: row.name.split("/").at(-1)!, share };
   }
   const row = await ownFile(storageOf(context), accountOf(context), source);
+  // A page's link of neither, a share deleted or another account's document alike: said the same, which names neither.
+  if (!row && share) return refuse("not_found", "No share has this link, and no document of yours.");
   if (!row) return refuse("not_found", `You have no document ${JSON.stringify(source)}: name it by ${NAMED_BY}.`);
   if (row.kind === "py") return refuse("bad_request", `${row.name} is a module: read a document it builds.`);
   return { owner: accountOf(context), file: row.id, revision: row.revision, as: row.name, share: null };

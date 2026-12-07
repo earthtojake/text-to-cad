@@ -372,7 +372,10 @@ describe("a document shown", () => {
     const other = await tokenOf(await fresh(), ["cad:read"]);
     expect((await tool(other, "cad_open", { source: share.link })).structuredContent)
       .toMatchObject({ link: share.link, name: "bracket.xbf", launch: expect.objectContaining({ kind: "share" }) });
-    refusedAs(await tool(other, "cad_open", { source: `${ORIGIN}/p/${id}` }), "not_found");
+    // Another account's document's link answers as a link of nothing does, naming neither.
+    const hers = await tool(other, "cad_open", { source: `${ORIGIN}/p/${id}` });
+    refusedAs(hers, "not_found");
+    expect(text(hers)).toContain("No share has this link, and no document of yours.");
     // A bare id is no path and no link: refused as any other word, saying how a document is named.
     const bare = await tool(token, "cad_open", { source: id });
     refusedAs(bare, "not_found");

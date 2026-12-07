@@ -210,7 +210,8 @@ was shared with its source each file of the source on its own, a module or a doc
 The packs are copied from the owner's in the service; a name taken is `409 conflict` (naming it) before anything is
 made. `201 {"folder", "files": [Entry], "modules": [{"name", "code"}], "left_out"}`: each module's text, 200,000
 characters at most (cut short, it says `"truncated": true`), so an agent can edit it and build it. An earlier share
-service's link is not cloned here (`400`: `cad clone` reads it on a computer), nor a document of one's own.
+service's link is not cloned here (`400`: `cad clone` reads it on a computer), nor a document of one's own: its
+link is no share's, `404` as any other, whose hint says a document of one's own is copied by building it again.
 
 ## The zip
 
