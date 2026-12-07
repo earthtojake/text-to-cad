@@ -27,6 +27,8 @@ from tests.python.support.paths import REPO_ROOT, SOURCE_PATH
 from tests.python.support.tmp_root import temporary_directory
 
 RUNNER = REPO_ROOT / "apps" / "hosted" / "builder" / "runner.py"
+# What names the meshes the image's library makes, as the image carries it (`regenerate.py` makes it).
+MESHER_FILE = REPO_ROOT / "apps" / "hosted" / "builder" / "mesher.generated.json"
 
 BRACKET = """\
 import build123d as bd
@@ -199,7 +201,8 @@ def start_runner(root: Path) -> tuple[subprocess.Popen[str], dict[str, str], str
     manifest.write_text(json.dumps({"module": {"wasm": "libcad.wasm", "sha256": PRODUCER, "bytes": 1}}), encoding="utf-8")
     runner = subprocess.Popen(
         [sys.executable, str(RUNNER), "--host", "127.0.0.1", "--port", "0", "--work", str(root / "work"),
-         "--scratch", str(root / "runner"), "--producer", str(manifest)], env=env, stdout=subprocess.PIPE, text=True)
+         "--scratch", str(root / "runner"), "--producer", str(manifest), "--mesher", str(MESHER_FILE)], env=env,
+        stdout=subprocess.PIPE, text=True)
     line = runner.stdout.readline()
     return runner, env, f"http://127.0.0.1:{int(line.split()[-1])}"
 
@@ -360,6 +363,9 @@ class RunnerTest(unittest.TestCase):
         self.assertEqual(expected[0][1], f"xbf:{version}:pegs", "named as a page names the file's structure")
         [document] = report["pieces"]["documents"]
         self.assertEqual(report["pieces"]["producer"], PRODUCER)
+        from cad._engine.render.kept import mesher_folder
+
+        self.assertEqual(report["pieces"]["mesher"], mesher_folder("native"))
         self.assertEqual((document["name"], document["sha256"], document["complete"]), ("parts/pegs.xbf", version, True))
         self.assertEqual([(piece["kind"], piece["id"]) for piece in document["pieces"]],
                          [(kind, ident) for kind, ident, _data in expected])
@@ -369,6 +375,14 @@ class RunnerTest(unittest.TestCase):
             self.assertEqual((piece["bytes"], piece["sha256"], piece["stored"]),
                              (len(data), hashlib.sha256(data).hexdigest(), len(member)))
         self.assertEqual(sorted(sent), sorted(["parts/pegs.xbf"] + [piece["entry"] for piece in document["pieces"]]))
+        # An image that names its meshes otherwise than the process that makes them sends none of a document's.
+        from unittest import mock
+
+        runner = runner_module().Runner(self.work, sys.executable, Path(self.folder.name), PRODUCER, "0" * 20)
+        held = Path(self.folder.name) / "held.json"
+        held.write_text("[]", encoding="utf-8")
+        with mock.patch.dict(os.environ, {"PYTHONPATH": SOURCE_PATH}):
+            self.assertIsNone(runner.collect(made, Path(self.folder.name) / "other", held, 0, 120.0))
 
         # Built again, warm: the meshes the service holds are named, not sent; a document whose members would pass
         # what is left of the bytes has none; a build that asks for none, as an earlier service's, gets none.
@@ -472,16 +486,31 @@ class RunnerAnswerTest(unittest.TestCase):
         self.assertEqual(held, [False])
 
 
+def runner_module():
+    """The runner, as a module of this process."""
+    import importlib.util
+
+    spec = importlib.util.spec_from_file_location("hosted_runner", RUNNER)
+    module = importlib.util.module_from_spec(spec)
+    spec.loader.exec_module(module)
+    return module
+
+
 class RunnerProducerTest(unittest.TestCase):
-    """The module a build's pieces are made for is the one the image's manifest names; an image with none, or one
-    that names none, makes none."""
+    """The module a build's pieces are made for is the one the image's manifest names, and their meshes are named as
+    the image's `mesher.generated.json` names them; an image without either makes none."""
+
+    def test_the_mesher_file_is_what_names_the_library_s_meshes(self) -> None:
+        from cad._engine.render.kept import meshes_json, mesher_folder
+
+        self.assertEqual(MESHER_FILE.read_text(encoding="utf-8"), meshes_json(), "run scripts/generated/regenerate.py")
+        module = runner_module()
+        self.assertEqual(module.mesher_of(MESHER_FILE), mesher_folder("native"))
+        self.assertIsNone(module.mesher_of(MESHER_FILE.with_name("none.json")))
+        self.assertEqual(module.MESHER, Path("/opt/cad/mesher.generated.json"))
 
     def test_the_producer_is_the_manifest_s_module(self) -> None:
-        import importlib.util
-
-        spec = importlib.util.spec_from_file_location("hosted_runner", RUNNER)
-        module = importlib.util.module_from_spec(spec)
-        spec.loader.exec_module(module)
+        module = runner_module()
         folder = temporary_directory(prefix="runner-producer-")
         self.addCleanup(folder.cleanup)
         manifest = Path(folder.name) / "manifest.json"

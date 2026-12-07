@@ -3,6 +3,7 @@
  * reads of each .xbf it built (its pieces), or a read's files. The account's object runs these one at a time
  * (`account.ts`). */
 
+import meshes from "../../builder/mesher.generated.json";
 import { DOCUMENT_KINDS, FORMAT, PIECE_ID_LENGTH, PIECE_KINDS, PIECES_FORMAT } from "../api/manifest";
 import { kindOf, named } from "../api/names";
 import { PACK_BYTES, packFile } from "../api/uploads";
@@ -203,7 +204,8 @@ export async function runBuild(env: Env, machine: Machine, job: BuildJob, answer
   }
 
   // The pieces a page reads, asked for where the Worker serves a page: the meshes this module's documents' last
-  // revisions hold for its module, which the machine names and need not make again.
+  // revisions hold as its machine meshes, whatever module they were made beside, which it names and need not make
+  // again.
   const limits = limitsOf(env);
   const producer = await pageModule(env);
   const before = new Map<string, ManifestFile>();
@@ -211,7 +213,7 @@ export async function runBuild(env: Env, machine: Machine, job: BuildJob, answer
     for (const row of made) {
       if (kindOf(row.name) !== "xbf") continue;
       const index = await storage.readPieces(job.account, row.id, row.revision);
-      if (index?.producer !== producer) continue;
+      if (index?.mesher !== MESHER) continue;
       for (const [id, entry] of Object.entries(index.pieces.mesh ?? {})) before.set(id, entry);
     }
   }
@@ -309,6 +311,12 @@ export async function runBuild(env: Env, machine: Machine, job: BuildJob, answer
   return result;
 }
 
+/** What makes the meshes of the pieces the Worker keeps, as the machine's image names it (cad's
+ * `kept.mesher_folder("native")`, which `scripts/generated/regenerate.py` writes in the builder's
+ * `mesher.generated.json` and the image carries): what decides their bytes, which changes with cad's meshing, not with
+ * the page's module. */
+export const MESHER: string = meshes.mesher;
+
 /** The SHA-256 of the module the Worker's page reads documents with (its view core's `libcad/manifest.json`), which
  * the pieces it keeps must be made for; null where it serves none. Kept for the isolate once found. */
 const modules = new WeakMap<object, Promise<string | null>>();
@@ -346,11 +354,11 @@ interface SaidPiece {
   stored?: number;
 }
 
-/** The pieces a build's machine sent, as its answer comes: each member said by the report, of the Worker's own
- * module, packed as it is into the account's packs back to back (`PACK_BYTES` each, a member across two where it
- * falls so), never inflated or compressed again; a document's index once its file is committed. A piece the report
- * does not say, or whose member is not as said, is not kept, and with it nothing of its document: the page derives
- * what it lacks. */
+/** The pieces a build's machine sent, as its answer comes: each member said by the report, its meshes made as the
+ * Worker's own machine makes them (`MESHER`) and its structures for the Worker's own module, packed as it is into the
+ * account's packs back to back (`PACK_BYTES` each, a member across two where it falls so), never inflated or compressed
+ * again; a document's index once its file is committed. A piece the report does not say, or whose member is not as
+ * said, is not kept, and with it nothing of its document: the page derives what it lacks. */
 class Pieces {
   /** Each sent piece's place, by its entry: its document, kind, id and what the report says of it. */
   private readonly entries = new Map<string, { document: string; piece: SaidPiece }>();
@@ -372,15 +380,18 @@ class Pieces {
   said(given: unknown): void {
     if (this.reported) return;
     this.reported = true;
-    if (!this.producer || !isRecord(given) || given.producer !== this.producer || !Array.isArray(given.documents)) return;
+    if (!this.producer || !isRecord(given) || given.mesher !== MESHER || !Array.isArray(given.documents)) return;
+    // An image made beside another page's module makes structures this one's page reads none of.
+    const structures = given.producer === this.producer;
     let stored = 0;
     for (const document of given.documents) {
       if (!isRecord(document) || typeof document.name !== "string" || typeof document.sha256 !== "string"
           || kindOf(document.name) !== "xbf" || this.documents.has(document.name) || !Array.isArray(document.pieces)) {
         continue;
       }
-      const pieces = document.pieces.filter(saidPiece);
-      if (pieces.length !== document.pieces.length) continue;
+      const listed = document.pieces.filter(saidPiece);
+      if (listed.length !== document.pieces.length) continue;
+      const pieces = listed.filter((piece) => structures || piece.kind !== "structure");
       const bytes = pieces.reduce((sum, piece) => sum + (piece.stored ?? 0), 0);
       if (stored + bytes > this.most) continue;
       stored += bytes;
@@ -457,7 +468,7 @@ class Pieces {
     for (const [key, [kind, entry]] of document.kept) {
       (pieces[kind as keyof typeof PIECE_KINDS] ??= {})[key.slice(kind.length + 1)] = entry;
     }
-    return { format: PIECES_FORMAT, producer: this.producer, document: sha256, pieces };
+    return { format: PIECES_FORMAT, producer: this.producer, mesher: MESHER, document: sha256, pieces };
   }
 
   private async closePack(): Promise<void> {

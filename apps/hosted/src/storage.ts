@@ -15,13 +15,16 @@ export interface ManifestFile {
   at: [pack: string, offset: number, length: number][];
 }
 
-/** What a page reads of a revision's document, which the machine made of it (`cad-pieces/1`): the module it was made
- * for (`producer`, its SHA-256), the SHA-256 of the document's file it was made of, and each piece by its kind and
+/** What a page reads of a revision's document, which the machine made of it (`cad-pieces/1`): the module its
+ * structure was made for (`producer`, its SHA-256), what made its meshes (`mesher`, as the builder's
+ * `mesher.generated.json` names it: what decides their bytes, which another module's page reads alike), the SHA-256
+ * of the document's file it was made of, and each piece by its kind and
  * the name a page asks for it by: its own bytes' SHA-256 and length, and where its gzip member lies, as a manifest's
  * file is kept. Kept beside the revision's manifest, its packs the revision's as the manifest's are. */
 export interface PiecesIndex {
   format: "cad-pieces/1";
   producer: string;
+  mesher: string;
   document: string;
   pieces: { structure?: Record<string, ManifestFile>; mesh?: Record<string, ManifestFile> };
 }

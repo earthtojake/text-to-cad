@@ -3,14 +3,15 @@ page's pieces of the documents it builds, which runs this after a build (``givin
 
     python -P -m cad._internal.pieces [--held FILE] [--most BYTES] XBF OUTDIR
 
-The file's version is the SHA-256 of its bytes, as a server of files names it. Each piece is written in OUTDIR as
-``<n>.gz``, one gzip member a piece that joins others (``joinable``), and said, once it is written, by a line of
-``OUTDIR/index.jsonl``: ``{"kind", "id", "file", "bytes", "sha256"}`` (the bytes and digest the piece's own), or, for
-a mesh named in ``--held`` (a JSON list of ids), ``{"kind", "id", "held": true}``, made by none. The last line is
-``{"complete": true}``, or ``{"complete": false, "over": true}`` where the members came to more than ``--most``
-bytes, and nothing more is made: a process stopped meanwhile leaves what it said. The process is made one no other of
-its user's may attach to or read the memory of (``PR_SET_DUMPABLE``): what a build's script left running is no
-author of what it says.
+The file's version is the SHA-256 of its bytes, as a server of files names it. The index's first line names the
+meshes' maker (``{"mesher"}``, ``kept.mesher_folder("native")``: what decides their bytes). Each piece is written in
+OUTDIR as ``<n>.gz``, one gzip member a piece that joins others (``joinable``), and said, once it is written, by a
+line of ``OUTDIR/index.jsonl``: ``{"kind", "id", "file", "bytes", "sha256"}`` (the bytes and digest the piece's
+own), or, for a mesh named in ``--held`` (a JSON list of ids), ``{"kind", "id", "held": true}``, made by none. The
+last line is ``{"complete": true}``, or ``{"complete": false, "over": true}`` where the members came to more than
+``--most`` bytes, and nothing more is made: a process stopped meanwhile leaves what it said. The process is made one
+no other of its user's may attach to or read the memory of (``PR_SET_DUMPABLE``): what a build's script left running
+is no author of what it says.
 """
 
 from __future__ import annotations
@@ -56,6 +57,7 @@ def undumpable() -> None:
 def collect(xbf: Path, out: Path, held: frozenset[str], most: int) -> bool:
     """Each piece of ``xbf`` written in ``out`` and said in its index, as the module says; whether all of them were."""
     from cad._engine.giving import page_pieces
+    from cad._engine.render.kept import mesher_folder
 
     version = hashlib.sha256(xbf.read_bytes()).hexdigest()
     out.mkdir(parents=True, exist_ok=True)
@@ -65,6 +67,7 @@ def collect(xbf: Path, out: Path, held: frozenset[str], most: int) -> bool:
             index.write(json.dumps(line) + "\n")
             index.flush()
 
+        say({"mesher": mesher_folder("native")})
         for number, (kind, ident, data) in enumerate(page_pieces(xbf, version, held)):
             if data is None:
                 say({"kind": kind, "id": ident, "held": True})

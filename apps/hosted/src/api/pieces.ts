@@ -14,6 +14,7 @@
 
 import { shareDown, shareGone } from "../abuse";
 import { refuse } from "../http";
+import { MESHER, pageModule } from "../objects/runs";
 import type { PiecesIndex } from "../storage";
 import type { Context } from "../worker";
 import { accountOf, storageOf } from "./common";
@@ -110,13 +111,20 @@ function indexOf(context: Context, account: string, file: string, revision: numb
   return index;
 }
 
-/** The answer of `asked` of `index`'s pieces, its members read with `read`. */
-function answered(context: Context, asked: Asked, index: PiecesIndex | null, read: PackRead): Response {
-  if (!index) return refuse("not_found", "This revision has no pieces: the page derives them itself.");
-  if (asked.producer !== index.producer) {
-    return refuse("conflict", "These pieces were made for another release's page: reload the page.");
+/** The answer of `asked` of `index`'s pieces, its members read with `read`: for this release's page alone, its
+ * structure where made for its module, its meshes where made as this release's machine makes them (`MESHER`),
+ * whatever module they were made beside. */
+async function answered(context: Context, asked: Asked, index: PiecesIndex | null, read: PackRead): Promise<Response> {
+  if (asked.producer !== await pageModule(context.env)) {
+    return refuse("conflict", "These pieces are for this release's page: reload the page.");
   }
-  const pieces = (index.pieces as Record<string, PiecesIndex["pieces"]["mesh"]>)[asked.kind] ?? {};
+  const structures = index?.producer === asked.producer;
+  const meshes = index?.mesher === MESHER;
+  if (!index || (!structures && !meshes)) {
+    return refuse("not_found", "This revision has no pieces this page reads: the page derives them itself.");
+  }
+  const readable = asked.kind === "structure" ? structures : asked.kind === "mesh" && meshes;
+  const pieces = (readable && (index.pieces as Record<string, PiecesIndex["pieces"]["mesh"]>)[asked.kind]) || {};
   const stream = streamOf(gzipOf(asked.ids, pieces, held(read)));
   const headers: Record<string, string> = {
     "Content-Type": "application/octet-stream",

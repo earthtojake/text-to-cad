@@ -5,7 +5,7 @@ import { afterEach, describe, expect, it } from "vitest";
 import WIRE from "../../../packages/core/src/lib/xbf/derived-wire.json";
 import { answering, crc32Combine } from "../src/api/pieces";
 import { newId } from "../src/ids";
-import { type BuildJob, pageModule, runBuild } from "../src/objects/runs";
+import { type BuildJob, MESHER, pageModule, runBuild } from "../src/objects/runs";
 import { at, HostedStorage, type ManifestFile, type PiecesIndex } from "../src/storage";
 import { call, crc32, inflated, joinable, manifestOf, ORIGIN, packed, pushed, sha256, upload } from "./hosted";
 import { fresh, machine } from "./machine";
@@ -13,6 +13,7 @@ import { ran } from "./main";
 import { tokenOf, tool } from "./mcp";
 
 const PRODUCER = "ab".repeat(32);
+const OTHER_MESHER = "0".repeat(20);
 const UTF8 = new TextEncoder();
 
 /** The bindings with a page whose module is `producer` (none: no page). */
@@ -39,14 +40,15 @@ async function sent(kind: "structure" | "mesh", id: string, content: string, ent
                    stored: member.byteLength }, member, entry };
 }
 
-/** The runner's answer of a build that wrote `arm.xbf` as `document`, with `pieces` of it made for `producer`. */
+/** The runner's answer of a build that wrote `arm.xbf` as `document`, with `pieces` of it made for `producer`, its
+ * meshes by `mesher`. */
 async function answer(document: string, pieces: Awaited<ReturnType<typeof sent>>[], held: string[] = [],
-                      producer = PRODUCER) {
+                      producer = PRODUCER, mesher = MESHER) {
   const sha = await sha256(document);
   return {
     report: ran({
       outputs: [{ name: "arm.xbf", kind: "xbf", bytes: UTF8.encode(document).byteLength, sha256: sha }],
-      pieces: { producer, documents: [{ name: "arm.xbf", sha256: sha, complete: true, pieces: [
+      pieces: { producer, mesher, documents: [{ name: "arm.xbf", sha256: sha, complete: true, pieces: [
         ...pieces.map((piece) => piece.said), ...held.map((id) => ({ kind: "mesh", id, held: true }))] }] },
     }),
     files: { "arm.xbf": document },
@@ -92,7 +94,8 @@ describe("a build's pieces", () => {
     const [request] = await machine(owner).requests();
     expect(request.request).toMatchObject({ pieces: { held: [], max_bytes: 256 * 1024 * 1024 } });
     const index = await first.storage.readPieces(owner, first.file, first.revision);
-    expect(index).toMatchObject({ format: "cad-pieces/1", producer: PRODUCER, document: await sha256("the arm, built") });
+    expect(index).toMatchObject({ format: "cad-pieces/1", producer: PRODUCER, mesher: MESHER,
+                                  document: await sha256("the arm, built") });
     expect(Object.keys(index!.pieces.structure!)).toEqual(["xbf:1:arm"]);
     expect(Object.keys(index!.pieces.mesh!).sort()).toEqual(["k1@T", "k2@T"]);
     // The members back to back in one pack, as sent.
@@ -114,6 +117,22 @@ describe("a build's pieces", () => {
     const named = await env.DB.prepare("SELECT revision FROM revision_packs WHERE file = ?1 AND pack = ?2 ORDER BY revision")
       .bind(second.file, pack).all<{ revision: number }>();
     expect(named.results.map((row) => row.revision)).toEqual([1, 2]);
+
+    // Built by an image beside another page's module: its meshes are kept, made as this machine makes them, and
+    // the meshes held follow them; its structure is none of this page's.
+    await machine(owner).plan(await answer("the arm, built by another image",
+      [await sent("structure", "xbf:3:arm", "another module's structure", "pieces/0"),
+       await sent("mesh", "k3@T", "mesh of three", "pieces/1")], ["k1@T"], "cd".repeat(32)));
+    const third = await built(job, served(PRODUCER));
+    const beside = await third.storage.readPieces(owner, third.file, third.revision);
+    expect(beside).toMatchObject({ producer: PRODUCER, mesher: MESHER });
+    expect(beside!.pieces.structure).toBeUndefined();
+    expect(Object.keys(beside!.pieces.mesh!).sort()).toEqual(["k1@T", "k3@T"]);
+    // A revision whose meshes another mesher made holds none the machine may name.
+    await env.FILES.put(at.pieces(owner, third.file, third.revision), JSON.stringify({ ...beside, mesher: OTHER_MESHER }));
+    await machine(owner).plan(await answer("the arm, built once more", []));
+    await built(job, served(PRODUCER));
+    expect((await machine(owner).requests())[3].request).toMatchObject({ pieces: { held: [] } });
   });
 
   it("are neither asked for nor kept where the Worker serves no page, and a build that sends none is kept as ever", async () => {
@@ -133,12 +152,14 @@ describe("a build's pieces", () => {
     expect(await kept.storage.readPieces(owner, kept.file, kept.revision)).toBeNull();
   });
 
-  it("are left out, the document kept, where made for another module, not as said, or past the build's most", async () => {
+  it("are left out, the document kept, where meshed otherwise, made for another module, not as said, or past the build's most", async () => {
     const owner = await fresh();
     const job = await moduleOf(owner);
     const good = () => sent("mesh", "k1@T", "mesh of one", "pieces/0");
     const cases: [string, Awaited<ReturnType<typeof answer>>, Partial<typeof env>?][] = [
-      ["another module's", await answer("one", [await good()], [], "cd".repeat(32))],
+      ["another mesher's", await answer("one", [await good()], [], PRODUCER, OTHER_MESHER)],
+      ["another module's structure alone", await answer("one'", [await sent("structure", "xbf:1:arm", "s", "pieces/0")],
+                                                        [], "cd".repeat(32))],
       ["a member longer than said", await (async () => {
         const made = await answer("two", [await good()]);
         made.pieces["pieces/0"] = new Uint8Array([...made.pieces["pieces/0"], 0]);
@@ -192,9 +213,9 @@ const MADE: Record<string, string> = {
 };
 
 /** A document of the account's own, committed with the pieces `held` (by kind, each id's bytes in hex) made for
- * `producer`, each its member as the machine makes it, all in one pack: its id. */
+ * `producer` and by `mesher`, each its member as the machine makes it, all in one pack: its id. */
 async function withPieces(owner: string, held: Record<string, Record<string, string>> = WIRE.held,
-                          producer = WIRE.producer, name = "arm.xbf") {
+                          producer = WIRE.producer, name = "arm.xbf", mesher = MESHER) {
   const { packs, files } = await packed([[name, `the document ${name}`]]);
   const named = Object.entries(held).flatMap(([kind, ids]) => Object.entries(ids).map(([id, hex]) => ({ kind, id, hex })));
   const made = await packed(await Promise.all(named.map(async ({ hex }) => [hex, {
@@ -206,10 +227,15 @@ async function withPieces(owner: string, held: Record<string, Record<string, str
     const bytes = fromHex(hex);
     (pieces[kind] ??= {})[id] = { sha256: await sha256(bytes), bytes: bytes.byteLength, at: made.files[hex].at };
   }
-  const index: PiecesIndex = { format: "cad-pieces/1", producer, document: files[name].sha256, pieces };
+  const index: PiecesIndex = { format: "cad-pieces/1", producer, mesher, document: files[name].sha256, pieces };
   const committed = await new HostedStorage(env, ORIGIN).commit(owner, name, manifestOf(files) as never, null, undefined, index);
   expect(committed).toMatchObject({ ok: true, pieces: true });
   return (committed as { entry: { id: string; revision: number } }).entry;
+}
+
+/** A read of pieces at `path`, of a Worker whose page's module is `module`. */
+function piecesAt(path: string, init: Parameters<typeof call>[1] = {}, module: string | null = WIRE.producer) {
+  return call(path, { ...init, bindings: served(module) });
 }
 
 /** A read's query: `producer`, `kind` and each name. */
@@ -222,12 +248,24 @@ describe("a revision's pieces, read", () => {
     const owner = await fresh();
     const entry = await withPieces(owner);
     const share = await (await call("/v1/shares", { method: "POST", as: owner, body: { source: entry.id } })).json<{ id: string }>();
+    // A read that says what kept its pieces (`kept_by`: another module, and a mesher the same or another) reads a
+    // document committed so.
+    const keptBy = new Map<string, { id: string; share: string }>([["", { id: entry.id, share: share.id }]]);
     for (const read of WIRE.reads as { about: string; kind: string; ids?: string[]; many?: number; producer?: string;
-                                       answer_bytes?: number; status: number; answer?: string }[]) {
+                                       answer_bytes?: number; status: number; answer?: string;
+                                       kept_by?: { producer?: string; mesher: "same" | "other" } }[]) {
       const ids = read.ids ?? Array.from({ length: read.many! }, (_, at) => `n${at}`);
       answering.answerBytes = read.answer_bytes ?? ANSWER_BYTES;
-      for (const answer of [await call(`/v1/documents/${entry.id}/pieces${query(read.kind, ids, read.producer)}`, { as: `${owner} cad:read` }),
-                            await call(`/v1/shares/${share.id}/pieces${query(read.kind, ids, read.producer)}`)]) {
+      const key = read.kept_by ? `${read.kept_by.producer ?? WIRE.producer} ${read.kept_by.mesher}` : "";
+      if (!keptBy.has(key)) {
+        const kept = await withPieces(owner, WIRE.held, read.kept_by!.producer ?? WIRE.producer, `${keptBy.size}.xbf`,
+                                      read.kept_by!.mesher === "same" ? MESHER : OTHER_MESHER);
+        const shared = await (await call("/v1/shares", { method: "POST", as: owner, body: { source: kept.id } })).json<{ id: string }>();
+        keptBy.set(key, { id: kept.id, share: shared.id });
+      }
+      const document = keptBy.get(key)!;
+      for (const answer of [await piecesAt(`/v1/documents/${document.id}/pieces${query(read.kind, ids, read.producer)}`, { as: `${owner} cad:read` }),
+                            await piecesAt(`/v1/shares/${document.share}/pieces${query(read.kind, ids, read.producer)}`)]) {
         expect(answer.status, read.about).toBe(read.status);
         if (read.status === 200) {
           expect(toHex(new Uint8Array(await answer.arrayBuffer())), read.about).toBe(read.answer);
@@ -243,7 +281,7 @@ describe("a revision's pieces, read", () => {
     const owner = await fresh();
     const entry = await withPieces(owner);
     const ids = ["fedcba9876543210fedcba9876543210@0.25-28.5", "none@0.25-28.5", "0123456789abcdef0123456789abcdef@0.25-28.5"];
-    const answer = await call(`/v1/documents/${entry.id}/pieces${query("mesh", ids)}`,
+    const answer = await piecesAt(`/v1/documents/${entry.id}/pieces${query("mesh", ids)}`,
                               { as: owner, headers: { "Accept-Encoding": "gzip, deflate, br" } });
     expect(answer.headers.get("content-encoding")).toBe("gzip");
     const gzip = new Uint8Array(await answer.arrayBuffer());
@@ -256,7 +294,7 @@ describe("a revision's pieces, read", () => {
     expect(trailer.getUint32(0, true)).toBe(crc32(read));
     expect(trailer.getUint32(4, true)).toBe(read.byteLength);
     // A client that takes no gzip has the answer itself.
-    const plain = await call(`/v1/documents/${entry.id}/pieces${query("mesh", ids)}`, { as: owner, headers: { "Accept-Encoding": "identity" } });
+    const plain = await piecesAt(`/v1/documents/${entry.id}/pieces${query("mesh", ids)}`, { as: owner, headers: { "Accept-Encoding": "identity" } });
     expect(plain.headers.get("content-encoding")).toBeNull();
     expect(toHex(new Uint8Array(await plain.arrayBuffer()))).toBe(WIRE.reads[0].answer);
   });
@@ -268,7 +306,7 @@ describe("a revision's pieces, read", () => {
     const ids = WIRE.reads[0].ids!;
     // The runtime's own client asks gzip and inflates what says it is: the answer, once.
     const answer = await SELF.fetch(`${ORIGIN}/v1/shares/${share.id}/pieces${query("mesh", ids)}`,
-                                    { headers: { "Accept-Encoding": "gzip" } });
+                                    { headers: { "Accept-Encoding": "gzip", "Cad-Test-Page-Module": WIRE.producer } });
     expect(answer.status).toBe(200);
     expect(answer.headers.get("content-encoding")).toBe("gzip");
     expect(toHex(new Uint8Array(await answer.arrayBuffer()))).toBe(WIRE.reads[0].answer);
@@ -286,9 +324,9 @@ describe("a revision's pieces, read", () => {
     const big = "ab".repeat(3000);
     const entry = await withPieces(owner, { mesh: { "k1@T": big, "k2@T": "cd".repeat(10), "k3@T": "ef" } });
     answering.answerBytes = 1000;
-    const answer = await call(`/v1/documents/${entry.id}/pieces${query("mesh", ["k1@T", "k2@T", "none@T"])}`, { as: owner });
+    const answer = await piecesAt(`/v1/documents/${entry.id}/pieces${query("mesh", ["k1@T", "k2@T", "none@T"])}`, { as: owner });
     expect(toHex(new Uint8Array(await answer.arrayBuffer()))).toBe(`b80b0000${big}feffffff${"feffffff"}`);
-    const next = await call(`/v1/documents/${entry.id}/pieces${query("mesh", ["k2@T", "none@T", "k3@T"])}`, { as: owner });
+    const next = await piecesAt(`/v1/documents/${entry.id}/pieces${query("mesh", ["k2@T", "none@T", "k3@T"])}`, { as: owner });
     expect(toHex(new Uint8Array(await next.arrayBuffer()))).toBe(`0a000000${"cd".repeat(10)}ffffffff01000000ef`);
   });
 
@@ -298,28 +336,32 @@ describe("a revision's pieces, read", () => {
     const mesh = query("mesh", ["0123456789abcdef0123456789abcdef@0.25-28.5"]);
     const share = await (await call("/v1/shares", { method: "POST", as: owner, body: { source: entry.id } })).json<{ id: string }>();
     // Another account reads no document of this one's; a session of the owner's own does (the route takes a cookie).
-    expect((await call(`/v1/documents/${entry.id}/pieces${mesh}`, { as: await fresh() })).status).toBe(404);
-    expect((await call(`/v1/documents/${entry.id}/pieces${mesh}&revision=1`, { as: owner })).status).toBe(200);
-    expect((await call(`/v1/documents/${entry.id}/pieces${mesh}&revision=2`, { as: owner })).status).toBe(400);
-    expect((await call(`/v1/documents/${entry.id}/pieces${mesh}&revision=x`, { as: owner })).status).toBe(400);
-    expect((await call(`/v1/shares/${share.id}/pieces${mesh}&revision=1`)).status).toBe(200);
+    expect((await piecesAt(`/v1/documents/${entry.id}/pieces${mesh}`, { as: await fresh() })).status).toBe(404);
+    expect((await piecesAt(`/v1/documents/${entry.id}/pieces${mesh}&revision=1`, { as: owner })).status).toBe(200);
+    expect((await piecesAt(`/v1/documents/${entry.id}/pieces${mesh}&revision=2`, { as: owner })).status).toBe(400);
+    expect((await piecesAt(`/v1/documents/${entry.id}/pieces${mesh}&revision=x`, { as: owner })).status).toBe(400);
+    expect((await piecesAt(`/v1/shares/${share.id}/pieces${mesh}&revision=1`)).status).toBe(200);
 
     // A next revision with none: 404, the first's still read; the share is of the first until shared again.
     const { packs, files } = await packed([["arm.xbf", "the next arm"]]);
     await upload(owner, packs);
     expect((await call("/v1/files/arm.xbf", { method: "PUT", as: owner, body: manifestOf(files) })).status).toBe(200);
-    expect((await call(`/v1/documents/${entry.id}/pieces${mesh}`, { as: owner })).status).toBe(404);
-    expect((await call(`/v1/documents/${entry.id}/pieces${mesh}&revision=1`, { as: owner })).status).toBe(200);
-    expect((await call(`/v1/shares/${share.id}/pieces${mesh}`)).status).toBe(200);
-    expect((await call(`/v1/shares/${share.id}/pieces${mesh}&revision=2`)).status).toBe(404);
+    expect((await piecesAt(`/v1/documents/${entry.id}/pieces${mesh}`, { as: owner })).status).toBe(404);
+    expect((await piecesAt(`/v1/documents/${entry.id}/pieces${mesh}&revision=1`, { as: owner })).status).toBe(200);
+    expect((await piecesAt(`/v1/shares/${share.id}/pieces${mesh}`)).status).toBe(200);
+    expect((await piecesAt(`/v1/shares/${share.id}/pieces${mesh}&revision=2`)).status).toBe(404);
     expect((await call("/v1/shares", { method: "POST", as: owner, body: { source: entry.id } })).status).toBe(200);
-    expect((await call(`/v1/shares/${share.id}/pieces${mesh}`)).status).toBe(404);
+    expect((await piecesAt(`/v1/shares/${share.id}/pieces${mesh}`)).status).toBe(404);
+
+    // A page of another module than this release's, or of a release that serves none, is refused.
+    expect((await piecesAt(`/v1/documents/${entry.id}/pieces${mesh}`, { as: owner }, "cd".repeat(32))).status).toBe(409);
+    expect((await piecesAt(`/v1/documents/${entry.id}/pieces${mesh}`, { as: owner }, null)).status).toBe(409);
 
     // Facts are none of the service's.
     const other = await withPieces(owner, WIRE.held, WIRE.producer, "other.xbf");
-    const facts = await call(`/v1/documents/${other.id}/pieces${query("fact", ["k/face/3"])}`, { as: owner });
+    const facts = await piecesAt(`/v1/documents/${other.id}/pieces${query("fact", ["k/face/3"])}`, { as: owner });
     expect(toHex(new Uint8Array(await facts.arrayBuffer()))).toBe("ffffffff");
-    expect((await call(`/v1/shares/${"A".repeat(22)}/pieces${mesh}`)).status).toBe(404);
+    expect((await piecesAt(`/v1/shares/${"A".repeat(22)}/pieces${mesh}`)).status).toBe(404);
   });
 
   it("of a share taken down, or of a suspended account's, are gone", async () => {
@@ -328,11 +370,11 @@ describe("a revision's pieces, read", () => {
     const mesh = query("mesh", ["0123456789abcdef0123456789abcdef@0.25-28.5"]);
     const share = await (await call("/v1/shares", { method: "POST", as: owner, body: { source: entry.id } })).json<{ id: string }>();
     await env.DB.prepare("UPDATE accounts SET suspended = ?2 WHERE id = ?1").bind(owner, new Date().toISOString()).run();
-    expect((await call(`/v1/shares/${share.id}/pieces${mesh}`)).status).toBe(410);
+    expect((await piecesAt(`/v1/shares/${share.id}/pieces${mesh}`)).status).toBe(410);
     await env.DB.prepare("UPDATE accounts SET suspended = NULL WHERE id = ?1").bind(owner).run();
-    expect((await call(`/v1/shares/${share.id}/pieces${mesh}`)).status).toBe(200);
+    expect((await piecesAt(`/v1/shares/${share.id}/pieces${mesh}`)).status).toBe(200);
     await env.DB.prepare("INSERT INTO takedowns (share, created) VALUES (?1, ?2)").bind(share.id, new Date().toISOString()).run();
-    expect((await call(`/v1/shares/${share.id}/pieces${mesh}`)).status).toBe(410);
+    expect((await piecesAt(`/v1/shares/${share.id}/pieces${mesh}`)).status).toBe(410);
   });
 
   it("go through cad_http in the gzip the route made, with their query, as the owner's and a share's", async () => {
@@ -343,7 +385,7 @@ describe("a revision's pieces, read", () => {
     for (const [token, path] of [[await tokenOf(owner, ["cad:read"]), `/v1/documents/${entry.id}/pieces`],
                                  [await tokenOf(await fresh(), ["cad:read"]), `/v1/shares/${share.id}/pieces`]]) {
       const result = await tool(token, "cad_http", { method: "GET", url: `http://cad.invalid${path}${query(read.kind, read.ids!)}`,
-                                                     headers: { range: "bytes=0-4194303" }, body: "" });
+                                                     headers: { range: "bytes=0-4194303" }, body: "" }, served(WIRE.producer));
       const reply = result.structuredContent as Record<string, any>;
       expect(reply).toMatchObject({ status: 200, encoding: "gzip" });
       const bytes = Uint8Array.from(atob(reply.body), (character) => character.charCodeAt(0));

@@ -6,9 +6,11 @@
     "little-endian, of the piece's length (4294967295: none held; 4294967294: left for the next read, as is each name",
     "after a piece that would take the answer, its lengths among them, past `answer_bytes`, the answer's first piece",
     "but), then its bytes. A read names `producer` unless it says another, and `many` names (`n0`, `n1`, ...) where it",
-    "says so. Held to it: the page's names and its client (packages/core: xbfDocument.js, derivedClient.js), the local",
-    "viewer's store and names (cad._viewer.derived, cad._engine.giving) and the hosted service's pieces",
-    "(apps/hosted: api/pieces.ts)."
+    "says so. A read that says `kept_by` reads `held` as kept beside its `producer` (where given another) and meshed",
+    "by the same mesher as the server's or another (what decides a mesh's bytes, which pages of every module read",
+    "alike): a server that keeps them so answers it, one that does not need not. Held to it: the page's names and its",
+    "client (packages/core: xbfDocument.js, derivedClient.js), the local viewer's store and names (cad._viewer.derived,",
+    "cad._engine.giving) and the hosted service's pieces (apps/hosted: api/pieces.ts)."
   ],
   "producer": "abababababababababababababababababababababababababababababababab",
   "limits": {
@@ -120,6 +122,70 @@
         "0123456789abcdef0123456789abcdef@0.25-28.5"
       ],
       "status": 409
+    },
+    {
+      "about": "kept beside another module, made as this release meshes: its meshes are read, as made of the same bytes",
+      "kept_by": {
+        "producer": "cdcdcdcdcdcdcdcdcdcdcdcdcdcdcdcdcdcdcdcdcdcdcdcdcdcdcdcdcdcdcdcd",
+        "mesher": "same"
+      },
+      "kind": "mesh",
+      "ids": [
+        "fedcba9876543210fedcba9876543210@0.25-28.5",
+        "none@0.25-28.5",
+        "0123456789abcdef0123456789abcdef@0.25-28.5"
+      ],
+      "status": 200,
+      "answer": "0f000000746865206d657368206f662074776fffffffff0b0000006d657368206f66206f6e65"
+    },
+    {
+      "about": "kept beside another module: its structure is none of this page's",
+      "kept_by": {
+        "producer": "cdcdcdcdcdcdcdcdcdcdcdcdcdcdcdcdcdcdcdcdcdcdcdcdcdcdcdcdcdcdcdcd",
+        "mesher": "same"
+      },
+      "kind": "structure",
+      "ids": [
+        "xbf:ddf7ff5ebd9d66ce161466c1c0262430fa04de32b0e420ee3f489e2e2112e386:arm"
+      ],
+      "status": 200,
+      "answer": "ffffffff"
+    },
+    {
+      "about": "kept for this module, meshed otherwise: its structure is read, its meshes are none",
+      "kept_by": {
+        "mesher": "other"
+      },
+      "kind": "structure",
+      "ids": [
+        "xbf:ddf7ff5ebd9d66ce161466c1c0262430fa04de32b0e420ee3f489e2e2112e386:arm"
+      ],
+      "status": 200,
+      "answer": "110000007b2270726f746f7479706573223a5b5d7d"
+    },
+    {
+      "about": "kept for this module, meshed otherwise: its meshes are none",
+      "kept_by": {
+        "mesher": "other"
+      },
+      "kind": "mesh",
+      "ids": [
+        "0123456789abcdef0123456789abcdef@0.25-28.5"
+      ],
+      "status": 200,
+      "answer": "ffffffff"
+    },
+    {
+      "about": "kept beside another module and meshed otherwise: nothing this page reads",
+      "kept_by": {
+        "producer": "cdcdcdcdcdcdcdcdcdcdcdcdcdcdcdcdcdcdcdcdcdcdcdcdcdcdcdcdcdcdcdcd",
+        "mesher": "other"
+      },
+      "kind": "mesh",
+      "ids": [
+        "0123456789abcdef0123456789abcdef@0.25-28.5"
+      ],
+      "status": 404
     },
     {
       "about": "a kind that is none is refused",

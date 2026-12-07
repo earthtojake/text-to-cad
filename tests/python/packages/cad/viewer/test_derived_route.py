@@ -312,6 +312,10 @@ class DerivedRouteTestCase(unittest.TestCase):
             for ident, data in pieces_held.items():
                 self.assertEqual(self.served.put(kind, ident, bytes.fromhex(data), module=wire["producer"])[0], 200)
         for read in wire["reads"]:
+            if "kept_by" in read:
+                # Pieces kept beside another module or meshed otherwise: kept here in that module's or mesher's own
+                # folder, which a put of this table's does not reach (the wheel's test above holds those).
+                continue
             idents = read.get("ids") or [f"n{at}" for at in range(read.get("many", 0))]
             producer = read.get("producer", wire["producer"])
             with self.subTest(read["about"]), \

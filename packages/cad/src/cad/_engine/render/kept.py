@@ -182,12 +182,29 @@ def page_meshes(module: str, carried: str | None) -> str:
     what decides a mesh's bytes (``mesh_format.meshed_by``, made by the ``wasm`` mesher), which every install whose
     module meshes the same bytes shares; else -- a checkout's module, built again as its sources change, or another
     build a viewer was pointed at -- the module's own (``page_reader``)."""
-    from cad._engine.mesh_format import meshed_by
     from cad._engine.render.stills import _wheel
 
     if not _wheel() or module != carried:
         return page_reader(module)
-    return reader_folder(json.dumps(meshed_by("wasm")).encode("utf-8"))
+    return mesher_folder("wasm")
+
+
+def mesher_folder(mesher: str) -> str:
+    """The folder the meshes ``mesher`` makes are kept in where only what decides their bytes names it
+    (``mesh_format.meshed_by``): every install whose ``mesher`` meshes the same bytes keeps them there, and a server
+    that keeps a page's meshes names them by it (``meshes_json``)."""
+    from cad._engine.mesh_format import meshed_by
+
+    return reader_folder(json.dumps(meshed_by(mesher)).encode("utf-8"))
+
+
+def meshes_json() -> str:
+    """What names the meshes a wheel's library makes (``mesher_folder("native")``), as the hosted service's machine and
+    its Worker both read it (``apps/hosted/builder/mesher.generated.json``): a revision's meshes are answered to a page
+    while the service's library meshes the same bytes, whatever module of the page made them kept."""
+    from cad._engine.mesh_format import meshed_by
+
+    return json.dumps({"meshed_by": meshed_by("native"), "mesher": mesher_folder("native")}, indent=2) + "\n"
 
 
 class Shapes(Mapping):

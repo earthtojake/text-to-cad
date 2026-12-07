@@ -193,6 +193,10 @@ test('each answer derived-wire.json holds a server to reads as the pieces it hol
   for (const read of WIRE.reads) {
     const ids = read.ids ?? Array.from({ length: read.many }, (_, at) => `n${at}`);
     const producer = read.producer ?? WIRE.producer;
+    // What the read finds: a structure kept for its module, a mesh made by the server's mesher.
+    const { kept_by: keptBy } = read;
+    const readable = !keptBy || (read.kind === 'structure' ? (keptBy.producer ?? producer) === producer : keptBy.mesher === 'same');
+    const held = readable ? WIRE.held[read.kind] : undefined;
     if (read.status === 200) {
       // A piece that would take the answer, its lengths among them, past `answer_bytes` is left for the next read with
       // every name after it, the answer's first piece but.
@@ -200,7 +204,7 @@ test('each answer derived-wire.json holds a server to reads as the pieces it hol
       let pieces = 0;
       let later = false;
       const expected = ids.map((id) => {
-        const hex = WIRE.held[read.kind]?.[id];
+        const hex = held?.[id];
         later ||= read.answer_bytes !== undefined && hex !== undefined && pieces > 0 && size + 4 + hex.length / 2 > read.answer_bytes;
         if (later) return 'later';
         size += 4 + (hex === undefined ? 0 : hex.length / 2);
@@ -220,7 +224,7 @@ test('each answer derived-wire.json holds a server to reads as the pieces it hol
     } });
     const some = ids.slice(0, 128);
     const found = await store.read(producer, read.kind, some);
-    assert.deepEqual(found.map(hexOf), some.map(id => (read.status === 200 ? WIRE.held[read.kind]?.[id] : undefined)), read.about);
+    assert.deepEqual(found.map(hexOf), some.map(id => (read.status === 200 ? held?.[id] : undefined)), read.about);
     assert.deepEqual(asked, some.length ? [[producer, read.kind, some]] : [], read.about);
   }
 });

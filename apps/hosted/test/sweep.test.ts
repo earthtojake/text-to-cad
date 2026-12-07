@@ -54,8 +54,8 @@ describe("the sweep", () => {
     const { packs, files } = await packed([["p.xbf", "revision one"]]);
     const pieces = await packed([["xbf:1:p", "its structure"]]);
     await upload(owner, [...packs, ...pieces.packs]);
-    const index = { format: "cad-pieces/1" as const, producer: "ab".repeat(32), document: files["p.xbf"].sha256,
-                    pieces: { structure: pieces.files } };
+    const index = { format: "cad-pieces/1" as const, producer: "ab".repeat(32), mesher: "0".repeat(20),
+                    document: files["p.xbf"].sha256, pieces: { structure: pieces.files } };
     const storage = new HostedStorage(env, "https://cad.fun");
     const committed = await storage.commit(owner, "p.xbf", manifestOf(files) as never, null, undefined, index);
     expect(committed).toMatchObject({ ok: true, pieces: true });

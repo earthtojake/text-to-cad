@@ -11,18 +11,20 @@ Routes, one run at a time (the account's object never sends two; a second is `40
   runs as `cad run <name>` runs it, in this environment (`python -P -m cad._internal.program <name>`), its models'
   reports read from the library's sink (`CAD_REPORTS`), never from its output. Answers a tar: `report.json`, then each
   file the run wrote or changed of a document's kind, at `out/<name>`, then, where the request asked for them
-  (`"pieces": {"held": [<mesh id>, ...], "max_bytes"}`) and the image names the page's module
-  (`--producer`), what a page reads of each `.xbf` it kept, at `pieces/<n>` (`pieces`, below).
+  (`"pieces": {"held": [<mesh id>, ...], "max_bytes"}`) and the image names the page's module (`--producer`) and its
+  library's meshes (`--mesher`), what a page reads of each `.xbf` it kept, at `pieces/<n>` (`pieces`, below).
 - `POST /verb`: the same tar, `request.json` holding `{"argv": [...], "seconds", "max_bytes"}`: `cad ARGV` (inspect,
   snapshot, dfm or export) in the working folder. Answers `report.json` (the command's exit, output and JSON), then
   every file it wrote or changed, at `out/<name>`.
 - `POST /stop`: the run going now, stopped as its cap stops it.
 
-The pieces of a build (`report.json`'s `pieces`: `{"producer", "documents": [{"name", "sha256", "complete",
+The pieces of a build (`report.json`'s `pieces`: `{"producer", "mesher", "documents": [{"name", "sha256", "complete",
 "pieces": [{"kind", "id", "entry", "bytes", "sha256", "stored"} | {"kind", "id", "held": true}]}]}`): of each `.xbf`
 the build kept, in a process of its own started from a copy of the file whose SHA-256 is the one the report gives it
 (`python -P -m cad._internal.pieces`), the document's structure and its parts' meshes as a page names and reads them,
-by the module the image's page serves (`producer`, its SHA-256), each one gzip member at its `entry`, its own `bytes`
+the structure for the module the image's page serves (`producer`, its SHA-256), the meshes named by what decides
+their bytes (`mesher`: the image's `mesher.generated.json`, which the process that makes them names alike, or none is
+sent), each one gzip member at its `entry`, its own `bytes`
 and `sha256`, its member's length `stored`; a mesh `held` (the request named it) is named, not sent. They take what is
 left of the run's `seconds`, PIECE_SECONDS at most, and a document's `complete` is false where its time ran out first;
 a document whose members would pass what is left of `max_bytes` has none. A build stopped or kept whole for its size
@@ -76,6 +78,8 @@ MAX_REQUEST_BYTES = 300 * 1024 * 1024
 PIECE_SECONDS = 60.0
 # Where the image keeps its page's module's manifest (`libcad/manifest.json` of the viewer the service serves).
 PRODUCER = Path("/opt/cad/libcad-manifest.json")
+# What names the meshes the image's library makes (`cad._engine.render.kept.meshes_json`).
+MESHER = Path("/opt/cad/mesher.generated.json")
 # The environment's mark on every process a run starts.
 MARK = "CAD_RUNNER_RUN"
 # The answer to a run the machine's stop ended: its caller sends it again.
@@ -95,12 +99,15 @@ class Stopping(Exception):
 class Runner:
     """The working folder, the run going (one at a time), and how a run is started and stopped."""
 
-    def __init__(self, work: Path, python: str, scratch: Path, producer: str | None = None) -> None:
+    def __init__(self, work: Path, python: str, scratch: Path, producer: str | None = None,
+                 mesher: str | None = None) -> None:
         self.work = work
         self.python = python
         self.scratch = scratch
         # The SHA-256 of the module the page that reads a build's pieces runs; None: no pieces are made.
         self.producer = producer
+        # What names the meshes this image's library makes, as the image says it; None: no pieces are made.
+        self.mesher = mesher
         # The members of the run going's pieces, by their entries in its answer.
         self.piece_files: list[tuple[str, Path]] = []
         # Held by the run going, which `/health` calls busy. It is let go once the run is over and before its answer
@@ -303,7 +310,7 @@ class Runner:
         self.piece_files = []
         report, outputs = self.build(request)
         asked = request.get("pieces")
-        if isinstance(asked, dict) and self.producer and outputs:
+        if isinstance(asked, dict) and self.producer and self.mesher and outputs:
             report["pieces"] = self.pieces(outputs, asked, seconds_of(request) - (time.monotonic() - started))
             if self.stopped:  # stopped while its pieces were made: the build was stopped
                 report["error"] = {"reason": "cancelled", "message": "the build was stopped"}
@@ -393,11 +400,12 @@ class Runner:
                 left -= stored
             documents.append({"name": output["name"], "sha256": output["sha256"], "complete": complete,
                               "pieces": pieces})
-        return {"producer": self.producer, "documents": documents}
+        return {"producer": self.producer, "mesher": self.mesher, "documents": documents}
 
     def collect(self, xbf: Path, out: Path, held: Path, most: int, seconds: float) -> tuple[list[dict[str, Any]], bool] | None:
         """The pieces of `xbf` made in `out` by a process of its own, stopped past `seconds`: each said, and whether
-        that was all of them; None where it was stopped as the run is, or its members came to more than `most`."""
+        that was all of them; None where it was stopped as the run is, its members came to more than `most`, or it
+        names its meshes otherwise than the image does."""
         env = {**os.environ, MARK: self.mark, "PYTHONDONTWRITEBYTECODE": "1", "CAD_TELEMETRY": "0",
                "CAD_UPDATE_CHECK": "0", "CAD_READER": "0"}
         command = [self.python, "-P", "-m", "cad._internal.pieces", "--held", str(held), "--most", str(most), str(xbf),
@@ -423,12 +431,18 @@ class Runner:
         if self.stopped:
             return None
         said: list[dict[str, Any]] = []
+        named = False
         index = out / "index.jsonl"
         for text in index.read_text(encoding="utf-8").splitlines() if index.exists() else []:
             try:
                 line = json.loads(text)
             except ValueError:
                 break  # its last line, cut where the process was stopped
+            if not named:  # its first line names its meshes as the image does, or none of it is sent
+                if line.get("mesher") != self.mesher:
+                    return None
+                named = True
+                continue
             if "complete" in line:
                 return (None if line.get("over") else (said, bool(line["complete"])))
             if isinstance(line.get("id"), str) and line.get("kind") in ("structure", "mesh") and \
@@ -590,6 +604,15 @@ def producer_of(manifest: Path) -> str | None:
     return named if isinstance(named, str) and re.fullmatch(r"[0-9a-f]{64}", named) else None
 
 
+def mesher_of(path: Path) -> str | None:
+    """What `mesher.generated.json` names the image's library's meshes by; None for no file, or one that names none."""
+    try:
+        named = json.loads(path.read_text(encoding="utf-8"))["mesher"]
+    except (OSError, ValueError, KeyError, TypeError):
+        return None
+    return named if isinstance(named, str) and re.fullmatch(r"[0-9a-f]{20}", named) else None
+
+
 def seconds_of(request: dict[str, Any]) -> float:
     seconds = request.get("seconds")
     return float(seconds) if isinstance(seconds, (int, float)) and seconds > 0 else 300.0
@@ -694,6 +717,9 @@ def main(argv: list[str] | None = None) -> None:
     parser.add_argument("--python", default=sys.executable, help="the Python cad is installed in")
     parser.add_argument("--max-processes", type=int, default=0, help="RLIMIT_NPROC for the runs (0: unchanged)")
     parser.add_argument("--max-file-bytes", type=int, default=0, help="RLIMIT_FSIZE for the runs (0: unchanged)")
+    parser.add_argument("--mesher", type=Path, default=MESHER,
+                        help="what names the meshes the image's library makes (mesher.generated.json); none there: a "
+                             "build makes no pieces")
     parser.add_argument("--producer", type=Path, default=PRODUCER,
                         help="the page's module's manifest (libcad/manifest.json), whose SHA-256 a build's pieces are "
                              "made for; none there: a build makes none")
@@ -702,7 +728,7 @@ def main(argv: list[str] | None = None) -> None:
         if value > 0:
             resource.setrlimit(limit, (value, value))
     scratch = args.scratch or Path(tempfile.mkdtemp(prefix="cad-runner-"))
-    runner = Runner(args.work.resolve(), args.python, scratch, producer_of(args.producer))
+    runner = Runner(args.work.resolve(), args.python, scratch, producer_of(args.producer), mesher_of(args.mesher))
     server = ThreadingHTTPServer((args.host, args.port), handler(runner))
 
     def close() -> None:
