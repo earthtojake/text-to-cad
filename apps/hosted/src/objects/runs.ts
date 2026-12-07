@@ -219,7 +219,8 @@ export async function runBuild(env: Env, machine: Machine, job: BuildJob, answer
       const index = await storage.readPieces(job.account, row.id, row.revision);
       if (index?.mesher !== MESHER) continue;
       for (const [id, entry] of Object.entries(index.pieces.mesh ?? {})) {
-        if (before.size < PIECES_MOST) before.set(id, entry);
+        // One an index kept under other bounds (an earlier release's) is not named: the new index would not keep it.
+        if (before.size < PIECES_MOST && heldable(id, entry)) before.set(id, entry);
       }
     }
   }
@@ -602,4 +603,12 @@ export async function runRead(env: Env, machine: Machine, job: ReadJob, answered
     exit: report.exit as number | null, seconds: report.seconds as number, stdout: report.stdout as string,
     stderr: report.stderr as string, json: report.json, files, error: report.error as BuildError | null,
   };
+}
+
+/** Whether a mesh of an earlier revision's index may be named held in a new one: of the bounds an index is kept under
+ * now (`checkPieces`), its id's length, its bytes within its kind's most, its member as long as one of them may be. */
+function heldable(id: string, entry: ManifestFile): boolean {
+  const stored = entry.at.reduce((sum, [, , length]) => sum + length, 0);
+  return id.length > 0 && [...id].length <= PIECE_ID_LENGTH && entry.bytes <= PIECE_KINDS.mesh
+    && stored >= MEMBER_LEAST && stored <= memberMost(entry.bytes);
 }

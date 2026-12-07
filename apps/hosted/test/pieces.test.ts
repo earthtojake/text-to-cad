@@ -137,6 +137,24 @@ describe("a build's pieces", () => {
     expect((await machine(owner).requests())[3].request).toMatchObject({ pieces: { held: [] } });
   });
 
+  it("name held no mesh an earlier index kept past today's bounds, so the new index is kept with the rest", async () => {
+    const owner = await fresh();
+    const job = await moduleOf(owner);
+    await machine(owner).plan(await answer("the arm", [await sent("mesh", "k1@T", "mesh of one", "pieces/0"),
+                                                       await sent("mesh", "k2@T", "the mesh of two", "pieces/1")]));
+    const first = await built(job, served(PRODUCER));
+    const index = (await first.storage.readPieces(owner, first.file, first.revision))!;
+    // As an index kept before a mesh's most here was lowered: one of its meshes longer than that.
+    index.pieces.mesh!["k2@T"] = { ...index.pieces.mesh!["k2@T"], bytes: PIECE_KINDS.mesh + 1 };
+    await env.FILES.put(at.pieces(owner, first.file, first.revision), JSON.stringify(index));
+    // A machine that says both held, as one told of both would: the long one is none, the index kept with the other.
+    await machine(owner).plan(await answer("the arm again", [], ["k1@T", "k2@T"]));
+    const second = await built(job, served(PRODUCER));
+    expect((await machine(owner).requests())[1].request).toMatchObject({ pieces: { held: ["k1@T"] } });
+    const next = await second.storage.readPieces(owner, second.file, second.revision);
+    expect(Object.keys(next!.pieces.mesh!)).toEqual(["k1@T"]);
+  });
+
   it("are neither asked for nor kept where the Worker serves no page, and a build that sends none is kept as ever", async () => {
     const owner = await fresh();
     const job = await moduleOf(owner);
