@@ -257,166 +257,160 @@
      "doc": 36
     },
     {
-     "name": "leaves",
-     "kind": "function",
-     "signature": "(tree: Any, *, paths: bool = False) -> list[Any]",
-     "doc": 37
-    },
-    {
      "name": "limits",
      "kind": "function",
      "signature": "(assembly: Any, joint: str, *, effort: float | None = None, velocity: float | None = None) -> Any",
-     "doc": 38
+     "doc": 37
     },
     {
      "name": "link",
      "kind": "function",
      "signature": "(shape: Any, name: str) -> Any",
-     "doc": 39
+     "doc": 38
     },
     {
      "name": "mass",
      "kind": "function",
      "signature": "(shape: Any, grams: float) -> Any",
-     "doc": 40
+     "doc": 39
     },
     {
      "name": "mass_properties",
      "kind": "function",
      "signature": "(bodies: Iterable[tuple[Solid, float]]) -> MassProperties",
-     "doc": 41
+     "doc": 40
     },
     {
      "name": "materials",
      "kind": "module",
      "module": "cad.build123d.materials",
-     "doc": 42,
+     "doc": 41,
      "members": [
       {
        "name": "soldermask",
        "kind": "function",
        "signature": "(color: Color = 'green', finish: Finish = 'glossy') -> FinishedMaterial",
-       "doc": 43
+       "doc": 42
       },
       {
        "name": "soldermask_green",
        "kind": "function",
        "signature": "() -> FinishedMaterial",
-       "doc": 44
+       "doc": 43
       },
       {
        "name": "soldermask_matte_black",
        "kind": "function",
        "signature": "() -> FinishedMaterial",
-       "doc": 45
+       "doc": 44
       },
       {
        "name": "fr4",
        "kind": "function",
        "signature": "() -> FinishedMaterial",
-       "doc": 46
+       "doc": 45
       },
       {
        "name": "silkscreen",
        "kind": "function",
        "signature": "(color: Color = 'white') -> FinishedMaterial",
-       "doc": 47
+       "doc": 46
       },
       {
        "name": "bare_copper",
        "kind": "function",
        "signature": "(oxidized: bool = False) -> FinishedMaterial",
-       "doc": 48
+       "doc": 47
       },
       {
        "name": "enig",
        "kind": "function",
        "signature": "() -> FinishedMaterial",
-       "doc": 49
+       "doc": 48
       },
       {
        "name": "hasl",
        "kind": "function",
        "signature": "(lead_free: bool = True) -> FinishedMaterial",
-       "doc": 50
+       "doc": 49
       },
       {
        "name": "solder",
        "kind": "function",
        "signature": "() -> FinishedMaterial",
-       "doc": 51
+       "doc": 50
       },
       {
        "name": "mold_compound",
        "kind": "function",
        "signature": "() -> FinishedMaterial",
-       "doc": 52
+       "doc": 51
       },
       {
        "name": "ceramic",
        "kind": "function",
        "signature": "(color: Color = 'white') -> FinishedMaterial",
-       "doc": 53
+       "doc": 52
       },
       {
        "name": "led_lens",
        "kind": "function",
        "signature": "(color: Color = 'clear', diffused: bool = False) -> FinishedMaterial",
-       "doc": 54
+       "doc": 53
       },
       {
        "name": "connector_housing",
        "kind": "function",
        "signature": "(color: Color = 'black') -> FinishedMaterial",
-       "doc": 55
+       "doc": 54
       },
       {
        "name": "anodized",
        "kind": "function",
        "signature": "(color: Color = 'clear', substrate: FinishedMaterial | None = None) -> FinishedMaterial",
-       "doc": 56
+       "doc": 55
       },
       {
        "name": "anodized_black",
        "kind": "function",
        "signature": "() -> FinishedMaterial",
-       "doc": 57
+       "doc": 56
       },
       {
        "name": "powder_coat",
        "kind": "function",
        "signature": "(color: Color = 'black', finish: Sheen = 'satin', substrate: FinishedMaterial | None = None) -> FinishedMaterial",
-       "doc": 58
+       "doc": 57
       },
       {
        "name": "powder_coat_black",
        "kind": "function",
        "signature": "() -> FinishedMaterial",
-       "doc": 59
+       "doc": 58
       },
       {
        "name": "bead_blasted",
        "kind": "function",
        "signature": "(substrate: FinishedMaterial | None = None) -> FinishedMaterial",
-       "doc": 60
+       "doc": 59
       },
       {
        "name": "brushed",
        "kind": "function",
        "signature": "(substrate: FinishedMaterial | None = None) -> FinishedMaterial",
-       "doc": 61
+       "doc": 60
       },
       {
        "name": "zinc_plated",
        "kind": "function",
        "signature": "(passivation: str = 'clear', substrate: FinishedMaterial | None = None) -> FinishedMaterial",
-       "doc": 62
+       "doc": 61
       },
       {
        "name": "black_oxide",
        "kind": "function",
        "signature": "(oiled: bool = True, substrate: FinishedMaterial | None = None) -> FinishedMaterial",
-       "doc": 63
+       "doc": 62
       }
      ]
     },
@@ -424,162 +418,162 @@
      "name": "mechanism_state",
      "kind": "function",
      "signature": "(assembly: Any, name: str, **values: Any) -> Any",
-     "doc": 64
+     "doc": 63
     },
     {
      "name": "memo",
      "kind": "function",
      "signature": "(function: Any = None, /, **options: Any) -> Any",
-     "doc": 65
+     "doc": 64
     },
     {
      "name": "overlap_volume",
      "kind": "function",
      "signature": "(a: Solid | Compound, b: Solid | Compound) -> float",
-     "doc": 66
+     "doc": 65
     },
     {
      "name": "paint",
      "kind": "function",
      "signature": "(shape: Any, faces: Any, color: Any) -> Any",
-     "doc": 67
+     "doc": 66
     },
     {
      "name": "point_mass",
      "kind": "function",
      "signature": "(part: Any, grams: float, at: Any, *, name: str | None = None, inertia: tuple[float, float, float] | None = None) -> Any",
-     "doc": 68
+     "doc": 67
     },
     {
      "name": "posed",
      "kind": "function",
      "signature": "(assembly: Any, state: Any) -> Any",
-     "doc": 69
+     "doc": 68
     },
     {
      "name": "rack_and_pinion_pair",
      "kind": "function",
      "signature": "(assembly: Any, name: str, **joints: Any) -> Any",
-     "doc": 70
+     "doc": 69
     },
     {
      "name": "screw_pair",
      "kind": "function",
      "signature": "(assembly: Any, name: str, **joints: Any) -> Any",
-     "doc": 71
+     "doc": 70
     },
     {
      "name": "self_intersections",
      "kind": "function",
      "signature": "(shape: Shape) -> tuple[GeometryIssue, ...]",
-     "doc": 72
+     "doc": 71
     },
     {
      "name": "topology_errors",
      "kind": "function",
      "signature": "(shape: Shape) -> tuple[GeometryIssue, ...]",
-     "doc": 73
+     "doc": 72
     }
    ]
   },
   {
    "name": "kicad",
    "module": "cad.kicad",
-   "doc": 74
+   "doc": 73
   },
   {
    "name": "trimesh",
    "module": "cad.trimesh",
-   "doc": 75,
+   "doc": 74,
    "members": [
     {
      "name": "orientations",
      "kind": "function",
      "signature": "(mesh: Any, *, units: str = 'mm', angle_limit: float = 45.0) -> dict[str, Any]",
-     "doc": 76
+     "doc": 75
     },
     {
      "name": "printing",
      "kind": "function",
      "signature": "(mesh: Any, *, units: str = 'mm', samples: int = 2000, angle_limit: float = 45.0) -> dict[str, Any]",
-     "doc": 77
+     "doc": 76
     }
    ]
   },
   {
    "name": "mujoco",
    "module": "cad.mujoco",
-   "doc": 78,
+   "doc": 77,
    "members": [
     {
      "name": "collisions",
      "kind": "function",
      "signature": "(spec, part)",
-     "doc": 79
+     "doc": 78
     },
     {
      "name": "decompose",
      "kind": "function",
      "signature": "(spec, part, *, max_hulls=16, threshold=None)",
-     "doc": 80
+     "doc": 79
     },
     {
      "name": "fit",
      "kind": "function",
      "signature": "(spec, part, kind)",
-     "doc": 81
+     "doc": 80
     },
     {
      "name": "parts",
      "kind": "function",
      "signature": "(spec)",
-     "doc": 82
+     "doc": 81
     },
     {
      "name": "save",
      "kind": "function",
      "signature": "(spec, path)",
-     "doc": 83
+     "doc": 82
     },
     {
      "name": "spec",
      "kind": "function",
      "signature": "(thing, *, assets=None, tolerance=None, zero=None)",
-     "doc": 84
+     "doc": 83
     }
    ]
   },
   {
    "name": "coacd",
    "module": "cad.coacd",
-   "doc": 85
+   "doc": 84
   },
   {
    "name": "netgen",
    "module": "cad.netgen",
-   "doc": 86
+   "doc": 85
   },
   {
    "name": "calculix",
    "module": "cad.calculix",
-   "doc": 87
+   "doc": 86
   },
   {
    "name": "blender",
    "module": "cad.blender",
-   "doc": 88,
+   "doc": 87,
    "members": [
     {
      "name": "Clip",
      "kind": "class",
      "signature": "(name: str, kind: str, duration: float)",
-     "doc": 89
+     "doc": 88
     },
     {
      "name": "Model",
      "kind": "class",
      "signature": "(root: bpy.types.Object, roots: list, objects: dict, nodes: dict, clips: dict, box: tuple, fps: int, clip: str | None = None)",
-     "doc": 90,
+     "doc": 89,
      "members": [
       {
        "name": "center",
@@ -595,13 +589,13 @@
        "name": "play",
        "kind": "method",
        "signature": "(name: str | None) -> None",
-       "doc": 91
+       "doc": 90
       },
       {
        "name": "bounds",
        "kind": "method",
        "signature": "() -> tuple",
-       "doc": 92
+       "doc": 91
       }
      ]
     },
@@ -609,7 +603,7 @@
      "name": "load",
      "kind": "function",
      "signature": "(path: str | Path, clip: str | None = None, fps: int = 24) -> Model",
-     "doc": 93
+     "doc": 92
     }
    ]
   }
@@ -641,7 +635,7 @@
   "The board at ``board`` open in KiCad, for a ``with`` block: ``with kicad_pcb.edit(\"board.kicad_pcb\") as\nb:`` hands the block KiPy's open board (kicode's ``kicode.board.Board``), through kicode's headless\n``kicad-cli api-server``. At the block's end the board is saved when it was changed (KiCad's own modified\nstate), so a block that changes nothing leaves the file byte for byte; when the block raises, nothing is\nsaved and the exception goes on. A board not there yet is made by KiCad, with its project, and saved. A\n``kicad_sch.edit`` of the same project inside the block shares its KiCad. A saved board is checked for the\nnets KiCad moved (it gives copper the net of a pad it overlaps): each track, via, copper shape or zone saved\non another net than the block gave it, else the file had, is a warning on stderr and, after the block, one\nof ``b.net_changes`` (``kind``, ``id``, ``ref``, ``was``, ``now``, ``pad``, ``joined``). Needs the kicad extra\n(``cad[kicad]``; ``cad run`` gives a script that calls it the extra).",
   "``cad.kicad_sch``: the KiCad schematic document type (``cad.registry``), a saved KiCad schematic.\n\nA ``.kicad_sch`` is an AUTHORED file, edited in KiCad, as text or in place by :func:`edit`, never a\ndocument a model makes: the type has no decorator. A schematic is a hierarchy: its project's root sheet\n(the ``<project>.kicad_sch`` beside the ``.kicad_pro``) and the sheets it places, each a file of its own.\n:func:`edit` opens the saved schematic in KiCad's IPC API for a ``with`` block, the ``kicad`` integration's\n(``cad.kicad._session``): its project's symbol libraries loaded, saved at the block's end when it was changed and\nnot at all when the block raises. A schematic is read the same way, through KiPy inside the block\n(``s.get_symbols()``).\n\nKiCad's outputs of it (a ``.pdf``, the ``.net`` netlist, a ``.csv`` BOM, its SVGs into a folder or a ``.zip``) are\n``cad export SCHEMATIC DST``, and KiCad's electrical rules check ``cad kicad erc SCHEMATIC``, the ``cad`` command's\nboth, each run by KiCad's own ``kicad-cli``, the ``kicad`` integration's (kicode, ``cad[kicad]``), as the board's are. cad\nreads no schematic of its own since 0.12, draws no sheet and says nothing of one in one look: KiPy and KiCad's own\nplot do (``cad run kicad-cli sch export png ...``), and the names that did (``read``, ``inspect``, ``snapshot``) say\nso in one line (``REMOVED``).",
   "The schematic at ``schematic`` (its project's root sheet, or any sheet) open in KiCad, for a ``with``\nblock: ``with kicad_sch.edit(\"design.kicad_sch\") as s:`` hands the block KiPy's open schematic (kicode's\n``kicode.schematic.Schematic``), through kicode's headless ``kicad-cli api-server``, its project's symbol\nlibraries (its own ``sym-lib-table``) loaded first; a placement from a library the project does not list\nis refused in one line naming it. At the block's end the schematic is saved when it was changed, so a\nblock that changes nothing leaves the file byte for byte; when the block raises, nothing is saved and the\nexception goes on. A schematic not there yet is made by KiCad, with its project, and saved. A\n``kicad_pcb.edit`` of the same project inside the block shares its KiCad. Needs the kicad extra\n(``cad[kicad]``; ``cad run`` gives a script that calls it the extra).",
-  "``cad.build123d``: the build123d integration -- our helpers that take build123d's objects.\n\nbuild123d (and the OCCT kernel under it, OCP) is the integration model code builds with. Its extra\nis ``cad[build123d]``; its code runs in the process that calls it. This namespace holds only what WE\ndefine for it, never build123d itself (``import build123d as bd`` stays build123d's): the producers\nthat make the document types from a build123d shape (``_producers``, registered in ``cad.registry``),\nand the helpers a model calls with build123d objects:\n\n* ``memo``: a function worth replaying on a later build (the engine's **Memo functions**);\n* ``paint(shape, faces, material)``: a material or colour on some faces;\n* what a part declares for a robot description, each a fact of the machine:\n  ``frame(part, name, location)``, a named frame in its own frame (a robot description's sites),\n  ``body(part, name=)``, a body of its own fixed to its link, ``limits(assembly, joint, effort=,\n  velocity=)``, a joint's drive limits, ``mass(shape, grams)``, what a part or an assembly weighs in\n  all, ``point_mass(part, grams, at, name=, inertia=)``, a lump its solids leave out, ``free(shape)``, a\n  base not bolted to the world, and ``link(shape, name)``, the name of the link its parts make;\n* the mechanism, as ISO 10303-242 (AP242) names its entities: ``mechanism_state``\n  (``mechanism_state_representation``), ``configuration_sequence``\n  (``interpolated_configuration_sequence``), ``gear_pair``, ``rack_and_pinion_pair``, ``screw_pair``,\n  and ``posed(assembly, state)``, a copy of the assembly at a state;\n* ``animation(assembly, name, duration=)``: a glTF animation, baked into each GLB the model declares;\n* measurements of native geometry: ``closest_points``, ``overlap_volume``, ``is_sound``,\n  ``topology_errors``, ``boundary_edges``, ``self_intersections``, ``mass_properties`` and their\n  result types;\n* ``leaves(tree)``: every leaf of a tree (``step.read``'s, ``xbf.read``'s, a model's ``.shape``) placed where\n  it stands, out of the tree, on the same B-rep: what ``located`` gives without copying the tree;\n* (private) the manufacturing check of exact geometry that ``cad dfm`` runs of a STEP's or a model's B-rep\n  (``_dfm_check``; the measurements ``_dfm_brep`` and ``_dfm_<process>``), a ``CheckResult`` with its findings at\n  refs (``plate/face 7``);\n* ``materials``, a submodule: named looks for what bd_materials' catalogue lacks (solder mask, ENIG,\n  moulding compound, anodized, powder coat, ...), each a native ``bd_materials.FinishedMaterial``.\n\nEvery name loads on first use: ``import cad.build123d`` imports no CAD kernel.",
+  "``cad.build123d``: the build123d integration -- our helpers that take build123d's objects.\n\nbuild123d (and the OCCT kernel under it, OCP) is the integration model code builds with. Its extra\nis ``cad[build123d]``; its code runs in the process that calls it. This namespace holds only what WE\ndefine for it, never build123d itself (``import build123d as bd`` stays build123d's): the producers\nthat make the document types from a build123d shape (``_producers``, registered in ``cad.registry``),\nand the helpers a model calls with build123d objects:\n\n* ``memo``: a function worth replaying on a later build (the engine's **Memo functions**);\n* ``paint(shape, faces, material)``: a material or colour on some faces;\n* what a part declares for a robot description, each a fact of the machine:\n  ``frame(part, name, location)``, a named frame in its own frame (a robot description's sites),\n  ``body(part, name=)``, a body of its own fixed to its link, ``limits(assembly, joint, effort=,\n  velocity=)``, a joint's drive limits, ``mass(shape, grams)``, what a part or an assembly weighs in\n  all, ``point_mass(part, grams, at, name=, inertia=)``, a lump its solids leave out, ``free(shape)``, a\n  base not bolted to the world, and ``link(shape, name)``, the name of the link its parts make;\n* the mechanism, as ISO 10303-242 (AP242) names its entities: ``mechanism_state``\n  (``mechanism_state_representation``), ``configuration_sequence``\n  (``interpolated_configuration_sequence``), ``gear_pair``, ``rack_and_pinion_pair``, ``screw_pair``,\n  and ``posed(assembly, state)``, a copy of the assembly at a state;\n* ``animation(assembly, name, duration=)``: a glTF animation, baked into each GLB the model declares;\n* measurements of native geometry: ``closest_points``, ``overlap_volume``, ``is_sound``,\n  ``topology_errors``, ``boundary_edges``, ``self_intersections``, ``mass_properties`` and their\n  result types;\n* (private) the manufacturing check of exact geometry that ``cad dfm`` runs of a STEP's or a model's B-rep\n  (``_dfm_check``; the measurements ``_dfm_brep`` and ``_dfm_<process>``), a ``CheckResult`` with its findings at\n  refs (``plate/face 7``);\n* ``materials``, a submodule: named looks for what bd_materials' catalogue lacks (solder mask, ENIG,\n  moulding compound, anodized, powder coat, ...), each a native ``bd_materials.FinishedMaterial``.\n\nEvery name loads on first use: ``import cad.build123d`` imports no CAD kernel.",
   "The kernel could not establish the requested geometric result.",
   "Name an animation of an assembly: a GLB's own choreography, ``duration`` seconds long,\nreturned as a builder of glTF channels; its calls chain::\n\n    show = animation(car, \"showcase\", duration=6)\n    show.channel(\"lid\", path=\"translation\", keys=[(0, (0, 0, 0)), (1, (0, 0, 40))])\n    show.rotation(\"wheel*\", axis=(0, 1, 0), turns=3, start=1, interpolation=\"LINEAR\")\n    show.translation(\"door\", by=(0, 300, 0), start=2, end=4)\n    show.explode(\"body/*\", radial=True, distance=40, end=2)       # helpers, compiled to channels\n    show.hide(\"roof\", at=3)                                       # a STEP scale channel to 0\n    show.pose(at={0: \"shut\", 5: {\"doors\": 1}})                    # the mechanism, by its FK\n\n``.channel(parts, path=, keys=, interpolation=)`` is glTF's channel (``path``\n``translation``, ``rotation`` or ``scale``; ``interpolation`` ``CUBICSPLINE``, ``LINEAR`` or\n``STEP``); ``.translation``, ``.rotation`` and ``.scale`` are channels from a start to an end.\nParts are named as a ref's owner names them (a label, ``hand/finger.2``), or by a glob\n(``wheel*``). A configuration sequence is the mechanism's and the document keeps it; an animation is the GLB's:\nnever written into the xbf, baked into every GLB the model declares when that GLB is written.\nReturns the builder.",
   "Keep ``part`` a body of its own, rigidly fixed to the link it would have merged into, named\n``name`` (the part's label where None): its mass, visuals, collision and frames go with it, not\ninto that link's. A part that is all of its link is a body already. A part's, not an\nassembly's. Returns ``part``.",
@@ -652,7 +646,6 @@
   "Say that ``shape``, a part or an assembly, is not bolted to the world: the link a robot\ndescription hangs from the world that holds a part at or below it floats (MJCF's ``<freejoint>``;\na URDF's root, which floats already). On the top assembly, the robot's base. Returns ``shape``.",
   "A gear train of ``assembly``'s mechanism, ``name``: revolute joints, by label, each turning\nby its ratio (degrees per unit of the coupling's value) and only through it -- written as\nAP242's ``gear_pair`` couplers, from the first-named joint to each other one. At value ``c``\neach joint stands at its as-built angle plus its ratio times ``c``: ``c = 0`` is as built, so\nit never moves the build. Its range is its joints' limits: the tightest interval in which each\nstays within its own. Its name poses wherever a joint's does: ``mechanism_state(..., drive=90)``,\na configuration sequence's waypoints and sweeps, and ``--pose``; its joints alone are not posed.\nA joint that is not revolute is refused when the document is made; a label names the joint\nin each placement of a sub-assembly placed several times. Returns ``assembly``.",
   "The boolean kernel's argument check (``BRepAlgoAPI_Check``) passes the\nshape: BRepCheck-valid, no self-intersections, no too-small edges, and an\nargument type a boolean accepts. This is what a fuse or cut demands of an\noperand, and it can be expensive. A null or empty shape is not sound: the\nkernel rejects it as an argument type (``BOPAlgo_BadType``), a verdict,\nnot an error. A check the kernel could not complete raises\n``GeometryError``. Closure, solid count and signed volume are separate\nquestions; the faulty entities are ``self_intersections``'s.",
-  "Every leaf of ``tree`` (a node with no children), in tree order, placed in the tree's frame.\n\nEach is a new shape of the leaf's own class, label, colour and material, detached from the tree (no\nparent), its location the product of its ancestors' and its own: what ``leaf.located(world)`` gives.\nIt shares its B-rep with the tree's leaf, so it costs no kernel copy however large the assembly.\n``paths=True`` gives ``(path, leaf)`` pairs instead, ``path`` the labels from the root to the leaf (a\nlabel never given is ``\"\"``), so a leaf is found by where it is in the assembly as well as by its name.",
   "Bound the drive of every revolute or linear joint labelled ``joint`` on ``assembly`` or below\nit: ``effort`` in N*m for a revolute joint and N for a linear one, ``velocity`` in rad/s or m/s\n(URDF's ``<limit effort velocity>``, MJCF's ``actuatorfrcrange``; MJCF bounds no speed), each\npositive, each None where the model gives none. A cylindrical or a ball joint, of two and three\nvalues, is refused. A second declaration for one joint replaces the first. Declare it after the\njoint is made: it is kept on the part that holds it. Returns ``assembly``.",
   "Name ``name`` the link the parts at or below ``shape`` make in a robot description, instead of\nits first part's label: one link, so ``shape``'s parts must all be one link's, and no other link may\ntake the name (both refused when the robot is described). A part declared a body is named by its\n``body`` declaration. A second declaration replaces the first. Returns ``shape``.",
   "Say that ``shape``, a part or an assembly, weighs ``grams`` in all, its point masses included:\nits solids keep their densities' ratios and are scaled alike to make up the rest (the module's\n**Mass**, where nested declarations are). A second declaration replaces the first. Returns\n``shape``.",

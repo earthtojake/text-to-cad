@@ -32,7 +32,7 @@ NAMESPACES = {
     "cad.build123d": ("mechanism_state", "configuration_sequence", "gear_pair", "rack_and_pinion_pair", "screw_pair",
                       "posed", "animation", "memo", "paint", "GeometryError", "GeometryIssue", "ClosestPoints",
                       "MassProperties", "closest_points", "overlap_volume", "is_sound", "topology_errors",
-                      "boundary_edges", "self_intersections", "mass_properties", "frame", "leaves", "body", "limits", "mass",
+                      "boundary_edges", "self_intersections", "mass_properties", "frame", "body", "limits", "mass",
                       "point_mass", "free", "link", "materials"),
 }
 # The namespaces' public submodules, offered with their names and imported on first use.
@@ -155,12 +155,12 @@ class RootExports(unittest.TestCase):
     def test_each_namespace_is_exactly_its_declared_names(self):
         import importlib
 
-        from cad.build123d import _geometry, _leaves
+        from cad.build123d import _geometry
         from cad._engine import declarations, mechanism, model
 
         defined = {"mechanism_state": model, "configuration_sequence": model, "animation": model, "memo": model,
                    "paint": model, "gear_pair": mechanism, "rack_and_pinion_pair": mechanism,
-                   "screw_pair": mechanism, "posed": mechanism, "frame": declarations, "leaves": _leaves,
+                   "screw_pair": mechanism, "posed": mechanism, "frame": declarations,
                    "body": declarations, "limits": declarations, "mass": declarations, "point_mass": declarations,
                    "free": declarations, "link": declarations,
                    **{name: _geometry for name in _geometry.__all__}}

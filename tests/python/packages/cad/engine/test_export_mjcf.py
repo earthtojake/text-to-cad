@@ -453,12 +453,12 @@ from pathlib import Path
 import build123d as bd
 from bd_materials import plastics
 from cad import xbf
-from cad.build123d import leaves
 
 
 @xbf("XBF/painted.xbf")
 def painted():
-    parts = leaves(xbf.read(Path(__file__).parent / "vendor.xbf"))
+    tree = xbf.read(Path(__file__).parent / "vendor.xbf")
+    parts = [leaf.located(leaf.global_location) for leaf in tree.leaves]
     for part in parts:
         part.material = plastics.pe()
     return bd.Compound(children=parts, label="painted")
