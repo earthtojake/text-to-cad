@@ -35,7 +35,8 @@ def check(path: Path, *, strict: bool = False, verbose: bool = False) -> CheckRe
     MuJoCo's own compiler reads the model, so what it refuses or warns of is said in its words. Then
     the model-health checks of MuJoCo's modelling guide run on the compiled model, and two facts are
     said of it: what collides as what, body by body, and each contact exclude with how its two bodies
-    stand at rest. Errors always block; under ``strict`` warnings do too.
+    stand at rest (every geom and exclude a row of the result's measurements). Errors always block;
+    under ``strict`` warnings do too.
 
     path: the .xml or .mjcf file to check.
     strict: treat warnings as blocking.

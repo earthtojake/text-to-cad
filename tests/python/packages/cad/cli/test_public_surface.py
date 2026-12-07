@@ -37,32 +37,34 @@ PUBLIC_SURFACE: dict[str, tuple[str, ...]] = {
 }
 # The robot descriptions' checks, what ``cad inspect`` of each runs: fully annotated, the SRDF's derivable (a
 # mirror's), the URDF's not (an adapter's: ``--packages NAME=PATH`` repeats).
-CHECKS: dict[tuple[str, str], bool] = {("cad.urdf._check", "validate"): False, ("cad.srdf._check", "validate"): True}
+CHECKS: dict[tuple[str, str], bool] = {("urdf", "validate"): False, ("srdf", "validate"): True}
 
 # The file each verb's command lines below name, by type: the verb's runner is its type's.
 FILE = {"xbf": "part.xbf", "step": "part.step", "stl": "part.stl", "glb": "part.glb", "threemf": "part.3mf",
         "dxf": "part.dxf", "urdf": "robot.urdf", "srdf": "robot.srdf", "kicad_pcb": "board.kicad_pcb",
         "kicad_sch": "sheet.kicad_sch"}
 
-# Commands whose parser is GENERATED from the verb it calls. No allowlist is possible here:
-# the parser has no independent existence. A verb's is named for the verb and its file's type (``dfm step``),
-# a mode's with its flag too (``inspect step --ranges``), which the parser takes beside the signature.
+# Commands whose parser is GENERATED from the function it calls, named by its owner (a document type or an
+# integration) and its operation, as the library's one lookup finds it (``cad._internal.verbs.operation``). No
+# allowlist is possible here: the parser has no independent existence. A verb's is named for the verb and its
+# file's type (``dfm step``), a mode's with its flag too (``inspect step --ranges``), which the parser takes beside
+# the signature.
 MIRRORS: dict[str, tuple[str, str]] = {
     # The mujoco integration's check of a MuJoCo model's file, which is no document type: run here, or where
     # mujoco is not installed, in cad[mujoco]'s environment (``cad._cli.integrations``).
-    "mujoco check": ("cad.mujoco", "check"),
+    "mujoco check": ("mujoco", "check"),
     # KiCad's own checks: its design rule check of a saved board and its electrical rules check of a schematic, the
     # kicad integration's, run by its kicad-cli.
-    "kicad drc": ("cad.kicad", "drc"),
-    "kicad erc": ("cad.kicad", "erc"),
-    "inspect srdf": ("cad.srdf._check", "validate"),
+    "kicad drc": ("kicad", "drc"),
+    "kicad erc": ("kicad", "erc"),
+    "inspect srdf": ("srdf", "validate"),
     # A 3D type's manufacturing check, and a DXF's as a sheet's cut file: one signature for every type.
-    **{f"dfm {document_type}": (f"cad.{document_type}", "dfm")
+    **{f"dfm {document_type}": (document_type, "dfm")
        for document_type in ("xbf", "step", "stl", "glb", "threemf", "dxf")},
     # A B-rep type's stress study: the calculix integration's, one signature for every B-rep type.
-    **{f"fea {document_type}": (f"cad.{document_type}", "solve") for document_type in ("xbf", "step")},
+    **{f"fea {document_type}": (document_type, "solve") for document_type in ("xbf", "step")},
     # The joint stops of a document with a mechanism: the kernel's, one signature for every B-rep type.
-    **{f"inspect {document_type} --ranges": (f"cad.{document_type}", "ranges") for document_type in ("xbf", "step")},
+    **{f"inspect {document_type} --ranges": (document_type, "ranges") for document_type in ("xbf", "step")},
 }
 
 # The engine snapshot's options (``cad._engine.snapshot``): ``out_folder`` is ``--out DIR``, a job's folder.
@@ -144,8 +146,9 @@ HEAVY = ("OCP", "build123d", "ezdxf", "shapely")
 
 
 def _verb(target: tuple[str, str]):
-    module, attribute = target
-    return getattr(importlib.import_module(module), attribute)
+    from cad._internal.verbs import operation
+
+    return operation(*target)
 
 
 def _commands() -> set[str]:

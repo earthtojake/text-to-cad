@@ -45,6 +45,11 @@ _MESHED = ("glb", "stl", "threemf")
 MODEL_KINDS = {"step": "step", "glb": "glb", "stl": "stl", "3mf": "threemf", "dxf": "dxf", "xbf": "xbf", "mjcf": "mjcf",
                "urdf": "urdf"}
 
+#: An integration's operations on its tool's own files (``cad.registry``: an integration's ``operations``), each the
+#: function that does it: what ``cad <integration> <operation>`` is made from and runs.
+_OF_INTEGRATIONS = {("kicad", "drc"): ("cad.kicad._check", "check"), ("kicad", "erc"): ("cad.kicad._schematic", "check"),
+                    ("mujoco", "check"): ("cad.mujoco._check", "check")}
+
 _MADE: dict[tuple[str, str], Callable[..., Any]] = {}
 
 
@@ -152,20 +157,28 @@ def _given(function: Callable[..., Any], options: dict[str, Any], said: str) -> 
 
 # --- the operation each type does, and its alias ------------------------------------------------------------
 
-def operation(document_type: str, name: str) -> Callable[..., Any]:
-    """The function that does operation ``name`` for a source of ``document_type``, its signature and words that
-    type's (what the verbs' command lines are made from), a source of another type
-    refused by name before anything runs. Made once a pair; it says nothing of being deprecated (``per_type``
-    does)."""
-    key = (document_type, name)
+def operation(owner: str, name: str) -> Callable[..., Any]:
+    """The function that does operation ``name`` of ``owner``: a document type's, for a source of that type, or an
+    integration's on its tool's own files (``kicad``'s ``drc``, ``mujoco``'s ``check``). The one lookup of it: its
+    signature and words are what the ``cad`` command's parser of it is made from (``cad._cli.from_function``), and
+    it is what the command runs, here or in another environment (``cad._internal.operation``). Made once a pair;
+    it says nothing of being deprecated (``per_type`` does)."""
+    key = (owner, name)
     if key not in _MADE:
-        _MADE[key] = _make(document_type, name)
+        _MADE[key] = _make(owner, name)
     return _MADE[key]
 
 
 def _make(document_type: str, name: str) -> Callable[..., Any]:
     from cad.registry import DOCUMENT_TYPES
 
+    if (document_type, name) in _OF_INTEGRATIONS:
+        import importlib
+
+        module, attribute = _OF_INTEGRATIONS[(document_type, name)]
+        return getattr(importlib.import_module(module), attribute)
+    if document_type not in DOCUMENT_TYPES:
+        raise AttributeError(f"no document type or integration {document_type!r} has an operation {name!r}")
     entry = DOCUMENT_TYPES[document_type]
     if name in FORMER.get(document_type, {}):
         return _kicad_check(document_type, name)

@@ -118,6 +118,8 @@ def check(board: Path) -> CheckResult:
     and lists each violation and unconnected item with where it is (millimetres
     from the board's origin). The board fails when any error-severity violation
     or any unconnected item exists; warnings are reported and do not fail it.
+    The result's ``measurements["drc"]`` is every finding as KiCad reported it,
+    each item with its uuid and position.
 
     board: the .kicad_pcb to check (its .kicad_pro beside it carries the rules).
     """

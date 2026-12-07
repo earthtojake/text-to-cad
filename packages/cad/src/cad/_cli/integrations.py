@@ -44,7 +44,7 @@ def build_parser(integration: str, operation: str, prog: str | None = None) -> a
 
     if operation not in operations_of(integration):
         raise KeyError(f"cad {integration} has no operation {operation!r}")
-    parser = generated_parser((f"cad.{integration}", operation), prog=prog or f"cad {integration} {operation}")
+    parser = generated_parser((integration, operation), prog=prog or f"cad {integration} {operation}")
     return linked_source(parser) if _documents(integration, operation) else parser
 
 
@@ -89,7 +89,7 @@ def _run(integration: str, operation: str) -> Callable[[list[str], str], int]:
 
         from cad._cli.document_types import linked_check
 
-        verb = _verb((f"cad.{integration}", operation))
+        verb = _verb((integration, operation))
         named = next(iter(_inspect.signature(verb).parameters))
         parser = linked_check(build_parser(integration, operation, prog), named,
                               lambda source: _refuse_other_file(integration, operation, source),

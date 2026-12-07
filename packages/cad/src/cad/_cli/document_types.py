@@ -95,7 +95,7 @@ def _urdf_validate(argv: list[str], prog: str) -> int:
     parser = _typed(_urdf_parser(prog), "urdf", "validate", "path")
     parser.checks.append(lambda parsed: _refused_value(package_map, parsed.packages))  # type: ignore[attr-defined]
     args = parser.parse_args(argv)
-    return call_verb(("cad.urdf", "validate"),
+    return call_verb(("urdf", "validate"),
                      lambda validate: validate(args.path, strict=bool(args.strict), packages=package_map(args.packages),
                                          verbose=bool(args.verbose)),
                      prog=prog, as_json=bool(getattr(args, JSON_FLAG_DEST)), verbose=bool(args.verbose))
@@ -133,7 +133,7 @@ def _generated(document_type: str, operation: str) -> Callable[[list[str], str],
     """An operation whose options are its function's signature (``cad._cli.from_function``)."""
 
     def run(argv: list[str], prog: str) -> int:
-        return _checked(document_type, (f"cad.{document_type}", operation), argv, prog)
+        return _checked(document_type, (document_type, operation), argv, prog)
 
     return run
 
@@ -290,7 +290,7 @@ def _dfm(document_type: str) -> Callable[[list[str], str], int]:
                 options(document_type, refused, {})
             except ArgumentRefused as error:
                 return _mistake(cli_errors.classify(error), prog=prog, as_json="--json" in argv)
-        target = (f"cad.{document_type}", "dfm")
+        target = (document_type, "dfm")
         integration = DOCUMENT_TYPES[document_type].operation("dfm").integration
         if integration_env.carries(integration):
             return _checked_here(document_type, target, argv, prog)
@@ -366,9 +366,8 @@ def _interference(document_type: str) -> Callable[[list[str], str], int]:
                       "document").parse_args(argv)
 
         def checked() -> Any:
-            import importlib
-
             from cad._internal.refused import ArgumentRefused
+            from cad._cli.from_function import _verb
             from cad._engine import snapshot
 
             # A pose as the command line writes one, read as snapshot's --pose is (a name, NAME@SECONDS, or JSON).
@@ -387,7 +386,7 @@ def _interference(document_type: str) -> Callable[[list[str], str], int]:
                     sweep = {name: tuple(float(end) for end in ends)}
                 except ValueError:
                     raise ArgumentRefused(f"--sweep {name} runs between two numbers, not {' '.join(ends)}") from None
-            function = getattr(importlib.import_module(f"cad.{document_type}"), "interference")
+            function = _verb((document_type, "interference"))
             return function(args.document, poses=poses, sweep=sweep, step=args.step,
                             fits=[tuple(fit) for fit in args.fit], min_volume=args.min_volume)
 
@@ -484,7 +483,7 @@ def _solve(document_type: str) -> Callable[[list[str], str], int]:
         from cad._envs import integration_env
         from cad._cli.from_function import _verb, generated_parser, run_cli
 
-        target = (f"cad.{document_type}", "solve")
+        target = (document_type, "solve")
         if integration_env.carries(INTEGRATION):
             parser = _typed(generated_parser(target, prog=prog), document_type, "solve", "source")
             return run_cli(_verb(target), argv, prog=prog, parser=parser)
@@ -554,7 +553,7 @@ def _ranges(document_type: str) -> Callable[[list[str], str], int]:
         from cad._cli.engine_verbs import found_here
 
         found_here()
-        target = (f"cad.{document_type}", "ranges")
+        target = (document_type, "ranges")
         parser = _typed(flagged(generated_parser(target, prog=prog), "ranges"), document_type, "ranges", "source")
         parsed = parser.parse_args(argv)
         positional, keywords = _call_arguments(_verb(target), parsed,
@@ -648,7 +647,7 @@ def kicad_rules(operation: str, refuse: Callable[[str], None]) -> Callable[[list
     ``not_found``)."""
 
     def run(argv: list[str], prog: str) -> int:
-        target = ("cad.kicad", operation)
+        target = ("kicad", operation)
         from cad.results import CheckFinding, CheckResult
         from cad._cli.from_function import JSON_FLAG_DEST, emit, generated_parser, run_cli
 
@@ -752,10 +751,9 @@ def _kicad_export(document_type: str) -> Callable[[list[str], str], int]:
         try:
             with scratch() as folder:
                 if _runs_kicad_here():
-                    import importlib
+                    from cad._cli.from_function import _verb
 
-                    done = importlib.import_module(f"cad.{document_type}").export(source, plan.kind, folder,
-                                                                                    **plan.options)
+                    done = _verb((document_type, "export"))(source, plan.kind, folder, **plan.options)
                     written, warnings = list(done.written), list(done.warnings)
                 else:
                     from cad._envs.integration_env import Failed
@@ -854,7 +852,7 @@ def build_parser(document_type: str, operation: str, prog: str | None = None) ->
         return linked_source(_interference_parser(document_type, prog))
     from cad._cli.from_function import generated_parser
 
-    return linked_source(flagged(generated_parser((f"cad.{document_type}", operation), prog=prog),
+    return linked_source(flagged(generated_parser((document_type, operation), prog=prog),
                                  "ranges" if operation == "ranges" else None))
 
 

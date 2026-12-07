@@ -40,7 +40,6 @@ from __future__ import annotations
 
 import argparse
 import dataclasses
-import importlib
 import inspect
 import json
 import re
@@ -498,15 +497,18 @@ def run_cli(
 
 
 # --- the shells the command table dispatches to ------------------------------
-# A generated command's module is a two-line shell naming ``(module, verb)``;
-# everything else about it is derived here, so there is no per-command parser
-# to drift. Importing the verb's module stays LAZY (inside these functions) to
-# keep `--help` off the CAD stack.
+# A generated command names its function by ``(owner, operation)``: a document
+# type's operation (``("step", "dfm")``) or an integration's (``("kicad",
+# "drc")``), found by the library's one lookup of it
+# (``cad._internal.verbs.operation``); everything else about it is derived here,
+# so there is no per-command parser to drift. Finding the function stays LAZY
+# (inside these functions) to keep `--help` off the CAD stack.
 
 
 def _verb(target: tuple[str, str]) -> Callable[..., Any]:
-    module_name, attribute = target
-    return getattr(importlib.import_module(module_name), attribute)
+    from cad._internal.verbs import operation
+
+    return operation(*target)
 
 
 def generated_parser(target: tuple[str, str], *, prog: str) -> argparse.ArgumentParser:
