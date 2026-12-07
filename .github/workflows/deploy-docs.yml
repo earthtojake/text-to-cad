@@ -195,8 +195,9 @@ jobs:
           }
           # A page's type comes from the Worker's assets, as wrangler uploaded it, with or without a character set
           # (the page's own HTML names it); the Markdown's and the install command's come from the site's _headers,
-          # which name it. An expected answer is a pattern.
+          # which name it. A redirect's type is whatever Cloudflare gives its empty body (text/plain), so it is not
+          # checked. An expected answer is a pattern.
           check "The homepage" "200 text/html*" "$DOCS_ORIGIN/"
           check "A page as Markdown" "200 text/markdown; charset=utf-8 " "$DOCS_ORIGIN/docs/install.md"
           check "The install command, as text" "200 text/plain; charset=utf-8 " "$DOCS_ORIGIN/install.sh"
-          check "The short link to it" "307  $DOCS_ORIGIN/#install" "$DOCS_ORIGIN/install"
+          check "The short link to it" "307 * $DOCS_ORIGIN/#install" "$DOCS_ORIGIN/install"
