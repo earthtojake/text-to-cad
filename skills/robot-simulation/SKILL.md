@@ -220,8 +220,7 @@ cad run mujoco-studio --model path/to/scene.xml
   that fails and 2 for a command refused.
 - A snapshot's `--pose` takes degrees (metres for a slide), though the files hold radians.
 - No `cad` command draws an MJCF. `cad run mujoco-studio` serves MuJoCo Studio's web viewer for the
-  person, reloading as the file changes; it listens on every network interface with no
-  authentication, so it is for this computer or a trusted network.
+  person, reloading as the file changes.
 - A clean check is a guardrail, not proof: it cannot show that an axis matches the robot, that mesh
   units match `scale`, that a planning group suits the task or that a gain is right. Report which
   checks ran, which were skipped, and the assumptions made
