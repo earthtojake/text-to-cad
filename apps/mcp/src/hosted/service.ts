@@ -1,11 +1,11 @@
-import type { HostedAddress, HostedService } from '@cad/core/client';
+import { createDerivedClient, type HostedAddress, type HostedService } from '@cad/core/client';
 import { TUNNEL_ORIGIN } from '../host/parts';
 
 /**
  * The hosted service's reads of one document or share (`@cad/core`'s `HostedService`, which `openHosted` opens), each
  * a `cad_http` call (`tunnel`): the reads the web viewer's page of it makes on its own origin, made here through the
- * MCP server, as the token's account. A document's are `/v1/documents/<id>/manifest` and its packs; a share's
- * `/v1/shares/<id>` and its packs. A manifest is asked for with the revision the page holds (`If-None-Match`), which the
+ * MCP server, as the token's account. A document's are `/v1/documents/<id>/manifest`, its packs and a revision's
+ * pieces (what a page reads of its .xbf, read-only); a share's `/v1/shares/<id>`, its packs and pieces. A manifest is asked for with the revision the page holds (`If-None-Match`), which the
  * service answers 304 while it is current. A refusal is an error with its status (a 404: the document or share is
  * not there, or not the account's), in the service's own words where it said any.
  */
@@ -27,6 +27,8 @@ export function tunnelHostedService(address: HostedAddress, tunnel: typeof fetch
       if (!response.ok) throw await refusal(response, 'The service did not give a part of this document.');
       return response.arrayBuffer();
     },
+    derived: (revision) => createDerivedClient({ url: `${api}/pieces?revision=${encodeURIComponent(revision)}`,
+      fetch: tunnel, name: 'service' }),
   };
 }
 

@@ -1,0 +1,24 @@
+{
+  "linux-x86_64": {
+    "documents": {
+      "materials.step": {
+        "file": "67c0ac39236da142c9c50811207eb57d",
+        "structure": "6cb1f9bb7e9e21d9cd478d0ddcdab33e"
+      },
+      "materials.xbf": {
+        "file": "9243877337618e1bffbb2b8a4c1d4580",
+        "structure": "7dbc4cd4a29b24f86f318389f8f661ab"
+      },
+      "stepped.xbf": {
+        "file": "7a60177404ea44e5d12af9c8bcdcd036",
+        "structure": "512f7f1442522cb2d9468302b3428099"
+      }
+    },
+    "structuredBy": [
+      "structure",
+      1,
+      "8.0.1",
+      "0.25-28.5"
+    ]
+  }
+}

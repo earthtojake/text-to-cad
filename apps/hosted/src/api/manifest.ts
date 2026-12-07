@@ -4,7 +4,7 @@
  * revision of: its document is of the kind the file's name says.
  */
 
-import type { Manifest } from "../storage";
+import type { Manifest, ManifestFile, PiecesIndex } from "../storage";
 import { collisionKey, folded, type Kind, pathProblem, sourceName } from "./names";
 
 export const FORMAT = "cad-file/1";
@@ -38,6 +38,31 @@ const SOURCE_PROBLEM = "a source's path has no hidden segment (.), no __pycache_
   + "and the like)";
 const BARE_PROBLEM = "a path is in no repository's bare form (HEAD beside objects and refs), whose settings would run "
   + "commands where the files are written";
+
+/** The format of a revision's pieces' index (`PiecesIndex`). */
+export const PIECES_FORMAT = "cad-pieces/1";
+/** The pieces a revision's index may hold, each with the most bytes one may be here, as kept and read: a document's
+ * structure and a part's mesh. 32 MiB, some eight times the largest of the largest model measured (the hypercar's
+ * 706 parts: its largest mesh 4.0 MiB, its structure 1.8 MiB; the robot arm's largest mesh 0.5 MiB); a longer one the
+ * page derives. (A local viewer keeps up to 256 MiB of each, cad's `derived.KINDS`.) */
+export const PIECE_KINDS = { structure: 32 * 1024 * 1024, mesh: 32 * 1024 * 1024 } as const;
+/** The most pieces a revision's index holds: past it, a document has none. Some seven times the hypercar's 694 meshes,
+ * and its JSON some 1 MiB at most, so the indexes read at once in one isolate (one a read of another revision) stay far
+ * inside its memory (one of 20,000 was some 7 MiB parsed). */
+export const PIECES_MOST = 5_000;
+/** The shortest a piece's gzip member is: its header (10 bytes), an empty block and the last (6), its trailer (8). */
+export const MEMBER_LEAST = 24;
+
+/** The longest a piece's gzip member of `bytes` bytes is: deflate's worst case for any of its settings (zlib's
+ * `deflateBound`, with its sync flush), its last block, header and trailer. A longer one inflates to more than it
+ * says (a deflate stream inflates to up to 1032 times its length), and is none. */
+export function memberMost(bytes: number): number {
+  return bytes + Math.ceil(bytes / 8) + Math.ceil(bytes / 64) + 5 + 5 + 2 + 18;
+}
+/** The longest name a piece has (cad's `derived.ID_LENGTH`). */
+export const PIECE_ID_LENGTH = 512;
+/** What made a revision's meshes or its structure, as cad names it (`kept.mesher_folder`, `kept.structurer_folder`). */
+const MAKER_NAME = /^[0-9a-f]{20}$/;
 
 /** A checked manifest: the manifest, and each pack it names with the end of the furthest range read there. */
 export type Checked = { manifest: Manifest; packs: Map<string, number> } | { problem: string };
@@ -114,6 +139,45 @@ export function packsOf(manifest: Manifest, withSource = true): Set<string> {
     }
   }
   return named;
+}
+
+/** `index` as a revision's pieces' index, with each pack it names and the end of the furthest range read there, or
+ * what is not of its shape. */
+export function checkPieces(index: unknown): { index: PiecesIndex; packs: Map<string, number> } | { problem: string } {
+  const shape = `A pieces' index is {"format": "${PIECES_FORMAT}", "structurer", "mesher", "document", "pieces": {"structure", "mesh"}}`;
+  if (!isObject(index) || index.format !== PIECES_FORMAT || Object.keys(index).length !== 5) return { problem: `${shape}.` };
+  if (typeof index.document !== "string" || !HEX_SHA256.test(index.document)) {
+    return { problem: `${shape}: its document a SHA-256.` };
+  }
+  if (typeof index.structurer !== "string" || !MAKER_NAME.test(index.structurer)
+      || typeof index.mesher !== "string" || !MAKER_NAME.test(index.mesher)) {
+    return { problem: `${shape}: its structurer and its mesher each 20 hexadecimal digits.` };
+  }
+  const pieces = index.pieces;
+  if (!isObject(pieces) || Object.keys(pieces).some((kind) => !Object.hasOwn(PIECE_KINDS, kind))) {
+    return { problem: `${shape}: its pieces by kind, ${Object.keys(PIECE_KINDS).join(" and ")}.` };
+  }
+  const packs = new Map<string, number>();
+  let count = 0;
+  for (const [kind, named] of Object.entries(pieces)) {
+    if (!isObject(named)) return { problem: `${shape}: each kind's pieces an object, each by its id.` };
+    for (const [id, entry] of Object.entries(named)) {
+      if ((count += 1) > PIECES_MOST) return { problem: `A pieces' index holds at most ${PIECES_MOST} pieces.` };
+      const problem = id.length === 0 || [...id].length > PIECE_ID_LENGTH ? `an id is 1 to ${PIECE_ID_LENGTH} characters`
+        : entryProblem(entry, packs);
+      if (problem) return { problem: `pieces.${kind}[${quote(id)}]: ${problem}.` };
+      const { bytes, at: ranges } = entry as ManifestFile;
+      if (bytes > PIECE_KINDS[kind as keyof typeof PIECE_KINDS]) {
+        return { problem: `pieces.${kind}[${quote(id)}]: a ${kind} is at most ${PIECE_KINDS[kind as keyof typeof PIECE_KINDS]} bytes.` };
+      }
+      const stored = ranges.reduce((sum, [, , length]) => sum + length, 0);
+      if (stored < MEMBER_LEAST || stored > memberMost(bytes)) {
+        return { problem: `pieces.${kind}[${quote(id)}]: its member is ${MEMBER_LEAST} to ${memberMost(bytes)} bytes long.` };
+      }
+    }
+  }
+  if (packs.size > MAX_PACKS) return { problem: `A pieces' index names at most ${MAX_PACKS} packs.` };
+  return { index: index as unknown as PiecesIndex, packs };
 }
 
 function documentProblem(document: unknown, files: Record<string, unknown>): string | null {

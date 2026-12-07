@@ -228,7 +228,8 @@ class ManufacturingCheckCommand(unittest.TestCase):
         self.addCleanup(os.chdir, here)
         code, out, err = _run("box.stl", "--process", "printing")
         self.assertEqual(code, 0, out + err)
-        self.assertTrue(out.splitlines()[-1].startswith(f"OK {self.box.resolve()}: printing fdm: "), out)
+        # A check's line spells the path with / on every platform (xml_common.display_path); its path is the Path.
+        self.assertTrue(out.splitlines()[-1].startswith(f"OK {self.box.resolve().as_posix()}: printing fdm: "), out)
         code, out, _ = _run("box.stl", "--process", "printing", "--json")
         self.assertEqual(json.loads(out)["path"], str(self.box.resolve()))
 

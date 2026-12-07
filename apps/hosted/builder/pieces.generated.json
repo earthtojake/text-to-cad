@@ -1,0 +1,17 @@
+{
+  "meshed_by": [
+    "native",
+    2,
+    1,
+    "8.0.1",
+    "0.25-28.5"
+  ],
+  "mesher": "6e6054b4ac9b06fca423",
+  "structured_by": [
+    "structure",
+    1,
+    "8.0.1",
+    "0.25-28.5"
+  ],
+  "structurer": "6535a0142d133d9a9920"
+}

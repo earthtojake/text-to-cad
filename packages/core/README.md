@@ -271,7 +271,16 @@ web's one stream per tab, `client/eventStream.js`; the CAD app's sync); a share'
 The core is one per client (`createViewCoreAt`, `lib/xbf/libcad.js`): its module is beside the page
 (`/libcad/manifest.json`, naming the module by its digest, `libcad.<16 hex>.wasm`, and its SHA-256: cad's server
 serves them from the libcad package, the share service from the viewer's build, which puts a copy there), read with
-the client's fetch, so the CAD app reads it through its tunnel a range at a time. Its HTTP adapter owns the protocol;
+the client's fetch, so the CAD app reads it through its tunnel a range at a time. The manifest's SHA-256 names the
+module before its bytes come, so a page asks its stores under it at once and a document whose artifacts the viewer needs
+to draw it they hold is drawn before the module arrives: the module is fetched beside, not before, at the first
+artifact none holds or once the document is drawn, and the core runs no bytes but those it names (a page whose server's build is another since is
+told to reload, `VIEW_CORE_STALE`). So every document drawn downloads the module in the background (some 14 MB), a
+share opened on a phone among them, even where its stores held all of it and the person never picks, measures or
+exports: the module is fetched while the build that named it is served, so what the person asks of the document next
+(an element's facts, an export, a part of a new version no store holds) does not wait for it, and a page left open
+across a deploy still has its own build's module (the CAD app's frames keep it). That trade, the module's bytes for a
+document that needs only its stores, is deliberate. Its HTTP adapter owns the protocol;
 renderers consume documents and what their readers make of them.
 
 A kernel document is read in the page (`loadXbfDocument(document, { core })`) a piece at a time: its structure, each
@@ -283,9 +292,12 @@ none holds it (`lib/xbf/derivedStore.js`):
    IndexedDB is refused (an opaque-origin frame, a private window) there is none, and the memory holds for the page's
    life;
 3. the document's own store, where its backend gives one (`CadDocument.derived`, a `CadDerivedStore`:
-   `read(producer, kind, ids)` and, where it takes pieces, `write(producer, kind, entries)`). A local viewer's is its
-   computer's disk cache (`createEngineDerived`, `client/engineDerived.js`, over `/api/derived`), which another
-   browser, another profile and another port read; a share's and a file's in hand have none;
+   `read(producer, kind, ids)` and, where it takes the artifacts the viewer needs to draw the document, `write(producer, kind, entries)`). A local viewer's is its
+   computer's disk cache (`createEngineDerived`, `client/derivedClient.js`, over `/api/derived`), which another
+   browser, another profile and another port read; a hosted revision's `.xbf`'s is what the service's machine made of
+   it as it built it (`HostedService.derived`, read-only, the same client over the revision's `/pieces`); a share
+   file's and a file's in hand have none. Every such server answers one read alike, held to one table
+   (`lib/xbf/derived-wire.json`);
 4. the view core, which alone reads the document.
 
 A piece is its bytes, named by the core's build (the module's SHA-256), its kind and what it was derived from: a
@@ -357,9 +369,11 @@ and inspection. The resolver is held to the engine's record by one fixture, `lib
 `robotDescription.test.js` holds it to, every number within one unit of its twelfth decimal or 1e-9 of itself.
 
 `openHosted(address, service)` (`client/share.js`) opens a hosted service's document or share (both at `/p/<id>`,
-which is which the service says: `readHostedAddress(href, kind)`). `service` is the host's two reads of the service
-(`HostedService`): `manifest()`, a revision's manifest (`cad-file/1`, plain JSON), and `pack(id)`, one of its packs, as
-it is stored. The manifest names the document (`name`), the document among its files (`document`: its kind, its name
+which is which the service says: `readHostedAddress(href, kind)`). `service` is the host's reads of the service
+(`HostedService`): `manifest()`, a revision's manifest (`cad-file/1`, plain JSON), `pack(id)`, one of its packs, as
+it is stored, and, where it keeps them, `derived(revision)`, the store of what a page reads of that revision's `.xbf`
+(`createDerivedClient` over `/v1/documents/<id>/pieces` or `/v1/shares/<id>/pieces`), which `openHosted` gives the
+revision's document. The manifest names the document (`name`), the document among its files (`document`: its kind, its name
 and its own file; of a robot, what its page needs beside them) and lists its files and, where the source that made the
 document travels with them, its source (`source`, which the service serves in the zip, `/p/<id>.zip`), each by its
 path with its size, its SHA-256 and the ranges of packs its gzip member lies in, in order. A file is read by fetching

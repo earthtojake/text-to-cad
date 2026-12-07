@@ -1,0 +1,207 @@
+{
+  "about": [
+    "What a page and every server that keeps what pages derive of kernel documents hold alike: the names pieces are kept",
+    "and asked for by (`names`), and one read of them, `GET <route>?producer=&kind=&id=...` (`reads`): with `held` kept",
+    "for `producer`, each read's status and, for a 200, its answer's bytes (hex): per name four bytes, little-endian, of",
+    "the piece's length (4294967295: none held; 4294967294: left for the next read, as is each name after a piece that",
+    "would take the answer, its lengths among them, past `answer_bytes`, the answer's first piece but), then its bytes. A",
+    "read names `producer` unless it says another, and `many` names (`n0`, `n1`, ...) where it says so. A read that says",
+    "`kept_by` reads `held` as made by the same structurer and mesher as the server's or another (what decides a",
+    "structure's and a mesh's bytes, which pages of every module of the same numbers read alike, whatever module they",
+    "were kept beside): a server that keeps them so answers it, one that does not need not. Held to it: the page's names",
+    "and its client (packages/core: xbfDocument.js, derivedClient.js), the local viewer's store and names",
+    "(cad._viewer.derived, cad._engine.giving) and the hosted service's pieces (apps/hosted: api/pieces.ts)."
+  ],
+  "producer": "abababababababababababababababababababababababababababababababab",
+  "limits": {
+    "ids": 256,
+    "id_length": 512
+  },
+  "names": {
+    "structure": [
+      {
+        "format": "xbf",
+        "version": "ddf7ff5ebd9d66ce161466c1c0262430fa04de32b0e420ee3f489e2e2112e386",
+        "file": "parts/arm.xbf",
+        "id": "xbf:ddf7ff5ebd9d66ce161466c1c0262430fa04de32b0e420ee3f489e2e2112e386:arm"
+      },
+      {
+        "format": "xbf",
+        "version": "41-8812-1764000000000000000-1764000000000000000",
+        "file": "/home/a/models/flywheel.disk.xbf",
+        "id": "xbf:41-8812-1764000000000000000-1764000000000000000:flywheel.disk"
+      },
+      {
+        "format": "step",
+        "version": "ddf7ff5ebd9d66ce161466c1c0262430fa04de32b0e420ee3f489e2e2112e386",
+        "file": "motor.step",
+        "id": "step:ddf7ff5ebd9d66ce161466c1c0262430fa04de32b0e420ee3f489e2e2112e386:motor"
+      }
+    ],
+    "mesh": [
+      {
+        "key": "0123456789abcdef0123456789abcdef",
+        "tessellation": "0.25-28.5",
+        "id": "0123456789abcdef0123456789abcdef@0.25-28.5"
+      }
+    ],
+    "fact": [
+      {
+        "key": "0123456789abcdef0123456789abcdef",
+        "kind": "face",
+        "ordinal": 3,
+        "id": "0123456789abcdef0123456789abcdef/face/3"
+      }
+    ]
+  },
+  "held": {
+    "structure": {
+      "xbf:ddf7ff5ebd9d66ce161466c1c0262430fa04de32b0e420ee3f489e2e2112e386:arm": "7b2270726f746f7479706573223a5b5d7d"
+    },
+    "mesh": {
+      "0123456789abcdef0123456789abcdef@0.25-28.5": "6d657368206f66206f6e65",
+      "fedcba9876543210fedcba9876543210@0.25-28.5": "746865206d657368206f662074776f"
+    }
+  },
+  "reads": [
+    {
+      "about": "in the order asked, each its own bytes, one not held none",
+      "kind": "mesh",
+      "ids": [
+        "fedcba9876543210fedcba9876543210@0.25-28.5",
+        "none@0.25-28.5",
+        "0123456789abcdef0123456789abcdef@0.25-28.5"
+      ],
+      "status": 200,
+      "answer": "0f000000746865206d657368206f662074776fffffffff0b0000006d657368206f66206f6e65"
+    },
+    {
+      "about": "a structure by its file's version and stem; another version is none",
+      "kind": "structure",
+      "ids": [
+        "xbf:ddf7ff5ebd9d66ce161466c1c0262430fa04de32b0e420ee3f489e2e2112e386:arm",
+        "xbf:0000000000000000000000000000000000000000000000000000000000000000:arm"
+      ],
+      "status": 200,
+      "answer": "110000007b2270726f746f7479706573223a5b5d7dffffffff"
+    },
+    {
+      "about": "a name is of its kind alone",
+      "kind": "mesh",
+      "ids": [
+        "xbf:ddf7ff5ebd9d66ce161466c1c0262430fa04de32b0e420ee3f489e2e2112e386:arm",
+        "0123456789abcdef0123456789abcdef"
+      ],
+      "status": 200,
+      "answer": "ffffffffffffffff"
+    },
+    {
+      "about": "no name, no piece",
+      "kind": "mesh",
+      "ids": [],
+      "status": 200,
+      "answer": ""
+    },
+    {
+      "about": "a piece that would take the answer past its bytes is left for the next read, and each after it; the first is answered whatever its length",
+      "answer_bytes": 12,
+      "kind": "mesh",
+      "ids": [
+        "0123456789abcdef0123456789abcdef@0.25-28.5",
+        "fedcba9876543210fedcba9876543210@0.25-28.5",
+        "none@0.25-28.5"
+      ],
+      "status": 200,
+      "answer": "0b0000006d657368206f66206f6e65fefffffffeffffff"
+    },
+    {
+      "about": "another module's page is refused",
+      "producer": "cdcdcdcdcdcdcdcdcdcdcdcdcdcdcdcdcdcdcdcdcdcdcdcdcdcdcdcdcdcdcdcd",
+      "kind": "mesh",
+      "ids": [
+        "0123456789abcdef0123456789abcdef@0.25-28.5"
+      ],
+      "status": 409
+    },
+    {
+      "about": "made by another structurer, meshed alike: its meshes are read",
+      "kept_by": {
+        "structurer": "other",
+        "mesher": "same"
+      },
+      "kind": "mesh",
+      "ids": [
+        "fedcba9876543210fedcba9876543210@0.25-28.5",
+        "none@0.25-28.5",
+        "0123456789abcdef0123456789abcdef@0.25-28.5"
+      ],
+      "status": 200,
+      "answer": "0f000000746865206d657368206f662074776fffffffff0b0000006d657368206f66206f6e65"
+    },
+    {
+      "about": "made by another structurer: its structure is none of this page's",
+      "kept_by": {
+        "structurer": "other",
+        "mesher": "same"
+      },
+      "kind": "structure",
+      "ids": [
+        "xbf:ddf7ff5ebd9d66ce161466c1c0262430fa04de32b0e420ee3f489e2e2112e386:arm"
+      ],
+      "status": 200,
+      "answer": "ffffffff"
+    },
+    {
+      "about": "made by the same structurer, meshed otherwise: its structure is read, whatever module it was kept beside",
+      "kept_by": {
+        "structurer": "same",
+        "mesher": "other"
+      },
+      "kind": "structure",
+      "ids": [
+        "xbf:ddf7ff5ebd9d66ce161466c1c0262430fa04de32b0e420ee3f489e2e2112e386:arm"
+      ],
+      "status": 200,
+      "answer": "110000007b2270726f746f7479706573223a5b5d7d"
+    },
+    {
+      "about": "made by the same structurer, meshed otherwise: its meshes are none",
+      "kept_by": {
+        "structurer": "same",
+        "mesher": "other"
+      },
+      "kind": "mesh",
+      "ids": [
+        "0123456789abcdef0123456789abcdef@0.25-28.5"
+      ],
+      "status": 200,
+      "answer": "ffffffff"
+    },
+    {
+      "about": "made by another structurer and meshed otherwise: nothing this page reads",
+      "kept_by": {
+        "structurer": "other",
+        "mesher": "other"
+      },
+      "kind": "mesh",
+      "ids": [
+        "0123456789abcdef0123456789abcdef@0.25-28.5"
+      ],
+      "status": 404
+    },
+    {
+      "about": "a kind that is none is refused",
+      "kind": "picture",
+      "ids": [
+        "0123456789abcdef0123456789abcdef"
+      ],
+      "status": 400
+    },
+    {
+      "about": "more names than one read takes are refused",
+      "kind": "mesh",
+      "status": 400,
+      "many": 257
+    }
+  ]
+}

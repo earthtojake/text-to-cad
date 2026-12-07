@@ -89,3 +89,28 @@ test("a pack is read beside its manifest, as the browser's cache keeps it, with 
   await assert.rejects(hostedService(SHARE, { fetch: service(404, JSON.stringify({ error: "not_found", hint: "No such pack." })).fetch, origin: ORIGIN }).pack(PACK),
     error => error.status === 404 && error.code === undefined && /No such pack/.test(error.message));
 });
+
+test("a revision's pieces are read from its own route, one read of many names, with the same credentials, and never written", async () => {
+  const PRODUCER = "ab".repeat(32);
+  for (const [address, route, credentials] of [[DOCUMENT, `${ORIGIN}/v1/documents/${ID}/pieces`, "same-origin"],
+    [SHARE, `${ORIGIN}/v1/shares/${ID}/pieces`, "omit"]]) {
+    // One piece held, one not: four bytes of its length, then its bytes; none's 0xFFFFFFFF.
+    const found = service(200, new Uint8Array([2, 0, 0, 0, 9, 9, 0xff, 0xff, 0xff, 0xff]));
+    const store = hostedService(address, { fetch: found.fetch, origin: ORIGIN }).derived("3");
+    assert.equal(store.name, "service");
+    assert.equal(store.write, undefined);
+    const read = await store.read(PRODUCER, "mesh", ["k1@T", "k 2@T"]);
+    assert.deepEqual(read.map((piece) => piece && [...new Uint8Array(piece)]), [[9, 9], undefined]);
+    const [asked] = found.asked;
+    assert.equal(asked.url, `${route}?revision=3&producer=${PRODUCER}&kind=mesh&id=k1%40T&id=k%202%40T`);
+    assert.deepEqual([asked.method, asked.credentials, asked.referrerPolicy, asked.cache], ["GET", credentials, "no-referrer", "no-store"]);
+  }
+  // A revision with none (404), or a page of another release (409): nothing more is asked of it.
+  const none = service(404, JSON.stringify({ error: "not_found", hint: "This revision has no pieces." }));
+  const store = hostedService(DOCUMENT, { fetch: none.fetch, origin: ORIGIN }).derived("1");
+  assert.deepEqual(await store.read(PRODUCER_OF_NONE, "mesh", ["k1@T"]), [undefined]);
+  assert.deepEqual(await store.read(PRODUCER_OF_NONE, "mesh", ["k2@T"]), [undefined]);
+  assert.equal(none.asked.length, 1);
+});
+
+const PRODUCER_OF_NONE = "cd".repeat(32);

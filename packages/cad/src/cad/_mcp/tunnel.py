@@ -37,6 +37,12 @@ The view core's files (``/libcad/``: its manifest, its WebAssembly module, which
 and STEP in the page and draws every DXF, and the texts that go with it) are files of the viewer's build, which the
 router serves beside its page as it serves the web viewer's (``CadApp._serve_dist``): the CAD app's page reads them
 through the call as it reads the API, the module a range at a time as any long body, and keeps the module itself.
+
+What the viewer's pages derived of kernel documents (``GET /api/derived``, the computer's disk cache of them) the
+CAD app's page reads through the call as the web page reads it, and never writes (the tunnel refuses a write there,
+405): what the frame derives it keeps in its own store. Each read is asked to answer one reply at most (``derived.ANSWER_HEADER``), the pieces past it left for
+the page's next read; a piece longer than one reply comes alone, in parts as any long body, each part of the same
+answer (the store as it was: a piece is written once, by its name), named by its digest.
 """
 
 from __future__ import annotations
@@ -46,11 +52,17 @@ import gzip
 from typing import Any
 
 from cad._viewer import url_norm
+from cad._viewer.derived import ANSWER_HEADER, IDS
 from cad._viewer.response import Captured, Request, Response
 
 MAX_REQUEST_BODY_BYTES = 256 * 1024 * 1024
 _ALLOWED_METHODS = frozenset({"GET", "HEAD", "POST", "PUT", "PATCH", "DELETE"})
 _API_PREFIX = "/api/"
+# What the viewer's pages derived (the module docstring), whose answers are asked for one reply long.
+_DERIVED_ROUTE = "/api/derived"
+# Its reads, all the CAD app's page may ask of it: a read by its query (GET), and by its body (POST, a page of the
+# release before's); never a write (PUT).
+_DERIVED_READS = ("GET", "HEAD", "POST")
 # Beside the API, the CAD app's module (``GET /app``), which a card's shell loads through its host.
 _APP_ROUTE = "/app"
 # And the view core's files, the viewer's build's beside its page (the module docstring).
@@ -114,6 +126,9 @@ class ViewerTunnel:
             return _result(405, {"allow": ", ".join(sorted(_ALLOWED_METHODS)), "content-length": "0"}, b"")
         if path.startswith(_VIEW_CORE_PREFIX) and method not in ("GET", "HEAD"):
             return _result(405, {"allow": "GET, HEAD", "content-length": "0"}, b"")
+        if path == _DERIVED_ROUTE and method not in _DERIVED_READS:
+            # Read only (the module docstring): the frame keeps what it derives in its own store.
+            return _result(405, {"allow": ", ".join(_DERIVED_READS), "content-length": "0"}, b"")
         if not (path.startswith((_API_PREFIX, _VIEW_CORE_PREFIX)) or path == _APP_ROUTE) or path in _HOST_EFFECT_ROUTES:
             return _result(404, {"content-type": "text/plain; charset=utf-8"}, b"Not found")
         if len(body) > MAX_REQUEST_BODY_BYTES:
@@ -123,6 +138,9 @@ class ViewerTunnel:
         if body:
             lowered["content-length"] = str(len(body))
         query = url_norm.request_query(url)
+        if path == _DERIVED_ROUTE:
+            # An answer of pieces is one reply at most, but for one piece longer (the module docstring).
+            lowered[ANSWER_HEADER] = str(MAX_REPLY_BYTES - 4 * IDS)
         byte_range = lowered.get("range") if method == "GET" else None
         request = Request(raw_method=method, path=path, query=query, headers=lowered, read_body=lambda: body)
         handler = Captured()

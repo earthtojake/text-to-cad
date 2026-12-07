@@ -27,6 +27,8 @@ from tests.python.support.paths import REPO_ROOT, SOURCE_PATH
 from tests.python.support.tmp_root import temporary_directory
 
 RUNNER = REPO_ROOT / "apps" / "hosted" / "builder" / "runner.py"
+# What names the meshes the image's library makes, as the image carries it (`regenerate.py` makes it).
+PIECES_FILE = REPO_ROOT / "apps" / "hosted" / "builder" / "pieces.generated.json"
 
 BRACKET = """\
 import build123d as bd
@@ -112,6 +114,30 @@ if __name__ == "__main__":
 # A model that fails, its .xbf declared outside the project: it writes nothing, there or anywhere.
 FAILS_AWAY = BAD.replace("@xbf\n", '@xbf("../../bad.xbf")\n')
 
+# A plate and its two pegs: one document, its parts' meshes for a page.
+PEGS = """\
+import build123d as bd
+from cad import xbf
+
+
+@xbf
+def pegs():
+    block = bd.Box(40, 20, 6)
+    block.label = "block"
+    peg = bd.Pos(0, 0, 8) * bd.Cylinder(3, 10)
+    peg.label = "peg"
+    wide = bd.Pos(12, 0, 8) * bd.Cylinder(5, 10)
+    wide.label = "wide"
+    return bd.Compound(children=[block, peg, wide], label="pegs")
+
+
+if __name__ == "__main__":
+    pegs()
+"""
+
+# The module a page that reads the machine's pieces runs, as the image's manifest names it.
+PRODUCER = "5e" * 32
+
 SLOW = """\
 import time
 
@@ -171,9 +197,18 @@ def start_runner(root: Path) -> tuple[subprocess.Popen[str], dict[str, str], str
     env = {**os.environ, "PYTHONPATH": SOURCE_PATH, "CAD_RUNTIME_DIR": str(root / "engine"),
            "CAD_STATE_DIR": str(root / "state"), "CAD_CACHE_DIR": str(root / "cache"),
            "CAD_UPDATE_CHECK": "0", "CAD_TELEMETRY": "0"}
+    manifest = root / "libcad-manifest.json"
+    manifest.write_text(json.dumps({"module": {"wasm": "libcad.wasm", "sha256": PRODUCER, "bytes": 1}}), encoding="utf-8")
+    # An image names its wheel's meshes and structures; this checkout's library names its own
+    # (`cad._internal.pieces.makers`), which the runner here is given as its image's.
+    from cad._internal.pieces import makers
+
+    named = root / "pieces.json"
+    named.write_text(json.dumps(makers()), encoding="utf-8")
     runner = subprocess.Popen(
         [sys.executable, str(RUNNER), "--host", "127.0.0.1", "--port", "0", "--work", str(root / "work"),
-         "--scratch", str(root / "runner")], env=env, stdout=subprocess.PIPE, text=True)
+         "--scratch", str(root / "runner"), "--producer", str(manifest), "--pieces", str(named)], env=env,
+        stdout=subprocess.PIPE, text=True)
     line = runner.stdout.readline()
     return runner, env, f"http://127.0.0.1:{int(line.split()[-1])}"
 
@@ -317,6 +352,82 @@ class RunnerTest(unittest.TestCase):
         [model] = report["models"]
         self.assertEqual((model["ok"], model["xbf"], model["notice"]), (False, None, None))
 
+    def test_a_build_asked_for_its_pieces_answers_what_a_page_reads_of_each_xbf_it_kept(self) -> None:
+        import gzip
+
+        from cad._engine.giving import page_pieces
+
+        files = {"parts/pegs.py": PEGS.encode()}
+        report, sent = self.build("parts/pegs.py", files, pieces={"held": [], "max_bytes": 1 << 26})
+        self.assertIsNone(report["error"], report["stderr"])
+        xbf = sent["parts/pegs.xbf"]
+        made = Path(self.folder.name) / "pegs.xbf"
+        made.write_bytes(xbf)
+        version = hashlib.sha256(xbf).hexdigest()
+        expected = [(kind, ident, data) for kind, ident, data in page_pieces(made, version)]
+        self.assertEqual([kind for kind, _ident, _data in expected], ["structure", "mesh", "mesh", "mesh"])
+        self.assertEqual(expected[0][1], f"xbf:{version}:pegs", "named as a page names the file's structure")
+        [document] = report["pieces"]["documents"]
+        self.assertEqual(report["pieces"]["producer"], PRODUCER)
+        from cad._internal.pieces import makers
+
+        self.assertEqual({key: report["pieces"][key] for key in ("mesher", "structurer")}, makers())
+        self.assertEqual((document["name"], document["sha256"], document["complete"]), ("parts/pegs.xbf", version, True))
+        self.assertEqual([(piece["kind"], piece["id"]) for piece in document["pieces"]],
+                         [(kind, ident) for kind, ident, _data in expected])
+        for piece, (_kind, _ident, data) in zip(document["pieces"], expected):
+            member = sent[piece["entry"]]
+            self.assertEqual(gzip.decompress(member), data)
+            self.assertEqual((piece["bytes"], piece["sha256"], piece["stored"]),
+                             (len(data), hashlib.sha256(data).hexdigest(), len(member)))
+        self.assertEqual(sorted(sent), sorted(["parts/pegs.xbf"] + [piece["entry"] for piece in document["pieces"]]))
+        # An image that names its meshes or its structures otherwise than the process that makes them sends none of a
+        # document's: a checkout's process names its own library's, never the wheel's the image names.
+        from cad._engine.render.kept import mesher_folder, structurer_folder
+        from cad._engine.render.stills import _wheel
+
+        own = makers()
+        if not _wheel():
+            self.assertNotEqual(own, {"mesher": mesher_folder("native"), "structurer": structurer_folder()})
+        output = {"name": "parts/pegs.xbf", "sha256": version}
+        (self.work / "parts").mkdir(exist_ok=True)
+        (self.work / "parts" / "pegs.xbf").write_bytes(xbf)
+        for named in ({**own, "mesher": "0" * 20}, {**own, "structurer": "0" * 20},
+                      {"mesher": mesher_folder("native"), "structurer": structurer_folder()} if not _wheel() else {}):
+            runner = runner_module().Runner(self.work, sys.executable, Path(self.folder.name) / "other", PRODUCER, named)
+            runner.spool = io.BytesIO()
+            self.assertIsNone(runner.collect(output, [], 0, 120.0))
+        # Nor of a file not the one the report says, or one reached through a symbolic link.
+        runner = runner_module().Runner(self.work, sys.executable, Path(self.folder.name) / "other", PRODUCER, own)
+        runner.spool = io.BytesIO()
+        self.assertIsNone(runner.collect({**output, "sha256": "0" * 64}, [], 0, 120.0))
+        (self.work / "parts" / "link.xbf").symlink_to(self.work / "parts" / "pegs.xbf")
+        self.assertIsNone(runner.collect({**output, "name": "parts/link.xbf"}, [], 0, 120.0))
+        lines, complete = runner.collect(output, [], 0, 120.0)
+        self.assertEqual(([(line["kind"], line["id"]) for line in lines], complete),
+                         ([(kind, ident) for kind, ident, _data in expected], True))
+
+        # Built again, warm: the meshes the service holds are named, not sent; a document whose members would pass
+        # what is left of the bytes has none; a build that asks for none, as an earlier service's, gets none.
+        files["parts/pegs.py"] = PEGS.replace("Cylinder(5, 10)", "Cylinder(6, 10)").encode()
+        held = [ident for kind, ident, _data in expected[1:]]
+        report, sent = self.build("parts/pegs.py", files, pieces={"held": held, "max_bytes": 1 << 26})
+        [document] = report["pieces"]["documents"]
+        said = {piece["id"]: piece for piece in document["pieces"]}
+        self.assertEqual(sum(1 for piece in said.values() if piece.get("held")), 2, "the block and the narrow peg")
+        self.assertEqual([piece["kind"] for piece in said.values() if "entry" in piece], ["structure", "mesh"])
+        self.assertTrue(all(piece["entry"] in sent for piece in said.values() if "entry" in piece))
+        report, sent = self.build("parts/pegs.py", files, pieces={"held": [], "max_bytes": 1000})
+        self.assertEqual((report["error"], report["pieces"]["documents"]), (None, []))
+        self.assertEqual(sorted(sent), ["parts/pegs.xbf"])
+        report, sent = self.build("parts/pegs.py", files)
+        self.assertNotIn("pieces", report)
+        self.assertEqual(sorted(sent), ["parts/pegs.xbf"])
+        # Kept whole for its size, a build sends none.
+        report, sent = self.build("parts/pegs.py", files, max_bytes=100, pieces={"held": [], "max_bytes": 1 << 26})
+        self.assertEqual((report["error"]["reason"], sent), ("too_large", {}))
+        self.assertNotIn("pieces", report)
+
     def test_documents_past_the_build_bytes_are_refused_whole(self) -> None:
         report, files = self.build("parts/bracket.py", {"parts/bracket.py": BRACKET.encode()}, max_bytes=1000)
         self.assertEqual((report["error"]["reason"], report["outputs"], files), ("too_large", [], {}))
@@ -396,6 +507,209 @@ class RunnerAnswerTest(unittest.TestCase):
             self.assertEqual((refused.exception.code, json.loads(refused.exception.read())["error"]),
                              (400, "bad_request"))
         self.assertEqual(held, [False])
+
+
+def runner_module():
+    """The runner, as a module of this process."""
+    import importlib.util
+
+    spec = importlib.util.spec_from_file_location("hosted_runner", RUNNER)
+    module = importlib.util.module_from_spec(spec)
+    spec.loader.exec_module(module)
+    return module
+
+
+class RunnerProducerTest(unittest.TestCase):
+    """The module of the page a build's pieces are made where the image serves one is the one the image's manifest
+    names, and their meshes and structures are named as the image's `pieces.generated.json` names them; an image
+    without either makes none."""
+
+    def test_the_pieces_file_is_what_names_the_library_s_meshes_and_structures(self) -> None:
+        from cad._engine.render.kept import mesher_folder, pieces_json, structurer_folder
+
+        self.assertEqual(PIECES_FILE.read_text(encoding="utf-8"), pieces_json(), "run scripts/generated/regenerate.py")
+        module = runner_module()
+        self.assertEqual(module.makers_of(PIECES_FILE), {"mesher": mesher_folder("native"),
+                                                         "structurer": structurer_folder()})
+        self.assertIsNone(module.makers_of(PIECES_FILE.with_name("none.json")))
+        self.assertEqual(module.PIECES, Path("/opt/cad/pieces.generated.json"))
+
+    def test_the_producer_is_the_manifest_s_module(self) -> None:
+        module = runner_module()
+        folder = temporary_directory(prefix="runner-producer-")
+        self.addCleanup(folder.cleanup)
+        manifest = Path(folder.name) / "manifest.json"
+        self.assertIsNone(module.producer_of(manifest))
+        for written, named in ((json.dumps({"module": {"sha256": PRODUCER}}), PRODUCER),
+                               (json.dumps({"module": {"sha256": "not a digest"}}), None), ("{", None),
+                               (json.dumps({"module": None}), None)):
+            manifest.write_text(written, encoding="utf-8")
+            self.assertEqual(module.producer_of(manifest), named, written)
+        self.assertEqual(module.PRODUCER, Path("/opt/cad/libcad-manifest.json"))
+
+
+class RunnerPiecesTest(unittest.TestCase):
+    """A build's pieces never cost it its result: they take what is left of its seconds since its request began, past
+    a reserve for its answer; anything that goes wrong making them, or writing them in the answer, drops them. Their
+    process starts isolated: what a script could leave in its user's home runs in none of it."""
+
+    def runner(self):
+        module = runner_module()
+        folder = temporary_directory(prefix="runner-pieces-")
+        self.addCleanup(folder.cleanup)
+        runner = module.Runner(Path(folder.name) / "work", sys.executable, Path(folder.name) / "runner", PRODUCER,
+                               {"mesher": "0" * 20, "structurer": "1" * 20})
+        runner.work.mkdir(parents=True)
+        (runner.work / "a.xbf").write_bytes(b"xbf")
+        return module, runner, lambda *_: ({"error": None, "outputs": []},
+                                           [{"name": "a.xbf", "kind": "xbf", "bytes": 3, "sha256": "0" * 64}])
+
+    def test_anything_wrong_making_them_drops_them_and_keeps_the_build(self) -> None:
+        from unittest import mock
+
+        module, runner, built = self.runner()
+        request = {"seconds": 120, "pieces": {"held": [], "max_bytes": 1 << 20}}
+        for fault in (KeyError("bytes"), OSError(28, "No space left on device"), AttributeError("get")):
+            with self.subTest(fault=type(fault).__name__), mock.patch.object(runner, "build", side_effect=built), \
+                    mock.patch.object(runner, "pieces", side_effect=fault):
+                report, outputs = runner.run(request)
+            self.assertEqual((report["error"], "pieces" in report, outputs, runner.piece_files), (None, False, built()[1], []))
+            self.assertIsNone(runner.spool)
+
+    def test_they_take_what_is_left_of_the_build_s_seconds_since_its_request_began_less_the_answer_s(self) -> None:
+        from unittest import mock
+
+        module, runner, built = self.runner()
+        request = {"seconds": 30, "pieces": {"held": [], "max_bytes": 1 << 20}}
+        given = []
+        with mock.patch.object(runner, "build", side_effect=built), \
+                mock.patch.object(runner, "pieces", side_effect=lambda outputs, asked, seconds: given.append(seconds) or
+                                  {"producer": PRODUCER, "mesher": "0" * 20, "structurer": "1" * 20, "documents": []}):
+            # Placed for 15 s of its 30: 5 s are left past the answer's 10.
+            report, _ = runner.run(request, time.monotonic() - 15)
+            self.assertIn("pieces", report)
+            # Placed for 25 s: nothing is left, and the build is answered as it is, with none.
+            report, _ = runner.run(request, time.monotonic() - 25)
+            self.assertNotIn("pieces", report)
+        self.assertEqual(len(given), 1)
+        self.assertTrue(4 < given[0] <= 30 - 15 - module.PIECE_RESERVE_SECONDS, given)
+
+    def test_an_answer_the_disk_cannot_hold_is_sent_from_memory_without_its_pieces(self) -> None:
+        from unittest import mock
+
+        module, runner, built = self.runner()
+        runner.spool = io.BytesIO(b"member")
+        runner.piece_files = [("pieces/0", 0, 6)]
+        report = {"error": None, "pieces": {"documents": []}}
+        outputs = [{"name": "a.xbf", "kind": "xbf", "bytes": 3, "sha256": "0" * 64}]
+        with mock.patch.object(module.tempfile, "TemporaryFile", side_effect=OSError(28, "No space left on device")):
+            answer = runner.answer(report, outputs)
+        self.assertIsInstance(answer, bytes)
+        with tarfile.open(fileobj=io.BytesIO(answer)) as archive:
+            self.assertEqual(archive.getnames(), ["report.json", "out/a.xbf"])
+            self.assertNotIn("pieces", json.loads(archive.extractfile("report.json").read()))
+        self.assertEqual((runner.piece_files, runner.spool), ([], None))
+
+    def test_a_process_the_script_left_holding_their_pipe_holds_them_no_longer_than_their_seconds(self) -> None:
+        # A process the script left may hold the write end of the pipe the pieces' process says them on (opened through
+        # /proc in the moment before that process makes itself undumpable): the pipe never ends while it lives. Here
+        # the pieces' process leaves such a holder itself, in a session of its own, and ends without a last line.
+        from unittest import mock
+
+        module, runner, _ = self.runner()
+        runner.spool = io.BytesIO()
+        (runner.work / "a.xbf").write_bytes(b"xbf")
+        output = {"name": "a.xbf", "kind": "xbf", "bytes": 3, "sha256": hashlib.sha256(b"xbf").hexdigest()}
+        holder = Path(runner.scratch) / "holder"
+        member = b"member bytes"
+        boot = (
+            "import json, os, sys, time\n"
+            "say = sys.stdout.buffer\n"
+            "say.write(json.dumps({'mesher': '0' * 20, 'structurer': '1' * 20}).encode() + b'\\n')\n"
+            f"say.write(json.dumps({{'kind': 'mesh', 'id': 'k@T', 'bytes': 1, 'sha256': '0' * 64, 'stored': {len(member)}}}).encode() + b'\\n')\n"
+            f"say.write({member!r}); say.flush()\n"
+            "if os.fork() == 0:\n"
+            "    os.setsid()\n"
+            f"    open({str(holder)!r}, 'w').write(str(os.getpid()))\n"
+            "    time.sleep(60)\n"
+            "    os._exit(0)\n"
+            "time.sleep(0.5)\n"
+        )
+
+        def gone() -> None:
+            try:
+                os.kill(int(holder.read_text(encoding="utf-8")), signal.SIGKILL)
+            except (OSError, ValueError):
+                pass
+        self.addCleanup(gone)
+        started = time.monotonic()
+        with mock.patch.object(module, "BOOT", boot):
+            made = runner.collect(output, [], 0, 3.0)
+        took = time.monotonic() - started
+        self.assertTrue(holder.exists(), "the holder was left")
+        os.kill(int(holder.read_text(encoding="utf-8")), 0)  # and still holds the pipe
+        self.assertLess(took, 3.0 + 2.0, "ended within its seconds, the pipe still held")
+        self.assertGreaterEqual(took, 2.5, "read until its seconds were over, the pipe never ending")
+        self.assertIsNotNone(made)
+        pieces, complete = made
+        self.assertFalse(complete)
+        self.assertEqual([(piece["id"], piece["at"]) for piece in pieces], [("k@T", (0, len(member)))])
+        self.assertEqual(runner.spool.getvalue(), member)
+
+    def test_what_they_say_is_heard_however_it_comes_in_parts(self) -> None:
+        module = runner_module()
+        member = bytes(range(256)) * 3
+        said = (json.dumps({"mesher": "m"}).encode() + b"\n"
+                + json.dumps({"kind": "mesh", "id": "a", "stored": len(member)}).encode() + b"\n" + member
+                + json.dumps({"complete": True}).encode() + b"\n" + b"after")
+        for size in (1, 7, 100, len(said)):
+            with self.subTest(size=size):
+                spool, lines = io.BytesIO(b"before"), []
+                hearing = module.Hearing(spool, lines, 0)
+                wanted = [hearing.feed(said[at:at + size]) for at in range(0, len(said), size)]
+                self.assertFalse(wanted[-1])
+                self.assertEqual([line.get("id") for line in lines], [None, "a", None])
+                self.assertEqual(lines[1]["at"], (6, len(member)))
+                self.assertEqual(spool.getvalue(), b"before" + member)
+        # Cut in a member: let go. Past `most`, or a line too long: no more is heard.
+        spool, lines = io.BytesIO(), []
+        hearing = module.Hearing(spool, lines, 0)
+        self.assertTrue(hearing.feed(said[:len(said) // 2]))
+        hearing.end()
+        self.assertEqual(spool.getvalue(), b"")
+        self.assertFalse(module.Hearing(io.BytesIO(), [], 10).feed(said))
+        self.assertFalse(module.Hearing(io.BytesIO(), [], 0).feed(b"x" * module.PIECE_LINE_BYTES))
+
+    def test_what_a_script_leaves_in_its_user_s_home_runs_in_no_process_that_makes_pieces(self) -> None:
+        # A script can write its user's site (`~/.local/lib/pythonX.Y/site-packages`): a `.pth` there runs in every
+        # Python its user starts with that home and its user site on (`-P` keeps it on). The pieces' process starts
+        # `-I`, its home an empty folder of its own. Held with an interpreter that is no virtual environment (where
+        # the user site is off whatever the flags), so the plant is seen to run where the old flags let it.
+        base = getattr(sys, "_base_executable", sys.executable)
+        folder = temporary_directory(prefix="runner-home-")
+        self.addCleanup(folder.cleanup)
+        home = Path(folder.name) / "home"
+        marker = Path(folder.name) / "ran"
+        env = {**os.environ, "HOME": str(home)}
+        env.pop("PYTHONPATH", None)
+        site = subprocess.run([base, "-c", "import site; print(site.getusersitepackages(), site.ENABLE_USER_SITE)"],
+                              env=env, capture_output=True, text=True, check=True).stdout.split()
+        if site[1] != "True":
+            self.skipTest(f"{base} has no user site")
+        Path(site[0]).mkdir(parents=True)
+        (Path(site[0]) / "planted.pth").write_text(f"import pathlib; pathlib.Path({str(marker)!r}).write_text('ran')\n",
+                                                   encoding="utf-8")
+        subprocess.run([base, "-P", "-c", "pass"], env=env, check=True, timeout=60)
+        self.assertTrue(marker.exists(), "as the collector was started before (-P): the plant runs")
+        marker.unlink()
+        module = runner_module()
+        empty = Path(folder.name) / "empty"
+        empty.mkdir(mode=0o500)
+        # The runner's command, its home its own empty folder (and with the home the script wrote, -I alone).
+        for given in (empty, home):
+            subprocess.run([base, "-I", "-B", "-c", module.BOOT, "--help"], env={**env, "HOME": str(given)},
+                           capture_output=True, timeout=60, check=False)
+            self.assertFalse(marker.exists(), given)
 
 
 class RunnerStopTest(unittest.TestCase):

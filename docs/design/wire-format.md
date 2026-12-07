@@ -32,7 +32,7 @@ bytes, and one event stream per page for everything that changes (`_viewer/docum
 | `GET /api/documents/<id>/thumbnail` | its picture, the PNG a page kept (`POST /api/home`'s `picture`), as it kept it (a `?v=` the page adds is ignored: it keeps an older picture out of a cache) |
 | `POST /api/documents/<id>/preview` | `{"values": {name: number}, "page": token}`: the model at those values, built in the live worker that holds its build for that page alone and written nowhere (**Parameters**): `{"preview": <the preview's read> + {"values", "basis", "seconds", "memo"}}` (`basis` the version of the document it was built from), `{"preview": null}` for the document's own values, `{"superseded": true}` for one a newer request replaced; refused with the viewer service's `code` (**Parameters**). A preview is a document of its own id, `<id>~preview-<token>`: one file, its document's `.xbf` as that worker serialised it, read and sent by the two routes above, its version its token, no picture, no `local`, never in a stream's changes |
 | `GET /api/events?doc=<id>&doc=<id>&home=<place>&export=<job>` | the page's event stream (below); a name it cannot watch -- a `doc` that is no document's id nor a preview's (`<id>~preview-<16 hex digits>`), a place that is none, an `export`, which names no job: the page writes its exports itself -- is refused alone, by a `refused` event, and the rest stand; 400 for an address naming anything but `doc`, `home`, `export` and the `token` every route takes |
-| `POST /api/derived`, `PUT /api/derived?producer=<module>&kind=<kind>&id=<name>` | what pages derived of kernel documents, read from and kept in the disk cache (**What a page derived**, below) |
+| `GET /api/derived?producer=<module>&kind=<kind>&id=<name>&id=...`, `PUT /api/derived?producer=<module>&kind=<kind>&id=<name>` | what pages derived of kernel documents, read from and kept in the disk cache (**What a page derived**, below) |
 | `GET /api/home?place=<place>[&q=<words>]`, `POST /api/home` | the home's read of a place, and a change to what it shows (**The home**, below) |
 | `POST /api/projects`, `DELETE /api/projects/<id>` | a folder opened as a project, a project forgotten (**The home**); the home's read is what reads them |
 | `GET /api/server` | who this viewer service is and what it does for who asks (**The home**) |
@@ -118,24 +118,37 @@ viewer serves its pages: any other is a 409, so a page an earlier release left o
 `kind` (`structure`, `mesh` or `fact`: any other a 400) and its `id`, text of up to 512 characters that the
 page makes of what the piece was derived from (a mesh's is `<geometry key>@<tessellation>`).
 
-- `POST /api/derived` with `{"producer", "kind", "ids": [name, ...]}`, up to 256 names: every piece asked for in
+- `GET /api/derived?producer=<module>&kind=<kind>&id=<name>&id=...`, up to 256 names: every piece asked for in
   one answer (`application/octet-stream`), in the order asked. Each is four bytes, little-endian -- its length,
-  `0xFFFFFFFF` where none is held, or `0xFFFFFFFE` for one the answer left out because it already carries 32 MiB,
-  which the page asks for again -- then that many bytes.
+  `0xFFFFFFFF` where none is held, or `0xFFFFFFFE` for one the answer left out, which the page asks for again: a
+  piece that would take the answer past 32 MiB, its lengths among them, and every name after it, the answer's first
+  piece but -- then that many bytes. A read may ask for less than 32 MiB (`x-cad-answer-bytes: <bytes>`, never
+  more): the CAD app's tunnel (`cad/_mcp/tunnel.py`) asks one host reply's worth less the lengths, so a long batch
+  comes in many reads and only a first piece longer than that comes alone, a range at a time, each later part naming
+  the first's `etag` (the answer's digest: the same pieces are the same bytes). Through the tunnel the page only
+  reads (it refuses a write there, 405): the frame keeps what it derives in its own IndexedDB. The hosted service answers a page's read of a revision's
+  pieces alike, and the page reads both with one client (`@cad/core`'s `createDerivedClient`); the names and
+  answers each is held to are one table, `packages/core/src/lib/xbf/derived-wire.json`. `POST /api/derived` with
+  `{"producer", "kind", "ids": [name, ...]}` answers the same, for a page of the release before, which asked so.
 - `PUT /api/derived?producer=<module>&kind=<kind>&id=<name>`, its body the piece: `{"kept": true}`, or `false`
   where the cache cannot be written. A body over its kind's size (256 MiB a structure or a mesh, 1 MiB a
   fact) is a 413, refused before it is read.
 
 A page's pieces are kept as the command line keeps a part's mesh (`parts/` in the cache folder: one file a piece,
 written whole and moved into place, a file that is not whole no piece, each read a use), in folders of the pages'
-own that no command reads: a still never depends on what a page wrote. A structure and a fact are kept in the
-module's own folder, named by its SHA-256. A mesh is kept by what decides its bytes (**Mesh**): a page of the module
-cad's wheel carries keeps it in the one folder every install on the computer whose module meshes the same bytes
-shares, whatever its release; a page of any other build (a checkout's) in its module's folder. A mesh is looked for
+own that no command reads: a still never depends on what a page wrote. A fact is kept in the module's own folder,
+named by its SHA-256. A structure and a mesh are each kept by what decides its bytes: a page of the module cad's
+wheel carries keeps a structure in the one folder named by the structure's number, the OCCT release and the
+tessellation (`mesh_format.structured_by`; libcad's library and its module make a file's structure alike, byte for
+byte), and a mesh in the one named by its mesher's numbers (**Mesh**), which every install on the computer whose
+module makes the same bytes shares, whatever its release; a page of any other build (a checkout's) keeps both in its
+module's folder. So a page of a later release reads the structures an earlier one kept while the number is the same
+(it reads one as it reads its core's, and derives one that does not read, never failing the read), and none once it
+moves; structures kept in a module's own folder before this release are not read. A mesh is looked for
 first among the ones this install's own reader kept (what a still, an export or an inspection meshed), by the part's
 geometry key at the reader's tessellation, so a page meshes no part a command meshed, nor one a script's worker
 meshed behind its run; and a structure first among the ones a script's worker wrote there of each `.xbf` its run
-wrote (`structure/xbf:<the file's state>:<its stem>`, [workers.md](workers.md) **What a page reads of a run's
+wrote (`xbf:<the file's state>:<its stem>`, under what decides its bytes, [workers.md](workers.md) **What a page reads of a run's
 document**), so a page that opens a model a run built derives nothing; those are read here and never written. `cad cache prune` holds the pages' folders and the reader's to one size together, the least recently used
 first, and removes any other reader's.
 

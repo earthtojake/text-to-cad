@@ -37,6 +37,9 @@ export interface Context {
   /** Asks who calls (once a request, taken as the router takes a caller), for a public route that takes a caller
    * where one comes (a share's delete). */
   who: () => Promise<Caller | null>;
+  /** The most bytes an answer may be, whole, for a caller that takes no longer one (the MCP server's `cad_http`,
+   * one reply): a route that makes its answers to fit (a pieces' read) does so; none: no such most. */
+  oneReply?: number;
 }
 
 export type Handler = (context: Context) => Response | Promise<Response>;

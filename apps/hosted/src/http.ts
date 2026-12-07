@@ -11,6 +11,8 @@ export const REFUSALS = {
   suspended: 403,
   not_found: 404,
   method_not_allowed: 405,
+  // A read whose answer is sent gzip alone, asked by a client that takes none.
+  not_acceptable: 406,
   conflict: 409,
   missing_packs: 409,
   gone: 410,
@@ -134,8 +136,11 @@ function ipv6(text: string): number[] | null {
 
 /** Whether `limiter` lets the client through: by its address, or by `account` where a signed-in account is counted
  * instead. A refusal names what was limited, and whose, and says to wait a minute. */
-export async function limited(limiter: RateLimit, request: Request, what: string, account?: string): Promise<Response | null> {
-  const { success } = await limiter.limit({ key: account ?? clientAddress(request) });
+export async function limited(limiter: RateLimit, request: Request, what: string, account?: string,
+                              bucket?: string): Promise<Response | null> {
+  // A bucket of its own counts apart, by the same key (`<bucket>/<key>`): the same limit, its own count.
+  const key = account ?? clientAddress(request);
+  const { success } = await limiter.limit({ key: bucket ? `${bucket}/${key}` : key });
   return success ? null : refuse("rate_limited", `Too many ${what} from this ${account ? "account" : "address"}. Wait a minute.`,
                                  {}, { "Retry-After": "60" });
 }

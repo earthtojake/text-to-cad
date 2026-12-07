@@ -152,7 +152,7 @@ export interface CadDocument {
 /**
  * A store of what pages derive of kernel documents (an `.xbf`'s or a STEP's structure, a part's mesh, an element's
  * facts), which a backend may give beside the browser's own (`lib/xbf/derivedStore.js` looks in it after
- * them, and before the page derives a piece): a local viewer's disk cache (`engineDerived.js`). Each backend writes
+ * them, and before the page derives a piece): a local viewer's disk cache (`derivedClient.js`). Each backend writes
  * its own. A piece is its bytes, named by the module that derived it (`producer`, its SHA-256), its kind and its id.
  * `read` answers each of `ids`' pieces in order, undefined for one not held; `write`, where a page may write there,
  * keeps the pieces a page derived, in the background. Neither may fail a document's read: a store that cannot answer
@@ -300,12 +300,15 @@ export interface CadFilesClient extends CadService {
 export interface HostedAddress { kind: 'document' | 'share'; id: string }
 /**
  * A hosted service's reads of one document or share (`openHosted`): its current revision's manifest (`cad-file/1`, its
- * JSON's bytes) and that revision, or null where the revision is `revision`, the one the page holds (a 304); and one of
- * its packs by its id, as stored. A document or share not there is an error with `status` 404.
+ * JSON's bytes) and that revision, or null where the revision is `revision`, the one the page holds (a 304); one of
+ * its packs by its id, as stored; and, where it keeps them, the store of what a page reads of a revision's `.xbf`,
+ * which its machine made of the document as it built it (`createDerivedClient` over the revision's pieces, read-only).
+ * A document or share not there is an error with `status` 404.
  */
 export interface HostedService {
   manifest(options?: CadRequestOptions & { revision?: string }): Promise<{ revision: string; manifest: ArrayBuffer | Uint8Array } | null>;
   pack(pack: string, options?: CadRequestOptions): Promise<ArrayBuffer>;
+  derived?(revision: string): CadDerivedStore | null;
 }
 /** Whether the page is seen now, and a listener told when that changes (`openHosted` asks only while it is). */
 export interface HostedVisibility { visible(): boolean; onChange(listener: () => void): () => void }

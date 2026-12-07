@@ -68,6 +68,40 @@ export async function gzip(content: string | Uint8Array): Promise<Uint8Array> {
   return new Uint8Array(await new Response(new Response(bytes).body!.pipeThrough(new CompressionStream("gzip"))).arrayBuffer());
 }
 
+const CRC_TABLE = Array.from({ length: 256 }, (_, n) => {
+  let c = n;
+  for (let k = 0; k < 8; k += 1) c = c & 1 ? 0xedb88320 ^ (c >>> 1) : c >>> 1;
+  return c >>> 0;
+});
+
+/** `bytes`' CRC-32 (gzip's). */
+export function crc32(bytes: Uint8Array): number {
+  let crc = 0xffffffff;
+  for (const byte of bytes) crc = CRC_TABLE[(crc ^ byte) & 0xff] ^ (crc >>> 8);
+  return (crc ^ 0xffffffff) >>> 0;
+}
+
+/** `content` as one gzip member of a piece, as the machine makes one (`cad._internal.pieces.joinable`): blocks that
+ * end on a byte, flushed, then an empty last block. Its data in stored blocks, which any inflater reads. */
+export function joinable(content: string | Uint8Array): Uint8Array {
+  const data = typeof content === "string" ? UTF8.encode(content) : content;
+  const parts: number[] = [0x1f, 0x8b, 0x08, 0, 0, 0, 0, 0, 0, 0xff];
+  for (let at = 0; at < data.byteLength; at += 65535) {
+    const block = data.subarray(at, at + 65535);
+    parts.push(0, block.byteLength & 0xff, block.byteLength >> 8, ~block.byteLength & 0xff, (~block.byteLength >> 8) & 0xff, ...block);
+  }
+  const crc = crc32(data);
+  const size = data.byteLength >>> 0;
+  parts.push(0, 0, 0, 0xff, 0xff, 3, 0, crc & 0xff, (crc >>> 8) & 0xff, (crc >>> 16) & 0xff, crc >>> 24,
+             size & 0xff, (size >>> 8) & 0xff, (size >>> 16) & 0xff, size >>> 24);
+  return new Uint8Array(parts);
+}
+
+/** `member`'s bytes, inflated. */
+export async function inflated(member: Uint8Array): Promise<string> {
+  return new Response(new Response(member).body!.pipeThrough(new DecompressionStream("gzip"))).text();
+}
+
 export async function sha256(content: string | Uint8Array): Promise<string> {
   const bytes = typeof content === "string" ? UTF8.encode(content) : content;
   return hex(new Uint8Array(await crypto.subtle.digest("SHA-256", bytes as BufferSource)));

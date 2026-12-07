@@ -3,7 +3,7 @@
  * (`cad-file/1`: the share manifest's members, unsealed) and the packs it names; packs are an account's, named by
  * their SHA-256, shared by every revision that names them. */
 
-import { checkManifest } from "./api/manifest";
+import { checkManifest, checkPieces } from "./api/manifest";
 import { collisionKey, named } from "./api/names";
 import type { Env } from "./env";
 import { newId, sha256Hex } from "./ids";
@@ -13,6 +13,20 @@ export interface ManifestFile {
   sha256: string;
   bytes: number;
   at: [pack: string, offset: number, length: number][];
+}
+
+/** What a page reads of a revision's document, which the machine made of it (`cad-pieces/1`): what made its structure
+ * and its meshes (`structurer`, `mesher`, as the builder's `pieces.generated.json` names them: what decides their
+ * bytes, which a page of any module of the same numbers reads alike), the SHA-256 of the document's file it was made
+ * of, and each piece by its kind and
+ * the name a page asks for it by: its own bytes' SHA-256 and length, and where its gzip member lies, as a manifest's
+ * file is kept. Kept beside the revision's manifest, its packs the revision's as the manifest's are. */
+export interface PiecesIndex {
+  format: "cad-pieces/1";
+  structurer: string;
+  mesher: string;
+  document: string;
+  pieces: { structure?: Record<string, ManifestFile>; mesh?: Record<string, ManifestFile> };
 }
 
 /** A revision's manifest: the document among its files, and a model's source beside them. */
@@ -45,7 +59,7 @@ export type Expect = { revision: number } | { none: true } | null;
 
 /** A commit's outcome: the file's entry (made, or a new revision), or why nothing was committed. */
 export type Committed =
-  | { ok: true; created: boolean; entry: Entry }
+  | { ok: true; created: boolean; entry: Entry; pieces: boolean }
   | { ok: false; reason: "missing_packs"; missing: string[] }
   | { ok: false; reason: "conflict" }
   | { ok: false; reason: "too_large"; bytes: number; limit: number }
@@ -60,11 +74,16 @@ export interface Storage {
     Promise<{ pack: string; bytes: number } | null>;
   /** Commits `manifest` as the next revision of the file `name` (made where there is none), as one compare and
    * set of the file's revision, once every pack it names is held. The manifest is checked here: one not of its
-   * file's shape is `bad_request`, saying what. `build` names the build that made it. */
-  commit(account: string, name: string, manifest: Manifest, expect: Expect, build?: { build: string; module: string }):
-    Promise<Committed>;
+   * file's shape is `bad_request`, saying what. `build` names the build that made it. `pieces`, what a page reads of
+   * its document, is kept with it where it is of its shape, of the document's own file, its packs held and within
+   * the account's stored bytes with the revision's; else the revision is committed without it, which never fails a
+   * commit (`pieces` in the outcome: whether it was kept). */
+  commit(account: string, name: string, manifest: Manifest, expect: Expect, build?: { build: string; module: string },
+         pieces?: PiecesIndex): Promise<Committed>;
   /** A file's manifest at `revision`, its current one by default; null where there is none. */
   readManifest(account: string, file: string, revision?: number): Promise<{ manifest: Manifest; revision: number } | null>;
+  /** The pieces' index of a file's revision; null where it has none. */
+  readPieces(account: string, file: string, revision: number): Promise<PiecesIndex | null>;
 }
 
 // ---- the implementation, over R2 (FILES) and D1 (DB) ---------------------------------------------
@@ -89,6 +108,9 @@ export function limitsOf(env: Env) {
     commitBytes: positive(env.MAX_BUILD_BYTES, 256 * 1024 * 1024),
     /** One pack. */
     packBytes: positive(env.MAX_PACK_BYTES, 8 * 1024 * 1024),
+    /** The pieces a page reads that one build's machine made of the documents it built, as stored: past it, a
+     * document's are not kept, whole (the build is kept all the same). */
+    pieceBytes: positive(env.MAX_PIECES_BYTES, 256 * 1024 * 1024),
   };
 }
 
@@ -103,6 +125,8 @@ export const at = {
   pack: (account: string, pack: string) => `a/${account}/p/${pack}`,
   manifests: (account: string, file: string) => `a/${account}/m/${file}/`,
   manifest: (account: string, file: string, revision: number) => `a/${account}/m/${file}/${revision}`,
+  /** Beside its revision's manifest, under the file's manifests: it goes as they go. */
+  pieces: (account: string, file: string, revision: number) => `a/${account}/m/${file}/${revision}.pieces`,
 };
 
 /** A file's row as the entries are read: the file, and its share where it has one. */
@@ -224,12 +248,12 @@ export class HostedStorage implements Storage {
   }
 
   async commit(account: string, name: string, manifest: Manifest, expect: Expect,
-               build?: { build: string; module: string }): Promise<Committed> {
+               build?: { build: string; module: string }, pieces?: PiecesIndex): Promise<Committed> {
     const given = named(name);
     if ("problem" in given) return { ok: false, reason: "bad_request", hint: given.problem };
     const checked = checkManifest(manifest, given.kind);
     if ("problem" in checked) return { ok: false, reason: "bad_request", hint: checked.problem };
-    const packs = JSON.stringify([...checked.packs.keys()]);
+    let packs = JSON.stringify([...checked.packs.keys()]);
 
     // Every pack it names held, each range inside its pack, and the packs within one commit's and the account's
     // limits.
@@ -249,6 +273,8 @@ export class HostedStorage implements Storage {
     if (after > limits.storedBytes) {
       return { ok: false, reason: "quota_exceeded", used: await this.storedBytes(account), limit: limits.storedBytes };
     }
+    const kept = pieces && await this.piecesKept(account, pieces, checked.manifest, checked.packs, limits.storedBytes);
+    if (kept) packs = JSON.stringify([...new Set([...checked.packs.keys(), ...kept.keys()])]);
 
     // The revision it replaces.
     const current = await this.file(account, name);
@@ -276,6 +302,12 @@ export class HostedStorage implements Storage {
       put = await this.env.FILES.put(key, body, { ...options, onlyIf: { etagMatches: orphan.etag } });
       if (!put) return { ok: false, reason: "conflict" };
     }
+
+    // Its pieces' index beside it (no commit but this one writes this revision's), gone with it if the rows fail; one
+    // left at its key (an orphan's, a delete cut short) is of another document, and goes where it keeps none.
+    const piecesKey = at.pieces(account, file, revision);
+    if (kept) await this.env.FILES.put(piecesKey, JSON.stringify(pieces), options);
+    else await this.env.FILES.delete(piecesKey);
 
     // Then the rows, as one transaction that fails whole: the file's revision compared and set (a new file's name
     // taken only where its key is free), the revision, and the packs it names, each of which must still be held (a
@@ -305,13 +337,35 @@ export class HostedStorage implements Storage {
     try {
       await db.batch(statements);
     } catch (error) {
-      await this.env.FILES.delete(key);
+      await this.env.FILES.delete(kept ? [key, piecesKey] : key);
       if (!/constraint/i.test(String(error))) throw error;
       const gone = await this.missingPacks(account, [...checked.packs.keys()]);
-      return gone.length ? { ok: false, reason: "missing_packs", missing: gone } : { ok: false, reason: "conflict" };
+      if (gone.length) return { ok: false, reason: "missing_packs", missing: gone };
+      // A pack only its pieces named, swept meanwhile: the revision once more, without them (pieces never fail a
+      // commit).
+      if (kept && pieces && await this.missingPacks(account, [...kept.keys()]).then((lost) => lost.length > 0)) {
+        return this.commit(account, name, manifest, expect, build);
+      }
+      return { ok: false, reason: "conflict" };
     }
     const row = await this.fileById(account, file);
-    return { ok: true, created: !current, entry: this.entry(row!) };
+    return { ok: true, created: !current, entry: this.entry(row!), pieces: !!kept };
+  }
+
+  /** The packs of `pieces` where it is kept with the revision of `manifest` (`commit`): of its shape, of the
+   * manifest's own document, each pack held and each range inside it, and the account within `limit` with them;
+   * else null. */
+  private async piecesKept(account: string, pieces: PiecesIndex, manifest: Manifest, manifestPacks: Map<string, number>,
+                           limit: number): Promise<Map<string, number> | null> {
+    const checked = checkPieces(pieces);
+    if ("problem" in checked || checked.index.document !== manifest.files[manifest.document.file].sha256) return null;
+    const { results } = await this.env.DB.prepare(
+      "SELECT id, bytes FROM packs WHERE account = ?1 AND id IN (SELECT value FROM json_each(?2))",
+    ).bind(account, JSON.stringify([...checked.packs.keys()])).all<{ id: string; bytes: number }>();
+    const sizes = new Map(results.map((row) => [row.id, row.bytes]));
+    for (const [pack, end] of checked.packs) if (!(end <= (sizes.get(pack) ?? -1))) return null;
+    const after = await this.storedAfter(account, [...new Set([...manifestPacks.keys(), ...checked.packs.keys()])]);
+    return after > limit ? null : checked.packs;
   }
 
   async readManifest(account: string, file: string, revision?: number):
@@ -326,6 +380,18 @@ export class HostedStorage implements Storage {
     return { manifest: await object.json<Manifest>(), revision: row.revision };
   }
 
+  async readPieces(account: string, file: string, revision: number): Promise<PiecesIndex | null> {
+    return (await this.readPiecesSized(account, file, revision))?.index ?? null;
+  }
+
+  /** The pieces' index of a file's revision and its length as kept (what holding it costs, read); null where it has
+   * none. */
+  async readPiecesSized(account: string, file: string, revision: number):
+    Promise<{ index: PiecesIndex; bytes: number } | null> {
+    const object = await this.env.FILES.get(at.pieces(account, file, revision));
+    return object ? { index: await object.json<PiecesIndex>(), bytes: object.size } : null;
+  }
+
   /** A pack the account holds, as kept; null for none. */
   async readPack(account: string, pack: string): Promise<R2ObjectBody | null> {
     return this.env.FILES.get(at.pack(account, pack));
@@ -337,6 +403,17 @@ export class HostedStorage implements Storage {
       const object = await this.env.FILES.get(at.pack(account, pack));
       if (!object) throw new Error("A pack the manifest names is not held.");
       return new Uint8Array(await object.arrayBuffer());
+    };
+  }
+
+  /** The bytes of a range of a pack the account holds, read alone: one not held, or shorter, fails the read. */
+  rangeReader(account: string): (pack: string, offset: number, length: number) => Promise<Uint8Array> {
+    return async (pack, offset, length) => {
+      const object = await this.env.FILES.get(at.pack(account, pack), { range: { offset, length } });
+      if (!object) throw new Error("A pack the index names is not held.");
+      const bytes = new Uint8Array(await object.arrayBuffer());
+      if (bytes.byteLength !== length) throw new Error("A range runs past the end of its pack.");
+      return bytes;
     };
   }
 

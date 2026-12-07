@@ -1152,9 +1152,9 @@ function framed(packet) {
     outputs: (outputs || []).map(({ width, height, ...output }) => output) })) };
 }
 
-// Where the runner builds the plate fixture's model: its `.xbf`, as the engine's page names it (by its path from the
-// project, where the engine was started), forward slashes on every platform.
-const PLATE_FILE = ".plate/plate.xbf";
+// Where the runner builds the plate fixture's model: its `.xbf`, as the engine's page names it (by its whole path,
+// as every command names a file).
+const PLATE_FILE = path.join(root, ".plate", "plate.xbf");
 
 // The engine's page: a Quick Edit on the plate fixture's model, opened by its id, copied, names the model's `.xbf` by its
 // path as the page shows it, as it names every file, and carries its snapshot inline (no file of its own).
@@ -1483,7 +1483,7 @@ async function parametersGate() {
     await page.locator('[data-quick-edit-action="copy"]').click();
     await page.waitForFunction(() => window.__copied.length > 0, null, { timeout: 30_000 });
     const prompt = await page.evaluate(() => window.__copied.at(-1));
-    if (!/Parameters chosen in the viewer: length 40 -> 60 \(bar\.py\); set these values in the code and run the script again/.test(prompt)) {
+    if (!prompt.includes(`Parameters chosen in the viewer: length 40 -> 60 (${script}); set these values in the code and run the script again`)) {
       failures.push(`params: the prompt does not carry the value chosen: ${JSON.stringify(prompt.slice(0, 400))}`);
     }
     // Nothing was written.

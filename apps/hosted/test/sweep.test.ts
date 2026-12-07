@@ -3,11 +3,12 @@ import { env } from "cloudflare:workers";
 import { afterEach, describe, expect, it } from "vitest";
 
 import { stamp } from "../src/auth/secrets";
+import { HostedStorage } from "../src/storage";
 import { GRANT_CURSOR, grantSweep, sweep } from "../src/sweep";
 import worker from "../src/worker";
 import { api } from "./browser";
 import { person, refresh, signedInComputer } from "./computer";
-import { account, call, packed, pushed, upload } from "./hosted";
+import { account, call, manifestOf, packed, pushed, upload } from "./hosted";
 
 const DAY = 24 * 60 * 60 * 1000;
 
@@ -46,6 +47,26 @@ describe("the sweep", () => {
     expect((await call("/v1/shares", { method: "POST", as: owner, body: { source: "s.xbf" } })).status).toBe(200);
     expect(await sweep(env, Date.now() + 2 * DAY)).toMatchObject({ revisions: 1, packs: 1 });
     expect(await keys(`a/${owner}/p/`)).toEqual([all[2]]);
+  });
+
+  it("deletes a revision's pieces' index with its manifest, and the packs only its pieces named", async () => {
+    const owner = await account("piecesweep000000000000");
+    const { packs, files } = await packed([["p.xbf", "revision one"]]);
+    const pieces = await packed([["xbf:1:p", "its structure"]]);
+    await upload(owner, [...packs, ...pieces.packs]);
+    const index = { format: "cad-pieces/1" as const, structurer: "1".repeat(20), mesher: "0".repeat(20),
+                    document: files["p.xbf"].sha256, pieces: { structure: pieces.files } };
+    const storage = new HostedStorage(env, "https://cad.fun");
+    const committed = await storage.commit(owner, "p.xbf", manifestOf(files) as never, null, undefined, index);
+    expect(committed).toMatchObject({ ok: true, pieces: true });
+    const file = (committed as { entry: { id: string } }).entry.id;
+    await pushed(owner, "p.xbf", [["p.xbf", "revision two"]]);
+    expect(await keys(`a/${owner}/m/${file}/`)).toEqual([`a/${owner}/m/${file}/1`, `a/${owner}/m/${file}/1.pieces`,
+                                                         `a/${owner}/m/${file}/2`]);
+
+    expect(await sweep(env, Date.now() + 2 * DAY)).toMatchObject({ revisions: 1 });
+    expect(await keys(`a/${owner}/m/${file}/`)).toEqual([`a/${owner}/m/${file}/2`]);
+    expect(await keys(`a/${owner}/p/${pieces.packs[0].id}`)).toEqual([]);
   });
 
   it("deletes every object of an account D1 no longer holds, and the rows of day-old exports", async () => {

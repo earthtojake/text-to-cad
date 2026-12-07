@@ -242,6 +242,45 @@ test("a document's page follows its revisions: asked every few seconds with the 
   client.dispose();
 });
 
+test("an .xbf's revision reads what the service keeps of it from that revision's store, and no other kind does", async () => {
+  const stores = [];
+  const withPieces = (state) => {
+    state.service.derived = revision => {
+      const store = { name: 'service', revision, read: async () => [] };
+      stores.push(store);
+      return store;
+    };
+    return state;
+  };
+  // A document's page: each revision's .xbf its own revision's store, read-only (no write).
+  const remote = withPieces(hostedService(model(noise(300, 7))));
+  const client = await openHosted({ kind: 'document', id: newId() }, remote.service, { every: 1, visibility: seen() });
+  const one = client.document;
+  assert.equal(one.derived, stores[0]);
+  assert.deepEqual(stores.map(store => store.revision), ['1']);
+  const watching = heard(one);
+  remote.push(model(noise(300, 8)));
+  await watching.next();
+  const two = await client.documents.open('/part.xbf');
+  assert.equal(two.derived.revision, '2');
+  assert.equal(one.derived.revision, '1');
+  watching.stop();
+  client.dispose();
+  // A share's, pinned: its revision's store, and no watch.
+  const shared = await openHosted({ kind: 'share', id: newId() }, withPieces(hostedService(model(noise(300, 9)))).service,
+    { visibility: seen() });
+  assert.deepEqual([shared.document.derived?.revision, shared.document.watch], ['1', undefined]);
+  shared.dispose();
+  // An STL's has none, nor a service that keeps none.
+  const mesh = await openHosted({ kind: 'share', id: newId() }, withPieces(hostedService(revision({ 'part.stl': noise(50, 3) }))).service,
+    { visibility: seen() });
+  assert.equal(mesh.document.derived, undefined);
+  mesh.dispose();
+  const plain = await openHosted({ kind: 'share', id: newId() }, hostedService(model(noise(300, 9))).service, { visibility: seen() });
+  assert.equal(plain.document.derived, undefined);
+  plain.dispose();
+});
+
 test('a file a later revision names unchanged is read from the page\'s memory, never fetched again', async () => {
   const bin = noise(500, 7);
   const files = rev => ({ 'hand.glb': glbNaming('hand.bin', bin.length), 'hand.bin': bin, ...(rev ? { 'notes.stl': noise(10, rev) } : {}) });

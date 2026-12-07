@@ -42,6 +42,21 @@ test("a browser that cannot run the view core, or a model too large for it, says
   assert.deepEqual([large.reportable, large.reload], [false, true]);
 });
 
+test("a page of an earlier build than its server's says so and asks for a reload, never another browser, and is no fault to report", async () => {
+  const { finalForBytes } = await import("./pageRead.js");
+  const error = Object.assign(new Error("This page is of an earlier build of the viewer than its server has now: its module 0123456789abcdef answered 404. Reload the page."),
+    { code: "view-core-stale" });
+  const stale = documentAlert({ value: null, failure: { error, version: "" } }, { name: "arm.xbf" });
+  assert.equal(stale.title, "This page is from an earlier version of the viewer");
+  // True wherever the page is: a tab reloads, an app's frame (which cannot) is closed and opened again.
+  assert.equal(stale.recovery, "Open it again to read it with the viewer’s current version: reload the page, or in an app, close the view and open it again.");
+  assert.doesNotMatch(`${stale.message} ${stale.recovery}`, /Chrome|Firefox|Safari|browser/);
+  assert.equal(stale.reason, error.message);
+  assert.deepEqual([stale.reportable, stale.reload], [false, true]);
+  assert.equal(finalForBytes(error), false, "not final: asking again, or a reload, reads it");
+  assert.equal(documentAlert({ value: null, failure: { error, version: "" } }, { name: "plan.dxf", drawing: true }).title, stale.title);
+});
+
 test("a document the view core trapped on, or whose Worker stopped, is that document's alert, offers a reload and is not permanent", () => {
   const trapped = failureAlert("bad.xbf", "bad.xbf could not be read: the viewer's CAD reader failed on it (unreachable).", { kind: "view-core-unreadable" });
   assert.equal(trapped.title, "The model could not be read");
@@ -142,4 +157,18 @@ test("the one composer says a file with nothing to draw, a print file as such, a
   const said = documentAlert({ value: null, failure: { error, version: "" }, retry() {} }, { name: "/m/lonely.file" });
   assert.deepEqual([said.title, said.message, said.recovery, said.reason, said.severity, said.reload], ["Retry", "looked beside it", "put one there", undefined, "error", true]);
   assert.ok(said.details.includes("nothing pairs with it"));
+});
+
+test("an element's facts the core refused are final for the version; a module not come, a Worker lost or a stale page are not", async () => {
+  const { finalForFacts } = await import("./pageRead.js");
+  const replied = (more = {}) => Object.assign(new Error("no such face"), { fault: false, memory: false, gone: false,
+    malformed: false, budget: false, unavailable: false, refused: false, ...more });
+  assert.equal(finalForFacts(replied()), true, "the core's own refusal of the element");
+  assert.equal(finalForFacts(Object.assign(new Error("x"), { code: "view-core-unreadable" })), true);
+  for (const error of [replied({ gone: true }), replied({ memory: true }), replied({ unavailable: true }),
+    Object.assign(new Error("its module could not be fetched"), { code: "view-core-unavailable" }),
+    Object.assign(new Error("stale"), { code: "view-core-stale" }), Object.assign(new Error("stopped"), { stopped: true }),
+    new DOMException("aborted", "AbortError"), undefined]) {
+    assert.equal(finalForFacts(error), false, String(error?.message ?? error));
+  }
 });

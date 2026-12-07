@@ -51,6 +51,19 @@ export function xbfStem(name) {
   return dot <= 0 || dot === base.length - 1 ? base : base.slice(0, dot);
 }
 
+/**
+ * The names a page keeps each piece it derives of a kernel document by, in every place (`derivedStore.js`), and asks a
+ * server's store for it by: a document's structure by its format, its file's version (`CadDocumentFile.version`) and
+ * the stem it is read under (`xbfStem`); a part's mesh by its geometry key and the tessellation it was made at; an
+ * element's facts by its part's key, their kind and the element's ordinal. A server that makes pieces of a document
+ * itself names them alike (`lib/xbf/derived-wire.json` holds every one to these).
+ */
+export const derivedId = {
+  structure: (format, version, stem) => `${format}:${version}:${stem}`,
+  mesh: (key, tessellation) => `${key}@${tessellation}`,
+  fact: (key, kind, ordinal) => `${key}/${kind}/${Number(ordinal)}`,
+};
+
 const hex = bytes => Array.from(new Uint8Array(bytes), byte => byte.toString(16).padStart(2, "0")).join("");
 /** The SHA-256 of `bytes`, as hex: what a document's derived structure is kept under. */
 export async function xbfDigest(bytes) {
@@ -100,20 +113,42 @@ function unreadable(stem, what, cause) {
 }
 
 const finiteMatrix = matrix => matrix == null || (Array.isArray(matrix) && matrix.every(Number.isFinite));
+const prototypeOf = prototype => Number.isInteger(prototype?.index) && prototype.index >= 0
+  && (typeof prototype.key === 'string' || typeof prototype.key === 'number');
 /**
- * A structure's bytes read and checked: its prototypes and instances, each instance's matrix finite numbers. Null for
- * none or, unless `strict` (the core's own answer, which then throws), for one that does not read (a cache's).
+ * A structure's bytes read and checked: its prototypes (each its index and key) and instances, each instance's matrix
+ * finite numbers. Null for none or, unless `strict` (the core's own answer, which then throws), for one that does not
+ * read (a store's: kept by the numbers that decide a structure's bytes, whatever module made it, and derived again
+ * where it does not read, never a failed read).
  */
 function structureOf(bytes, strict = false) {
   if (!bytes) { if (strict) throw new Error("it is empty"); return null; }
   try {
     const value = JSON.parse(new TextDecoder().decode(bytes));
     if (!Array.isArray(value?.prototypes) || !Array.isArray(value?.instances)) throw new Error("it has no prototypes and instances");
+    if (!value.prototypes.every(prototypeOf)) throw new Error("a prototype has no index and key");
     if (!value.instances.every(instance => finiteMatrix(instance?.matrix))) throw new Error("an instance's placement is not finite numbers");
     return value;
   } catch (error) {
     if (strict) throw error;
     return null;
+  }
+}
+
+/** Whether two structures name the same parts by the same indices: their prototypes' (index, key), in order. */
+function samePrototypes(one, other) {
+  return one.prototypes.length === other.prototypes.length
+    && one.prototypes.every((prototype, at) => prototype.index === other.prototypes[at].index
+      && String(prototype.key) === String(other.prototypes[at].key));
+}
+
+/** The core's structure of a document, where a store's was another (`samePrototypes`): its value and its bytes. */
+class OtherStructure extends Error {
+  constructor(structure, bytes) {
+    super("the structure a store held is not the core's");
+    this.name = "OtherStructure";
+    this.structure = structure;
+    this.bytes = bytes;
   }
 }
 
@@ -141,7 +176,7 @@ export function cacheOf(core) {
  * @property {(format: string) => Promise<Uint8Array>} exportBytes  The document as a STEP, an STL, a 3MF or a GLB.
  * @property {() => Promise<void>} ready  Opens the document in the core, and settles once the core holds it.
  * @property {{ derived: string[], cached: string[], kept: string[], fetched: string[],
- *   from: { memory: number, browser: number, disk: number, core: number }, opened: boolean, sourceMs: number,
+ *   from: { memory: number, browser: number, disk: number, service: number, core: number }, opened: boolean, sourceMs: number,
  *   sourceBytes: number, structureMs: number, partsMs: number, bytes: number, structureCached: boolean,
  *   structureFrom: string }} load
  *   `derived`: the parts the core meshed; `cached`: read from a store; `kept`: held by `previous`; `fetched`: every
@@ -189,7 +224,7 @@ export async function loadXbfDocument(document, { core, previous = null, cache, 
   const open = () => inCore.open({ signal, onProgress, onRead });
   const letCoreGo = inCore.letGo;
   const aborted = () => { letCoreGo(); return signal.reason ?? new DOMException("aborted", "AbortError"); };
-  const structureId = own.version ? `${format}:${own.version}:${stem}` : "";
+  const structureId = own.version ? derivedId.structure(format, own.version, stem) : "";
   // What a store held is read as the core's answer is, and one that does not read is the core's to answer again.
   const held = structureId && kept ? await kept.find("structure", [structureId], { signal }) : null;
   if (signal?.aborted) throw aborted();
@@ -213,105 +248,140 @@ export async function loadXbfDocument(document, { core, previous = null, cache, 
     if (structureId) kept?.put("structure", structureId, exact(structureBytes));
   }
   if (signal?.aborted) throw aborted();
-  const structure = { ...parsed, version: String(document.version || own.version || "") };
-  const structureMs = performance.now() - started;
+  try {
+    return await partsOf(parsed, structureFrom);
+  } catch (error) {
+    if (!(error instanceof OtherStructure)) throw error;
+    // A structure a store held that is not the one the core reads of the file (kept by a release whose numbers said
+    // the same, its bytes not): the core's is read in its place, and kept in its place.
+    if (structureId) kept?.put("structure", structureId, exact(error.bytes));
+    return partsOf(error.structure, "core");
+  }
 
-  const parts = new Map();
-  const derived = [];
-  const cached = [];
-  const keptKeys = [];
-  const from = { memory: 0, browser: 0, disk: 0, core: 0 };
-  // A part is named to the core by its prototype's index, to everything else by its geometry key.
-  const indexOf = new Map();
-  for (const prototype of structure.prototypes) if (!indexOf.has(String(prototype.key))) indexOf.set(String(prototype.key), prototype.index);
-  const wanted = [...indexOf.keys()];
-  // A part's buffer is the core's tessellation of its geometry: one made at another tessellation is neither kept nor cached.
-  const tessellation = structure.tessellation == null ? "" : String(structure.tessellation);
-  const meshId = key => `${key}@${tessellation}`;
-  const same = String(previous?.structure?.tessellation ?? "") === tessellation;
-  let missing = [];
-  for (const key of wanted) {
-    const before = same ? previous?.parts?.get(key) : undefined;
-    if (before) { parts.set(key, before.retain()); keptKeys.push(key); } else missing.push(key);
-  }
-  let done = keptKeys.length;
-  let partBytes = 0;
-  const progress = () => onProgress?.({ phase: "geometry", done, total: wanted.length });
-  progress();
-  const partsStarted = performance.now();
-  const releaseAll = () => {
-    for (const part of parts.values()) part.release();
-    letCoreGo();
-  };
-  try {
-    if (missing.length && kept) {
-      const still = [];
-      for (let at = 0; at < missing.length; at += FIND_BATCH) {
-        const keys = missing.slice(at, at + FIND_BATCH);
-        const found = await kept.find("mesh", keys.map(meshId), { signal });
-        if (signal?.aborted) throw signal.reason ?? new DOMException("aborted", "AbortError");
-        keys.forEach((key, index) => {
-          const buffer = found.values[index];
-          if (!(buffer instanceof ArrayBuffer)) { still.push(key); return; }
-          // One that does not read (a torn write, another page's) is the core's to mesh again.
-          try { parts.set(key, createPart(key, buffer).retain()); } catch { still.push(key); return; }
-          cached.push(key);
-          from[found.from[index]] = (from[found.from[index]] || 0) + 1;
-          partBytes += buffer.byteLength;
-          done += 1;
-        });
-        progress();
-      }
-      missing = still;
+  /** The document's parts, read by `parsed`, the structure `structureFrom` gave. */
+  async function partsOf(parsed, structureFrom) {
+    const structure = { ...parsed, version: String(document.version || own.version || "") };
+    const structureMs = performance.now() - started;
+
+    const parts = new Map();
+    const derived = [];
+    const cached = [];
+    const keptKeys = [];
+    const from = { memory: 0, browser: 0, disk: 0, service: 0, core: 0 };
+    // A part is named to the core by its prototype's index, to everything else by its geometry key.
+    const indexOf = new Map();
+    for (const prototype of structure.prototypes) if (!indexOf.has(String(prototype.key))) indexOf.set(String(prototype.key), prototype.index);
+    const wanted = [...indexOf.keys()];
+    // A part's buffer is the core's tessellation of its geometry: one made at another tessellation is neither kept nor cached.
+    const tessellation = structure.tessellation == null ? "" : String(structure.tessellation);
+    const meshId = key => derivedId.mesh(key, tessellation);
+    const same = String(previous?.structure?.tessellation ?? "") === tessellation;
+    let missing = [];
+    for (const key of wanted) {
+      const before = same ? previous?.parts?.get(key) : undefined;
+      if (before) { parts.set(key, before.retain()); keptKeys.push(key); } else missing.push(key);
     }
-    if (missing.length) {
-      const meshing = await open();
-      const writes = [];
-      let timer = null;
-      const flush = () => { clearTimeout(timer); timer = null; if (writes.length) kept?.putMany("mesh", writes.splice(0)); };
-      try {
-        await Promise.all(missing.map(async (key) => {
-          const buffer = await meshing.mesh(indexOf.get(key), { signal });
-          let part;
-          try {
-            part = createPart(key, buffer);
-          } catch (error) {
-            throw unreadable(stem, `its part ${key} is not a mesh (${error.message})`, error);
-          }
-          parts.set(key, part.retain());
-          derived.push(key);
-          from.core += 1;
-          partBytes += buffer.byteLength;
-          done += 1;
-          writes.push([meshId(key), buffer]);
-          if (writes.length >= CACHE_BATCH) flush();
-          else timer ??= setTimeout(flush, CACHE_WAIT_MS);
+    let done = keptKeys.length;
+    let partBytes = 0;
+    const progress = () => onProgress?.({ phase: "geometry", done, total: wanted.length });
+    // The core's module, fetched in the background (`ViewCore.prefetch`) once: at the first part no store holds, or once
+    // the document is drawn. Never awaited: a document its stores hold is drawn before the module arrives.
+    let prefetched = false;
+    const prefetch = () => { if (!prefetched) { prefetched = true; core.prefetch?.(); } };
+    progress();
+    const partsStarted = performance.now();
+    const releaseAll = () => {
+      for (const part of parts.values()) part.release();
+      letCoreGo();
+    };
+    try {
+      if (missing.length && kept) {
+        const still = [];
+        for (let at = 0; at < missing.length; at += FIND_BATCH) {
+          const keys = missing.slice(at, at + FIND_BATCH);
+          const found = await kept.find("mesh", keys.map(meshId), { signal });
+          if (signal?.aborted) throw signal.reason ?? new DOMException("aborted", "AbortError");
+          keys.forEach((key, index) => {
+            const buffer = found.values[index];
+            if (!(buffer instanceof ArrayBuffer)) { still.push(key); return; }
+            // One that does not read (a torn write, another page's) is the core's to mesh again.
+            try { parts.set(key, createPart(key, buffer).retain()); } catch { still.push(key); return; }
+            cached.push(key);
+            from[found.from[index]] = (from[found.from[index]] || 0) + 1;
+            partBytes += buffer.byteLength;
+            done += 1;
+          });
           progress();
-        }));
-      } finally {
-        // What was meshed before a part failed, or the read was given up, is kept all the same: the next read has it.
-        flush();
+          // A part none holds is the core's to mesh: its module is fetched now, beside the reads still to come.
+          if (still.length) prefetch();
+        }
+        missing = still;
       }
+      if (missing.length) {
+        const meshing = await open();
+        // A structure a store gave is the core's to confirm before it meshes by its indices: the document is open.
+        if (structureFrom !== "core") {
+          const bytes = await meshing.structureBytes();
+          let coreStructure;
+          try {
+            coreStructure = structureOf(bytes, true);
+          } catch (error) {
+            throw unreadable(stem, `its structure is not one (${error.message})`, error);
+          }
+          if (!samePrototypes(coreStructure, structure)) throw new OtherStructure(coreStructure, bytes);
+        }
+        const writes = [];
+        let timer = null;
+        const flush = () => { clearTimeout(timer); timer = null; if (writes.length) kept?.putMany("mesh", writes.splice(0)); };
+        try {
+          await Promise.all(missing.map(async (key) => {
+            const buffer = await meshing.mesh(indexOf.get(key), { signal });
+            let part;
+            try {
+              part = createPart(key, buffer);
+            } catch (error) {
+              throw unreadable(stem, `its part ${key} is not a mesh (${error.message})`, error);
+            }
+            parts.set(key, part.retain());
+            derived.push(key);
+            from.core += 1;
+            partBytes += buffer.byteLength;
+            done += 1;
+            writes.push([meshId(key), buffer]);
+            if (writes.length >= CACHE_BATCH) flush();
+            else timer ??= setTimeout(flush, CACHE_WAIT_MS);
+            progress();
+          }));
+        } finally {
+          // What was meshed before a part failed, or the read was given up, is kept all the same: the next read has it.
+          flush();
+        }
+      }
+    } catch (error) {
+      // Read again by the core's structure (`OtherStructure`): its parts let go, the core's document held.
+      if (error instanceof OtherStructure) for (const part of parts.values()) part.release();
+      else releaseAll();
+      throw error;
     }
-  } catch (error) {
-    releaseAll();
-    throw error;
+    let look;
+    try {
+      look = await looked;
+    } catch (error) {
+      releaseAll();
+      throw error;
+    }
+    // Drawn from what the stores held: the module is fetched now, not awaited, while the build that named it is
+    // served, for what the person asks of the document next (an element's facts, an export, a new version).
+    prefetch();
+    return heldDocument({
+      source: { doc: String(document.id || ""), kind: String(document.kind || ""), file: own.name, fileVersion: String(own.version || "") },
+      structure, parts, look, indexOf, kept, inCore,
+      load: { derived, cached, kept: keptKeys, fetched: [...derived, ...cached], from, opened: inCore.asked,
+        sourceMs: Math.round(inCore.read.ms), sourceBytes: inCore.read.bytes,
+        structureMs: Math.round(structureMs), partsMs: Math.round(performance.now() - partsStarted), bytes: partBytes,
+        structureCached: structureFrom !== "core", structureFrom },
+    });
   }
-  let look;
-  try {
-    look = await looked;
-  } catch (error) {
-    releaseAll();
-    throw error;
-  }
-  return heldDocument({
-    source: { doc: String(document.id || ""), kind: String(document.kind || ""), file: own.name, fileVersion: String(own.version || "") },
-    structure, parts, look, indexOf, kept, inCore,
-    load: { derived, cached, kept: keptKeys, fetched: [...derived, ...cached], from, opened: inCore.asked,
-      sourceMs: Math.round(inCore.read.ms), sourceBytes: inCore.read.bytes,
-      structureMs: Math.round(structureMs), partsMs: Math.round(performance.now() - partsStarted), bytes: partBytes,
-      structureCached: structureFrom !== "core", structureFrom },
-  });
 }
 
 /** `bytes` as a buffer of exactly them (a piece is kept as an `ArrayBuffer`): its own where it is one already. */
@@ -431,7 +501,7 @@ function heldDocument({ source, structure, parts, look, load, indexOf, kept, inC
     facts(key, kind, ordinal) {
       if (!["face", "edge", "vertex"].includes(kind)) return Promise.reject(new Error(`no ${kind} facts: an element is a face, an edge or a vertex`));
       if (!indexOf.has(String(key))) return Promise.reject(Object.assign(new Error(`no part ${key} in this document`), { status: 404 }));
-      const id = `${key}/${kind}/${Number(ordinal)}`;
+      const id = derivedId.fact(key, kind, ordinal);
       return once(facts, id, () => valueOf("fact", id, found => found.fact(indexOf.get(String(key)), kind, Number(ordinal))));
     },
     async exportBytes(format) { return (await open()).exportBytes(format); },

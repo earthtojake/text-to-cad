@@ -3,16 +3,31 @@
 
 import { DurableObject } from "cloudflare:workers";
 
+import type { Env } from "../src/env";
 import { readTar, tarStream, type TarFile } from "../src/tar";
+import worker from "../src/worker";
 
 export * from "../src/worker";
-export { default } from "../src/worker";
 
-/** An answer the stub gives a run: the runner's report and the files it sends; `hold` keeps it until the test
- * releases it, the run is stopped, or the machine is destroyed; `status` answers that status instead. */
+/** The Worker, its page's view core the one whose module a request names in `Cad-Test-Page-Module` (the tests
+ * serve no view core: `ASSETS` has none). */
+export default {
+  ...worker,
+  fetch(request: Request, env: Env, ctx: ExecutionContext): Promise<Response> {
+    const module = request.headers.get("Cad-Test-Page-Module");
+    if (!module) return worker.fetch(request, env, ctx);
+    const page = { fetch: async () => Response.json({ module: { wasm: "libcad.wasm", sha256: module } }) };
+    return worker.fetch(request, { ...env, ASSETS: page as unknown as Env["ASSETS"] }, ctx);
+  },
+} satisfies ExportedHandler<Env>;
+
+/** An answer the stub gives a run: the runner's report and the files it sends, and after them the pieces' members at
+ * their entries (as a list, an entry may come twice); `hold` keeps it until the test releases it, the run is stopped,
+ * or the machine is destroyed; `status` answers that status instead. */
 export interface Planned {
   report?: Record<string, unknown>;
   files?: Record<string, string>;
+  pieces?: Record<string, Uint8Array> | [string, Uint8Array][];
   hold?: boolean;
   status?: number;
 }
@@ -103,6 +118,9 @@ export class StubBuilder extends DurableObject {
     for (const [name, text] of Object.entries(answer.files ?? {})) {
       const bytes = UTF8.encode(text);
       files.push({ name: `out/${name}`, bytes: bytes.byteLength, body: () => bytes });
+    }
+    for (const [name, bytes] of Array.isArray(answer.pieces) ? answer.pieces : Object.entries(answer.pieces ?? {})) {
+      files.push({ name, bytes: bytes.byteLength, body: () => bytes });
     }
     return new Response(tarStream(files), { headers: { "Content-Type": "application/x-tar" } });
   }

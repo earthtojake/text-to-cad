@@ -136,7 +136,7 @@ describe("the router", () => {
 
   it("says each refusal with its word's one status", () => {
     expect(REFUSALS).toMatchObject({ bad_request: 400, unauthorized: 401, forbidden: 403, quota_exceeded: 403,
-      not_found: 404, method_not_allowed: 405, conflict: 409, missing_packs: 409, gone: 410, length_required: 411,
+      not_found: 404, method_not_allowed: 405, not_acceptable: 406, conflict: 409, missing_packs: 409, gone: 410, length_required: 411,
       too_large: 413, rate_limited: 429, busy: 429 });
   });
 });

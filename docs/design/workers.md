@@ -196,10 +196,19 @@ it handed, where the viewer's store answers a page (`giving.Writer`): the mesh o
 of the part's canonical bytes as a reader makes it, where none is kept yet (the commands' own meshes, in this
 install's reader's folder, which a reader meshing meanwhile reads as each part's turn comes rather than mesh it
 again), and the document's structure, of the document libcad opens of the description, by the name a page asks for
-it (`structure/xbf:<the file's state>:<its stem>`; the one of the file's version before removed). A newer version of
+it (`xbf:<the file's state>:<its stem>`, kept under what decides its bytes, `mesh_format.structured_by`, and in a
+checkout its library's build besides, so a release whose library makes another structure of the file reads none an
+earlier one's worker wrote, and one that makes the same reads them all; the one of the file's version before
+removed). A newer version of
 the file stops it between two parts, the rest carried to that version. A page that opens a model a run built so
 asks for no file and opens nothing in its core. Its `state.json` says what it wrote (`pieces`: by file, the version,
 the parts it `meshed` and the `structure`'s name).
+
+A server that keeps a page's pieces of a document it built makes them another way, the same bytes by the same names:
+`giving.page_pieces`, in a fresh process (`python -I -m cad._internal.pieces`), from the file's own bytes alone, given on
+its input, its version the bytes' SHA-256, the structure and every part's mesh at the page's tessellation, none of them
+taken from a worker, a reader or the cache (the hosted service's machine, after a build: docs/design/hosted.md, where
+they are the account's claim about its own document, checked as they are kept and read).
 
 - **A count.** At most `CAD_ENGINE_READERS` readers (default: the machine's cores); a read's start at the cap asks
   the least recently used idle reader to retire, and a run's hand-off starts none there.

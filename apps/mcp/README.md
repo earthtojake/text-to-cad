@@ -359,7 +359,14 @@ list CAD twice in the Code tab.
   notice and licence texts beside it, which the viewer service serves from the libcad package, as the viewer's page has
   them), read through `cad_http` a range at a time as any long body (the module is 13.6 MB, four parts), compiled in the page and handed to the Workers, which the build inlines as blob modules as it does every
   other. The document's file comes the same way (`GET /api/documents/<id>/file?name=`), and is kept in the
-  frame's IndexedDB by its document, name and version, so it is sent once a version. The kernel needs two things of the host's frame
+  frame's IndexedDB by its document, name and version, so it is sent once a version. The artifacts the viewer needs
+  to draw the document that this computer's pages already derived (`/api/derived`, the viewer service's store of
+  them) are read through `cad_http` too, before the page derives any (`tunnel.ts`: `createTunnelDerived`, the CAD
+  client's `derived` store): reads only, never a write (the tunnel refuses one, 405), since the frame keeps what it derives in its own IndexedDB.
+  The tunnel asks each read for one reply's worth at most (`x-cad-answer-bytes`, 4 MiB less its framing), so a long
+  batch comes in many reads and a single artifact longer than a reply alone, a part at a time like any long body,
+  every part naming the first's `etag`. A read that fails, is refused (another release's page: 409) or whose answer
+  changed between parts answers nothing, and the page derives what it asked for. The kernel needs two things of the host's frame
   policy: `script-src` with `'wasm-unsafe-eval'` (or `'unsafe-eval'`, which includes it), to compile the module, and
   `worker-src blob:` (or, with no `worker-src`, `script-src blob:`), to start its Workers. The MCP Apps
   specification's default policy (`default-src 'none'; script-src 'self' 'unsafe-inline'; …`) has neither, and a host
@@ -444,8 +451,7 @@ list CAD twice in the Code tab.
   document on screen is one: its next versions come back on the sync, which the view reads; so is the home's place
   on screen (its `revision`), which the home reads again only when it moves, and the viewer service's facts and the
   settings. A sync that brought the agent's requests is followed by the next at once.
-  A document the viewer service is still reading answers `202` until it holds it, holding a call a quarter of a second at
-  most: nothing holds a call open, and nothing but the sync is asked on a timer.
+  Nothing holds a call open, and nothing but the sync is asked on a timer.
 
 ## No update button
 
@@ -494,7 +500,7 @@ values have no reader and cannot hide it. Settings files need no conversion.
 | `channel.ts` | whether the host carries the page's calls to its server: what it declared (`serverTools`, `openLinks`), then what its calls showed (`Connection.tsx` shows the view or the notice by it) |
 | `server.ts` | typed calls to the page's two tools, its sync and `cad_http`; the launch, a document's read and the sync's shapes |
 | `parts.ts` | a `cad_http` reply's body read whole, the one reader the tunnel and the shell share: a long body a range at a time, each later part naming the first's `etag` (`if-range`) and checked to be the next `206` part of that body, and a gzip'd one inflated; it imports nothing, so the shell's bundle stays small |
-| `tunnel.ts` | the `fetch` over `cad_http`, a long body read whole by `parts.ts`, and the CAD client over it (`App.tsx` makes one per view): the library, Open, Reveal and the person's settings among its requests |
+| `tunnel.ts` | the `fetch` over `cad_http`, a long body read whole by `parts.ts`, and the CAD client over it (`App.tsx` makes one per view): the library, Open, Reveal and the person's settings among its requests, and the computer's store of what its pages derived (`createTunnelDerived`, read only) |
 | `prompt.ts` | Quick Edit's chat: `chatReach`, what the host's chat takes, and the prompt port over it — Queue through `ui/update-model-context` (a text block titled `Quick edit · <file>`, its snapshot packet inline, kept until the host clears its model context), Send through `ui/message` — with references as absolute paths (Copy Prompt spells them as copied references are) |
 | `sync.ts` | the view's sync (`cad_sync`), every second: what it shows and that a person touched it, the agent's requests (`show`), and the viewer service's events of what its subscribers watch (`subscribe({documents, places, exports}, onEvent)`, each change once, and `refused` for a name the viewer service refused) |
 | `launched.ts` | the document read the view's latest launch carried, ONE, kept for the view's first open of its document (`take`) within a read's timeout, dropped by an open of another |

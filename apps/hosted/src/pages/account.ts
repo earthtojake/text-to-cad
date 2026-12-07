@@ -116,7 +116,9 @@ ${view.notice ?? ""}
 <table>
 <tr><td>Machine time</td><td>${amount("time", found.usage.builder_seconds)} of ${amount("time", found.limits.builder_seconds)}</td></tr>
 <tr><td>Storage</td><td>${amount("storage", found.usage.stored_bytes)} of ${amount("storage", found.limits.stored_bytes)}</td></tr>
-</table></section>
+</table>
+<p class="muted">Storage counts every revision kept, compressed: its files and, for a model a build made, what a page
+reads of it to draw it at once.</p></section>
 <section class="panel"><h2>Files</h2>
 <p class="muted">By name, ${PAGE} a page. Deleting a file deletes every revision of it and its share, and cannot be
 undone.</p>

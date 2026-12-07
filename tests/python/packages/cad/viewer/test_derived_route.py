@@ -1,5 +1,7 @@
 """What a page derived, kept on disk through ``/api/derived`` (``cad._viewer.derived``), against a live server of this
-test's own: a piece put is read back by its name and kind in one answer with the ones not held; it is kept in the
+test's own: a piece put is read back by its name and kind in one answer with the ones not held, asked as every
+server of a page's pieces is asked (``GET``), and answered as ``derived-wire.json`` holds every one to (the ``POST``
+of the release before alike); it is kept in the
 pages' own folders of the cache and never where the command line's reader keeps its meshes, a wheel's pages' meshes in
 the one every install that meshes alike shares; a mesh that reader kept is
 read by the name a page gives it, at the reader's tessellation alone, and a page's put never replaces it, and so is a
@@ -25,6 +27,7 @@ from urllib.parse import quote
 from cad._engine.render.kept import page_reader
 from cad._viewer import derived
 from cad._viewer import handler as handler_module
+from tests.python.support.paths import repo_path
 from tests.python.support.router import router
 
 MODULE = "ab" * 32
@@ -100,6 +103,12 @@ class Served:
         return self.request("PUT", f"/api/derived?producer={module}&kind={quote(kind)}&id={quote(ident, safe='')}", data, guard)
 
     def read(self, kind, idents, module: str = MODULE):
+        """A read as a page asks it: ``GET`` with the names in the query."""
+        names = "".join(f"&id={quote(ident, safe='')}" for ident in idents) if isinstance(idents, list) else ""
+        return self.request("GET", f"/api/derived?producer={quote(module)}&kind={quote(kind)}{names}", guard=False)
+
+    def posted(self, kind, idents, module: str = MODULE):
+        """A read as a page of the release before asks it: ``POST`` with the names in its body."""
         return self.request("POST", "/api/derived", json.dumps({"producer": module, "kind": kind, "ids": idents}).encode())
 
     def held(self, kind: str, idents: list[str]) -> list:
@@ -151,12 +160,13 @@ class DerivedRouteTestCase(unittest.TestCase):
         # Another module's pages keep theirs in another folder again.
         self.assertNotEqual(page_reader(OTHER), page_reader(MODULE))
 
-    def test_the_meshes_of_a_wheel_s_pages_are_kept_where_every_install_that_meshes_alike_keeps_them(self) -> None:
-        # An install from a wheel (its sources' digest) serving the module the wheel carries keeps its pages' meshes in
-        # the folder named by what decides their bytes (``kept.page_meshes``), which another release's install
-        # serving another module names alike and reads; a document's structure and an element's facts stay the
+    def test_the_meshes_and_structures_of_a_wheel_s_pages_are_kept_where_every_install_that_makes_alike_keeps_them(
+            self) -> None:
+        # An install from a wheel (its sources' digest) serving the module the wheel carries keeps its pages' meshes and
+        # structures in the folders named by what decides their bytes (``kept.page_meshes``, ``kept.page_structures``),
+        # which another release's install serving another module names alike and reads; an element's facts stay the
         # module's own. A module the wheel does not carry (a build a viewer was pointed at), a checkout's, and
-        # another mesher's numbers keep their meshes apart.
+        # another mesher's or structure's numbers keep theirs apart.
         import cad._libcad
         from cad._engine import mesh_format
         from cad._viewer import assets
@@ -172,21 +182,29 @@ class DerivedRouteTestCase(unittest.TestCase):
         with mock.patch.object(cad._libcad, "SOURCES", "a" * 64), \
                 mock.patch.object(assets, "runtime_root", return_value=wheel):
             shared = derived.Store(MODULE).meshes.reader
+            structures = derived.Store(MODULE).structures.reader
             self.assertEqual(self.served.put("mesh", "k1@0.25-28.5", b"page mesh")[2], b'{"kept":true}')
             self.served.put("structure", "xbf:arm:1-2-3", b"{}")
+            self.served.put("fact", "k1/face/3", b"{}")
             self.assertEqual({folder: len(names) for folder, names in self.served.files().items()},
-                             {shared: 1, page_reader(MODULE): 1})
+                             {shared: 1, structures: 1, page_reader(MODULE): 1})
             with mock.patch.object(mesh_format, "MESHING", mesh_format.MESHING + 1):
                 self.assertNotEqual(derived.Store(MODULE).meshes.reader, shared)
-            self.assertEqual(derived.Store(OTHER).meshes.reader, page_reader(OTHER),
-                             "a module the wheel does not carry")
+                self.assertEqual(derived.Store(MODULE).structures.reader, structures)
+            with mock.patch.object(mesh_format, "STRUCTURE", mesh_format.STRUCTURE + 1):
+                self.assertNotEqual(derived.Store(MODULE).structures.reader, structures)
+                self.assertEqual(derived.Store(MODULE).meshes.reader, shared)
+            self.assertEqual((derived.Store(OTHER).meshes.reader, derived.Store(OTHER).structures.reader),
+                             (page_reader(OTHER), page_reader(OTHER)), "a module the wheel does not carry")
             carries(OTHER)  # another release, whose wheel carries another module
             with mock.patch.object(cad._libcad, "SOURCES", "b" * 64):
                 theirs = derived.Store(OTHER)
-                self.assertEqual(theirs.meshes.reader, shared)
+                self.assertEqual((theirs.meshes.reader, theirs.structures.reader), (shared, structures))
                 self.assertEqual(theirs.get("mesh", "k1@0.25-28.5"), b"page mesh")
-                self.assertIsNone(theirs.get("structure", "xbf:arm:1-2-3"), "another module's structure is its own")
-        self.assertEqual(derived.Store(OTHER).meshes.reader, page_reader(OTHER), "a checkout's")
+                self.assertEqual(theirs.get("structure", "xbf:arm:1-2-3"), b"{}", "a structure of the same number")
+                self.assertIsNone(theirs.get("fact", "k1/face/3"), "another module's facts are its own")
+        self.assertEqual((derived.Store(OTHER).meshes.reader, derived.Store(OTHER).structures.reader),
+                         (page_reader(OTHER), page_reader(OTHER)), "a checkout's")
 
     def test_a_mesh_the_command_line_kept_is_read_by_the_page_s_name_and_never_written_over(self) -> None:
         from cad._engine.mesh_format import TESSELLATION
@@ -216,9 +234,20 @@ class DerivedRouteTestCase(unittest.TestCase):
 
         reader = Parts()
         name = structure_name("/models/arm.xbf", "1-2-3")
-        self.assertEqual(name, "structure/xbf:1-2-3:arm", "the name a page asks for it by, as a piece")
+        self.assertRegex(name, r"^structure/[0-9a-f]{16}/xbf:1-2-3:arm$",
+                         "the name a page asks for it by, as a piece, under what decides its bytes")
         self.assertTrue(reader.put(name, b'{"worker":1}', {}))
         self.assertEqual(self.served.held("structure", ["xbf:1-2-3:arm", "xbf:1-2-4:arm"]), [b'{"worker":1}', None])
+        # A release whose library makes other structures, its meshes alike (another structure number; in a checkout,
+        # another build of its library), reads none of it.
+        from cad._engine import mesh_format
+        from cad._engine.render import stills
+
+        with mock.patch.object(mesh_format, "STRUCTURE", mesh_format.STRUCTURE + 1):
+            self.assertEqual(self.served.held("structure", ["xbf:1-2-3:arm"]), [None])
+        if not stills._wheel():
+            with mock.patch.object(stills, "_library", return_value=["another build"]):
+                self.assertEqual(self.served.held("structure", ["xbf:1-2-3:arm"]), [None])
         # Never as a mesh: a name with a ``/`` is no part's key.
         self.assertEqual(self.served.held("mesh", [f"{name}@{TESSELLATION}"]), [None])
         self.served.put("structure", "xbf:1-2-3:arm", b'{"page":1}')
@@ -239,7 +268,11 @@ class DerivedRouteTestCase(unittest.TestCase):
             self.served.put("mesh", f"k{at}@t", bytes([at]) * 1000)
         with mock.patch.object(derived, "ANSWER_BYTES", 1500):
             found = self.served.held("mesh", [f"k{at}@t" for at in range(4)] + ["none@t"])
-        self.assertEqual(found, [bytes([0]) * 1000, bytes([1]) * 1000, derived.LATER, derived.LATER, derived.LATER])
+        self.assertEqual(found, [bytes([0]) * 1000, derived.LATER, derived.LATER, derived.LATER, derived.LATER])
+        # Its first piece is answered, whatever its length.
+        with mock.patch.object(derived, "ANSWER_BYTES", 10):
+            found = self.served.held("mesh", ["none@t", "k3@t", "k2@t"])
+        self.assertEqual(found, [None, bytes([3]) * 1000, derived.LATER])
 
     def test_a_page_of_another_module_is_refused_and_reads_nothing_this_one_kept(self) -> None:
         self.served.put("fact", "k1/face/3", b"{}")
@@ -259,7 +292,9 @@ class DerivedRouteTestCase(unittest.TestCase):
                 self.assertEqual(self.served.put(kind, ident, b"x")[0], 400)
         self.assertEqual(self.served.read("picture", ["k1"])[0], 400)
         self.assertEqual(self.served.read("mesh", ["k"] * (derived.IDS + 1))[0], 400)
-        self.assertEqual(self.served.read("mesh", "k1")[0], 400)
+        self.assertEqual(self.served.read("mesh", [""])[0], 400)
+        self.assertEqual(self.served.posted("mesh", "k1")[0], 400)
+        self.assertEqual(self.served.posted("mesh", ["k"] * (derived.IDS + 1))[0], 400)
         self.assertEqual(self.served.request("POST", "/api/derived", b"[]")[0], 400)
         self.assertEqual(self.served.files(), {})
 
@@ -268,7 +303,44 @@ class DerivedRouteTestCase(unittest.TestCase):
         self.assertEqual(self.served.request("POST", "/api/derived", b"{}", guard=False)[0], 403)
         self.assertEqual(self.served.put("fact", "k1/face/3", b" " * (derived.KINDS["fact"] + 1))[0], 413)
         self.assertEqual(self.served.files(), {})
-        self.assertEqual(self.served.request("GET", "/api/derived")[0], 405)
+        self.assertEqual(self.served.request("DELETE", "/api/derived")[0], 405)
+
+    def test_the_names_the_worker_and_a_build_s_pieces_are_kept_by_are_the_page_s(self) -> None:
+        from cad._engine.giving import mesh_id, structure_id
+
+        wire = json.loads(repo_path("packages/core/src/lib/xbf/derived-wire.json").read_text(encoding="utf-8"))
+        named = [entry for entry in wire["names"]["structure"] if entry["format"] == "xbf"]
+        self.assertTrue(named)
+        for entry in named:
+            self.assertEqual(structure_id(entry["file"], entry["version"]), entry["id"])
+        for entry in wire["names"]["mesh"]:
+            self.assertEqual(mesh_id(entry["key"], entry["tessellation"]), entry["id"])
+
+    def test_every_read_is_answered_as_the_wire_every_server_of_pieces_keeps_says(self) -> None:
+        # The table a page's client and the hosted service's pieces are held to too (``derived-wire.json``): what it
+        # says is held put, then each read asked of it as a page asks it, and as a page of the release before did.
+        wire = json.loads(repo_path("packages/core/src/lib/xbf/derived-wire.json").read_text(encoding="utf-8"))
+        self.assertEqual((wire["limits"]["ids"], wire["limits"]["id_length"]), (derived.IDS, derived.ID_LENGTH))
+        self.served.serve(wire["producer"])
+        for kind, pieces_held in wire["held"].items():
+            for ident, data in pieces_held.items():
+                self.assertEqual(self.served.put(kind, ident, bytes.fromhex(data), module=wire["producer"])[0], 200)
+        for read in wire["reads"]:
+            if "kept_by" in read:
+                # Pieces made by another structurer or mesher: a server that keeps none so need not answer them, as the
+                # table says, and this one keeps none so (a put is the page's own, and every page of a wheel makes
+                # alike: the wheel's test above). These five rows are the hosted service's pieces' to answer, and its
+                # tests read them; here they are not asked.
+                continue
+            idents = read.get("ids") or [f"n{at}" for at in range(read.get("many", 0))]
+            producer = read.get("producer", wire["producer"])
+            with self.subTest(read["about"]), \
+                    mock.patch.object(derived, "ANSWER_BYTES", read.get("answer_bytes", derived.ANSWER_BYTES)):
+                for status, _headers, body in (self.served.read(read["kind"], idents, module=producer),
+                                               self.served.posted(read["kind"], idents, module=producer)):
+                    self.assertEqual(status, read["status"], body[:200])
+                    if status == 200:
+                        self.assertEqual(body.hex(), read["answer"])
 
 
 if __name__ == "__main__":

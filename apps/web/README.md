@@ -215,7 +215,9 @@ anyone, or a file of the account the browser is signed in to, for it alone (the 
 `/p/<id>` too, and marks none, so the mark tells them apart, never the form of an id. The page reads the revision from its
 own origin alone (`src/host/hosted.js`): a document's manifest at `/v1/documents/<id>/manifest` and its packs at
 `.../packs/<pack id>` with the session's cookie, a share's at `/v1/shares/<id>` and its packs with none; the manifest
-never from a cache, a pack as the browser's cache keeps it. `openHosted` reads it as a share's is read, through the
+never from a cache, a pack as the browser's cache keeps it; and what a page reads of a revision's `.xbf`, which the
+service's machine made of it as it built it, at `.../pieces?revision=<n>` with the same credentials, read-only, before
+the page derives it itself (`HostedService.derived`). `openHosted` reads it as a share's is read, through the
 page's memory of files, and the page is a share's (`BundleApp` for a share, `HostedApp` for a document), with its prompts naming the model by the page's
 link (`hostedPromptSubject`, which `cad clone` takes) and a file document's ⋯ offering its zip (`/p/<id>.zip`, a
 document's `/v1/documents/<id>/zip`). A document's page follows its revisions: while it is seen, it asks for the

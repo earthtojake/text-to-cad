@@ -90,7 +90,8 @@ export async function sweep(env: Env, now: number = Date.now()): Promise<Swept> 
   const swept: Swept = { revisions: 0, packs: 0, accounts: 0, exports: 0, sessions: 0, codes: 0, counters: 0, tokens: 0,
     reports: 0, actions: 0, grants: 0 };
 
-  // Revisions no longer kept, and their manifests. The packs they named go below, in the same sweep.
+  // Revisions no longer kept, and their manifests and pieces' indexes. The packs they named go below, in the same
+  // sweep.
   for (;;) {
     const { results } = await env.DB.prepare(
       "DELETE FROM revisions WHERE rowid IN (SELECT r.rowid FROM revisions r JOIN files f ON f.id = r.file "
@@ -99,7 +100,12 @@ export async function sweep(env: Env, now: number = Date.now()): Promise<Swept> 
       + "RETURNING file, revision, (SELECT account FROM files WHERE id = file) AS account",
     ).bind(before, BATCH).all<{ file: string; revision: number; account: string }>();
     if (!results.length) break;
-    await env.FILES.delete(results.map((row) => at.manifest(row.account, row.file, row.revision)));
+    // A revision's manifest and pieces' index in one delete, so neither outlives the other (a delete takes 1000 keys
+    // at most: 500 revisions').
+    for (let from = 0; from < results.length; from += 500) {
+      await env.FILES.delete(results.slice(from, from + 500).flatMap((row) => [
+        at.manifest(row.account, row.file, row.revision), at.pieces(row.account, row.file, row.revision)]));
+    }
     swept.revisions += results.length;
   }
 

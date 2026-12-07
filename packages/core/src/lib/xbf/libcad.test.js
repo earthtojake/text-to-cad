@@ -6,7 +6,7 @@ import assert from "node:assert/strict";
 import { createHash } from "node:crypto";
 import test from "node:test";
 
-import { SPREAD_SHARE, VIEW_CORE_ABI, VIEW_CORE_STOPPED, VIEW_CORE_TOO_LARGE, VIEW_CORE_UNAVAILABLE, VIEW_CORE_UNREADABLE,
+import { SPREAD_SHARE, VIEW_CORE_ABI, VIEW_CORE_STALE, VIEW_CORE_STALE_EVENT, VIEW_CORE_STOPPED, VIEW_CORE_TOO_LARGE, VIEW_CORE_UNAVAILABLE, VIEW_CORE_UNREADABLE,
   createViewCore, DEADLINE_CEILING, deadlineOf, defaultViewCoreInstances, viewCoreBudget, defaultViewCoreWorkers, probeViewCore } from "./libcad.js";
 
 // The smallest module there is: a header, no sections. It compiles; nothing here instantiates it.
@@ -99,11 +99,72 @@ test("a request's deadline grows with the document: a STEP's read most, an expor
   assert.equal(deadlineOf("exportBytes", 10 * 2 ** 20), 330_000);
 });
 
-test("the cache is named by the bytes the module was fetched as, not by what a manifest says of them", async () => {
+test("the module is named by the SHA-256 its manifest names, before its bytes come, and runs only as those bytes", async () => {
+  const digest = createHash("sha256").update(EMPTY_MODULE).digest("hex");
+  const named = (id) => {
+    let fetches = 0;
+    const view = createViewCore({ probe: allowed, createWorker: fakeWorkers().createWorker,
+      load: async () => ({ id, wasm: async () => { fetches += 1; return EMPTY_MODULE; } }) });
+    return { view, fetches: () => fetches };
+  };
+  // A page reads what is kept under the module's name with no byte of the module fetched.
+  const same = named(digest);
+  assert.equal(await same.view.id(), digest);
+  assert.equal(same.fetches(), 0);
+  assert.equal(await same.view.unavailable(), null);
+  same.view.dispose();
+  // Bytes other than those the manifest names are never run: nothing is derived under a name not theirs.
+  const other = named("ab".repeat(32));
+  assert.equal(await other.view.id(), "ab".repeat(32));
+  const refused = await other.view.unavailable();
+  assert.match(refused?.message ?? "", /not the one its manifest names/);
+  assert.equal(refused?.code, VIEW_CORE_STALE, "a page of an earlier build than its server's, never a browser that cannot");
+  other.view.dispose();
+  // A manifest that names none (or not a SHA-256): the bytes' own, fetched, not compiled.
+  for (const id of [undefined, "what-a-manifest-said"]) {
+    const unnamed = named(id);
+    assert.equal(await unnamed.view.id(), digest);
+    assert.equal(unnamed.fetches(), 1);
+    unnamed.view.dispose();
+  }
+});
+
+test("the named module gone (a deploy since the page was served) is a stale build: said to the window, never final, asked again at the next need", async () => {
+  const digest = createHash("sha256").update(EMPTY_MODULE).digest("hex");
+  const answers = [new Response("gone", { status: 404 }), new Response("gone", { status: 404 }), new Response(EMPTY_MODULE)];
+  let fetches = 0;
   const view = createViewCore({ probe: allowed, createWorker: fakeWorkers().createWorker,
-    load: async () => ({ id: "what-a-manifest-said", wasm: async () => EMPTY_MODULE }) });
-  assert.equal(await view.id(), createHash("sha256").update(EMPTY_MODULE).digest("hex"));
-  view.dispose();
+    load: async () => ({ id: digest, wasm: async () => answers[fetches++] }) });
+  // The page's window, as Node has none.
+  const told = [];
+  globalThis.dispatchEvent = (event) => { if (event.type === VIEW_CORE_STALE_EVENT) told.push(fetches); return true; };
+  try {
+    // The background fetch says nothing: its failure is a need's to meet.
+    view.prefetch();
+    await until(() => fetches === 1);
+    await new Promise(resolve => setTimeout(resolve, 5));
+    assert.deepEqual(told, []);
+    // A need meets it: the page is told to reload, the person told this page is of an earlier build, not to change browsers.
+    const stale = await view.unavailable();
+    assert.equal(stale?.code, VIEW_CORE_STALE);
+    assert.match(stale.message, /earlier build of the viewer .* answered 404\. Reload the page, or in an app close the view and open it again\./);
+    assert.doesNotMatch(stale.message, /Chrome|Firefox|Safari/);
+    assert.deepEqual([fetches, told], [2, [2]], "the background fetch's failure is not kept: the need asked again");
+    // Not cached as final: once the server serves the named bytes (back on the page's build), the next need reads.
+    assert.equal(await view.unavailable(), null);
+    assert.equal(fetches, 3);
+    assert.equal(await view.id(), digest, "the name never changes while the page lives");
+  } finally {
+    delete globalThis.dispatchEvent;
+    view.dispose();
+  }
+  // A module's request that fails otherwise (a 500, the network) is the module's to fetch again too, and no stale build.
+  let tries = 0;
+  const flaky = createViewCore({ probe: allowed, createWorker: fakeWorkers().createWorker,
+    load: async () => ({ id: digest, wasm: async () => { tries += 1; if (tries === 1) throw new TypeError("Failed to fetch"); return EMPTY_MODULE; } }) });
+  assert.equal((await flaky.unavailable())?.code, VIEW_CORE_UNAVAILABLE);
+  assert.equal(await flaky.unavailable(), null);
+  flaky.dispose();
 });
 
 test("each document its own Worker and instance; a large one's parts spread to helpers, which let their copies go", async () => {

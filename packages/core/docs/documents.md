@@ -65,7 +65,7 @@ interface CadDocumentParameters {
   onJob)` hears a job's state as it changes, the first its state now, so the page waits on no status route. `build`
   and `local` are an engine's.
 - **`derived`** is there only for a kernel document (an `.xbf`, a STEP) whose backend keeps what pages derive of
-  one: a local viewer's, over its disk cache (`createEngineDerived`, `client/engineDerived.js`); a preview has none.
+  one: a local viewer's, over its disk cache (`createEngineDerived`, `client/derivedClient.js`); a preview has none.
   It is bytes by name and nothing more: `read` answers each of `ids`' pieces of `kind` (`structure`, `mesh`,
   `fact`) that `producer` (the view core's module, by its SHA-256) derived, undefined for one not held;
   `write`, where the backend takes pieces, keeps the ones the page derived. It never fails a document: one that

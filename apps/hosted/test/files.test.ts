@@ -145,6 +145,114 @@ describe("a commit", () => {
   });
 });
 
+describe("a revision's pieces", () => {
+  const storage = () => new HostedStorage(env, "https://cad.fun");
+
+  /** A model pushed with its pieces' packs uploaded: its manifest, and its pieces' index of the document's own file. */
+  async function made(owner: string, pieces: [string, string][] = [["xbf:1:bracket", "the structure"], ["k1@T", "a mesh"]]) {
+    const { packs, files } = await packed(MODEL);
+    await upload(owner, packs);
+    const made = await packed(pieces);
+    await upload(owner, made.packs);
+    const [structure, ...meshes] = Object.entries(made.files);
+    const index = { format: "cad-pieces/1" as const, structurer: "1".repeat(20), mesher: "0".repeat(20),
+                    document: files["bracket.xbf"].sha256, pieces: { structure: Object.fromEntries([structure]), mesh: Object.fromEntries(meshes) } };
+    return { manifest: manifestOf(files), index, pack: made.packs[0], document: packs[0] };
+  }
+
+  it("are kept beside the revision, their packs named by it and counted in what the account stores", async () => {
+    const owner = await account("pieces0000000000000000");
+    const { manifest, index, pack, document } = await made(owner);
+    const committed = await storage().commit(owner, "kept.xbf", manifest as never, null, undefined, index);
+    expect(committed).toMatchObject({ ok: true, created: true, pieces: true });
+    const file = (committed as { entry: { id: string } }).entry.id;
+    expect(await storage().readPieces(owner, file, 1)).toEqual(index);
+    expect(await storage().storedBytes(owner)).toBe(document.bytes.byteLength + pack.bytes.byteLength);
+    const named = await env.DB.prepare("SELECT 1 FROM revision_packs WHERE file = ?1 AND pack = ?2").bind(file, pack.id).first();
+    expect(named).not.toBeNull();
+
+    // The next revision without has none; the first still has its own.
+    expect(await storage().commit(owner, "kept.xbf", manifest as never, null)).toMatchObject({ ok: true, pieces: false });
+    expect(await storage().readPieces(owner, file, 2)).toBeNull();
+    expect(await storage().readPieces(owner, file, 1)).toEqual(index);
+
+    // They go with the file.
+    expect((await call("/v1/files/kept.xbf", { method: "DELETE", as: owner })).status).toBe(204);
+    expect((await env.FILES.list({ prefix: `a/${owner}/m/${file}/` })).objects).toEqual([]);
+  });
+
+  it("are left out, the revision committed all the same, where not of the document, their shape, their packs or the quota", async () => {
+    const owner = await account("pieceless000000000000");
+    const { manifest, index, pack } = await made(owner);
+    const cases: [string, unknown][] = [
+      ["of another document", { ...index, document: "cd".repeat(32) }],
+      ["of a structurer not its name", { ...index, structurer: "the structurer" }],
+      ["of a producer besides", { ...index, producer: "ab".repeat(32) }],
+      ["of a mesher not its name", { ...index, mesher: "the mesher" }],
+      ["of a kind no page reads", { ...index, pieces: { ...index.pieces, picture: index.pieces.mesh } }],
+      ["with a pack not held", { ...index, pieces: { mesh: { "k1@T": { ...index.pieces.mesh["k1@T"], at: [["ef".repeat(32), 0, 4]] } } } }],
+      ["with a range past its pack", { ...index, pieces: { mesh: { "k1@T": { ...index.pieces.mesh["k1@T"], at: [[pack.id, 0, 10_000]] } } } }],
+      ["with an id too long", { ...index, pieces: { mesh: { ["k".repeat(513)]: index.pieces.mesh["k1@T"] } } }],
+    ];
+    for (const [why, given] of cases) {
+      const committed = await storage().commit(owner, "left.xbf", manifest as never, null, undefined, given as never);
+      expect(committed, why).toMatchObject({ ok: true, pieces: false });
+      const { entry } = committed as { entry: { id: string; revision: number } };
+      expect(await storage().readPieces(owner, entry.id, entry.revision), why).toBeNull();
+    }
+
+    // Past the account's stored bytes with them, but not without: the revision is kept, its pieces are not.
+    const quota = await account("piecequota000000000000");
+    const tight = await made(quota, [["xbf:1:bracket", "s".repeat(4000)]]);
+    const without = await storage().storedAfter(quota, [...new Set(Object.values(tight.manifest.files).flatMap((file) => file.at.map(([id]) => id)))]);
+    const limited = new HostedStorage({ ...env, FREE_STORED_BYTES: String(without) }, "https://cad.fun");
+    expect(await limited.commit(quota, "q.xbf", tight.manifest as never, null, undefined, tight.index))
+      .toMatchObject({ ok: true, created: true, pieces: false });
+    expect(await storage().storedBytes(quota)).toBe(without);
+  });
+
+  it("are left out, the revision committed all the same, where a pack only they name is swept meanwhile", async () => {
+    const owner = await account("pieceswept000000000000");
+    const { manifest, index, pack } = await made(owner);
+    let swept = false;
+    // The sweep takes the pieces' pack between the commit's checks and its rows.
+    const DB = new Proxy(env.DB, {
+      get(target, key) {
+        if (key !== "batch") {
+          const value = Reflect.get(target, key);
+          return typeof value === "function" ? value.bind(target) : value;
+        }
+        return async (statements: D1PreparedStatement[]) => {
+          if (!swept) {
+            swept = true;
+            await target.prepare("DELETE FROM packs WHERE account = ?1 AND id = ?2").bind(owner, pack.id).run();
+          }
+          return target.batch(statements);
+        };
+      },
+    });
+    const committed = await new HostedStorage({ ...env, DB }, "https://cad.fun")
+      .commit(owner, "swept.xbf", manifest as never, null, undefined, index);
+    expect(swept).toBe(true);
+    expect(committed).toMatchObject({ ok: true, created: true, pieces: false });
+    const { entry } = committed as { entry: { id: string; revision: number } };
+    expect(await storage().readPieces(owner, entry.id, entry.revision)).toBeNull();
+  });
+
+  it("left at a revision's key by an earlier write are deleted where its commit keeps none", async () => {
+    const owner = await account("piecestale000000000000");
+    const { manifest, index } = await made(owner);
+    const first = await storage().commit(owner, "stale.xbf", manifest as never, null);
+    const { entry } = first as { entry: { id: string; revision: number } };
+    // An index of another document at the next revision's key (an orphaned write, a delete cut short).
+    const key = `a/${owner}/m/${entry.id}/${entry.revision + 1}.pieces`;
+    await env.FILES.put(key, JSON.stringify({ ...index, document: "cd".repeat(32) }));
+    expect(await storage().commit(owner, "stale.xbf", manifest as never, null)).toMatchObject({ ok: true, pieces: false });
+    expect(await env.FILES.head(key)).toBeNull();
+    expect(await storage().readPieces(owner, entry.id, entry.revision + 1)).toBeNull();
+  });
+});
+
 describe("an account's files", () => {
   it("are 10,000 at most: a new one past them is refused, a new revision of one is not", async () => {
     const owner = await account("many00000000000000000a");

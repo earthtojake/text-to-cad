@@ -464,8 +464,9 @@ const FINAL = new Set([SHARE_DAMAGED, SHARE_UNSUPPORTED, SHARE_TOO_LARGE]);
  * files (`cache`, else one of its own over `store`: `fileCache.js`), by the page's id for the document (made of its
  * kind and id alone, the same in every revision), each file's path and SHA-256: a file a later revision names
  * unchanged is never fetched or inflated again. The packs are the browser's to keep (a pack never changes under its
- * name); what the page derives of a kernel document is kept as every page keeps it; the view core is the page's, made
- * once (`viewCore`).
+ * name); what the page derives of a kernel document is kept as every page keeps it, and an `.xbf`'s is looked for
+ * first among what the service keeps of the revision (`service.derived`), which its machine made as it built it; the
+ * view core is the page's, made once (`viewCore`).
  *
  * With `follow` (a document's page, by default; a share's pins its revision and never asks again), its document can
  * be watched (`CadDocument.watch`): while anything watches it and the page is visible (`visibility`), the manifest is
@@ -512,7 +513,10 @@ export async function openHosted(address, service, { signal, follow = address?.k
       shared.dispose();
       throw unopened(error, 'This file');
     }
-    const document = follow ? { ...opened, watch: onChange => watch(document, onChange) } : opened;
+    // What a page reads of the revision's .xbf, where the service keeps it of the document it built.
+    const derived = opened.kind === 'xbf' ? service.derived?.(String(answer.revision)) ?? null : null;
+    const document = follow || derived ? { ...opened, ...(derived ? { derived } : {}),
+      ...(follow ? { watch: onChange => watch(document, onChange) } : {}) } : opened;
     return { revision: String(answer.revision), document };
   }
 

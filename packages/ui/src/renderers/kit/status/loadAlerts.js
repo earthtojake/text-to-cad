@@ -64,6 +64,12 @@ export function failureAlert(fileRef, error, failure, compile = false, t = engli
       message: t(`alert.${name}.message`, { file: fileRef }), reason: detail, recovery: t(`alert.${name}.recovery`),
       reportable: false, reload: kind === "view-core-too-large" };
   }
+  // The page is of an earlier build than its server has now (the module of the view core it named is gone, or other
+  // bytes are under its name): no fault of the browser's or the file's. A reload reads it with the build the server
+  // has, which a host may make by itself; Retry asks once more (a server back on the page's build answers).
+  if (kind === "view-core-stale") return { ...common, summary: t("alert.staleBuild.summary"), title: t("alert.staleBuild.title"),
+    message: t("alert.staleBuild.message", { file: fileRef }), reason: detail, recovery: t("alert.staleBuild.recovery"),
+    reportable: false, reload: true };
   // A read the person stopped: nothing failed, and Retry reads it again.
   if (kind === "view-core-cancelled") return { ...common, severity: "warning", summary: t("alert.cancelled.summary"), title: t("alert.cancelled.title"),
     message: t("alert.cancelled.message", { file: fileRef }), recovery: t("alert.cancelled.recovery"), reportable: false, reload: true };
