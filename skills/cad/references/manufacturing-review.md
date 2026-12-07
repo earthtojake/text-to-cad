@@ -20,10 +20,10 @@ part as it stands there, and a part used several times each way it stands (a pri
 molding's draft turn with it): an occurrence turned another way has findings of its own, at its own
 ref, and the totals count every occurrence.
 
-In a check script the same check is `cad.dfm(handle, ...)`, `cad.dfm(path, process=...)`
-or, on a live build123d shape, `cad.dfm(shape, process=...)`. The options go by name, numbers
-as numbers (`tools=[3, 6]`, `strict=True`), and the result is data: `result.status`, `.findings`,
-`.measurements`.
+A check script runs the same command with `--json`, on the model's `.xbf` or the file a live shape
+was written to (`cad.export(shape, "part.step")`): `subprocess.run(["cad", "dfm", path, "--process",
+"cnc", "--json"], capture_output=True, text=True)`. Its stdout is the result as data: `status`,
+`findings`, `measurements`.
 
 ## A shop's own limits
 

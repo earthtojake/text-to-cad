@@ -22,9 +22,9 @@ cad inspect vendor/arm.step --query structure  # counts the parts
 cad snapshot vendor/arm.step tmp/as-drawn.png --camera right
 ```
 
-In the model's body, `leaves(xbf.read(path), paths=True)` gives each part placed where it stands,
-with its path of labels (the `cad` skill's inspection reference, Opening geometry): `path[1]` is the
-top-level component (`Forearm v4:1`, `Servo v2:3`). Print each leaf's path, volume, face count and
+In the model's body, each leaf of `xbf.read(path)` is a part, placed where it stands by
+`leaf.located(leaf.global_location)` (the `cad` skill's inspection reference, Opening geometry):
+`leaf.path[2].label` is its top-level component (`Forearm v4:1`, `Servo v2:3`). Print each leaf's path, volume, face count and
 bounds once from a throwaway `cad run` script: it maps the STEP faster than the inspect output does.
 Note the pose the vendor drew: it may be the controller's zero, or only a pose to ship it in
 (step 6).

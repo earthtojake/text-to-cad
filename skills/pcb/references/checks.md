@@ -77,8 +77,7 @@ cad kicad drc board.kicad_pcb --json
 carry the finding's `items` as KiCad wrote them: `uuid`, `description`, whose words name the item, its net
 and layer (`Pad 2 [LED] of R1 on F.Cu`, `Track [LED] on B.Cu, length 14.8492 mm`), and `pos`. Find an item
 on the board by its uuid ([below](#references)). A copper sliver comes with no item and no position.
-`cad.kicad.drc(path)` answers the same in a script run with `cad run` (`.ok`, `.findings`,
-`.measurements["drc"]`, `.human_lines()`).
+A script run with `cad run` reads the command's `--json` (`ok`, `findings`, `measurements.drc`).
 
 DRC checks the copper as saved and refills nothing. A zone outline is not proof of connected copper: a
 missing or stale fill says nothing true of what the zone joins, so refill in an edit (`b.refill_zones()`)

@@ -64,7 +64,7 @@ the block changed it; a block that raises saves nothing. `kicad_sch.edit` does t
 ([schematic](references/schematic.md#edit-it)). Run the script with `cad run board.py`:
 
 ```python
-import cad
+import subprocess
 from cad import kicad_pcb
 from kicode.util.units import from_mm
 
@@ -76,14 +76,12 @@ with kicad_pcb.edit(BOARD) as b:       # the board file is the source; the block
         track.width = from_mm(0.8)
     b.update_items(power)
     b.refill_zones()
-drc = cad.kicad.drc(BOARD)
-if not drc.ok:
-    raise SystemExit("\n".join(drc.human_lines()))  # each finding, then FAILED and the count
-for kind in ("gerbers", "drill"):                  # several files each: into a folder, as_ naming which
-    cad.export(BOARD, f"fab/{kind}/", as_=kind)
-for kind in ("pos", "bom"):                        # a .csv is either: as_ names which
-    cad.export(BOARD, f"fab/{kind}.csv", as_=kind)
-cad.export(BOARD, "fab/board.step")                # one file, its kind by its suffix
+subprocess.run(["cad", "kicad", "drc", BOARD], check=True)  # each finding, then FAILED and the count
+for kind in ("gerbers", "drill"):  # several files each: into a folder, --as naming which
+    subprocess.run(["cad", "export", BOARD, f"fab/{kind}/", "--as", kind], check=True)
+for kind in ("pos", "bom"):  # a .csv is either: --as names which
+    subprocess.run(["cad", "export", BOARD, f"fab/{kind}.csv", "--as", kind], check=True)
+subprocess.run(["cad", "export", BOARD, "fab/board.step"], check=True)  # one file, its kind by its suffix
 ```
 
 - **State the result, not the change**: "U1 is at (10, 20)", "the power tracks are 0.8 mm", never

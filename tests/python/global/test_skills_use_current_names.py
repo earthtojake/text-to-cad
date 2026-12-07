@@ -1,7 +1,8 @@
 """Skills and the docs spell the library's names as they are now: no alias of the library's earlier
 spellings, no operation the library had on a document type (``xbf.export(...)``, ``kicad_pcb.drc(...)``: the
-``cad`` command's, ``cad export``, ``cad kicad drc``) and no file type's call given a shape (``xbf(shape, ...)``:
-``cad.save``).
+``cad`` command's, ``cad export``, ``cad kicad drc``), no file type's call given a shape (``xbf(shape, ...)``:
+``cad.save``) and, in the skills, no function the library had for a file (``cad.inspect``, ``cad.kicad.drc``,
+``cad.build123d.leaves``, ...: each module's ``REMOVED``), which an agent that read it would call and be refused.
 
 An alias (``cad._compat.aliases``) is kept out of every document but the migration guide, and an agent
 reads the skills each session, so they cut over hard (law 14). The table is read from its source with
@@ -32,6 +33,14 @@ CALLED = re.compile(r"(?<![@\w.])(?:cad\.)?(?:xbf|model|step|stl|glb|threemf|dxf
 # parameter, and the name in an import. "A model" is prose, so only these spellings are held, and only in the skills.
 MODEL = re.compile(r"(?<![\w.])(?:cad\.)?model\.(?:read|param)\b|(?<!\w)@model\b|(?<![\w.])cad\.model\b|"
                    r"\bfrom cad import [^\n`]*\bmodel\b")
+# What the library had for a file and has no more (each module's ``REMOVED``): the root's verbs on a file, the
+# integrations' checks, the in-memory process checks and ``leaves``, by their dotted names, the names a ``from
+# cad.build123d import`` lists, and a handle's snapshot. ``cad inspect``, the command, is no match.
+GONE = re.compile(r"(?<![\w.])cad\.(?:inspect|snapshot|dfm|fea)\b|(?<![\w.])(?:cad\.)?kicad\.(?:drc|erc)\b|"
+                  r"(?<![\w.])(?:cad\.)?mujoco\.check\b|(?<![\w.])(?:cad\.)?dxf\.check\b|"
+                  r"(?<![\w.])cad\.build123d\.(?:dfm|cnc|sheet_metal|molding|printing|leaves)\b|"
+                  r"\bfrom cad\.build123d import [^\n`]*\b(?:dfm|cnc|sheet_metal|molding|printing|leaves)\b|"
+                  r"(?<![\w.])leaves\(|\.snapshot\(")
 # What else is read beside the skills: every tracked document (the migration guides, which name the earlier spellings
 # on purpose, aside). The sample models are no test's to read (tests/python/global/test_tests_are_self_contained.py).
 _LISTED = subprocess.run(["git", "-C", str(REPO_ROOT), "ls-files", "*.md"], capture_output=True, text=True, check=True)
@@ -98,6 +107,25 @@ class SkillsUseCurrentNamesTest(unittest.TestCase):
         self.assertEqual([], found, "an earlier spelling: what is done to a file is the cad command's (cad export, cad "
                                     "inspect, cad snapshot, cad dfm, cad fea, cad kicad drc, cad kicad erc); a shape's "
                                     ".xbf is cad.save; the model type is xbf (@xbf, xbf.read, xbf.param)")
+
+    def test_no_skill_names_a_function_the_library_had_for_a_file(self) -> None:
+        found = [f"{path.relative_to(REPO_ROOT)}:{number}: {line.strip()[:100]}"
+                 for path in sorted(SKILLS.rglob("*.md"))
+                 for number, line in enumerate(path.read_text(encoding="utf-8").splitlines(), 1) if GONE.search(line)]
+        self.assertEqual([], found, "the library has no function for a file: name the command (cad inspect FILE "
+                                    "--json, cad dfm FILE, cad kicad drc BOARD), or build123d's own for a tree's "
+                                    "leaves ([leaf.located(leaf.global_location) for leaf in tree.leaves])")
+        for line in ("`cad.inspect(handle)`", "cad.dfm(shape, process='cnc')", "drc = cad.kicad.drc(BOARD)",
+                     "from cad.build123d import leaves, posed", "parts = leaves(tree)", "handle.snapshot('a.png')",
+                     "`cad.mujoco.check(path)`", "dxf.check('a.dxf')", "cad.build123d.sheet_metal(part)"):
+            with self.subTest(line=line):
+                self.assertTrue(GONE.search(line))
+        for line in ("cad inspect arm.xbf --json", "cad dfm part.step", "cad kicad drc board.kicad_pcb",
+                     "for leaf in tree.leaves", "cad mujoco check robot.xml", "cad.export(handle, 'a.step')",
+                     "from cad.build123d import overlap_volume, posed", "cad.trimesh.printing(mesh)",
+                     "cad snapshot arm.xbf tmp/arm.png", "a model at cad.fun"):
+            with self.subTest(line=line):
+                self.assertFalse(GONE.search(line))
 
     def test_the_patterns_tell_an_earlier_spelling_from_a_declaration(self) -> None:
         for line in ("xbf.export(handle, 'a.step')", "cad.kicad_pcb.drc(BOARD)", "step.dfm(path, process='cnc')",

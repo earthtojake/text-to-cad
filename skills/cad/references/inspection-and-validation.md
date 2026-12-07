@@ -35,21 +35,17 @@ pays that once.
 
 A model's `.shape`, `step.read(path)` and `xbf.read(path)` are build123d trees. Each node's
 `location` is relative to its parent, and `.children`, `.descendants` and `.leaves` give nodes
-without their ancestors' placements. `leaves(tree)` (`cad.build123d`) gives every leaf placed where
+without their ancestors' placements. `leaf.located(leaf.global_location)` gives a leaf placed where
 it stands in the tree's frame: a new shape with the leaf's label, colour and material, no parent,
-on the same B-rep. `leaves(tree, paths=True)` gives `(path, leaf)` pairs, `path` the labels from the
-root. Never call `located` or `moved` on a node of the tree: build123d copies the node with its
-parents, the whole assembly on every call (seconds and hundreds of megabytes on a large one).
+on the same B-rep, the tree untouched. `leaf.path` is its nodes from the root, whose labels say
+where it is in the assembly.
 
 ```python
-from cad.build123d import leaves
-
-
 def find_part(tree, label):
-    matches = [part for part in leaves(tree) if part.label == label]
+    matches = [leaf for leaf in tree.leaves if leaf.label == label]
     if len(matches) != 1:
         raise ValueError(f"Expected one part labelled {label!r}, found {len(matches)}")
-    return matches[0]
+    return matches[0].located(matches[0].global_location)
 ```
 
 `find_part` is a project helper to copy into a check, not the library's. It refuses a missing or a
@@ -60,10 +56,11 @@ they stand.
 doc = kit().shape                                # or step.read("kit.step"), xbf.read("kit.xbf")
 palm = find_part(doc, "palm")
 top = palm.faces().sort_by(bd.Axis.Z)[-1]        # the world-Z top: a leaf is placed
-fingers = [part for path, part in leaves(doc, paths=True) if path[-2:] == ("hand", "finger")]
+fingers = [leaf.located(leaf.global_location) for leaf in doc.leaves
+           if [node.label for node in leaf.path][-2:] == ["hand", "finger"]]
 ```
 
-- A leaf is a copy, not the tree's node: a material or a declaration set on one is the leaf's own,
+- A placed leaf is a copy, not the tree's node: a material or a declaration set on one is its own,
   so a model that changes a read tree's parts returns those leaves, not the tree.
 - `bounding_box()` is the tight axis-aligned box in the shape's frame, at tens of milliseconds a
   part. `bounding_box(optimal=False)` is fast and loose on curved geometry, several times too wide
@@ -333,8 +330,8 @@ FAILED hinge: 1 pair of parts share volume (2 parts at 2 poses, the boxes of 2 p
 - **What it cannot see**: a pose it was not given (a time between two of a sequence), a part with
   no solid (left out, and counted), and joints that share a centre taken to the corners of their
   travel together, which is a `--pose` for each corner. Say so with the result.
-- From a script, `cad.inspect(robot(), interference=True, poses=["crouch", "walk@0.6"], fits=[("pin", "base")])`
-  returns the same result (`.ok`, `.findings`, `.measurements`).
+- From a script, the command with `--json` (`subprocess.run(["cad", "inspect", "robot.xbf", "--interference",
+  "--json"], capture_output=True, text=True)`) prints the same result (`ok`, `findings`, `measurements`).
 
 ## Mass properties
 
@@ -343,13 +340,14 @@ A part given a material ([materials](build123d-modeling.md#colour-and-materials)
 from its parts) reads the document's structure, which loads no solid:
 
 ```python
-import cad
+import json, subprocess
 
-materials = cad.inspect(robot(), query="structure")["summary"]["materials"]
+ran = subprocess.run(["cad", "inspect", "robot.xbf", "--query", "structure", "--json"], capture_output=True, text=True)
+materials = json.loads(ran.stdout)["summary"]["materials"]
 # [{"name": "Alu_G6061_T6", "density": 2700, "parts": ["robot/hip/bracket", ...]}, ...]
 ```
 
-`cad.inspect(handle, "hip/bracket")` answers one part or assembly as the command does. For
+`cad inspect robot.xbf hip/bracket --json` answers one part or assembly. For
 explicit densities, a centre of mass or inertia:
 
 ```python

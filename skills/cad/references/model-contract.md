@@ -230,8 +230,8 @@ def rig():
   a build123d compound tree: each assembly a `Compound`, each part named, coloured and
   given its material as the file has them, each element keeping the name the file gives
   it. An xbf's joints, mechanism states, sequences and animations are not imported: a
-  part is a part. Take the tree's parts placed with `leaves(tree)` (`cad.build123d`),
-  never `located` or `moved` on a node of it, which copies the whole assembly
+  part is a part. Take the tree's parts placed with
+  `[leaf.located(leaf.global_location) for leaf in tree.leaves]`
   ([opening geometry](inspection-and-validation.md#opening-geometry)).
 - **A vendor STEP is converted once**: `cad export vendor.step vendor.xbf` writes an
   xbf of it, which `xbf.read` reads many times faster than `step.read` parses the STEP

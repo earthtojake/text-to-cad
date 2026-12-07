@@ -9,8 +9,7 @@ the fabs' standard limits.
 changes, at DST: a file by its suffix, or a folder (a path ending in `/`, made when missing) or a `.zip`
 of the files KiCad writes, `--as` naming the kind where DST cannot. No name is made up, and DST is checked
 before KiCad runs, so a refused export writes nothing (`--json` lists the files written).
-`cad.export(board, dst, as_=kind)` is the same in a script run with `cad run` (its result's `written` and
-`warnings`).
+A script run with `cad run` reads the command's `--json` (`written`, `warnings`).
 
 | DST | Writes |
 | --- | --- |

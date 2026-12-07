@@ -74,10 +74,10 @@ check).
 ## Standing deliverables: `exports.py`
 
 A project whose files are delivered again after each change (a print set, a STEP for a
-supplier) keeps one script beside its models. It calls each model first, so its `.xbf` is
-current (an unchanged model runs nothing), then exports from the `.xbf`; a one-off file is a
-`cad export`. `cad.export(source, path, ...)` is that command from Python, one file a call, for a
-model's `.xbf` or a file of any type.
+supplier) keeps one script beside its models. It calls each model, so its `.xbf` is
+current (an unchanged model runs nothing), and exports the handle the call returns; a one-off file is a
+`cad export`. `cad.export(handle, path, ...)` writes one file a call, from a handle or a live
+shape, never a file's path.
 
 ```python
 # src/exports.py
@@ -91,11 +91,10 @@ HERE = Path(__file__).resolve().parent
 ROOT = HERE.parent                                  # the project's folder
 
 if __name__ == "__main__":
-    bracket()
-    bracket_wide()
-    cad.export(HERE / "bracket.xbf", ROOT / "STEP/bracket.step")
-    cad.export(HERE / "bracket.xbf", ROOT / "STL/bracket.stl")
-    cad.export(HERE / "bracket_wide.xbf", ROOT / "STEP/bracket_wide.step")
+    part = bracket()
+    cad.export(part, ROOT / "STEP/bracket.step")
+    cad.export(part, ROOT / "STL/bracket.stl")
+    cad.export(bracket_wide(), ROOT / "STEP/bracket_wide.step")
 ```
 
 ```bash
@@ -185,7 +184,7 @@ cad export src/hopper.xbf GLB/hero.glb --tolerance 0.05 --angle 5
   is designed around (0.02 for a 0.2 mm fit; 0.01 to 0.05 covers most prints).
 - `--angle` is a ceiling in degrees, from 1 to 28.5 (the viewer's): it draws small radii in more
   segments, where a tolerance does not reach them.
-- From Python they are `cad.export(xbf, path, tolerance=0.02, angle=5)`.
+- From Python they are `cad.export(handle, path, tolerance=0.02, angle=5)`.
 
 Each part is meshed again at the finer of the option and its own, for that file alone: a file is
 never coarser than the viewer's mesh, and the viewer, snapshots and every other export keep

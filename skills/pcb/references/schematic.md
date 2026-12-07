@@ -217,14 +217,14 @@ board.kicad_sch tmp/board.net`) and imported in a board's edit. One script does
 both, the schematic's block first:
 
 ```python
-import cad
+import subprocess
 from cad import kicad_pcb, kicad_sch
 
 with kicad_sch.edit("board.kicad_sch") as s:
     ...                                       # saved at this block's end
-(netlist,) = cad.export("board.kicad_sch", "tmp/board.net").written
+subprocess.run(["cad", "export", "board.kicad_sch", "tmp/board.net"], check=True)
 with kicad_pcb.edit("board.kicad_pcb") as b:
-    print(b.import_netlist(str(netlist)).report)  # dry_run=True first, to see what it would change
+    print(b.import_netlist("tmp/board.net").report)  # dry_run=True first, to see what it would change
 ```
 
 `report` is a property, KiCad's account of what the import changed. The two edits of one project can also

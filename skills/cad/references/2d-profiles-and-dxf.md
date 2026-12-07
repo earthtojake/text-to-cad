@@ -137,7 +137,7 @@ if __name__ == "__main__":
 | Any drawing | `cad export`: the drawing checks run on the document it is about to write |
 | A dimension the person gave | A targeted `ezdxf` read of the exported `.dxf` (below): extents, a circle's radius, counts by layer |
 | Layout, layers, marking | `cad snapshot` of the exported file ([below](#see-a-drawing)) |
-| A file from elsewhere | `dxf.check` (below), then the same reads |
+| A file from elsewhere | `cad inspect FILE.dxf` (below), then the same reads |
 
 Every DXF export runs the drawing checks, and an error refuses the file, naming the check
 (`[error] open_cut_profile: cut layer 'CUT' has segment endpoints that do not close a loop ...`):
@@ -145,8 +145,8 @@ units are set, nothing is drawn twice (an exact duplicate is a double cut), no e
 length, every cut profile closes (polylines, circles, and chains of lines, arcs and splines), and
 something is drawn.
 
-`cad inspect` takes no `.dxf`: read one with `ezdxf`, which comes with the build123d
-integration, in a script run by `cad run`. Such a script gets that integration by importing
+`cad inspect DXF/gasket.dxf` runs the drawing checks on any `.dxf`. Its numbers are read with `ezdxf`, which
+comes with the build123d integration, in a script run by `cad run`. Such a script gets that integration by importing
 build123d or, as here, by naming it in its header; one that imports `ezdxf` alone runs without
 it (`No module named 'ezdxf'`):
 
@@ -156,10 +156,6 @@ it (`No module named 'ezdxf'`):
 # ///
 import ezdxf
 from ezdxf import bbox
-from cad import dxf
-
-for finding in dxf.check("DXF/gasket.dxf"):     # the drawing checks, on any .dxf
-    print(finding.render())
 
 doc = ezdxf.readfile("DXF/gasket.dxf")
 msp = doc.modelspace()

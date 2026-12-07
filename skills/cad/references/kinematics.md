@@ -468,7 +468,7 @@ check script, pose the model there and take its parts with `find_part`, copied f
 [Opening geometry](inspection-and-validation.md#opening-geometry):
 
 ```python
-from cad.build123d import leaves, overlap_volume, posed
+from cad.build123d import overlap_volume, posed
 
 from hinge import hinge
 
