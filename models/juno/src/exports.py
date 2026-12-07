@@ -47,4 +47,4 @@ LINKS = (pelvis, torso, neck_collar, head, hip_bracket_left, hip_carrier_left, t
 
 if __name__ == "__main__":
     for link in LINKS:
-        export(link, ROOT / "3MF" / f"{link.__name__}.3mf")
+        export(link(), ROOT / "3MF" / f"{link.__name__}.3mf")

@@ -11,6 +11,7 @@ The geometry every stage and the CAD model share is geometry.py (radii, counts, 
 from __future__ import annotations
 
 import math
+import subprocess
 import sys
 import tempfile
 from pathlib import Path
@@ -19,7 +20,6 @@ HERE = Path(__file__).resolve().parent
 sys.path.insert(0, str(HERE))
 sys.path.insert(0, str(Path(__file__).resolve().parents[2]))  # the samples' shared code (models/electronics/shared)
 
-import cad  # noqa: E402
 from cad import kicad_pcb, kicad_sch  # noqa: E402
 from shared import facts  # noqa: E402
 from shared import sexpr as S  # noqa: E402
@@ -80,7 +80,8 @@ def setup(b):
         b.create_items([arc, flat])
     # The schematic's parts and nets
     with tempfile.TemporaryDirectory() as tmp:
-        (netlist,) = cad.export(str(SCHEMATIC), Path(tmp) / "orbit.net").written
+        netlist = Path(tmp) / "orbit.net"
+        subprocess.run(["cad", "export", str(SCHEMATIC), str(netlist)], check=True)
         result = b.import_netlist(str(netlist))
         print("netlist:", result.report.strip().splitlines()[-3:] if result.report else "", "new footprints",
               result.new_footprint_count, "errors", result.error_count)

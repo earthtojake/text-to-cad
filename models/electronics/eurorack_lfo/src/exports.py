@@ -17,10 +17,11 @@ from panel import panel, panel_art, panel_cut
 ROOT = Path(__file__).resolve().parent.parent      # the project folder
 
 if __name__ == "__main__":
-    cad.export(panel_cut, ROOT / "DXF" / "twin_orbit_panel_cut.dxf")
-    cad.export(panel_art, ROOT / "DXF" / "twin_orbit_panel_art.dxf")
-    cad.export(panel, ROOT / "STEP" / "twin_orbit_panel.step")
-    cad.export(twin_orbit_assembly, ROOT / "STEP" / "twin_orbit_assembly.step")
-    cad.export(twin_orbit_assembly, ROOT / "GLB" / "twin_orbit_assembly.glb")
+    cad.export(panel_cut(), ROOT / "DXF" / "twin_orbit_panel_cut.dxf")
+    cad.export(panel_art(), ROOT / "DXF" / "twin_orbit_panel_art.dxf")
+    cad.export(panel(), ROOT / "STEP" / "twin_orbit_panel.step")
+    assembly = twin_orbit_assembly()
+    cad.export(assembly, ROOT / "STEP" / "twin_orbit_assembly.step")
+    cad.export(assembly, ROOT / "GLB" / "twin_orbit_assembly.glb")
     for name, m in (("knob", knob), ("jack_nut", jack_nut), ("jack_spacer", jack_spacer), ("pot_nut", pot_nut)):
-        cad.export(m, ROOT / "STEP" / f"{name}.step")
+        cad.export(m(), ROOT / "STEP" / f"{name}.step")

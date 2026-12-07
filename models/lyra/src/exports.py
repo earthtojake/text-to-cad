@@ -34,4 +34,4 @@ LINKS = (palm, index_proximal, index_middle, index_distal, middle_proximal, midd
 
 if __name__ == "__main__":
     for link in LINKS:
-        export(link, ROOT / "3MF" / f"{link.__name__}.3mf")
+        export(link(), ROOT / "3MF" / f"{link.__name__}.3mf")

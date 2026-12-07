@@ -17,6 +17,7 @@ step in order. The board is build output, saved with its zones' fills (what DRC 
 from __future__ import annotations
 
 import json
+import subprocess
 import sys
 import tempfile
 from pathlib import Path
@@ -25,7 +26,6 @@ HERE = Path(__file__).resolve().parent
 sys.path.insert(0, str(HERE))
 sys.path.insert(0, str(Path(__file__).resolve().parents[3]))  # the samples' shared code (models/electronics/shared)
 
-import cad  # noqa: E402
 from cad import kicad_pcb, kicad_sch  # noqa: E402
 from kicode.board_types import BoardCircle, BoardPolygon, BoardSegment, BoardText, Track, Via, Zone  # noqa: E402
 from kicode.geometry import Angle, PolygonWithHoles, PolyLine, PolyLineNode, Vector2  # noqa: E402
@@ -93,7 +93,8 @@ def setup(b):
     if not [s for s in b.get_shapes() if s.layer == BL.BL_Edge_Cuts]:
         make_outline(b)
     with tempfile.TemporaryDirectory() as tmp:
-        (netlist,) = cad.export(str(SCHEMATIC), Path(tmp) / "pinball.net").written
+        netlist = Path(tmp) / "pinball.net"
+        subprocess.run(["cad", "export", str(SCHEMATIC), str(netlist)], check=True)
         result = b.import_netlist(str(netlist))
         print("netlist: new footprints", result.new_footprint_count, "errors", result.error_count)
         if result.error_count:

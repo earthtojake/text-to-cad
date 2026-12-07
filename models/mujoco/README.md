@@ -190,8 +190,8 @@ ranked by how much they cost a CAD-to-simulation user:
    joint alone until its parts meet and prints a table of each joint's stops (0.3 mm by default;
    `--joint` names the joints to sweep).
 9. **Fixed: reading a large STEP is slow to work with.** build123d's `located` on a `step.read` leaf
-   deep-copies the whole tree (7 s and 400 MB a call); `leaves(tree)` (`cad.build123d`) now places a read
-   tree's leaves on its own B-rep without the copy. And a snapshot of the exported robot
+   deep-copied the whole tree (7 s and 400 MB a call); build123d 0.14's `leaf.located(leaf.global_location)`
+   places a read tree's leaf on its own B-rep without the copy. And a snapshot of the exported robot
    failed when the daemon started without a display; every snapshot is now drawn in software in the
    calling process, with no display at all.
 10. **Fixed: nowhere to put a simulation's choices.** A servo's reflected inertia, damping and dry

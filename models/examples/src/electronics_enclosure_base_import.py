@@ -32,7 +32,7 @@ def basic_shape_mating_test_fixture_import():
 
 
 if __name__ == "__main__":
-    cad.export(electronics_enclosure_base, ENCLOSURE_STEP)
-    cad.export(basic_shape_mating_test_fixture, FIXTURE_STEP)
+    cad.export(electronics_enclosure_base(), ENCLOSURE_STEP)
+    cad.export(basic_shape_mating_test_fixture(), FIXTURE_STEP)
     electronics_enclosure_base_import()
     basic_shape_mating_test_fixture_import()
