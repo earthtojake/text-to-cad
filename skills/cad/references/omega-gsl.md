@@ -38,7 +38,7 @@ build). `cad run gsl ...` installs it on first use and runs it as it is:
 
 | Task | Command |
 | --- | --- |
-| The language reference, before writing GSL | omega-core's [language specification](https://github.com/Gradient-Control-Laboratories/omega-core/blob/v0.2.0/doc/gsl_lang_spec_current.md) and [standard library](https://github.com/Gradient-Control-Laboratories/omega-core/tree/v0.2.0/stdlib) (`builtin`, and `mechanical`, `domain`, `lattice` and the rest beside it) at the pinned release |
+| The language and the library, before writing GSL and before calling a function | `cad run gsl skill` (the language and an index of the library's packages), `cad run gsl skill PACKAGE` (a package in full: `drill`, `fastener`, `domain`, `lattice`), `cad run gsl skill NAME` (one function's every form: `unionRound`, `domain.axisAt`) and `cad run gsl skill --grep TEXT` (a function found by what its docs say). It is the installed `gsl`'s own reference, so it is never a release behind this page |
 | Check it parses and links | `cad run gsl compile -t ast --no-meta -o - part.gsl > /dev/null` (silent when it is fine; errors name the line) |
 | Picture the field, no mesh | `cad run gsl render --views iso,top --light -o part.png part.gsl` |
 | Ask the field (values, extrema, volume, proofs) | `cad run gsl eval REQUEST.json`, or `omega_core.Session` in a script run with `cad run` |
@@ -103,8 +103,9 @@ return min(skin, infill);
 ## The language, in what bites
 
 - `p` (the point, mm) and `time` are implicit, never parameters. Each name is assigned once.
-- `return a, b;` unions the returns. Library packages are used by their last path segment, with no import:
-  `drill.hole`, `map.axisAt`, `transform.translate`, `metal.aluminum`.
+- `return a, b;` unions the returns. Library packages are used by their last path segment, with no import
+  (`drill.hole`, `transform.translate`, `metal.aluminum`); `gsl skill` lists them and their functions, so read one
+  before calling it.
 - Reserved and builtin names are not identifiers: `part`, `map`, `box`, `sphere`, `select`, `chan`, among others.
   The compiler suggests a rename.
 - A shape's `.color` is sRGB `[r, g, b]` in 0..1, or `color.fromHex("#8fa3b8")`; a bare hex string is refused.
@@ -142,8 +143,8 @@ boss = transform.translate(remap(bossProfile([length(p.xy), p.z]), p), [20, 0, t
 
 // Holes are void solids cut down from z = 0, put on a face by its point and outward normal.
 cb = drill.hole([drill.thru(5.5), drill.bore(9.5, 3.0)], 0);              // counterbored M5
-h1 = remap(cb, map.axisAt([0, 15, t], [0, 0, 1]));
-side = remap(drill.hole([drill.thru(6.6)], 0), map.axisAt([-34, 0, 40], [1, 0, 0]));
+h1 = remap(cb, domain.axisAt([0, 15, t], [0, 0, 1]));
+side = remap(drill.hole([drill.thru(6.6)], 0), domain.axisAt([-34, 0, 40], [1, 0, 0]));
 
 bracket = max(unionRound(body, boss, 2), -h1, -side);
 mat, col = metal.aluminum();
@@ -153,23 +154,16 @@ return bracket;
 ```
 
 Hollow a solid and keep its outside with `max(d, -(d + t))`; grow it with `d - r` and shrink it with `d + r`.
-Patterns are `remap(shape, map.patternPolarXY(n))` and `map.patternRepeatXY([dx, dy])`. Fasteners, threads, gears
-and joints
-are `fastener.*`, `thread.*`, `gears.*` and `joint.*`; `gsl compile` names a function's arguments when a call is
-wrong.
+Patterns, holes, fasteners, threads, gears and joints are library packages (`domain`, `drill`, `fastener`, `thread`,
+`gears`, `joint`): read the package with `gsl skill PACKAGE` before calling it, and `gsl compile` names a function's
+arguments when a call is wrong.
 
-- `map.patternRepeatXY([dx, dy])` repeats about the origin: one copy sits at (0, 0), the rest `dx` and `dy` apart.
-  Four posts at (±a, ±b) are one post at (a, b) mirrored: `remap(post, [abs(p.x), abs(p.y), p.z])`.
+- A `domain` repeat repeats about the origin: `remap(post, domain.repeatXY([dx, dy]))` leaves one copy at (0, 0) and
+  the rest `dx` and `dy` apart. Four posts at (±a, ±b) are one post at (a, b) mirrored:
+  `remap(post, [abs(p.x), abs(p.y), p.z])`.
 - A `drill` hole is open above its mouth, by design, so a hole whose mouth is on a face inside the part (a post's
   top inside a closed shell) cuts on through every wall above it. Stop it in the air between the mouth and the
   next wall, never at the mouth itself: `max(hole, p.z - zStop)`.
-
-| Need | Call |
-| --- | --- |
-| A hole, feature by feature, from its mouth at `zTop` | `drill.hole([...], zTop)` of `drill.thru(d)`, `drill.blind(d, depth)`, `drill.bore(d, depth)`, `drill.chamfer(d, leg)`, `drill.countersink(d, included)` (the angle in radians: `90 * 3.141592653589793 / 180`), `drill.tap(major, pitch, depth)`, `drill.slot(d, centers, ang)` |
-| A screw's hole, to ISO 273 `fit` (`fastener.fitFine`, `fitMedium`, `fitCoarse`) | `fastener.clearanceHole(m, fit)`, `fastener.countersunkHole(m, fit)` (ISO 10642), `fastener.tappedHole(m, shankLength)` |
-| Place it | a hole by `map.axisAt(point, outwardNormal)`; a screw by `fastener.seatedAt(seat, shankDir)` |
-| Hollow | `max(d, -(d + t))` keeps the outside and hollows a wall `t` thick inward. `shell(d, thickness)` centres the wall on the surface, half of it outside; `shell(d, thickness, bias)` puts it inside at bias -1 and outside at +1 |
 
 ## Blends and fillets
 
@@ -249,7 +243,7 @@ loop leans on, for a plate named `plate`:
 - **`bounds` gives the part's box when it answers `"proven": true`.** It takes about a second and needs no
   region. The box holds the whole part, thin walls included, and stands off it by at most `cellSize`: about
   0.02 mm on a plain part, so a box larger than the part by more is material where none was meant (a blend
-  bulging through a face). Where an angle is folded with `atan`, as `map.patternPolarXY` does, it answers
+  bulging through a face). Where an angle is folded with `atan`, as `domain.repeatPolarXY` does, it answers
   `"proven": false` with the reason `loose`; placed by a `map` over a list of positions, the same repeats give a
   proven, tight box. With `"proven": false` (`reason` says why: `loose`, a lattice under `normalizeField`, or an
   exact closing) the box is fitted on a coarse grid and can miss
