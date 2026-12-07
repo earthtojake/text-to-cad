@@ -377,42 +377,21 @@ class ChoosingTest(unittest.TestCase):
                 ("from cad import stl\nstl.read('p.stl')\n", {"build123d"}),
                 ("from cad import memo\n", {"build123d"}),
                 ("from cad.ap242 import posed\n", {"build123d"}),
-                # A manufacturing check: exact geometry is measured by build123d, a mesh by trimesh.
-                ("from cad import step\nstep.dfm('p.step')\n", {"build123d"}),
-                ("from cad import stl\nstl.dfm('p.stl')\n", {"trimesh"}),
-                # A stress study is calculix's operation, and needs what its operations do beside it: the kernel
-                # that reads the part and netgen that meshes it (the registry's alongside). The tool alone is
-                # calculix's, as is its command.
-                ("import cad\ncad.step.solve('p.step', study='s.json', out='r')\n", {"build123d", "calculix", "netgen"}),
-                ("from cad.xbf import solve\n", {"build123d", "calculix", "netgen"}),
+                # An edit runs KiCad in the caller's process: the kicad integration.
+                ("from cad import kicad_pcb\nwith kicad_pcb.edit('b.kicad_pcb') as board:\n    pass\n", {"kicad"}),
+                # ccx is calculix's own module and its command; the stress study that runs it is the cad command's.
                 ("import cad_ccx\ncad_ccx.run('job.inp')\n", {"calculix"}),
                 ("from cad.calculix import _program\n", {"calculix"}),
-                # The engine runs a type's export, snapshot and inspect: the program needs none of its own.
-                ("from cad import step\nstep.export('p.step', 'p.glb')\n", set()),
-                ("from cad import export\nexport('p.xbf', 'p.step')\n", set()),
-                # A verb needs what it runs of its source's type, the suffix read where the call spells it; by its
-                # name alone, what every type it takes needs alike; a source the scan cannot read, nothing.
-                ("import cad\ncad.dfm('p.step', process='cnc')\n", {"build123d"}),
-                ("import cad\ncad.dfm('p.stl')\n", {"trimesh"}),
-                ("from pathlib import Path\nfrom cad import dfm\ndfm(Path('p.3mf'))\n", {"trimesh"}),
-                ("import cad\nHERE = None\ncad.dfm(HERE / 'p.glb')\n", {"trimesh"}),
-                ("import cad\nname = 'p'\ncad.dfm(f'{name}.dxf')\n", {"build123d"}),
-                ("import cad\nsource = None\ncad.dfm(source)\n", set()),
-                ("import cad\ncad.fea('p.step', study='s.json', out='r')\n", {"build123d", "calculix", "netgen"}),
-                ("from cad import fea\n", {"build123d", "calculix", "netgen"}),
-                ("import cad\nhandle = None\ncad.inspect(handle, ranges=True)\n", {"build123d"}),
-                ("import cad\ncad.inspect('p.step', interference=True)\n", set()),
-                ("import cad\ncad.inspect('p.step')\n", set()),
-                ("import cad\ncad.export('b.kicad_pcb', 'fab/', as_='gerbers')\n", {"kicad"}),
-                # A source the scan cannot read is a KiCad file's where the call says what its export alone does: a
-                # kind no model's export is, or one it cannot read; a folder; a .csv, a .net, a .pdf, a .zip.
-                ("import cad\nboard = out = kind = None\ncad.export(board, out, as_=kind)\n", {"kicad"}),
-                ("import cad\nboard = None\ncad.export(board, 'fab/pos.csv', 'pos')\n", {"kicad"}),
-                ("import cad\nboard = None\ncad.export(board, 'fab/')\n", {"kicad"}),
-                ("import cad\nboard = HERE = None\ncad.export(board, HERE / 'fab.zip', as_='gerbers')\n", {"kicad"}),
-                ("import cad\npart = None\ncad.export(part, 'part.step', as_='step')\n", set()),
+                # What is done to a file is the cad command's, which runs each operation where its integration is:
+                # the library's two verbs on what a program holds need nothing of their own (a shape's own imports
+                # say its kernel), and neither does a name the library has no more, which its run refuses by name.
+                ("from cad import export\npart = None\nexport(part, 'p.step')\n", set()),
                 ("import cad\npart = None\ncad.export(part, 'part.glb', as_=None)\n", set()),
-                ("import cad\ncad.snapshot('b.kicad_pcb', 'b.png')\n", set())):
+                ("import cad\nshape = None\ncad.save(shape, 'part.xbf')\n", set()),
+                ("import cad\ncad.dfm('p.step', process='cnc')\n", set()),
+                ("from cad import step\nstep.dfm('p.step')\n", set()),
+                ("from cad.xbf import solve\n", set()),
+                ("import cad\ncad.export('b.kicad_pcb', 'fab/', as_='gerbers')\n", set())):
             with self.subTest(code=code):
                 self.assertEqual(scan.scan(code=code, cwd=self.folder), found)
         self.write("read.py", "from pathlib import Path\nfrom cad import xbf, step\n\n@xbf\ndef holder():\n"
