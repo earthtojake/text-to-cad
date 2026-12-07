@@ -225,9 +225,15 @@ class DerivedRouteTestCase(unittest.TestCase):
 
         reader = Parts()
         name = structure_name("/models/arm.xbf", "1-2-3")
-        self.assertEqual(name, "structure/xbf:1-2-3:arm", "the name a page asks for it by, as a piece")
+        self.assertRegex(name, r"^structure/[0-9a-f]{16}/xbf:1-2-3:arm$",
+                         "the name a page asks for it by, as a piece, under the build of libcad that made it")
         self.assertTrue(reader.put(name, b'{"worker":1}', {}))
         self.assertEqual(self.served.held("structure", ["xbf:1-2-3:arm", "xbf:1-2-4:arm"]), [b'{"worker":1}', None])
+        # Another build of libcad (a release whose library makes other structures, its meshes alike) reads none of it.
+        from cad._engine.render import stills
+
+        with mock.patch.object(stills, "_library", return_value=["another build"]):
+            self.assertEqual(self.served.held("structure", ["xbf:1-2-3:arm"]), [None])
         # Never as a mesh: a name with a ``/`` is no part's key.
         self.assertEqual(self.served.held("mesh", [f"{name}@{TESSELLATION}"]), [None])
         self.served.put("structure", "xbf:1-2-3:arm", b'{"page":1}')

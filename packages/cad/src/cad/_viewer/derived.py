@@ -27,12 +27,13 @@ of several geometries finds none, and is the page's to mesh and keep in its own 
 
 **A structure a script's worker wrote is read the same way.** Behind each run's answer, a script's worker writes,
 of each ``.xbf`` its build wrote, the document's structure, of the document libcad opens of what it saved the file
-of, under the name a page asks for it by, and each new part's mesh, in this install's reader's folder
-(``cad._engine.giving``); a structure is looked for there first, so a page that opens a model a run built derives
-none, and of a part the worker meshed reads the mesh as it reads a command's. The library makes a structure the
-same bytes as the module (a page checks a structure as it reads it either way); nothing ties the two but the release
-that carries both, so a checkout whose library was built from other sources than its module is the one place they
-could differ.
+of, under the name a page asks for it by and the build of libcad that made it (``giving.kept_structure``: a release
+whose library makes other structures reads none an earlier one's worker wrote), and each new part's mesh, in this
+install's reader's folder (``cad._engine.giving``); a structure is looked for there first, so a page that opens a
+model a run built derives none, and of a part the worker meshed reads the mesh as it reads a command's. The library
+makes a structure the same bytes as the module (a page checks a structure as it reads it either way); nothing ties
+the two but the release that carries both, so a checkout whose library was built from other sources than its module
+is the one place they could differ.
 
 **Whose pieces.** A request names its producer, the SHA-256 of the module that derived the piece or would read it; one
 that is not the module this viewer serves (a page an earlier release left open) is refused, so a page reads and writes
@@ -105,8 +106,10 @@ class Store:
         where this install's reader keeps its parts, else the pages' own; None for none."""
         name = named(kind, ident)
         if kind == "structure":
+            from cad._engine.giving import kept_structure
+
             reader = self._reader()
-            found = reader[0].get(name) if reader is not None else None
+            found = reader[0].get(kept_structure(ident)) if reader is not None else None
             if found is not None:
                 return found[0]
         elif kind == "mesh":

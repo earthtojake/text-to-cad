@@ -34,9 +34,10 @@ preview runs or waits, writes where the viewer's store answers a page (``kept.Pa
 which the commands' meshes are kept in): the mesh of each part this build gave libcad first, made by libcad of its
 canonical bytes as a reader makes it, where none is kept yet, then the document's structure, of the document libcad
 opens of the description (``open_parts``: the bytes a reader's ``structure()`` of the file answers), by the name a page
-asks for it by (``structure/xbf:<the file's state>:<its stem>``), the structure it wrote of the file's version before
-removed. Nothing is written of a file no longer in the state the build left it in. A newer version of the file stops
-it between two parts, the parts it had yet to mesh carried to that version.
+asks for it by (``xbf:<the file's state>:<its stem>``) under the build of libcad that made it (``kept_structure``),
+the structure it wrote of the file's version before removed. Nothing is written of a file no longer in the state the
+build left it in. A newer version of the file stops it between two parts, the parts it had yet to mesh carried to that
+version.
 
 **The same pieces, of the file alone** (``page_pieces``): a server that keeps a page's pieces of the documents it
 builds (the hosted service's machine, by ``cad._internal.pieces``) makes them of the file's own bytes in a process of
@@ -58,8 +59,8 @@ from dataclasses import dataclass, field
 from pathlib import Path
 from typing import Any, Callable, Iterator
 
-__all__ = ["Giver", "Row", "Writer", "hand", "mesh_id", "page_pieces", "promised", "rows", "structure_id", "structure_name",
-           "write"]
+__all__ = ["Giver", "Row", "Writer", "hand", "kept_structure", "mesh_id", "page_pieces", "promised", "rows", "structure_id",
+           "structure_name", "write"]
 
 # The most bytes, and parts, one frame carries; past them the parts go first, in ``parts`` frames.
 PARTS_BYTES = 8 << 20
@@ -176,8 +177,19 @@ def mesh_id(key: str, tessellation: str) -> str:
 
 def structure_name(path: str | os.PathLike, version: str) -> str:
     """What a page names the structure of the ``.xbf`` at ``path`` by (``structure_id``), as a piece kept in a
-    reader's folder (``kept.Parts``)."""
-    return f"structure/{structure_id(path, version)}"
+    reader's folder (``kept.Parts``, ``kept_structure``)."""
+    return kept_structure(structure_id(path, version))
+
+
+def kept_structure(ident: str) -> str:
+    """The name the structure a page names ``ident`` is kept by in a reader's folder: under the build of libcad that
+    made it (``stills._library``). The folder is named by what decides a mesh's bytes alone; a structure's bytes are
+    the library's too, so a release whose library makes another structure of a file, and meshes it alike, reads none
+    an earlier release's worker wrote of it."""
+    from cad._engine.render.stills import _library
+
+    made_by = hashlib.blake2b(json.dumps(_library()).encode("utf-8"), digest_size=8).hexdigest()
+    return f"structure/{made_by}/{ident}"
 
 
 def page_pieces(path: str | os.PathLike, version: str, held: frozenset[str] | set[str] = frozenset()) \

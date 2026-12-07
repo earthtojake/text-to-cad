@@ -138,7 +138,7 @@ shares, whatever its release; a page of any other build (a checkout's) in its mo
 first among the ones this install's own reader kept (what a still, an export or an inspection meshed), by the part's
 geometry key at the reader's tessellation, so a page meshes no part a command meshed, nor one a script's worker
 meshed behind its run; and a structure first among the ones a script's worker wrote there of each `.xbf` its run
-wrote (`structure/xbf:<the file's state>:<its stem>`, [workers.md](workers.md) **What a page reads of a run's
+wrote (`xbf:<the file's state>:<its stem>`, under the build of libcad that made it, [workers.md](workers.md) **What a page reads of a run's
 document**), so a page that opens a model a run built derives nothing; those are read here and never written. `cad cache prune` holds the pages' folders and the reader's to one size together, the least recently used
 first, and removes any other reader's.
 
