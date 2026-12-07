@@ -10,6 +10,7 @@ model reads, since a model's own process imports its script before any build.
 from __future__ import annotations
 
 import importlib
+import os
 import subprocess
 import sys
 import tempfile
@@ -87,17 +88,19 @@ class TheAliases(unittest.TestCase):
                               f"{script}:4: CadDeprecationWarning: cad.paint is deprecated; use cad.build123d.paint",
                               f"{script}:5: CadDeprecationWarning: cad.ap242 is deprecated; use cad.build123d"], lines)
 
-    def test_what_another_process_said_is_not_said_again_and_a_file_in_the_working_folder_is_named_relative(self) -> None:
+    def test_what_another_process_said_is_not_said_again_and_a_file_run_by_a_relative_path_is_named_absolute(self) -> None:
         # A worker importing a script its program imported already ignores what that import says (cad._engine.build),
-        # and each counts as said: once a run. What is said names the file relative to the working folder.
+        # and each counts as said: once a run. What is said names the file by its absolute path, though it was run
+        # by a path relative to the working folder.
         with tempfile.TemporaryDirectory() as folder:
             script = Path(folder) / "arm.py"
             script.write_text("import cad, warnings\nwith warnings.catch_warnings():\n"
                               "    warnings.filterwarnings('ignore', category=FutureWarning)\n"
                               "    cad.read_step\ncad.read_step\ncad.memo\n", encoding="utf-8")
-            proc = subprocess.run([sys.executable, str(script)], capture_output=True, text=True, timeout=120, cwd=folder)
+            proc = subprocess.run([sys.executable, "arm.py"], capture_output=True, text=True, timeout=120, cwd=folder)
+            named = Path(os.path.realpath(folder)) / "arm.py"  # the working folder as the process reads it
         self.assertEqual(0, proc.returncode, proc.stderr)
-        self.assertEqual(["arm.py:6: CadDeprecationWarning: cad.memo is deprecated; use cad.build123d.memo"],
+        self.assertEqual([f"{named}:6: CadDeprecationWarning: cad.memo is deprecated; use cad.build123d.memo"],
                          [line for line in proc.stderr.splitlines() if "CadDeprecationWarning" in line])
 
     def test_the_old_result_types_take_their_0_10_call_shapes(self) -> None:

@@ -96,6 +96,7 @@ class WarningTest(unittest.TestCase):
     def run_script(self, source: str, *options: str) -> subprocess.CompletedProcess:
         with tempfile.TemporaryDirectory() as folder:
             (Path(folder) / "old.py").write_text(source, encoding="utf-8")
+            self.named = Path(os.path.realpath(folder)) / "old.py"  # run by a relative path, named absolute
             return subprocess.run([sys.executable, *options, "old.py"], capture_output=True, text=True, cwd=folder,
                                   env={**os.environ, "PYTHONPATH": SOURCE_PATH}, timeout=120)
 
@@ -109,7 +110,7 @@ class WarningTest(unittest.TestCase):
                 self.assertEqual(done.returncode, 0, done.stderr)
                 self.assertEqual(done.stdout, "")
                 self.assertEqual([line_ for line_ in done.stderr.splitlines() if "CadDeprecationWarning" in line_],
-                                 [f"old.py:{line}: CadDeprecationWarning: {SAID}"])
+                                 [f"{self.named}:{line}: CadDeprecationWarning: {SAID}"])
 
     def test_it_is_an_error_where_the_warning_is_as_any_alias_s_is(self) -> None:
         done = self.run_script("import cadgen\n", "-W", "error::cad.CadDeprecationWarning")

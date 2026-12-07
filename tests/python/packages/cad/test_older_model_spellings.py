@@ -67,9 +67,10 @@ class TheModelSpellingsAreTheXbfOnes(unittest.TestCase):
             script = Path(folder) / "older.py"
             script.write_text(SPELLINGS, encoding="utf-8")
             proc = subprocess.run([sys.executable, "older.py"], capture_output=True, text=True, timeout=120, cwd=folder)
+            named = Path(os.path.realpath(folder)) / "older.py"  # run by a relative path, named absolute
         self.assertEqual(0, proc.returncode, proc.stderr)
-        self.assertEqual(["older.py:1: CadDeprecationWarning: cad.model is deprecated; use cad.xbf",
-                          "older.py:4: CadDeprecationWarning: cad.read_xbf is deprecated; use cad.xbf.read"],
+        self.assertEqual([f"{named}:1: CadDeprecationWarning: cad.model is deprecated; use cad.xbf",
+                          f"{named}:4: CadDeprecationWarning: cad.read_xbf is deprecated; use cad.xbf.read"],
                          [line for line in proc.stderr.splitlines() if "CadDeprecationWarning" in line])
 
     def test_the_decorator_and_the_hand_over_are_the_xbf_ones_under_the_warning(self) -> None:

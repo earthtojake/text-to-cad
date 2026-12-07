@@ -21,8 +21,8 @@ A build's stderr is the model's log, and a model's own process imports its scrip
 warning reaches the person or the agent who ran it: in their terminal, before the worker's build. That
 process owns the line: the worker that builds the program's models imports the same script again
 (``cad._engine.build``) with these warnings ignored, each still counting as said, so a run says each
-alias once; an alias only a model's body spells, which runs in the worker alone, the worker says. A file
-under the working folder is named relative to it, as the person wrote it (``arm.py:2``), in either process.
+alias once; an alias only a model's body spells, which runs in the worker alone, the worker says. Its file
+is named by its absolute path (``/work/arm.py:2``), in either process.
 """
 
 from __future__ import annotations
@@ -175,7 +175,7 @@ _SKIPPED = (_LIBRARY + os.sep, os.path.join(os.path.dirname(_LIBRARY), "cadgen")
 
 def warn(old: str, new: str) -> None:
     """Say once per process that ``old`` is deprecated, naming ``new``, at the caller's line: the first frame
-    outside the library and the import system, its file relative to the working folder when it lies in it.
+    outside the library and the import system, its file by its absolute path.
     The warnings filters still decide (``-W error`` raises it), and one they ignore counts as said."""
     if old in _WARNED:
         return
@@ -188,7 +188,10 @@ def warn(old: str, new: str) -> None:
         warnings.warn(message, CadDeprecationWarning, stacklevel=2)
         return
     found = frame.f_globals
-    warnings.warn_explicit(message, CadDeprecationWarning, _shown(frame.f_code.co_filename), frame.f_lineno,
+    filename = frame.f_code.co_filename
+    if not filename.startswith("<"):  # <string>, <stdin>: no file to name
+        filename = os.path.abspath(filename)
+    warnings.warn_explicit(message, CadDeprecationWarning, filename, frame.f_lineno,
                            module=found.get("__name__", "<string>"), registry=found.setdefault("__warningregistry__", {}))
 
 
@@ -208,17 +211,6 @@ def spelled(old: str, new: str, *, depth: int = 2) -> None:
     if name.split(".")[0] in _OWN:
         return
     warn(old, new)
-
-
-def _shown(filename: str) -> str:
-    """A file as the person names it: relative to the working folder when it lies inside it, else as given."""
-    if not os.path.isabs(filename):
-        return filename
-    try:
-        relative = os.path.relpath(os.path.realpath(filename), os.path.realpath(os.getcwd()))
-    except (OSError, ValueError):  # no working folder, another drive (Windows)
-        return filename
-    return filename if relative.startswith(os.pardir) else relative
 
 
 def current(dotted: str) -> str:
