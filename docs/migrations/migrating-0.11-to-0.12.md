@@ -210,7 +210,6 @@ Each spelling of 0.11 still works, says once a process that it is deprecated and
 | `cad.export(shape, "plate.step")` | `step(shape, "plate.step")`, and `glb`, `stl`, `threemf` and `dxf` given a shape |
 | `from cad import xbf`, `@xbf`, `@xbf("XBF/arm.xbf")` | `from cad import model` and `@model` (`cad.model is deprecated; use cad.xbf`) |
 | `xbf.param(...)`, `xbf.read(path)` | the same on `model` |
-| `cad.xbf.read(path)` | `cad.read_xbf(path)` |
 | `sheet, _, t = bd.sheet_shells(solid)`, `flat, face_map = bd.unfold(sheet, bd.SheetMetalParameters(thickness=t, k_factor=K))`, `flat.clean()`: build123d 0.14's own ([Sheet metal](migrating-to-build123d-0.14.md#sheet-metal)) | `cad.build123d.unfold(solid, k_factor=K)` |
 
 The spellings of 0.10 that 0.11.0 deprecated, which warned through every release of 0.11, are removed: each now
@@ -226,6 +225,8 @@ fails as a name the library never had does (`ModuleNotFoundError`, `ImportError`
 | the same | `cad.srdf_source` (private) |
 | the same | `cad.srdf_validation` (private) |
 | nothing: cad hides a font file that breaks `import build123d` itself | `cad.check_fonts`, `python -m cad.check_fonts` |
+| `from cad import xbf`, `xbf.read(path)` | `cad.read_xbf(path)` |
+| `from cad import stl`, `stl.read(path)` | `cad.read_mesh(path)` |
 
 The drawing checks a DXF export runs are `cad.dxf.check(path)` on any DXF on disk, whoever wrote it: its findings
 (each a `severity`, `code` and `message`), empty for a clean drawing. A script that called the engine's own

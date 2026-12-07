@@ -367,7 +367,7 @@ class ChoosingTest(unittest.TestCase):
                 ("from cad import xbf, read_step\n@xbf\ndef h():\n    return read_step('p.step')\n", {"build123d"}),
                 ("import cad.step\ncad.step.read('p.step')\n", {"build123d"}),
                 ("from cad.step import read\n", {"build123d"}),
-                ("import cad as c\nc.read_xbf('p.xbf')\n", {"build123d"}),
+                ("import cad as c\nc.read_step('p.step')\n", {"build123d"}),
                 ("from cad import stl\nstl.read('p.stl')\n", {"build123d"}),
                 ("from cad import memo\n", {"build123d"}),
                 ("from cad.ap242 import posed\n", {"build123d"}),

@@ -25,8 +25,7 @@ import cad  # noqa: E402
 from cad._compat import aliases  # noqa: E402
 
 NAMES = {
-    "cad": {"read_step": "cad.step.read", "read_xbf": "cad.xbf.read", "read_mesh": "cad.stl.read",
-            "memo": "cad.build123d.memo", "paint": "cad.build123d.paint"},
+    "cad": {"read_step": "cad.step.read", "memo": "cad.build123d.memo", "paint": "cad.build123d.paint"},
     "cad.results": {"ValidationResult": "cad.results._ValidationResult", "ValidationIssue": "cad.results._ValidationIssue"},
     "cad.build123d": {**{name: f"cad.build123d._flatten.{name}" for name in (
         "flat_pattern", "planar_faces", "flatten_face", "flatten_faces", "union_faces", "offset_profile")},

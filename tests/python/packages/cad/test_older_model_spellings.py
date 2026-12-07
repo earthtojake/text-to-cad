@@ -1,5 +1,5 @@
 """The model spellings of ``cad.xbf``: ``cad.model`` (``from cad import model``, ``import cad.model``), ``@model``,
-``model(shape, ...)``, ``model.param``, ``model.read`` and every ``cad.model.<operation>``, and ``cad.read_xbf``. Each
+``model(shape, ...)``, ``model.param``, ``model.read`` and every ``cad.model.<operation>``. Each
 is an alias of the xbf spelling through the library's one table (``cad._compat.aliases``, pinned by ``test_aliases``):
 the same object, so the same behaviour and the same results, saying once per process that it is deprecated and what to
 use. These are the tests a removal of the spellings deletes with them.
@@ -40,9 +40,8 @@ SPELLINGS = """\
 from cad import model
 import cad, cad.model, cad.xbf
 model.read, model.export, cad.model.inspect
-cad.read_xbf
 from cad import model
-cad.read_xbf, cad.model.dfm
+cad.model.dfm
 """
 
 
@@ -54,7 +53,6 @@ class TheModelSpellingsAreTheXbfOnes(unittest.TestCase):
 
             self.assertIs(model, cad.xbf)
             self.assertIs(cad.model, cad.xbf)
-            self.assertIs(cad.read_xbf, cad.xbf.read)
             self.assertIs(model.read, cad.xbf.read)
             for name in ("export", "inspect", "snapshot", "dfm", "interference", "solve", "ranges", "param"):
                 with self.subTest(operation=name):
@@ -68,8 +66,7 @@ class TheModelSpellingsAreTheXbfOnes(unittest.TestCase):
             script.write_text(SPELLINGS, encoding="utf-8")
             proc = subprocess.run([sys.executable, "older.py"], capture_output=True, text=True, timeout=120, cwd=folder)
         self.assertEqual(0, proc.returncode, proc.stderr)
-        self.assertEqual(["older.py:1: CadDeprecationWarning: cad.model is deprecated; use cad.xbf",
-                          "older.py:4: CadDeprecationWarning: cad.read_xbf is deprecated; use cad.xbf.read"],
+        self.assertEqual(["older.py:1: CadDeprecationWarning: cad.model is deprecated; use cad.xbf"],
                          [line for line in proc.stderr.splitlines() if "CadDeprecationWarning" in line])
 
     def test_the_decorator_and_the_hand_over_are_the_xbf_ones_under_the_warning(self) -> None:

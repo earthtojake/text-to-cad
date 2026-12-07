@@ -23,7 +23,7 @@ it, the spec saved, and a MuJoCo model checked by MuJoCo's own compiler: ``spec`
 GLB in Blender's scene, for a render). Process control (``cad server``) is the ``cad`` command's alone. Every
 name loads on first use: ``import cad`` imports no CAD kernel, and ``import build123d`` binds a module the kernel
 loads into on its first attribute (``_internal/lazy_kernel.py``). The earlier spellings (``cad.read_step``,
-``cad.read_xbf``, ``cad.ap242``, ``cad.model``, a type's operations such as ``cad.xbf.export``, ...) are aliases
+``cad.ap242``, ``cad.model``, a type's operations such as ``cad.xbf.export``, ...) are aliases
 of what they name now, each saying so once (``_internal/aliases.py``).
 """
 
