@@ -280,7 +280,7 @@ def _snapshot(args: argparse.Namespace, prog: str = "cad snapshot") -> int:
         print(json.dumps(report))
     else:
         timings = report["timings"]
-        print(f"wrote {_said.given(report['output'], args.out)} ({report['width']}x{report['height']}, {report['displayMode']}"
+        print(f"wrote {report['output']} ({report['width']}x{report['height']}, {report['displayMode']}"
               f"{', preview' if report['preview'] else ''}) in {timings['totalMs'] / 1000:.2f}s")
     return 0
 
@@ -615,7 +615,7 @@ def _export(args: argparse.Namespace, prog: str) -> int:
                                      "written": row.written, **({"robot": row.robot} if row.robot else {})}
                                     for row in written]}))
         return 0
-    _said.written(written, args.destinations)
+    _said.written(written)
     return 0
 
 
@@ -648,7 +648,7 @@ def _inspect(args: argparse.Namespace, prog: str) -> int:
     told_state(args.document, "inspecting")
     if "mesh" in found and not args.json:
         mesh = found["mesh"]
-        print(plain(f"{mesh['name']}  a mesh (GLB)"))
+        print(plain(f"{mesh['path']}  a mesh (GLB)"))
         print(f"nodes       {mesh['nodes']}")
         print(f"meshes      {mesh['meshes']}")
         rows = [plain(f"{row['name']}  {_said.number(row['duration'])} s") for row in mesh["animations"]]
@@ -1047,7 +1047,7 @@ def stop_line(noun: str, row: dict[str, Any]) -> str:
     left, why (the row's ``why``) and what ends it."""
     from cad._engine.workers import STOP_GRACE_SECONDS
 
-    name = Path(str(row.get("name") or row.get("key"))).name
+    name = row.get("name") or row.get("key")
     if not row.get("answered"):
         why = "did not answer"
     elif row.get("state") in ("building", "previewing", "reading", "awaiting"):
@@ -1096,10 +1096,10 @@ def _gb(megabytes: Any) -> str:
 
 
 def _named(path: Any, key: Any) -> str:
-    """A member as ``cad status`` names it: its script's or its file's name, as its record says; else its key, said
+    """A member as ``cad status`` names it: its script's or its file's path, as its record says; else its key, said
     to be all that is known of it (``record.read_json``: a record that cannot be read is no record)."""
     if isinstance(path, str) and path:
-        return Path(path).name
+        return path
     return f"{key} (its record cannot be read)"
 
 

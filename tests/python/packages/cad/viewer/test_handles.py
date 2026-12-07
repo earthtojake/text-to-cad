@@ -13,6 +13,7 @@ from __future__ import annotations
 
 import json
 import os
+import re
 import shutil
 import struct
 import sys
@@ -482,14 +483,16 @@ class HandleTest(unittest.TestCase):
             self.assertTrue(all(line.startswith("  ") for block in blocks for line in block[1:]), done.stdout)
             files = [[line.strip().split(" (")[0] + " " + line.split("(")[1].split(",")[0]
                       for line in block if line.startswith("  ") and line.rstrip().endswith("B)")] for block in blocks]
+            # Each by its absolute path, though the script was run by a relative one.
             if said == "built":
-                self.assertEqual(files[:2], [["bracket.xbf written", "bracket.step written"], ["plate.xbf written"]],
-                                 done.stdout)
-            self.assertEqual([file.split()[0] for file in files[0]], ["bracket.xbf", "bracket.step"], done.stdout)
+                self.assertEqual(files[:2], [[f"{project / 'bracket.xbf'} written", f"{project / 'bracket.step'} written"],
+                                             [f"{project / 'plate.xbf'} written"]], done.stdout)
+            self.assertEqual([file.split()[0] for file in files[0]],
+                             [str(project / name) for name in ("bracket.xbf", "bracket.step")], done.stdout)
             # The assembly's own file, then, where its body ran, each child's under the child's name.
             self.assertEqual([file.split()[0] for file in files[2]],
-                             ["stack.xbf", "plate.xbf", "bracket.xbf", "bracket.step"] if said == "built"
-                             else ["stack.xbf"], done.stdout)
+                             [str(project / name) for name in (("stack.xbf", "plate.xbf", "bracket.xbf", "bracket.step")
+                                                               if said == "built" else ("stack.xbf",))], done.stdout)
 
     def test_an_export_a_program_makes_says_each_file_it_wrote_as_the_export_verb_does(self) -> None:
         project = self.project("exports", {"parts.py": PARTS, "exports.py": """
@@ -503,9 +506,11 @@ class HandleTest(unittest.TestCase):
         done = viewer_service.run([sys.executable, "exports.py"], cwd=project, env=self.env)
         self.assertEqual(done.returncode, 0, done.stderr)
         said = [line for line in done.stdout.splitlines() if line.startswith(("wrote ", "unchanged "))]
+        # Each by its absolute path, though the program named it relative.
+        out = project / "out"
         self.assertEqual([line.split(" (")[0] for line in said],
-                         ["wrote out/a.step", "wrote out/a.stl", "unchanged out/a.step"], done.stdout)
-        self.assertRegex(said[0], r"^wrote out/a\.step \(\d+(\.\d)? [KM]?B\) in \d+\.\d\ds$")
+                         [f"wrote {out / 'a.step'}", f"wrote {out / 'a.stl'}", f"unchanged {out / 'a.step'}"], done.stdout)
+        self.assertRegex(said[0], rf"^wrote {re.escape(str(out / 'a.step'))} \(\d+(\.\d)? [KM]?B\) in \d+\.\d\ds$")
 
 
 if __name__ == "__main__":

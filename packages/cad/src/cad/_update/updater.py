@@ -643,7 +643,7 @@ def aside(command, log):
     except OSError as error:
         log.write(f"{command} could not be moved aside: {type(error).__name__}: {error}")
         return None
-    log.write(f"{command} moved aside to {moved.name}")
+    log.write(f"{command} moved aside to {moved}")
     return moved
 
 

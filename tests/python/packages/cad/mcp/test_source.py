@@ -18,6 +18,7 @@ from cad._engine import record
 from cad._engine.ids import file_id
 from cad._mcp.stdio.transport import initialize_params
 from cad._mcp.protocol import RequestContext
+from cad._mcp.server import local_path
 from cad._mcp.ui import AppPage
 from tests.python.support import viewer_service
 from tests.python.support.mcp_session import session
@@ -98,8 +99,8 @@ class SourceTest(unittest.TestCase):
         viewer_service.start(self.env, self.addCleanup)
         opened: list[str] = []
 
-        def opener(target: str) -> bool:
-            opened.append(Path(target.removeprefix("file://")).read_text(encoding="utf-8"))
+        def opener(target: str) -> bool:  # given the redirect file's URI, as a browser is
+            opened.append(Path(local_path(target)).read_text(encoding="utf-8"))
             return True
 
         self.server._browser_opener = opener

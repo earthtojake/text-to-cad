@@ -125,7 +125,7 @@ class Failed(Exception):
         self.reason = reason
 
 
-def unwritable(here: Here, error: BaseException) -> Optional[Failed]:
+def unwritable(error: BaseException) -> Optional[Failed]:
     """The failure ``error`` is where the system would not let a step write a file or folder (``NOT_A_FOLDER``,
     ``CANNOT_WRITE``): the computer's state, which the person can change, never a mistake of cad's own (``OTHER``).
     It names the nearest place that is there (a folder that could not be made, by the folder it was to be made in)
@@ -136,8 +136,8 @@ def unwritable(here: Here, error: BaseException) -> Optional[Failed]:
     while not (place.exists() or place.is_symlink()) and place.parent != place:
         place = place.parent
     if error.errno in NOT_A_FOLDER and not place.is_dir():
-        return Failed(f"{here.shown(place)} is not a folder: left alone (move it away, then run this again)")
-    return Failed(f"{here.shown(place)} cannot be written ({error.strerror or error})")
+        return Failed(f"{place} is not a folder: left alone (move it away, then run this again)")
+    return Failed(f"{place} cannot be written ({error.strerror or error})")
 
 
 class Here:
@@ -187,11 +187,6 @@ class Here:
 
     def config_home(self) -> Path:
         return Path(self.environ.get("XDG_CONFIG_HOME") or self.home / ".config")
-
-    def shown(self, path: Any) -> str:
-        """``path`` as a person reads it: the home folder spelled ``~``."""
-        text, home = str(path), str(self.home).rstrip("/\\")
-        return "~" + text[len(home):] if home and (text == home or text.startswith(home + os.sep)) else text
 
     def run(self, argv: Sequence[Any], cwd: Optional[Path] = None, answer: Optional[str] = None,
             timeout: float = COMMAND_SECONDS, environ: Optional[Dict[str, str]] = None) -> Ran:

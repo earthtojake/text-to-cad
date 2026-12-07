@@ -416,7 +416,8 @@ class BuildTest(EngineCase):
             warnings.simplefilter("ignore", DeprecationWarning)  # as Python has it outside ``__main__``
             report = self.build("plate")["plate"]
         self.assertTrue(report["ok"], report)
-        self.assertEqual(["frame.py:10: DeprecationWarning: SortBy.LENGTH is deprecated; use Edge.length instead."],
+        self.assertEqual([f"{self.folder / 'frame.py'}:10: DeprecationWarning: SortBy.LENGTH is deprecated; use "
+                          "Edge.length instead."],
                          [line for line in said.getvalue().splitlines() if "Warning" in line])
 
     def test_a_file_read_hits_whether_or_not_a_child_reading_it_ran_alone(self) -> None:
@@ -454,9 +455,13 @@ class BuildTest(EngineCase):
         self.assertEqual((stand["memo"]["misses"], stand["memo"]["uncached"]), (0, 0))
 
     def test_a_missing_function_is_the_request_s_error(self) -> None:
+        """It names the script by its absolute path, though the script was given relative."""
         self.write()
-        with self.assertRaises(engine_build.BuildError):
-            self.build("nothing")
+        here = os.getcwd()
+        os.chdir(self.folder)
+        self.addCleanup(os.chdir, here)
+        with self.assertRaisesRegex(engine_build.BuildError, f"^{re.escape(str(self.script))} defines no model nothing"):
+            engine_build.build(Path("frame.py"), ["nothing"], cwd=Path("."))
 
     def test_no_bytecode_and_no_other_file(self) -> None:
         self.write()

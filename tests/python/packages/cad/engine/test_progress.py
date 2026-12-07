@@ -442,7 +442,8 @@ class WorkerProgressTest(unittest.TestCase):
             seen.append((frame["stage"], frame["done"], frame["total"], frame["detail"]))
             if name == "two":
                 text = self.cli("status").stdout
-                self.assertRegex(text, r"\n  slow\.py +\d+  building Building geometry · two ")
+                script = re.escape(str(self.folder / "slow.py"))
+                self.assertRegex(text, rf"\n  {script} +\d+  building Building geometry · two ")
             (self.folder / f"{name}.go").touch()
         self.assertEqual(seen, [("body", 0, None, "one"), ("body", 1, None, "two"), ("body", 2, None, "three")])
         out, err = viewer_service.communicate(building, self.env)
@@ -497,8 +498,8 @@ class WorkerProgressTest(unittest.TestCase):
         running = self.start("slow.py")
         out, err = viewer_service.communicate(running, self.env)
         self.assertEqual(running.returncode, 0, err)
-        # Named as the report names a path: by the system's separator.
-        self.assertRegex(out, rf"(?m)^  {re.escape(os.path.join('XBF', 'slow.xbf'))} \(written, ")
+        # Named as the report names a path: absolute, by the system's separator.
+        self.assertRegex(out, rf"(?m)^  {re.escape(str(self.folder / 'XBF' / 'slow.xbf'))} \(written, ")
         self.assertNotIn("slow.xbf", err)
         self.assertFalse({"\r", "▕", "✓"} & set(err), err)
 

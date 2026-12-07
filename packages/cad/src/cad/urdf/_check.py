@@ -54,7 +54,7 @@ def validate(
 
 
 def _summary(path: Path, source) -> str:
-    from cad._internal.validation_door import display_path
+    from cad._internal.xml_common import display_path
 
     movable = sum(1 for joint in source.joints if joint.joint_type != "fixed")
     mass = f", total mass {source.total_mass:.4g} kg" if source.total_mass > 0 else ""

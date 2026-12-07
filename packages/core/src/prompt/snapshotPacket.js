@@ -167,7 +167,7 @@ function markOf(mark, q) {
  * (`outputs`, no path: `cad snapshot --job` names each); the board `references` its prompt names; the ink
  * (`annotation`, an annotation file's document), and the parts hidden and isolated in the view it was last drawn
  * in (`hidden`, `isolated`), which `--annotation` leaves out of its stills. `input` is the file's address as the
- * message's `File:` line names it (a path from the workspace, a model's id, a shared model's link); `type` its
+ * message's `File:` line names it (a file's absolute path, a shared model's link); `type` its
  * document type, whose snapshot draws the packet (`cad snapshot`: a drawing's views, a DXF's, a board's and a
  * schematic's, have no 3D framing). Null without a view.
  *

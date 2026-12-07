@@ -87,7 +87,7 @@ class XbfStoreTest(store_fixtures.StoreCase):
         ident = self.write("cube")
         self.assertEqual(ident, file_id(self.xbf("cube")), "a model's id is its .xbf's")
         done = self.run_script("cube")
-        self.assertIn("\n  cube.xbf (written", done.stdout)
+        self.assertIn(f"\n  {self.xbf('cube')} (written", done.stdout)
         self.assertNotIn("id: ", done.stdout)
         self.listed()
         entry = self.entry(ident)
@@ -348,7 +348,7 @@ class XbfStoreTest(store_fixtures.StoreCase):
         self.assertIn("the body ran", done.stderr)
         self.assertIn(warning, done.stdout)
         ident = file_id(declared)
-        self.assertIn("\n  plate.step (written", done.stdout)
+        self.assertIn(f"\n  {declared} (written", done.stdout)
         self.assertEqual(sorted(path.name for path in self.project.iterdir()), ["plate.py", "plate.step"], "no .xbf")
         self.assertIsNone(self.entry(ident), "no document: nothing of it in the library")
         # Warm: taken from the worker's memory, nothing ran, and said again.

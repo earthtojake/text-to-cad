@@ -182,9 +182,9 @@ alone. A model taken writes its other declared files after, exactly as `cad expo
 would (**Exports**), so one deleted or edited is written again from the document, and every file `written: false`
 where each holds its bytes already. Anything else builds as before, and `cache.reason` says why: it has no `.xbf`,
 written by another engine or program, no seal, one that does not read, no key in
-it, or what changed, by name (`cache.changed`, each change; the CLI prints `rebuilt: ../src/lib/arm_parts.py
-changed`): the file damaged since its build (`its .xbf is damaged: its bytes are not those its build wrote`), a module changed, is new or is no longer imported, a module's top-level statements changed
-(`../seed.py: its top-level statements changed`), an input changed or is missing, the format, a library, the
+it, or what changed, by name and its file by its absolute path (`cache.changed`, each change; the CLI prints
+`rebuilt: /work/src/lib/arm_parts.py changed`): the file damaged since its build (`its .xbf is damaged: its bytes are not those its build wrote`), a module changed, is new or is no longer imported, a module's top-level statements changed
+(`/work/seed.py: its top-level statements changed`), an input changed or is missing, the format, a library, the
 system, the architecture or the source moved.
 `CAD_ENGINE_MEMO=0` and `CAD_ENGINE_BODIES=0` turn it off with the rest of retention.
 

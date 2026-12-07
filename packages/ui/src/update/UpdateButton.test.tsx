@@ -252,7 +252,7 @@ it('Report Issue is offered for cad\'s own causes alone, never for one that is t
     if (report) {
       const body = new URL(report.href).searchParams.get('body')!;
       expect(body, cause).toContain('**Couldn’t update to 0.9.1**');
-      expect(body, cause).toContain('# The update\'s log: ~/.local/state/cad/auto-update.log');  // no home of this machine
+      expect(body, cause).toContain('# The update\'s log: auto-update.log');  // no path of this machine
     }
     cleanup();
   }

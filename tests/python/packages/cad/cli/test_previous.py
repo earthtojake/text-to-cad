@@ -166,15 +166,15 @@ class PreviousTest(unittest.TestCase):
         # A state neither holds is built, and says what changed since the state it took: the module, as the names the
         # other worker's build reached are that process's alone, never in the record.
         self.source(peg=14)
-        self.assertEqual(self.kit()["cache"]["reason"], "../kit.py changed")
+        self.assertEqual(self.kit()["cache"]["reason"], f"{self.folder / 'kit.py'} changed")
 
     def test_an_edit_after_a_restart_writes_the_cold_bytes(self) -> None:
         self.cold()
         self.restart()
         self.source(peg=12)
         report = self.kit()
-        self.assertEqual(report["cache"]["reason"], "../kit.py: peg changed")
-        self.assertEqual(report["cache"]["changed"], ["../kit.py: peg changed"])
+        self.assertEqual(report["cache"]["reason"], f"{self.folder / 'kit.py'}: peg changed")
+        self.assertEqual(report["cache"]["changed"], [f"{self.folder / 'kit.py'}: peg changed"])
         self.assertEqual(report["bodies"], {"kit.py::kit": "run", "kit.py::peg": "run", "kit.py::cap": "run"})
         edited = self.xbf.read_bytes()
         self.assertEqual(edited, self.cold(peg=12))
@@ -206,7 +206,7 @@ class PreviousTest(unittest.TestCase):
             self.assertTrue(self.kit()["cache"]["used"])
         self.source(plate=44)
         report = self.kit()
-        self.assertEqual(report["cache"]["reason"], "../kit.py: kit changed")
+        self.assertEqual(report["cache"]["reason"], f"{self.folder / 'kit.py'}: kit changed")
         self.assertEqual(report["bodies"], {"kit.py::kit": "run", "kit.py::peg": "replayed", "kit.py::cap": "replayed"})
         self.assertEqual(self.xbf.read_bytes(), self.cold(plate=44))
 
@@ -216,8 +216,10 @@ class PreviousTest(unittest.TestCase):
         self.cold()
         self.source(peg=12)
         report = self.kit()
-        self.assertEqual((report["cache"]["reason"], report["bodies"]["kit.py::peg"]), ("../kit.py: peg changed", "run"))
-        for change, named in (("json", "../peg.json"), ("root", "../kit.json"), ("step", "../inputs/cap.step")):
+        self.assertEqual((report["cache"]["reason"], report["bodies"]["kit.py::peg"]),
+                         (f"{self.folder / 'kit.py'}: peg changed", "run"))
+        for change, named in (("json", self.folder / "peg.json"), ("root", self.folder / "kit.json"),
+                              ("step", self.folder / "inputs" / "cap.step")):
             if change == "json":
                 (self.folder / "peg.json").write_text(json.dumps({"size": 5}), encoding="utf-8")
             elif change == "root":
@@ -286,7 +288,8 @@ class PreviousTest(unittest.TestCase):
 
                 bd.export_step(bd.Cylinder(3, 5), str(self.folder / "inputs" / "cap.step"))
             report = self.kit()
-            named = {"json": "../peg.json", "root": "../kit.json", "step": "../inputs/cap.step"}[change]
+            named = {"json": self.folder / "peg.json", "root": self.folder / "kit.json",
+                     "step": self.folder / "inputs" / "cap.step"}[change]
             self.assertEqual(report["cache"]["reason"], f"{named} changed", change)
             self.assertTrue(report["files"][str(self.xbf)]["written"])
         gone = self.folder / "peg.json"
@@ -579,17 +582,17 @@ class ClosureTest(unittest.TestCase):
         self.assertEqual(self.plate()["cache"], {"used": True, "from": "xbf"})
         self.helper(width=24)
         report = self.plate()
-        self.assertEqual(report["cache"]["changed"], ["../dims.py: WIDTH changed"])
+        self.assertEqual(report["cache"]["changed"], [f"{self.folder / 'dims.py'}: WIDTH changed"])
         after = {row[0]: row[1] for row in previous.of(self.xbf)["modules"]}
         self.assertEqual({path for path in before if before[path] != after[path]}, {"../dims.py"})
 
     def test_an_input_edit_names_its_file_and_a_missing_one_builds_cleanly(self) -> None:
         self.plate()
         (self.folder / "depth.json").write_text(json.dumps({"depth": 7}), encoding="utf-8")
-        self.assertEqual(self.plate()["cache"]["changed"], ["../depth.json changed"])
+        self.assertEqual(self.plate()["cache"]["changed"], [f"{self.folder / 'depth.json'} changed"])
         (self.folder / "depth.json").unlink()
         report = self.plate()
-        self.assertEqual(report["cache"]["changed"], ["../depth.json is missing"])
+        self.assertEqual(report["cache"]["changed"], [f"{self.folder / 'depth.json'} is missing"])
         self.assertTrue(report["files"][str(self.xbf)]["written"])
         # Found missing is an input too: the next restart takes the file.
         self.assertEqual(previous.of(self.xbf)["inputs"][0][2], None)
@@ -813,16 +816,17 @@ class WarmModelTest(unittest.TestCase):
         self.build()
         self.ran()
         changes = (
-            ("the script", lambda: self.source(width=44), "plate.py: plate changed", ["plate"]),
-            ("a module it imports", lambda: self.write("dims.py", "RADIUS = 3\n"), "dims.py: RADIUS changed",
-             ["plate", "peg"]),
+            ("the script", lambda: self.source(width=44), f"{self.folder / 'plate.py'}: plate changed", ["plate"]),
+            ("a module it imports", lambda: self.write("dims.py", "RADIUS = 3\n"),
+             f"{self.folder / 'dims.py'}: RADIUS changed", ["plate", "peg"]),
             ("a file the body reads", lambda: self.write("plate.json", json.dumps({"depth": 7})),
-             "plate.json changed", ["plate"]),
+             f"{self.folder / 'plate.json'} changed", ["plate"]),
             ("a file read through the engine", lambda: bd.export_step(bd.Cylinder(3, 5), str(self.folder / "cap.step")),
-             "cap.step changed", ["plate"]),
-            ("a child model's code", lambda: self.source(width=44, peg="pin"), "plate.py: peg changed",
+             f"{self.folder / 'cap.step'} changed", ["plate"]),
+            ("a child model's code", lambda: self.source(width=44, peg="pin"), f"{self.folder / 'plate.py'}: peg changed",
              ["plate", "peg"]),
-            ("a file the child reads", lambda: self.write("peg.json", json.dumps({"height": 12})), "peg.json changed",
+            ("a file the child reads", lambda: self.write("peg.json", json.dumps({"height": 12})),
+             f"{self.folder / 'peg.json'} changed",
              ["plate", "peg"]),
         )
         for what, change, said, ran in changes:
@@ -855,7 +859,7 @@ class WarmModelTest(unittest.TestCase):
                 self.restart()
             report = self.build()
             if not restart:
-                self.assertEqual(report["cache"]["changed"], ["plate.json changed"])
+                self.assertEqual(report["cache"]["changed"], [f"{self.folder / 'plate.json'} changed"])
             self.assertEqual((report["bodies"]["plate.py::plate"], self.ran()[:1]), ("run", ["plate"]), depth)
             self.assertEqual(report["facts"]["bounds"][1], float(depth))
 
@@ -913,7 +917,7 @@ class LoadTest(unittest.TestCase):
         self.assertEqual(self.strip("10")["cache"], {"used": True, "from": "memory"}, "taken: its load is kept")
         # The program changed its environment between two calls: the import reads another width.
         report = self.strip("20")
-        self.assertEqual(report["cache"]["changed"], ["../strip.py: WIDTH changed"])
+        self.assertEqual(report["cache"]["changed"], [f"{self.folder / 'strip.py'}: WIDTH changed"])
         self.assertEqual(report["facts"]["bounds"], [20.0, 4.0, 1.0])
 
     def test_a_file_the_load_read_that_changed_under_the_same_size_and_times_loads_the_script_again(self) -> None:
@@ -1091,13 +1095,13 @@ class WorkingFolderTest(unittest.TestCase):
         self.assertIn(["folder", "."], previous.of(self.folder / f"{name}.xbf")["inputs"])
         report = self.build(name, self.other, script)
         self.assertEqual((report["facts"]["bounds"][0], report["cache"]["changed"]),
-                         (30.0, [said.format("other", ".")]))
+                         (30.0, [said.format(self.other, self.folder)]))
         engine_restart.restart()
         self.assertEqual(self.build(name, self.other, script)["cache"], {"used": True, "from": "xbf"})
         engine_restart.restart()
         report = self.build(name, self.folder, script)
         self.assertEqual((report["facts"]["bounds"][0], report["cache"]["changed"]),
-                         (10.0, [said.format(".", "other")]))
+                         (10.0, [said.format(self.folder, self.other)]))
 
     def test_a_model_that_named_a_file_by_a_relative_path_builds_from_another_folder(self) -> None:
         for name in ("opened", "imported", "loaded"):
@@ -1140,7 +1144,7 @@ class WorkingFolderTest(unittest.TestCase):
             self.build("own", self.folder, script)
             self.assertIn(["folder", "."], previous.of(self.folder / "own.xbf")["inputs"])
             self.assertEqual(self.build("own", self.other, script)["cache"]["changed"],
-                             ["the working folder its relative paths resolve in is other, not ."])
+                             [f"the working folder its relative paths resolve in is {self.other}, not {self.folder}"])
 
     def test_a_path_resolved_where_realpath_asks_the_working_folder_first_reads_it_only_when_relative(self) -> None:
         # Windows' os.path.realpath before Python 3.13 asks os.getcwd() first, whatever the path, and Path.resolve
@@ -1237,12 +1241,13 @@ class ListedFolderTest(unittest.TestCase):
                 engine_restart.restart()
                 report = self.build(name)
                 self.assertEqual((report["facts"]["bounds"][0], report["cache"]["changed"]),
-                                 (5.0, [f"the folder {listed} changed"]))
+                                 (5.0, [f"the folder {self.folder / listed} changed"]))
                 self.assertEqual(self.build(name)["cache"], {"used": True, "from": "memory"})
                 (self.folder / listed / "c.json").rename(self.folder / listed / "d.json")
                 report = self.build(name)
                 self.assertEqual((report["facts"]["bounds"][0], report["cache"]["changed"]),
-                                 (5.0, [f"{listed}/c.json is missing", f"the folder {listed} changed"]),
+                                 (5.0, [f"{self.folder / listed / 'c.json'} is missing",
+                                        f"the folder {self.folder / listed} changed"]),
                                  "a file renamed, warm")
 
 
@@ -1533,7 +1538,7 @@ class LoadedCodeTest(unittest.TestCase):
                 report = self.build(name)
                 self.assertEqual((report["facts"]["bounds"][0], report["bodies"][f"loading.py::{name}"]),
                                  (5.0, "run"), (name, restart))
-                self.assertIn(f"../{file}", " ".join(report["cache"]["changed"]), (name, restart))
+                self.assertIn(str(self.folder / file), " ".join(report["cache"]["changed"]), (name, restart))
                 self.assertEqual(self.build(name)["cache"], {"used": True, "from": "memory"}, (name, restart))
 
     def test_the_closure_names_each_file_of_code_a_body_loaded(self) -> None:
@@ -1562,7 +1567,7 @@ class LoadedCodeTest(unittest.TestCase):
         self.write("dims.py", "SIZE = 3\n")
         report = self.build("plain")
         self.assertEqual((report["cache"]["changed"], report["facts"]["bounds"][:2]),
-                         (["../dims.py changed"], [3.0, 1.0]))
+                         ([f"{self.folder / 'dims.py'} changed"], [3.0, 1.0]))
         self.write("loading.py", textwrap.dedent(LOADING.format(plain=4)))
         self.assertEqual(self.build("plain")["facts"]["bounds"][:2], [3.0, 4.0])
 
@@ -1582,8 +1587,8 @@ class LoadedCodeTest(unittest.TestCase):
             report = self.build("by_code")
             self.assertEqual(report["bodies"]["loading.py::by_code"], "run")
             self.assertIsNone(report["closure"]["key"])
-            self.assertIn("runs code of part_h.py, compiled from bytes that were not read as it ran: it has no "
-                          "key, and runs on every build", report["retention"]["fallbacks"]["loading.py::by_code"])
+            self.assertIn(f"runs code of {self.folder / 'part_h.py'}, compiled from bytes that were not read as it ran: "
+                          "it has no key, and runs on every build", report["retention"]["fallbacks"]["loading.py::by_code"])
 
 
 # Models made of the run's arguments: read as the script loads, by a parser, and by a body itself.
@@ -1654,9 +1659,9 @@ class RunContextTest(unittest.TestCase):
         self.assertEqual(sys.argv, mine, "the builder's own arguments stand again after each build")
 
     def test_other_arguments_build_a_model_that_reads_them_warm_and_after_a_restart(self) -> None:
-        cases = (("top", ("25",), ("30",), 0, 30.0, "../argued.py: WIDTH changed"),
-                 ("parsed", ("--depth", "6"), ("--depth", "7"), 1, 7.0, "../argued.py: sys.argv"),
-                 ("body", ("3",), ("5",), 2, 5.0, "../argued.py: sys.argv changed"))
+        cases = (("top", ("25",), ("30",), 0, 30.0, f"{self.folder / 'argued.py'}: WIDTH changed"),
+                 ("parsed", ("--depth", "6"), ("--depth", "7"), 1, 7.0, f"{self.folder / 'argued.py'}: sys.argv"),
+                 ("body", ("3",), ("5",), 2, 5.0, f"{self.folder / 'argued.py'}: sys.argv changed"))
         for restart in (False, True):
             for name, first, second, axis, size, said in cases:
                 self.build(name, *first)
@@ -1834,7 +1839,8 @@ class LoadEffectsTest(unittest.TestCase):
         values["holes"] = self.seeded(2)
         reports = self.build(here=True)
         self.assertEqual(self.taken(reports), values, "the seed is in every body")
-        self.assertEqual(reports["holes"]["cache"]["changed"], ["../seeded.py: its top-level statements changed"])
+        self.assertEqual(reports["holes"]["cache"]["changed"],
+                         [f"{self.folder / 'seeded.py'}: its top-level statements changed"])
         engine_restart.restart()  # the next run's fresh worker
         self.assertEqual(set(self.taken(self.build()).values()), {"xbf"})
         self.assertEqual(set(self.taken(self.build()).values()), {"memory"})

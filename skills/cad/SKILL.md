@@ -90,7 +90,7 @@ cad run src/bracket.py
 ```text
 built src/bracket.py::bracket cold in 2.76s: bodies 1 run; 6 misses, 0 hits; body 0.17s, names 0.01s, document 0.00s, xbf 0.00s
   parts 1 · bounds 40 × 20 × 6 mm · joints 0 · sequences 0
-  src/bracket.xbf (written, 11.8 KB)
+  /work/src/bracket.xbf (written, 11.8 KB)
 ```
 
 Each call prints how its model built, what it holds and the `.xbf` the run saves it as. That `.xbf` is the model's document, the same file on every run: give it to every command,

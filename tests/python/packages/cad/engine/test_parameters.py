@@ -110,9 +110,11 @@ class RecordingTest(unittest.TestCase):
                                      "unit": None})
         live = {"script": str(self.script), "rows": list(rows.values())}
         served = {row["name"]: row for row in parameters.served(listed, live=live)}
+        script, spec = str(self.script), str(self.folder / "spec.py")
         self.assertEqual({name: (row["writable"], row["reason"], row["source"]) for name, row in served.items()},
-                         {"pitch": (False, "shared", "spec.py"), "wall": (True, None, "bracket.py"),
-                          "holes": (True, None, "bracket.py"), "twice": (False, "expression", "bracket.py")})
+                         {"pitch": (False, "shared", spec), "wall": (True, None, script),
+                          "holes": (True, None, script), "twice": (False, "expression", script)},
+                         "each declaring file by its absolute path")
         self.assertEqual({(row["reason"], row["source"]) for row in parameters.served(listed, live=None)},
                          {("no_worker", None)})
         self.assertEqual(parameters.served(None, live=live), [])
@@ -130,6 +132,9 @@ class RecordingTest(unittest.TestCase):
                 parameters.changes(rows, values)
             self.assertEqual(caught.exception.code, code)
         with self.assertRaises(ParameterRefused) as caught:
+            parameters.changes(rows, {"pitch": 1.0})
+        self.assertIn(f"it is declared in {self.folder / 'spec.py'}, another file", str(caught.exception))
+        with self.assertRaises(ParameterRefused) as caught:
             parameters.changes(rows, {"twice": 3.0})
         self.assertEqual(caught.exception.reason, "expression")
         for given in ("2", True, float("inf")):
@@ -141,11 +146,12 @@ class RecordingTest(unittest.TestCase):
         self.assertEqual([(row["name"], value) for row, value in found], [("wall", 1.0), ("holes", -4)],
                          "in the order declared, a float to six decimals, an integer's value whole")
         data = self.script.read_bytes()
-        parameters.standing(data, [row for row, _ in found], "bracket.py")
+        parameters.standing(data, [row for row, _ in found], str(self.script))
         edited = b"# an edit\n" + data
         with self.assertRaises(ParameterRefused) as caught:
-            parameters.standing(edited, [row for row, _ in found], "bracket.py")
+            parameters.standing(edited, [row for row, _ in found], str(self.script))
         self.assertEqual(caught.exception.code, "script_changed")
+        self.assertTrue(str(caught.exception).startswith(f"{self.script} changed since its last run"))
 
     def test_a_value_no_float_holds_or_one_that_would_be_written_as_zero_is_refused(self) -> None:
         rows = self.rows()

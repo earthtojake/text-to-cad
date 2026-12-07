@@ -463,14 +463,14 @@ def cursor(app: App, here: Here, context: Context) -> Outcome:
 
     def kind(path: Path) -> Tuple[str, str]:
         if path.is_symlink():
-            return "link", f"{here.shown(path)} is a link: left alone"
+            return "link", f"{path} is a link: left alone"
         if not path.exists():
             return "absent", ""
         if (path / COPY_MARK).is_file() or (path / DEV_MARK).is_file():
             return "copy", ""
         if our_repository(git_origin(path)):
             problem = clone_problem(here, path)
-            return ("clone", "") if problem is None else ("kept", f"{here.shown(path)} left alone: {problem}")
+            return ("clone", "") if problem is None else ("kept", f"{path} left alone: {problem}")
         return "other", ""
 
     def clear(path: Path) -> None:
@@ -480,10 +480,10 @@ def cursor(app: App, here: Here, context: Context) -> Outcome:
             notes.append(why)
         elif what == "clone":
             discard(path)
-            removed.append(here.shown(path))
+            removed.append(str(path))
         elif what == "copy":
             discard(path)
-            removed.append(here.shown(path))
+            removed.append(str(path))
 
     if context.claude_has_ours and not source.local:
         for path in (local / PLUGIN, local / f"{PLUGIN}-dev"):
@@ -494,7 +494,7 @@ def cursor(app: App, here: Here, context: Context) -> Outcome:
         if what in ("link", "kept"):
             return Outcome("skipped", why)
         if what == "other":
-            raise Failed(f"{here.shown(target)} holds something else: left alone (move it away, then run this again)")
+            raise Failed(f"{target} holds something else: left alone (move it away, then run this again)")
         copy_tree(source.folder, target)
         (target / DEV_MARK).write_text(f"{source.folder}\n", encoding="utf-8")
         clear(local / PLUGIN)
@@ -506,7 +506,7 @@ def cursor(app: App, here: Here, context: Context) -> Outcome:
     if what == "kept":
         return Outcome("skipped", why, has_ours=True)
     if what == "other":
-        raise Failed(f"{here.shown(target)} holds something else: left alone (move it away, then run this again)")
+        raise Failed(f"{target} holds something else: left alone (move it away, then run this again)")
     if not git:
         raise Failed("git is needed to install it")
     if what == "clone":
@@ -519,7 +519,7 @@ def cursor(app: App, here: Here, context: Context) -> Outcome:
         try:
             here.must([git, "clone", "--quiet", "--depth", "1", "--branch", BRANCH, URL, staging / PLUGIN])
             if swap(staging / PLUGIN, target):
-                removed.append(f"{here.shown(target)}, the earlier plain copy")
+                removed.append(f"{target}, the earlier plain copy")
         finally:
             shutil.rmtree(staging, ignore_errors=True)
         status = "updated" if what == "copy" else "installed"
@@ -891,7 +891,7 @@ def claude_desktop(app: App, here: Here, context: Context) -> Outcome:
         data = json.loads(text) if text.strip() else {}
     except (OSError, ValueError) as error:
         said = (f"cannot be read ({error.strerror or error})" if isinstance(error, OSError) else "is not plain JSON")
-        return Outcome("skipped", "; ".join(filter(None, [f"{path.name} {said}: left alone", hint])), has_ours=ours)
+        return Outcome("skipped", "; ".join(filter(None, [f"{path} {said}: left alone", hint])), has_ours=ours)
     servers = data.get("mcpServers") if isinstance(data, dict) else None
     if not isinstance(servers, dict) or not runs_text_to_cad(servers.get("cad")):
         return Outcome("note", hint, has_ours=ours) if hint else QUIET
@@ -908,7 +908,7 @@ def claude_desktop(app: App, here: Here, context: Context) -> Outcome:
         out.write(edited)
     os.chmod(temporary, real.stat().st_mode & 0o777)
     computer.rename(temporary, real)
-    words = f"the old cad server in its settings ({kept.name} keeps the file as it was)"
+    words = f"the old cad server in its settings ({kept} keeps the file as it was)"
     return Outcome("removed", "; ".join(filter(None, [words, hint])), has_ours=ours)
 
 
@@ -934,7 +934,7 @@ def put_skills(target: Path, here: Here, context: Context) -> Outcome:
             continue
         existed = copy_tree(skill, there) or existed
         copied.append(skill.name)
-    words = f"{len(copied)} skills in {here.shown(target)}"
+    words = f"{len(copied)} skills in {target}"
     if kept:
         words += f"; left {', '.join(kept)}: someone else's skill of that name"
     return Outcome("updated" if existed else "installed", words)
@@ -1045,10 +1045,10 @@ def remove_loose_skills(here: Here, context: Context, outcomes: Dict[str, Outcom
     notes = []
     for folder, owner in dict.fromkeys(waiting):
         who = names.get(owner, owner) if owner else "every app found here"
-        notes.append(f"kept the ones in {here.shown(folder)} until {who} has the plugin")
+        notes.append(f"kept the ones in {folder} until {who} has the plugin")
     if not chosen:
         return Outcome("skipped", "; ".join(notes)) if notes else QUIET
-    places = sorted({here.shown(path.parent) for path in chosen})
+    places = sorted({str(path.parent) for path in chosen})
     words = f"{len(chosen)} old copies of our skills, in {', '.join(places)}"
     return Outcome("removed", "; ".join([words, *notes]))
 
@@ -1082,7 +1082,7 @@ def hermes(app: App, here: Here, context: Context) -> Outcome:
         elif removal is not None:
             outcome.words += f"; the old {PLUGIN} plugin stays (hermes said: {removal.last()})"
         else:
-            outcome.words += (f"; the old {PLUGIN} plugin in {here.shown(plugin)} stays until the hermes command "
+            outcome.words += (f"; the old {PLUGIN} plugin in {plugin} stays until the hermes command "
                               f"removes it: hermes plugins remove {PLUGIN}")
     return outcome
 
@@ -1214,7 +1214,7 @@ class Report:
 def failure(here: Here, error: Exception) -> Outcome:
     """A step that raised, as its outcome: ``Failed`` in its own words; a file or folder the system will not let it
     write, by where and why (``computer.unwritable``); any other error, as one no row foresaw (``EXCEPTION``)."""
-    failed = error if isinstance(error, Failed) else computer.unwritable(here, error)
+    failed = error if isinstance(error, Failed) else computer.unwritable(error)
     if failed is None:
         return Outcome("failed", f"{type(error).__name__}: {error}", reason=EXCEPTION)
     return Outcome("failed", str(failed), reason=failed.reason)

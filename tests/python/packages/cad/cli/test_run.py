@@ -29,7 +29,8 @@ from tests.python.support.paths import add_sources
 
 SRC = add_sources()  # the three packages' sources, as PYTHONPATH names them
 
-from cad._engine.worker import KERNEL_NOTICE  # noqa: E402 - found once the sources are added
+from cad._engine.ids import canonical  # noqa: E402 - found once the sources are added
+from cad._engine.worker import KERNEL_NOTICE  # noqa: E402
 
 # What a project's own module named as the library does when it is imported: says so, and fails.
 SHADOW = "raise SystemExit('the project imported its own cad.py')\n"
@@ -125,14 +126,15 @@ class ProjectFolderLastTest(unittest.TestCase):
         for name, text in READS.items():
             (reads / name).write_text(text, encoding="utf-8")
         for name, said in (("new.py", []),
-                           ("old.py", ["old.py:2: CadDeprecationWarning: cad.read_step is deprecated; use cad.step.read"]),
-                           ("earlier.py", ["earlier.py:2: CadDeprecationWarning: cadgen is deprecated; use cad"])):
+                           ("old.py", [f"{reads / 'old.py'}:2: CadDeprecationWarning: cad.read_step is deprecated; "
+                                       "use cad.step.read"]),
+                           ("earlier.py", [f"{reads / 'earlier.py'}:2: CadDeprecationWarning: cadgen is deprecated; use cad"])):
             with self.subTest(script=name):
                 done = viewer_service.run([sys.executable, "-m", "cad._cli", "run", name], cwd=reads, env=self.env)
                 self.assertEqual(done.returncode, 0, done.stdout + done.stderr)
                 self.assertIn("parts 1", done.stdout, done.stderr)
                 self.assertEqual([line for line in done.stderr.splitlines() if "CadDeprecationWarning" in line], said,
-                                 "the program's own process says it, by the name it was run by; its worker does not")
+                                 "the program's own process says it, by its absolute path; its worker does not")
 
     def test_a_script_in_its_worker_reads_the_runs_arguments_and_never_the_workers_own(self) -> None:
         argued = self.folder / "argued"
@@ -218,9 +220,10 @@ class ProjectFolderLastTest(unittest.TestCase):
         """), encoding="utf-8")
         done = viewer_service.run([sys.executable, "-m", "cad._cli", "run", "sweep.py"], cwd=swept, env=self.env)
         self.assertEqual(done.returncode, 0, done.stdout + done.stderr)
+        script = canonical(swept / "sweep.py")  # given relative, named by its absolute path
         self.assertEqual([line for line in done.stderr.splitlines() if "in this program" in line],
-                         ["cad: sweep.py: WIDTH is 20 in this program and 10 in the build of plate: a build loads "
-                          "sweep.py itself, so what the program sets after the file's own lines is not in the model"],
+                         [f"cad: {script}: WIDTH is 20 in this program and 10 in the build of plate: a build loads "
+                          f"{script} itself, so what the program sets after the file's own lines is not in the model"],
                          "said once a name")
 
     def test_a_seed_the_script_sets_is_in_the_model_and_every_builder_of_the_script_agrees(self) -> None:
@@ -270,7 +273,7 @@ class ProjectFolderLastTest(unittest.TestCase):
         self.assertIn("took seed.py::plate warm", run())
         length = write(2)  # the seed 1 ran in the worker: it gives way, the run builds, and the next a fresh worker
         said = run()
-        self.assertIn("its worker ran top-level statements of seed.py", said)
+        self.assertIn(f"its worker ran top-level statements of {seeded / 'seed.py'}", said)
         self.assertEqual(bounds(), f"{length} x 20 x 3")
         self.assertIn("took seed.py::plate cold", run())
         write(2, "a comment")
@@ -449,7 +452,7 @@ class RunIsHeadlessTest(unittest.TestCase):
             """), encoding="utf-8")
         built = self.cad("run", "box.py")
         self.assertEqual(built.returncode, 0, built.stderr)
-        self.assertIn("\n  box.xbf (written", built.stdout)
+        self.assertIn(f"\n  {self.folder / 'box.xbf'} (written", built.stdout, "the script given relative, named absolute")
         self.assertNotIn("id: ", built.stdout)
         self.assertIsNone(self.viewer(), "the run started no viewer")
         done = self.cad("viewer", "--json", "box.xbf")

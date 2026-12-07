@@ -169,6 +169,7 @@ def _owner(link: Any, waiting: Any) -> tuple[Any, tuple[str, str] | None]:
 def _clone(given_link: str, given: str | None, *, as_json: bool, prog: str) -> int:
     import zipfile
 
+    from cad._engine import previous
     from cad._share import sharing
     from cad._cli.errors import Failure
 
@@ -218,7 +219,7 @@ def _clone(given_link: str, given: str | None, *, as_json: bool, prog: str) -> i
         try:
             with zipfile.ZipFile(archive) as opened:
                 top, kind, entries = sharing.zip_entries(opened, document)
-                shown = given if given is not None else top
+                shown = os.path.abspath(given if given is not None else top)
                 folder = Path(shown)
                 if given is None:
                     _refused_folder(folder)
@@ -251,19 +252,26 @@ def _clone(given_link: str, given: str | None, *, as_json: bool, prog: str) -> i
         print(f"{prog}: warning: this computer's library could not keep the clone ({error}), so the link "
               "names no copy of it here: name its files by their paths", file=sys.stderr, flush=True)
     built = checked[0] if checked and source else None
-    step = [_command("viewer", os.path.join(shown, *shared.split("/")))]
+    file = os.path.join(shown, *shared.split("/"))
+    step = [_command("viewer", file)]
     script = os.path.join(shown, *built["script"].split("/")) if built is not None and built["script"] else None
+    # What the record names that the share holds not, by where it would be here: a file of the folder in it, a path
+    # that leaves it from the document's folder, as the record names it (``previous.recorded_path``).
+    differs = None if built is None else [
+        {**row, "path": os.path.join(shown, *row["path"].split("/")) if row["why"] == "missing"
+         else previous.recorded_path(row["path"], os.path.dirname(file)) or row["path"]} for row in built["differs"]]
     size = sum(count for _path, count in written)
     if as_json:
         print(json.dumps({"ok": True, "local": False, "link": link.view, "owned": owned is not None,
-                          "folder": os.path.abspath(folder), "name": top,
-                          "files": {"count": len(written) - len(source), "bytes": size, "paths": paths},
-                          "file": shared,
+                          "folder": shown, "name": top,
+                          "files": {"count": len(written) - len(source), "bytes": size,
+                                    "paths": [os.path.join(shown, *path.split("/")) for path in paths]},
+                          "file": file,
                           "source": None if not source else {
-                              "count": len(source), "paths": source,
-                              "script": built["script"] if built is not None else None,
+                              "count": len(source), "paths": [os.path.join(shown, *path.split("/")) for path in source],
+                              "script": script,
                               "function": built["function"] if built is not None else None,
-                              "differs": built["differs"] if built is not None else None,
+                              "differs": differs,
                               "run": _command("run", script) if script is not None else None,
                               "warning": STRANGER},
                           "next": step}, separators=(",", ":")), flush=True)
@@ -271,23 +279,23 @@ def _clone(given_link: str, given: str | None, *, as_json: bool, prog: str) -> i
     from cad._cli.push import _size
 
     print(f"Cloned {top} into {shown}: {len(written)} file{'s' if len(written) != 1 else ''}, {_size(size)}; it is "
-          f"{shared}" + (f", and its source, {len(source)} file{'s' if len(source) != 1 else ''}" if source else ""),
+          f"{file}" + (f", and its source, {len(source)} file{'s' if len(source) != 1 else ''}" if source else ""),
           flush=True)
     if source and built is not None:
-        if not built["differs"]:
-            print(f"Its source matches the build record {shared} holds: every file it names, byte for byte",
+        if not differs:
+            print(f"Its source matches the build record {file} holds: every file it names, byte for byte",
                   flush=True)
         else:
             said = ", ".join(f"{row['path']} ({'not in the link' if row['why'] == 'missing' else 'outside it'})"
-                             for row in built["differs"])
-            print(f"Its source matches the build record {shared} holds, byte for byte, but for what the share holds "
+                             for row in differs)
+            print(f"Its source matches the build record {file} holds, byte for byte, but for what the share holds "
                   f"not: {said}", flush=True)
         print(STRANGER, flush=True)
     elif shared.lower().endswith(".xbf"):
-        print(f"The link holds no source: {shared} is the model as its last run made it, to open, inspect, measure and "
+        print(f"The link holds no source: {file} is the model as its last run made it, to open, inspect, measure and "
               "export, with nothing to build or run", flush=True)
     if owned is not None:
-        print(f"It is your own document, {owned[1]}: a push of {shared} commits its next revision", flush=True)
+        print(f"It is your own document, {owned[1]}: a push of {file} commits its next revision", flush=True)
     print(f"Next: {step[0]}" + (f"; to build it again, once its code is read, `{_command('run', script)}` (nothing "
                                 "was run: it is the person's to run)" if script is not None else ""), flush=True)
     return 0

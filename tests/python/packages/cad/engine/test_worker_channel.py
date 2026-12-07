@@ -11,6 +11,7 @@ from __future__ import annotations
 
 import io
 import os
+import re
 import shutil
 import signal
 import subprocess
@@ -585,7 +586,7 @@ class StopTest(WorkerCase):
         self.assertIsInstance(answers[0], workers.WorkerLost, "the build's caller hears its worker went")
         from cad._cli.engine_verbs import stop_line
 
-        self.assertEqual(stop_line("worker", row), f"ended the worker of endless.py (pid {worker.pid}) by force, which "
+        self.assertEqual(stop_line("worker", row), f"ended the worker of {script} (pid {worker.pid}) by force, which "
                                                    f"was still building {workers.STOP_GRACE_SECONDS:g} s after it was "
                                                    f"asked to stop: {ENDED}")
 
@@ -627,7 +628,7 @@ class StopTest(WorkerCase):
         self.assertEqual(program.returncode, 130, said)
         self.assertNotIn("Traceback", said)
         self.assertEqual([line for line in said.splitlines() if line.startswith("cad: ")],
-                         [f"cad: interrupted; the build of endless.py goes on in its worker (pid {pid}): "
+                         [f"cad: interrupted; the build of {script} goes on in its worker (pid {pid}): "
                           "`cad stop` ends it"])
         self.assertEqual((item.state() or {}).get("state"), "building", "it goes on")
         [row] = workers.stop_all(grace=0.0)
@@ -639,7 +640,7 @@ class StopTest(WorkerCase):
         script = self.script("endless", ENDLESS)
         worker, _thread, _answers = self.building(script, said="in the loop")
         busy = workers.busy_with(script, worker.entry)
-        self.assertRegex(busy or "", rf"^endless\.py's worker \(pid {worker.pid}\) is still in a build it began \d+ s "
+        self.assertRegex(busy or "", rf"^{re.escape(str(script))}'s worker \(pid {worker.pid}\) is still in a build it began \d+ s "
                                      r"ago and finishes it before it takes another; `cad stop` ends it$")
         # Asked to retire, its door closed, its build not over: a run waits for it to go, saying so once, and builds
         # nothing beside it -- an older build still under way would write its files over the run's.
@@ -659,7 +660,7 @@ class StopTest(WorkerCase):
             run.start()
             self.addCleanup(run.join, 60)
             awaited(lambda: said, what="the run saying what it waits for")
-            self.assertRegex(said[0], rf"^endless\.py's worker \(pid {worker.pid}\) is still in a build it began \d+ s "
+            self.assertRegex(said[0], rf"^{re.escape(str(script))}'s worker \(pid {worker.pid}\) is still in a build it began \d+ s "
                                       r"ago and is retiring: a fresh one builds once it has gone; `cad stop` ends it$")
             self.assertTrue(run.is_alive(), "it waits its turn")
             self.assertEqual(reached, [])
@@ -726,7 +727,7 @@ class TurnTest(WorkerCase):
             two.join(120)
         one.join(60)
         self.assertEqual(len(lines()), 1, said.getvalue())
-        self.assertRegex(lines()[0], rf"^cad: held\.py's worker \(pid {first.pid}\) is still in a build it began \d+ s "
+        self.assertRegex(lines()[0], rf"^cad: {re.escape(str(script))}'s worker \(pid {first.pid}\) is still in a build it began \d+ s "
                                      r"ago and finishes it before it takes another; `cad stop` ends it$")
         self.assertNotIn("built in this process", said.getvalue())
         self.assertTrue(all(report["ok"] for report in answers[0]["done"]), answers)
@@ -783,7 +784,7 @@ class TurnTest(WorkerCase):
         self.assertTrue(built.ok, built.models)
         self.assertIs(built.fresh, True)
         self.assertEqual([line for line in told.getvalue().splitlines() if line.startswith("cad: ")],
-                         [f"cad: gated.py's worker (pid {worker.pid}) was idle and did not answer within 0.5 s: it was "
+                         [f"cad: {script}'s worker (pid {worker.pid}) was idle and did not answer within 0.5 s: it was "
                           "ended, and a fresh one builds"])
         self.assertFalse(workers.running(worker.pid), "the worker that did not answer ended")
         [item] = record.entries()
@@ -880,7 +881,7 @@ class TurnTest(WorkerCase):
             awaited(lambda: said, what="the run saying what it waits for")
             self.assertGreaterEqual(time.monotonic() - began, 1.0)
             self.assertTrue(run.is_alive(), "it waits for the worker it started")
-            self.assertEqual(said, [f"slow.py's worker (pid {os.getpid()}) is starting and has not answered for 1 s: "
+            self.assertEqual(said, [f"{script}'s worker (pid {os.getpid()}) is starting and has not answered for 1 s: "
                                     "it is waited for; `cad stop` ends it"])
             # Its door opens and its kernel is in: the run is greeted by it, the one start it made.
             [claimed] = held
@@ -944,7 +945,7 @@ class TurnTest(WorkerCase):
             self.assertIsNone(workers.reach(script, say=said.append))
         self.assertEqual(dials, [0.1, 0.05, 0.05], "a hello at its turn, then one while it is idle, and one after")
         given_up.assert_called_once()
-        self.assertEqual(said, ["turned.py's worker (pid None) was idle and did not answer within 0.05 s: it was "
+        self.assertEqual(said, [f"{script}'s worker (pid None) was idle and did not answer within 0.05 s: it was "
                                 "ended, and a fresh one builds"])
         self.assertEqual(workers.last_reason, "no worker could start: refused")
         workers.last_reason = None
@@ -1033,7 +1034,7 @@ class ChildrenTest(WorkerCase):
 
         row = {"key": "k" * 16, "pid": 4242, "name": "/models/arm.py", "state": "idle", "answered": False,
                "ended": None, "left": True}
-        line = "could not end the worker of arm.py (pid 4242), which did not answer"
+        line = "could not end the worker of /models/arm.py (pid 4242), which did not answer"
         for as_json in (False, True):
             said = io.StringIO()
             with mock.patch("cad._engine.workers.stop_all", return_value=[dict(row)]), \
@@ -1161,7 +1162,7 @@ class IdentityTest(WorkerCase):
                          {"a" * 16: (False, None, True, "unknown"), "b" * 16: (False, None, True, "gone")})
         self.assertEqual(len(record.entries()), 2, "both still held")
         said = stop_line("worker", rows["a" * 16])
-        self.assertEqual(said, f"could not end the worker of arm.py (pid {other.pid}), which did not answer: its "
+        self.assertEqual(said, f"could not end the worker of {self.scripts / 'arm.py'} (pid {other.pid}), which did not answer: its "
                                f"record does not say when its process started, so nothing says process {other.pid} "
                                "is still it, and cad signals no process by its number alone; look at process "
                                f"{other.pid} and end it yourself if it is cad's")
@@ -2145,7 +2146,7 @@ class LockedRecordTest(WorkerCase):
         from cad._engine import record, workers
         from cad._state import places
 
-        ended = r"ended the worker of arm\.py \(pid {}\) by force, which did not answer: (terminated|killed)"
+        ended = re.escape(f"ended the worker of {self.scripts / 'arm.py'}") + r" \(pid {}\) by force, which did not answer: (terminated|killed)"
         member = self.started(MEMBER, "e" * 16, str(self.scripts / "arm.py"), first="held\n")
         holder = self.started(HOLDER, first="holding\n")
         with mock.patch.object(record, "LOCK_SECONDS", 0.5), mock.patch.object(workers, "STOP_GRACE_SECONDS", 0.2):
@@ -2201,8 +2202,9 @@ class LockedRecordTest(WorkerCase):
         lines = printed.splitlines()
         self.assertIn("workers   3 of", printed)
         self.assertTrue(any(line.startswith(f"  {'a' * 16} (its record cannot be read)") for line in lines), printed)
-        [leg] = [line for line in lines if line.startswith("  leg.py")]
-        self.assertRegex(leg, rf"leg\.py\s+{odd.pid}\s+building\s+(-|\d+\.\d GB)\s+idle 0s$", "nothing of its own")
+        leg_script = str(self.scripts / "leg.py")  # by its absolute path
+        [leg] = [line for line in lines if line.startswith(f"  {leg_script}")]
+        self.assertRegex(leg, rf"{re.escape(leg_script)}\s+{odd.pid}\s+building\s+(-|\d+\.\d GB)\s+idle 0s$", "nothing of its own")
         with mock.patch.object(workers, "STOP_GRACE_SECONDS", 0.2):
             code, printed = self.said(engine_verbs._stop, workers=True, json=False)
         self.assertEqual(code, 1, printed)
@@ -2210,7 +2212,7 @@ class LockedRecordTest(WorkerCase):
                       f"be read, so nothing says which process it is, and cad signals none; end the process whose "
                       f"command names {'a' * 16} yourself", printed)
         for member, name in ((odd, "leg.py"), (whole, "hip.py")):
-            self.assertRegex(printed, rf"ended the worker of {name} \(pid {member.pid}\) by force")
+            self.assertRegex(printed, rf"ended the worker of {re.escape(str(self.scripts / name))} \(pid {member.pid}\) by force")
             member.wait(60)
         self.assertIsNone(broken.poll(), "nothing says which process it is: nothing signalled")
         broken.kill()

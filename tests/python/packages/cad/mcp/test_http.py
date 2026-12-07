@@ -8,6 +8,7 @@ import base64
 import http.client
 import json
 import os
+import re
 import secrets
 import sys
 import tempfile
@@ -121,8 +122,9 @@ class HttpSessionsTest(unittest.TestCase):
                          'params': {'name': 'cad_show', 'arguments': {'source': str(model.resolve())},
                                     '_meta': HEADLESS}}, **session)
         self.assertNotIn('_meta', shown)
-        self.assertRegex(shown['content'][0]['text'], r'^unopened\.stl\'s page is http://127\.0\.0\.1:\d+/\S+; nothing was '
-                                                      r'opened, as this client opens no browser\.\n')
+        self.assertRegex(shown['content'][0]['text'], '^' + re.escape(str(model.resolve()))
+                         + r'\'s page is http://127\.0\.0\.1:\d+/\S+; nothing was opened, as this client opens no '
+                         r'browser\.\n')
         self.assertEqual(self.recorded()[before:], [])
         # A relay's word that a page opened is a notification, answered with nothing.
         link = shown['content'][0]['text'].split(' is ', 1)[1].split('; ', 1)[0]

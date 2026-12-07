@@ -16,7 +16,7 @@ files of the folder it is in; the search (⌘K) reaches the whole project on scr
 documents: no view opens one, and no project lists one.
 
 The host contains `files`, optional native `fileActions`, `clipboard`,
-`promptContext`, the optional `promptFiles` (the folders a message names this computer's files from), the optional
+`promptContext`, the optional
 `promptSubject` (what a prompt names the document on screen by: [Prompt handoff](#prompt-handoff)), `navigation` (the optional `openFile(path)` and
 `home()`), the optional `links` (Settings' and the panel's foot's), the optional `navigationGizmo` and `showGrid` (the person's navigation and grid: [below](#host-chrome-slots)), the optional `usage`
 (`used(feature)`: what the person used, for the host's telemetry to count, never what
@@ -78,12 +78,12 @@ are for reading and maintaining the contracts.
 
 | Contract | Definition | Public entry point |
 | --- | --- | --- |
-| `ViewerHost`, `ClipboardPort`, `PromptFiles` (the folders a Quick Edit's message names files from), `usage` | [Host types](../src/host/types.ts) | `@cad/ui/host` |
+| `ViewerHost`, `ClipboardPort`, `usage` | [Host types](../src/host/types.ts) | `@cad/ui/host` |
 | `FileSource` (`stat`, and `list` and `search` where the host has them), `FileActions`, `FileViewerState` | [File viewer types](../src/file-viewer/types.ts) | `@cad/ui/file-viewer` |
 | `PromptContextPort` (`deliver`, `send`), bundles, references, delivery receipts, `formatPromptMessage` (the one message a Quick Edit is) and `snapshotPacket` (its snapshot packet, made in the page) | [Prompt types](../../core/src/prompt/types.ts) | `@cad/core/prompt` |
 | `CadService` (`createCadClient` (`{ origin, fetch, events, store, given }`): `documents`, where a renderer opens a document, `CadDocuments`, its `exports`, and `viewCore()`, the page's view core they are read by), `Workspace` (`createWorkspace` (`{ origin, fetch, server, events, inline, given }`): everything else the engine holds, over its `/api` routes -- its description and `capabilities`, the home's places, the projects, Import, Reveal, Open in, the page's link, the person's settings, cad's update), `openLocalDocument` (the documents over one document read from a set of files: [below](#a-host-with-no-engine)), `isMissingFileError` | [CAD service types](../../core/src/client/types.ts), [workspace services](../../core/docs/workspace-services.md) | `@cad/core/client` |
 | `CadDocuments`, `CadDocument` (one document, whatever holds it: its files, `read`, `watch`, its extras), `CadEventsPort` (how a host hears its engine's events), `CadFileStore` (a host's store of file bytes behind the page's memory of them), `createEventStream` (the web's port: one stream per tab) | [Documents](../../core/docs/documents.md) | `@cad/core/client` |
-| `useViewerShell`, `useAppearance`, `ShellHost`, `ViewerShell`, `FollowedUpdateNote` (what every page with an engine does alike, over its `Workspace`: the person's settings as ONE state (`settings`, and `write(change)`, shown at once and kept by the engine; replaced only by the answer of the request started last, a `settings` event a reason to read them again, never a value), Settings' rows, What's new and the project's notices read from it; cad's update; the appearance; the host's ports the engine answers: `host.fileActions`, `host.usage`, `host.promptFiles`; and `viewer`, what `CadViewer`'s `shell` takes: `appSettings`, `colorScheme`, `language`, `update` (the button), `alert`, `whatsNew` (`{ entry, onDismiss }`, none while an update runs)) | [Shell](../src/shell/index.ts) | `@cad/ui/shell` |
+| `useViewerShell`, `useAppearance`, `ShellHost`, `ViewerShell`, `FollowedUpdateNote` (what every page with an engine does alike, over its `Workspace`: the person's settings as ONE state (`settings`, and `write(change)`, shown at once and kept by the engine; replaced only by the answer of the request started last, a `settings` event a reason to read them again, never a value), Settings' rows, What's new and the project's notices read from it; cad's update; the appearance; the host's ports the engine answers: `host.fileActions`, `host.usage`; and `viewer`, what `CadViewer`'s `shell` takes: `appSettings`, `colorScheme`, `language`, `update` (the button), `alert`, `whatsNew` (`{ entry, onDismiss }`, none while an update runs)) | [Shell](../src/shell/index.ts) | `@cad/ui/shell` |
 | `createXbfRenderer` and its `XbfRendererOptions` (a model, held or its `.xbf`, and a STEP), `LiveViewBinding`, `LiveViewController` | [Xbf registration](../src/renderers/xbf/index.ts) | `@cad/ui/renderers/xbf` |
 | `TabStore`, `TabRecordStorage`, `createTabStore`, `useTabViewerState` (the tab's one store: its settings, the view of the file on screen, and `FileViewer`'s state from both) | [Tab store](../src/tab-store/tabStore.ts), [the record](../src/tab-store/tabRecord.ts) | `@cad/ui/tab-store` |
 | `CadPreferenceSource`, `createCadPreferences` (the tab's settings as renderers read them) | [Viewer preferences](../src/renderers/workspace/preferences.ts) | `@cad/ui/renderers/workspace` |
@@ -311,8 +311,8 @@ each already rests on, so a tool the document cannot use is absent, never drawn 
   that only reads its one document (`createCadFileSource`), no project to step through, and no
   `fileActions` but a shared file document's Download files.
 - **Quick Edit** keeps Copy alone (the clipboard is the destination; no composer, no `send`), and carries its
-  snapshot packet as every page does (the page makes it); with no `promptFiles`, its message names its file by
-  the host's `promptSubject` (below).
+  snapshot packet as every page does (the page makes it); its message names its file by the host's
+  `promptSubject` (below).
 - **The person's settings** are the host's to keep where it can: the web keeps the language in the
   browser ([storage](../../../apps/web/docs/storage.md)); there is no Telemetry and no What's new.
 
@@ -410,16 +410,12 @@ prompt, as their file, in each reference into it, whose target it keeps, and as 
 Without it a prompt names the document as the view does. The web's share mode names a shared model by its link
 ([below](#a-shared-documents-host)).
 
-`formatPromptMessage(context, { attachmentText, attachmentPath, folders })` is the one
+`formatPromptMessage(context, { attachmentText, attachmentPath })` is the one
 message a Quick Edit is, whether sent, queued or copied: what the person wrote;
 then `File: <path>`; then `References:` and one reference per line; then each
 attachment, inline where `attachmentText` gives its text (a Quick Edit's snapshot packet), else by its label and
-path, where `attachmentPath` says where it was saved. Every path in it is
-named by the context's `folders` (`displayPath`): relative to the workspace the agent
-works in (`start`), else from `~/`, else as it is, so an agent app that shows the message
-verbatim never shows the person's home. Quick Edit asks `host.promptFiles.folders()` at
-the press (the viewer server's `start` and `home`: a CAD app card's workspace is the folder its
-agent app started the server's transport in); a host without it names every file whole.
+path, where `attachmentPath` says where it was saved. Every file in it is
+named by its absolute path, so the message means the same file wherever the agent reading it works.
 No pictures are rendered, attached or sent.
 
 
@@ -458,14 +454,14 @@ are the person's and never go. Projection and lens are preserved. The page makes
 host (`snapshotPacket`, `@cad/core/prompt`: a job per view, its picture named by its label alone, shortened to
 what each view could show), and the message carries it inline and whole, whatever its size, after the
 references: ``Snapshot JSON (`cad snapshot --job`):`` over its compact JSON in a `json` block. Nothing is
-written and no path is named. Hosts use `resolvePromptMessage` to resolve its `inlineText`, which waits for the
-folders the message names files by, keeping destination binding inside the gesture. Drawing, selecting and typing
+written and no path is named. Hosts use `resolvePromptMessage` to resolve the message, keeping destination binding
+inside the gesture. Drawing, selecting and typing
 keep data in memory. Nothing renders at the press. The agent hands the packet to `cad snapshot --job` as
 it is (or on standard input, `-`), which draws each view with the ink over it.
 **Copy Prompt** is always there: the message goes through
 `ClipboardPort.writeText`, which takes a `Promise<string>` so the write starts
-inside the gesture while the folders are still being asked; its references name their
-files by absolute path, as copied references do (below), where the host says no folders. **Queue** is there where the
+inside the gesture; its references name their
+files by absolute path, as copied references do (below). **Queue** is there where the
 destination is a composer (`destination.kind === "composer"`): `deliver`, the
 context for the person's next message. **Send** is there where the prompt port
 has `send`. The context is built at the press, from what is live then; a changed
@@ -486,12 +482,6 @@ numbers. Never a value typed, a setting's value (unless it is itself a name on t
 mode, an axis), a file's or a part's name. Only a person's act counts: what a renderer, a host command
 or the agent does through the live surface is not. Both apps hand it to their engine (`workspace.activity({ controls })`, the shared shell's), which
 sends it with the rest of its telemetry, only with the person's yes.
-
-`ViewerHost.promptFiles` is a `PromptFiles`: `folders()` answers the workspace a message names this computer's
-files from and the person's home. The shared shell's (`useViewerShell`'s `host.promptFiles`) reads them from the
-engine's description (`GET /api/server`'s `start` and `home`) as each message is sent. Both apps pass it; the CAD
-app's reaches the engine through its tunnel. A host with no engine and a share's pass none: the page they show has no
-computer's files to name.
 
 ## App-specific interfaces
 
@@ -714,8 +704,9 @@ An alert card's Report Issue opens a new issue too,
 titled "Issue: " and labelled `bug`, filled in from the card (`kit/status/reportIssue.js`): its
 title, message and failure, the file's name, the version and platform, then its Details, cut from
 their end to keep the address, title and labels included, under `ISSUE_URL_MAX`. No path of the
-machine goes with it: the file's path is its name wherever the card writes it, and a home
-directory in anything else is `~/`. A label is a suggestion: GitHub applies a URL's labels only
+machine goes with it: the file's path is its name wherever the card writes it, and so is every
+other path of this machine (POSIX, a drive's with either slash, a share's, a file URL's, one quoted with
+spaces, one encoded in a request's URL); a URL, a version, a fraction and words joined by a slash stay. A label is a suggestion: GitHub applies a URL's labels only
 for someone with triage access to the repository and drops them for everyone else. A link opens
 the ordinary way unless the host supplies
 `links.open` (a page in a sandboxed frame hands it to its host), which every link of
@@ -838,8 +829,7 @@ clipboard, and so does the CAD app when its host grants its frame no clipboard.
 
 A copied reference names its file by its absolute path (`<path>#<selector>`), a model's `.xbf` as every other file,
 however its document was opened (by its id, by its path, from a row of the home), and so does a copied Quick Edit, its
-`File:` line and its references by that path as `displayPath` gives it (relative to the workspace). A document the engine
-holds by its id alone is named by its id (`<id>#<selector>`), a shared one by its link. Every view spells a file the same
+`File:` line and its references by that path. A shared document is named by its link. Every view spells a file the same
 way, so a reference pasted into a chat or a tool says exactly which file it means.
 
 Nothing of the tools view sits at the bottom centre: the bottom row is Quick Edit's, and Preview's playbar stands

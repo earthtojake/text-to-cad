@@ -22,8 +22,8 @@ import { keyboardPlatform, useSystemScheme } from './App';
  * the corner's Navigation, Show grid) at their defaults, a change kept for the page alone, as there is no engine to keep it. Everything the engine answered
  * is left out where the viewer reads it: its document has no parameters to preview (a model's are read only), no
  * exports but a kernel document's, which the view core makes in the page (STEP, STL, 3MF, GLB and the file), and
- * changes only where a hosted document's page follows its revisions (the client's own), and the host no file actions, no folders to name files
- * from, no Telemetry and no What's new. A Quick Edit carries its snapshot packet as on any page (the page makes it). A
+ * changes only where a hosted document's page follows its revisions (the client's own), and the host no file actions,
+ * no Telemetry and no What's new. A Quick Edit carries its snapshot packet as on any page (the page makes it). A
  * prompt from the page names the document by the share's link, not as the view does (`promptSubject`): the host's.
  * A hosted service's share wears the service's mark as its navbar's logo (`mark`). The document's ⋯ offers a file document's files, the share's zip of the file and its assets (`sharedFiles`), where the
  * page is a share's; a kernel document's file is offered by its exports as it is.

@@ -162,8 +162,10 @@ class Run(unittest.TestCase):
                                 ["C1,C2", "100nF", "C_0603", "2", ""], ["R1", "10k", "R_0603", "1", "C25804"]])
 
     def test_a_bom_without_a_schematic_is_refused_in_one_line(self) -> None:
-        with self.fake(), self.assertRaisesRegex(KicadRunError, "no uart.kicad_sch beside uart.kicad_pcb"):
+        board = self.board.resolve()
+        with self.fake(), self.assertRaises(KicadRunError) as caught:
             export.export(self.board, "bom", self.out, cli=CLI)
+        self.assertIn(f"no {board.with_suffix('.kicad_sch')} beside {board}", str(caught.exception))
         self.assertEqual(self.seen, [])
 
     def test_only_a_saved_board_is_exported(self) -> None:

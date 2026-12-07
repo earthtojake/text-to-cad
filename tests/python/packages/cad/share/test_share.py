@@ -317,7 +317,8 @@ class PushTest(unittest.TestCase):
         self.assertEqual(done.returncode, 0, done.stdout + done.stderr)
         lines = done.stdout.splitlines()
         host = re.escape(self.remote.url.split("//", 1)[1])
-        self.assertRegex(lines[0], rf"^Pushed tetra\.stl to {host} as {re.escape(self.name)} \(revision 1\): the file "
+        tetra = re.escape(str(self.base / "tetra.stl"))  # given relative, named absolute
+        self.assertRegex(lines[0], rf"^Pushed {tetra} to {host} as {re.escape(self.name)} \(revision 1\): the file "
                                    r"itself; 1 file, [\d.]+ (B|KiB) uploaded\.$")
         self.assertEqual(lines[1], f"Its files, from {self.base}: tetra.stl")
         row = self.remote.files[self.name]
@@ -611,10 +612,12 @@ class PushTest(unittest.TestCase):
         told = json.loads(cloned.stdout)
         self.assertEqual(sorted(path.relative_to(place / "copy").as_posix() for path in (place / "copy").rglob("*")
                                 if path.is_file()), sorted(["plate.xbf", *named]))
-        self.assertEqual((told["file"], told["owned"], told["link"]), ("plate.xbf", False, found["share"]["link"]))
+        copy = place / "copy"  # given relative, every file named absolute
+        self.assertEqual((told["file"], told["owned"], told["link"]),
+                         (str(copy / "plate.xbf"), False, found["share"]["link"]))
         self.assertEqual({key: told["source"][key] for key in ("count", "script", "function")},
-                         {"count": len(named), "script": "plate.py", "function": "plate"})
-        self.assertEqual(told["source"]["differs"], [{"path": "../stock.json", "why": "outside"}])
+                         {"count": len(named), "script": str(copy / "plate.py"), "function": "plate"})
+        self.assertEqual(told["source"]["differs"], [{"path": str(place / "stock.json"), "why": "outside"}])
         self.assertIn("any command run in that folder runs it", told["source"]["warning"])
         self.assertEqual(list((place / "copy").rglob("__pycache__")), [], "nothing was run")
 
@@ -627,8 +630,8 @@ class PushTest(unittest.TestCase):
         self.assertIn({"path": str(project / "lib" / "sizes.py"), "reason": "changed"}, stale["source"]["left_out"])
         self.assertNotIn("lib/sizes.py", self.remote.manifest("plate/plate.xbf")["source"])
         words = self.cad("push", "plate.xbf", "--no-source", cwd=project).stdout.splitlines()
-        self.assertIn(f"Its code changed after plate.xbf was last made ({project / 'lib' / 'sizes.py'}): the push holds "
-                      "the model as that run made it", "\n".join(words))
+        self.assertIn(f"Its code changed after {project / 'plate.xbf'} was last made ({project / 'lib' / 'sizes.py'}): "
+                      "the push holds the model as that run made it", "\n".join(words))
 
         # With no source: the .xbf alone, of the file and of its share.
         alone = self.push("--share", "--no-source", target="plate.xbf", cwd=project)
@@ -643,7 +646,7 @@ class PushTest(unittest.TestCase):
         self.remote.packs.clear()  # as if the sweep took them: every file goes again
         failed = self.cad("push", "plate.xbf", "--share", cwd=project)
         self.assertEqual(failed.returncode, 1, failed.stdout + failed.stderr)
-        self.assertIn("the remote refused a pack of plate.xbf (413)", failed.stderr)
+        self.assertIn(f"the remote refused a pack of {project / 'plate.xbf'} (413)", failed.stderr)
         self.assertIn(f"Its source, from {project}: ", failed.stdout)
 
     def test_run_share_pushes_each_xbf_a_run_made_and_a_failing_run_nothing(self) -> None:
@@ -663,13 +666,13 @@ class PushTest(unittest.TestCase):
         done = self.run_model(project, "--share", "--yes")
         self.assertEqual(done.returncode, 0, done.stdout + done.stderr)
         (share,) = self.remote.shares.values()
-        self.assertEqual(done.stdout.splitlines()[-1], f"Shared plate.xbf as plate/plate.xbf (revision 1): "
+        self.assertEqual(done.stdout.splitlines()[-1], f"Shared {project / 'plate.xbf'} as plate/plate.xbf (revision 1): "
                                                        f"{self.remote.url}/p/{share['id']}   (anyone with the link)")
         self.assertIn("plate.py", self.remote.manifest("plate/plate.xbf")["source"])
         # Run again: the model kept whole (nothing to build), its .xbf the run's still, and shared at its next revision.
         again = self.run_model(project, "--share", "--no-source")
         self.assertEqual(again.returncode, 0, again.stdout + again.stderr)
-        self.assertEqual(again.stdout.splitlines()[-1], f"Shared plate.xbf as plate/plate.xbf (revision 2): "
+        self.assertEqual(again.stdout.splitlines()[-1], f"Shared {project / 'plate.xbf'} as plate/plate.xbf (revision 2): "
                                                         f"{self.remote.url}/p/{share['id']}   (anyone with the link)")
         self.assertNotIn("source", self.remote.manifest("plate/plate.xbf"))
         # A run that fails, though its model was built: nothing shared, its exit code the command's.
@@ -791,7 +794,8 @@ class PushTest(unittest.TestCase):
         self.remote.most_pack = 10
         done = self.cad("push", "tetra.stl")
         self.assertEqual(done.returncode, 1, done.stdout + done.stderr)
-        self.assertIn("the remote refused a pack of tetra.stl (413): too_large; A pack is at most 10 bytes.",
+        self.assertIn(f"the remote refused a pack of {self.base / 'tetra.stl'} (413): too_large; A pack is at most 10 "
+                      "bytes.",
                       done.stderr)
         library = self.state / "library.json"
         self.assertNotIn('"remote"', library.read_text(encoding="utf-8") if library.exists() else "")
@@ -1105,7 +1109,7 @@ class SourcesTest(unittest.TestCase):
         found = sharing.file_sources(str(xbf), "xbf")
         said = _notes(found, None, sharing.edited(str(xbf), built), str(xbf))
         self.assertEqual(said[0], f"Its files, from {project}: plate.xbf")
-        self.assertTrue(said[1].startswith(f"Its code changed after plate.xbf was last made "
+        self.assertTrue(said[1].startswith(f"Its code changed after {xbf} was last made "
                                            f"({project / 'lib' / 'parts.py'}): the push holds the model as that run "
                                            "made it; to push the edit, run it (`cad run "), said)
         self.assertEqual(len(said), 2)
@@ -1362,13 +1366,13 @@ class CloneTest(unittest.TestCase):
         self.assert_written(self.here / "plate__the_first")  # its folder, named as the zip names it
         # The file it wrote is in the library, this user's alone, with the link it came from, by which the link names
         # it here; not signed in, it is anyone's share.
-        self.assertEqual(self.origins(), [{"path": str(self.here / "plate__the_first" / "plate.xbf"),
-                                           "link": self.link, "owned": False}])
+        xbf = self.here / "plate__the_first" / "plate.xbf"  # every file by its absolute path
+        self.assertEqual(self.origins(), [{"path": str(xbf), "link": self.link, "owned": False}])
         self.assertEqual(done.stdout.splitlines(), [
-            f"Cloned plate__the_first into plate__the_first: 1 file, {size} B; it is plate.xbf",
-            "The link holds no source: plate.xbf is the model as its last run made it, to open, inspect, measure and "
+            f"Cloned plate__the_first into {self.here / 'plate__the_first'}: 1 file, {size} B; it is {xbf}",
+            f"The link holds no source: {xbf} is the model as its last run made it, to open, inspect, measure and "
             "export, with nothing to build or run",
-            f"Next: cad viewer {_quoted(os.path.join('plate__the_first', 'plate.xbf'))}"])
+            f"Next: cad viewer {_quoted(str(xbf))}"])
         # No project, and of its files the one it is of alone: a clone writes its files, and its entry. Nothing is
         # looked for of the code its closure names, nor run.
         library = json.loads((self.state / "library.json").read_text(encoding="utf-8"))
@@ -1381,8 +1385,8 @@ class CloneTest(unittest.TestCase):
         self.assert_written(self.here / "zipped")
         self.assertEqual(json.loads(named.stdout), {
             "ok": True, "local": False, "link": self.link, "owned": False, "folder": str(self.here / "zipped"),
-            "name": "plate__the_first", "files": {"count": 1, "bytes": size, "paths": ["plate.xbf"]},
-            "file": "plate.xbf", "source": None,
+            "name": "plate__the_first", "files": {"count": 1, "bytes": size, "paths": [str(self.here / "zipped" / "plate.xbf")]},
+            "file": str(self.here / "zipped" / "plate.xbf"), "source": None,
             "next": [f"cad viewer {_quoted(str(self.here / 'zipped' / 'plate.xbf'))}"]})
         # One entry a link: the latest clone of it.
         self.assertEqual(self.origins(), [{"path": str(self.here / "zipped" / "plate.xbf"), "link": self.link,
@@ -1397,8 +1401,8 @@ class CloneTest(unittest.TestCase):
                 (entry,) = [row for row in self.origins() if row["link"] == link]
                 self.assertEqual(entry, {"path": str(self.here / folder / "plate.xbf"), "link": link, "owned": True,
                                          "id": self.pushed.entry["id"], "name": "project/plate.xbf"})
-        self.assertIn("It is your own document, project/plate.xbf: a push of plate.xbf commits its next revision",
-                      self.clone(self.link, "again", CAD_TOKEN=TOKEN).stdout)
+        self.assertIn(f"It is your own document, project/plate.xbf: a push of {self.here / 'again' / 'plate.xbf'} "
+                      "commits its next revision", self.clone(self.link, "again", CAD_TOKEN=TOKEN).stdout)
 
     def test_cad_token_and_a_sign_in_go_to_the_origin_they_belong_to_alone(self) -> None:
         """``CAD_TOKEN`` is the configured remote's credential, a sign-in the origin it was made with: a share of

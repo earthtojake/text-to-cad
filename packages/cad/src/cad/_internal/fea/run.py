@@ -215,7 +215,8 @@ def setup(target: Path, *, occurrence: str | None = None, verbose: bool = False,
     overlapping pair a warning: real parts can't, and a study does not bond them), and the faces of one part -- the
     one part of a document of one, or ``occurrence`` -- with the refs a study names them by. A document of several
     parts with no ``occurrence`` lists no faces, and says how to list them. ``label`` is what the result names the
-    source as where ``target`` is not it (a model's id, its ``.xbf`` written for the study)."""
+    source as where ``target`` is not it (a model held with no file, by its name: its ``.xbf`` written for the
+    study)."""
     from cad._internal.fea.checks import overlapping_parts
 
     document = _open(Path(target))
@@ -232,14 +233,10 @@ def setup(target: Path, *, occurrence: str | None = None, verbose: bool = False,
     findings += [as_check_finding(overlapping_parts(*pair.between, pair.overlap_mm3)) for pair in pairs
                  if pair.type == "overlapping"]
     bonded = sum(1 for pair in pairs if pair.type == "bonded")
-    summary = (f"{_display_name(label or target)}: {len(parts)} part{'' if len(parts) == 1 else 's'}, {bonded} bonded "
+    summary = (f"{label or target}: {len(parts)} part{'' if len(parts) == 1 else 's'}, {bonded} bonded "
                f"pair{'' if bonded == 1 else 's'}" + (f"; {len(faces)} faces of {owner}" if faces else ""))
     return FeaResult(ok=True, path=Path(label or target), findings=tuple(findings), summary=summary, occurrence=owner,
                      contact_tolerance_mm=tolerance, parts=parts, pairs=pairs, faces=faces)
-
-
-def _display_name(path: Path) -> str:
-    return Path(path).name
 
 
 @dataclasses.dataclass
@@ -512,7 +509,7 @@ def _unsolved(document: Path, occurrence_ref: str, findings: list[dict]) -> FeaR
     """The result of a study that was stopped before the solve, by errors a person fixes in the study."""
     return FeaResult(ok=False, path=document, occurrence=occurrence_ref,
                      findings=tuple(as_check_finding(found) for found in findings),
-                     summary=f"not solved: {_display_name(document)}")
+                     summary=f"not solved: {document}")
 
 
 def _mesh_assembly(mesh_assembly, doc, plan: _Plan, parsed, resolved, ordinal_of: dict[str, int], max_h: float | None, log, refine: float = 1.0, **mesh_options):
@@ -618,7 +615,8 @@ def solve_study(target: Path, out: Path, *, study, deck: bool = False, verbose: 
     the raw fields as attributes), ``result.vtu`` (the volume mesh and its fields), ``stress.png`` and
     ``displacement.png`` (drawn by the engine's stills, where it can draw: a missing display is a ``solver_note``, not a
     failure) and, with ``deck``, ``ccx.inp``. Nothing else in the folder is touched. ``label`` is what the result names
-    the source as where ``target`` is not it (a model's id, its ``.xbf`` written for the study).
+    the source as where ``target`` is not it (a model held with no file, by its name: its ``.xbf`` written for the
+    study).
 
     The physics is :mod:`.static`'s: its solve, checks and summary; this is the orchestration.
 
@@ -795,7 +793,7 @@ def _solved(document: Path, folder: Path, staging: Path, parsed, deck: bool, log
     extras = {
         "name": f"{named.stem} von Mises",
         "generator": "cad solve",
-        # Where the source is from the result's own folder, so a viewer can find it; a model's id.
+        # Where the source is from the result's own folder, so a viewer can find it; a model with no file, its name.
         "document": str(label) if label is not None else _document_ref(document, folder / RESULT_GLB),
         "occurrence": occurrence_ref,
         "deformation_scale": scale,
@@ -903,7 +901,7 @@ def _solved(document: Path, folder: Path, staging: Path, parsed, deck: bool, log
     # part unfit to use: its results are written, and the command exits 1 (README, "Stress studies").
     ok = not any(finding["severity"] == "error" for finding in findings)
     weakest = f"weakest part '{summary['weakest_part']}', " if summary.get("weakest_part") else ""
-    line = (f"solved {occurrence_ref} of {_display_name(named)}: {weakest}peak {summary.get('max_von_mises_MPa')} MPa, "
+    line = (f"solved {occurrence_ref} of {named}: {weakest}peak {summary.get('max_von_mises_MPa')} MPa, "
             f"safety factor {summary.get('safety_factor')}")
     names = (RESULT_JSON, RESULT_GLB, RESULT_VTU, STRESS_PNG, DISPLACEMENT_PNG, DECK)
     staged = [name for name in names if name == RESULT_JSON or (staging / name).is_file()]

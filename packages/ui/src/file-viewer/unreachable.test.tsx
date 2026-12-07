@@ -57,7 +57,7 @@ it('marks the page not live in the navbar\'s words, a status with a hint, and no
 });
 
 it('a setting changed while nothing answers stays as shown, is said beside its control, and is not sent again', async () => {
-  const SERVER = { instance: 'i1', identityToken: 't1', release: '0.12.0', update: null, notices: [], platform: 'linux', home: '/home/me', start: '/w',
+  const SERVER = { instance: 'i1', identityToken: 't1', release: '0.12.0', update: null, notices: [], platform: 'linux',
     capabilities: { pick: false, pickAny: false, reveal: false, link: false, activity: false } };
   const asked: string[] = [];
   let answering = true;

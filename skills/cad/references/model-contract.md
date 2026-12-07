@@ -52,10 +52,10 @@ the model's own script; any other is listed read-only, and changes where it is d
 
 ```text
 parameters
-  clearance  0.2 mm  float, 0 to 1, in spec.py, read-only: declared in another file
-  wall  2.0 mm  float, 1 to 5, in bracket.py
-  holes  4  int, 2 to 8, in bracket.py
-  bore  3.2  float, in bracket.py, read-only: no plain number of its own in the code
+  clearance  0.2 mm  float, 0 to 1, in /work/spec.py, read-only: declared in another file
+  wall  2.0 mm  float, 1 to 5, in /work/bracket.py
+  holes  4  int, 2 to 8, in /work/bracket.py
+  bore  3.2  float, in /work/bracket.py, read-only: no plain number of its own in the code
 ```
 
 To change a value, edit its number in the script and run it. The viewer never writes a script: a person
@@ -115,12 +115,12 @@ docstrings; the constants and defaults they read) and every file it reads, by it
 ```text
 built src/assembly.py::assembly warm in 0.07s: bodies 2 run, 1 replayed; 3 misses, 2 hits; body 0.01s, names 0.00s, document 0.00s, xbf 0.00s
   parts 3 · bounds 60 × 44 × 16 mm (was 60 × 40 × 16) · joints 0 · sequences 0 · changed 1
-  rebuilt: plate.py: DEPTH changed
-  src/assembly.xbf (written, 14.3 KB)
+  rebuilt: /work/src/plate.py: DEPTH changed
+  /work/src/assembly.xbf (written, 14.3 KB)
   src/plate.py::plate, a child
-    src/plate.xbf (written, 8.5 KB)
+    /work/src/plate.xbf (written, 8.5 KB)
   src/standoff.py::standoff_m3, a child
-    src/standoff_m3.xbf (kept, 6.9 KB)
+    /work/src/standoff_m3.xbf (kept, 6.9 KB)
 ```
 
 That run followed an edit of the plate's depth: the plate's body and the assembly's ran,

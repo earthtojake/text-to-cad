@@ -414,7 +414,7 @@ _FIRST = NOT_CHECKED | {"not_watertight", "not_sound", "units_suspect"}
 
 
 def _shown(label: Path) -> Any:
-    from cad._internal.validation_door import display_path
+    from cad._internal.xml_common import display_path
 
     return display_path(label) if label.is_absolute() else label
 
@@ -567,8 +567,10 @@ def _here(document_type: str, source: Any, process: str | None, resolved: dict[s
           printer_snapshot: dict[str, Any] | None = None) -> CheckResult:
     """``source`` (a path) measured by its integration for this caller -- in a process of its own, held to a
     check's limits (``_watched``) -- and finished here. One stopped at a limit, or whose process was lost, is
-    not checked (``over_time``, ``over_memory``, ``process_lost``)."""
-    found = _watched({"type": document_type, "source": os.fspath(source), "process": process, "resolved": resolved,
+    not checked (``over_time``, ``over_memory``, ``process_lost``). The process is sent the file resolved here,
+    not ``label``: a check process kept warm may work in another folder, and a handle's label is its id."""
+    measured_file = os.fspath(Path(os.fspath(source)).expanduser().resolve())
+    found = _watched({"type": document_type, "source": measured_file, "process": process, "resolved": resolved,
                       "candidates": bool(candidates), "given": (given or {}) if process is None else {},
                       "printer_snapshot": printer_snapshot if process is None else None})
     if "refused" in found:

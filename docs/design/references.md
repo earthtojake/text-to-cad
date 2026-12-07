@@ -24,7 +24,7 @@ number among them, in component order: `hand/finger.2` is the second component l
 of `hand`, and a repeated part is always addressed by such a path, never by a number across the
 document. An owner may start at any level (`palm`, `finger.2/face 7`) where what it names is one
 occurrence; a path whose first segment names the root is read from the root. A label that names
-several occurrences is refused with their paths (`finger names 3 occurrences in hand.xbf:
+several occurrences is refused with their paths (`finger names 3 occurrences in /work/hand.xbf:
 hand/finger.1, hand/finger.2, hand/finger.3`). A segment is read as a label first and as `LABEL.N`
 only where no sibling bears it whole; a label holding `/`, `,` or a quote, or one that would read
 as another sibling's, is JSON-quoted. An element of an assembly resolves from it when one part

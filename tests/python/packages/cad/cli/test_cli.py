@@ -157,7 +157,7 @@ class Dispatch(unittest.TestCase):
         self.assertTrue(lines[0].startswith("viewer  (no page served yet)  pid 7  cad 0.8.0-dev.20261025032350  up "),
                         text)
         self.assertEqual(lines[1], "workers   1 of 4")
-        self.assertRegex(lines[2], r"^  tube\.py +8 +idle .*watched$")
+        self.assertRegex(lines[2], r"^  /w/tube\.py +8 +idle .*watched$")
         self.assertTrue(status_text(None, [], 4).startswith("viewer    not running"))
 
     def test_status_says_how_long_a_build_has_run_never_idle_and_the_memory_read_from_outside(self):
@@ -174,8 +174,8 @@ class Dispatch(unittest.TestCase):
         _measured([building], [reading])
         self.assertIsInstance(building["rssMb"], int, "read from outside, where the state says none")
         lines = status_text(None, [building], 4, [reading], 4).splitlines()
-        self.assertRegex(lines[2], r"^  arm\.py +\d+ +building +\d+\.\d GB +for 1m$")
-        self.assertRegex(lines[4], r"^  arm\.xbf +\d+ +reading +\d+\.\d GB +for 3s$")
+        self.assertRegex(lines[2], r"^  /w/arm\.py +\d+ +building +\d+\.\d GB +for 1m$")
+        self.assertRegex(lines[4], r"^  /w/arm\.xbf +\d+ +reading +\d+\.\d GB +for 3s$")
 
     def test_unknown_command_exits_two_and_names_it_on_stderr(self):
         # Named, with where the commands are listed: never the whole usage.

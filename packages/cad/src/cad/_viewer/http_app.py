@@ -731,11 +731,9 @@ class CadApp:
     def server_read(self) -> dict:
         """``GET /api/server``: who this viewer service is -- the facts its event stream says (``engine_facts``:
         ``instance``, ``identityToken``, ``release``, ``update``, ``notices``), the system its file manager is
-        (``platform``: darwin, win32 or linux), the person's home folder (``home``: a page says a path in it from
-        ``~``, and it is no project) and the folder of the most recent launch (``start``: its relative files' folder,
-        not a boundary) -- and what it does here for whoever asks (``capabilities``)."""
+        (``platform``: darwin, win32 or linux) -- and what it does here for whoever asks (``capabilities``)."""
         return {**self.engine_facts(), "platform": sys.platform if sys.platform in ("darwin", "win32") else "linux",
-                "home": to_posix_path(os.path.expanduser("~")), "start": self.start, "capabilities": self.capabilities()}
+                "capabilities": self.capabilities()}
 
     def capabilities(self) -> dict:
         """What this viewer service does for the caller asking, as data: a chooser for the home's Import (``pick``), one that

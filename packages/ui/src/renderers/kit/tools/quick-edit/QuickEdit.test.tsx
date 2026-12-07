@@ -390,16 +390,14 @@ it.each(['Copy Prompt', 'Queue', 'Send'])('%s carries the packet inline whatever
 });
 
 
-it.each(['Copy Prompt', 'Send'])('%s names every file from the workspace the host says, the inline packet\'s input too, never by the home', async action => {
+it.each(['Copy Prompt', 'Send'])('%s names every file by its absolute path, the inline packet\'s input too', async action => {
   const { resolvePromptMessage } = await import('@cad/core/prompt');
   let message = '';
   const take = async (context: any) => { message = await resolvePromptMessage(context); return { status: 'sent' as const, partIds: [] }; };
   const drawing = { kind: 'workspace-file', path: '/Users/jake/robots/demo/panel.dxf' } as const;
   const part = { resource: drawing, target: { kind: 'cad-selector', selectors: ['h2F'] } } as const;
-  const folders = vi.fn(async () => ({ start: '/Users/jake/robots/demo', home: '/Users/jake' }));
   const host = testHost({ clipboard: { writeText: async text => { message = await text; }, readText: async () => '', writeImage: async () => {} },
-    promptContext: { getSnapshot: () => composer, subscribe: () => () => {}, deliver: take, send: take },
-    promptFiles: { folders } });
+    promptContext: { getSnapshot: () => composer, subscribe: () => () => {}, deliver: take, send: take } });
   // A drawing's view: its plan view, and what its prompt names in it.
   const plan = { label: 'current view', camera: { position: [25, 10, 40], target: [25, 10, 0], up: [0, 1, 0], orthographicHalfHeight: 10 }, width: 1600, height: 1000 };
   const prompt = { snapshot: (picked: readonly object[]) => ({ views: [plan], annotation: null, references: picked.length ? ['h2F'] : [] }) };
@@ -407,12 +405,11 @@ it.each(['Copy Prompt', 'Send'])('%s names every file from the workspace the hos
   write('Add a logo here.');
   fireEvent.click(within(box()!).getByRole('button', { name: action }));
   await waitFor(() => expect(message).toContain('Snapshot JSON'));
-  expect(folders).toHaveBeenCalledTimes(1);
-  expect(message).toContain('File: panel.dxf\nReferences:\npanel.dxf#h2F\nSnapshot JSON (`cad snapshot --job`):\n');
+  const path = drawing.path;
+  expect(message).toContain(`File: ${path}\nReferences:\n${path}#h2F\nSnapshot JSON (\`cad snapshot --job\`):\n`);
   // A drawing's view has no 3D framing; its picture is named by its label alone.
-  expect(message).toContain('{"input":"panel.dxf","jobs":[{"camera":{"position":[25,10,40],"target":[25,10,0],"up":[0,1,0],"orthographicHalfHeight":10},'
+  expect(message).toContain(`{"input":"${path}","jobs":[{"camera":{"position":[25,10,40],"target":[25,10,0],"up":[0,1,0],"orthographicHalfHeight":10},`
     + '"outputs":[{"label":"current view","width":1600,"height":1000}]}],"references":["h2F"]}');
-  expect(message).not.toContain('/Users/jake');
 });
 
 it.each(['/Users/jake/robots/demo/twin_orbit.kicad_pcb', '/Users/jake/robots/demo/twin_orbit.kicad_sch'])(
@@ -423,28 +420,27 @@ it.each(['/Users/jake/robots/demo/twin_orbit.kicad_pcb', '/Users/jake/robots/dem
     const file = { kind: 'workspace-file', path } as const;
     const part = { resource: file, target: { kind: 'cad-selector', selectors: ['#R1'] } } as const;
     const host = testHost({ clipboard: { writeText: async text => { message = await text; }, readText: async () => '', writeImage: async () => {} },
-      promptContext: { getSnapshot: () => composer, subscribe: () => () => {}, deliver: take, send: take },
-      promptFiles: { folders: async () => ({ start: '/Users/jake/robots/demo', home: '/Users/jake' }) } });
+      promptContext: { getSnapshot: () => composer, subscribe: () => () => {}, deliver: take, send: take } });
     // The view offers its views as every flat view does; the prompt carries none of them.
     const plan = { label: 'current view', camera: { position: [25, 10, 40], target: [25, 10, 0], up: [0, 1, 0], orthographicHalfHeight: 10 }, width: 1600, height: 1000 };
     mount(host, { resource: file, references: [part], prompt: { snapshot: () => ({ views: [plan], annotation: null, references: ['#R1'] }) } });
     write('Add a logo here.');
     fireEvent.click(within(box()!).getByRole('button', { name: 'Copy Prompt' }));
-    const name = path.split('/').pop();
-    await waitFor(() => expect(message).toContain(`${name}#R1`));
+    await waitFor(() => expect(message).toContain(`${path}#R1`));
     expect(message.startsWith('Add a logo here.')).toBe(true);
-    expect(message.endsWith(`File: ${name}\nReferences:\n${name}#R1`)).toBe(true);
+    expect(message.endsWith(`File: ${path}\nReferences:\n${path}#R1`)).toBe(true);
     expect(message).not.toMatch(/Snapshot JSON|cad snapshot|```json/);
   });
 
 // The same model on the engine's page and on a share's: each host's view spells the file by its own name for it -- a hidden
 // part as the view names the file (`xbfNodeRefs`), what a mark touches as the host's prompts do (`xbfCopyText`) -- and the
-// local host names this computer's files from its workspace (`promptFiles.folders`), the share's by its link (`promptSubject`).
+// local host names this computer's files by their absolute paths, the share's by its link (`promptSubject`).
 const LINK = 'https://cad.example/AbCdEfGhIjKlMnOpQrSt_-';
 it.each([
-  ['model', { kind: 'workspace-file', path: '/Users/jake/robots/demo/parts/bracket.xbf' }, { kind: 'workspace-file', path: '/bracket.xbf' }, 'parts/bracket.xbf'],
-  ['file', { kind: 'workspace-file', path: '/Users/jake/robots/demo/parts/bracket.step' }, { kind: 'workspace-file', path: '/bracket.step' }, 'parts/bracket.step'],
-] as const)("a Quick Edit of a %s from a shared page is the engine page's, word for word, but for the file's address", async (_kind, localFile, sharedFile, address) => {
+  ['model', { kind: 'workspace-file', path: '/Users/jake/robots/demo/parts/bracket.xbf' }, { kind: 'workspace-file', path: '/bracket.xbf' }],
+  ['file', { kind: 'workspace-file', path: '/Users/jake/robots/demo/parts/bracket.step' }, { kind: 'workspace-file', path: '/bracket.step' }],
+] as const)("a Quick Edit of a %s from a shared page is the engine page's, word for word, but for the file's address", async (_kind, localFile, sharedFile) => {
+  const address = localFile.path;
   const { resolvePromptMessage } = await import('@cad/core/prompt');
   const views = (own: string) => [view('view 1', { hidden: [`${own}#bracket/lid`] }), view('current view', { isolated: [`${own}#bracket`] })];
   const ink = (named: string) => ({ units: 'mm', marks: [
@@ -466,7 +462,7 @@ it.each([
     cleanup();
     return message;
   };
-  const local = testHost({ promptFiles: { folders: async () => ({ start: '/Users/jake/robots/demo', home: '/Users/jake' }) } });
+  const local = testHost();
   const shared = testHost({ promptSubject: { resource: { kind: 'url', url: LINK } } });
   for (const action of ['Copy Prompt', 'Queue', 'Send']) {
     const here = await quickEdit(local, localFile, localFile.path, action);
@@ -478,9 +474,8 @@ it.each([
     const addressed = here.replace(`File: ${address}\n`, `File: ${LINK}\n`).replace(`\n${address}#`, `\n${LINK}#`)
       .replace(`{"input":${JSON.stringify(address)},`, `{"input":${JSON.stringify(LINK)},`);
     expect(addressed).toBe(there);
-    // Neither names the file by a page's own name for it, nor the person's home.
+    // The share's names the file by its link alone, never by a page's own name for it.
     for (const own of [sharedFile.path, localFile.path, '/Users/jake']) expect(there).not.toContain(own);
-    expect(here).not.toContain('/Users/jake');
     // The ink and the parts hidden, as both pages saw them, within the file.
     const { packet } = packetOf(there)!;
     expect([packet.jobs[0].display.hidden, packet.jobs[1].display.isolated, packet.hidden, packet.annotation.marks[0].touches])

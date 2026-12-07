@@ -60,7 +60,7 @@ export default function ModelView({ launch, sequence, alone = false, bridge, cli
   client: CadClient;
   /** The engine's workspace, over `cad_http`: the home, the settings, the engine. */
   workspace: Workspace;
-  /** The host's ports the engine answers (the shared shell's): file actions, usage, the Quick Edit folders. */
+  /** The host's ports the engine answers (the shared shell's): file actions and usage. */
   shellHost: ShellHost;
   /** What the shared shell shows in the viewer: Settings' rows, the update's button and card, What's new. */
   shell: ViewerShell;

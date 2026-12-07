@@ -87,7 +87,7 @@ function pageVisibility() {
 
 const NONE = Object.freeze({ pick: false, pickAny: false, reveal: false, link: false, activity: false });
 /** The service as a workspace's server: no engine of this computer behind it, and nothing of one offered. */
-const SERVER = Object.freeze({ instance: "", identityToken: "", release: "", update: null, notices: [], platform: "linux", home: "", start: "", capabilities: NONE });
+const SERVER = Object.freeze({ instance: "", identityToken: "", release: "", update: null, notices: [], platform: "linux", capabilities: NONE });
 const refuse = what => async () => { throw new Error(`${what} is not offered here.`); };
 
 /**

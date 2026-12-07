@@ -13,6 +13,7 @@ once, its bodies at qpos 0 where the mechanism puts its links there."""
 from __future__ import annotations
 
 import math
+import re
 import shutil
 import tempfile
 import textwrap
@@ -230,8 +231,8 @@ class HandBuiltTest(_Folder):
         write_description(renamed, self.folder / "other.xml")
         self.assertTrue((assets / "arm_link.stl").exists())
         # Once neither names it, it goes, and only it.
-        with self.assertWarnsRegex(ExportWarning, r"^removed 1 mesh from assets/ that the last export of arm.xml "
-                                                  r"wrote and this one no longer names"):
+        with self.assertWarnsRegex(ExportWarning, rf"^removed 1 mesh from {re.escape(str(assets))} that the last export "
+                                                  rf"of {re.escape(str(path))} wrote and this one no longer names"):
             write_description(renamed, path)
         self.assertEqual(sorted(child.name for child in assets.iterdir()),
                          [".arm.xml.meshes", ".other.xml.meshes", "arm_renamed.stl", "mine.stl"])
@@ -248,7 +249,7 @@ class HandBuiltTest(_Folder):
     def test_xml_and_mjcf_are_the_kind_and_a_mesh_file_is_no_source_of_one(self) -> None:
         self.assertEqual((kind_of("robot.xml"), kind_of("robot.MJCF")), ("mjcf", "mjcf"))
         self.assertEqual(refused("part.stl", "robot.xml"),
-                         "part.stl is a mesh: it has no B-rep, and no MJCF export is made from one")
+                         f"{Path('part.stl').resolve()} is a mesh: it has no B-rep, and no MJCF export is made from one")
         (self.folder / "part.glb").write_bytes(b"glTF")  # refused by its suffix, before it is read
         with self.assertRaisesRegex(ExportRefused, "no MJCF export is made from one"):
             api.export(self.folder / "part.glb", self.folder / "robot.xml", daemon=False, progress=False)
@@ -672,7 +673,7 @@ class EngineTest(_Folder):
         [written] = api.export(xbf, out, zero="home", daemon=False, progress=False, log=told.append)
         self.assertEqual((written.robot["base"], written.robot["zero"], written.robot["links"]),
                          ("free", "home", ["plate", "upper", "fore"]))
-        self.assertIn("two.xml: wrote scene.xml beside it: a floor and a light around the robot, yours to edit (an "
+        self.assertIn(f"{out}: wrote {out.parent / 'scene.xml'}: a floor and a light around the robot, yours to edit (an "
                       "export never writes over it)", told)
         # The scene includes the robot and compiles: a free base (seven values) and the two hinges, ranged
         # around home, every key holding the base where it stands.
@@ -715,8 +716,8 @@ class EngineTest(_Folder):
         other = out.parent / "other.xml"
         api.export(xbf, other, zero="home", daemon=False, progress=False, log=told.append)
         self.assertEqual([line for line in told if "scene.xml" in line],
-                         ["other.xml: the existing scene.xml beside it includes no other.xml, so it shows another "
-                          "robot: it is yours to edit, and an export never writes over it"])
+                         [f"{other}: the existing {scene} includes no other.xml, so it shows another robot: it is "
+                          "yours to edit, and an export never writes over it"])
         self.assertTrue(scene.read_text(encoding="utf-8").endswith("<!-- mine -->\n"))
         with self.assertRaisesRegex(ExportRefused, "two.stl: a zero state poses a robot description"):
             api.export(xbf, self.folder / "two.stl", zero="home", daemon=False, progress=False)

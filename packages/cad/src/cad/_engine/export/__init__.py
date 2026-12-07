@@ -219,7 +219,7 @@ def refused(source: Any, destination: Any) -> str | None:
     if source.suffix.lower() not in MESHES:
         return None
     if kind in ("xbf", "step", "dxf", "mjcf", "urdf"):
-        return f"{source.name} is a mesh: it has no B-rep, and no {LABELS[kind]} export is made from one"
+        return f"{source.resolve()} is a mesh: it has no B-rep, and no {LABELS[kind]} export is made from one"
     if kind == kind_of(source):
         article = "an" if kind == "stl" else "a"
         return f"{article} {LABELS[kind]} is not written from another {LABELS[kind]}: the file already is one"
@@ -375,7 +375,7 @@ class Source:
                          "kind": kind, "prototypes": [], "instances": [], "tree": {"name": path.stem, "children": []}}
             return cls(structure, {}, path=path, mesh=kind)
         if suffix not in SOURCES:
-            raise ExportRefused(f"{path.name} is no document: an export reads an .xbf, a .step or a mesh "
+            raise ExportRefused(f"{path} is no document: an export reads an .xbf, a .step or a mesh "
                                 f"({', '.join(MESHES)})")
         from cad._engine import document
 
@@ -728,24 +728,24 @@ class Prepared:
                 summary({**found, "notes": list(self.heard)})
         for text in self.heard:
             if told is not None:
-                told(f"{path.name}: {text}")
+                told(f"{path}: {text}")
             else:
                 import warnings
 
-                warnings.warn(f"{path.name}: {text}", ExportWarning, stacklevel=3)
+                warnings.warn(f"{path}: {text}", ExportWarning, stacklevel=3)
         for line in self.said:
             if told is not None:
                 told(line)
         if told is not None and view is not None:
             for name, faces in (view.unmeshed or {}).items():
-                told(left_unmeshed(path.name, faces, name, view.tolerance, self.angle))
+                told(left_unmeshed(str(path), faces, name, view.tolerance, self.angle))
             if kind in LOOKS:  # a file of looks writes each part's scalar look, its texture maps left out
                 from cad._engine.document import untextured_said
 
                 for index in view.used():
                     prototype = view.prototypes[index]
                     if prototype.get("untextured"):
-                        told(f"{path.name}: " + untextured_said(prototype.get("name") or prototype["key"],
+                        told(f"{path}: " + untextured_said(prototype.get("name") or prototype["key"],
                                                                 prototype["untextured"], "written"))
         return size
 
@@ -759,7 +759,7 @@ def prepare(document: Any, kind: str | None, path: Any, tolerance: float | None 
     if kind not in KINDS:
         raise ExportRefused(f"no export {kind!r}; the kinds are {', '.join(KINDS)}")
     if path.suffix.lower() not in KINDS[kind].suffixes:
-        raise ExportRefused(f"{path.name}: a {kind} export ends in {' or '.join(KINDS[kind].suffixes)}")
+        raise ExportRefused(f"{path.resolve()}: a {kind} export ends in {' or '.join(KINDS[kind].suffixes)}")
     tolerance = tolerance_of(tolerance, [path])
     angle = angle_of(angle, [path])
     zero = zero_of(zero, [path])
@@ -786,7 +786,7 @@ def prepare(document: Any, kind: str | None, path: Any, tolerance: float | None 
     # A file read: an .xbf to another .xbf is a copy of its document (``cad export a.xbf b.xbf``), never over its
     # own file.
     if (tolerance is not None or angle is not None) and source.mesh:
-        raise ExportRefused(f"{source.name} is a mesh: its triangles are the file's, and no tolerance or angle "
+        raise ExportRefused(f"{source.path or source.name} is a mesh: its triangles are the file's, and no tolerance or angle "
                             "meshes it again")
     if source.mesh and source.meshes is None and source.path is not None:
         return Prepared(path, kind, None, None, None, _converted(source.path, kind), [], [])
@@ -914,13 +914,13 @@ def told_meshed(document: Any, structure: dict[str, Any], target: Path, looks: b
     for prototype in structure.get("prototypes") or []:
         faces = len(json.loads(document.unmeshed(prototype["index"])) or {})
         if faces:
-            told(left_unmeshed(target.name, faces, prototype.get("name"), None, None))
+            told(left_unmeshed(str(target), faces, prototype.get("name"), None, None))
     if looks:
         from cad._engine.document import untextured_said
 
         for prototype in structure.get("prototypes") or []:
             if prototype.get("untextured"):
-                told(f"{target.name}: " + untextured_said(prototype.get("name") or prototype["key"],
+                told(f"{target}: " + untextured_said(prototype.get("name") or prototype["key"],
                                                           prototype["untextured"], "written"))
 
 

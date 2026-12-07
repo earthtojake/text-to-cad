@@ -208,8 +208,8 @@ def _bom_ready(board: Path, cli: Path) -> None:
 
     schematic = schematic_of(board)
     if not schematic.is_file():
-        raise KicadRunError(f"a BOM is read from the board's schematic, and there is no {schematic.name} beside "
-                            f"{board.name}")
+        raise KicadRunError(f"a BOM is read from the board's schematic, and there is no {schematic} beside "
+                            f"{board}")
     kicode = _kicode()
     if kicode is not None and _is_packaged(cli) and not kicode.has_schematic():
         raise KicadRunError("a BOM reads the schematic, which needs KiCad's schematic support, kicode-sch: "
@@ -284,7 +284,7 @@ def export(board: Path, to: str, out_dir: Path, *, cli: Path | None = None, time
         if to == "bom":
             raw = scratch / f"{board.stem}-bom-kicad.csv"
             if not raw.is_file():
-                raise KicadRunError(f"kicad-cli sch export bom wrote no BOM for {schematic_of(board).name}")
+                raise KicadRunError(f"kicad-cli sch export bom wrote no BOM for {schematic_of(board)}")
             _bom(raw, out_dir / f"{board.stem}-bom.csv")
     after = _listing(out_dir)
     written = sorted(path for path, stamp in after.items() if before.get(path) != stamp)
@@ -292,5 +292,5 @@ def export(board: Path, to: str, out_dir: Path, *, cli: Path | None = None, time
         raise KicadRunError(f"kicad-cli {what} wrote no file for {board}")
     if to == "gerbers" and not any("edge_cuts" in path.stem.lower() or path.suffix.lower() == ".gm1" for path in written):
         # The board's own plot settings choose the layers (--board-plot-params); a fab needs the outline.
-        say(f"the gerbers of {board.name} have no board outline (Edge.Cuts): the board's plot settings leave it out")
+        say(f"the gerbers of {board} have no board outline (Edge.Cuts): the board's plot settings leave it out")
     return written

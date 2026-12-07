@@ -278,7 +278,7 @@ class RunLineTest(unittest.TestCase):
         with mock.patch("sys.stdout", None), mock.patch("sys.stderr", err), \
                 mock.patch.object(said, "robot", return_value=["arm: 2 links"]):
             self.assertEqual(said.reported([built, failed], 0.1, None, False), 1)
-            said.written([row], ())
+            said.written([row])
         self.assertIn("n failed: no shape", err.getvalue())
         self.assertIn("arm: 2 links", err.getvalue())
 

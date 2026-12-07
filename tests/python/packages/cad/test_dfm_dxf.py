@@ -50,6 +50,21 @@ class CutFileTest(unittest.TestCase):
     def codes(self, result) -> set[str]:
         return {finding.code for finding in result.findings}
 
+    def test_a_file_that_does_not_read_is_named_by_its_absolute_path(self) -> None:
+        from cad._internal import dfm
+        from cad.build123d import _dfm_brep
+
+        for name, measure in (("broken.dxf", lambda path: _dfm_dxf.measure("dxf", path, "sheet", {}, False)),
+                              ("broken.step", lambda path: _dfm_brep.read("step", path))):
+            with self.subTest(name=name):
+                path = Path(self.folder.name) / name
+                path.write_text("no such format\n", encoding="utf-8")
+                with self.assertRaises(dfm.Unmeasured) as caught:
+                    measure(path)
+                self.assertEqual(caught.exception.code, "document_unreadable")
+                self.assertTrue(caught.exception.message.startswith(f"failed to read {path.resolve()}: "),
+                                caught.exception.message)
+
     def test_a_clean_plate_passes_and_is_measured(self) -> None:
         def build(msp, _):
             _plate(msp)

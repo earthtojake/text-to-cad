@@ -20,7 +20,7 @@ const PAGE = 'http://127.0.0.1:3245/p/6f1c2a4e-1b2c-5d3e-8f4a-0123456789ab?token
 // A launch as the engine makes it: its description of itself and its document's read with it, so the view names its
 // step at once and asks nothing first.
 const launch: Launch = { protocol: 11, page: 'viewer', model: '/work/parts/a.step', surface: 'tab', browser: PAGE,
-  server: { instance: 'i1', identityToken: 't1', release: '0.12.0', update: null, notices: [], platform: 'darwin', home: '/Users/me', start: '/work',
+  server: { instance: 'i1', identityToken: 't1', release: '0.12.0', update: null, notices: [], platform: 'darwin',
     capabilities: { pick: true, pickAny: false, reveal: true, link: true, activity: true } },
   document: { id: '6f1c2a4e-1b2c-5d3e-8f4a-000000000001', kind: 'step', name: 'a.step', version: 'd1', files: [{ name: 'a.step', size: 1, version: 'f1' }],
     exports: [] } as never };

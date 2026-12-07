@@ -21,19 +21,19 @@ from cad._internal.xml_common import children, display_path, duplicate_values, l
 
 
 class DisplayPath(unittest.TestCase):
-    def test_a_path_under_the_cwd_is_relative(self):
+    def test_a_path_given_relative_to_the_cwd_is_named_absolute(self):
         with tempfile.TemporaryDirectory() as tmp:
             root = pathlib.Path(tmp).resolve()
-            target = root / "sub" / "robot.urdf"
             previous = os.getcwd()
             os.chdir(root)
+            named = (root / "sub" / "robot.urdf").as_posix()
             try:
-                self.assertEqual(display_path(target), "sub/robot.urdf")
+                self.assertEqual(display_path(pathlib.Path("sub") / "robot.urdf"), named)
+                self.assertEqual(display_path(root / "sub" / "robot.urdf"), named)
             finally:
                 os.chdir(previous)
 
-    def test_a_path_outside_the_cwd_stays_absolute(self):
-        # A bare basename would be ambiguous, so the absolute form is kept on purpose.
+    def test_a_path_outside_the_cwd_is_absolute(self):
         with tempfile.TemporaryDirectory() as tmp:
             root = pathlib.Path(tmp).resolve()
             previous = os.getcwd()

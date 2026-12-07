@@ -987,8 +987,8 @@ carries — the view on screen, from `ShellViewport.promptCamera` and the render
 and the viewer's Escape. `quickEditPrompt.js` builds the context at
 the press, from what is live then (`createQuickEditContext`), its snapshot packet the page's
 (core's `snapshotPacket`), inline, where cad draws stills of the file's type (not a KiCad board's or schematic's), and the text a copy writes
-(`copiedQuickEdit`, over core's `formatPromptMessage`), its files named from the workspace
-(`host.promptFiles.folders()`), the packet's `input` too. The drawing tools hand it whether there is
+(`copiedQuickEdit`, over core's `formatPromptMessage`), its files named by their absolute paths, the packet's
+`input` too. The drawing tools hand it whether there is
 ink, and the Annotation chip copies its `.annotation.json` file's path. Copying without
 Quick Edit is the copy shortcut — the selection's references, or, while Draw is up, the
 view with its annotations — which writes the clipboard directly. See

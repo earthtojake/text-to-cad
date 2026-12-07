@@ -38,7 +38,7 @@
    "isError": true,
    "structuredContent": {
     "ok": false,
-    "error": "cube.stl is a mesh: it has no B-rep, and no STEP export is made from one",
+    "error": "{work}/cube.stl is a mesh: it has no B-rep, and no STEP export is made from one",
     "reason": "invalid_argument"
    }
   }

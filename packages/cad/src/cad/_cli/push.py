@@ -202,13 +202,13 @@ def _sources(path: str, kind: str, with_source: bool, projects: list[str]) -> tu
     try:
         found = sharing.file_sources(path, kind, projects=projects)
     except (sharing.Unsharable, OSError) as error:
-        raise Failure(f"{os.path.basename(path)}'s files cannot be pushed: {error}") from None
+        raise Failure(f"{path}'s files cannot be pushed: {error}") from None
     source = None
     if with_source:
         try:
             found, source = sharing.source_files(found, projects=projects)
         except (sharing.Unsharable, OSError) as error:
-            raise Failure(f"{os.path.basename(path)}'s source cannot be pushed: {error}; `--no-source` pushes its files "
+            raise Failure(f"{path}'s source cannot be pushed: {error}; `--no-source` pushes its files "
                           "alone") from None
     return found, source, sharing.edited(path, _made(path), projects=projects) if kind == "xbf" else []
 
@@ -387,7 +387,7 @@ def _one(origin: str, path: str, kind: str, sources: Any, source: Any, edited: l
     try:
         pointer = sharing.document(sources)
     except sharing.Unsharable as error:
-        raise Failure(f"{os.path.basename(path)} cannot be pushed: {error}") from None
+        raise Failure(f"{path} cannot be pushed: {error}") from None
     # What of this computer's goes as source is said before anything is uploaded, on every push that sends any.
     listed = source is not None and bool(source.files) and not brief
     if listed:
@@ -406,9 +406,9 @@ def _one(origin: str, path: str, kind: str, sources: Any, source: Any, edited: l
     except (sharing.Unreachable, client.Unreachable) as error:
         raise Failure(_unreached(origin, error)) from None
     except sharing.Refused as refusal:
-        raise _refused(refusal, os.path.basename(path)) from None
+        raise _refused(refusal, path) from None
     except (sharing.Unsharable, OSError) as error:
-        raise Failure(f"{os.path.basename(path)} cannot be pushed: {error}") from None
+        raise Failure(f"{path} cannot be pushed: {error}") from None
     entry = pushed.entry
     sharing.keep_stored(folder, pushed.stored)
     unkept = None
@@ -440,11 +440,11 @@ def _one(origin: str, path: str, kind: str, sources: Any, source: Any, edited: l
     host = client.host(origin)
     if brief:
         link = shared["link"] if shared is not None else entry.get("link")
-        print(f"{'Shared' if shared is not None else 'Pushed'} {os.path.relpath(path) if _under(path) else path} as "
+        print(f"{'Shared' if shared is not None else 'Pushed'} {path} as "
               f"{entry['name']} (revision {entry['revision']}): {link}   "
               f"({'anyone with the link' if shared is not None else 'only you, signed in'})", flush=True)
         return {}
-    print(f"Pushed {os.path.basename(path)} to {host} as {entry['name']} (revision {entry['revision']}): {what}; "
+    print(f"Pushed {path} to {host} as {entry['name']} (revision {entry['revision']}): {what}; "
           f"{_travelled(pushed)}.", flush=True)
     for line in _notes(sources, source, edited, path, listed=listed):
         print(line)
@@ -452,13 +452,6 @@ def _one(origin: str, path: str, kind: str, sources: Any, source: Any, edited: l
         print(f"Shared: {shared['link']}   (anyone with the link)      Files: {shared['zip']}")
     print(f"Your copy: {entry.get('link')}   (only you, signed in)", flush=True)
     return {}
-
-
-def _under(path: str) -> bool:
-    try:
-        return not os.path.relpath(path).startswith(os.pardir)
-    except ValueError:
-        return False
 
 
 def _waiting(prog: str) -> Any:
@@ -548,7 +541,7 @@ def _notes(sources: Any, source: Any, edited: list[str], path: str, *, listed: b
         except (OSError, UnicodeDecodeError, ValueError):
             told = {}
         script = previous.absolute(told.get("path"), Path(os.path.dirname(path))) or edited[0]
-        lines.append(f"Its code changed after {os.path.basename(path)} was last made ({', '.join(edited)}): the push "
+        lines.append(f"Its code changed after {path} was last made ({', '.join(edited)}): the push "
                      "holds the model as that run made it"
                      + (", and of its source only the files as that run read them (each edited one left out)"
                         if source is not None and source.files else "")

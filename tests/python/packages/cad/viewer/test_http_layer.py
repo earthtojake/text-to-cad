@@ -296,10 +296,9 @@ class ServerInfo(HttpLayerTestCase):
         info = json.loads(body)
         self.assertIn("identityToken", info)
         self.assertIn(info["platform"], ("darwin", "win32", "linux"))
-        # Where a developer's relative links resolve, spelled with "/". A viewer has no root.
-        self.assertEqual(info["start"], self.fixture.root.replace(os.sep, "/"))
-        # Where the explorer starts with nowhere else to: the person's home folder, spelled with "/".
-        self.assertEqual(info["home"], os.path.expanduser("~").replace(os.sep, "/"))
+        # No folder of this computer: a page names a file by its absolute path, never from a folder of the server's.
+        self.assertNotIn("start", info)
+        self.assertNotIn("home", info)
         capabilities = info["capabilities"]
         self.assertIsInstance(capabilities["pick"], bool)
         # One chooser of a file or a folder (a Mac's), where the computer has a chooser: Import is then one button.
@@ -308,8 +307,8 @@ class ServerInfo(HttpLayerTestCase):
         self.assertEqual(capabilities["reveal"], reveal.available())
         # The release the engine runs: a page that reconnects to another reloads into it.
         self.assertEqual(info["release"], cad.__version__)
-        self.assertEqual(list(info), ["instance", "identityToken", "release", "update", "notices", "platform", "home",
-                                      "start", "capabilities"])
+        self.assertEqual(list(info), ["instance", "identityToken", "release", "update", "notices", "platform",
+                                      "capabilities"])
         self.assertEqual(list(capabilities), ["pick", "pickAny", "reveal", "link", "activity"])
         self.assertEqual(headers["cache-control"], "no-store")
         # This start of the engine: a page that sees another one reloads. One per process, so it is

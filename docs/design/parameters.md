@@ -89,8 +89,9 @@ the document holds; else `reason` is one of
 `no_worker` (no live worker recorded where it is: a model's `.xbf` no worker holds, an exported or a copied one
 among them; the script must run again), `shared` or `expression` (no
 span: an expression, or a literal not that declaration's alone, above).
-`source` is the declaring file relative to the script's folder where it is under it, else its name, and null
-where nothing live says it. `cad inspect` lists the same rows, of an id and of an `.xbf` file (`api._summary`'s
+`source` is the declaring file by its absolute path, and null where nothing live says it; the page shows it short,
+from the script's folder where it is under it, else by its name (`parameterFileLabel`), and the prompt its Params
+chip writes names it whole. `cad inspect` lists the same rows, of an id and of an `.xbf` file (`api._summary`'s
 `parameters`).
 
 **Changing a value.** A value changes in the code alone: an edit of the script and a run. No command, library

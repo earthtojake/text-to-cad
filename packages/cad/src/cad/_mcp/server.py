@@ -943,7 +943,7 @@ class Server:
             path = file_uri_path(file.get("resourceUri")) if isinstance(file, dict) else None
         model = self._model_path(path)
         # The host's own file tree is this surface's navigation: the page shows the file alone.
-        return _text(f"{os.path.basename(model)} is open in CAD.", {"launch": self._launch(model, surface="file")})
+        return _text(f"{model} is open in CAD.", {"launch": self._launch(model, surface="file")})
 
     def _cards(self, context: RequestContext) -> bool | None:
         """Whether this call's host shows CAD views: True, False, or None where nothing says yet. The
@@ -1045,7 +1045,7 @@ class Server:
             # The host's file handler shows the file it opened, and only that: the agent shows nothing in it.
             if view.model == model:
                 return _text(f"That view already shows {model}, and shows each rebuild by itself.", {"delivered": 0, "view": view.id})
-            raise ToolFailed(f"That view is the app's own view of {os.path.basename(view.model or '') or 'a file'}, and "
+            raise ToolFailed(f"That view is the app's own view of {view.model or 'a file'}, and "
                              "shows that file alone. Call cad_show without a view to show a model in this thread's CAD tab.",
                              "wrong_view")
         launch = self._shown(model)
@@ -1125,18 +1125,17 @@ class Server:
             raise ToolFailed(f"This app cannot show CAD views, and CAD's viewer gave no browser page ({failure}). Run "
                              f"`cad viewer --host 127.0.0.1 --json {model}` and open the url it prints.",
                              "no_viewer") from failure
-        name = os.path.basename(model)
-        cannot = f"No browser can be opened from here ({{reason}}); {name}'s page is {link}."
+        cannot = f"No browser can be opened from here ({{reason}}); {model}'s page is {link}."
         peer = self._peer_browser
         asked = None
         if self._in_browser(model):
-            said = f"{name} is already open in your browser at {link}; nothing was opened."
+            said = f"{model} is already open in your browser at {link}; nothing was opened."
         elif peer is None:
-            said = f"{name}'s page is {link}; nothing was opened, as this client opens no browser."
+            said = f"{model}'s page is {link}; nothing was opened, as this client opens no browser."
         elif isinstance(peer.get("refusal"), str):
             said = cannot.replace("{reason}", peer["refusal"])
         else:
-            said = f"{name} opened in your browser at {link}."
+            said = f"{model} opened in your browser at {link}."
             asked = {"url": link, "said": said, "failed": cannot}
             with self._asked_lock:
                 self._asked[link] = model

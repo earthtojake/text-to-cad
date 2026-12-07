@@ -1219,7 +1219,7 @@ def _thread_took(lent: Any, event: str, args: tuple, otherwise: bool = True) -> 
         name = os.fsdecode(path)
         if event != "open":
             if _listed_by_model(otherwise=otherwise) and not _library_file(name):
-                _took(lent, f"lists {os.path.basename(os.path.abspath(name))}" + _ON_A_THREAD)
+                _took(lent, f"lists {os.path.abspath(name)}" + _ON_A_THREAD)
             return
         mode = args[1]
         if mode is None:
@@ -1237,7 +1237,7 @@ def _thread_took(lent: Any, event: str, args: tuple, otherwise: bool = True) -> 
                     if log is not None:
                         log.code[os.path.abspath(name)] = None
             return
-        _took(lent, f"reads {os.path.basename(name)}" + _ON_A_THREAD)
+        _took(lent, f"reads {os.path.abspath(name)}" + _ON_A_THREAD)
     except Exception:  # noqa: BLE001 - an audit hook never fails what it hears
         return
 
@@ -1258,7 +1258,7 @@ def _thread_read(values: tuple, kwargs: dict) -> None:
         path = _named_path(values, kwargs)
     except Exception:  # noqa: BLE001 - a reader never fails for what it is heard as
         path = None
-    _took(lent, f"reads {os.path.basename(path) if path else 'a file'}" + _ON_A_THREAD)
+    _took(lent, f"reads {os.path.abspath(path) if path else 'a file'}" + _ON_A_THREAD)
 
 
 def loaded_code(path: str) -> None:

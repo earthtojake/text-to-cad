@@ -23,10 +23,10 @@ afterEach(() => { cleanup(); vi.unstubAllGlobals(); });
 const ID = '6f1c2a4e-1b2c-5d3e-8f4a-0123456789ab';
 // The model's own two, ranged and not, one of another module's, and one its code computes.
 const structureOf = ({ wall = 2, holes = 6 } = {}) => ({ parameters: [
-  { name: 'wall', value: wall, kind: 'float', min: 1, max: 5, step: 0.5, unit: 'mm', writable: true, reason: null, source: 'bracket.py' },
-  { name: 'holes', value: holes, kind: 'int', min: null, max: null, step: null, unit: null, writable: true, reason: null, source: 'bracket.py' },
-  { name: 'pitch', value: 30, kind: 'float', min: null, max: null, step: null, unit: 'deg', writable: false, reason: 'shared', source: 'lib/spec.py' },
-  { name: 'gap', value: 0.5, kind: 'float', min: 0, max: 1, step: null, unit: null, writable: false, reason: 'expression', source: 'bracket.py' },
+  { name: 'wall', value: wall, kind: 'float', min: 1, max: 5, step: 0.5, unit: 'mm', writable: true, reason: null, source: '/work/bracket.py' },
+  { name: 'holes', value: holes, kind: 'int', min: null, max: null, step: null, unit: null, writable: true, reason: null, source: '/work/bracket.py' },
+  { name: 'pitch', value: 30, kind: 'float', min: null, max: null, step: null, unit: 'deg', writable: false, reason: 'shared', source: '/work/lib/spec.py' },
+  { name: 'gap', value: 0.5, kind: 'float', min: 0, max: 1, step: null, unit: null, writable: false, reason: 'expression', source: '/work/bracket.py' },
 ] });
 const modelDocument = (structure: object) => ({ source: { kind: 'xbf', doc: ID }, structure });
 const resource = { kind: 'workspace-file', path: '/work/bracket.xbf' } as const;
@@ -70,7 +70,7 @@ it('is a slider over a declared range, a number field without one, and one the c
   render(<Tab held={waiting()} document={modelDocument(structureOf())} />);
   // One tab is a title, not a pill.
   expect([document.querySelector('[role=tablist]'), document.querySelector('[data-flat-panel-heading]')!.textContent]).toEqual([null, 'Params']);
-  // From two files: the model's own first, with no heading, then the other file's under its name.
+  // From two files: the model's own first, with no heading, then the other file's under its path from the script's folder.
   expect(rows()).toEqual([
     ['wall', 'slider', '2.0', null],
     ['holes', 'number', '6', null],
@@ -81,6 +81,8 @@ it('is a slider over a declared range, a number field without one, and one the c
   expect([[...tab().querySelectorAll('[data-parameters-file]')].map(element => element.textContent),
     Boolean(heading.compareDocumentPosition(tab().querySelector('[data-parameter="pitch"]')!) & Node.DOCUMENT_POSITION_FOLLOWING),
     Boolean(heading.compareDocumentPosition(tab().querySelector('[data-parameter="gap"]')!) & Node.DOCUMENT_POSITION_PRECEDING)]).toEqual([['lib/spec.py'], true, true]);
+  // Shown short, from the script's folder; the file whole on hover.
+  expect([heading.dataset.parametersFile, heading.title]).toEqual(['/work/lib/spec.py', '/work/lib/spec.py']);
   expect(off()).toEqual([false, false, true, true]);
   // No line of text says it: the off control's hint does, on hover.
   expect(tab().querySelector('[role=alert]')).toBeNull();
@@ -242,7 +244,7 @@ it('a preview refused says why in the foot and keeps the last one that built; a 
   moveWall(1, 'ArrowLeft');
   expect(status()).toBe('');
   await waitFor(() => expect(pending).toHaveLength(1));
-  await answer(Object.assign(new Error('bracket.py is building now'), { code: 'busy', hint: '' }));
+  await answer(Object.assign(new Error('/work/bracket.py is building now'), { code: 'busy', hint: '' }));
   expect(status()).toBe('');
   await waitFor(() => expect(pending).toHaveLength(1), { timeout: 2000 });
   expect(pending[0].values).toEqual({ wall: 4 });
@@ -262,7 +264,7 @@ it('a preview refused says why in the foot and keeps the last one that built; a 
   // locks: the slider stays where it was dragged, every control live, the view keeps what it drew.
   moveWall(2);
   await waitFor(() => expect(pending).toHaveLength(1));
-  await answer(Object.assign(new Error('bracket.py changed since its last run'), { code: 'script_changed', hint: 'run the script first' }));
+  await answer(Object.assign(new Error('/work/bracket.py changed since its last run'), { code: 'script_changed', hint: 'run the script first' }));
   await waitFor(() => expect(status()).toBe('Script changed. Run it again.'));
   expect([valueField('wall').value, off(), drawn.at(-1), pending.length]).toEqual(['3.0', [false, false, true, true], null, 0]);
   // Moved again: the slider follows, and nothing more is asked until the script runs again.
@@ -305,7 +307,7 @@ it('values chosen are Quick Edit\'s Params chip and its line of the prompt: copi
   };
   await copy(1);
   await copy(2);
-  const line = 'Parameters chosen in the viewer: wall 2 -> 3.5 (bracket.py); set these values in the code and run the script again';
+  const line = 'Parameters chosen in the viewer: wall 2 -> 3.5 (/work/bracket.py); set these values in the code and run the script again';
   expect([copied[0].includes(line), copied[1].includes(line), chip() !== null]).toEqual([true, true, true]);
   // Sent with a note: the line goes in it, after what was written, and the chip goes; the preview stays.
   const note = document.querySelector<HTMLElement>('[data-quick-edit-note]')!;
@@ -319,7 +321,7 @@ it('values chosen are Quick Edit\'s Params chip and its line of the prompt: copi
   await type(user, 'wall', '4');
   await waitFor(() => expect(chip()).not.toBeNull());
   await copy(3);
-  expect(copied[2]).toContain('wall 2 -> 4 (bracket.py)');
+  expect(copied[2]).toContain('wall 2 -> 4 (/work/bracket.py)');
   fireEvent.click(within(document.querySelector<HTMLElement>('[data-quick-edit-context]')!).getByRole('button', { name: 'Remove Params' }));
   await waitFor(() => expect(chip()).toBeNull());
   expect([valueField('wall').value, reset().disabled]).toEqual(['2.0', true]);

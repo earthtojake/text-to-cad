@@ -72,6 +72,28 @@ class WorkerDocumentFileTest(WorkerCase):
         self.assertEqual(api.inspect(saved, query="summary", progress=False)["summary"]["bounds"]["size"],
                          [8.0, 6.0, 7.0], "read from the file, not the shape it was given")
 
+    def test_a_handle_whose_document_is_no_file_is_checked_from_its_shape(self) -> None:
+        """A handle whose file is gone, and a child's handle inside a build (``Document.inside``), hold no file: the
+        check measures the shape exported to a file of its own, and names the result by the handle's id."""
+        import types
+
+        import build123d as bd
+
+        import cad
+        from cad._engine import api
+
+        path = self.root / "gone.xbf"
+        saved = cad.save(bd.Box(10, 10, 10), path)
+        path.unlink()
+        child = types.SimpleNamespace(id="child-of-a-build", script=self.scripts / "arm.py", name="child")
+        inside = api.Document.inside(child, bd.Box(10, 10, 10))
+        for handle in (saved, inside):
+            with self.subTest(handle=handle.name):
+                self.assertIsNone(api._file_of(handle.id, handle))
+                checked = cad.dfm(handle, process="printing")
+                self.assertEqual((checked.status, str(checked.path)), ("ok", handle.id), checked.findings)
+                self.assertEqual(checked.measurements["document"]["volume_mm3"], 1000.0)
+
 
 if __name__ == "__main__":
     unittest.main()

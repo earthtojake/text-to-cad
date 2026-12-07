@@ -4,7 +4,7 @@ import { createCadFileActions } from '../cad-viewer/catalog.js';
 import { sayUnreachable } from '../file-viewer/unreachable.jsx';
 import { useAnalyticsConsent, type AnalyticsConsent } from '../consent/useAnalyticsConsent.js';
 import type { AppSetting, ColorSchemeSetting, HostAlert } from '../file-viewer/types.js';
-import type { ClipboardPort, PromptFiles, ViewerHost } from '../host/types.js';
+import type { ClipboardPort, ViewerHost } from '../host/types.js';
 import { useLanguage, type LanguageSetting } from '../i18n/useLanguage.js';
 import { translator } from '../i18n/core.js';
 import type { Appearance, TabStore } from '../tab-store/index.js';
@@ -96,7 +96,7 @@ export interface ShellUpdate {
 }
 
 /** The pieces of a `ViewerHost` a page's engine answers. */
-export type ShellHost = Required<Pick<ViewerHost, 'fileActions' | 'usage' | 'promptFiles'>>;
+export type ShellHost = Required<Pick<ViewerHost, 'fileActions' | 'usage'>>;
 
 /** The person's settings as the shell holds them (`useEngineSettings`): null before they are read. */
 interface ShellSettings {
@@ -275,15 +275,12 @@ export function useViewerShell({ workspace, tabStore, system, preferred, setting
   const person = useMemo<PersonTheme | null>(() => (keepsTheme ? { mode: themeMode, write: writeTheme } : null), [keepsTheme, themeMode, writeTheme]);
   const { colorScheme, scheme } = useAppearance(tabStore, system, person);
 
-  // The host's ports the engine answers: the file menu's (Copy path, Reveal, Copy link, Open in), what a person used,
-  // counted where the engine counts usage, and the folders a Quick Edit names this computer's files from (the folder
-  // of the latest launch, else the person's home), read as each is sent; made again once the engine's description is.
+  // The host's ports the engine answers: the file menu's (Copy path, Reveal, Copy link, Open in) and what a person
+  // used, counted where the engine counts usage; made again once the engine's description is.
   const host = useMemo<ShellHost>(() => ({
     fileActions: createCadFileActions({ workspace, clipboard, origin }),
     usage: { used: feature => { if (feature === 'quickEdit') workspace.activity({ quickEdit: true }); },
       controls: counts => workspace.activity({ controls: counts }) },
-    promptFiles: { folders: () => workspace.engine.read().then(read => ({ ...(read.start ? { start: read.start } : {}),
-      ...(read.home ? { home: read.home } : {}) })) } satisfies PromptFiles,
   }), [workspace, clipboard, origin, server]);
   const updating = updater.phase.phase !== 'idle';
   const offered = updates.button !== false;

@@ -71,7 +71,7 @@ declared file there is judged so before any file of the model lands, so its refu
   again, never cached) -- and writes it with the same STL, 3MF and GLB writers a document's
   exports are written by, the bytes cad's Python wrote. It runs in the calling process and loads no
   CAD kernel, and a file the core refuses is refused before any file is written. A mesh
-  has no B-rep, so no xbf, STEP or DXF is made from one (`part.stl is a mesh: it has no B-rep, and
+  has no B-rep, so no xbf, STEP or DXF is made from one (`/work/part.stl is a mesh: it has no B-rep, and
   no STEP export is made from one`), and a mesh file is not written from one of its own kind.
   What the destination cannot hold is left out, as a CAD program's Save As does, and nothing
   warns of it:

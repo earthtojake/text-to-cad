@@ -247,15 +247,14 @@ within the bounds `truncated` says. A read that fails says nothing new and is ma
 
 ```json
 {"instance": "<this start's token>", "identityToken": "<its code's>", "release": "0.12.0", "update": null,
- "notices": [], "platform": "darwin | win32 | linux", "home": "/Users/me", "start": "/Users/me/work",
+ "notices": [], "platform": "darwin | win32 | linux",
  "capabilities": {"pick": true, "pickAny": true, "reveal": true, "link": true, "activity": true}}
 ```
 
 `instance` (a random token of this start of it: a page that sees another reloads), `identityToken` (its code's and
 its page's), `release`, `update` (what the update button shows, null where cad cannot update itself) and `notices`
 (the project's notices for this cad, `[{"id", "text", "url"?}]`) are the viewer service's facts, what the `engine` event says;
-`platform` the system whose file manager Reveal opens; `home` the person's home folder; `start` the folder of the
-most recent launch. `capabilities` says, as data, what a page would otherwise find out by trying: a chooser for the
+`platform` the system whose file manager Reveal opens. `capabilities` says, as data, what a page would otherwise find out by trying: a chooser for the
 home's Import (`pick`), one chooser that takes a file or a folder (`pickAny`, a Mac's), a file manager Reveal opens
 (`reveal`), the page's link (`link`, `GET /api/local/link`) and usage counted (`activity`, `POST
 /api/local/activity`).

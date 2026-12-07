@@ -105,11 +105,11 @@ class AppTableTests(PluginRuns):
         (self.home / ".hermes").mkdir()
         self.write(".agents/skills/fea/SKILL.md", OURS.format(name="fea"))  # a 0.8.4-0.11.4 loose copy
         first = self.run_install()
-        self.assertIn("Loose skills: removed: 1 old copies of our skills, in ~/.agents/skills", first.stdout)
+        self.assertIn(f"Loose skills: removed: 1 old copies of our skills, in {self.home / '.agents/skills'}", first.stdout)
         second = self.run_install()
         self.assertEqual(0, second.returncode, second.stderr)
-        self.assertIn("Cline: updated: 2 skills in ~/.cline/skills\n", second.stdout)
-        self.assertIn("Hermes Agent: updated: 2 skills in ~/.hermes/skills\n", second.stdout)
+        self.assertIn(f"Cline: updated: 2 skills in {self.home / '.cline/skills'}\n", second.stdout)
+        self.assertIn(f"Hermes Agent: updated: 2 skills in {self.home / '.hermes/skills'}\n", second.stdout)
         self.assertNotIn("removed", second.stdout)
         self.assertFalse((self.home / ".agents/skills/fea").exists())
         self.assertEqual(sorted(path.name for path in (self.home / ".cline/skills").iterdir()), ["cad", "pcb"])
@@ -139,7 +139,7 @@ class AppTableTests(PluginRuns):
         self.write(".cline/skills/dxf/SKILL.md", OURS_OLD.format(name="dxf"))
         done = self.run_install()
         self.assertEqual(0, done.returncode, done.stderr)
-        self.assertIn("Cline: updated: 2 skills in ~/.cline/skills\n", done.stdout)
+        self.assertIn(f"Cline: updated: 2 skills in {self.home / '.cline/skills'}\n", done.stdout)
         self.assertNotIn("my own change", edited.read_text(encoding="utf-8"))
         self.assertFalse((self.home / ".cline/skills/cad/extra.md").exists())
         self.assertFalse((self.home / ".cline/skills/dxf").exists())
@@ -205,18 +205,19 @@ class AppTableTests(PluginRuns):
         self.write(".hermes/plugins/text-to-cad/plugin.json", {"name": "text-to-cad"})
         self.write(".hermes/plugins/.install-metadata.json", {"text-to-cad": {"source": "someone/text-to-cad"}})
         done = self.run_install()
-        self.assertIn("Hermes Agent: installed: 2 skills in ~/.hermes/skills\n", done.stdout)
+        self.assertIn(f"Hermes Agent: installed: 2 skills in {self.home / '.hermes/skills'}\n", done.stdout)
         self.assertTrue((self.home / ".hermes/skills/pcb/SKILL.md").is_file())
         # Ours, from 0.11.x: without the hermes command the skills still come in, and the line says how to remove it.
         self.write(".hermes/plugins/.install-metadata.json",
                    {"text-to-cad": {"source": "https://github.com/earthtojake/text-to-cad.git", "pinned": True}})
         done = self.run_install()
-        self.assertIn("Hermes Agent: updated: 2 skills in ~/.hermes/skills; the old text-to-cad plugin in "
-                      "~/.hermes/plugins/text-to-cad stays until the hermes command removes it", done.stdout)
+        self.assertIn(f"Hermes Agent: updated: 2 skills in {self.home / '.hermes/skills'}; the old text-to-cad plugin in "
+                      f"{self.home / '.hermes/plugins/text-to-cad'} stays until the hermes command removes it", done.stdout)
         self.programs("hermes")
         done = self.run_install()
         self.assertEqual(self.calls("hermes"), [["plugins", "remove", "text-to-cad"]])
-        self.assertIn("Hermes Agent: updated: 2 skills in ~/.hermes/skills (removed old copies: the text-to-cad plugin)",
+        self.assertIn(f"Hermes Agent: updated: 2 skills in {self.home / '.hermes/skills'} (removed old copies: the "
+                      "text-to-cad plugin)",
                       done.stdout)
 
     def test_without_claude_code_cursor_s_clean_clone_and_grok_s_plugin_are_updated(self) -> None:
@@ -270,7 +271,8 @@ class AppTableTests(PluginRuns):
                             ("## main...origin/main", "it is on main, not latest")):
             done = self.run_install(FAKE_GIT_STATUS=status)
             self.assertEqual(self.calls("git"), [["-C", str(clone), "status", "--porcelain=v1", "--branch"]], status)
-            self.assertIn(f"Cursor: skipped: ~/.cursor/plugins/local/text-to-cad left alone: {why}", done.stdout)
+            self.assertIn(f"Cursor: skipped: {self.home / '.cursor/plugins/local/text-to-cad'} left alone: {why}",
+                          done.stdout)
         # Where Claude Code has our plugin, a clean clone of ours goes; one with work of its own stays.
         self.programs("claude")
         done = self.run_install(FAKE_GIT_STATUS="## latest...origin/latest\n?? my-notes.md")
@@ -289,7 +291,7 @@ class AppTableTests(PluginRuns):
             done = self.run_install()
             self.assertTrue(clone.is_symlink())
             self.assertEqual(self.calls("git"), [])
-            self.assertIn("~/.cursor/plugins/local/text-to-cad is a link: left alone", done.stdout)
+            self.assertIn(f"{self.home / '.cursor/plugins/local/text-to-cad'} is a link: left alone", done.stdout)
 
     def test_a_character_the_output_cannot_encode_stops_no_app(self) -> None:
         # An output in a code page that has no ✘ (cp1252, as Python writes a pipe on Windows): the line is printed
@@ -397,7 +399,8 @@ class AppTableTests(PluginRuns):
         self.assertEqual(sorted(path.name for path in (self.home / ".kiro/skills").iterdir()),
                          [".text-to-cad-notes", "cad", "notes", "pcb"])
         self.assertEqual([path.name for path in (self.home / ".cursor/plugins/local").iterdir()], ["text-to-cad"])
-        for line in ("Kiro CLI: installed: 2 skills in ~/.kiro/skills\n", "Cursor: updated\n", "Gemini CLI: installed\n"):
+        for line in (f"Kiro CLI: installed: 2 skills in {self.home / '.kiro/skills'}\n", "Cursor: updated\n",
+                     "Gemini CLI: installed\n"):
             self.assertIn(line, done.stdout)
 
     def desktop(self) -> str:
@@ -425,7 +428,7 @@ class AppTableTests(PluginRuns):
         self.assertEqual(earlier.read_text(encoding="utf-8"), "an earlier copy\n")
         kept = [path for path in dotfiles.parent.iterdir() if path.name.endswith(".bak")]
         self.assertEqual([path.read_text(encoding="utf-8") for path in kept], [before])
-        self.assertIn(f"Claude Desktop: removed: the old cad server in its settings ({kept[0].name} keeps", done.stdout)
+        self.assertIn(f"Claude Desktop: removed: the old cad server in its settings ({kept[0]} keeps", done.stdout)
 
     def test_claude_desktop_s_config_with_windows_line_endings_keeps_them(self) -> None:
         self.programs("claude")
@@ -487,7 +490,7 @@ class AppTableTests(PluginRuns):
         self.write("../skills/cad/SKILL.md", OURS.format(name="cad"))
         report = apps.install_apps(computer.Here(self.environ()), skills, rows, say=said.append)
         self.assertEqual(said[:2], ["Broken App: failed: KeyError: 'plugins'",
-                                    "Cline: installed: 1 skills in ~/.cline/skills"])
+                                    f"Cline: installed: 1 skills in {self.home / '.cline/skills'}"])
         self.assertFalse(report.all_failed)
         self.assertEqual(report.statuses(), {"broken": "failed", "cline": "installed"})
         self.assertEqual(set(report.seconds), {"broken", "cline"})
@@ -512,8 +515,9 @@ class AppTableTests(PluginRuns):
         said = []
         report = apps.install_apps(computer.Here(self.environ()), source.Source(skills_dir=self.root / "skills"),
                                    [app for app in apps.APPS if app.key in ("cline", "kiro")], say=said.append)
-        self.assertEqual(said, ["Cline: failed: ~/.cline is not a folder: left alone (move it away, then run this again)",
-                                "Kiro CLI: failed: ~/.kiro/skills is not a folder: left alone (move it away, then run "
+        self.assertEqual(said, [f"Cline: failed: {self.home / '.cline'} is not a folder: left alone (move it away, then "
+                                "run this again)",
+                                f"Kiro CLI: failed: {self.home / '.kiro/skills'} is not a folder: left alone (move it away, then run "
                                 "this again)"])
         # The computer's state, which the person can change: never counted as a mistake of cad's own.
         self.assertEqual({key: outcome.reason for key, outcome in report.outcomes.items()},
@@ -533,8 +537,8 @@ class AppTableTests(PluginRuns):
         rows = [app for app in apps.APPS if app.key in ("claude-desktop", "cline")]
         here = computer.Here(self.environ())
         report = apps.install_apps(here, source.Source(skills_dir=self.root / "skills"), rows, say=said.append)
-        self.assertEqual(said, [f"Claude Desktop: failed: {here.shown(config.parent)} cannot be written (Permission "
-                                "denied)", "Cline: failed: ~/.cline cannot be written (Permission denied)"])
+        self.assertEqual(said, [f"Claude Desktop: failed: {config.parent} cannot be written (Permission "
+                                "denied)", f"Cline: failed: {self.home / '.cline'} cannot be written (Permission denied)"])
         self.assertEqual({key: outcome.reason for key, outcome in report.outcomes.items()},
                          {"claude-desktop": "other", "cline": "other"})
         # A config that cannot be read is said so, not taken for one that is not plain JSON.
@@ -543,7 +547,7 @@ class AppTableTests(PluginRuns):
         self.addCleanup(config.chmod, 0o644)
         said.clear()
         apps.install_apps(here, source.Source(skills_dir=self.root / "skills"), rows[:1], say=said.append)
-        self.assertEqual(said, [f"Claude Desktop: skipped: {config.name} cannot be read (Permission denied): left "
+        self.assertEqual(said, [f"Claude Desktop: skipped: {config} cannot be read (Permission denied): left "
                                 f"alone; {apps.DESKTOP_NO_CLAUDE}"])
 
     def test_a_failure_carries_a_word_for_why_chosen_where_it_failed(self) -> None:

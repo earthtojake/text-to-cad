@@ -58,7 +58,7 @@ def save(spec: Any, path: str | Path) -> Path:
                         f"{type(spec).__name__}")
     if not isinstance(path, (str, Path)) or not str(path):
         raise TypeError(f"save writes to a file path, not {path!r}")
-    target = Path(path).absolute()
+    target = Path(path).expanduser().resolve()  # one spelling, as an export names its file
     if target.suffix.lower() not in SUFFIXES:
         raise ValueError(f"save writes an MJCF: name the file {target.stem}.xml, not {target.name}")
     from cad._engine.atomic_replace import replace_atomic, same_bytes, staging
@@ -191,7 +191,7 @@ def _scene(mujoco: Any, target: Path, name: str) -> str:
         low, high = np.full(3, -0.05), np.full(3, 0.05)
     text = scene_around(name, low, high, target.name)
     put(target.parent / SCENE, lambda staged: Path(staged).write_text(text, encoding="utf-8"))
-    return f"wrote {SCENE} beside it: a floor and a light around the robot, yours to edit (save never writes over it)"
+    return f"wrote {target.parent / SCENE}: a floor and a light around the robot, yours to edit (save never writes over it)"
 
 
 def _findings(target: Path) -> list[str]:

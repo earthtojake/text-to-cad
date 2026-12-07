@@ -1,7 +1,7 @@
 """The engine's one router serves the browser page and every MCP session at once (``cad._mcp.http``), each
 session's requests as its own caller (``http_app.Caller``): on a real engine, with two sessions and the page
-asking side by side, each session's use is counted by its own recorder and the page's by the page's, each sees the
-folder its own agent works in, and a session's reads never say a browser page shows a document."""
+asking side by side, each session's use is counted by its own recorder and the page's by the page's, and a
+session's reads never say a browser page shows a document."""
 from __future__ import annotations
 
 import base64
@@ -104,7 +104,7 @@ class SharedRouterTest(unittest.TestCase):
                 try:
                     for _ in range(ROUNDS):
                         status, answer = ask("GET", "/api/server")
-                        assert status == 200 and answer["start"].endswith(f"/{name}"), (name, answer["start"])
+                        assert status == 200, (name, answer)
                         path = str(folders[name] / f"{name}.stl")
                         status, read = ask("GET", f"/api/documents?path={quote(path, safe='')}")
                         assert status == 200, (name, read)

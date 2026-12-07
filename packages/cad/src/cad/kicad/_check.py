@@ -121,7 +121,8 @@ def check(board: Path) -> CheckResult:
 
     board: the .kicad_pcb to check (its .kicad_pro beside it carries the rules).
     """
-    from cad._internal.validation_door import display_path, failed, resolved_target
+    from cad._internal.validation_door import failed, resolved_target
+    from cad._internal.xml_common import display_path
 
     target = resolved_target(board, label="kicad_pcb")
     if target.suffix.lower() != ".kicad_pcb":
