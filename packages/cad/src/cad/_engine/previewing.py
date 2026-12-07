@@ -207,5 +207,5 @@ class Book:
             except OSError as error:
                 raise ParameterRefused(f"{script} cannot be read ({error.strerror or error})", "script_changed",
                                        "run the script first, then change the parameters") from None
-            declared.standing(data, [each for each, _value in found], script.name)
+            declared.standing(data, [each for each, _value in found], str(script))
         return row, found, row.get(LAST_RUN) or {}

@@ -1,7 +1,7 @@
 import assert from "node:assert/strict";
 import test from "node:test";
 import {
-  changedParameters, formatParameterValue, parameterIsRanged, parameterStep, parameterValue, parametersPrompt, settledDrafts, xbfLiveParameters, xbfParameters
+  changedParameters, formatParameterValue, parameterFileLabel, parameterIsRanged, parameterStep, parameterValue, parametersPrompt, settledDrafts, xbfLiveParameters, xbfParameters
 } from "./xbfParameters.js";
 
 // A structure's `parameters` as the engine serves them: two of the model's own, one of another module.
@@ -59,12 +59,27 @@ test("a new version of the document takes the drafts it now holds, and keeps the
 
 test("the values a person chose are one line of the prompt, the code's value beside each and what the agent does", () => {
   const parameters = xbfParameters({ parameters: [
-    { name: "wall", value: 2, kind: "float", writable: true, source: "bracket.py" },
-    { name: "holes", value: 6, kind: "int", writable: true, source: "lib/spec.py" },
+    { name: "wall", value: 2, kind: "float", writable: true, source: "/work/bracket.py" },
+    { name: "holes", value: 6, kind: "int", writable: true, source: "/work/lib/spec.py" },
     { name: "pitch", value: 30, kind: "float", writable: true, source: "C:\\parts\\spec.py" }] });
   assert.equal(parametersPrompt(parameters, {}), "");
   assert.equal(parametersPrompt(parameters, { wall: 3.5, holes: 8, pitch: 45 }),
-    "Parameters chosen in the viewer: wall 2 -> 3.5 (bracket.py), holes 6 -> 8 (spec.py), pitch 30 -> 45 (spec.py); set these values in the code and run the script again");
+    "Parameters chosen in the viewer: wall 2 -> 3.5 (/work/bracket.py), holes 6 -> 8 (/work/lib/spec.py), pitch 30 -> 45 (C:\\parts\\spec.py); set these values in the code and run the script again");
+});
+
+test("a page shows a declaring file short: under the model's own script's folder from there, else by its name", () => {
+  const parameters = xbfParameters({ parameters: [
+    { name: "wall", value: 2, kind: "float", writable: true, reason: null, source: "/work/src/bracket.py" },
+    { name: "holes", value: 6, kind: "int", writable: false, reason: "shared", source: "/work/src/lib/spec.py" },
+    { name: "pitch", value: 30, kind: "float", writable: false, reason: "shared", source: "/work/vendor/spec.py" },
+    { name: "gap", value: 1, kind: "float", writable: false, reason: "shared", source: "C:\\parts\\src\\gap.py" }] });
+  assert.deepEqual(parameters.map(parameter => parameterFileLabel(parameter.source, parameters)),
+    ["bracket.py", "lib/spec.py", "spec.py", "gap.py"]);
+  const windows = xbfParameters({ parameters: [
+    { name: "wall", value: 2, kind: "float", writable: true, reason: null, source: "C:\\parts\\bracket.py" },
+    { name: "holes", value: 6, kind: "int", writable: false, reason: "shared", source: "C:\\parts\\lib\\spec.py" }] });
+  assert.equal(parameterFileLabel(windows[1].source, windows), "lib/spec.py");
+  assert.equal(parameterFileLabel("/elsewhere/spec.py", []), "spec.py", "no script of its own: its name");
 });
 
 test("a document shows parameters only with a live worker's rows: each as the worker says it; none with no worker", () => {

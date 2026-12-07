@@ -45,7 +45,6 @@ import hashlib
 import io
 import json
 import math
-import os
 import re
 import sys
 import tokenize
@@ -53,7 +52,7 @@ from dataclasses import dataclass
 from typing import Any, Callable, Iterator
 
 __all__ = ["CODES", "KEYS", "REASONS", "UNITS", "Declared", "ParameterRefused", "changes", "digest", "param",
-           "previewed", "record", "recording", "rows", "served", "source_of", "standing"]
+           "previewed", "record", "recording", "rows", "served", "standing"]
 
 #: The options a declaration takes beside its name and default.
 KEYS = ("min", "max", "step", "unit")
@@ -401,28 +400,13 @@ def recorded(text: str | None) -> list[dict[str, Any]]:
             if isinstance(row, dict) and isinstance(row.get("name"), str)]
 
 
-def source_of(file: str | None, script: str | None) -> str | None:
-    """A declaring file as a page names it: relative to the script's folder where it is under it (with
-    ``/``), else its name; None where it is not known."""
-    if not file:
-        return None
-    if script:
-        try:
-            relative = os.path.relpath(file, os.path.dirname(script))
-        except ValueError:  # another drive
-            relative = os.pardir
-        if relative != os.pardir and not relative.startswith(os.pardir + os.sep) and not os.path.isabs(relative):
-            return relative.replace(os.sep, "/")
-    return os.path.basename(file)
-
-
 def served(listed: list[dict[str, Any]] | None, *, live: dict[str, Any] | None) -> list[dict[str, Any]]:
     """A document's parameters as a page reads them: what the document records (``listed``), each with
-    ``writable``, ``reason`` (None when writable, else one of ``REASONS``) and ``source`` (``source_of``).
+    ``writable``, ``reason`` (None when writable, else one of ``REASONS``) and ``source``: the declaring file by its
+    absolute path (a page shortens it for display), None where it is not known.
     ``live``: what the worker that built it recorded,
     while it lives (``{"script", "rows"}``, ``rows``'s), else None. A parameter is writable only where
     that worker recorded the bytes of the value the document holds."""
-    script = (live or {}).get("script")
     known = {row.get("name"): row for row in (live or {}).get("rows") or []}
     found = []
     for row in listed or []:
@@ -434,7 +418,7 @@ def served(listed: list[dict[str, Any]] | None, *, live: dict[str, Any] | None) 
             if reason is None and not held.get("span"):
                 reason = "expression"
         found.append({**{key: row.get(key) for key in _RECORDED}, "writable": reason is None, "reason": reason,
-                      "source": source_of(file, script)})
+                      "source": file or None})
     return found
 
 
@@ -494,7 +478,7 @@ def changes(listed: list[dict[str, Any]], values: dict[str, Any]) -> list[tuple[
         row = known[name]
         if row.get("reason") is not None or not row.get("span"):
             reason = row.get("reason") or "expression"
-            why = (f"it is declared in {os.path.basename(str(row.get('file') or ''))}, another file than the model's own"
+            why = (f"it is declared in {row.get('file') or 'another file'}, another file than the model's own"
                    if reason == "shared" else "its default is no plain number the engine can find alone in the code "
                    "(an expression, a call made for more than one name, or a file not in UTF-8)")
             raise ParameterRefused(f"{name} cannot be previewed at another value: {why}", "not_writable",
@@ -532,6 +516,6 @@ def previewed(declared: list[Declared], values: dict[str, Any], script: str, fou
     for name in values:
         row = named.get(name)
         if row is None or row.span is None or (found is not None and row.digest != found):
-            raise ParameterRefused(f"{os.path.basename(script)} changed since its last run: the engine previews the "
+            raise ParameterRefused(f"{script} changed since its last run: the engine previews the "
                                    "code that ran, not another", "script_changed",
                                    "run the script first, then change the parameter")

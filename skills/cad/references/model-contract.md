@@ -52,10 +52,10 @@ the model's own script; any other is listed read-only, and changes where it is d
 
 ```text
 parameters
-  clearance  0.2 mm  float, 0 to 1, in spec.py, read-only: declared in another file
-  wall  2.0 mm  float, 1 to 5, in bracket.py
-  holes  4  int, 2 to 8, in bracket.py
-  bore  3.2  float, in bracket.py, read-only: no plain number of its own in the code
+  clearance  0.2 mm  float, 0 to 1, in /work/spec.py, read-only: declared in another file
+  wall  2.0 mm  float, 1 to 5, in /work/bracket.py
+  holes  4  int, 2 to 8, in /work/bracket.py
+  bore  3.2  float, in /work/bracket.py, read-only: no plain number of its own in the code
 ```
 
 To change a value, edit its number in the script and run it. The viewer never writes a script: a person

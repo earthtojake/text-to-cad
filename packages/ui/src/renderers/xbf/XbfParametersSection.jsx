@@ -1,6 +1,6 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import {
-  PARAMETER_REASONS, PARAMETER_REFUSALS, changedParameters, formatParameterValue, parameterIsRanged, parameterStep, parameterValue,
+  PARAMETER_REASONS, PARAMETER_REFUSALS, changedParameters, formatParameterValue, parameterFileLabel, parameterIsRanged, parameterStep, parameterValue,
   parametersPrompt, sameParameterValue, settledDrafts, xbfLiveParameters
 } from "@cad/core/lib/xbf/xbfParameters.js";
 import { documentKind } from "@cad/core/lib/fileFormats.js";
@@ -60,7 +60,7 @@ const FOOT_MARKS = Object.freeze({ "data-parameters-foot": "" });
 /**
  * The parameters by the file that declares them, where they come from more than one: the model's own
  * first and unnamed (every parameter not set in another file), then each other file's (`shared`: declared
- * in an imported module) under its name, in the order they are first met. Parameters all from one file are
+ * in an imported module) under its absolute path (shown short: `parameterFileLabel`), in the order they are first met. Parameters all from one file are
  * one unnamed group: no heading at all.
  * @param {readonly import("@cad/core/lib/xbf/xbfParameters.js").XbfParameter[]} parameters
  * @returns {{ file: string | null, parameters: import("@cad/core/lib/xbf/xbfParameters.js").XbfParameter[] }[]}
@@ -388,7 +388,7 @@ export default function XbfParametersSection({ parameters: model }) {
   // Why a parameter is not set here: the engine's reason (declared elsewhere, computed), said on its control.
   const reasonOf = parameter => (parameter.writable ? "" : parameter.reason || "unknown");
   const reasons = parameters.map(reasonOf);
-  const why = (parameter, reason) => (reason === "shared" ? (parameter.source ? t("parameters.reason.sharedIn", { source: parameter.source }) : t("parameters.reason.shared"))
+  const why = (parameter, reason) => (reason === "shared" ? (parameter.source ? t("parameters.reason.sharedIn", { source: parameterFileLabel(parameter.source, parameters) }) : t("parameters.reason.shared"))
     : t(`parameters.reason.${PARAMETER_REASONS.includes(reason) ? reason : "unknown"}`));
   const editableRows = reasons.some(reason => !reason);
   const error = model.error;
@@ -445,7 +445,7 @@ export default function XbfParametersSection({ parameters: model }) {
   return <ToolPanel id="parameters" title={t("parameters.title")} label={t("parameters.controls")} fit="details">
     <div>
       {parameterGroups(shown).map(group => <div key={group.file ?? ""} className="contents" data-parameters-group={group.file ?? undefined}>
-        {group.file ? <TreeRowHeading as="h4" data-parameters-file={group.file}>{group.file}</TreeRowHeading> : null}
+        {group.file ? <TreeRowHeading as="h4" data-parameters-file={group.file} title={group.file}>{parameterFileLabel(group.file, shown)}</TreeRowHeading> : null}
         {group.parameters.map(row)}
       </div>)}
       {/* The tab's foot (`PanelActions`): kept in sight at the panel's bottom edge while a long list scrolls

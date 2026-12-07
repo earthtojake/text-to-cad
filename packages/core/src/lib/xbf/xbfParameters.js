@@ -33,7 +33,8 @@ const rounded = value => Number(Number(value).toFixed(FLOAT_DECIMALS));
  * @property {string | null} unit  `"mm"`, `"deg"` or none: how the value is read, never converted.
  * @property {boolean} writable  Whether a preview may set it.
  * @property {string | null} reason  Why it is not writable (`PARAMETER_REASONS`); null when it is.
- * @property {string | null} source  The file that declares it, where the engine knows.
+ * @property {string | null} source  The file that declares it, by its absolute path, where the engine knows
+ *   (`parameterFileLabel` is how a page shows it).
  */
 
 /**
@@ -189,18 +190,33 @@ export function settledDrafts(parameters, drafts) {
   return kept.length === Object.keys(drafts || {}).length ? drafts : Object.fromEntries(kept);
 }
 
-const baseName = file => String(file || "").replace(/\\/g, "/").split("/").pop() || "";
+const slashed = file => String(file || "").replace(/\\/g, "/");
+
+/**
+ * A declaring file (a parameter's `source`, an absolute path) as a page shows it, short: relative to the folder of the
+ * model's own script (the file of any of `parameters` not `shared`) where it is under it, else its name. Display
+ * alone: what the agent is told names the file whole (`parametersPrompt`).
+ * @param {string | null} source @param {readonly XbfParameter[]} parameters @returns {string}
+ */
+export function parameterFileLabel(source, parameters) {
+  const file = slashed(source);
+  const own = (parameters || []).find(parameter => parameter.reason !== "shared" && parameter.source)?.source;
+  const folder = own ? slashed(own).replace(/[^/]*$/, "") : "";
+  if (folder && file.startsWith(folder) && file.length > folder.length) return file.slice(folder.length);
+  return file.split("/").pop() || "";
+}
 
 /**
  * The values a person chose in the viewer, as the prompt carries them to the agent: one line of plain text, each
- * parameter's value in the code and the one chosen, and the file that declares it, then what the agent does with
- * them ("Parameters chosen in the viewer: wall 2 -> 3.5 (bracket.py), holes 6 -> 8 (bracket.py); set these values
- * in the code and run the script again"), so the line alone says what it means. "" for none.
+ * parameter's value in the code and the one chosen, and the file that declares it by its absolute path, then what
+ * the agent does with them ("Parameters chosen in the viewer: wall 2 -> 3.5 (/work/bracket.py), holes 6 -> 8
+ * (/work/bracket.py); set these values in the code and run the script again"), so the line alone says what it
+ * means. "" for none.
  * @param {readonly XbfParameter[]} parameters @param {Record<string, number>} changed  `changedParameters`'s.
  * @returns {string}
  */
 export function parametersPrompt(parameters, changed) {
   const said = (parameters || []).filter(parameter => Object.hasOwn(changed || {}, parameter.name))
-    .map(parameter => `${parameter.name} ${parameter.value} -> ${changed[parameter.name]}${parameter.source ? ` (${baseName(parameter.source)})` : ""}`);
+    .map(parameter => `${parameter.name} ${parameter.value} -> ${changed[parameter.name]}${parameter.source ? ` (${parameter.source})` : ""}`);
   return said.length ? `Parameters chosen in the viewer: ${said.join(", ")}; set these values in the code and run the script again` : "";
 }

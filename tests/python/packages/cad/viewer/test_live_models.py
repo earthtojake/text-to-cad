@@ -110,7 +110,7 @@ class LiveModelsTest(WorkerCase):
         _ident, xbf = self.built()
         [row] = api.inspect(xbf, query="structure", progress=False)["summary"]["parameters"]
         self.assertEqual((row["name"], row["value"], row["writable"], row["reason"], row["source"]),
-                         ("width", 10.0, True, None, "plate.py"))
+                         ("width", 10.0, True, None, str(xbf.parent / "plate.py")), "its script by its absolute path")
 
     def test_a_failed_build_leaves_the_file_its_page_shows_as_it_was(self) -> None:
         from cad._engine import api
