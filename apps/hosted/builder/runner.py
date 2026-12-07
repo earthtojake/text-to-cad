@@ -57,6 +57,7 @@ import os
 import re
 import resource
 import secrets
+import selectors
 import shutil
 import signal
 import stat
@@ -90,6 +91,8 @@ PIECE_SECONDS = 60.0
 PIECE_RESERVE_SECONDS = 10.0
 # The longest line the pieces' process says (a piece's id is 512 characters at most).
 PIECE_LINE_BYTES = 64 * 1024
+# How often a read of the pieces' process looks whether the run was stopped.
+STOP_TICK_SECONDS = 0.25
 # The folder the pieces' process has for its home: empty, and not its user's to write (the image's is root's).
 HOME = Path("/opt/cad/home")
 # How the pieces' process starts: made one no other process of its user may trace or read the memory of (Linux's
@@ -123,6 +126,76 @@ class Refused(Exception):
 
 class Stopping(Exception):
     """The machine is stopping: a request is answered `503 stopping`, and nothing more runs."""
+
+
+class Hearing:
+    """What the pieces' process says, fed as it comes (`feed`): each line in `said`, each member, `stored` bytes after
+    its line, kept in `spool` at its `at`, until it ends, a line is longer than PIECE_LINE_BYTES or not one, or the
+    members come to more than `most` (0: no most). A member cut where the process stopped is let go (`end`)."""
+
+    def __init__(self, spool: Any, said: list[dict[str, Any]], most: int) -> None:
+        self.spool = spool
+        self.said = said
+        self.left = most or None
+        self.buffer = bytearray()
+        self.line: dict[str, Any] | None = None  # the line whose member is being read
+        self.need = 0
+        self.at = 0
+        self.done = False
+
+    def feed(self, data: bytes) -> bool:
+        """`data`, what came next; whether more is wanted."""
+        self.buffer += data
+        while not self.done:
+            if self.line is not None:
+                take = min(self.need, len(self.buffer))
+                if not take:
+                    return True
+                self.spool.write(self.buffer[:take])
+                del self.buffer[:take]
+                self.need -= take
+                if self.need:
+                    return True
+                line, self.line = self.line, None
+                line["at"] = (self.at, line["stored"])
+                if self.left is not None:
+                    self.left -= line["stored"]
+                self.heard(line)
+                continue
+            end = self.buffer.find(b"\n", 0, PIECE_LINE_BYTES)
+            if end < 0:
+                self.done = len(self.buffer) >= PIECE_LINE_BYTES
+                return not self.done
+            text = bytes(self.buffer[:end + 1])
+            del self.buffer[:end + 1]
+            try:
+                line = json.loads(text)
+            except ValueError:
+                line = None
+            if not isinstance(line, dict):
+                self.done = True
+                break
+            if "stored" in line:
+                stored = line["stored"]
+                if type(stored) is not int or stored <= 0 or (self.left is not None and stored > self.left):
+                    self.done = True
+                    break
+                self.at = self.spool.seek(0, os.SEEK_END)
+                self.line, self.need = line, stored
+                continue
+            self.heard(line)
+        return False
+
+    def heard(self, line: dict[str, Any]) -> None:
+        self.said.append(line)
+        self.done = "complete" in line
+
+    def end(self) -> None:
+        """The process said no more: a member it was saying is let go."""
+        if self.line is not None:
+            self.spool.truncate(self.at)
+            self.line = None
+        self.done = True
 
 
 class Runner:
@@ -470,19 +543,7 @@ class Runner:
                                                           stdout=subprocess.PIPE, stderr=subprocess.DEVNULL,
                                                           start_new_session=True)
         said: list[dict[str, Any]] = []
-        reading = threading.Thread(target=self.heard, args=(process.stdout, said, most), daemon=True)
-        reading.start()
-        try:
-            process.wait(timeout=max(seconds, 0.0))
-        except subprocess.TimeoutExpired:
-            try:
-                os.killpg(process.pid, signal.SIGKILL)
-            except (ProcessLookupError, PermissionError):
-                pass
-            process.wait()
-        reading.join(KILL_GRACE_SECONDS)
-        process.stdout.close()  # type: ignore[union-attr]
-        reading.join()
+        self.listen(process, Hearing(self.spool, said, most), time.monotonic() + max(seconds, 0.0))
         with self.stopping:
             self.process = None
         if self.stopped or not said or said[0] != self.makers:
@@ -499,42 +560,37 @@ class Runner:
             pieces.append(line)
         return pieces, False
 
-    def heard(self, stream: Any, said: list[dict[str, Any]], most: int) -> None:
-        """What the pieces' process says on `stream`, each line in `said`, each member, `stored` bytes after its
-        line, kept in `spool` at its `at`, until it ends, a line is not one, or the members come to more than
-        `most` (0: no most)."""
-        left = most or None
+    def listen(self, process: subprocess.Popen, hearing: "Hearing", deadline: float) -> None:
+        """What `process` says, read from its pipe's own descriptor as it comes, never past `deadline`, nor past a
+        stop of the run, nor waiting on the pipe beyond them: a process the script left may hold the pipe's other end,
+        and the read then ends with the time, never with the pipe. The process is then waited for the time left, and
+        killed (its session) where it has not ended."""
+        assert process.stdout is not None
+        descriptor = process.stdout.fileno()
         try:
-            while True:
-                text = stream.readline(PIECE_LINE_BYTES)
-                if not text.endswith(b"\n"):
-                    return  # the end, or a line cut where the process was stopped
-                line = json.loads(text)
-                if not isinstance(line, dict):
-                    return
-                if "stored" in line:
-                    stored = line["stored"]
-                    if not isinstance(stored, int) or stored <= 0 or (left is not None and stored > left):
-                        return
-                    at = self.spool.seek(0, os.SEEK_END)
-                    need = stored
-                    while need:
-                        chunk = stream.read(min(1 << 20, need))
-                        if not chunk:
-                            break
-                        self.spool.write(chunk)
-                        need -= len(chunk)
-                    if need:  # cut where the process was stopped
-                        self.spool.truncate(at)
-                        return
-                    line["at"] = (at, stored)
-                    if left is not None:
-                        left -= stored
-                said.append(line)
-                if "complete" in line:
-                    return
-        except (OSError, ValueError):
-            return
+            with selectors.DefaultSelector() as selector:
+                selector.register(descriptor, selectors.EVENT_READ)
+                while not self.stopped:
+                    left = deadline - time.monotonic()
+                    if left <= 0:
+                        break
+                    if not selector.select(min(left, STOP_TICK_SECONDS)):
+                        continue
+                    data = os.read(descriptor, 1 << 20)
+                    if not data or not hearing.feed(data):
+                        break
+        except OSError:
+            pass
+        hearing.end()
+        try:
+            process.wait(timeout=max(deadline - time.monotonic(), 0.0))
+        except subprocess.TimeoutExpired:
+            try:
+                os.killpg(process.pid, signal.SIGKILL)
+            except (ProcessLookupError, PermissionError):
+                pass
+            process.wait()
+        process.stdout.close()  # read in this thread alone: nothing else holds its lock
 
     def model(self, found: dict[str, Any]) -> dict[str, Any]:
         """A model's report as a build's result says it."""

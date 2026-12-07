@@ -610,6 +610,76 @@ class RunnerPiecesTest(unittest.TestCase):
             self.assertNotIn("pieces", json.loads(archive.extractfile("report.json").read()))
         self.assertEqual((runner.piece_files, runner.spool), ([], None))
 
+    def test_a_process_the_script_left_holding_their_pipe_holds_them_no_longer_than_their_seconds(self) -> None:
+        # A process the script left may hold the write end of the pipe the pieces' process says them on (opened through
+        # /proc in the moment before that process makes itself undumpable): the pipe never ends while it lives. Here
+        # the pieces' process leaves such a holder itself, in a session of its own, and ends without a last line.
+        from unittest import mock
+
+        module, runner, _ = self.runner()
+        runner.spool = io.BytesIO()
+        (runner.work / "a.xbf").write_bytes(b"xbf")
+        output = {"name": "a.xbf", "kind": "xbf", "bytes": 3, "sha256": hashlib.sha256(b"xbf").hexdigest()}
+        holder = Path(runner.scratch) / "holder"
+        member = b"member bytes"
+        boot = (
+            "import json, os, sys, time\n"
+            "say = sys.stdout.buffer\n"
+            "say.write(json.dumps({'mesher': '0' * 20, 'structurer': '1' * 20}).encode() + b'\\n')\n"
+            f"say.write(json.dumps({{'kind': 'mesh', 'id': 'k@T', 'bytes': 1, 'sha256': '0' * 64, 'stored': {len(member)}}}).encode() + b'\\n')\n"
+            f"say.write({member!r}); say.flush()\n"
+            "if os.fork() == 0:\n"
+            "    os.setsid()\n"
+            f"    open({str(holder)!r}, 'w').write(str(os.getpid()))\n"
+            "    time.sleep(60)\n"
+            "    os._exit(0)\n"
+            "time.sleep(0.5)\n"
+        )
+
+        def gone() -> None:
+            try:
+                os.kill(int(holder.read_text()), signal.SIGKILL)
+            except (OSError, ValueError):
+                pass
+        self.addCleanup(gone)
+        started = time.monotonic()
+        with mock.patch.object(module, "BOOT", boot):
+            made = runner.collect(output, [], 0, 3.0)
+        took = time.monotonic() - started
+        self.assertTrue(holder.exists(), "the holder was left")
+        os.kill(int(holder.read_text()), 0)  # and still holds the pipe
+        self.assertLess(took, 3.0 + 2.0, "ended within its seconds, the pipe still held")
+        self.assertGreaterEqual(took, 2.5, "read until its seconds were over, the pipe never ending")
+        self.assertIsNotNone(made)
+        pieces, complete = made
+        self.assertFalse(complete)
+        self.assertEqual([(piece["id"], piece["at"]) for piece in pieces], [("k@T", (0, len(member)))])
+        self.assertEqual(runner.spool.getvalue(), member)
+
+    def test_what_they_say_is_heard_however_it_comes_in_parts(self) -> None:
+        module = runner_module()
+        member = bytes(range(256)) * 3
+        said = (json.dumps({"mesher": "m"}).encode() + b"\n"
+                + json.dumps({"kind": "mesh", "id": "a", "stored": len(member)}).encode() + b"\n" + member
+                + json.dumps({"complete": True}).encode() + b"\n" + b"after")
+        for size in (1, 7, 100, len(said)):
+            with self.subTest(size=size):
+                spool, lines = io.BytesIO(b"before"), []
+                hearing = module.Hearing(spool, lines, 0)
+                wanted = [hearing.feed(said[at:at + size]) for at in range(0, len(said), size)]
+                self.assertFalse(wanted[-1])
+                self.assertEqual([line.get("id") for line in lines], [None, "a", None])
+                self.assertEqual(lines[1]["at"], (6, len(member)))
+                self.assertEqual(spool.getvalue(), b"before" + member)
+        # Cut in a member: let go. Past `most`, or a line too long: no more is heard.
+        spool, lines = io.BytesIO(), []
+        hearing = module.Hearing(spool, lines, 0)
+        self.assertTrue(hearing.feed(said[:len(said) // 2]))
+        hearing.end()
+        self.assertEqual(spool.getvalue(), b"")
+        self.assertFalse(module.Hearing(io.BytesIO(), [], 10).feed(said))
+        self.assertFalse(module.Hearing(io.BytesIO(), [], 0).feed(b"x" * module.PIECE_LINE_BYTES))
+
     def test_what_a_script_leaves_in_its_user_s_home_runs_in_no_process_that_makes_pieces(self) -> None:
         # A script can write its user's site (`~/.local/lib/pythonX.Y/site-packages`): a `.pth` there runs in every
         # Python its user starts with that home and its user site on (`-P` keeps it on). The pieces' process starts
