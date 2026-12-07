@@ -673,7 +673,8 @@ def _source(source: Any) -> dict[str, Any]:
         raise ExportRefused(f"{web_link(text)} is a link: name its file here (the cad command reads a link)")
     path = Path(text).resolve()
     if path.suffix.lower() not in SOURCES + MESHES:
-        raise ExportRefused(f"{path.name} is no document: an export reads an .xbf, a .step or a mesh "
+        named = text if text == path.name else path  # as typed where that is its name alone (an id), else absolute
+        raise ExportRefused(f"{named} is no document: an export reads an .xbf, a .step or a mesh "
                             f"({', '.join(MESHES)}){_run_first(text, 'export')}")
     if not path.is_file():
         raise ExportRefused(f"no document {path}")
@@ -1215,7 +1216,7 @@ def check(source: Any, check: dict[str, Any], measured: Callable[..., dict[str, 
     source = _called(source, True)
     spec = _source(source)
     if "path" in spec and Path(spec["path"]).suffix.lower() in MESHES:
-        raise ExportRefused(f"{Path(spec['path']).name} is a mesh: its check is measured from its triangles")
+        raise ExportRefused(f"{spec['path']} is a mesh: its check is measured from its triangles")
     path = Path(spec["path"]) if "path" in spec else _file_of(spec["id"], source)
     if path is None:
         raise ExportRefused(f"{source.name} has no file to check: save it as an .xbf (cad.save(shape, "
@@ -1555,7 +1556,7 @@ def _inspected(source: Any, ref: str | None, query: str | None, progress: Callab
             raise EngineError(_no_closure(path))
         writer, found = previous.scan(path)
         if found is None:
-            raise EngineError(f"{path.name} holds no build closure"
+            raise EngineError(f"{path} holds no build closure"
                               + (f" (written by {writer})" if writer else ": no engine wrote it"))
         return json.loads(found)
     if ref is not None:
@@ -1626,7 +1627,7 @@ def _inspected(source: Any, ref: str | None, query: str | None, progress: Callab
         try:
             facts = get("element", key=prototype["key"], kind=hit.kind, ordinal=hit.ordinal)
         except refs.RefError as error:  # an ordinal past the part's elements
-            raise refs.RefError(str(error).replace("the part", hit.path or os.path.basename(str(path)), 1)) from None
+            raise refs.RefError(str(error).replace("the part", hit.path or str(path), 1)) from None
         if not isinstance(path, Path):
             facts.setdefault("made_by", None)  # a model's: what made it is its file's record to say (``provenance``)
         found.append({"ref": hit.ref, "path": hit.path, "part": prototype["name"],
@@ -1714,7 +1715,7 @@ def _mesh(path: Path, named: str, query: str) -> Facts:
                 f"`{COMMAND} viewer {path}` shows it" if path.suffix.lower() == ".glb" else
                 f"inspect reads nothing more of it: `{COMMAND} viewer {path}` shows it, and the document it "
                 "was exported from, inspected, tells the rest")
-        raise ValueError(f"{path.name} is a mesh: it has no B-rep for a ref to name and no build closure (only an "
+        raise ValueError(f"{path} is a mesh: it has no B-rep for a ref to name and no build closure (only an "
                          f".xbf carries one); {said}")
     from cad._engine.formats.glb import _COMPRESSED, read_glb
     from cad._engine.formats.gltf import _chunks
@@ -1767,7 +1768,7 @@ def _no_closure(path: Path) -> str:
     it -- cad's own export among them -- and what to inspect instead."""
     from cad._engine.said import COMMAND
 
-    return (f"{path.name} holds no build closure: a STEP file carries none, only an .xbf does; inspect the model's "
+    return (f"{path} holds no build closure: a STEP file carries none, only an .xbf does; inspect the model's "
             f".xbf for its closure, or name a ref in the file ({COMMAND} inspect {path} REF)")
 
 

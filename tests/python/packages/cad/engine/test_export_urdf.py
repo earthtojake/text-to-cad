@@ -375,7 +375,7 @@ class HandBuiltTest(_Folder):
     def test_urdf_is_the_kind_and_a_mesh_file_is_no_source_of_one(self) -> None:
         self.assertEqual(kind_of("robot.URDF"), "urdf")
         self.assertEqual(refused("part.stl", "robot.urdf"),
-                         "part.stl is a mesh: it has no B-rep, and no URDF export is made from one")
+                         f"{Path('part.stl').resolve()} is a mesh: it has no B-rep, and no URDF export is made from one")
         # A robot format cad does not write is refused as any unknown suffix is, before anything is described.
         with self.assertRaisesRegex(ExportRefused, r"^robot\.sdf: an export is one of .*\.urdf$"):
             kind_of("robot.sdf")

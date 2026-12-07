@@ -676,7 +676,7 @@ def resolve_structure(structure: dict[str, Any], ref: str, document: Path | None
         held = prototypes[node.payload["prototype"]].get(f"{kind}Names") or {}
         return {int(ordinal): text for ordinal, text in held.items()}
 
-    shown = os.path.basename(str(document)) if document is not None else str(structure.get("name") or "the document")
+    shown = str(Path(document).resolve()) if document is not None else str(structure.get("name") or "the document")
     folds = (lambda node: table(prototypes[node.payload["prototype"]]["key"])) if table is not None else None
     return resolve(root, selectors, _Names(named, lambda _node, _kind: None, folds), shown)
 

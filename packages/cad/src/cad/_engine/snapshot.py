@@ -973,7 +973,7 @@ def _snapshot(document: Path, out: Path, *, display: dict[str, Any] | None, came
     size = size or (view.size if view is not None and view.size else DEFAULT_SIZE)
     still = Still(display, framed, exact, preview, tuple(size), pose, annotation, measurements)
     if suffix in MESHES and pose is not None:
-        raise SnapshotRefused(f"--pose poses a document's mechanism; {document.name} is a mesh and has none", part="pose")
+        raise SnapshotRefused(f"--pose poses a document's mechanism; {document.resolve()} is a mesh and has none", part="pose")
     if not out.parent.is_dir():
         out.parent.mkdir(parents=True, exist_ok=True)
     return _still(document, out, still, daemon, source, started, progress)
@@ -1266,7 +1266,7 @@ def job_pictures(job: Any, source: Any = None, *, folder: Any = None, display: A
         if isinstance(posed, str):
             posed = parse_pose(posed)
         if posed is not None and document.suffix.lower() in MESHES:
-            raise SnapshotRefused(f"{where}: --pose poses a document's mechanism; {document.name} is a mesh and has none")
+            raise SnapshotRefused(f"{where}: --pose poses a document's mechanism; {document.resolve()} is a mesh and has none")
         outputs = view.get("outputs")
         if not isinstance(outputs, list) or not outputs:
             raise SnapshotRefused(f"{where}.outputs lists the pictures it writes, at least one")

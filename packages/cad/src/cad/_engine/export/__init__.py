@@ -219,7 +219,7 @@ def refused(source: Any, destination: Any) -> str | None:
     if source.suffix.lower() not in MESHES:
         return None
     if kind in ("xbf", "step", "dxf", "mjcf", "urdf"):
-        return f"{source.name} is a mesh: it has no B-rep, and no {LABELS[kind]} export is made from one"
+        return f"{source.resolve()} is a mesh: it has no B-rep, and no {LABELS[kind]} export is made from one"
     if kind == kind_of(source):
         article = "an" if kind == "stl" else "a"
         return f"{article} {LABELS[kind]} is not written from another {LABELS[kind]}: the file already is one"
@@ -375,7 +375,7 @@ class Source:
                          "kind": kind, "prototypes": [], "instances": [], "tree": {"name": path.stem, "children": []}}
             return cls(structure, {}, path=path, mesh=kind)
         if suffix not in SOURCES:
-            raise ExportRefused(f"{path.name} is no document: an export reads an .xbf, a .step or a mesh "
+            raise ExportRefused(f"{path} is no document: an export reads an .xbf, a .step or a mesh "
                                 f"({', '.join(MESHES)})")
         from cad._engine import document
 
@@ -759,7 +759,7 @@ def prepare(document: Any, kind: str | None, path: Any, tolerance: float | None 
     if kind not in KINDS:
         raise ExportRefused(f"no export {kind!r}; the kinds are {', '.join(KINDS)}")
     if path.suffix.lower() not in KINDS[kind].suffixes:
-        raise ExportRefused(f"{path.name}: a {kind} export ends in {' or '.join(KINDS[kind].suffixes)}")
+        raise ExportRefused(f"{path.resolve()}: a {kind} export ends in {' or '.join(KINDS[kind].suffixes)}")
     tolerance = tolerance_of(tolerance, [path])
     angle = angle_of(angle, [path])
     zero = zero_of(zero, [path])
@@ -786,7 +786,7 @@ def prepare(document: Any, kind: str | None, path: Any, tolerance: float | None 
     # A file read: an .xbf to another .xbf is a copy of its document (``cad export a.xbf b.xbf``), never over its
     # own file.
     if (tolerance is not None or angle is not None) and source.mesh:
-        raise ExportRefused(f"{source.name} is a mesh: its triangles are the file's, and no tolerance or angle "
+        raise ExportRefused(f"{source.path or source.name} is a mesh: its triangles are the file's, and no tolerance or angle "
                             "meshes it again")
     if source.mesh and source.meshes is None and source.path is not None:
         return Prepared(path, kind, None, None, None, _converted(source.path, kind), [], [])

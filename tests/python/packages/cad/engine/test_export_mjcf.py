@@ -249,7 +249,7 @@ class HandBuiltTest(_Folder):
     def test_xml_and_mjcf_are_the_kind_and_a_mesh_file_is_no_source_of_one(self) -> None:
         self.assertEqual((kind_of("robot.xml"), kind_of("robot.MJCF")), ("mjcf", "mjcf"))
         self.assertEqual(refused("part.stl", "robot.xml"),
-                         "part.stl is a mesh: it has no B-rep, and no MJCF export is made from one")
+                         f"{Path('part.stl').resolve()} is a mesh: it has no B-rep, and no MJCF export is made from one")
         (self.folder / "part.glb").write_bytes(b"glTF")  # refused by its suffix, before it is read
         with self.assertRaisesRegex(ExportRefused, "no MJCF export is made from one"):
             api.export(self.folder / "part.glb", self.folder / "robot.xml", daemon=False, progress=False)

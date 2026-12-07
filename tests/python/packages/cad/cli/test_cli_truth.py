@@ -273,7 +273,8 @@ class VerbsTest(unittest.TestCase):
         self.assertEqual(self.cli("export", self.box, str(self.folder / "box.step")).returncode, 0)
         closure = self.cli("inspect", "box.step", "--query", "closure")
         self.assertEqual(closure.returncode, 1)
-        self.assertEqual(closure.stderr, "python -m cad._cli.engine_verbs inspect: box.step holds no build closure: a STEP file "
+        self.assertEqual(closure.stderr, f"python -m cad._cli.engine_verbs inspect: {self.folder / 'box.step'} holds no build "
+                                         "closure: a STEP file "
                                          "carries none, only an .xbf does; inspect the model's .xbf for its closure, or "
                                          f"name a ref in the file (cad inspect {self.folder / 'box.step'} REF)\n")
         summary = self.cli("inspect", "box.step")
@@ -357,7 +358,8 @@ class MeshTest(unittest.TestCase):
             "closure     none: a mesh carries none, only an .xbf does"]))
         refused = inspect("rotor.stl")
         self.assertEqual(refused.returncode, 2)
-        self.assertEqual(refused.stderr, "python -m cad._cli.engine_verbs inspect: rotor.stl is a mesh: it has no B-rep for a "
+        self.assertEqual(refused.stderr, f"python -m cad._cli.engine_verbs inspect: {here / 'rotor.stl'} is a mesh: it has no "
+                                         "B-rep for a "
                                          "ref to name and no build closure (only an .xbf carries one); inspect reads "
                                          f"nothing more of it: `cad viewer {here / 'rotor.stl'}` shows it, and the document it "
                                          "was exported from, inspected, tells the rest\n")

@@ -172,9 +172,9 @@ class WhereTest(unittest.TestCase):
         self.assertEqual((weighed["ref"], weighed["parts"], weighed["path"]), ("hand/finger.3", 1, "hand/finger.3"))
         self.assertEqual(json.loads(self.where("hand").stdout)["unweighed"],
                          ["hand/palm", "hand/finger.1", "hand/finger.2", "hand/finger.3"])
-        for ref, said in (("finger", "finger names 3 occurrences in hand.xbf: hand/finger.1, hand/finger.2, "
-                                     "hand/finger.3"),
-                          ("finger_2/face 1", "hand.xbf has no part or assembly finger_2"),
+        for ref, said in (("finger", f"finger names 3 occurrences in {self.folder / 'XBF' / 'hand.xbf'}: hand/finger.1, "
+                                     "hand/finger.2, hand/finger.3"),
+                          ("finger_2/face 1", f"{self.folder / 'XBF' / 'hand.xbf'} has no part or assembly finger_2"),
                           ("hand/finger.2/face 99", "hand/finger.2 has no face 99 (it has 8)")):
             refused = self.where(ref)
             self.assertEqual(refused.returncode, 2, refused.stdout)

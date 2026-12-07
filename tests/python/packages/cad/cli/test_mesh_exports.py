@@ -10,6 +10,7 @@ from __future__ import annotations
 import builtins
 import json
 import os
+import re
 import shutil
 import struct
 import subprocess
@@ -238,7 +239,8 @@ class NamesAndColoursSurvive(MeshExportTestCase):
 class WhatIsRefused(MeshExportTestCase):
     def test_a_mesh_makes_no_b_rep_and_no_file_of_its_own_kind(self) -> None:
         cube = stl(self.folder / "cube.stl")
-        for destination, words in (("cube.step", "cube.stl is a mesh: it has no B-rep, and no STEP export is made from one"),
+        for destination, words in (("cube.step", re.escape(f"{self.folder / 'cube.stl'} is a mesh: it has no B-rep, and no "
+                                                           "STEP export is made from one")),
                                    ("cube.xbf", "no xbf export is made from one"),
                                    ("cube.dxf", "no DXF export is made from one"),
                                    ("again.stl", "an STL is not written from another STL")):
