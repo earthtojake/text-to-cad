@@ -252,7 +252,9 @@ async function compile(wasm) {
  * The page's view core.
  * @param {object} options
  * @param {() => Promise<{ id?: string, wasm: () => Promise<Response | ArrayBuffer | Uint8Array> }>} options.load
- *   The module: `wasm` fetches its bytes (`id`, its manifest's digest, is only said where it differs from theirs).
+ *   The module: `wasm` fetches its bytes; `id`, the SHA-256 its manifest names, names it before they come (they
+ *   must be the bytes it names, else the core runs none of them), so a page reads what is kept of a document under
+ *   it without fetching the module.
  * @param {number} [options.workers]  The most Workers meshing one document at once (`defaultViewCoreWorkers`).
  * @param {() => Worker} [options.createWorker]  A Worker of the module's web host.
  * @param {number} [options.idleMs]
@@ -293,17 +295,29 @@ export function createViewCore({ load, workers: most = defaultViewCoreWorkers(),
   const refusal = () => probed || (probed = Promise.resolve(probe()).then((refused) => (refused ? Object.assign(viewCoreUnavailable(
     refused.blocked === "wasm" ? `this page does not allow WebAssembly to run (${refused.detail}).`
       : `this page does not allow its Worker to start (${refused.detail}).`), { blocked: refused.blocked }) : null)));
+  let manifest = null;
+  /** What the module is (`load`), asked once: the SHA-256 its manifest names, where it names one, and its bytes. */
+  const loaded = () => manifest || (manifest = Promise.resolve().then(load));
+  /** The SHA-256 the manifest names, or "" where it names none. */
+  const namedOf = what => (typeof what?.id === "string" && /^[0-9a-f]{64}$/.test(what.id) ? what.id : "");
   let fetched = null;
   /** The module's bytes, fetched once: the response (for a streamed compile) and a copy hashed beside it. */
   // (What the module is named by needs no Worker: a page that cannot run one is refused at `blocked()`, before this.)
   const fetchModule = () => fetched || (fetched = (async () => {
     if (typeof WebAssembly !== "object") throw viewCoreUnavailable("it has no WebAssembly.");
-    let wasm;
-    try { wasm = await (await load()).wasm(); } catch (error) { throw viewCoreUnavailable(`its module could not be fetched (${error?.message || error}).`, error); }
+    let what, wasm;
+    try { what = await loaded(); wasm = await what.wasm(); } catch (error) { throw viewCoreUnavailable(`its module could not be fetched (${error?.message || error}).`, error); }
     if (typeof Response !== "undefined" && wasm instanceof Response && !wasm.ok) throw viewCoreUnavailable(`its module's request answered ${wasm.status}.`);
     const copy = typeof Response !== "undefined" && wasm instanceof Response ? wasm.clone().arrayBuffer() : Promise.resolve(wasm);
-    // The cache is named by the bytes instantiated, never by what a manifest said of them.
-    const id = copy.then(bytes => crypto.subtle.digest("SHA-256", bytes)).then(hash => Array.from(new Uint8Array(hash), b => b.toString(16).padStart(2, "0")).join(""));
+    // The cache is named by the bytes instantiated: those the manifest names, which the core runs no others than
+    // (`module`), or, where it names none, their own digest.
+    const named = namedOf(what);
+    const id = copy.then(bytes => crypto.subtle.digest("SHA-256", bytes)).then((hash) => {
+      const digest = Array.from(new Uint8Array(hash), b => b.toString(16).padStart(2, "0")).join("");
+      if (named && digest !== named) throw viewCoreUnavailable(`its module is not the one its manifest names (its SHA-256 is ${digest}, not ${named}).`);
+      return digest;
+    });
+    id.catch(() => {});
     return { wasm, id };
   })());
   let compiled = null;
@@ -313,16 +327,19 @@ export function createViewCore({ load, workers: most = defaultViewCoreWorkers(),
     if (missing) throw viewCoreUnavailable(missing);
     const refused = await refusal();
     if (refused) throw refused;
-    const { wasm } = await fetchModule();
+    const { wasm, id } = await fetchModule();
     const started = now();
+    let made;
     try {
-      const made = await compile(wasm);
+      made = await compile(wasm);
       stats.compileMs = Math.round(now() - started);
-      return made;
     } catch (error) {
       // A page whose policy allows no compiling of WebAssembly says so here (a CompileError, or the policy's own).
       throw viewCoreUnavailable(`its module did not compile (${error?.message || error}).`, error);
     }
+    // Run only as the bytes it is named by: what it derives is kept under that name.
+    await id;
+    return made;
   })());
 
   // ---- Workers ---------------------------------------------------------------------------------------------------
@@ -695,8 +712,9 @@ export function createViewCore({ load, workers: most = defaultViewCoreWorkers(),
 
   return {
     stats,
-    /** The SHA-256 of the module's bytes (what a cache of its answers is named by): fetched, not compiled. */
-    async id() { return (await fetchModule()).id; },
+    /** The SHA-256 of the module's bytes (what a cache of its answers is named by): the one its manifest names, read
+     * without the module (`load`), else its bytes', fetched, not compiled. */
+    async id() { return namedOf(await loaded().catch(() => null)) || (await fetchModule()).id; },
     /** Whether this page's policy refuses the core (cheap: no module fetched): null, or the error it is refused with. */
     blocked: async () => { const missing = supported(); return missing ? viewCoreUnavailable(missing) : refusal(); },
     /** Whether this page can run the core: null, or the error every call is refused with. */
@@ -815,7 +833,8 @@ const hexOf = buffer => Array.from(new Uint8Array(buffer), byte => byte.toString
 
 /**
  * The page's view core over `fetchImpl`, read under `origin`
- * (`VIEW_CORE_PATH`): the manifest when the first document opens, the module when the core is first asked something.
+ * (`VIEW_CORE_PATH`): the manifest when the first document opens, which names the module (`id`), and the module when
+ * the core is first asked something: never for a document whose every piece a store holds.
  * `keep`: the module's bytes are kept in the browser's store (`xbfCache.js`), for a page whose fetch the
  * browser's HTTP cache does not see (the CAD app's, through its tunnel); a page that fetches it itself leaves that to
  * the browser, which keeps the module, and the code it compiled from it, by its immutable name.

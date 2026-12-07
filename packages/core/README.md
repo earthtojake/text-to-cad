@@ -271,7 +271,9 @@ web's one stream per tab, `client/eventStream.js`; the CAD app's sync); a share'
 The core is one per client (`createViewCoreAt`, `lib/xbf/libcad.js`): its module is beside the page
 (`/libcad/manifest.json`, naming the module by its digest, `libcad.<16 hex>.wasm`, and its SHA-256: cad's server
 serves them from the libcad package, the share service from the viewer's build, which puts a copy there), read with
-the client's fetch, so the CAD app reads it through its tunnel a range at a time. Its HTTP adapter owns the protocol;
+the client's fetch, so the CAD app reads it through its tunnel a range at a time. The manifest's SHA-256 names the
+module before its bytes come, so a page asks its stores under it at once and fetches the module only to derive a piece
+none holds; the core runs no bytes but those it names. Its HTTP adapter owns the protocol;
 renderers consume documents and what their readers make of them.
 
 A kernel document is read in the page (`loadXbfDocument(document, { core })`) a piece at a time: its structure, each

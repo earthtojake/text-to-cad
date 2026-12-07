@@ -21,7 +21,7 @@ import { applySceneRig, renderWithSceneRig, sceneRigFor } from "../viewer/sceneR
 import { createXbfCache } from "./xbfCache.js";
 import { loadXbfDocument, placeXbfFacts } from "./xbfDocument.js";
 import { ENGINE_ENVIRONMENT, engine as served, fakeCore } from "./__fixtures__/served.js";
-import { VIEW_CORE_UNREADABLE } from "./libcad.js";
+import { VIEW_CORE_UNREADABLE, createViewCore } from "./libcad.js";
 import { ENGINE_LOOK } from "./look.generated.js";
 import { parseXbfLook, provideXbfLookEnvironment, xbfLookRig, xbfLookSurface, xbfLookXrayRig, xbfLookXraySurface } from "./xbfLook.js";
 import { XBF_EDGE_CLASS, readXbmPart, xbmTriangleFaceRows, xbmUnmeshedFaces } from "./xbm.js";
@@ -332,6 +332,25 @@ test("a store a page may not write to is read alone; one that fails, or a core t
   const v4 = await read(unnamed, { cache: browser() });
   assert.deepEqual([v4.parts.size, untouched.asked], [2, []]);
   v4.release();
+});
+
+test("a document whose every piece its store holds is drawn before, and without, any byte of the view core's module", async () => {
+  // The page's own core, named by its manifest: what its store keeps is read under that name, and the module is
+  // fetched only for a piece none holds (none here).
+  const id = "ab".repeat(32);
+  let fetched = 0;
+  const core = createViewCore({ probe: async () => null, createWorker: () => { throw new Error("nothing is derived here"); },
+    load: async () => ({ id, wasm: async () => { fetched += 1; throw new Error("not fetched here"); } }) });
+  const mesh = key => `${key}@${STRUCTURE.tessellation ?? ""}`;
+  const disk = diskStore({ writes: false, held: new Map([
+    [`${id}/structure/${STRUCTURE_ID}`, new TextEncoder().encode(JSON.stringify(STRUCTURE)).buffer],
+    [`${id}/mesh/${mesh(PLATE.key)}`, partBytes(PLATE.key)], [`${id}/mesh/${mesh(PEG.key)}`, partBytes(PEG.key)]]) });
+  const document = engineWith(disk).served;
+  const drawn = await loadXbfDocument(document, { core, cache: browser(), look: null });
+  assert.deepEqual([drawn.load.structureFrom, drawn.load.from, drawn.load.opened, drawn.parts.size, fetched],
+    ["disk", { memory: 0, browser: 0, disk: 2, core: 0 }, false, 2, 0]);
+  drawn.release();
+  core.dispose();
 });
 
 test("a file its backend gives no version is opened every time, its structure kept nowhere; what was meshed before a part failed is kept", async () => {

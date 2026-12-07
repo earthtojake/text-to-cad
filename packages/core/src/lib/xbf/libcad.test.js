@@ -99,11 +99,32 @@ test("a request's deadline grows with the document: a STEP's read most, an expor
   assert.equal(deadlineOf("exportBytes", 10 * 2 ** 20), 330_000);
 });
 
-test("the cache is named by the bytes the module was fetched as, not by what a manifest says of them", async () => {
-  const view = createViewCore({ probe: allowed, createWorker: fakeWorkers().createWorker,
-    load: async () => ({ id: "what-a-manifest-said", wasm: async () => EMPTY_MODULE }) });
-  assert.equal(await view.id(), createHash("sha256").update(EMPTY_MODULE).digest("hex"));
-  view.dispose();
+test("the module is named by the SHA-256 its manifest names, before its bytes come, and runs only as those bytes", async () => {
+  const digest = createHash("sha256").update(EMPTY_MODULE).digest("hex");
+  const named = (id) => {
+    let fetches = 0;
+    const view = createViewCore({ probe: allowed, createWorker: fakeWorkers().createWorker,
+      load: async () => ({ id, wasm: async () => { fetches += 1; return EMPTY_MODULE; } }) });
+    return { view, fetches: () => fetches };
+  };
+  // A page reads what is kept under the module's name with no byte of the module fetched.
+  const same = named(digest);
+  assert.equal(await same.view.id(), digest);
+  assert.equal(same.fetches(), 0);
+  assert.equal(await same.view.unavailable(), null);
+  same.view.dispose();
+  // Bytes other than those the manifest names are never run: nothing is derived under a name not theirs.
+  const other = named("ab".repeat(32));
+  assert.equal(await other.view.id(), "ab".repeat(32));
+  assert.match((await other.view.unavailable())?.message ?? "", /not the one its manifest names/);
+  other.view.dispose();
+  // A manifest that names none (or not a SHA-256): the bytes' own, fetched, not compiled.
+  for (const id of [undefined, "what-a-manifest-said"]) {
+    const unnamed = named(id);
+    assert.equal(await unnamed.view.id(), digest);
+    assert.equal(unnamed.fetches(), 1);
+    unnamed.view.dispose();
+  }
 });
 
 test("each document its own Worker and instance; a large one's parts spread to helpers, which let their copies go", async () => {
