@@ -56,7 +56,8 @@ KINDS = {"structure": 256 * 2**20, "mesh": 256 * 2**20, "fact": 2**20}
 #: The most pieces one read may ask for, and the longest name one may have.
 IDS = 256
 ID_LENGTH = 512
-#: The most bytes one read's answer carries before the pieces after are left for the next read (``LATER``).
+#: The most bytes one read's answer carries, its lengths among them, before a piece that would pass them is left for
+#: the next read (``LATER``) with every name after it, the answer's first piece but.
 ANSWER_BYTES = 32 * 2**20
 #: In an answer, in place of a piece's length: none is held; not looked for in this answer, ask again.
 NONE = 0xFFFFFFFF
@@ -131,19 +132,23 @@ class Store:
 
 def answer(store: Store, kind: str, idents: list[str]) -> bytes:
     """Each of ``idents``' pieces of ``kind``, in order, as one answer: four bytes, little-endian -- the piece's
-    length, ``NONE`` where none is held, or ``LATER`` once the answer holds ``ANSWER_BYTES`` (asked for again, it is
-    looked for then) -- then the piece's bytes."""
+    length, ``NONE`` where none is held, or ``LATER`` -- then the piece's bytes. A piece that would take the answer,
+    its lengths among them, past ``ANSWER_BYTES`` is left for the next read (``LATER``), and every name after it, but
+    the answer's first piece: asked for again, it is looked for then."""
     out: list[bytes] = []
-    held = 0
+    size = 0
+    pieces = 0
+    later = False
     for ident in idents:
-        if held >= ANSWER_BYTES:
-            out.append(_LENGTH.pack(LATER))
-            continue
-        found = store.get(kind, ident)
-        if found is None or len(found) >= LATER:
-            out.append(_LENGTH.pack(NONE))
+        found = None if later else store.get(kind, ident)
+        if found is not None and len(found) < LATER and pieces and size + 4 + len(found) > ANSWER_BYTES:
+            later = True
+        if later or found is None or len(found) >= LATER:
+            out.append(_LENGTH.pack(LATER if later else NONE))
+            size += 4
             continue
         out.append(_LENGTH.pack(len(found)))
         out.append(found)
-        held += len(found)
+        size += 4 + len(found)
+        pieces += 1
     return b"".join(out)

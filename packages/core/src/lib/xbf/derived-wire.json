@@ -3,11 +3,12 @@
     "What a page and every server that keeps what pages derive of kernel documents hold alike: the names pieces are",
     "kept and asked for by (`names`), and one read of them, `GET <route>?producer=&kind=&id=...` (`reads`): with `held`",
     "kept for `producer`, each read's status and, for a 200, its answer's bytes (hex): per name four bytes,",
-    "little-endian, of the piece's length (4294967295: none held; 4294967294: left for the next read, once the answer",
-    "holds `answer_bytes`), then its bytes. A read names `producer` unless it says another, and `many`",
-    "names (`n0`, `n1`, ...) where it says so. Held to it: the page's names and its client (packages/core:",
-    "xbfDocument.js, derivedClient.js) and the local viewer's store and names (cad._viewer.derived,",
-    "cad._engine.giving)."
+    "little-endian, of the piece's length (4294967295: none held; 4294967294: left for the next read, as is each name",
+    "after a piece that would take the answer, its lengths among them, past `answer_bytes`, the answer's first piece",
+    "but), then its bytes. A read names `producer` unless it says another, and `many` names (`n0`, `n1`, ...) where it",
+    "says so. Held to it: the page's names and its client (packages/core: xbfDocument.js, derivedClient.js), the local",
+    "viewer's store and names (cad._viewer.derived, cad._engine.giving) and the hosted service's pieces",
+    "(apps/hosted: api/pieces.ts)."
   ],
   "producer": "abababababababababababababababababababababababababababababababab",
   "limits": {
@@ -100,7 +101,7 @@
       "answer": ""
     },
     {
-      "about": "past the answer's bytes, each piece after is left for the next read",
+      "about": "a piece that would take the answer past its bytes is left for the next read, and each after it; the first is answered whatever its length",
       "answer_bytes": 12,
       "kind": "mesh",
       "ids": [
@@ -109,7 +110,7 @@
         "none@0.25-28.5"
       ],
       "status": 200,
-      "answer": "0b0000006d657368206f66206f6e650f000000746865206d657368206f662074776ffeffffff"
+      "answer": "0b0000006d657368206f66206f6e65fefffffffeffffff"
     },
     {
       "about": "another module's page is refused",

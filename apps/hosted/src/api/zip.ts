@@ -262,7 +262,8 @@ async function* rangesOf(at: ManifestFile["at"], from: number, to: number, read:
   }
 }
 
-async function bytesOf(at: ManifestFile["at"], from: number, to: number, read: PackRead): Promise<Uint8Array> {
+/** The bytes `from` to `to` of the member that `at`'s ranges hold, as one array. */
+export async function bytesOf(at: ManifestFile["at"], from: number, to: number, read: PackRead): Promise<Uint8Array> {
   const bytes = new Uint8Array(to - from);
   let filled = 0;
   for await (const piece of rangesOf(at, from, to, read)) {
@@ -449,7 +450,7 @@ const CRC_TABLE = Uint32Array.from({ length: 256 }, (_, byte) => {
 });
 
 /** The CRC-32 of `bytes` following bytes whose CRC-32 is `crc`. */
-function crc32(bytes: Uint8Array, crc = 0): number {
+export function crc32(bytes: Uint8Array, crc = 0): number {
   let value = ~crc;
   for (let index = 0; index < bytes.byteLength; index += 1) value = CRC_TABLE[(value ^ bytes[index]) & 0xFF] ^ (value >>> 8);
   return ~value >>> 0;

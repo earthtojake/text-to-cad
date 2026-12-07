@@ -1,12 +1,16 @@
+import { SELF } from "cloudflare:test";
 import { env } from "cloudflare:workers";
-import { describe, expect, it } from "vitest";
+import { afterEach, describe, expect, it } from "vitest";
 
+import WIRE from "../../../packages/core/src/lib/xbf/derived-wire.json";
+import { answering, crc32Combine } from "../src/api/pieces";
 import { newId } from "../src/ids";
 import { type BuildJob, pageModule, runBuild } from "../src/objects/runs";
-import { at, HostedStorage, type ManifestFile } from "../src/storage";
-import { inflated, joinable, ORIGIN, pushed, sha256 } from "./hosted";
+import { at, HostedStorage, type ManifestFile, type PiecesIndex } from "../src/storage";
+import { call, crc32, inflated, joinable, manifestOf, ORIGIN, packed, pushed, sha256, upload } from "./hosted";
 import { fresh, machine } from "./machine";
 import { ran } from "./main";
+import { tokenOf, tool } from "./mcp";
 
 const PRODUCER = "ab".repeat(32);
 const UTF8 = new TextEncoder();
@@ -168,5 +172,183 @@ describe("a build's pieces", () => {
   it("names the page's module by its view core's manifest", async () => {
     expect(await pageModule(served(PRODUCER))).toBe(PRODUCER);
     expect(await pageModule(served(null))).toBeNull();
+  });
+});
+
+// ---- the read routes ---------------------------------------------------------------------------------------------
+
+const ANSWER_BYTES = answering.answerBytes;
+afterEach(() => {
+  answering.answerBytes = ANSWER_BYTES;
+});
+
+const fromHex = (text: string) => Uint8Array.from(text.match(/../g) ?? [], (byte) => parseInt(byte, 16));
+const toHex = (bytes: Uint8Array) => [...bytes].map((byte) => byte.toString(16).padStart(2, "0")).join("");
+// Members as the machine makes them (`cad._internal.pieces.joinable`, zlib at level 6) of "mesh of one" and "the
+// mesh of two": deflate's own blocks, not stored ones.
+const MADE: Record<string, string> = {
+  "6d657368206f66206f6e65": "1f8b08000000000000ffca4d2dce50c84f53c8cf4b05000000ffff0300da175b080b000000",
+  "746865206d657368206f662074776f": "1f8b08000000000000ff2ac94855c84d2dce50c84f532829cf07000000ffff03002335e0e70f000000",
+};
+
+/** A document of the account's own, committed with the pieces `held` (by kind, each id's bytes in hex) made for
+ * `producer`, each its member as the machine makes it, all in one pack: its id. */
+async function withPieces(owner: string, held: Record<string, Record<string, string>> = WIRE.held,
+                          producer = WIRE.producer, name = "arm.xbf") {
+  const { packs, files } = await packed([[name, `the document ${name}`]]);
+  const named = Object.entries(held).flatMap(([kind, ids]) => Object.entries(ids).map(([id, hex]) => ({ kind, id, hex })));
+  const made = await packed(await Promise.all(named.map(async ({ hex }) => [hex, {
+    member: MADE[hex] ? fromHex(MADE[hex]) : joinable(fromHex(hex)), content: "",
+  }] as [string, { member: Uint8Array; content: string }])));
+  await upload(owner, [...packs, ...made.packs]);
+  const pieces: Record<string, Record<string, ManifestFile>> = {};
+  for (const { kind, id, hex } of named) {
+    const bytes = fromHex(hex);
+    (pieces[kind] ??= {})[id] = { sha256: await sha256(bytes), bytes: bytes.byteLength, at: made.files[hex].at };
+  }
+  const index: PiecesIndex = { format: "cad-pieces/1", producer, document: files[name].sha256, pieces };
+  const committed = await new HostedStorage(env, ORIGIN).commit(owner, name, manifestOf(files) as never, null, undefined, index);
+  expect(committed).toMatchObject({ ok: true, pieces: true });
+  return (committed as { entry: { id: string; revision: number } }).entry;
+}
+
+/** A read's query: `producer`, `kind` and each name. */
+function query(kind: string, ids: string[], producer = WIRE.producer, more = ""): string {
+  return `?producer=${producer}&kind=${encodeURIComponent(kind)}${ids.map((id) => `&id=${encodeURIComponent(id)}`).join("")}${more}`;
+}
+
+describe("a revision's pieces, read", () => {
+  it("answer each read derived-wire.json holds a server to, the owner's and a share's alike", async () => {
+    const owner = await fresh();
+    const entry = await withPieces(owner);
+    const share = await (await call("/v1/shares", { method: "POST", as: owner, body: { source: entry.id } })).json<{ id: string }>();
+    for (const read of WIRE.reads as { about: string; kind: string; ids?: string[]; many?: number; producer?: string;
+                                       answer_bytes?: number; status: number; answer?: string }[]) {
+      const ids = read.ids ?? Array.from({ length: read.many! }, (_, at) => `n${at}`);
+      answering.answerBytes = read.answer_bytes ?? ANSWER_BYTES;
+      for (const answer of [await call(`/v1/documents/${entry.id}/pieces${query(read.kind, ids, read.producer)}`, { as: `${owner} cad:read` }),
+                            await call(`/v1/shares/${share.id}/pieces${query(read.kind, ids, read.producer)}`)]) {
+        expect(answer.status, read.about).toBe(read.status);
+        if (read.status === 200) {
+          expect(toHex(new Uint8Array(await answer.arrayBuffer())), read.about).toBe(read.answer);
+          expect(answer.headers.get("cache-control")).toBe("no-store");
+        } else {
+          await answer.body?.cancel();
+        }
+      }
+    }
+  });
+
+  it("go as one gzip stream of the members as kept, which inflates to the answer, its CRC-32 the members' combined", async () => {
+    const owner = await fresh();
+    const entry = await withPieces(owner);
+    const ids = ["fedcba9876543210fedcba9876543210@0.25-28.5", "none@0.25-28.5", "0123456789abcdef0123456789abcdef@0.25-28.5"];
+    const answer = await call(`/v1/documents/${entry.id}/pieces${query("mesh", ids)}`,
+                              { as: owner, headers: { "Accept-Encoding": "gzip, deflate, br" } });
+    expect(answer.headers.get("content-encoding")).toBe("gzip");
+    const gzip = new Uint8Array(await answer.arrayBuffer());
+    // One member: its header, deflate blocks with each piece's member's own between them, its trailer.
+    expect(toHex(gzip.subarray(0, 10))).toBe("1f8b08000000000000ff");
+    for (const hex of Object.values(MADE)) expect(toHex(gzip)).toContain(hex.slice(20, -20));
+    const read = new Uint8Array(await new Response(new Blob([gzip]).stream().pipeThrough(new DecompressionStream("gzip"))).arrayBuffer());
+    expect(toHex(read)).toBe(WIRE.reads[0].answer);
+    const trailer = new DataView(gzip.buffer, gzip.byteOffset + gzip.byteLength - 8);
+    expect(trailer.getUint32(0, true)).toBe(crc32(read));
+    expect(trailer.getUint32(4, true)).toBe(read.byteLength);
+    // A client that takes no gzip has the answer itself.
+    const plain = await call(`/v1/documents/${entry.id}/pieces${query("mesh", ids)}`, { as: owner, headers: { "Accept-Encoding": "identity" } });
+    expect(plain.headers.get("content-encoding")).toBeNull();
+    expect(toHex(new Uint8Array(await plain.arrayBuffer()))).toBe(WIRE.reads[0].answer);
+  });
+
+  it("go through the Worker as the route made them, gzip once, which a client inflates", async () => {
+    const owner = await fresh();
+    const entry = await withPieces(owner);
+    const share = await (await call("/v1/shares", { method: "POST", as: owner, body: { source: entry.id } })).json<{ id: string }>();
+    const ids = WIRE.reads[0].ids!;
+    // The runtime's own client asks gzip and inflates what says it is: the answer, once.
+    const answer = await SELF.fetch(`${ORIGIN}/v1/shares/${share.id}/pieces${query("mesh", ids)}`,
+                                    { headers: { "Accept-Encoding": "gzip" } });
+    expect(answer.status).toBe(200);
+    expect(answer.headers.get("content-encoding")).toBe("gzip");
+    expect(toHex(new Uint8Array(await answer.arrayBuffer()))).toBe(WIRE.reads[0].answer);
+  });
+
+  it("combine CRC-32s as zlib does", () => {
+    const whole = new TextEncoder().encode("the first part, then the second, which is longer than the first");
+    for (const cut of [0, 1, 15, 40, whole.byteLength]) {
+      expect(crc32Combine(crc32(whole.subarray(0, cut)), crc32(whole.subarray(cut)), whole.byteLength - cut)).toBe(crc32(whole));
+    }
+  });
+
+  it("leave the rest of a long read for the next, the first piece whatever its length", async () => {
+    const owner = await fresh();
+    const big = "ab".repeat(3000);
+    const entry = await withPieces(owner, { mesh: { "k1@T": big, "k2@T": "cd".repeat(10), "k3@T": "ef" } });
+    answering.answerBytes = 1000;
+    const answer = await call(`/v1/documents/${entry.id}/pieces${query("mesh", ["k1@T", "k2@T", "none@T"])}`, { as: owner });
+    expect(toHex(new Uint8Array(await answer.arrayBuffer()))).toBe(`b80b0000${big}feffffff${"feffffff"}`);
+    const next = await call(`/v1/documents/${entry.id}/pieces${query("mesh", ["k2@T", "none@T", "k3@T"])}`, { as: owner });
+    expect(toHex(new Uint8Array(await next.arrayBuffer()))).toBe(`0a000000${"cd".repeat(10)}ffffffff01000000ef`);
+  });
+
+  it("are the owner's revision's, or a share's pinned one, and none of another's or another release's", async () => {
+    const owner = await fresh();
+    const entry = await withPieces(owner);
+    const mesh = query("mesh", ["0123456789abcdef0123456789abcdef@0.25-28.5"]);
+    const share = await (await call("/v1/shares", { method: "POST", as: owner, body: { source: entry.id } })).json<{ id: string }>();
+    // Another account reads no document of this one's; a session of the owner's own does (the route takes a cookie).
+    expect((await call(`/v1/documents/${entry.id}/pieces${mesh}`, { as: await fresh() })).status).toBe(404);
+    expect((await call(`/v1/documents/${entry.id}/pieces${mesh}&revision=1`, { as: owner })).status).toBe(200);
+    expect((await call(`/v1/documents/${entry.id}/pieces${mesh}&revision=2`, { as: owner })).status).toBe(400);
+    expect((await call(`/v1/documents/${entry.id}/pieces${mesh}&revision=x`, { as: owner })).status).toBe(400);
+    expect((await call(`/v1/shares/${share.id}/pieces${mesh}&revision=1`)).status).toBe(200);
+
+    // A next revision with none: 404, the first's still read; the share is of the first until shared again.
+    const { packs, files } = await packed([["arm.xbf", "the next arm"]]);
+    await upload(owner, packs);
+    expect((await call("/v1/files/arm.xbf", { method: "PUT", as: owner, body: manifestOf(files) })).status).toBe(200);
+    expect((await call(`/v1/documents/${entry.id}/pieces${mesh}`, { as: owner })).status).toBe(404);
+    expect((await call(`/v1/documents/${entry.id}/pieces${mesh}&revision=1`, { as: owner })).status).toBe(200);
+    expect((await call(`/v1/shares/${share.id}/pieces${mesh}`)).status).toBe(200);
+    expect((await call(`/v1/shares/${share.id}/pieces${mesh}&revision=2`)).status).toBe(404);
+    expect((await call("/v1/shares", { method: "POST", as: owner, body: { source: entry.id } })).status).toBe(200);
+    expect((await call(`/v1/shares/${share.id}/pieces${mesh}`)).status).toBe(404);
+
+    // Facts are none of the service's.
+    const other = await withPieces(owner, WIRE.held, WIRE.producer, "other.xbf");
+    const facts = await call(`/v1/documents/${other.id}/pieces${query("fact", ["k/face/3"])}`, { as: owner });
+    expect(toHex(new Uint8Array(await facts.arrayBuffer()))).toBe("ffffffff");
+    expect((await call(`/v1/shares/${"A".repeat(22)}/pieces${mesh}`)).status).toBe(404);
+  });
+
+  it("of a share taken down, or of a suspended account's, are gone", async () => {
+    const owner = await fresh();
+    const entry = await withPieces(owner);
+    const mesh = query("mesh", ["0123456789abcdef0123456789abcdef@0.25-28.5"]);
+    const share = await (await call("/v1/shares", { method: "POST", as: owner, body: { source: entry.id } })).json<{ id: string }>();
+    await env.DB.prepare("UPDATE accounts SET suspended = ?2 WHERE id = ?1").bind(owner, new Date().toISOString()).run();
+    expect((await call(`/v1/shares/${share.id}/pieces${mesh}`)).status).toBe(410);
+    await env.DB.prepare("UPDATE accounts SET suspended = NULL WHERE id = ?1").bind(owner).run();
+    expect((await call(`/v1/shares/${share.id}/pieces${mesh}`)).status).toBe(200);
+    await env.DB.prepare("INSERT INTO takedowns (share, created) VALUES (?1, ?2)").bind(share.id, new Date().toISOString()).run();
+    expect((await call(`/v1/shares/${share.id}/pieces${mesh}`)).status).toBe(410);
+  });
+
+  it("go through cad_http in the gzip the route made, with their query, as the owner's and a share's", async () => {
+    const owner = await fresh();
+    const entry = await withPieces(owner);
+    const share = await (await call("/v1/shares", { method: "POST", as: owner, body: { source: entry.id } })).json<{ id: string }>();
+    const read = WIRE.reads[0];
+    for (const [token, path] of [[await tokenOf(owner, ["cad:read"]), `/v1/documents/${entry.id}/pieces`],
+                                 [await tokenOf(await fresh(), ["cad:read"]), `/v1/shares/${share.id}/pieces`]]) {
+      const result = await tool(token, "cad_http", { method: "GET", url: `http://cad.invalid${path}${query(read.kind, read.ids!)}`,
+                                                     headers: { range: "bytes=0-4194303" }, body: "" });
+      const reply = result.structuredContent as Record<string, any>;
+      expect(reply).toMatchObject({ status: 200, encoding: "gzip" });
+      const bytes = Uint8Array.from(atob(reply.body), (character) => character.charCodeAt(0));
+      expect(toHex(fromHex(toHex(new Uint8Array(await new Response(new Blob([bytes]).stream()
+        .pipeThrough(new DecompressionStream("gzip"))).arrayBuffer()))))).toBe(read.answer);
+    }
   });
 });

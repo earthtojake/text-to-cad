@@ -254,7 +254,11 @@ class DerivedRouteTestCase(unittest.TestCase):
             self.served.put("mesh", f"k{at}@t", bytes([at]) * 1000)
         with mock.patch.object(derived, "ANSWER_BYTES", 1500):
             found = self.served.held("mesh", [f"k{at}@t" for at in range(4)] + ["none@t"])
-        self.assertEqual(found, [bytes([0]) * 1000, bytes([1]) * 1000, derived.LATER, derived.LATER, derived.LATER])
+        self.assertEqual(found, [bytes([0]) * 1000, derived.LATER, derived.LATER, derived.LATER, derived.LATER])
+        # Its first piece is answered, whatever its length.
+        with mock.patch.object(derived, "ANSWER_BYTES", 10):
+            found = self.served.held("mesh", ["none@t", "k3@t", "k2@t"])
+        self.assertEqual(found, [None, bytes([3]) * 1000, derived.LATER])
 
     def test_a_page_of_another_module_is_refused_and_reads_nothing_this_one_kept(self) -> None:
         self.served.put("fact", "k1/face/3", b"{}")

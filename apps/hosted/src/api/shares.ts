@@ -114,7 +114,7 @@ async function pinned(storage: HostedStorage, share: ShareRow): Promise<Manifest
  * page carries the token's account as its caller (the router gives a share's public routes none), and counts in
  * LIMIT_ACCOUNT by that account, so a signed-in person viewing shares is held to an account's limit, not to the
  * public one; any other read counts in LIMIT_PUBLIC by the client's address. */
-function readLimited(context: Context): Promise<Response | null> {
+export function readLimited(context: Context): Promise<Response | null> {
   const reader = context.caller?.account;
   return reader ? limited(context.env.LIMIT_ACCOUNT, context.request, "reads of shares", reader)
                 : limited(context.env.LIMIT_PUBLIC, context.request, "reads of shares");

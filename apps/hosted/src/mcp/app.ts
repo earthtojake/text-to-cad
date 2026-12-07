@@ -13,15 +13,17 @@
  * and every byte the page reads comes through `cad_http` as a tool call, on the token the app holds. So no cookie,
  * no CORS and no credential is in the frame, and each request is the token's account's, held to its scopes: a
  * document's reads are the owner's alone, as the routes say, and a share's anyone's. `cad_http` answers reads alone
- * (`GET`, `HEAD`) of `/app`, the view core's files (`/libcad/...`, the viewer's own assets), a document's manifest and
- * packs and a share's, each by the route the web viewer's page reads it by; anything else is `404`, any other method
- * `405`. A reply is `{status, headers, body (base64), encoding?}`, as the computer's: a body past 4 MiB is answered a
- * range at a time (`206`, `Content-Range`, an `ETag`), as the page asks for it, and one worth it travels gzipped. A
- * `HEAD` answers the headers its `GET` carries, the body's whole length among them, and no body.
+ * (`GET`, `HEAD`) of `/app`, the view core's files (`/libcad/...`, the viewer's own assets), a document's manifest,
+ * packs and pieces and a share's, each by the route the web viewer's page reads it by, its query with it; anything
+ * else is `404`, any other method `405`. A reply is `{status, headers, body (base64), encoding?}`, as the computer's: a
+ * body past 4 MiB is answered a range at a time (`206`, `Content-Range`, an `ETag`), as the page asks for it, and one
+ * worth it travels gzipped (a pieces' answer in the gzip its route made). A `HEAD` answers the headers its `GET`
+ * carries, the body's whole length among them, and no body.
  */
 
 import packageJson from "../../package.json";
 import { documentManifest, documentPack } from "../api/documents";
+import { documentPieces, sharePieces } from "../api/pieces";
 import { readShare, readSharePack } from "../api/shares";
 import { sha256Hex } from "../ids";
 import type { Env } from "../env";
@@ -119,6 +121,8 @@ const READ_ROUTES: [RegExp, string[], Handler][] = [
   [/^\/v1\/documents\/([^/]+)\/packs\/([^/]+)$/, ["id", "pack"], documentPack],
   [/^\/v1\/shares\/([^/]+)$/, ["id"], readShare],
   [/^\/v1\/shares\/([^/]+)\/packs\/([^/]+)$/, ["id", "pack"], readSharePack],
+  [/^\/v1\/documents\/([^/]+)\/pieces$/, ["id"], documentPieces],
+  [/^\/v1\/shares\/([^/]+)\/pieces$/, ["id"], sharePieces],
 ];
 /** What a reply keeps of a route's headers: what the page reads of them. */
 const KEPT = new Set(["content-type", "etag", "cad-revision", "cache-control", "last-modified"]);
@@ -133,23 +137,26 @@ export async function http(call: McpCall, args: Structured): Promise<ToolResult>
     }
   }
   let path: string;
+  let search: string;
   try {
-    path = new URL(String(args.url ?? ""), "http://cad.invalid").pathname;
+    ({ pathname: path, search } = new URL(String(args.url ?? ""), "http://cad.invalid"));
   } catch {
     return replied(String(args.url), await reply(new Response("The url is not a URL.", { status: 400 }), method, null));
   }
   if (!READS.has(method)) {
     return replied(path, await reply(new Response(null, { status: 405, headers: { Allow: "GET, HEAD" } }), method, null));
   }
-  return replied(path, await reply(await routed(call, method, path, asked), method, method === "GET" ? asked.range ?? null : null));
+  return replied(path, await reply(await routed(call, method, path, search, asked), method,
+                                   method === "GET" ? asked.range ?? null : null));
 }
 
 function replied(path: string, answer: Reply): ToolResult {
   return { content: [{ type: "text", text: `${answer.status} ${path}` }], structuredContent: { ...answer } };
 }
 
-/** The answer of what the page asked at `path`. */
-async function routed(call: McpCall, method: string, path: string, asked: Record<string, string>): Promise<Response> {
+/** The answer of what the page asked at `path`, its query `search` (a pieces' read's names). */
+async function routed(call: McpCall, method: string, path: string, search: string, asked: Record<string, string>):
+  Promise<Response> {
   const { env } = call;
   if (path === "/app") return asset(env, APP_ASSET, "text/javascript; charset=utf-8");
   if (path.startsWith("/libcad/") && /^\/libcad\/[A-Za-z0-9._-]+$/.test(path)) return asset(env, path);
@@ -162,10 +169,11 @@ async function routed(call: McpCall, method: string, path: string, asked: Record
     } catch {
       break;
     }
-    const url = new URL(`${env.ORIGIN}${path}`);
+    const url = new URL(`${env.ORIGIN}${path}${search}`);
     // The caller is the token's account: a share's reads count in LIMIT_ACCOUNT by it (`readLimited`), not by an
     // address, since every call the MCP server takes comes from its app's own servers, whichever person they serve.
-    const headers: Record<string, string> = {};
+    // A body already gzip (a pieces' answer) is handed on as it is (`reply`).
+    const headers: Record<string, string> = { "Accept-Encoding": "gzip" };
     if (asked["if-none-match"]) headers["If-None-Match"] = asked["if-none-match"];
     const request = new Request(url, { method, headers });
     const context: Context = { request, env, ctx: call.ctx, url, params, caller: call.caller, who: async () => call.caller };
@@ -199,6 +207,15 @@ async function reply(answer: Response, method: string, range: string | null): Pr
     return { status, headers, body: "" };
   }
   let body: Uint8Array = status === 304 ? new Uint8Array() : new Uint8Array(await answer.arrayBuffer());
+  if (answer.headers.get("content-encoding") === "gzip") {
+    // Gzip as the route sent it: handed on as it is where its whole body fits one reply (its trailer's ISIZE), with no
+    // compressing again; else inflated, to answer a range of it as any other.
+    const size = body.byteLength >= 18 ? new DataView(body.buffer, body.byteOffset + body.byteLength - 4).getUint32(0, true) : -1;
+    if (size >= 0 && size <= REPLY_BYTES && body.byteLength <= REPLY_BYTES) {
+      return { status, headers, body: base64(body), encoding: "gzip" };
+    }
+    body = await gunzip(body);
+  }
   const span = range && status === 200 && body.byteLength > REPLY_BYTES ? spanOf(range, body.byteLength) : null;
   if (span) {
     const length = body.byteLength;
@@ -243,6 +260,11 @@ function spanOf(range: string, length: number): [number, number] | "unsatisfiabl
   const last = asked[2] ? Number(asked[2]) : Infinity;
   if (last < first) return null;
   return first >= length ? "unsatisfiable" : [first, Math.min(last, length - 1)];
+}
+
+async function gunzip(bytes: Uint8Array): Promise<Uint8Array> {
+  const stream = new Blob([bytes]).stream().pipeThrough(new DecompressionStream("gzip"));
+  return new Uint8Array(await new Response(stream).arrayBuffer());
 }
 
 async function gzip(bytes: Uint8Array): Promise<Uint8Array> {

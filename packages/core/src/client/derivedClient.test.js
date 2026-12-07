@@ -194,11 +194,17 @@ test('each answer derived-wire.json holds a server to reads as the pieces it hol
     const ids = read.ids ?? Array.from({ length: read.many }, (_, at) => `n${at}`);
     const producer = read.producer ?? WIRE.producer;
     if (read.status === 200) {
-      let held = 0;
+      // A piece that would take the answer, its lengths among them, past `answer_bytes` is left for the next read with
+      // every name after it, the answer's first piece but.
+      let size = 0;
+      let pieces = 0;
+      let later = false;
       const expected = ids.map((id) => {
-        if (read.answer_bytes !== undefined && held >= read.answer_bytes) return 'later';
         const hex = WIRE.held[read.kind]?.[id];
-        if (hex !== undefined) held += hex.length / 2;
+        later ||= read.answer_bytes !== undefined && hex !== undefined && pieces > 0 && size + 4 + hex.length / 2 > read.answer_bytes;
+        if (later) return 'later';
+        size += 4 + (hex === undefined ? 0 : hex.length / 2);
+        if (hex !== undefined) pieces += 1;
         return hex;
       });
       assert.deepEqual(readDerivedAnswer(fromHex(read.answer), ids.length).map(hexOf), expected, read.about);

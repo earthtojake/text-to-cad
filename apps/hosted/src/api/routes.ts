@@ -5,6 +5,7 @@ import type { Route } from "../worker";
 import { cancelBuild, getBuild, listBuilds, startBuild } from "./builds";
 import { cloneRoute } from "./clone";
 import { documentManifest, documentPack, documentZip, listDocuments } from "./documents";
+import { documentPieces, sharePieces } from "./pieces";
 import { exportFile } from "./exports";
 import { deleteFile, fileContent, getFile, listFiles, putFile } from "./files";
 import { missingPacks, putPack } from "./packs";
@@ -33,6 +34,7 @@ export const STORAGE_ROUTES: Route[] = [
   { path: "/v1/documents/:id/manifest", methods: { GET: { access: "cad:read", cookie: true, handler: documentManifest } } },
   { path: "/v1/documents/:id/packs/:pack", methods: { GET: { access: "cad:read", cookie: true, handler: documentPack } } },
   { path: "/v1/documents/:id/zip", methods: { GET: { access: "cad:read", cookie: true, handler: documentZip } } },
+  { path: "/v1/documents/:id/pieces", methods: { GET: { access: "cad:read", cookie: true, handler: documentPieces } } },
   { path: "/v1/shares", methods: {
     GET: { access: "cad:read", handler: listShares },
     POST: { access: "cad:build", handler: makeShare },
@@ -44,6 +46,7 @@ export const STORAGE_ROUTES: Route[] = [
   } },
   { path: "/v1/shares/:id/packs/:pack", methods: { GET: { access: "public", handler: readSharePack } } },
   { path: "/v1/shares/:id/zip", methods: { GET: { access: "public", handler: shareZip } } },
+  { path: "/v1/shares/:id/pieces", methods: { GET: { access: "public", handler: sharePieces } } },
   // A share's document and source copied into the caller's account.
   { path: "/v1/clone", methods: { POST: { access: "cad:build", handler: cloneRoute } } },
   // The viewer's pages: the account's home (the browser's session, else sign in first), and a share or a document of
