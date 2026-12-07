@@ -1386,7 +1386,8 @@ class WorkerTest(unittest.TestCase):
                 self.calls.append(("upgrade",))
             return run(command, timeout)
 
-        found = helper.update(self.told, run=recording, mark=self.phases.append)
+        with mock.patch.object(helper, "WINDOWS", False):
+            found = helper.update(self.told, run=recording, mark=self.phases.append)
         self.assertEqual(found["outcome"], "installed")
         self.assertEqual(self.calls, [("upgrade",), ("stop", "0.1.0")])
         self.assertEqual(self.commands(), ["tool upgrade cad", "server start"])
