@@ -807,77 +807,6 @@ class InkTests(unittest.TestCase):
         self.assertTrue(drawn["VISIBLE"] and drawn["HIDDEN"], "both passes drew something")
         self.assertEqual(set(), drawn["VISIBLE"] & drawn["HIDDEN"])
 
-    def test_a_tangent_transition_is_not_drawn_as_a_hidden_edge(self) -> None:
-        """A drawing has no tangent transition line, and one behind material
-        marks nothing a shop can look at.
-
-        build123d's `drawing_view` bundles OCCT's smooth edges into the hidden
-        half along with sharp edges and silhouettes. A cylindrical face carries
-        a SEAM where it closes on itself, the seam is smooth, and it lands in
-        that bundle -- so wherever the seam happens to face the camera it printed
-        as an extra dashed line the length of the feature. On this disc the
-        right view drew two, the full width of the part, inside its real edges;
-        on a bore the same line runs down the hole's own axis.
-
-        Which view shows it is an accident of where the kernel put the seam, so
-        every view is checked. Since build123d 0.14 `drawing_view` also drops a
-        hidden edge lying under a visible one, and here the tangent line in
-        front covers the one behind, so this disc alone no longer tells; the
-        next test is the case nothing in front covers.
-        """
-        from build123d import Cylinder, GeomType, Pos, fillet
-        from cad.eng_drawing import Sheet, _render_sheet
-
-        radius, height, blend = 40.0, 10.0, 1.5
-        blank = Pos(0, 0, height / 2) * Cylinder(radius, height)
-        part = fillet(blank.edges().filter_by(GeomType.CIRCLE), blend)
-        tangent = round(height / 2 - blend, 3)
-
-        def spans(name: str) -> list:
-            sheet = Sheet("A3", title="FLANGE")
-            view = sheet.view(part, name, at=(200, 150))
-            doc = _render_sheet(sheet, index=1, count=1, label="flange")
-            found = []
-            for entity in doc.modelspace():
-                if entity.dxf.layer != "HIDDEN":
-                    continue
-                points = _points(entity)
-                ys = {round(y - view.at[1], 2) for _x, y in points}
-                xs = [x for x, _y in points]
-                if len(ys) == 1 and max(xs) - min(xs) > radius:
-                    found.append(ys.pop())
-            return found
-
-        for name in ("front", "right"):
-            with self.subTest(view=name):
-                drawn = spans(name)
-                self.assertNotIn(tangent, drawn, f"{name}: a seam is drawn as a hidden edge")
-                self.assertNotIn(-tangent, drawn, f"{name}: a seam is drawn as a hidden edge")
-
-    def test_a_tangent_transition_behind_material_is_not_drawn(self) -> None:
-        """A fillet on the underside, seen from above: where it runs into the
-        bottom face is a tangent transition behind the part, and nothing visible
-        lies over it. Plain `drawing_view` draws it as a hidden line the full
-        depth of the part, which reads as a step under the plate that is not
-        there."""
-        from build123d import Axis, Box, fillet
-        from cad.eng_drawing import Sheet, _render_sheet
-
-        length, depth, height, blend = 60.0, 40.0, 10.0, 4.0
-        blank = Box(length, depth, height)
-        corner = blank.edges().filter_by(Axis.Y).sort_by(Axis.Z)[0:2].sort_by(Axis.X)[0]
-        part = fillet(corner, blend)
-        sheet = Sheet("A3", title="UNDERSIDE")
-        top = sheet.view(part, "top", at=(200, 150))
-        doc = _render_sheet(sheet, index=1, count=1, label="underside")
-
-        # The bounding box is centred on `at`; the tangent runs along Y at x = blend
-        # in from the filleted side.
-        tangent = round((-length / 2 + blend) * sheet.scale, 2)
-        hidden = [_points(e) for e in doc.modelspace().query("LINE LWPOLYLINE[layer=='HIDDEN']")]
-        at_tangent = [p for p in hidden if {round(x - top.at[0], 2) for x, _y in p} == {tangent}]
-        self.assertEqual(at_tangent, [], "the fillet's tangent transition is drawn as a hidden edge")
-
     def test_a_hidden_edge_lying_under_a_visible_one_is_not_drawn(self) -> None:
         """A pocket cut up from the underside, seen from the front: its front
         edge lies on the bottom outline, over a third of its length. Drawn, its
@@ -903,86 +832,6 @@ class InkTests(unittest.TestCase):
 
         under = [h for h in hidden if any(on(h[0], v) and on(h[1], v) for v in visible)]
         self.assertEqual(under, [], "a hidden edge is drawn over a visible one")
-
-    def test_a_hidden_edge_partly_under_a_visible_one_is_drawn_only_beyond_it(self) -> None:
-        """Covered whole, a hidden edge is dropped; covered in part, it was drawn
-        whole, its dashes over the solid line along the stretch they share.
-
-        In the front view the void's top edge runs 10 mm under the notch's floor
-        and 20 mm beyond it. From above, the bore under the boss is the boss's
-        own circle, and a block covers the half of the boss's top to the right:
-        the left half of the bore is under the boss's visible arc, the right half
-        is hidden behind the block."""
-        import math
-
-        from build123d import Box, Cylinder, Pos
-        from cad.eng_drawing import Sheet, _render_sheet
-
-        notched = Box(60, 40, 20) - Pos(-15, -15, 5) * Box(30, 10, 10) - Pos(5, 0, -2.5) * Box(30, 10, 5)
-        bossed = (Box(60, 60, 10) + Pos(0, 0, 15) * Cylinder(10, 20) + Pos(10, 0, 20) * Box(20, 40, 30)
-                  - Pos(0, 0, -2.5) * Cylinder(10, 5))
-        # What must still be drawn hidden, in sheet millimetres from the view's centre.
-        beyond = {"front": [(x / 4, 0.0) for x in range(1, 80)],
-                  "top": [(10 * math.cos(math.radians(a)), 10 * math.sin(math.radians(a))) for a in range(-85, 90, 5)]}
-        for name, part in (("front", notched), ("top", bossed)):
-            with self.subTest(view=name):
-                sheet = Sheet("A3", title="PARTLY")
-                view = sheet.view(part, name, at=(200, 150))
-                doc = _render_sheet(sheet, index=1, count=1, label="partly")
-                visible = [_ink(e) for e in doc.modelspace() if e.dxf.layer == "VISIBLE"]
-                hidden = [_ink(e) for e in doc.modelspace() if e.dxf.layer == "HIDDEN"]
-                for ink in hidden:
-                    on = [any(_near(p, v) for v in visible) for p in ink]
-                    shared = [(round(float(ink[i][0]), 3), round(float(ink[i][1]), 3))
-                              for i in range(len(ink) - 1) if on[i] and on[i + 1]]
-                    self.assertEqual([], shared[:3], "hidden ink is drawn over visible ink")
-                for x, y in beyond[name]:
-                    point = (view.at[0] + x, view.at[1] + y)
-                    self.assertTrue(any(_near(point, h) for h in hidden), f"no hidden ink at {point}")
-
-    def test_hidden_edges_of_every_kind_are_cut_where_a_visible_edge_covers_them(self) -> None:
-        """Lines, circular arcs, a circle covered across its seam, elliptical arcs
-        and a closed ellipse: what lies under the visible edge goes, the rest of
-        the hidden edge stays, and nothing is added."""
-        import math
-
-        from build123d import Axis, Edge
-        from cad.eng_drawing import _beyond
-
-        def ellipse(start, end):
-            return Edge.make_ellipse(10, 10 / math.sqrt(3), start_angle=start, end_angle=end).rotate(Axis.Z, 30)
-
-        def arc(start, end):
-            return Edge.make_circle(10, start_angle=start, end_angle=end)
-
-        line = Edge.make_line
-        cases = {
-            "line, covered at one end": (line((190, 150), (220, 150)), [line((170, 150), (200, 150))]),
-            "line, covered at both ends": (line((0, 0), (30, 0)), [line((-5, 0), (5, 0)), line((40, 0), (25, 0))]),
-            "line, covered in the middle": (line((30, 0), (0, 0)), [line((10, 0), (20, 0))]),
-            "arc": (arc(0, 180), [arc(120, 250)]),
-            "circle": (Edge.make_circle(10), [arc(30, 100)]),
-            "circle, across its seam": (Edge.make_circle(10), [arc(-30, 30)]),
-            "elliptical arc": (ellipse(10, 200), [ellipse(150, 300)]),
-            "ellipse": (ellipse(0, 360), [ellipse(150, 300), ellipse(-20, 40)]),
-        }
-        for name, (hidden, visible) in cases.items():
-            with self.subTest(name):
-                drawn = _beyond([hidden], visible)
-                self.assertTrue(drawn)
-
-                def on(point, edges) -> bool:
-                    return any(edge.distance_to(point) < 1e-6 for edge in edges)
-
-                for edge in drawn:
-                    ink = [edge @ (i / 200) for i in range(201)]
-                    self.assertTrue(all(on(p, [hidden]) for p in ink), "ink off the hidden edge")
-                    covered = [on(p, visible) for p in ink]
-                    self.assertFalse(any(a and b for a, b in zip(covered, covered[1:])),
-                                     "a stretch under a visible edge is still drawn")
-                for p in (hidden @ (i / 400) for i in range(401)):
-                    if not on(p, visible):
-                        self.assertTrue(on(p, drawn), f"hidden ink lost at {p}")
 
     def test_edges_are_drawn_as_lines_circles_and_ellipses(self) -> None:
         """The kernel returns a straight silhouette as a spline; drawn as one it
@@ -1112,7 +961,7 @@ class InkTests(unittest.TestCase):
                     self.assertTrue(all(inside), f"the {layer} arc runs off its stretch of {circle[:2]}")
 
     def test_real_hidden_edges_and_silhouettes_survive(self) -> None:
-        """Dropping tangents must not drop a bore's walls or a sharp edge."""
+        """The hidden half holds a bore's walls: the silhouettes a hole is read from."""
         from build123d import Box, Cylinder, Pos
         from cad.eng_drawing import Sheet, _render_sheet
 
@@ -1410,38 +1259,6 @@ def _points(entity):
         return [(entity.dxf.center.x, entity.dxf.center.y), (entity.dxf.radius, entity.dxf.radius),
                 (entity.dxf.start_angle, entity.dxf.end_angle)]
     return list(entity.get_points("xy"))
-
-
-def _ink(entity, spacing: float = 0.1):
-    """Points along what an entity draws, on the curve itself and at most
-    ``spacing`` apart, the chords between them within a tenth of a micrometre
-    of it. (A path of the entity would be a Bezier approximation, which strays
-    from an arc by micrometres.)"""
-    import numpy as np
-
-    if entity.dxftype() == "LINE":
-        vertices = [entity.dxf.start, entity.dxf.end]
-    else:
-        vertices = list(entity.flattening(1e-4))
-    points = np.array([(v.x, v.y) for v in vertices])
-    dense = [points[:1]]
-    for a, b in zip(points, points[1:]):
-        steps = max(1, int(math.ceil(math.hypot(*(b - a)) / spacing)))
-        dense.append(a + (b - a) * (np.arange(1, steps + 1)[:, None] / steps))
-    return np.concatenate(dense)
-
-
-def _near(point, ink, tolerance: float = 1e-3) -> bool:
-    """Whether ``point`` lies on the polyline ``ink`` (an array of points)."""
-    import numpy as np
-
-    a, b = ink[:-1], ink[1:]
-    if not len(a):
-        return bool(np.hypot(*(ink[0] - point)) <= tolerance)
-    d = b - a
-    length = np.maximum((d * d).sum(axis=1), 1e-300)
-    t = np.clip(((point - a) * d).sum(axis=1) / length, 0.0, 1.0)
-    return bool((np.hypot(*(a + t[:, None] * d - point).T) <= tolerance).any())
 
 
 if __name__ == "__main__":

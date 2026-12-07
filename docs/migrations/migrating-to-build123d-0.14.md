@@ -12,6 +12,8 @@ A part whose 2-D profile has rounded corners (`RectangleRounded`, a 2-D fillet) 
 it is rebuilt on 0.14: build123d makes the corner arcs the other way round. What its old key kept, its
 mesh and facts, is made again once. Its DXF holds the same arcs written by other angles (270 to 360
 where 0.13 wrote -90 to 0), so the file's bytes differ and what it draws does not.
+An engineering drawing (`cad.eng_drawing`) shows the hidden lines build123d's `drawing_view` gives, tangent
+ones included: its PDF can hold more dashed lines than before, and its visible lines are the same.
 
 ## Geometry that changes without an error
 
