@@ -516,10 +516,10 @@ class AssemblyStudyFileTest(unittest.TestCase):
         # The study is the document of record: its setup lists against the default and takes no tolerance of its own.
         import inspect
 
-        from cad import step
         from cad._cli.document_types import build_parser
+        from cad._internal.verbs import operation
 
-        self.assertNotIn("contact_tolerance_mm", inspect.signature(step.solve).parameters)
+        self.assertNotIn("contact_tolerance_mm", inspect.signature(operation("step", "solve")).parameters)
         with redirect_stderr(io.StringIO()), self.assertRaises(SystemExit):
             build_parser("step", "solve").parse_args(["a.step", "--contact-tolerance-mm", "0.2"])
 

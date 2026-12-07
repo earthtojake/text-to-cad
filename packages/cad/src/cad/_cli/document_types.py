@@ -41,11 +41,13 @@ runners here), are the kicad integration's, run the same way: here when this pro
 
 A source that is not there is refused by name before anything runs (``no such file: part.stl``: ``not_found``), a
 check of the operation's parser (``_typed``), so it is the command line's failure with ``--json`` and without
-(``cad._cli.errors``). An ``xbf``'s file is the ``.xbf`` a model is saved as, as it is the
-library's: ``cad inspect arm.xbf`` reads the file, and the library's functions tell an id from the file
-themselves.
+(``cad._cli.errors``). An ``xbf``'s file is the ``.xbf`` a model is saved as: ``cad inspect arm.xbf`` reads the
+file.
 
-Dispatch stays lazy: the library's verbs and the checks import when an operation runs, never for ``--help``.
+Each runner finds the function it runs, and makes its parser from, by the library's one lookup
+(``cad._internal.verbs.operation``); the engine's verbs it calls directly (``cad._engine.api``). The type checks are
+here alone (``_typed``): the functions take the file they are handed. Dispatch stays lazy: the engine's verbs and the
+checks import when an operation runs, never for ``--help``.
 """
 
 from __future__ import annotations
@@ -102,7 +104,7 @@ def _urdf_validate(argv: list[str], prog: str) -> int:
 
 
 def package_map(entries: Sequence[str]) -> "dict[str, Path] | None":
-    """``NAME=PATH`` pairs as the map ``cad.urdf.validate`` takes, or None for no roots; ``ArgumentRefused``
+    """``NAME=PATH`` pairs as the map a URDF's check takes, or None for no roots; ``ArgumentRefused``
     (a ``ValueError``) naming ``--packages`` for one that is no such pair."""
     if not entries:
         return None
@@ -303,7 +305,7 @@ def _verdict(invoke: Callable[[], object], *, prog: str, as_json: bool, source: 
 
 
 def _dfm(document_type: str) -> Callable[[list[str], str], int]:
-    """``cad dfm FILE``: the library's manufacturing check (``cad.dfm``), its ``--process`` the
+    """``cad dfm FILE``: the manufacturing check (``cad._internal.manufacturing``), its ``--process`` the
     type's -- cnc, sheet, molding or printing for a B-rep, printing for a mesh, sheet for a DXF.
     A B-rep's (a model, an xbf, a STEP) is measured from its file by its document's reader's kernel process, else in
     a process of the kernel's environment, the result kept for the same bytes (``cad._engine.api.check``). A DXF's and a mesh's run here when this
@@ -360,7 +362,7 @@ def flagged(parser: argparse.ArgumentParser, mode: str | None) -> argparse.Argum
 def _interference_parser(document_type: str, prog: str) -> argparse.ArgumentParser:
     """``cad inspect FILE --interference``'s parser, an ADAPTER's: ``--fit`` repeats and takes two values, a pair
     no signature derives a flag for (``cad._cli.from_function``), ``--sweep`` takes a name and
-    two values, the library's ``{name: (from, to)}``, and ``--pose`` is read as snapshot's is."""
+    two values, the check's ``{name: (from, to)}``, and ``--pose`` is read as snapshot's is."""
     from cad._cli.from_function import JSON_FLAG_DEST
     from cad._cli.parser import parser as command_parser
 
@@ -392,9 +394,9 @@ def _interference_parser(document_type: str, prog: str) -> argparse.ArgumentPars
 
 
 def _interference(document_type: str) -> Callable[[list[str], str], int]:
-    """``cad inspect FILE --interference``: the library's interference check (``cad.inspect(source,
-    interference=True)``), measured from the file by its document's reader's kernel process, else in a process of the
-    kernel's environment (``cad._engine.api.check``);
+    """``cad inspect FILE --interference``: the interference check (``cad._internal.interference``), measured from
+    the file by its document's reader's kernel process, else in a process of the kernel's environment
+    (``cad._engine.api.check``);
     this command's own environment holds no kernel. Its ``--fit`` takes two values a time, which no signature derives a flag for, so its parser is an
     adapter's; its exit status is a check's (``_verdict``): 0 clear, 1 parts share volume,
     3 none found but a pair unmeasured, 2 an option refused by name."""
@@ -417,7 +419,7 @@ def _interference(document_type: str) -> Callable[[list[str], str], int]:
                 poses = [snapshot.parse_pose(pose) for pose in args.pose]
             except snapshot.SnapshotRefused as refused:
                 raise ArgumentRefused(str(refused)) from None
-            # A sweep as the library takes one, {name: (from, to)}: more than one, or a value that is no number,
+            # A sweep as the check takes one, {name: (from, to)}: more than one, or a value that is no number,
             # is refused by name.
             if len(args.sweep) > 1:
                 raise ArgumentRefused("--sweep is one joint or coupling a check (a coupling moves the joints it "
@@ -438,8 +440,8 @@ def _interference(document_type: str) -> Callable[[list[str], str], int]:
 
 
 def _checked_here(document_type: str, target: tuple[str, str], argv: list[str], prog: str) -> int:
-    """The check run in this process, which holds its integration: the library's function, called as the
-    command calls it (``_command``: its refusals name the flags), its exit status the check's (``_verdict``)."""
+    """The check run in this process, which holds its integration: the type's function
+    (``cad._internal.verbs.operation``), its exit status the check's (``_verdict``)."""
     from cad._cli.from_function import JSON_FLAG_DEST, _call_arguments, _explicit_option_dests, _verb, generated_parser
 
     parser = _stated(_present(_typed(generated_parser(target, prog=prog), document_type, target[1],
@@ -447,7 +449,7 @@ def _checked_here(document_type: str, target: tuple[str, str], argv: list[str], 
     parsed = parser.parse_args(argv)
     function = _verb(target)
     positional, keywords = _call_arguments(function, parsed, explicit_keywords=_explicit_option_dests(parser, argv))
-    return _verdict(lambda: function(*positional, _command=True, **keywords), prog=prog,
+    return _verdict(lambda: function(*positional, **keywords), prog=prog,
                     as_json=bool(getattr(parsed, JSON_FLAG_DEST)), source=str(positional[0]))
 
 
@@ -496,7 +498,7 @@ def _checked_elsewhere(document_type: str, target: tuple[str, str], integration:
                                   bool(keywords.get("candidates")), bool(keywords.get("strict")))
         python = integration_env.environment(integration, said)
         found = integration_env.call(python, document_type, target[1], [str(value) for value in positional],
-                                     {**keywords, "_command": True})
+                                     keywords)
         return CheckResult(ok=bool(found["ok"]), path=Path(found["path"]),
                            findings=tuple(CheckFinding(**finding) for finding in found.get("findings") or ()),
                            summary=str(found.get("summary") or ""), measurements=found.get("measurements") or {},
@@ -515,8 +517,8 @@ def _named(source: Any) -> str:
 
 
 def _solve(document_type: str) -> Callable[[list[str], str], int]:
-    """``cad fea SOURCE [--study STUDY --out DIR]``: the library's stress study
-    (``cad.fea``), run here when this environment holds the kernel, netgen and CalculiX, else in the
+    """``cad fea SOURCE [--study STUDY --out DIR]``: the stress study
+    (``cad._internal.fea.operation``), run here when this environment holds the kernel, netgen and CalculiX, else in the
     environment of ``cad[build123d,calculix,netgen]`` (``cad._envs.integration_env``), its options refused
     here first, before one is made."""
 
@@ -572,8 +574,8 @@ def _solve_elsewhere(document_type: str, target: tuple[str, str], integration: s
 
 
 def _ranges(document_type: str) -> Callable[[list[str], str], int]:
-    """``cad inspect FILE --ranges [--step S] [--clearance MM] [--joint NAME]``: the library's joint stops
-    (``cad.inspect(source, ranges=True)``), run by the document's reader's kernel process
+    """``cad inspect FILE --ranges [--step S] [--clearance MM] [--joint NAME]``: the joint stops
+    (``cad._internal.ranges``), run by the document's reader's kernel process
     (``cad._engine.api.kernel_operation``); with no reader, here when this environment holds the kernel, else in the
     installation's base, which does (``cad._envs.integration_env``), its options refused here first."""
 
@@ -672,7 +674,7 @@ def _runs_kicad_here() -> bool:
 
 
 def _kicad_elsewhere(owner: str, operation: str, args: list, kwargs: dict, prog: str) -> dict:
-    """``cad.<owner>.<operation>`` (``cad.kicad.drc``, ``cad.kicad_pcb``'s export) run in the environment of
+    """An owner's operation (``kicad``'s ``drc``, ``kicad_pcb``'s export) run in the environment of
     ``cad[kicad]``, made first when it is not."""
     from cad._envs import integration_env
 
@@ -683,8 +685,7 @@ def _kicad_elsewhere(owner: str, operation: str, args: list, kwargs: dict, prog:
 
 
 def kicad_rules(operation: str, refuse: Callable[[str], None]) -> Callable[[list[str], str], int]:
-    """KiCad's own check of a file, the kicad integration's (``cad kicad drc BOARD``, ``cad kicad erc SCHEMATIC``:
-    ``cad.kicad.drc``, ``cad.kicad.erc``): run here when this process runs KiCad, else in the environment of
+    """KiCad's own check of a file, the kicad integration's (``cad kicad drc BOARD``, ``cad kicad erc SCHEMATIC``): run here when this process runs KiCad, else in the environment of
     ``cad[kicad]``, its file refused here first (``refuse``: one of another kind, by name; and one that is not there,
     ``not_found``)."""
 

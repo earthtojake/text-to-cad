@@ -63,8 +63,8 @@ PAIR = """\
     from pathlib import Path
 
     import build123d as bd
-    import cad
     from cad import model
+    from cad._engine import api
 
 
     @model("plate.xbf")
@@ -74,7 +74,7 @@ PAIR = """\
 
     @model("cover.xbf")
     def cover():
-        found = cad.inspect(Path(__file__).with_name("plate.xbf"), query="summary", progress=False)
+        found = api.inspect(Path(__file__).with_name("plate.xbf"), query="summary", progress=False)
         wide, deep, _high = found["summary"]["bounds"]["size"]
         return bd.Box(wide, deep, 1)
 """

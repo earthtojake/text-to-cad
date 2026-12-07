@@ -1,7 +1,7 @@
 #!/usr/bin/env python3
 
 """Sheet metal's planted-defect corpus: parts built here with known defects, and clean controls, each
-written to a STEP and checked by ``cad.step.dfm(path, process="sheet")`` as a user's would be.
+written to a STEP and checked as ``cad dfm PART.step --process sheet`` checks a user's.
 
 The ground truth is the construction's: each part names the rule ids (and the measurement's finding
 codes) that must fire, and where (a point the failure's ``xyz`` must lie near), and every other code is a
@@ -27,6 +27,7 @@ import build123d as bd
 
 from cad import step
 from tests.python.packages.cad.test_dfm_sheet import bent, tabbed, tray
+from tests.python.support import operations
 
 #: Codes that report, never judge: not scored.
 INFO = {"rules_general", "sheet.k_factor_assumed", "sheet.bend_radii_mixed"}
@@ -193,7 +194,7 @@ class CorpusTest(unittest.TestCase):
                     bd.export_step(case.shape, str(path), unit=case.unit)
                 else:
                     bd.export_step(case.shape, str(path))
-                result = step.dfm(path, process="sheet", **case.options)
+                result = operations.dfm(path, process="sheet", **case.options)
                 scale = 25.4 if case.unit == bd.Unit.IN else 1.0
                 structure = Loaded(path).structure()
                 events = _events(result)
@@ -239,10 +240,10 @@ class CorpusTest(unittest.TestCase):
     def test_every_part_reads_the_same_wherever_it_stands(self) -> None:
         """No verdict turns with the part's placement: each corpus part, live, as built, turned 37 degrees about
         a skew axis and moved, and tilted a third of a degree off its axes, fails the same rules as often."""
-        from cad import build123d as cb
+        from tests.python.support import shape_checks
 
         def verdicts(shape: bd.Shape, options: dict) -> list[tuple[str, int]]:
-            result = cb.sheet_metal(shape, **options)
+            result = shape_checks.sheet_metal(shape, **options)
             counts: dict[str, int] = {}
             for code, _, _ in _events(result):
                 counts[code] = counts.get(code, 0) + 1

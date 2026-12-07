@@ -1,5 +1,5 @@
-"""A document a script's worker built is its ``.xbf`` to every verb of the caller that holds its handle: exported,
-inspected and checked from that file (``api._file_of``), read by its reader, never from what the build held. The
+"""A document a script's worker built is its ``.xbf`` to every verb of the caller that holds its handle: exported
+and inspected from that file (``api._file_of``), read by its reader, never from what the build held. The
 file rewritten by another process after the build is what each verb then reads."""
 
 from __future__ import annotations
@@ -22,8 +22,7 @@ PLATE = """\
 
 
 class WorkerDocumentFileTest(WorkerCase):
-    def test_a_document_a_worker_built_is_exported_inspected_and_checked_from_its_file(self) -> None:
-        import cad
+    def test_a_document_a_worker_built_is_exported_and_inspected_from_its_file(self) -> None:
         from cad._engine import api
 
         script = self.script("plate", textwrap.dedent(PLATE.format(x=10)))
@@ -48,17 +47,6 @@ class WorkerDocumentFileTest(WorkerCase):
         summary = api.inspect(handle, query="summary", progress=False)["summary"]
         self.assertEqual((summary["bounds"]["size"], summary["state"]["path"]), ([30.0, 20.0, 4.0], str(xbf)))
 
-        checked = cad.dfm(handle, process="printing")
-        self.assertEqual((checked.status, str(checked.path)), ("ok", handle.id))
-        direct = cad.dfm(wide.parent / "wide.xbf", process="printing")
-
-        def measured(result) -> dict:
-            return {key: value for key, value in result.measurements.items()
-                    if key not in ("document", "source", "elapsed_s", "reused")}
-
-        self.assertEqual(measured(checked)["build_volume"], measured(direct)["build_volume"], "the wide file's")
-        self.assertEqual(measured(checked)["bodies"], measured(direct)["bodies"])
-
     def test_a_shape_saved_is_its_xbf_to_every_verb(self) -> None:
         import build123d as bd
 
@@ -71,28 +59,6 @@ class WorkerDocumentFileTest(WorkerCase):
         shutil.copyfile(cad.save(bd.Box(8, 6, 7), self.root / "other.xbf").report["source"]["xbf"], path)
         self.assertEqual(api.inspect(saved, query="summary", progress=False)["summary"]["bounds"]["size"],
                          [8.0, 6.0, 7.0], "read from the file, not the shape it was given")
-
-    def test_a_handle_whose_document_is_no_file_is_checked_from_its_shape(self) -> None:
-        """A handle whose file is gone, and a child's handle inside a build (``Document.inside``), hold no file: the
-        check measures the shape exported to a file of its own, and names the result by the handle's id."""
-        import types
-
-        import build123d as bd
-
-        import cad
-        from cad._engine import api
-
-        path = self.root / "gone.xbf"
-        saved = cad.save(bd.Box(10, 10, 10), path)
-        path.unlink()
-        child = types.SimpleNamespace(id="child-of-a-build", script=self.scripts / "arm.py", name="child")
-        inside = api.Document.inside(child, bd.Box(10, 10, 10))
-        for handle in (saved, inside):
-            with self.subTest(handle=handle.name):
-                self.assertIsNone(api._file_of(handle.id, handle))
-                checked = cad.dfm(handle, process="printing")
-                self.assertEqual((checked.status, str(checked.path)), ("ok", handle.id), checked.findings)
-                self.assertEqual(checked.measurements["document"]["volume_mm3"], 1000.0)
 
 
 if __name__ == "__main__":

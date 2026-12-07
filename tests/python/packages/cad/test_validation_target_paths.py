@@ -7,7 +7,7 @@ from pathlib import Path
 import tempfile
 import unittest
 
-from cad import urdf
+from cad.urdf._check import validate as validate_urdf
 from cad._internal.validation_door import resolved_target
 
 
@@ -20,7 +20,7 @@ class ValidationTargetPathsTests(unittest.TestCase):
             target.write_text('<robot name="one"><link name="base"/></robot>', encoding="utf-8")
 
             with contextlib.chdir(root):
-                result = urdf.validate(Path(" robot.urdf"))
+                result = validate_urdf(Path(" robot.urdf"))
 
             self.assertEqual(result.path, target)
             self.assertTrue(result.ok, result)

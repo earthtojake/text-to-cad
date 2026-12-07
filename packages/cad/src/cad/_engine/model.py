@@ -22,7 +22,7 @@ The decorated function is a ``Model``: the function, its id (``.id``: ``ids.file
 ``Model.xbf``, else of its first file) and the debug seam
 ``.build(verify=, profile=)``. Decoration only declares: imports and definitions never build or
 exit the caller. A call builds the model through the engine and returns its document's handle
-(``api.Document``: ``.id``, ``.url``, ``.name``, ``.shape``, ``.export``, ``.snapshot``), never a
+(``api.Document``: ``.id``, ``.name``, ``.shape``, ``.files``, ``.ok``, ``.export``), never a
 bare shape. The script's own Python control flow, including its main block, selects calls.
 
 Called inside a build, a model is a child: its body runs in the same run, with the same memo,

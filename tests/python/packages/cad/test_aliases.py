@@ -34,8 +34,6 @@ MODULES = {
     "cad.ap242": "cad.build123d", "cad.gltf": "cad.build123d",
     "cad.model": "cad.xbf", "cad.engine.places": "cad._state.places",
 }
-# An integration's function a verb does now: what it runs, and the verb its warning names.
-VERBS = {"cad.build123d": {"dfm": ("cad.build123d._dfm_check.dfm", "cad.dfm")}}
 
 
 def _new(path: str):
@@ -47,7 +45,7 @@ class TheAliases(unittest.TestCase):
     def test_the_table_is_pinned(self) -> None:
         self.assertEqual(NAMES, aliases.NAME_ALIASES)
         self.assertEqual(MODULES, aliases.MODULE_ALIASES)
-        self.assertEqual(VERBS, aliases.VERB_ALIASES)
+        self.assertFalse(hasattr(aliases, "VERB_ALIASES"), "no function of the library's is another's alias")
         self.assertTrue(issubclass(cad.CadDeprecationWarning, FutureWarning))
 
     def test_each_alias_is_the_object_its_new_path_names_and_is_in_no_all(self) -> None:

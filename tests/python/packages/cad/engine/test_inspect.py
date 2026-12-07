@@ -85,14 +85,10 @@ class SummaryTest(unittest.TestCase):
         self.assertFalse({"bounds", "volume", "mass"} & set(structure), structure)
         self.assertEqual(structure["materials"], [{"name": "Alu_G6061_T6", "density": 2700.0, "parts": ["hinge/base"]}])
         self.assertEqual(structure["states"], [{"name": "open", "values": {"elbow": 90.0}}])
-        # A script asks the same of the handle its model call returns, as every verb takes one: each
-        # material's density and parts, no solid transferred to it.
-        (self.folder / "ask.py").write_text(
-            "import json\nfrom cad import xbf\nfrom cad._engine import api\nfrom hinge import hinge\n"
-            "print(json.dumps(xbf.inspect(hinge(), query='structure')['summary']['materials']))\n", encoding="utf-8")
+        # A script that calls the model: its worker holds the document from here on.
+        (self.folder / "ask.py").write_text("from hinge import hinge\nhinge()\n", encoding="utf-8")
         asked = self.run_("ask.py")
         self.assertEqual(asked.returncode, 0, asked.stderr)
-        self.assertEqual(json.loads(asked.stdout.splitlines()[-1]), structure["materials"])
         (self.folder / "hinge.ran").unlink(missing_ok=True)
 
         shown = self.run_("-m", "cad._cli.engine_verbs", "inspect", str(xbf))

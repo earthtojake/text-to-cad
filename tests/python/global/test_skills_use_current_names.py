@@ -1,7 +1,7 @@
 """Skills and the docs spell the library's names as they are now: no alias of the library's earlier
-spellings, among them a document type's operations (``xbf.export(...)``, ``kicad_pcb.drc(...)``: the verbs' now,
-``cad.export``, ``cad.kicad.drc``), a file type's call given a shape (``xbf(shape, ...)``: ``cad.save``) and an
-integration's function a verb does now (``cad.build123d.dfm(shape)``: ``cad.dfm``).
+spellings, no operation the library had on a document type (``xbf.export(...)``, ``kicad_pcb.drc(...)``: the
+``cad`` command's, ``cad export``, ``cad kicad drc``) and no file type's call given a shape (``xbf(shape, ...)``:
+``cad.save``).
 
 An alias (``cad._compat.aliases``) is kept out of every document but the migration guide, and an agent
 reads the skills each session, so they cut over hard (law 14). The table is read from its source with
@@ -19,8 +19,8 @@ from pathlib import Path
 REPO_ROOT = Path(__file__).resolve().parents[3]
 ALIASES = REPO_ROOT / "packages/cad/src/cad/_compat/aliases.py"
 SKILLS = REPO_ROOT / "skills"
-# The types' operations under their own names, and the file types whose call given a shape writes it: each an
-# earlier spelling of a verb's, which warns.
+# The operations the library had on each type, which the cad command does and the library answers by naming it, and
+# the file types whose call given a shape writes it: an earlier spelling of a verb's, which warns.
 TYPES = r"(?:xbf|model|step|stl|glb|threemf|dxf|urdf|srdf|kicad_pcb|kicad_sch)"
 OPERATIONS = re.compile(rf"(?<![\w])(?:cad\.)?{TYPES}\.(?:export|snapshot|inspect|dfm|interference|solve|ranges|"
                         r"validate|drc|erc)\(")
@@ -39,22 +39,22 @@ DOCS = [REPO_ROOT / name for name in _LISTED.stdout.splitlines()
         if not name.startswith(("docs/migrations/", "models/", "skills/"))]
 
 
-def _tables() -> tuple[dict[str, dict[str, str]], dict[str, str], dict[str, dict[str, tuple[str, str]]]]:
+def _tables() -> tuple[dict[str, dict[str, str]], dict[str, str]]:
     found: dict[str, object] = {}
     for node in ast.parse(ALIASES.read_text(encoding="utf-8")).body:
         target = node.target if isinstance(node, ast.AnnAssign) else None
-        if isinstance(target, ast.Name) and target.id in ("NAME_ALIASES", "MODULE_ALIASES", "VERB_ALIASES") \
+        if isinstance(target, ast.Name) and target.id in ("NAME_ALIASES", "MODULE_ALIASES") \
                 and node.value is not None:
             found[target.id] = ast.literal_eval(node.value)
-    return found["NAME_ALIASES"], found["MODULE_ALIASES"], found["VERB_ALIASES"]  # type: ignore[return-value]
+    return found["NAME_ALIASES"], found["MODULE_ALIASES"]  # type: ignore[return-value]
 
 
 def _patterns() -> list[tuple[str, re.Pattern[str]]]:
     """Each alias's spellings: its dotted path (``cad.read_step``, ``cad.ap242``); a name a ``from cad import``
     line lists; and, for a name no word of prose could be (``read_step``, ``ValidationResult``), the name alone."""
-    names, modules, verbs = _tables()
+    names, modules = _tables()
     found: list[tuple[str, re.Pattern[str]]] = []
-    for owner, table in [*names.items(), *verbs.items()]:
+    for owner, table in names.items():
         for name in table:
             old = f"{owner}.{name}"
             found.append((old, re.compile(rf"(?<![\w.]){re.escape(old)}\b")))
@@ -70,11 +70,10 @@ def _patterns() -> list[tuple[str, re.Pattern[str]]]:
 
 class SkillsUseCurrentNamesTest(unittest.TestCase):
     def test_the_alias_table_is_read(self) -> None:
-        names, modules, verbs = _tables()
+        names, modules = _tables()
         self.assertIn("read_step", names["cad"])
         self.assertIn("cad.ap242", modules)
-        self.assertIn("dfm", verbs["cad.build123d"])
-        self.assertTrue(any(pattern.search("from cad.build123d import dfm") for _old, pattern in _patterns()))
+        self.assertTrue(any(pattern.search("from cad import read_step") for _old, pattern in _patterns()))
 
     def test_no_skill_document_spells_an_alias(self) -> None:
         patterns = _patterns()
@@ -96,9 +95,9 @@ class SkillsUseCurrentNamesTest(unittest.TestCase):
                 earlier = OPERATIONS.search(line) or CALLED.search(line)
                 if earlier or (path.is_relative_to(SKILLS) and MODEL.search(line)):
                     found.append(f"{path.relative_to(REPO_ROOT)}:{number}: {line.strip()[:100]}")
-        self.assertEqual([], found, "an earlier spelling, which warns: the verbs are cad.export, cad.inspect, "
-                                    "cad.snapshot, cad.dfm, cad.fea, cad.kicad.drc, cad.kicad.erc; a shape's .xbf is cad.save; "
-                                    "the model type is xbf (@xbf, xbf.read, xbf.param)")
+        self.assertEqual([], found, "an earlier spelling: what is done to a file is the cad command's (cad export, cad "
+                                    "inspect, cad snapshot, cad dfm, cad fea, cad kicad drc, cad kicad erc); a shape's "
+                                    ".xbf is cad.save; the model type is xbf (@xbf, xbf.read, xbf.param)")
 
     def test_the_patterns_tell_an_earlier_spelling_from_a_declaration(self) -> None:
         for line in ("xbf.export(handle, 'a.step')", "cad.kicad_pcb.drc(BOARD)", "step.dfm(path, process='cnc')",

@@ -141,22 +141,17 @@ class TheTableIsTheSource(unittest.TestCase):
                          "cad reads no board or schematic of its own since 0.12: KiPy reads one inside its edit")
         # A stress study is the calculix integration's, ccx from its extra (the cad-ccx package), which cad run runs as
         # a command of its own; its environment holds the kernel, which reads the B-rep, and netgen, which meshes it.
-        self.assertEqual("calculix", integrations.for_name("cad.step.solve"))
         self.assertEqual(("solve",), tuple(name for name in registry.DOCUMENT_TYPES["step"].operation_names
                                            if registry.DOCUMENT_TYPES["step"].operation(name).integration == "calculix"))
         self.assertEqual("calculix", integrations.for_command("ccx"))
-        # A mechanism's joint stops are the kernel's, run in the caller: a script that calls them needs build123d.
-        self.assertEqual("build123d", integrations.for_name("cad.xbf.ranges"))
-        # A verb needs what it runs of its source's type, by the source's suffix; by its name alone, what every type
-        # it takes needs alike (the study's calculix), else nothing: the engine runs a document's export.
-        self.assertEqual(("calculix", "build123d", "trimesh", "kicad", None),
-                         (integrations.for_name("cad.fea"), integrations.for_verb("dfm", ".step"),
-                          integrations.for_verb("dfm", ".stl"), integrations.for_verb("export", ".kicad_sch"),
-                          integrations.for_verb("export", ".xbf")))
-        self.assertEqual(("build123d", None, None, None),
-                         (integrations.for_verb("inspect", mode="ranges"), integrations.for_name("cad.dfm"),
-                          integrations.for_name("cad.export"), integrations.for_verb("dfm", ".urdf")))
-        self.assertEqual(("build123d", "calculix", "netgen"), integrations.needs("cad.fea"))
+        # What is done to a file is the cad command's, which runs each operation where its integration is: no name
+        # of the library's needs an operation's integration, nor does a name the library has no more.
+        self.assertEqual((None, None, None, None, None),
+                         tuple(integrations.for_name(name) for name in (
+                             "cad.export", "cad.save", "cad.fea", "cad.step.solve", "cad.xbf.ranges")))
+        self.assertEqual((("kicad",), ("build123d",), ()),
+                         (integrations.needs("cad.kicad_pcb.edit"), integrations.needs("cad.step.read"),
+                          integrations.needs("cad.step.dfm")))
         self.assertEqual({"xbf", "step"},
                          {entry.id for entry in registry.DOCUMENT_TYPES.values() if "ranges" in entry.operation_names})
         self.assertEqual("cad.calculix._command", integrations.INTEGRATIONS["calculix"].runner)

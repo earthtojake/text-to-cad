@@ -94,10 +94,11 @@ class DuplicateValues(unittest.TestCase):
 
 class InvalidRobotFileText(unittest.TestCase):
     def test_invalid_utf8_is_a_validation_result(self):
-        from cad import srdf, urdf
+        from cad.srdf._check import validate as validate_srdf
+        from cad.urdf._check import validate as validate_urdf
 
         with tempfile.TemporaryDirectory() as tmp:
-            for extension, validate in (("urdf", urdf.validate), ("srdf", srdf.validate)):
+            for extension, validate in (("urdf", validate_urdf), ("srdf", validate_srdf)):
                 with self.subTest(extension=extension):
                     path = pathlib.Path(tmp) / f"invalid.{extension}"
                     path.write_bytes(b"<robot name='sample'>\xff</robot>")

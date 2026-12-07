@@ -21,7 +21,9 @@ import numpy as np
 
 from cad._internal import manufacturing
 from cad._internal.dfm.rules import Rule, RuleSet, Source, evaluate
+from cad._internal.verbs import operation
 from cad.build123d import _dfm_brep as brep
+from tests.python.support import operations, shape_checks
 
 SOURCE = Source("s", "Publisher", "Guide", "https://example.invalid/guide", "2026-11-03")
 
@@ -415,21 +417,19 @@ class OptionsTest(unittest.TestCase):
     def test_each_type_takes_its_processes_and_their_options_alone(self) -> None:
         import inspect
 
-        import cad
-
         for document_type, processes, has, lacks in (
                 ("step", ("cnc", "sheet", "molding", "printing"), {"axes", "kerf", "pull", "nozzle"}, set()),
                 ("stl", ("printing",), {"nozzle", "candidates", "units"}, {"axes", "kerf", "pull"}),
                 ("dxf", ("sheet",), {"kerf", "thickness", "k_factor"}, {"axes", "pull", "candidates"})):
             with self.subTest(document_type=document_type):
-                function = getattr(cad, document_type).dfm
+                function = operation(document_type, "dfm")
                 parameters = inspect.signature(function).parameters
                 self.assertEqual(manufacturing.processes_for(document_type), processes)
                 self.assertTrue(has <= set(parameters) and not lacks & set(parameters), sorted(parameters))
                 with self.assertRaises(TypeError):
                     function("part", axes=3) if "axes" in lacks else function("part", nonsense=1)
-        self.assertEqual(inspect.signature(cad.dxf.dfm).parameters["process"].default, "sheet")
-        self.assertIn("source: the .dxf cut file to check.", cad.dxf.dfm.__doc__)
+        self.assertEqual(inspect.signature(operation("dxf", "dfm")).parameters["process"].default, "sheet")
+        self.assertIn("source: the .dxf cut file to check.", operation("dxf", "dfm").__doc__)
         self.assertEqual(manufacturing.options("glb", None, {})["technology"], "fdm", "a mesh's one process: printing")
         with self.assertRaisesRegex(ValueError, "a STEP keeps no process: give --process cnc"):
             manufacturing.options("step", None, {})
@@ -605,7 +605,7 @@ class RefsTest(unittest.TestCase):
         self.assertAlmostEqual(nub.shape.center().X, 5.0, places=6)
 
     def test_a_part_with_no_face_is_said_and_skipped(self) -> None:
-        from cad.build123d import printing
+        from tests.python.support.shape_checks import printing
 
         box = bd.Box(10, 10, 10)
         box.label = "box"
@@ -622,7 +622,7 @@ class RefsTest(unittest.TestCase):
 
 class IntegrityTest(unittest.TestCase):
     def test_no_closed_solid_is_refused_in_every_process_and_says_what_to_fix(self) -> None:
-        from cad.build123d import cnc, molding, printing, sheet_metal
+        from tests.python.support.shape_checks import cnc, molding, printing, sheet_metal
 
         shell = bd.Shell(bd.Box(10, 10, 10).faces()[:5])
         face = bd.Rectangle(10, 10).face()
@@ -634,7 +634,7 @@ class IntegrityTest(unittest.TestCase):
                 self.assertIn("Close the shell into a solid", result.findings[0].message)
 
     def test_faces_beside_a_solid_are_an_error_said_first(self) -> None:
-        from cad.build123d import cnc, molding
+        from tests.python.support.shape_checks import cnc, molding
 
         part = bd.Compound([bd.Box(10, 10, 10), bd.Pos(30, 0, 0) * bd.Rectangle(5, 5).face()])
         for check in (cnc, molding):
@@ -643,7 +643,7 @@ class IntegrityTest(unittest.TestCase):
             self.assertEqual((result.findings[0].severity, result.findings[0].code), ("error", "not_watertight"))
 
     def test_a_part_drawn_in_metres_is_said_first(self) -> None:
-        from cad.build123d import cnc, sheet_metal
+        from tests.python.support.shape_checks import cnc, sheet_metal
 
         plate = bd.Box(0.1, 0.05, 0.002)  # a 100 x 50 x 2 mm plate drawn in metres
         for check in (cnc, sheet_metal):
@@ -658,7 +658,7 @@ class IntegrityTest(unittest.TestCase):
         is not."""
         import cad
         from cad._internal.dfm._common import units_doubt
-        from cad.build123d import cnc, molding, printing, sheet_metal
+        from tests.python.support.shape_checks import cnc, molding, printing, sheet_metal
 
         self.assertFalse(units_doubt(float(np.hypot(3048, 1524)), "it reads")["units_suspect"])
         note = units_doubt(12_000.0, "it reads")["note"]
@@ -673,7 +673,7 @@ class IntegrityTest(unittest.TestCase):
             with tempfile.TemporaryDirectory() as folder:
                 path = Path(folder) / "box.stl"
                 bd.export_stl(box, str(path))
-                codes = {f.code for f in cad.stl.dfm(path, process="printing").findings}
+                codes = {f.code for f in operations.dfm(path, process="printing").findings}
                 self.assertIn("units_suspect", codes, label)
 
     def test_a_faces_sampling_tolerance_turns_with_it(self) -> None:
@@ -690,7 +690,7 @@ class DeclaredMaterialTest(unittest.TestCase):
 
     def test_the_declared_material_is_read_and_said(self) -> None:
         from bd_materials import metals
-        from cad.build123d import cnc
+        from tests.python.support.shape_checks import cnc
 
         plate = bd.Box(40, 20, 6) - bd.Cylinder(4, 10)
         plate.label, plate.material = "plate", metals.aluminum()
@@ -708,7 +708,7 @@ class DeclaredMaterialTest(unittest.TestCase):
 
     def test_parts_that_disagree_are_judged_as_with_none(self) -> None:
         from bd_materials import metals, plastics
-        from cad.build123d import cnc, molding
+        from tests.python.support.shape_checks import cnc, molding
 
         plate = bd.Box(40, 20, 6)
         plate.label, plate.material = "plate", metals.aluminum()
@@ -737,7 +737,7 @@ class DeclaredProcessTest(unittest.TestCase):
 
     @staticmethod
     def _checked(shape: object, **given: object):
-        from cad.build123d._dfm_check import checked
+        from tests.python.support.shape_checks import checked
 
         return checked(shape, None, dict(given))
 
@@ -788,15 +788,15 @@ class DeclaredProcessTest(unittest.TestCase):
         from cad._internal.refused import ArgumentRefused
 
         # each is the caller's to fix with process=: refused by name (the command's exit 2), never a result
-        with self.assertRaisesRegex(ArgumentRefused, r"machined \(a\), molded \(b\).*give process"):
+        with self.assertRaisesRegex(ArgumentRefused, r"machined \(a\), molded \(b\).*give --process"):
             self._checked(bd.Compound(children=[self._part(metals.aluminum(process=machined()), "a"),
                                                 self._part(plastics.abs_(process=molded()), "b", 60)]))
         for material, said in ((metals.aluminum(process=cast()), r"\(Alu_G6061_T6, cast\) is made by a process no "),
                                (metals.aluminum(), "no part declares one"), (None, "no part declares one")):
-            with self.subTest(said=said), self.assertRaisesRegex(ArgumentRefused, said + ".*give process cnc, sheet"):
+            with self.subTest(said=said), self.assertRaisesRegex(ArgumentRefused, said + ".*give --process cnc, sheet"):
                 self._checked(self._part(material))
         # an option of another process is refused once the declared one is read
-        with self.assertRaisesRegex(ArgumentRefused, "^pull is not cnc's.*the parts declare machined"):
+        with self.assertRaisesRegex(ArgumentRefused, "^--pull is not cnc's.*the parts declare machined"):
             self._checked(self._part(metals.aluminum(process=machined())), pull="z")
         # FDM parts whose layer heights differ: the technology's own, and said
         parts = [("a", plastics.pla(process=fdm(layer_height_mm=0.2))), ("b", plastics.pla(process=fdm(layer_height_mm=0.3)))]
@@ -864,7 +864,7 @@ class SelectorTest(unittest.TestCase):
 
 class SummaryTest(unittest.TestCase):
     def test_a_failed_check_digests_what_failed_in_one_line(self) -> None:
-        from cad.build123d import cnc
+        from tests.python.support.shape_checks import cnc
 
         # four 0.04 mm holes, under the 0.05 mm the smallest tool makes (an error: draft_min, a molding
         # recommendation, no longer fails a check; a hole under 1 mm is a warning), each 0.2 mm deep: five
@@ -892,7 +892,7 @@ class SummaryTest(unittest.TestCase):
         self.assertEqual(order, sorted(order))
 
     def test_the_digest_counts_a_process_error_and_an_ok_line_its_warnings(self) -> None:
-        from cad.build123d import cnc, printing, sheet_metal
+        from tests.python.support.shape_checks import cnc, printing, sheet_metal
 
         block = bd.Box(40, 30, 15); block.label = "block"
         self.assertTrue(cnc(block, turning=True).summary.endswith("failed: cnc.no_turning_axis x1"))
@@ -1149,7 +1149,6 @@ class ExactRaysTest(unittest.TestCase):
 
         from OCP.Standard import Standard_Failure
 
-        import cad.build123d as cb
 
         parts = []
         for index in range(2):
@@ -1168,7 +1167,7 @@ class ExactRaysTest(unittest.TestCase):
             original(self, line, start, end)
 
         with mock.patch.object(brep.Intersector, "Perform", one_face_fails):
-            result = cb.cnc(bd.Compound(children=parts, label="kit"), material="aluminum")
+            result = shape_checks.cnc(bd.Compound(children=parts, label="kit"), material="aluminum")
         said = sorted(f.location for f in result.findings if f.code == "rays_unintersected")
         self.assertEqual(said, ["t0/face 1", "t1/face 1"])
         lost = {name: family["unmeasured_faces"] for name, family in result.measurements.items()
@@ -1186,7 +1185,6 @@ class ExactRaysTest(unittest.TestCase):
 
         from OCP.Standard import Standard_Failure
 
-        import cad.build123d as cb
 
         shape = bd.Box(30, 20, 10) - bd.Pos(0, 0, 3) * bd.Box(20, 10, 6)
         shape.label = "tray"
@@ -1203,9 +1201,9 @@ class ExactRaysTest(unittest.TestCase):
                 self._full, self._fast = Broken(), None
             original(self, line, start, end)
 
-        for process, check in (("cnc", lambda: cb.cnc(shape, material="aluminum")),
-                               ("sheet", lambda: cb.sheet_metal(shape, material="aluminum")),
-                               ("printing", lambda: cb.printing(shape, technology="fdm"))):
+        for process, check in (("cnc", lambda: shape_checks.cnc(shape, material="aluminum")),
+                               ("sheet", lambda: shape_checks.sheet_metal(shape, material="aluminum")),
+                               ("printing", lambda: shape_checks.printing(shape, technology="fdm"))):
             with self.subTest(process=process), mock.patch.object(brep.Intersector, "Perform", one_face_fails):
                 result = check()
                 self.assertFalse(result.measurements.get("partial_sections"), result.measurements.get("partial_sections"))
@@ -1219,7 +1217,6 @@ class ExactRaysTest(unittest.TestCase):
         # the check would say for the part only where no other part's rays were lost)
         from unittest import mock
 
-        import cad.build123d as cb
         from cad.build123d import _dfm_cnc
 
         shape = bd.Box(30, 20, 10) - bd.Pos(0, 0, 3) * bd.Box(20, 10, 6) - bd.Pos(10, 0, 0) * bd.Rot(0, 20, 0) * \
@@ -1233,7 +1230,7 @@ class ExactRaysTest(unittest.TestCase):
             refine(model, item, outward)  # type: ignore[arg-type]
 
         with mock.patch.object(_dfm_cnc, "_refine", failing):
-            result = cb.cnc(shape, material="aluminum")
+            result = shape_checks.cnc(shape, material="aluminum")
         (said,) = [finding for finding in result.findings if finding.code == "rays_unintersected"]
         self.assertIn(said.location, result.measurements["walls"]["unmeasured_faces"])
         self.assertIn(" face(s) of tray (", said.message)
@@ -1313,7 +1310,6 @@ class CopiesTest(unittest.TestCase):
     def test_a_copy_reports_its_own_machine_frame_and_one_square_to_it_is_measured_anew(self) -> None:
         from unittest import mock
 
-        import cad.build123d as cb
         from cad.build123d import _dfm_cnc
 
         def frames(*turns: float) -> tuple[list[dict], int]:
@@ -1323,7 +1319,7 @@ class CopiesTest(unittest.TestCase):
                 placed.label = f"b{index}"
                 parts.append(placed)
             with mock.patch.object(_dfm_cnc, "_measure_part", side_effect=_dfm_cnc._measure_part) as measured:
-                result = cb.cnc(bd.Compound(children=parts, label="kit"), material="aluminum")
+                result = shape_checks.cnc(bd.Compound(children=parts, label="kit"), material="aluminum")
             return result.measurements["machine"]["frames"], measured.call_count
 
         together, count = frames(0, 30)
@@ -1341,13 +1337,12 @@ class CopiesTest(unittest.TestCase):
     def test_a_row_of_copies_costs_one_part_and_reads_as_its_first_moved(self) -> None:
         from unittest import mock
 
-        import cad.build123d as cb
         from cad.build123d import _dfm_cnc, _dfm_sheet
 
         kit = self._kit(_bracket())
         for process, module, name, check in (
-                ("cnc", _dfm_cnc, "_measure_part", lambda shape: cb.cnc(shape, material="aluminum")),
-                ("sheet", _dfm_sheet, "_part", lambda shape: cb.sheet_metal(shape, material="aluminum"))):
+                ("cnc", _dfm_cnc, "_measure_part", lambda shape: shape_checks.cnc(shape, material="aluminum")),
+                ("sheet", _dfm_sheet, "_part", lambda shape: shape_checks.sheet_metal(shape, material="aluminum"))):
             with self.subTest(process=process):
                 real = getattr(module, name)
                 with mock.patch.object(module, name, side_effect=real) as measured:
@@ -1384,7 +1379,7 @@ class StatesTest(unittest.TestCase):
     """A check has three states (``CheckResult.status``): ok, failed, and not checked -- which is never a pass."""
 
     def _measured(self) -> tuple[dict, dict]:
-        from cad.build123d import cnc
+        from tests.python.support.shape_checks import cnc
 
         block = bd.Box(40, 30, 15) - bd.Pos(0, 0, 5) * bd.Cylinder(4, 5)
         block.label = "block"
@@ -1440,7 +1435,7 @@ class StatesTest(unittest.TestCase):
         from unittest import mock
 
         from cad._internal.dfm import cnc as table
-        from cad.build123d import cnc
+        from tests.python.support.shape_checks import cnc
 
         report, resolved = self._measured()
         with mock.patch.object(table, "RULES", RuleSet("cnc", "Test", "1", (
@@ -1562,11 +1557,10 @@ class OccurrencesTest(unittest.TestCase):
     def test_every_process_counts_every_occurrence(self) -> None:
         import copy
 
-        import cad.build123d as cb
 
         tees = self._tees()
         # a print is its parts together on one plate: every occurrence a body, judged where it stands
-        printed = cb.printing(tees)
+        printed = shape_checks.printing(tees)
         solid = printed.measurements["solid"]
         self.assertEqual((solid["part_count"], solid["body_count"]), (3, 3))
         self.assertAlmostEqual(solid["volume_mm3"], 30000.0, places=2)
@@ -1580,7 +1574,7 @@ class OccurrencesTest(unittest.TestCase):
         one, two = (bd.Compound(label="asm", children=[copy.copy(holed).moved(bd.Location((60 * k, 0, 0)))
                                                         for k in range(count)]) for count in (1, 2))
         self.assertEqual([part.occurrences for part in brep.parts_of(two).parts], [2])
-        alone, both = cb.molding(one), cb.molding(two)
+        alone, both = shape_checks.molding(one), shape_checks.molding(two)
         for family, total in (("draft", "wall_area_mm2"), ("draft", "zero_draft_wall_area_mm2"),
                               ("draft", "wall_face_count"), ("undercuts", "candidate_area_mm2"),
                               ("undercuts", "undercut_count"), ("projection", "projected_area_mm2")):
@@ -1588,14 +1582,14 @@ class OccurrencesTest(unittest.TestCase):
                 self.assertGreater(alone.measurements[family][total], 0)
                 self.assertAlmostEqual(both.measurements[family][total], 2 * alone.measurements[family][total], places=1)
         self.assertIn("2 parts", next(f.message for f in both.findings if f.code == "several_bodies"))
-        rows = [cb.molding(shape, candidates=True).measurements["pulls"]["candidates"] for shape in (one, two)]
+        rows = [shape_checks.molding(shape, candidates=True).measurements["pulls"]["candidates"] for shape in (one, two)]
         self.assertAlmostEqual(rows[1][0]["projected_area_mm2"], 2 * rows[0][0]["projected_area_mm2"], places=1)
-        self.assertRegex(cb.cnc(two).summary, r": 2 part\(s\), 1\d{4}(\.\d+)? mm3")
+        self.assertRegex(shape_checks.cnc(two).summary, r": 2 part\(s\), 1\d{4}(\.\d+)? mm3")
         plates = bd.Compound(label="asm", children=[bd.Pos(60 * k, 0, 0) * bd.Box(40, 30, 2) for k in range(2)])
-        self.assertRegex(cb.sheet_metal(plates).summary, r"sheet 2 parts, 2 mm, 0 bend\(s\)")
+        self.assertRegex(shape_checks.sheet_metal(plates).summary, r"sheet 2 parts, 2 mm, 0 bend\(s\)")
 
     def test_an_occurrence_turned_another_way_is_judged_as_it_stands(self) -> None:
-        from cad.build123d import printing
+        from tests.python.support.shape_checks import printing
 
         asm = self._tees()
         result = printing(asm)
@@ -1625,18 +1619,16 @@ class OccurrencesTest(unittest.TestCase):
 
 class SeveralSolidsTest(unittest.TestCase):
     def test_several_solids_in_one_part_are_said_alike_in_every_process(self) -> None:
-        import cad
-
         apart = bd.Compound([bd.Box(10, 10, 10), bd.Pos(30, 0, 0) * bd.Box(10, 10, 10)])
         through = bd.Compound([bd.Box(10, 10, 10), bd.Pos(5, 0, 0) * bd.Box(10, 10, 10)])
         for process in manufacturing.PROCESSES:
             with self.subTest(process=process):
-                found = {f.code: f for f in cad.dfm(apart, process=process).findings}
+                found = {f.code: f for f in shape_checks.dfm(apart, process=process).findings}
                 self.assertEqual(found["several_solids"].severity, "warning")
                 self.assertIn("is 2 solids in one part", found["several_solids"].message)
                 self.assertNotIn("not_sound", found)
                 # solids that share volume are no part: an error in every process
-                result = cad.dfm(through, process=process)
+                result = shape_checks.dfm(through, process=process)
                 unsound = next(f for f in result.findings if f.code == "not_sound")
                 self.assertEqual((result.status, unsound.severity), ("failed", "error"))
                 if process != "printing":  # printing's own solid family says it, by its boolean check
@@ -1645,12 +1637,11 @@ class SeveralSolidsTest(unittest.TestCase):
     def test_the_pairs_compared_are_bounded_and_the_rest_is_said(self) -> None:
         from unittest import mock
 
-        import cad
         from cad.build123d import _dfm_check
 
         through = bd.Compound([bd.Box(10, 10, 10), bd.Pos(5, 0, 0) * bd.Box(10, 10, 10)])
         with mock.patch.object(_dfm_check, "_PAIRS", 0):
-            found = {f.code: f for f in cad.dfm(through, process="cnc").findings}
+            found = {f.code: f for f in shape_checks.dfm(through, process="cnc").findings}
         self.assertNotIn("not_sound", found)
         self.assertIn("1 pair(s)", found["solids_not_compared"].message)
 
@@ -1728,68 +1719,27 @@ class PythonCallTest(unittest.TestCase):
                 manufacturing.options("step", process, given)
         self.assertEqual(manufacturing.options("step", "printing", {"layer_height": 0.6, "nozzle": 0.8})["nozzle"], 0.8)
 
-    def test_a_python_refusal_names_the_parameter_and_the_command_its_flag(self) -> None:
-        import cad.step
-        import cad.stl
-
+    def test_a_refusal_names_the_command_s_flag(self) -> None:
         from cad._internal.refused import ArgumentRefused
 
-        with self.assertRaisesRegex(ArgumentRefused, "^tools is end mill diameters"):
-            cad.step.dfm("part.step", process="cnc", tools="x")
-        with self.assertRaisesRegex(ArgumentRefused, "^layer_height 5 mm is taller"):
-            cad.step.dfm("part.step", process="printing", layer_height=5.0)
         with self.assertRaisesRegex(ArgumentRefused, "^--tools is end mill diameters"):
-            cad.step.dfm("part.step", process="cnc", tools="x", _command=True)
-        # a command written out in a refusal stays a command
+            operation("step", "dfm")("part.step", process="cnc", tools="x")
+        with self.assertRaisesRegex(ArgumentRefused, "^--layer-height 5 mm is taller"):
+            operation("step", "dfm")("part.step", process="printing", layer_height=5.0)
         with self.assertRaisesRegex(ArgumentRefused, r"\(cad dfm part.step --process molding"):
-            cad.stl.dfm("part.stl", process="molding")
-        self.assertEqual(manufacturing.parameters("give --process, not --bend-radius (cad x --pull z), --unknown"),
-                         "give process, not bend_radius (cad x --pull z), --unknown")
+            operation("stl", "dfm")("part.stl", process="molding")
 
     def test_units_is_an_stls_alone(self) -> None:
         import inspect
 
-        import cad
-
         for document_type in ("step", "xbf", "threemf", "glb"):
-            self.assertNotIn("units", inspect.signature(getattr(cad, document_type).dfm).parameters, document_type)
+            self.assertNotIn("units", inspect.signature(operation(document_type, "dfm")).parameters, document_type)
             with self.assertRaises(TypeError):
-                getattr(cad, document_type).dfm("part", units="in")
-        self.assertIn("units", inspect.signature(cad.stl.dfm).parameters)
-        self.assertIn("units", inspect.signature(cad.dxf.dfm).parameters)  # and a DXF's, which may declare none
-        self.assertTrue(all("strict" in inspect.signature(getattr(cad, kind).dfm).parameters
+                operation(document_type, "dfm")("part", units="in")
+        self.assertIn("units", inspect.signature(operation("stl", "dfm")).parameters)
+        self.assertIn("units", inspect.signature(operation("dxf", "dfm")).parameters)  # a DXF may declare none
+        self.assertTrue(all("strict" in inspect.signature(operation(kind, "dfm")).parameters
                             for kind in ("step", "stl", "dxf")))
-
-    def test_a_live_shape_is_checked_by_cad_dfm_here_and_what_is_no_shape_is_refused_by_name(self) -> None:
-        """``cad.dfm(shape)``: the build123d integration's check of a live shape, in this process, the engine asked
-        nothing, as ``cad.build123d.dfm``, its earlier spelling, checked it; what is no shape, file or handle is
-        refused by name, as an option of another process or of no kind is."""
-        import warnings
-        from unittest import mock
-
-        import cad
-        import cad.build123d as cb
-        from cad._internal.refused import ArgumentRefused
-        from cad._engine import api
-
-        block = bd.Box(40, 30, 15)
-        block.label = "block"
-        with mock.patch.object(api, "check", side_effect=AssertionError("the engine was asked")):
-            result = cad.dfm(block, process="cnc", tools=[3, 6], material="aluminium 6061")
-        self.assertEqual((result.status, result.measurements["process"]), ("ok", "cnc"))
-        self.assertEqual(result.summary, cb.cnc(block, tools="3,6", material="aluminum").summary)
-        with warnings.catch_warnings():
-            warnings.simplefilter("ignore", cad.CadDeprecationWarning)
-            old = cb.dfm(block, process="cnc", tools=[3, 6], material="aluminium 6061")
-        self.assertEqual(result.summary, old.summary)
-        with self.assertRaisesRegex(TypeError, "or a build123d shape, not NoneType"):
-            cad.dfm(None, process="cnc")
-        with self.assertRaisesRegex(TypeError, "unexpected keyword argument 'units'"):
-            cad.dfm(block, process="cnc", units="in")
-        with self.assertRaisesRegex(ArgumentRefused, "^pull is not cnc's"):
-            cad.dfm(block, process="cnc", pull="z")
-        with self.assertRaisesRegex(ArgumentRefused, "^strict is true or false"):
-            cad.dfm(block, process="cnc", strict="yes")
 
 
 if __name__ == "__main__":

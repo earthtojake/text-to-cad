@@ -20,11 +20,12 @@ import build123d as bd
 import ezdxf
 
 import cad
-from cad.build123d import sheet_metal
+from tests.python.support.shape_checks import sheet_metal
 from cad._engine import api
-from cad._engine.export.dxf import validate_dxf_file
+from cad._engine.export.dxf import validate_drawing_document
 from tests.python.support.paths import SOURCE_PATH
 from tests.python.support.tmp_root import temporary_directory
+from tests.python.support import operations
 
 T, R, K = 2.0, 2.0, 0.42
 
@@ -82,7 +83,7 @@ class SheetMetalRecipeTest(unittest.TestCase):
 
     def test_the_flat_pattern_is_the_blank_with_its_bend_lines_on_a_layer_for_each_way(self) -> None:
         path = self.folder / "bracket_flat.dxf"
-        self.assertEqual([finding.render() for finding in validate_dxf_file(path)], [])
+        self.assertEqual([finding.render() for finding in validate_drawing_document(ezdxf.readfile(str(path)))], [])
         drawing = ezdxf.readfile(path)
         layers: dict[str, list] = {}
         for entity in drawing.modelspace():
@@ -106,7 +107,7 @@ class SheetMetalRecipeTest(unittest.TestCase):
                          {"CUT": "Continuous", "BEND_UP": "DASHED", "BEND_DOWN": "DASHED"})
 
         # The cut-file check reads both layers as bends' centre lines.
-        checked = cad.dfm(path, thickness=T)
+        checked = operations.dfm(path, thickness=T)
         self.assertEqual(checked.status, "ok", checked.human_lines())
         read = [finding for finding in checked.findings if finding.code == "sheet.bend_lines_read"]
         self.assertEqual(len(read), 1)

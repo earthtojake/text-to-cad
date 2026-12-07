@@ -253,11 +253,9 @@ class Destinations(unittest.TestCase):
                     self.plan(document_type, dst, as_)
                 self.assertTrue(str(refused.exception).startswith(said), refused.exception)
 
-    def test_an_export_never_writes_over_its_source_and_the_library_spells_its_keyword(self) -> None:
+    def test_an_export_never_writes_over_its_source(self) -> None:
         with self.assertRaisesRegex(ArgumentRefused, "is the board itself: an export never writes over its source"):
             destination.resolve("kicad_pcb", self.board, str(self.root / "." / "uart.kicad_pcb"), "step")
-        with self.assertRaisesRegex(ArgumentRefused, "name which, as_=gerbers, as_=drill, as_=odb or as_=pdf"):
-            destination.resolve("kicad_pcb", self.board, f"{self.root}/fab/", flag="as_=")
 
     @staticmethod
     def wrote(folder: Path, *names: str) -> list[Path]:

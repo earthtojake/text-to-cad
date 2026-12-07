@@ -5,7 +5,7 @@ render process. One dispatcher by SRC's suffix:
 - ``.xbf``, ``.step``: a document's file, drawn by its reader (``readers``): one process per document file,
   which holds it between its versions and meshes only the parts whose geometry keys are new, each part's mesh kept
   on disk by its key (``render/kept.py``); where no reader can be had, by the same component in the process that
-  asks. A build's document held in this process and in no file (``cadgen.snapshot(model, ...)``, a ``source``) is
+  asks. A build's document held in this process and in no file (``api.snapshot(model, ...)``, a ``source``) is
   meshed here (``render/service.py``). No still is asked of a build's worker.
 - ``.stl``, ``.3mf``, ``.glb``: a mesh file, read by its reader (``formats/``: numpy, zip and XML,
   Pillow for a GLB's base colour textures) into a structure and part buffers as a document's are,

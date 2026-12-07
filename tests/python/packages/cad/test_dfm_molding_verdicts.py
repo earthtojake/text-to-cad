@@ -21,6 +21,7 @@ from cad._internal.dfm import molding as type_side
 from cad._internal.dfm.rules import RuleSet
 from cad.build123d import _dfm_brep
 from tests.python.support.dfm_molding import A, BOTTOM, _check, _tray
+from tests.python.support import operations
 
 
 class CandidatesAndPartsTest(unittest.TestCase):
@@ -158,7 +159,7 @@ class CandidatesAndPartsTest(unittest.TestCase):
             with tempfile.TemporaryDirectory() as folder:
                 path = Path(folder) / "pair.step"
                 bd.export_step(bd.Compound(label="pair", children=[clip, other]), str(path))
-                return cad.step.dfm(path, process="molding", material="abs")
+                return operations.dfm(path, process="molding", material="abs")
 
         alike = pair(bd.Rot(0, 0, 0))
         (body,) = alike.measurements["bodies"]
@@ -187,7 +188,7 @@ class CandidatesAndPartsTest(unittest.TestCase):
         with tempfile.TemporaryDirectory() as folder:
             path = Path(folder) / "tray.step"
             bd.export_step(_tray(), str(path))
-            from_file = cad.step.dfm(path, process="molding", material="abs").measurements
+            from_file = operations.dfm(path, process="molding", material="abs").measurements
         live = _check(_tray()).measurements
         for family in ("draft", "undercuts", "parting"):
             self.assertEqual(len(from_file[family]["items"]), len(live[family]["items"]), family)

@@ -1,10 +1,11 @@
 """The options `export` and `snapshot` take, pinned where one would be added.
 
 `export` takes a document and one destination, the kind it is (`--as`, agreeing with the destination's suffix), an
-STL's, a 3MF's or a GLB's mesh tolerance and angle, and a robot description's zero state: the parser `cad export` runs of a document and the Python signatures (`cad.export`,
-the engine's `cad._engine.api.export`, `Document.export`). `snapshot` takes the picture's options, the same on the verb and on a document's handle.
-The verbs moved from the decorated function (`Model`) to the handle deliberately: the function is the
-declaration and its id; the document a call returns is what a verb reads. Nothing here needs the CAD kernel.
+STL's, a 3MF's or a GLB's mesh tolerance and angle, and a robot description's zero state: the parser `cad export` runs
+of a document and the Python signatures (`cad.export`, the engine's `cad._engine.api.export`, `Document.export`).
+`snapshot` takes the picture's options, the command's alone. The decorated function (`Model`) exports nothing: it is
+the declaration and its id, and the handle a call returns is what `cad.export` writes. Nothing here needs the CAD
+kernel.
 """
 
 from __future__ import annotations
@@ -103,17 +104,12 @@ class SnapshotTakesThePicture(unittest.TestCase):
                 with self.assertRaisesRegex(SnapshotRefused, f"has no {option}"):
                     job_pictures({"input": "missing.xbf", option: value, "outputs": ["picture.png"]})
 
-    def test_a_handle_s_snapshot_takes_the_verb_s_picture_options_by_name(self) -> None:
+    def test_the_engine_s_snapshot_takes_the_picture_s_options_and_its_seams(self) -> None:
         verb = inspect.signature(cad._engine.api.snapshot).parameters
-        parameters = list(inspect.signature(Document.snapshot).parameters.values())
-        self.assertEqual([(p.name, p.kind) for p in parameters[:2]], [
-            ("self", inspect.Parameter.POSITIONAL_OR_KEYWORD), ("out", inspect.Parameter.POSITIONAL_OR_KEYWORD)])
-        self.assertEqual([(p.name, p.kind, p.default) for p in parameters[2:]],
-                         [(name, inspect.Parameter.KEYWORD_ONLY, verb[name].default) for name in self.PICTURE],
-                         "Document.snapshot(out, ...) spells out the snapshot verb's options")
         self.assertEqual(set(verb) - {"source", "out", "job", "folder", "progress"}, set(self.PICTURE),
-                         "the verb takes no option Document.snapshot leaves out but its job, the job's pictures' "
-                         "folder and its progress seam")
+                         "the verb takes the picture's options, its job, the job's pictures' folder and its progress "
+                         "seam, and nothing else")
+        self.assertFalse(hasattr(Document, "snapshot"), "a picture of a document is the cad command's")
         self.assertEqual(inspect.signature(cad._engine.api.inspect).parameters["progress"].default, None,
                          "inspect's progress is a seam about where the measurement is")
 

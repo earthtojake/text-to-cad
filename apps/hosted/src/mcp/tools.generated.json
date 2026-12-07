@@ -716,7 +716,7 @@
      "required": true,
      "schema": {
       "type": "string",
-      "description": "the file to check, its type by its suffix: .xbf, .step, .stp, .stl, .glb, .3mf or .dxf, a model's .xbf checked as the file it is; or a link: a page of this computer's viewer (the link cad viewer prints), or a cad.fun page (https://cad.fun/p/<id>), which names this computer's copy of it: the file pushed or shared, or the copy cad clone wrote; in Python, the handle a model's call returns too. A path is absolute."
+      "description": "the file to check, its type by its suffix: .xbf, .step, .stp, .stl, .glb, .3mf or .dxf, a model's .xbf checked as the file it is; or a link: a page of this computer's viewer (the link cad viewer prints), or a cad.fun page (https://cad.fun/p/<id>), which names this computer's copy of it: the file pushed or shared, or the copy cad clone wrote. A path is absolute."
      }
     },
     {

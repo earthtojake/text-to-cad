@@ -1,8 +1,7 @@
 """``cad.urdf``: the URDF document type (``cad.registry``), a robot description.
 
 It has no decorator: a robot description is an AUTHORED file, not a document a model makes. ``cad inspect
-robot.urdf`` (``cad.inspect``) is its conformance check (``_check``), and ``cad snapshot robot.urdf``
-(``cad.snapshot``) draws it.
+robot.urdf`` is its conformance check (``_check``), and ``cad snapshot robot.urdf`` draws it.
 
 ``cad inspect``'s parser of a URDF is an ADAPTER's rather than one generated from the check's signature:
 ``--packages NAME=PATH`` is repeatable, and a repeatable key/value map is outside the annotation set a parser

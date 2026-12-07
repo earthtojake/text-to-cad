@@ -20,9 +20,9 @@ number, more than two million triangles, a one-sided surface, a closed one of no
 repaired is in the report's ``mesh``.
 
 Injection molding is judged on exact geometry alone (a mesh's chords misread its draft, undercuts and walls):
-check the part's STEP or model. A file is measured by its manufacturing check -- ``cad.dfm("part.stl")``,
-``cad.dfm(model_handle, process="printing")`` -- which answers a ``CheckResult`` whose
-``measurements`` is this report and whose findings say what it shows (``cad dfm FILE --process``).
+check the part's STEP or model. A file is measured by its manufacturing check, the ``cad`` command's -- ``cad dfm
+part.stl``, ``cad dfm part.step --process printing`` -- which answers a check's result whose
+``measurements`` is this report and whose findings say what it shows.
 Everything loads on first use: ``import cad.trimesh`` imports no trimesh.
 """
 

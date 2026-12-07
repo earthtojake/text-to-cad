@@ -1,10 +1,10 @@
 """``cad.srdf``: the SRDF document type (``cad.registry``), a MoveIt2 semantic description.
 
-No decorator, for the reason :mod:`cad.urdf` gives. ``cad inspect robot.srdf`` (``cad.inspect``) is its
+No decorator, for the reason :mod:`cad.urdf` gives. ``cad inspect robot.srdf`` is its
 check against its URDF, a parser generated from the check's signature (``_check``), and ``cad snapshot
 robot.srdf`` draws it.
 
-An SRDF is only meaningful against its URDF. ``urdf=`` (``--urdf``) names it; without it, the
+An SRDF is only meaningful against its URDF. ``--urdf`` names it; without it, the
 paired URDF is found from the SRDF's robot name and directory, and a missing pairing is itself
 a finding.
 """

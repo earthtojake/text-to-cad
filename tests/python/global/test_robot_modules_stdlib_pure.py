@@ -84,14 +84,14 @@ ALLOWED_CADGEN = {
     # (``cad._engine.ranges``, numpy) are imported in the function that sweeps.
     "cad._internal.ranges",
     "cad._compat.aliases",  # the earlier spellings: stdlib only
-    # The verbs (``cad.inspect`` of a robot description among them): what each type does for each, stdlib only at
-    # import; each operation imported in the function that runs it.
+    # The library's two verbs and the one lookup of an operation's function (``cad inspect`` of a robot description
+    # among them), stdlib only at import; each operation imported in the function that runs it.
     "cad._internal.verbs",
     # A model's parameters (no robot type's): ``cad.xbf.param``, loaded on first use, and what a Save
     # checks and writes, stdlib only.
     "cad._engine.parameters",
     "cad._internal.refused",  # an argument refused by name (the command's exit 2): one ValueError, stdlib only
-    # Reached only when a decorator or an engine operation is called (``cad.step.export``,
+    # Reached only when a decorator or an engine operation is called (``cad export part.step``,
     # ``cad snapshot robot.urdf``), never by a check: imported in the function that dispatches to it.
     "cad._engine",
     "cad._engine.api",

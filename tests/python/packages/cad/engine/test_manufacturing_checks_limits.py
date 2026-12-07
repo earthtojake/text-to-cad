@@ -14,6 +14,7 @@ from pathlib import Path
 from unittest import mock
 
 from tests.python.support.paths import add_sources
+from tests.python.support import operations
 
 add_sources()
 
@@ -42,11 +43,11 @@ class LimitsTest(unittest.TestCase):
                 if reason == "over_memory" and resident_of(os.getpid()) is None:
                     self.skipTest("this system does not say a process's memory from outside it")
                 with mock.patch.dict(os.environ, {setting: value}):
-                    found = cad.step.dfm(step, process="printing")
+                    found = operations.dfm(step, process="printing")
                 self.assertEqual((found.status, found.reason), ("not_checked", reason))
                 self.assertIn(words, found.summary + " ".join(finding.message for finding in found.findings))
                 self.assertIn(setting, " ".join(finding.message for finding in found.findings))
-        self.assertEqual(cad.step.dfm(step, process="printing").measurements["process"], "printing",
+        self.assertEqual(operations.dfm(step, process="printing").measurements["process"], "printing",
                          "nothing was kept for them: measured now")
 
     def test_a_check_whose_process_is_lost_says_so(self) -> None:
@@ -57,7 +58,7 @@ class LimitsTest(unittest.TestCase):
         # A fresh process of the caller's own (no reader: ``CAD_READER=0``), not one kept warm by an earlier check.
         with mock.patch.object(manufacturing, "_CHILD", "import os; os._exit(3)"), \
                 mock.patch.dict(manufacturing._Child._IDLE, clear=True), mock.patch.dict(os.environ, {"CAD_READER": "0"}):
-            found = cad.step.dfm(step, process="printing")
+            found = operations.dfm(step, process="printing")
         self.assertEqual((found.status, found.reason), ("not_checked", "process_lost"))
         self.assertIn("exited (3) before it answered", " ".join(finding.message for finding in found.findings))
 

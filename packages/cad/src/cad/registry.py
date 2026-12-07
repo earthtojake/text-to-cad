@@ -16,13 +16,13 @@ verb: ``export``, ``snapshot`` and ``inspect``, each its verb's, and the rest na
 ``solve`` a B-rep type's stress study, ``ranges`` a mechanism's joint stops found from its geometry,
 ``validate`` a robot description's conformance check and a DXF's drawing checks.
 
-The **verbs** are what the ``cad`` command and the library name them by (``VERBS``): ``cad <verb> FILE`` and
-``cad.<verb>``, one to one, each running the operation the file's type has for it -- ``cad export`` a type's
-``export``, ``cad inspect`` its ``inspect`` (a robot description's or a DXF's ``validate``; with ``--interference`` or
-``--ranges``, ``interference=`` or ``ranges=``, those checks: ``MODES``), ``cad snapshot``, ``cad dfm`` and
-``cad fea``, a B-rep type's ``solve`` (``operation_for``). KiCad's design rule check of a board and its
-electrical rules check of a schematic are the kicad integration's operations, ``drc`` and ``erc``
-(``cad kicad drc BOARD``, ``cad.kicad.drc``), named for its tool's own checks.
+The **verbs** are what the ``cad`` command names them by (``VERBS``): ``cad <verb> FILE``, each running the
+operation the file's type has for it -- ``cad export`` a type's ``export``, ``cad inspect`` its ``inspect`` (a
+robot description's or a DXF's ``validate``; with ``--interference`` or ``--ranges``, those checks: ``MODES``),
+``cad snapshot``, ``cad dfm`` and ``cad fea``, a B-rep type's ``solve`` (``operation_for``). KiCad's design rule
+check of a board and its electrical rules check of a schematic are the kicad integration's operations, ``drc``
+and ``erc`` (``cad kicad drc BOARD``), named for its tool's own checks. What is done to a file is the command's
+alone: the library, which is for writing models, has no function for any of them.
 
 ``xbf`` is the engine's own document: a file, its ``.xbf``, which names it (``by_extension(".xbf")`` is
 ``xbf``), and, where a model built from code made it, a document the engine also holds in its memory, addressed by
@@ -56,14 +56,14 @@ __all__ = ["ALIASES", "DOCUMENT_TYPES", "FILE_OPERATIONS", "INSTEAD", "INTEGRATI
 #: ``inspect`` each its verb's, and the others named for what they do -- each a type implements where it makes
 #: sense.
 OPERATIONS = ("export", "snapshot", "inspect", "dfm", "interference", "solve", "ranges", "validate")
-#: The verbs on a file, ``cad <verb> FILE`` and ``cad.<verb>``, each with the operations it runs, the first a
+#: The verbs on a file, ``cad <verb> FILE``, each with the operations it runs, the first a
 #: file's type has (``operation_for``): ``inspect`` a robot description's or a DXF's ``validate``, ``fea`` the stress
 #: study.
 VERBS: Mapping[str, tuple[str, ...]] = MappingProxyType({
     "export": ("export",), "inspect": ("inspect", "validate"), "snapshot": ("snapshot",), "dfm": ("dfm",),
     "fea": ("solve",)})
-#: ``inspect``'s modes, each a flag of ``cad inspect`` (``--interference``, ``--ranges``) and a keyword of
-#: ``cad.inspect`` (``interference=True``), and the operation each runs.
+#: ``inspect``'s modes, each a flag of ``cad inspect`` (``--interference``, ``--ranges``), and the operation each
+#: runs.
 MODES: Mapping[str, str] = MappingProxyType({"interference": "interference", "ranges": "ranges"})
 #: What an integration does to its tool's own files: a closed set too. ``check`` takes one file and answers
 #: findings, as a type's check does (``cad.results.CheckResult``), as do ``drc`` and ``erc``, KiCad's own checks
@@ -586,7 +586,7 @@ def no_longer(verb: str, document_type: str) -> str | None:
 
 def removed(verb: str, document_type: str, source: str, spelled: str) -> str | None:
     """The one line that refuses ``verb`` of ``source``, a file of ``document_type``, as ``spelled`` asks it (``cad
-    snapshot``, ``cad.snapshot``): what cad does no more of it (``no_longer``), since when, and what does it now
+    snapshot``): what cad does no more of it (``no_longer``), since when, and what does it now
     (``INSTEAD``); None where the verb is no such one of the type."""
     said = no_longer(verb, document_type)
     if said is None:

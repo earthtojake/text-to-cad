@@ -235,16 +235,16 @@ class ManufacturingCheckCommand(unittest.TestCase):
     def test_a_file_given_relative_is_read_from_the_caller_s_folder_by_a_warm_check_process(self) -> None:
         """The process that measures a mesh is kept warm for the caller's next check, in the folder it was started
         in: a file given relative is sent to it resolved against the caller's folder at the call."""
-        import cad
+        from tests.python.support import operations
 
         here = os.getcwd()
         self.addCleanup(os.chdir, here)
         elsewhere = tempfile.TemporaryDirectory(prefix="cad-check-elsewhere-")
         self.addCleanup(elsewhere.cleanup)
         os.chdir(elsewhere.name)
-        self.assertEqual(cad.dfm(str(self.box), process="printing").status, "ok")  # its process started here
+        self.assertEqual(operations.dfm(str(self.box), process="printing").status, "ok")  # its process started here
         os.chdir(self.folder)
-        checked = cad.dfm("box.stl", process="printing")
+        checked = operations.dfm("box.stl", process="printing")
         self.assertEqual((checked.status, checked.path), ("ok", self.box.resolve()), checked.findings)
 
     def test_a_mistake_is_refused_before_anything_is_read(self) -> None:
@@ -420,7 +420,8 @@ class ModelTest(unittest.TestCase):
     def test_a_model_is_checked_by_its_xbf_and_its_refs_resolve(self) -> None:
         import os
 
-        import cad
+        from cad._engine import api
+        from tests.python.support import operations
 
         with tempfile.TemporaryDirectory(prefix="cad-dfm-model-") as folder:
             script = Path(folder) / "plate.py"
@@ -429,26 +430,23 @@ class ModelTest(unittest.TestCase):
                                       env={**os.environ, "PYTHONPATH": str(SRC)})
             self.assertEqual(built.returncode, 0, built.stderr)
             ident = str(Path(folder) / "plate.xbf")
-            result = cad.xbf.dfm(ident, process="cnc", material="aluminum")
+            result = operations.dfm(ident, process="cnc", material="aluminum")
             sharp = [f for f in result.findings if f.code == "cnc.internal_corner_sharp"]
             self.assertTrue(sharp, [f.code for f in result.findings])
             self.assertFalse(result.ok)
             # a corner is its edge: the finding is at it, its faces beside it, each a ref inspect resolves
             self.assertRegex(sharp[0].location, r"plate/edge \d+$")
-            self.assertEqual(cad.xbf.inspect(ident, sharp[0].location)["kind"], "edge")
-            self.assertEqual([cad.xbf.inspect(ident, ref)["kind"] for ref in sharp[0].refs[1:3]], ["face", "face"])
+            self.assertEqual(api.inspect(ident, sharp[0].location)["kind"], "edge")
+            self.assertEqual([api.inspect(ident, ref)["kind"] for ref in sharp[0].refs[1:3]], ["face", "face"])
             code, out, _ = _run(ident, "--process", "cnc", "--json")
             self.assertEqual(code, 1)
             self.assertIn("cnc.internal_corner_sharp", {f["code"] for f in json.loads(out)["findings"]})
-            # a model that declares no process, given none: the refusal names no spelling of the library's
+            # a model that declares no process, given none: refused, naming the flag
             code, out, _ = _run(ident, "--json")
             payload = json.loads(out)
             self.assertEqual((code, payload["reason"]), (2, "invalid_argument"))
             self.assertRegex(payload["error"], r"^a check measures for a process, and no part declares one .*"
                                                r"give --process cnc, sheet, molding or printing$")
-            self.assertNotIn("cad.xbf.dfm", payload["error"])
-            with self.assertRaisesRegex(ValueError, r"^a check measures for a process.*give process cnc, sheet"):
-                cad.dfm(ident)
 
     def test_a_model_given_no_process_is_checked_for_the_one_its_part_declares(self) -> None:
         """Reads the part's declared process back from the engine's document (the material's process survives

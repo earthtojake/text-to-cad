@@ -1,4 +1,4 @@
-"""``cad.inspect(source, ranges=True)``: each joint of a mechanism swept alone against the parts' surfaces.
+"""``cad inspect FILE --ranges``: each joint of a mechanism swept alone against the parts' surfaces.
 
 A base with a wall, an arm on a hinge and a carriage on a slide, built to an xbf: the arm turns until it
 meets the wall one way and the base the other, the carriage slides until it meets the wall one way and an end
@@ -26,8 +26,8 @@ import unittest
 from pathlib import Path
 from unittest import mock
 
-import cad
 from cad._internal.refused import ArgumentRefused
+from tests.python.support import operations
 
 RIG = """
 import build123d as bd
@@ -326,7 +326,7 @@ class Ranges(unittest.TestCase):
         document = self.rig()
         before = document.read_bytes()
 
-        result = cad.inspect(document, ranges=True)
+        result = operations.ranges(document)
         self.assertTrue(result.ok, result.human_lines())
         joints = {found["joint"]: found for found in result.measurements["joints"]}
         elbow, slide = joints["elbow"], joints["slide"]
@@ -366,7 +366,7 @@ class Ranges(unittest.TestCase):
         document = self.rig()
         found = {}
         for clearance in (2.0, 1.0, 0.6, 0.3):
-            result = cad.inspect(document, ranges=True, clearance=clearance)
+            result = operations.ranges(document, clearance=clearance)
             found[clearance] = {joint["joint"]: (joint["lower"], joint["upper"])
                                 for joint in result.measurements["joints"]}
         # Each range holds the one at every larger clearance: its stops at or past them, each way.
@@ -387,7 +387,7 @@ class Ranges(unittest.TestCase):
         script.write_text(textwrap.dedent(NEAR), encoding="utf-8")
         report = engine_build.build(script, ["near"], cwd=self.folder)[0]
         self.assertTrue(report["ok"], report)
-        result = cad.inspect(self.folder / "XBF/near.xbf", ranges=True, clearance=1.0)  # the plate 0.4 mm away: within it
+        result = operations.ranges(self.folder / "XBF/near.xbf", clearance=1.0)  # the plate 0.4 mm away: within it
         [hinge] = result.measurements["joints"]
         # The plate narrowing from 0.4 to 0.35 mm stops nothing: the arm turns on until it meets the wall, its corner
         # there at +58 degrees (a stop a few degrees on: the count wants about 15 mm^2 of the narrow arm in contact).
@@ -412,7 +412,7 @@ class Ranges(unittest.TestCase):
         script.write_text(textwrap.dedent(OVERLAP), encoding="utf-8")
         self.assertTrue(engine_build.build(script, ["overlap"], cwd=self.folder)[0]["ok"])
         swept = {clearance: {found["joint"]: found for found in
-                             cad.inspect(self.folder / "XBF/overlap.xbf", ranges=True, clearance=clearance).measurements["joints"]}
+                             operations.ranges(self.folder / "XBF/overlap.xbf", clearance=clearance).measurements["joints"]}
                  for clearance in (1.0, 0.3)}
         slide, lift = swept[0.3]["slide"], swept[0.3]["lift"]
         # The carriage's 5 mm overlap shrinking off the rail's end, and sliding along it, stop nothing: it meets the end
@@ -432,7 +432,7 @@ class Ranges(unittest.TestCase):
         contact = lift["lower_contact"]
         self.assertEqual((100.0, 1.0, None), (round(contact["overlap"], -1), round(contact["depth"]), contact["gap"]))
         self.assertIsNone(lift["upper"], lift)
-        [line] = [line for line in cad.inspect(self.folder / "XBF/overlap.xbf", ranges=True, joint=("lift",)).human_lines()
+        [line] = [line for line in operations.ranges(self.folder / "XBF/overlap.xbf", joint=("lift",)).human_lines()
                   if line.startswith("lift: ")]
         self.assertIn(", deeper than drawn (overlapping ", line)
         self.assertIn("; overlapping as drawn, stopping only where that deepens: pad (pad) in rail (base) by ", line)
@@ -449,7 +449,7 @@ class Ranges(unittest.TestCase):
         script = self.folder / "motor.py"
         script.write_text(textwrap.dedent(MOTOR), encoding="utf-8")
         self.assertTrue(engine_build.build(script, ["motor"], cwd=self.folder)[0]["ok"])
-        result = cad.inspect(self.folder / "XBF/motor.xbf", ranges=True, step=2.0)
+        result = operations.ranges(self.folder / "XBF/motor.xbf", step=2.0)
         [output] = result.measurements["joints"]
         # The plate turning on the flange's face stops nothing there, its holes passing over the flange's: it turns
         # until its side meets the block, about 67 degrees one way and 248 the other.
@@ -471,7 +471,7 @@ class Ranges(unittest.TestCase):
         script = self.folder / "hinge.py"
         script.write_text(textwrap.dedent(HINGE), encoding="utf-8")
         self.assertTrue(engine_build.build(script, ["hinge"], cwd=self.folder)[0]["ok"])
-        [elbow] = cad.inspect(self.folder / "XBF/hinge.xbf", ranges=True).measurements["joints"]
+        [elbow] = operations.ranges(self.folder / "XBF/hinge.xbf").measurements["joints"]
         # Turned down it goes into the base at once: its stop is where it lies, to within the step, not where it
         # has turned far enough for some other part of it to reach the base's side.
         self.assertEqual(("base", "base"), (elbow["lower_contact"]["still"], elbow["upper_contact"]["still"]), elbow)
@@ -486,7 +486,7 @@ class Ranges(unittest.TestCase):
         script = self.folder / "clevis.py"
         script.write_text(textwrap.dedent(CLEVIS), encoding="utf-8")
         self.assertTrue(engine_build.build(script, ["clevis"], cwd=self.folder)[0]["ok"])
-        [pivot] = cad.inspect(self.folder / "XBF/clevis.xbf", ranges=True).measurements["joints"]
+        [pivot] = operations.ranges(self.folder / "XBF/clevis.xbf").measurements["joints"]
         # The pin in its bores and the sides grooving the cheeks stop nothing: the floor stops it, its tip there at
         # 15.4 degrees one way and 195.4 the other.
         self.assertEqual(("floor", "floor"), (pivot["lower_contact"]["still"], pivot["upper_contact"]["still"]), pivot)
@@ -504,7 +504,7 @@ class Ranges(unittest.TestCase):
             self.assertTrue(report["ok"], report)
         for name in ("lid", "raised"):
             with self.subTest(name):
-                [hinge] = cad.inspect(self.folder / f"XBF/{name}.xbf", ranges=True).measurements["joints"]
+                [hinge] = operations.ranges(self.folder / f"XBF/{name}.xbf").measurements["joints"]
                 # Its end face lands on the wall at 180 degrees. Near the wall along the hinge line from far short of
                 # that (within 0.3 mm of it 0.8 mm from the axis at 158, and 1 mm from it at 163 for the raised one),
                 # it stops where a tenth of a radian (5.7 degrees) and a step are left, and short of landing.
@@ -521,7 +521,7 @@ class Ranges(unittest.TestCase):
         script = self.folder / "door.py"
         script.write_text(textwrap.dedent(DOOR), encoding="utf-8")
         self.assertTrue(engine_build.build(script, ["door"], cwd=self.folder)[0]["ok"])
-        [hinge] = cad.inspect(self.folder / "XBF/door.xbf", ranges=True).measurements["joints"]
+        [hinge] = operations.ranges(self.folder / "XBF/door.xbf").measurements["joints"]
         # Turned in it goes into its stop where it stands; turned out, its face lands on the wall's at 180 degrees,
         # near it along the hinge line long before: it stops within a tenth of a radian and a step of landing.
         self.assertEqual(("stop", "wall"), (hinge["lower_contact"]["still"], hinge["upper_contact"]["still"]), hinge)
@@ -534,7 +534,7 @@ class Ranges(unittest.TestCase):
         script = self.folder / "flap.py"
         script.write_text(textwrap.dedent(FLAP), encoding="utf-8")
         self.assertTrue(engine_build.build(script, ["flap"], cwd=self.folder)[0]["ok"])
-        [hinge] = cad.inspect(self.folder / "XBF/flap.xbf", ranges=True).measurements["joints"]
+        [hinge] = operations.ranges(self.folder / "XBF/flap.xbf").measurements["joints"]
         # Its end face lands on the base at 180 degrees, 9 mm^2 of it. Within 3 mm of the axis a sample counts for as
         # many as its band is narrower than 0.3 mm, so that is a contact: the flap stops short of landing, as the
         # lid does, not two degrees into the base.
@@ -548,7 +548,7 @@ class Ranges(unittest.TestCase):
         script = self.folder / "tab.py"
         script.write_text(textwrap.dedent(TAB), encoding="utf-8")
         self.assertTrue(engine_build.build(script, ["tab"], cwd=self.folder)[0]["ok"])
-        [pivot] = cad.inspect(self.folder / "XBF/tab.xbf", ranges=True).measurements["joints"]
+        [pivot] = operations.ranges(self.folder / "XBF/tab.xbf").measurements["joints"]
         # The block's corner meets the tab's flank at 54.8 degrees one way and 234.8 the other: each is found short
         # of it, by no more than the 8 degrees 0.3 mm is worth 2.15 mm from the axis and a step.
         self.assertEqual(("block", "block"), (pivot["lower_contact"]["still"], pivot["upper_contact"]["still"]), pivot)
@@ -562,7 +562,7 @@ class Ranges(unittest.TestCase):
         document = self.rig()
         said = io.StringIO()
         with mock.patch("cad._engine.ranges.LONG", 0.0), contextlib.redirect_stderr(said):
-            result = cad.inspect(document, ranges=True)
+            result = operations.ranges(document)
         lines = result.human_lines()
         self.assertEqual([line.split() for line in lines[:3]],
                          [["joint", "lower", "upper", "range"], ["elbow", "-30", "deg", "+100", "deg", "-30", "to",
@@ -579,7 +579,7 @@ class Ranges(unittest.TestCase):
         said = io.StringIO()
         with mock.patch("cad._engine.ranges.LONG", 1e9), mock.patch("cad._engine.ranges.QUIET", 0.0), \
                 contextlib.redirect_stderr(said):
-            cad.inspect(document, ranges=True)
+            operations.ranges(document)
         heard = said.getvalue().splitlines()
         self.assertEqual(["ranges: sweeping elbow (1 of 2)", "ranges: elbow swept in", "ranges: sweeping slide (2 of 2)",
                           "ranges: slide swept in"], [line.rsplit(" ", 2)[0] if " swept in " in line else line
@@ -593,7 +593,7 @@ class Ranges(unittest.TestCase):
         said = io.StringIO()
         with mock.patch("cad._engine.ranges.LONG", 100.0), mock.patch("cad._engine.ranges.QUIET", 1e9), \
                 mock.patch("cad._engine.ranges.time.perf_counter", clock), contextlib.redirect_stderr(said):
-            cad.inspect(document, ranges=True, joint=("elbow",))
+            operations.ranges(document, joint=("elbow",))
         heard = said.getvalue().splitlines()
         self.assertTrue(heard[0].startswith("ranges: sweeping elbow (1 of 1): up to about ") and
                         heard[0].endswith(" more"), heard)
@@ -603,19 +603,19 @@ class Ranges(unittest.TestCase):
         # minutes of sampling are not minutes of silence.
         said = io.StringIO()
         with mock.patch("cad._engine.ranges.LONG", 1e9), contextlib.redirect_stderr(said):
-            cad.inspect(document, ranges=True, verbose=True)
+            operations.ranges(document, verbose=True)
         heard = [line.split(":")[1].strip().split(" ")[0] for line in said.getvalue().splitlines()]
         self.assertEqual(["reading", "sampling", "sweeping", "elbow", "sweeping", "slide"], heard, said.getvalue())
         self.assertIn("ranges: sampling 5 part surfaces to within 0.3 mm: about ", said.getvalue())
 
     def test_one_joint_is_swept_alone_and_an_unknown_one_is_refused_by_name(self) -> None:
         document = self.rig()
-        result = cad.inspect(document, ranges=True, joint=("slide",))
+        result = operations.ranges(document, joint=("slide",))
         self.assertEqual(["slide"], [found["joint"] for found in result.measurements["joints"]])
         self.assertIn("1 joint swept", result.summary)
         with self.assertRaisesRegex(ArgumentRefused, r"^--joint 'elbo' is no joint the sweep moves; its joints: "
                                                      r"elbow, slide$"):
-            cad.inspect(document, ranges=True, joint=("elbo",))
+            operations.ranges(document, joint=("elbo",))
 
     def test_a_document_with_no_joint_has_nothing_to_sweep(self) -> None:
         import build123d as bd
@@ -624,12 +624,12 @@ class Ranges(unittest.TestCase):
         block = bd.Box(10, 10, 10)
         block.label = "block"
         bd.export_step(block, str(path))
-        result = cad.inspect(path, ranges=True)
+        result = operations.ranges(path)
         self.assertFalse(result.ok)
         self.assertEqual(["no_joints"], [finding.code for finding in result.findings])
 
     def test_the_command_s_ranges_are_the_library_s(self) -> None:
-        """``cad inspect FILE --ranges --json`` is ``cad.inspect(FILE, ranges=True)``: the same sweep, the same
+        """``cad inspect FILE --ranges --json`` is its function's result: the same sweep, the same
         stops, run where the kernel is (here)."""
         import contextlib
         import io
@@ -638,7 +638,7 @@ class Ranges(unittest.TestCase):
         from cad import _cli as cli
 
         document = self.rig()
-        called = cad.inspect(document, ranges=True, joint=("elbow",))
+        called = operations.ranges(document, joint=("elbow",))
         out = io.StringIO()
         with contextlib.redirect_stdout(out), contextlib.redirect_stderr(io.StringIO()):
             code = cli.main(["inspect", str(document), "--ranges", "--joint", "elbow", "--json"])
@@ -651,7 +651,7 @@ class Ranges(unittest.TestCase):
         for options, flag in (({"step": 0}, "--step"), ({"step": 90}, "--step"), ({"clearance": -1}, "--clearance"),
                               ({"clearance": 0.2}, "--clearance 0.2 is under the sweep's resolution, 0.3 mm")):
             with self.subTest(options), self.assertRaisesRegex(ArgumentRefused, flag):
-                cad.inspect(self.folder / "missing.xbf", ranges=True, **options)
+                operations.ranges(self.folder / "missing.xbf", **options)
 
 
 if __name__ == "__main__":

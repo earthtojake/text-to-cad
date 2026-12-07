@@ -599,40 +599,21 @@ class Cantilever(unittest.TestCase):
             self.assertFalse(deck.exists())
 
     def test_a_model_is_studied_from_its_xbf_and_named_by_that_file(self):
-        import cad
         from cad._engine import api
 
         with tempfile.TemporaryDirectory() as tmp:
             folder = Path(tmp)
             xbf = folder / "part.xbf"
             api.export(self.step, xbf, daemon=False, progress=False)
-            written = []
-
-            def held(source, target, **_options):  # the engine's model, as its document is written
-                written.append((source, target))
-                shutil.copyfile(xbf, target)
-
-            # A model's handle is its build's .xbf, read as it is: nothing is written for it, and the result names
-            # the model by that file, the GLB from its own folder.
-            handle = api.Document("part", folder / "part.py", {"ok": True, "id": "0f0e0d0c-0b0a-4908-8706-050403020100",
-                                                               "source": {"xbf": "part.xbf"}}, folder)
-            with mock.patch.object(api, "export", held), quiet():
-                listing = cad.xbf.solve(handle)
-                result = cad.xbf.solve(handle, study=self.study, out=folder / "model")
-            self.assertEqual(written, [])
+            # A model is its build's .xbf, read as it is: nothing is written for it, and the result names the model
+            # by that file, the GLB from its own folder.
+            with mock.patch.object(api, "export", side_effect=AssertionError("written again")), quiet():
+                listing = study_of(xbf)(xbf)
+                result = study_of(xbf)(xbf, study=self.study, out=folder / "model")
             self.assertEqual((listing.path, len(listing.faces)), (xbf, 6))
             self.assertEqual((result.path, result.ok), (xbf, True))
             self.assertEqual(glb_extras(result.glb)["document"], "../part.xbf")
             self.assertEqual(Path(json.loads((result.folder / "result.json").read_text(encoding="utf-8"))["path"]), xbf)
-            # A model held with no file is written to one for the study, in a folder that is gone after it, and named
-            # by its name.
-            shape = api.Document("part", folder / "part.py", {"ok": True, "id": "0f0e0d0c-0b0a-4908-8706-050403020100"},
-                                 folder, shape=object())
-            with mock.patch.object(api, "export", held), quiet():
-                listing = cad.xbf.solve(shape)
-            self.assertEqual([source for source, _ in written], [shape])
-            self.assertFalse(any(target.exists() for _, target in written))
-            self.assertEqual((listing.path, len(listing.faces)), (Path("part"), 6))
 
     def test_a_folder_given_relative_is_resolved_where_the_call_is_made_and_named_absolute(self):
         import os

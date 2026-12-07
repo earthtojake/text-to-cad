@@ -1,11 +1,9 @@
-"""The stress study every B-rep document type shares: ``cad.fea(source, study=..., out=...)``.
+"""The stress study every B-rep document type shares: ``cad fea FILE [--study STUDY --out DIR]``.
 
-``model`` and ``step`` each answer ``solve`` with the same function, made for the type here (``solve_for``):
-its signature takes a source of the type and plain values alone, so it is the type's (the signature rule), and what
+``xbf`` and ``step`` each answer ``solve`` with the same function, made for the type here (``solve_for``):
+its signature takes a file of the type and plain values alone, so it is the type's (the signature rule), and what
 it runs is the integrations' -- the kernel reads the part, netgen meshes it (``cad.netgen``), CalculiX solves it
-(``cad.calculix``) -- imported when it runs. A model's handle is studied from the ``.xbf`` its build wrote, and named by
-that file's path; one the engine holds with no file is written to an ``.xbf`` in a temporary folder first, and the
-study reads that. One operation, one result (``cad.results.FeaResult``, a check's),
+(``cad.calculix``) -- imported when it runs. One operation, one result (``cad.results.FeaResult``, a check's),
 two uses:
 
 - with no ``study``, the study's setup, which writes nothing: the parts, the pairs that touch and one part's
@@ -23,7 +21,6 @@ environment that holds the integrations.
 
 from __future__ import annotations
 
-import tempfile
 from pathlib import Path
 from typing import Any
 
@@ -59,7 +56,8 @@ def options(*, study: Any, out: Any, occurrence: str | None, deck: bool = False)
 
 
 def solve_for(document_type: str) -> Any:
-    """``cad.<document_type>.solve``: the stress study, for a source of that type."""
+    """The stress study of a file of ``document_type``: what ``cad fea FILE`` runs
+    (``cad._internal.verbs.operation``)."""
 
     def solve(
         source: Path,
@@ -82,8 +80,8 @@ def solve_for(document_type: str) -> Any:
         or misses a check fails it, its results written all the same; a study whose answer would be wrong (a part
         nothing holds, a load no face takes) is refused. --json carries every number.
 
-        source: the part or the assembly: a .xbf, .step or .stp, or (in Python) the handle a model's call returns.
-        study: the study: a JSON file path, inline JSON, or (a library caller) a dict: the fixed faces, the
+        source: the part or the assembly: a .xbf, .step or .stp.
+        study: the study: a JSON file path or inline JSON: the fixed faces, the
           loads (forces, pressures, gravity, acceleration), a material where the model has none, an
           assembly's parts and connections and the checks to judge. Without it, the setup.
         out: the folder a solve writes its results into, made when missing; a study's alone.
@@ -93,76 +91,27 @@ def solve_for(document_type: str) -> Any:
           it has got about every 10 s.
         """
         options(study=study, out=out, occurrence=occurrence, deck=deck)
-        from cad._internal.document_type import refuse_other
-
-        of = refuse_other(document_type, source)
         try:
             from cad._internal.fea import run
             from cad._internal.fea.mesh import require_fea_stack
         except ModuleNotFoundError as error:
             _missing(error)
             raise
-        with _readable(of, source) as (target, label):
-            if study is None:
-                return run.setup(target, occurrence=occurrence, verbose=verbose, label=label)
-            try:
-                require_fea_stack()
-            except ModuleNotFoundError as error:
-                _missing(error)
-                raise
-            assert out is not None
-            # Resolved here, as its source is: the folder it says and returns is absolute, wherever the call is.
-            return run.solve_study(target, Path(out).expanduser().resolve(), study=study, deck=deck, verbose=verbose,
-                                   label=label)
+        target = Path(source).expanduser().resolve()
+        if study is None:
+            return run.setup(target, occurrence=occurrence, verbose=verbose)
+        try:
+            require_fea_stack()
+        except ModuleNotFoundError as error:
+            _missing(error)
+            raise
+        assert out is not None
+        # Resolved here, as its source is: the folder it says and returns is absolute, wherever the call is.
+        return run.solve_study(target, Path(out).expanduser().resolve(), study=study, deck=deck, verbose=verbose)
 
     solve.__module__ = f"cad.{document_type}"
     solve.__qualname__ = solve.__name__ = "solve"
     return solve
-
-
-class _readable:
-    """The file a study reads for ``source`` and what its result names it as: a file of its own type as it is; a
-    model's handle, the ``.xbf`` its build wrote, as that file (a ``Model`` is called first, as an export of it is);
-    a model held with no file, written to an ``.xbf`` in a temporary folder that is removed once the study is done,
-    named by its name."""
-
-    def __init__(self, document_type: str, source: Any) -> None:
-        self.document_type, self.source = document_type, source
-        self.folder: tempfile.TemporaryDirectory | None = None
-
-    def __enter__(self) -> tuple[Path, Path | None]:
-        from cad._internal.document_type import is_file
-
-        if is_file(self.source):
-            return Path(self.source).expanduser().resolve(), None
-        from cad._engine.api import export
-        from cad._engine.model import Model
-
-        held = self.source() if isinstance(self.source, Model) else self.source
-        saved = _saved(held)
-        if saved is not None:
-            return saved, None
-        self.folder = tempfile.TemporaryDirectory(prefix="cad-solve-")
-        target = Path(self.folder.name) / "model.xbf"
-        export(held, target, progress=False)
-        return target, Path(str(getattr(held, "name", None) or held))
-
-    def __exit__(self, *_exc: object) -> None:
-        if self.folder is not None:
-            self.folder.cleanup()
-
-
-def _saved(held: Any) -> Path | None:
-    """The ``.xbf`` a model's handle names (its report's ``source.xbf``, a relative one beside the handle's ``cwd``)
-    where that file is there; None for anything else."""
-    report = getattr(held, "report", None)
-    named = (report.get("source") or {}).get("xbf") if isinstance(report, dict) else None
-    if not isinstance(named, str) or not named:
-        return None
-    path = Path(named)
-    if not path.is_absolute():
-        path = Path(getattr(held, "cwd", ".")) / path
-    return path if path.is_file() else None
 
 
 def _missing(error: ModuleNotFoundError) -> None:

@@ -43,8 +43,8 @@ def peg():
 @xbf("XBF/base.xbf")
 def base():
     first, second = peg(), peg()
-    # A child's call is its handle, inside the body too: its id, no page yet, its result here.
-    assert type(first).__name__ == "Document" and first.id == peg.id and first.url is None, first
+    # A child's call is its handle, inside the body too: its id, its result here.
+    assert type(first).__name__ == "Document" and first.id == peg.id, first
     return bd.Compound(children=[bd.Box(20, 20, 3), first.shape.moved(bd.Pos(5, 0, 6)),
                                  second.shape.moved(bd.Pos(-5, 0, 6))], label="base")
 """
@@ -62,7 +62,7 @@ shape = handle.shape
 handle.export("out/a.step")
 cad.export(handle, "out/b.step")
 print("RESULT " + json.dumps({
-    "type": type(handle).__name__, "id": handle.id, "url": handle.url, "name": handle.name,
+    "type": type(handle).__name__, "id": handle.id, "name": handle.name,
     "kernel_before": before, "kernel_after": "OCP" in sys.modules, "volume": shape.volume,
     "labels": sorted(child.label for child in shape.children), "again": handle.shape is shape}))
 """
@@ -99,9 +99,8 @@ import eight
 
 MODELS = [getattr(eight, f"m{at}") for at in range(8)]
 for found in MODELS:
-    cad.export(found, f"out/{found.name}.step")
+    cad.export(found(), f"out/{found.name}.step")
 eight.m0().export("out/handle.step")
-cad.snapshot(eight.m1, "out/m1.png", width=64, height=48)
 print("RESULT " + json.dumps({"ok": True}))
 """
 
@@ -124,7 +123,7 @@ xbf(bd.Box(1, 1, 3), "pegs/peg-v1.xbf", name="peg")  # a path given second: ther
 from cad import step
 
 step(crate, "loose/crate.step")  # that one file of the shape, now: no .xbf, no document
-print("RESULT " + json.dumps({"id": handle.id, "url": handle.url, "same": handle.shape is crate, "tag": tag.id}))
+print("RESULT " + json.dumps({"id": handle.id, "same": handle.shape is crate, "tag": tag.id}))
 """
 
 
@@ -295,7 +294,6 @@ class HandleTest(unittest.TestCase):
         found = self.run_python("caller.py", cwd=project)
         ident = model_id(project / "parts.py", "base", xbf="XBF/base.xbf")
         self.assertEqual((found["type"], found["id"], found["name"]), ("Document", ident, "base"))
-        self.assertIsNone(found["url"], "a build reports its document's id and files, and no page")
         self.assertEqual((found["kernel_before"], found["kernel_after"]), (False, True),
                          "the shape is transferred, and the kernel loaded, on its first access alone")
         self.assertAlmostEqual(found["volume"], 20 * 20 * 3 + 2 * 3.141592653589793 * 2 ** 2 * 10, places=3)
@@ -306,19 +304,19 @@ class HandleTest(unittest.TestCase):
         # The viewer finds it by the id its build recorded.
         self.assertEqual(_served(self.serve(ident), ident)["name"], "base", "its page serves it")
 
-    def test_a_model_exported_by_its_function_is_built_as_its_call_is_never_cold(self) -> None:
-        """``export(model, path)`` is the model's call, then its handle's export: eight in one program
+    def test_a_model_exported_by_its_call_s_handle_is_never_built_cold(self) -> None:
+        """``export(model(), path)`` is the model's call, then its handle's export: eight in one program
         run once, replay in the next run, and after a restart are taken from their .xbf files --
-        no body runs again -- and write what the handle form writes, byte for byte. (A document taken
+        no body runs again -- and write what the handle's own ``export`` writes, byte for byte. (A document taken
         from its .xbf writes its STEP as read back, a signed zero apart from the live build's: the
         handle form's the same.)"""
         project = self.project("eight", {"eight.py": EIGHT, "exporter.py": EXPORTER})
         runs = project / "runs.txt"
         self.run_python("exporter.py", cwd=project)
         self.assertEqual(sorted(runs.read_text(encoding="utf-8").split()), sorted(f"m{at}" for at in range(8)),
-                         "each body ran once, the handle's call and the snapshot's reusing the first")
+                         "each body ran once, a second call of one reusing the first")
         first = {path.name: path.read_bytes() for path in (project / "out").glob("*.step")}
-        self.assertEqual(first["m0.step"], first["handle.step"], "the function form writes the handle form's bytes")
+        self.assertEqual(first["m0.step"], first["handle.step"], "cad.export(handle) writes handle.export's bytes")
         self.run_python("exporter.py", cwd=project)
         self.assertEqual(len(runs.read_text(encoding="utf-8").split()), 8, "a second program's run replays")
         self.restart()

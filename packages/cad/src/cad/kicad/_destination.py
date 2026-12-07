@@ -1,5 +1,4 @@
-"""Where a KiCad board's or schematic's export goes (``cad export FILE DST [--as KIND]``, ``cad.export(file, dst,
-as_=...)``): the destination named -- a file, a folder (a path that ends in a separator, or a folder that is there)
+"""Where a KiCad board's or schematic's export goes (``cad export FILE DST [--as KIND]``): the destination named -- a file, a folder (a path that ends in a separator, or a folder that is there)
 or a ``.zip`` -- says what is written, and ``--as`` names it only where the destination cannot: a board's folder or
 ``.zip`` (its Gerbers, drill files, ODB++ or PDF drawings) and a board's ``.csv`` (its placement or its BOM). No
 name is made up: a one-file output is written at the file named, and a folder or a ``.zip`` holds the files KiCad
@@ -72,16 +71,17 @@ def _folder(text: str) -> bool:
     return text.endswith(("/", os.sep)) or os.path.isdir(os.path.expanduser(text))
 
 
-def resolve(document_type: str, source: Any, dst: Any, as_: str | None = None, *, flag: str = "--as ") -> Plan:
+def resolve(document_type: str, source: Any, dst: Any, as_: str | None = None) -> Plan:
     """What an export of the KiCad file ``source`` (``document_type``: ``kicad_pcb`` or ``kicad_sch``) to ``dst``
-    writes, ``as_`` naming the kind where ``dst`` cannot (``flag``: how a refusal spells a kind named, the command's
-    ``--as KIND`` or the library's ``as_=KIND``). ``ArgumentRefused`` for a kind no export of the file is, a
+    writes, ``as_`` naming the kind where ``dst`` cannot (a refusal spells a kind named as the command does,
+    ``--as KIND``). ``ArgumentRefused`` for a kind no export of the file is, a
     destination that fits none, a folder, a ``.zip`` or a ``.csv`` that fits several and no kind named, a kind the
     destination does not agree with, and a destination that is the file itself: each said by name, before anything
     is written."""
     from cad.kicad._export import EXPORTS as BOARD
     from cad.kicad._schematic import EXPORTS as SCHEMATIC
 
+    flag = "--as "
     board = document_type == "kicad_pcb"
     noun, kinds = ("board", BOARD) if board else ("schematic", SCHEMATIC)
     files, folders = (BOARD_FILES, BOARD_FOLDERS) if board else (SCHEMATIC_FILES, SCHEMATIC_FOLDERS)

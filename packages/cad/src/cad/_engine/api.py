@@ -145,9 +145,9 @@ _UNSET: Any = object()
 class Document:
     """A document's handle: what a model call returns, never a bare shape and never a report.
 
-    ``id``, ``url`` (always None: a document has no page of its own; kept for code that reads it),
-    ``name``, ``shape`` and the verbs ``export(*paths)`` and ``snapshot(out, **picture_options)``, which are
-    ``export(handle, ...)`` and ``snapshot(handle, ...)``. ``shape`` is the built result as a build123d compound tree -- every assembly a
+    ``id``, ``name``, ``shape``, ``files``, ``ok`` and ``export(*paths)``, which is ``export(handle, ...)``. What
+    is drawn or read of the document is the ``cad`` command's, of the ``.xbf`` its build wrote.
+    ``shape`` is the built result as a build123d compound tree -- every assembly a
     ``Compound`` of its components, every part placed, named, coloured and given its material as the
     document has them -- read into this process from the document's ``.xbf`` (``_transferred``), and the
     kernel loaded, on its first access, never before. A child's handle, inside the body that
@@ -172,10 +172,6 @@ class Document:
     @property
     def id(self) -> str:
         return str(self.report["id"])
-
-    @property
-    def url(self) -> str | None:
-        return self.report.get("url")
 
     @property
     def ok(self) -> bool:
@@ -237,17 +233,6 @@ class Document:
         description taken at the mechanism state ``zero`` when one is given, as ``export`` does."""
         self._outside("export")
         return _said(_exporting(self, destinations, tolerance=tolerance, angle=angle, zero=zero))
-
-    def snapshot(self, out: Any, *, display: Any = None, camera: Any = None, grid: bool = False,
-                 preview: bool = False, pose: Any = None, width: int | None = None, height: int | None = None,
-                 size_profile: str | None = None, daemon: bool = True, annotation: Any = None,
-                 measurements: Any = None) -> Drawn:
-        """``snapshot(handle, out, ...)``: the document drawn into ``out`` (a ``.png``); every option is
-        the ``snapshot`` verb's, about the picture."""
-        self._outside("snapshot")
-        return cast(Drawn, snapshot(self, out, display=display, camera=camera, grid=grid, preview=preview,
-                                    pose=pose, width=width, height=height, size_profile=size_profile, daemon=daemon,
-                                    annotation=annotation, measurements=measurements))
 
 
 def _handed_bytes(shape: Any, name: str, animations: Any) -> bytes:
@@ -356,7 +341,7 @@ def hand_over(shape: Any, name: Any, *, animations: Any = None, frame: Any = Non
     put(saved, lambda temporary: temporary.write_bytes(data), compare=True)
     _record_ids([{"ok": True, "id": ident, "source": {"xbf": str(saved)},
                   "delta": {"parts": {"now": _occurrences(data, saved.stem)}}}])
-    report = {"ok": True, "model": name, "id": ident, "url": None,
+    report = {"ok": True, "model": name, "id": ident,
               "source": {"script": scope, "name": name, "xbf": str(saved)}, "kind": "shape", "bytes": len(data)}
     if frame is not None and frame.f_globals.get("__name__") == "__main__":
         print(f"{name}: handed over ({len(data) / 1e6:.1f} MB)")
@@ -726,11 +711,10 @@ def export(source: Any, *destinations: Any, tolerance: float | None = None, angl
 
 def _said(written: list[Written]) -> list[Written]:
     """``written``, a line said of each file when the call is the program's own (the first frame
-    outside this module and the library's dispatch of it -- a verb's, ``cad.export``, and a document type's --,
-    past the verb's observer, is ``__main__``'s), as a model call's report is said (``Model.__call__``)."""
+    outside this module and the library's own call of it, ``cad.export``'s, past the verb's observer, is
+    ``__main__``'s), as a model call's report is said (``Model.__call__``)."""
     frame = sys._getframe(1)
-    while frame is not None and frame.f_globals.get("__name__") in (__name__, "cad._internal.verbs",
-                                                                     "cad._internal.document_type"):
+    while frame is not None and frame.f_globals.get("__name__") in (__name__, "cad._internal.verbs"):
         frame = frame.f_back
     if frame is not None and frame.f_globals.get("__name__") == "__main__":
         from cad._engine.said import written as said_written

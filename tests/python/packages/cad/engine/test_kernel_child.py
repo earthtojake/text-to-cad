@@ -162,12 +162,11 @@ class KernelChildTest(unittest.TestCase):
         self.assertTrue(gone(again["pid"]), "a killed reader's kernel process exited with it")
 
     def test_an_export_is_held_to_no_memory_limit(self) -> None:
-        import cad
-        from cad._engine import readers
+        from cad._engine import api, readers
 
         out = self.work / "fine.stl"
         with mock.patch.dict(os.environ, {"CAD_CHECK_RSS_MB": "1"}):
-            cad.export(self.document, out, tolerance=0.05)
+            api.export(self.document, out, tolerance=0.05)
         self.assertGreater(out.stat().st_size, 0)
         self.assertEqual([each["requests"] for each in readers.listed()], [1], "written by the reader's process")
 
@@ -197,18 +196,18 @@ class KernelChildTest(unittest.TestCase):
         self.assertEqual((after["started"], after["loaded"]), (1, 1))
 
     def test_each_kernel_answer_is_the_asking_process_s_own(self) -> None:
-        import cad
         from cad._engine import api, readers
+        from tests.python.support import operations
 
         asked = {}
         for reader in ("", "0"):
             with self.subTest(reader=reader), mock.patch.dict(os.environ, {"CAD_READER": reader,
                                                                           "CAD_CACHE_DIR": str(self.work / f"c{reader}")}):
                 out = self.work / f"out{reader}.stl"
-                cad.export(self.document, out, tolerance=0.05)
+                api.export(self.document, out, tolerance=0.05)
                 asked[reader] = {
-                    "dfm": json.dumps(dataclasses.asdict(cad.dfm(self.document, process="cnc")), default=str),
-                    "interference": json.dumps(dataclasses.asdict(cad.inspect(self.document, interference=True)),
+                    "dfm": json.dumps(dataclasses.asdict(operations.dfm(self.document, process="cnc")), default=str),
+                    "interference": json.dumps(dataclasses.asdict(operations.interference(self.document)),
                                                default=str),
                     "export": out.read_bytes()}
                 # With its reader each one asked of it, the export, the check, the other; with ``CAD_READER=0`` none.
@@ -219,7 +218,7 @@ class KernelChildTest(unittest.TestCase):
                          {key: untimed(value) if isinstance(value, str) else value for key, value in asked["0"].items()})
         ranges = api.kernel_operation(self.document, "xbf", "ranges", [str(self.document)], {"step": 15.0})
         self.assertIsNotNone(ranges)
-        here = json.loads(json.dumps(dataclasses.asdict(cad.inspect(self.document, ranges=True, step=15.0)),
+        here = json.loads(json.dumps(dataclasses.asdict(operations.ranges(self.document, step=15.0)),
                                      default=str))
         timed = ("seconds", "summary")
         strip = lambda found: {**found, "measurements": {key: value for key, value in found["measurements"].items()

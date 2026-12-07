@@ -2,11 +2,10 @@
 
 A file cad shows has a document type, and the verbs take it (``cad export``, ``cad inspect``, ...:
 ``cad._cli.verbs``). What a tool does to its own files is the integration's operation (``cad.registry``: an
-integration's ``operations`` and the ``files`` they take), one to one with ``cad.<integration>.<operation>``: a
-file of no document type, which cad writes and asks the tool about and the tool's own app shows (``cad mujoco check
-robot.xml`` is ``cad.mujoco.check``), and a tool's own checks of a document type's file, by the tool's name
-(KiCad's: ``cad kicad drc board.kicad_pcb``, ``cad kicad erc sheet.kicad_sch``, ``cad.kicad.drc``,
-``cad.kicad.erc``).
+integration's ``operations`` and the ``files`` they take), the command's alone (the library has no function for
+one): a file of no document type, which cad writes and asks the tool about and the tool's own app shows (``cad
+mujoco check robot.xml``), and a tool's own checks of a document type's file, by the tool's name (KiCad's: ``cad
+kicad drc board.kicad_pcb``, ``cad kicad erc sheet.kicad_sch``).
 
 An operation's options are its function's signature (``cad._cli.from_function``). It runs
 in this process where this environment holds the integration (a checkout's; always, for an integration with no

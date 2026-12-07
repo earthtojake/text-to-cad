@@ -8,14 +8,9 @@ every ``__all__`` and every document but this table and the migration guide; a t
 ``cadgen``, the library's earlier import name, is no entry of the table: its own module says so through
 ``warn`` when it is imported (``cadgen/__init__.py``).
 
-The document types' operations (``cad.xbf.export``, ``cad.step.dfm``, ``cad.kicad_pcb.drc``, ...) and the
-callable forms of the file types (``xbf(shape, "part.xbf")``, ``step(shape, "part.step")``) are aliases too:
-each answers as the verb that does it now (``cad.export``, ``cad.dfm``, ``cad.kicad.drc``; ``OPERATION_VERBS``),
-built where its type is (``cad._internal.verbs``, ``cad._internal.document_type``), and says so once per name per
-process through ``spelled``, where ``SPELLINGS_WARN``, the one switch, is on and a program called it -- never the
-library, the server or the transport calling one of its own. So does a function an integration had whose work a
-verb does now (``VERB_ALIASES``: ``cad.build123d.dfm(shape)`` is ``cad.dfm(shape)``), built here: it runs what it
-ran, as it ran it.
+The callable forms of the file types (``xbf(shape, "part.xbf")``, ``step(shape, "part.step")``) are aliases
+too: each answers as the verb that does it now (``cad.save``, ``cad.export``) and says so once per process through
+``warn``, where its type is (``cad._internal.document_type``).
 
 A build's stderr is the model's log, and a model's own process imports its script first, so the
 warning reaches the person or the agent who ran it: in their terminal, before the worker's build. That
@@ -28,7 +23,6 @@ is named by its absolute path (``/work/arm.py:2``), in either process, spelled a
 
 from __future__ import annotations
 
-import functools
 import importlib
 import importlib.util
 import os
@@ -37,8 +31,7 @@ from pkgutil import resolve_name as _resolve
 import warnings
 from typing import Any
 
-__all__ = ["ASSIGNED", "CadDeprecationWarning", "MODULE_ALIASES", "NAME_ALIASES", "OPERATION_VERBS", "SPELLINGS_WARN",
-           "VERB_ALIASES", "current", "lookup", "spelled", "warn"]
+__all__ = ["CadDeprecationWarning", "MODULE_ALIASES", "NAME_ALIASES", "current", "lookup", "warn"]
 
 
 class CadDeprecationWarning(FutureWarning):
@@ -78,57 +71,18 @@ MODULE_ALIASES: dict[str, str] = {
     "cad.ap242": "cad.build123d",
     "cad.gltf": "cad.build123d",
     # The word for writing the file a model is saved as, before the file's own type named it: ``cad.xbf``, its
-    # decorator (@model is @xbf), its reader (model.read is xbf.read) and its operations (cad.model.export is
-    # cad.xbf.export).
+    # decorator (@model is @xbf) and its reader (model.read is xbf.read).
     "cad.model": "cad.xbf",
 }
 
-#: What an alias keeps of the function it runs (``functools.wraps(done, assigned=ASSIGNED)``): its annotations too,
-#: which a command line is made from (``cad._cli.from_function``). From Python 3.14
-#: ``functools.WRAPPER_ASSIGNMENTS`` copies ``__annotate__`` in their place, which is None for a function whose
-#: annotations were set by hand (a check's: ``manufacturing.dfm_for``), and so left the alias none.
 #: Old package names whose every module is the module of the same name under the new one: ``cad.engine.<x>`` is
 #: ``cad._engine.<x>`` (the engine is private; a program imports cad's public names). One warning for the package,
 #: whichever of its modules a program names first; ``python -m cad.engine.worker`` runs ``cad._engine.worker``.
 MODULE_PREFIXES: dict[str, str] = {"cad.engine": "cad._engine"}
 
-ASSIGNED = (*functools.WRAPPER_ASSIGNMENTS, "__annotations__")
-
-#: Whether the document types' operations and the file types' callable forms say they are deprecated (``spelled``):
-#: the one switch. Off, each answers as its verb does and says nothing.
-SPELLINGS_WARN = True
-
-#: ``operation -> what to use instead``: the verb each document type's operation is an alias of (``cad.xbf.export``
-#: is ``cad.export``'s), as its warning names it.
-OPERATION_VERBS: dict[str, str] = {
-    "export": "cad.export",
-    "snapshot": "cad.snapshot",
-    "inspect": "cad.inspect",
-    "dfm": "cad.dfm",
-    "interference": "cad.inspect(source, interference=True)",
-    "ranges": "cad.inspect(source, ranges=True)",
-    "solve": "cad.fea",
-    "validate": "cad.inspect",
-    "drc": "cad.kicad.drc",
-    "erc": "cad.kicad.erc",
-}
-
-#: ``owner -> {old name: (the function it runs, the verb that does it now)}``: a function of an integration's whose
-#: work is a verb's now, answered by one that runs what it ran, as it ran it, and says once, where a program calls it,
-#: that it is deprecated (``spelled``): a live build123d shape's manufacturing check is ``cad.dfm``'s.
-VERB_ALIASES: dict[str, dict[str, tuple[str, str]]] = {
-    "cad.build123d": {"dfm": ("cad.build123d._dfm_check.dfm", "cad.dfm")},
-}
-
-# cad's own modules and the forwarders': a spelling one of them calls is no program's.
-_OWN = ("cad", "cad_server")
-
 _WARNED: set[str] = set()
 # A module alias's module's own spec, kept while the import system stamps the alias's on it.
 _OWN_SPECS: dict[str, Any] = {}
-# Each of ``VERB_ALIASES``' functions, made once: one object, every lookup.
-_CALLED: dict[str, Any] = {}
-
 
 # The frames a warning never points at: the library's own and the import system's, so it names the
 # line of the program that spelled the old name.
@@ -162,24 +116,6 @@ def warn(old: str, new: str) -> None:
                            module=found.get("__name__", "<string>"), registry=found.setdefault("__warningregistry__", {}))
 
 
-def spelled(old: str, new: str, *, depth: int = 2) -> None:
-    """Say that ``old`` -- a document type's operation (``cad.step.dfm``), a file type's callable form
-    (``cad.xbf(shape, ...)``) or an integration's function a verb does now (``cad.build123d.dfm``) -- is deprecated,
-    naming ``new``, once per process (``warn``), where
-    ``SPELLINGS_WARN`` is on and the frame ``depth`` above this one (the alias's caller) is a program's: never
-    one of cad's own modules (``_OWN``), which call their own."""
-    if not SPELLINGS_WARN or old in _WARNED:
-        return
-    try:
-        caller = sys._getframe(depth)
-    except ValueError:
-        caller = None
-    name = str(caller.f_globals.get("__name__", "")) if caller is not None else ""
-    if name.split(".")[0] in _OWN:
-        return
-    warn(old, new)
-
-
 def current(dotted: str) -> str:
     """The library's name ``dotted`` (``cad.read_step``, ``cad.ap242.posed``, ``cadgen.memo``) as it is spelled
     now, by this table alone, without importing anything (``cad.step.read``, ``cad.build123d.posed``,
@@ -201,29 +137,9 @@ def current(dotted: str) -> str:
     return ".".join(parts)
 
 
-def _verb_alias(owner: str, name: str) -> Any:
-    """``owner.name`` of ``VERB_ALIASES``: the function it runs, saying once where a program calls it that it is
-    deprecated, naming the verb (``spelled``). Made once."""
-    old = f"{owner}.{name}"
-    found = _CALLED.get(old)
-    if found is None:
-        target, new = VERB_ALIASES[owner][name]
-
-        @functools.wraps(_resolve(target), assigned=ASSIGNED)
-        def alias(*args: Any, **kwargs: Any) -> Any:
-            spelled(old, new)
-            return _resolve(target)(*args, **kwargs)  # what it ran, as it is now
-
-        alias.__module__ = owner
-        found = _CALLED[old] = alias
-    return found
-
-
 def lookup(owner: str, name: str) -> Any:
-    """The object an old ``owner.name`` is an alias of, after its warning (a ``VERB_ALIASES`` function's says it as
-    it is called); ``AttributeError`` for a name that is no alias."""
-    if name in VERB_ALIASES.get(owner, {}):
-        return _verb_alias(owner, name)
+    """The object an old ``owner.name`` is an alias of, after its warning; ``AttributeError`` for a name that is no
+    alias."""
     target = NAME_ALIASES.get(owner, {}).get(name)
     if target is not None:
         warn(f"{owner}.{name}", target)

@@ -29,8 +29,8 @@ from cad import _cli as cli
 from cad._cli.from_function import JSON_FLAG_DEST, NotDerivable, cli_from_function, function_parameters, parser_dests
 
 # The manifest: robot namespace -> exactly the names it exports. A robot description is an authored file, so there
-# is nothing to declare; its check is ``cad.inspect``'s (``cad.<type>.validate`` an alias, kept out of ``__all__``),
-# and its snapshot the engine's.
+# is nothing to declare; its check is ``cad inspect``'s (the type's private ``_check.validate``), and its snapshot
+# the engine's.
 PUBLIC_SURFACE: dict[str, tuple[str, ...]] = {
     "cad.urdf": (),
     "cad.srdf": (),

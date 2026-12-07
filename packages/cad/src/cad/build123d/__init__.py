@@ -24,10 +24,9 @@ and the helpers a model calls with build123d objects:
   result types;
 * ``leaves(tree)``: every leaf of a tree (``step.read``'s, ``xbf.read``'s, a model's ``.shape``) placed where
   it stands, out of the tree, on the same B-rep: what ``located`` gives without copying the tree;
-* the manufacturing check of exact geometry that ``cad.dfm`` runs of a STEP's, a model's or a live shape's B-rep
+* (private) the manufacturing check of exact geometry that ``cad dfm`` runs of a STEP's or a model's B-rep
   (``_dfm_check``; the measurements ``_dfm_brep`` and ``_dfm_<process>``), a ``CheckResult`` with its findings at
-  refs (``plate/face 7``): ``cnc``, ``sheet_metal``, ``molding`` and ``printing``, a live shape's check by one
-  process each (``cad.dfm(shape, process=...)`` by any);
+  refs (``plate/face 7``);
 * ``materials``, a submodule: named looks for what bd_materials' catalogue lacks (solder mask, ENIG,
   moulding compound, anodized, powder coat, ...), each a native ``bd_materials.FinishedMaterial``.
 
@@ -60,7 +59,6 @@ _NAMES = {
         "GeometryError", "GeometryIssue", "ClosestPoints", "MassProperties", "closest_points", "overlap_volume",
         "is_sound", "topology_errors", "boundary_edges", "self_intersections", "mass_properties")},
     "leaves": "cad.build123d._leaves",
-    **{name: "cad.build123d._dfm_check" for name in ("cnc", "sheet_metal", "molding", "printing")},
 }
 
 # Its public submodules, each imported on first use (``cad.build123d.materials``), offered with its names.
@@ -68,10 +66,21 @@ _SUBMODULES = ("materials",)
 
 __all__ = sorted([*_NAMES, *_SUBMODULES])
 
+#: The names this integration had and has no more (0.12), each answered by the line that says what does it now: an
+#: ``ImportError``, which ``from cad.build123d import ...`` passes on as it is (``__getattr__``).
+REMOVED = {
+    name: f"cad.build123d.{name} is no longer part of cad (removed in 0.12): the manufacturing check is the cad "
+          f"command's, of a file: write the shape (cad.export(shape, 'part.step')) and run `cad dfm part.step"
+          f"{process}` (--json answers its result as data)"
+    for name, process in (("dfm", ""), ("cnc", " --process cnc"), ("sheet_metal", " --process sheet"),
+                          ("molding", " --process molding"), ("printing", " --process printing"))}
+
 
 def __getattr__(name: str) -> Any:
     import importlib
 
+    if name in REMOVED:
+        raise ImportError(REMOVED[name], name=f"{__name__}.{name}")
     if name in _SUBMODULES:
         return importlib.import_module(f"{__name__}.{name}")
     module = _NAMES.get(name)
@@ -90,7 +99,6 @@ def __dir__() -> list[str]:
 
 if TYPE_CHECKING:
     from cad.build123d import materials
-    from cad.build123d._dfm_check import cnc, molding, printing, sheet_metal
     from cad.build123d._geometry import (ClosestPoints, GeometryError, GeometryIssue, MassProperties,
                                          boundary_edges, closest_points, is_sound, mass_properties, overlap_volume,
                                          self_intersections, topology_errors)

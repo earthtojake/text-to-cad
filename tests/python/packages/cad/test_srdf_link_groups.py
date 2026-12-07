@@ -3,7 +3,7 @@ from pathlib import Path
 import tempfile
 import unittest
 
-from cad import srdf
+from cad.srdf._check import validate as validate_srdf
 
 URDF = '''<robot name="arm">
 <link name="base"/><link name="upper"/><link name="tip"/><link name="fixed_tip"/>
@@ -24,7 +24,7 @@ class SrdfLinkGroupTests(unittest.TestCase):
             target.write_text(f'<robot name="arm">{group}{extra}'
                               f'<group_state name="home" group="arm">{state}</group_state></robot>',
                               encoding="utf-8")
-            return srdf.validate(target)
+            return validate_srdf(target)
 
     def test_link_group_accepts_its_parent_joint(self):
         result = self.validate('<group name="arm"><link name="upper"/></group>',

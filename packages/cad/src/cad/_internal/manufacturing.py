@@ -1,8 +1,8 @@
-"""The manufacturing check every 3D document type shares: ``cad.dfm(source, process=...)``.
+"""The manufacturing check every 3D document type shares: ``cad dfm FILE --process ...``.
 
-``model`` (held, or its ``.xbf``), ``stl``, ``threemf``, ``glb``, ``step`` and, as a sheet's cut file, ``dxf`` each answer
-``dfm`` with the same function, made for the type here (``dfm_for``): its signature takes a path (or, for a
-model, its document id or handle) and plain values alone, so it is the type's (the signature rule). Four processes, each a
+``xbf``, ``stl``, ``threemf``, ``glb``, ``step`` and, as a sheet's cut file, ``dxf`` each answer
+``dfm`` with the same function, made for the type here (``dfm_for``): its signature takes a file's path and plain
+values alone, so it is the type's (the signature rule). Four processes, each a
 module of ``cad._internal.dfm`` (its options, rules, findings and summary):
 
 - ``cnc``, milling and turning: internal corners, pockets and slots, walls, holes, tool access per setup,
@@ -21,8 +21,7 @@ finding at a ref ``cad inspect`` resolves (``plate/face 7``) -- by this caller f
 an STL, a 3MF and a GLB by the trimesh integration (``cad.trimesh._check``), by this caller, each finding at
 ``x, y, z``. A B-rep's file is measured by its document's reader's kernel process (``cad._engine.api.check``), and
 where no reader can be had what a caller measures itself of a file it measures in a process of its own that it
-holds to a check's limits (``_watched``): no file's check runs unwatched. A live build123d shape is measured in the
-process that holds it (``cad.dfm(shape)``: ``cad.build123d._dfm_check.dfm``), as it holds it. The report is the
+holds to a check's limits (``_watched``): no file's check runs unwatched. The report is the
 result's ``measurements``,
 facts alone. The verdicts are the process's rules (``dfm.<process>.RULES``): general
 practice, no shop's -- every rule a limit on one measured figure with the published guide that states it, a
@@ -68,7 +67,7 @@ from cad._internal.refused import ArgumentRefused
 from cad.results import CheckFinding, CheckResult
 
 __all__ = ["BREP_TYPES", "DEFAULTS", "KINDS", "NOT_CHECKED", "OPTIONS", "PROCESSES", "UNITS_MM", "declared",
-           "default_printer", "dfm_for", "finish", "not_checked", "options", "parameters", "processes_for",
+           "default_printer", "dfm_for", "finish", "not_checked", "options", "processes_for",
            "through_engine"]
 
 #: The enumerations ``process``, ``units`` and ``technology`` take, so the command's generated parser takes
@@ -395,10 +394,8 @@ def declared(document_type: str, parts: list[tuple[str, Any]], given: dict[str, 
 
 
 def _label(source: Any) -> Path:
-    if isinstance(source, (str, os.PathLike)):
-        return Path(os.fspath(source)).expanduser().resolve()
-    ident = getattr(source, "id", None)  # a document's handle; a model, by its name
-    return Path(str(ident or getattr(source, "name", None) or source))
+    """What a result names its document by: its file's path."""
+    return Path(os.fspath(source)).expanduser().resolve()
 
 
 _ORDER = {"error": 0, "warning": 1, "info": 2}
@@ -552,7 +549,7 @@ def measure(document_type: str, source: Any, process: str | None, resolved: dict
     resolves the options for it (``declared``) before it measures, with ``printer_snapshot`` (``default_printer``)
     for an FDM printing check given no printer."""
     label = _label(source)
-    if isinstance(source, (str, os.PathLike)) and label.is_absolute() and not label.is_file():
+    if not label.is_file():
         return _failed(label, "file not found", "invalid_target")
     if document_type in BREP_TYPES:
         found = _held(document_type, source, process, resolved, candidates, given, label, strict=strict,
@@ -845,14 +842,11 @@ def _measured_line(request: dict[str, Any]) -> str:
 
 
 def _held(document_type: str, source: Any, process: str | None, resolved: dict[str, Any] | None, candidates: bool,
-          given: dict[str, Any] | None, label: Path, *, local: bool = True, strict: bool = False,
+          given: dict[str, Any] | None, label: Path, *, strict: bool = False,
           printer_snapshot: dict[str, Any] | None = None) -> CheckResult:
-    """A B-rep's check of a file (``cad._engine.api.check``): a STEP, an xbf, or a model's handle or document id read
-    as its ``.xbf``, measured by this caller in a process of its own held to a check's limits -- or answered from
-    the result kept on disk for the same bytes (``cad._engine.checks.Disk``) -- then finished here. A handle whose
-    document is no file (a shape this program holds) is exported in this process to an xbf in a temporary folder
-    and measured from it (``_exported``); ``local`` False, for a command whose environment holds no kernel
-    (``through_engine``), has no such handle. An id that names no file is refused as its type."""
+    """A B-rep's check of a file (``cad._engine.api.check``): a STEP or an xbf, measured by this caller in a process
+    of its own held to a check's limits -- or answered from the result kept on disk for the same bytes
+    (``cad._engine.checks.Disk``) -- then finished here."""
     from cad._engine import api
 
     check = {"type": document_type, "process": process, "resolved": resolved, "candidates": bool(candidates),
@@ -865,9 +859,6 @@ def _held(document_type: str, source: Any, process: str | None, resolved: dict[s
         check["printer_settings"] = printer_settings(printer)
     elif process is None and printer_snapshot is not None:
         check["printer_settings"] = printer_snapshot
-    if local and isinstance(source, api.Document) and api._file_of(source.id, source) is None:
-        return _exported(document_type, source, process, resolved, candidates, given, label, strict,
-                          printer_snapshot)
     try:
         found: dict[str, Any] = api.check(source, check, _watched)
     except ValueError as error:
@@ -888,38 +879,14 @@ def through_engine(document_type: str, source: Any, process: str | None, given: 
     """A B-rep's check of a file for a command whose own environment holds no kernel: measured in a process of the
     kernel's environment (``cad._engine.api.check``, its ``KERNEL``) or answered from the result kept for the same
     bytes, and finished here (``_held``)."""
-    from cad._internal.document_type import refuse_other
-
-    document_type = refuse_other(document_type, source)
     label = _label(source)
-    if isinstance(source, (str, os.PathLike)) and label.is_absolute() and not label.is_file():
+    if not label.is_file():
         return _failed(label, "file not found", "invalid_target")
     given = _spelled(given)
     snapshot = default_printer(document_type, process, given)
     resolved = options(document_type, process, given, candidates=candidates, printer_snapshot=snapshot)
-    return _held(document_type, source, process, resolved, candidates, given, label, local=False, strict=strict,
+    return _held(document_type, source, process, resolved, candidates, given, label, strict=strict,
                  printer_snapshot=snapshot)
-
-
-def _exported(document_type: str, source: Any, process: str | None, resolved: dict[str, Any] | None,
-              candidates: bool, given: dict[str, Any] | None, label: Path, strict: bool = False,
-              printer_snapshot: dict[str, Any] | None = None) -> CheckResult:
-    """A handle's document that is no file (a shape this program holds) checked: exported in this process to an
-    xbf in a temporary folder, read back and measured (``_here``). Any failure to export it is the check's
-    ``document_unreadable``."""
-    import tempfile
-
-    from cad._engine import api
-
-    with tempfile.TemporaryDirectory(prefix="cad-check-") as folder:
-        written = Path(folder) / "document.xbf"
-        try:
-            api.export(source, written, progress=False)
-        except Exception as error:  # noqa: BLE001 - a document that does not export is the check's answer
-            if any(kind.__module__ == "cad._engine.serve" and kind.__name__ == "NotHeld" for kind in type(error).__mro__):
-                raise
-            return _failed(label, f"failed to read the document: {error}", "document_unreadable")
-        return _here(document_type, written, process, resolved, candidates, given, label, strict, printer_snapshot)
 
 
 def _declared_material(report: dict[str, Any], resolved: dict[str, Any]) -> dict[str, Any]:
@@ -1042,8 +1009,7 @@ def _kind_of(document_type: str) -> str:
 
 def _source_help(document_type: str) -> str:
     if document_type == "xbf":
-        return ("the .xbf file a model is saved as, checked as the file it is, or (in Python) the handle a model's call "
-                "returns.")
+        return "the .xbf file a model is saved as, checked as the file it is."
     from cad.registry import DOCUMENT_TYPES
 
     extensions = " or ".join(DOCUMENT_TYPES[document_type].extensions)
@@ -1065,7 +1031,7 @@ def _process_help(document_type: str, processes: tuple[str, ...]) -> str:
 
 
 def _signature(document_type: str) -> tuple[inspect.Signature, str]:
-    """``cad.<document_type>.dfm``'s signature -- the source, the type's processes, and the options of those
+    """The signature of a type's manufacturing check -- the source, the type's processes, and the options of those
     processes alone (a mesh's help offers no ``--axes``) -- and its docstring, built for the type."""
     processes = processes_for(document_type)
     # ``units`` is an STL's and a DXF's: a type that always declares its units takes no option it would refuse
@@ -1103,26 +1069,9 @@ def _signature(document_type: str) -> tuple[inspect.Signature, str]:
     return inspect.Signature(parameters, return_annotation=CheckResult), doc
 
 
-#: A flag in a refusal's words (``--layer-height``), but inside a command written out (``(cad dfm ...)``).
-_FLAG = re.compile(r"\((?:cad |a shop)[^)]*\)|--([a-z][a-z-]*[a-z])")
-
-
-def parameters(words: str) -> str:
-    """A refusal's ``words`` as a Python caller reads them: each option by its parameter's name (``tools``,
-    ``layer_height``), not the command line's flag (``--tools``, ``--layer-height``). A command written out in
-    brackets is left as it is."""
-    known = {*KINDS, "process", "candidates", "strict"}
-
-    def named(match: "re.Match[str]") -> str:
-        name = (match.group(1) or "").replace("-", "_")
-        return name if name in known else match.group(0)
-
-    return _FLAG.sub(named, words)
-
-
 def called(document_type: str, signature: inspect.Signature, args: tuple[Any, ...], kwargs: dict[str, Any]) -> CheckResult:
-    """``cad.<document_type>.dfm(*args, **kwargs)``, run: its options resolved, its source measured, its result
-    finished. A refusal names the command line's flags (``ArgumentRefused``), as the options' own words do."""
+    """A type's manufacturing check, run: its options resolved, its source measured, its result finished. A
+    refusal names the command line's flags (``ArgumentRefused``), as the options' own words do."""
     bound = signature.bind(*args, **kwargs)  # TypeError for an option this type's check does not take
     bound.apply_defaults()
     given = dict(bound.arguments)
@@ -1136,9 +1085,6 @@ def called(document_type: str, signature: inspect.Signature, args: tuple[Any, ..
     resolved = options(document_type, process, given, candidates=candidates, printer_snapshot=snapshot)
     if process is None and resolved is not None:
         process = processes_for(document_type)[0]
-    from cad._internal.document_type import refuse_other
-
-    document_type = refuse_other(document_type, source)
     try:
         return measure(document_type, source, process, resolved, candidates, given, strict, snapshot)
     except ModuleNotFoundError as error:
@@ -1151,21 +1097,14 @@ def called(document_type: str, signature: inspect.Signature, args: tuple[Any, ..
 
 
 def dfm_for(document_type: str) -> Any:
-    """``cad.<document_type>.dfm``: the manufacturing check, for a source of that type. Its signature is the
-    type's (``_signature``): its processes the command's choices, and only their options, so ``cad dfm`` of a
-    mesh offers no CNC flag and ``cad dfm`` of a DXF checks the sheet's cut file given no ``--process``.
-
-    A Python caller's refusal names the parameter (``tools``, not ``--tools``: ``parameters``); the command
-    calls it with ``_command=True`` -- a keyword of the command's own, in no signature -- and reads its flags."""
+    """The manufacturing check of a file of ``document_type``: what ``cad dfm FILE`` runs
+    (``cad._internal.verbs.operation``). Its signature is the type's (``_signature``): its processes the command's
+    choices, and only their options, so ``cad dfm`` of a mesh offers no CNC flag and ``cad dfm`` of a DXF checks
+    the sheet's cut file given no ``--process``. A refusal names the command line's flags."""
     signature, doc = _signature(document_type)
 
-    def dfm(*args: Any, _command: bool = False, **kwargs: Any) -> CheckResult:
-        if _command:
-            return called(document_type, signature, args, kwargs)
-        try:
-            return called(document_type, signature, args, kwargs)
-        except ArgumentRefused as refused:
-            raise ArgumentRefused(parameters(str(refused))) from None
+    def dfm(*args: Any, **kwargs: Any) -> CheckResult:
+        return called(document_type, signature, args, kwargs)
 
     dfm.__signature__ = signature  # type: ignore[attr-defined]
     dfm.__annotations__ = {**{name: parameter.annotation for name, parameter in signature.parameters.items()},

@@ -1,42 +1,30 @@
-"""The library's verbs: ``cad.export``, ``cad.inspect``, ``cad.snapshot``, ``cad.dfm`` and ``cad.fea``, one to one
-with the ``cad`` command's (``cad export SRC DST [--as KIND]``, ``cad inspect FILE``, ...), and ``cad.save``, a shape a
-program holds saved as a model's document, its ``.xbf``.
+"""The library's two verbs, ``cad.export`` and ``cad.save``, and the one lookup of the function that does an
+operation (``operation``).
 
-Each takes any source -- a file, its type by its suffix (``cad.registry.type_of``); the handle a model's call
-returns, an ``xbf``'s (and its document id, as the engine names it); and, for ``export`` and ``dfm``, a shape a
-program holds, which has no type, written or checked in that program's process -- and does what that type does for
-it (``cad.registry.VERBS``, ``operation_for``): a source whose type lacks the verb is refused in one line naming the
-types that have it, before anything runs. ``cad.inspect`` is a robot description's conformance check too, and with
-``interference=True`` or ``ranges=True`` a B-rep's interference check or its joint stops (``cad.registry.MODES``).
+``cad.export(source, dst)`` writes what a program holds to a file: a build123d shape, written in this process, or the
+handle a model's call returns, the document the engine holds. ``cad.save(shape, "part.xbf")`` saves a shape as a
+model's document. What is done to a file -- its export, ``inspect``, ``snapshot``, ``dfm``, ``fea`` -- is the ``cad``
+command's alone (``cad export SRC DST``, ``cad inspect FILE``, ...), and a file given to ``cad.export`` is refused in
+one line that names it.
 
-The document types' operations (``cad.xbf.export``, ``cad.step.dfm``, ``cad.urdf.validate``, ...) are aliases of
-these (``per_type``): the same work, for a source of that type alone, each saying once that it is deprecated and
-which verb does it now (``cad._compat.aliases.spelled``: the one switch). Each keeps its type's signature and
-words, which the ``cad`` command's parsers are made from. KiCad's own checks are the kicad integration's,
-``cad.kicad.drc`` and ``cad.kicad.erc``; ``cad.kicad_pcb.drc`` and ``cad.kicad_sch.erc`` are their aliases, built
-here too.
+``operation(owner, name)`` is the function that does an operation of a document type (``("step", "dfm")``) or of an
+integration on its tool's own files (``("kicad", "drc")``): what the command's parser of it is made from
+(``cad._cli.from_function``) and what the command runs, here or in the integration's environment
+(``cad._internal.operation``). The library gives these no public name.
 
-Kernel-free: a verb imports what it runs when it runs.
+Kernel-free: each imports what it runs when it runs.
 """
 
 from __future__ import annotations
 
-import functools
-import inspect as _inspect
 import os
 import sys
 from collections.abc import Callable
 from pathlib import Path
 from typing import Any
 
-__all__ = ["MODEL_KINDS", "dfm", "export", "fea", "inspect", "one_file", "operation", "per_type", "save", "snapshot",
-           "source_type"]
+__all__ = ["MODEL_KINDS", "export", "one_file", "operation", "save"]
 
-#: The operations a type had that are another's now, by type: KiCad's checks are the kicad integration's.
-FORMER: dict[str, dict[str, tuple[str, str]]] = {"kicad_pcb": {"drc": ("cad.kicad", "drc")},
-                                                  "kicad_sch": {"erc": ("cad.kicad", "erc")}}
-# KiCad's checks, by the type whose file each takes: what ``cad.dfm`` of a KiCad file sends a caller to.
-_KICAD_CHECKS = {"kicad_pcb": "cad.kicad.drc", "kicad_sch": "cad.kicad.erc"}
 # A shape's files, by suffix: what ``cad.export`` of a shape writes (an .xbf hands it over as a model).
 _SHAPE_KINDS = {".step": "step", ".stp": "step", ".glb": "glb", ".stl": "stl", ".3mf": "threemf", ".dxf": "dxf"}
 _MESHED = ("glb", "stl", "threemf")
@@ -55,11 +43,17 @@ _MADE: dict[tuple[str, str], Callable[..., Any]] = {}
 
 # --- what a source is --------------------------------------------------------------------------------------
 
-def _held(source: Any) -> bool:
-    """Whether ``source`` is a model the engine holds by its handle: the handle a model's call returns
-    (``cad._engine.api.Document``) or a model itself (``cad._engine.model.Model``), told without importing either."""
+def _handle(source: Any) -> bool:
+    """Whether ``source`` is the handle a model's call returns (``cad._engine.api.Document``), told without
+    importing it."""
     kind = type(source)
-    return (kind.__module__, kind.__name__) in (("cad._engine.api", "Document"), ("cad._engine.model", "Model"))
+    return (kind.__module__, kind.__name__) == ("cad._engine.api", "Document")
+
+
+def _model(source: Any) -> bool:
+    """Whether ``source`` is a model itself (``cad._engine.model.Model``), not yet called."""
+    kind = type(source)
+    return (kind.__module__, kind.__name__) == ("cad._engine.model", "Model")
 
 
 def _named(source: Any) -> str:
@@ -69,204 +63,64 @@ def _named(source: Any) -> str:
     return f"{type(source).__name__} {name!r}" if name else type(source).__name__
 
 
-def _takes(verb: str, mode: str | None = None) -> str:
-    """What ``cad.<verb>`` takes, in words: the types that have it, each by its files."""
-    from cad.registry import DOCUMENT_TYPES, types_for
-
-    found = types_for(verb, mode)
-    files = [suffix for name in found for suffix in DOCUMENT_TYPES[name].extensions]
-    held = "a model's handle, or " if "xbf" in found else ""
-    return f"{held}a {', '.join(files[:-1])} or {files[-1]} file" if len(files) > 1 else f"{held}a {files[0]} file"
-
-
 def article(word: str) -> str:
     """``word`` (a type's id) with its article as it is said: an xbf, an stl, an srdf; a step."""
     return f"{'an' if word in ('xbf', 'stl', 'srdf') else 'a'} {word}"
 
 
-def _lacks(verb: str, document_type: str, source: Any, mode: str | None = None) -> ValueError:
-    """The one line that refuses a source whose type has no ``verb`` (with ``mode``, ``inspect``'s check of that
-    name): naming the types that have it."""
-    from cad.registry import removed, types_for
-
-    if verb == "dfm" and document_type in _KICAD_CHECKS:
-        return ValueError(f"{_named(source)} is {article(document_type)}: cad.dfm checks that a part can be made; "
-                          f"KiCad's own check of it is {_KICAD_CHECKS[document_type]}")
-    gone = None if mode else removed(verb, document_type, _named(source), f"cad.{verb}")
-    if gone is not None:  # a verb that drew or read a KiCad file until 0.12: what does it now (``INSTEAD``)
-        return ValueError(gone)
-    said = f"inspect with {mode}=True" if mode else verb
-    return ValueError(f"{_named(source)} is {article(document_type)}, which has no {said}: cad.{verb}"
-                      f"{f'({mode}=True)' if mode else ''} takes {', '.join(types_for(verb, mode))}")
-
-
-def source_type(source: Any, verb: str) -> str | None:
-    """The document type of ``source`` as ``cad.<verb>`` reads it: a file's by its suffix (a ``FILE#REF``'s file),
-    a model's handle ``xbf``; None for anything else -- a shape, which ``export`` alone takes. A
-    model's script, and a file of no type, are refused by name (``ValueError``)."""
-    if isinstance(source, (str, os.PathLike)):
-        from cad._engine.addresses import parts, web_link
-        from cad.registry import type_of
-
-        text = os.fspath(source)
-        named = parts(text)[0]  # a FILE#REF's file, a path that holds a '#' itself whole
-        shown = web_link(named)
-        if shown is not None:
-            raise ValueError(f"cad.{verb} takes {_takes(verb)}, not a link ({shown}): `cad {verb}` reads a link")
-        script = named.partition("::")[0]
-        if script.lower().endswith(".py"):
-            raise ValueError(f"{text} is a model's script, not a document: running it builds its models (cad run "
-                             f"{script}), and cad.{verb} takes the handle a model's call returns or the .xbf it writes")
-        found = type_of(named)
-        if found is None:
-            raise ValueError(f"cad.{verb} takes {_takes(verb)}, not {text!r}")
-        return found.id
-    if _held(source):
-        return "xbf"
-    return None
-
-
-def _typed(source: Any, verb: str, mode: str | None = None) -> tuple[str, str]:
-    """``(document_type, operation)``: what ``cad.<verb>`` (with ``mode``) runs of ``source``, after refusing a
-    source of a type that has none, by name."""
-    from cad.registry import operation_for
-
-    document_type = source_type(source, verb)
-    if document_type is None:
-        if verb == "dfm":
-            raise TypeError(f"cad.dfm takes {_takes(verb)}, or a build123d shape, not {_named(source)}")
-        raise TypeError(f"cad.{verb} takes {_takes(verb, mode)}, not {_named(source)}"
-                        + ("; a shape is saved as a model by cad.save(shape, 'part.xbf')" if verb != "export" else ""))
-    name = operation_for(verb, document_type, mode)
-    if name is None:
-        raise _lacks(verb, document_type, source, mode)
-    return document_type, name
-
-
-def _given(function: Callable[..., Any], options: dict[str, Any], said: str) -> None:
-    """``options`` refused by name where ``function`` takes none of that name: the closed set it takes said."""
-    parameters = _inspect.signature(function).parameters
-    if any(parameter.kind is parameter.VAR_KEYWORD for parameter in parameters.values()):
-        return
-    takes = [name for name, parameter in parameters.items() if parameter.kind is parameter.KEYWORD_ONLY
-             and not name.startswith("_")]
-    unknown = sorted(set(options) - set(takes))
-    if unknown:
-        raise TypeError(f"{said} takes {', '.join(takes) or 'no option'}; not {', '.join(unknown)}")
-
-
-# --- the operation each type does, and its alias ------------------------------------------------------------
+# --- the function that does each operation ------------------------------------------------------------------
 
 def operation(owner: str, name: str) -> Callable[..., Any]:
-    """The function that does operation ``name`` of ``owner``: a document type's, for a source of that type, or an
+    """The function that does operation ``name`` of ``owner``: a document type's, for a file of that type, or an
     integration's on its tool's own files (``kicad``'s ``drc``, ``mujoco``'s ``check``). The one lookup of it: its
     signature and words are what the ``cad`` command's parser of it is made from (``cad._cli.from_function``), and
-    it is what the command runs, here or in another environment (``cad._internal.operation``). Made once a pair;
-    it says nothing of being deprecated (``per_type`` does)."""
+    it is what the command runs, here or in another environment (``cad._internal.operation``). The command hands it
+    a file of the owner's alone (``cad._cli.document_types``, ``cad._cli.integrations``: a file of another type is
+    refused there, by name, before anything runs). Made once a pair."""
     key = (owner, name)
     if key not in _MADE:
         _MADE[key] = _make(owner, name)
     return _MADE[key]
 
 
-def _make(document_type: str, name: str) -> Callable[..., Any]:
+def _make(owner: str, name: str) -> Callable[..., Any]:
+    import importlib
+
     from cad.registry import DOCUMENT_TYPES
 
-    if (document_type, name) in _OF_INTEGRATIONS:
-        import importlib
-
-        module, attribute = _OF_INTEGRATIONS[(document_type, name)]
+    if (owner, name) in _OF_INTEGRATIONS:
+        module, attribute = _OF_INTEGRATIONS[(owner, name)]
         return getattr(importlib.import_module(module), attribute)
-    if document_type not in DOCUMENT_TYPES:
-        raise AttributeError(f"no document type or integration {document_type!r} has an operation {name!r}")
-    entry = DOCUMENT_TYPES[document_type]
-    if name in FORMER.get(document_type, {}):
-        return _kicad_check(document_type, name)
+    if owner not in DOCUMENT_TYPES:
+        raise AttributeError(f"no document type or integration {owner!r} has an operation {name!r}")
+    entry = DOCUMENT_TYPES[owner]
     if name not in entry.operation_names:
-        raise AttributeError(f"cad.{document_type} has no operation {name!r}")
-    if document_type in ("kicad_pcb", "kicad_sch") and name == "export":
-        return _kicad(document_type, name)
-    if name in ("export", "snapshot", "inspect"):
-        return _engine(document_type, name)
+        raise AttributeError(f"{entry.id} has no operation {name!r}")
+    if entry.id in ("kicad_pcb", "kicad_sch") and name == "export":
+        return _kicad(entry.id, name)
+    if name in ("export", "snapshot", "inspect"):  # the engine's own verbs, which take any file
+        from cad._engine import api
+
+        return getattr(api, name)
     if name == "dfm":
         from cad._internal.manufacturing import dfm_for
 
-        return dfm_for(document_type)
+        return dfm_for(entry.id)
     if name == "interference":
         from cad._internal.interference import interference_for
 
-        return interference_for(document_type)
+        return interference_for(entry.id)
     if name == "solve":
         from cad._internal.fea.operation import solve_for
 
-        return solve_for(document_type)
+        return solve_for(entry.id)
     if name == "ranges":
         from cad._internal.ranges import ranges_for
 
-        return ranges_for(document_type)
+        return ranges_for(entry.id)
     if name == "validate":
-        import importlib
-
-        return importlib.import_module(f"cad.{document_type}._check").validate
-    raise AttributeError(f"cad.{document_type} has no operation {name!r}")  # pragma: no cover - the closed set
-
-
-def per_type(document_type: str, name: str) -> Callable[..., Any]:
-    """``cad.<document_type>.<name>``: the alias of the verb that does it now (``aliases.OPERATION_VERBS``) -- its
-    type's operation (``operation``), with its signature and words, saying once a process that it is deprecated
-    where a program calls it (``aliases.spelled``)."""
-    from cad._compat.aliases import ASSIGNED, OPERATION_VERBS, spelled
-
-    done = operation(document_type, name)
-    old, new = f"cad.{document_type}.{name}", OPERATION_VERBS[name]
-
-    @functools.wraps(done, assigned=ASSIGNED)
-    def alias(*args: Any, **kwargs: Any) -> Any:
-        spelled(old, new)
-        return done(*args, **kwargs)
-
-    alias.__module__ = f"cad.{document_type}"
-    return alias
-
-
-def _engine(document_type: str, name: str) -> Callable[..., Any]:
-    """The engine's operation of that name (``cad._engine.api``), which takes any source, for a source of this type
-    alone (``refuse_other``). An export of a mesh to the other mesh kinds takes no ``tolerance``, ``angle`` or
-    ``zero``: only a document is meshed or described as a robot."""
-    from cad._internal.document_type import refuse_other
-    from cad._engine import api
-    from cad.registry import DOCUMENT_TYPES
-
-    entry = DOCUMENT_TYPES[document_type]
-    verb = getattr(api, name)
-    meshed = name == "export" and entry.view == "document"
-
-    if name == "export" and not meshed:
-        def done(source: Any, *destinations: Any, **options: Any) -> Any:
-            for option in ("tolerance", "angle", "zero"):  # a document's alone: a mesh is meshed by none, nor described
-                if option in options:
-                    raise TypeError(f"cad.export of {article(document_type)} takes no {option}: only a document's export is "
-                                    "meshed or described as a robot")
-            refuse_other(document_type, source)
-            return verb(source, *destinations, **options)
-    else:
-        def done(source: Any = None, *args: Any, **options: Any) -> Any:
-            refuse_other(document_type, source)
-            return verb(source, *args, **options)
-
-    done.__name__ = done.__qualname__ = name
-    done.__module__ = f"cad.{document_type}"
-    # Its signature is the verb's, as ``help()`` says it: a mesh's export without the options it refuses.
-    signature = _inspect.signature(verb)
-    if name == "export" and not meshed:
-        signature = signature.replace(parameters=[parameter for parameter in signature.parameters.values()
-                                                  if parameter.name not in ("tolerance", "angle", "zero")])
-    done.__signature__ = signature  # type: ignore[attr-defined]
-    # The verb's docstring without its indentation, which Python strips by itself only from 3.13: the same words on
-    # every Python the library runs on.
-    described = _inspect.cleandoc(verb.__doc__ or "")
-    done.__doc__ = f"cad.{document_type}.{name}: {entry.operation(name).summary}.\n\n{described}"
-    return done
+        return importlib.import_module(f"cad.{entry.id}._check").validate
+    raise AttributeError(f"{entry.id} has no operation {name!r}")  # pragma: no cover - the closed set
 
 
 def _kicad(document_type: str, name: str) -> Callable[..., Any]:
@@ -277,17 +131,11 @@ def _kicad(document_type: str, name: str) -> Callable[..., Any]:
     board = document_type == "kicad_pcb"
     noun = "board" if board else "schematic"
 
-    def refused(path: Any) -> Path:
-        from cad._internal.document_type import refuse_other
-
-        refuse_other(document_type, path)
-        return Path(path).expanduser()
-
     if board:  # an ODB++ uncompressed too, its tree (``compressed``): a board's alone
         def export(path: Path | str, to: str, out: Path | str, *, compressed: bool = True) -> ExportResult:
             from cad.kicad._export import export as run
 
-            source = refused(path)
+            source = Path(path).expanduser()
             said: list[str] = []
             written = run(source, str(to), Path(out).expanduser(), warn=said.append, compressed=compressed)
             return ExportResult(path=source.resolve(), to=str(to), written=tuple(written), warnings=tuple(said))
@@ -295,12 +143,12 @@ def _kicad(document_type: str, name: str) -> Callable[..., Any]:
         def export(path: Path | str, to: str, out: Path | str) -> ExportResult:  # type: ignore[misc]
             from cad.kicad._schematic import export as run
 
-            source = refused(path)
+            source = Path(path).expanduser()
             written = run(source, str(to), Path(out).expanduser())
             return ExportResult(path=source.resolve(), to=str(to), written=tuple(written))
 
     export.__doc__ = (f"KiCad's ``to`` export of the saved {noun} into the folder ``out``, as KiCad names its "
-                      "files: what ``cad.export`` writes from, then puts where its destination says "
+                      "files: what ``cad export`` writes from, then puts where its destination says "
                       "(``cad.kicad._destination``). ``to`` is one of "
                       + ("``gerbers``, ``drill``, ``pos``, ``bom``, ``step``, ``glb``, ``odb``, ``ipc2581``, "
                          "``pdf`` and ``dxf`` (``cad.kicad._export``'s table says what each writes; ``compressed`` "
@@ -314,78 +162,50 @@ def _kicad(document_type: str, name: str) -> Callable[..., Any]:
     return done
 
 
-def _kicad_check(document_type: str, name: str) -> Callable[..., Any]:
-    """``cad.kicad_pcb.drc``, ``cad.kicad_sch.erc``: KiCad's check of a file of this type, the kicad integration's
-    (``cad.kicad.drc``, ``cad.kicad.erc``), for a file of this type alone."""
-    import importlib
-
-    from cad._compat.aliases import ASSIGNED
-
-    module, attribute = FORMER[document_type][name]
-    check = getattr(importlib.import_module(module), attribute)
-
-    @functools.wraps(check, assigned=ASSIGNED)
-    def done(path: Any) -> Any:
-        from cad._internal.document_type import refuse_other
-
-        refuse_other(document_type, path)
-        return check(path)
-
-    done.__module__ = f"cad.{document_type}"
-    return done
-
-
 # --- the verbs ------------------------------------------------------------------------------------------------
 
 def export(source: Any, dst: Any = None, as_: str | None = None, *, tolerance: float | None = None,
            angle: float | None = None, zero: str | None = None, **options: Any) -> Any:
-    """Write ``source`` to ``dst``, as ``cad export SRC DST [--as KIND]`` does: what is written is what ``dst`` says, a
-    file by its suffix, a folder or a ``.zip``, and ``as_`` names it only where ``dst`` cannot. No name is made up.
+    """Write what a program holds to the file ``dst``, its format by its suffix: no name is made up, and ``as_`` names
+    the kind only where ``dst`` cannot (the two must agree).
 
-    ``source`` is a file (an ``.xbf``, a STEP, a mesh: ``.glb``, ``.stl``, ``.3mf``; a KiCad board or schematic), the
-    handle a model's call returns (the document the engine holds, never built), or a shape a program holds (a
-    build123d shape). A document writes one file: a ``.step`` (``.stp``), ``.glb``, ``.stl``, ``.3mf``, ``.dxf`` (of a
-    planar one), ``.xml`` (an MJCF, its meshes in ``assets/`` beside it), ``.urdf`` (its meshes in ``meshes/``
-    beside it) or a copy of itself, an ``.xbf``, relative to the working folder; a mesh writes the other mesh kinds.
-    A KiCad file writes KiCad's outputs: a board's ``.step``, ``.glb``, ``.dxf`` (its outline), ``.xml``
-    (IPC-2581) or ``.csv`` (``as_="pos"`` or ``"bom"``), and into a folder (a path that ends in ``/``, or a folder
-    that is there; made when missing) or zipped into a ``.zip``, its ``gerbers``, ``drill``, ``odb`` (into a ``.zip``
-    KiCad's compressed ODB++, into a folder its tree) or ``pdf`` (a drawing of each side), ``as_`` naming which; a
-    schematic's ``.pdf`` (every sheet), ``.net`` (its netlist), ``.csv`` (its BOM), or its SVGs, one a sheet, into a
-    folder or a ``.zip``. A shape writes a ``.step``, ``.glb``, ``.stl``, ``.3mf`` or ``.dxf`` now, in this
-    process, relative to the calling script's folder; its model's document, an ``.xbf``, is ``cad.save``'s.
+    ``source`` is a shape a program holds (a build123d shape) or the handle a model's call returns (the document the
+    engine holds, never built again), and nothing else: a file is the ``cad`` command's (``cad export SRC DST``),
+    and is refused in one line that says so. A shape writes a ``.step``, ``.glb``, ``.stl``, ``.3mf`` or ``.dxf``
+    now, in this process, relative to the calling script's folder; its model's document, an ``.xbf``, is
+    ``cad.save``'s. A handle writes one file, relative to the working folder: a ``.step`` (``.stp``), ``.glb``,
+    ``.stl``, ``.3mf``, ``.dxf`` (of a planar document), ``.xml`` (an MJCF, its meshes in ``assets/`` beside it),
+    ``.urdf`` (its meshes in ``meshes/`` beside it) or a copy of itself, an ``.xbf``.
 
-    ``as_`` is taken by every export: where ``dst`` says a kind too (a model's ``step``, ``glb``, ``stl``, ``3mf``,
-    ``dxf``, ``xbf``, ``mjcf``, ``urdf``; a KiCad file's KiCad kinds), the two must agree. ``tolerance`` (mm) and
-    ``angle`` (degrees) mesh a document's or a shape's ``.glb``, ``.stl`` or ``.3mf`` finer; ``zero`` takes a
-    document's MJCF or URDF at a mechanism state. The engine's own options (``log``, ``progress``, ``daemon``) pass
-    on to it. Returns what was written: a document's or a mesh's rows (``cad._engine.api.Written``), a KiCad file's
-    ``ExportResult``, a shape's file's path. A source with no destination, a destination that fits none, a kind it
-    does not agree with, and an option the source does not take are refused by name before anything is written.
+    ``tolerance`` (mm) and ``angle`` (degrees) mesh a ``.glb``, an ``.stl`` or a ``.3mf`` finer; ``zero`` takes a
+    handle's MJCF or URDF at a mechanism state. The engine's own options (``log``, ``progress``, ``daemon``) pass
+    on to a handle's export. Returns what was written: a handle's rows (``cad._engine.api.Written``), a shape's
+    file's path. A source with no destination, a destination that fits none, a kind it does not agree with, and an
+    option the source does not take are refused by name before anything is written.
     """
     if dst is None:
         raise TypeError("cad.export(source, dst): give where to write it -- a file, its format by its suffix "
-                        "(part.step, part.glb, ...); of a KiCad file, a folder or a .zip too")
+                        "(part.step, part.glb, ...)")
     if isinstance(dst, (list, tuple, set)):
         raise TypeError("cad.export writes to one destination: call it once for each")
-    if "to" in options:  # a KiCad file's kind, as it was named before as_ named it
-        raise TypeError("cad.export(source, dst, as_=KIND): as_ names the kind where dst cannot, and dst is the file, "
-                        "the folder or the .zip written")
-    if source_type(source, "export") is None:
-        given = [name for name, value in (("zero", zero),) if value is not None] + sorted(options)
-        if given:
-            raise TypeError(f"cad.export of a shape takes as_, tolerance and angle; not {', '.join(given)}")
-        one_file(dst, as_, kinds=_SHAPE_KINDS, flag="as_=")
-        return _shape(source, dst, tolerance=tolerance, angle=angle, frame=sys._getframe(1))
-    document_type, _ = _typed(source, "export")
-    if document_type in ("kicad_pcb", "kicad_sch"):
-        if tolerance is not None or angle is not None or zero is not None or options:
-            raise TypeError(f"cad.export of a {document_type} takes as_ alone: KiCad writes its outputs")
-        return _kicad_export(document_type, source, dst, as_)
-    one_file(dst, as_, flag="as_=")
-    given = {name: value for name, value in (("tolerance", tolerance), ("angle", angle), ("zero", zero))
-             if value is not None}
-    return operation(document_type, "export")(source, dst, **given, **options)
+    if isinstance(source, (str, os.PathLike)):
+        raise TypeError(f"cad.export writes a shape or the handle a model's call returns, not a file "
+                        f"({os.fspath(source)}): what is done to a file is the cad command's, `cad export SRC DST`")
+    if _model(source):
+        raise TypeError(f"cad.export writes a shape or the handle a model's call returns, not the model itself "
+                        f"({_named(source)}): call it, and export the handle it returns")
+    if _handle(source):
+        one_file(dst, as_, flag="as_=")
+        from cad._engine import api
+
+        given = {name: value for name, value in (("tolerance", tolerance), ("angle", angle), ("zero", zero))
+                 if value is not None}
+        return api.export(source, dst, **given, **options)
+    given = [name for name, value in (("zero", zero),) if value is not None] + sorted(options)
+    if given:
+        raise TypeError(f"cad.export of a shape takes as_, tolerance and angle; not {', '.join(given)}")
+    one_file(dst, as_, kinds=_SHAPE_KINDS, flag="as_=")
+    return _shape(source, dst, tolerance=tolerance, angle=angle, frame=sys._getframe(1))
 
 
 def one_file(dst: Any, as_: str | None = None, *, kinds: dict[str, str] | None = None, flag: str = "--as ") -> None:
@@ -414,19 +234,6 @@ def one_file(dst: Any, as_: str | None = None, *, kinds: dict[str, str] | None =
                               "they must agree")
 
 
-def _kicad_export(document_type: str, source: Any, dst: Any, as_: str | None) -> Any:
-    """``cad.export`` of a KiCad file, run here: where ``dst`` says (``cad.kicad._destination.resolve``, refused
-    before KiCad runs), KiCad's export into a folder of its own, then its files put there (``place``)."""
-    from cad.kicad._destination import place, resolve, scratch
-    from cad.results import ExportResult
-
-    plan = resolve(document_type, source, dst, as_, flag="as_=")
-    with scratch() as folder:
-        done = operation(document_type, "export")(source, plan.kind, folder, **plan.options)
-        written = place(plan, done.written, folder)
-    return ExportResult(path=done.path, to=plan.kind, written=tuple(written), warnings=done.warnings)
-
-
 def _shape(shape: Any, destination: Any, *, tolerance: float | None, angle: float | None, frame: Any) -> Any:
     """``cad.export(shape, DST)``: a file of a shape, written now (``api.write_shape``, as ``step(shape, path)``
     wrote one); its model's ``.xbf`` is ``save``'s."""
@@ -453,8 +260,8 @@ def save(shape: Any, path: Any = None, *, animations: Any = None) -> Any:
     script's folder, or the working folder where there is none): handed to the engine, which names the model for
     the file, records the calling script as its build closure, writes the ``.xbf`` (only where it differs or is
     missing) and serves its page. ``animations``: its clips, ``animation()`` builders on the shape or a part of it.
-    Returns the model's handle, which every verb takes. A file of another kind is ``cad.export``'s; a model's handle
-    or a file is its document already (``cad.export(handle, "copy.xbf")`` writes a copy)."""
+    Returns the model's handle, which ``cad.export`` takes. A file of another kind is ``cad.export``'s; a model's
+    handle or a file is its document already (``cad.export(handle, "copy.xbf")`` writes a copy)."""
     if path is None:
         raise TypeError("cad.save(shape, path): give the model's .xbf, the file it is saved as (part.xbf)")
     if not isinstance(path, (str, os.PathLike)) or not os.fspath(path):
@@ -462,96 +269,9 @@ def save(shape: Any, path: Any = None, *, animations: Any = None) -> Any:
     if Path(os.fspath(path)).suffix.lower() != ".xbf":
         raise ValueError(f"cad.save writes a model's .xbf, not {os.fspath(path)!r}: a shape's other files are "
                          f"cad.export(shape, {os.fspath(path)!r})")
-    if isinstance(shape, (str, os.PathLike)) or _held(shape):
+    if isinstance(shape, (str, os.PathLike)) or _handle(shape) or _model(shape):
         raise TypeError(f"cad.save takes a shape a program holds, not {_named(shape)}: a model's document is its .xbf "
-                        "already, and cad.export(source, 'copy.xbf') writes a copy")
+                        "already, and cad.export(handle, 'copy.xbf') writes a copy of a model's")
     from cad._engine import api
 
     return api.hand_over(shape, None, animations=animations, frame=sys._getframe(1), out=path)
-
-
-def inspect(source: Any, ref: str | None = None, *, query: str | None = None, interference: bool = False,
-            ranges: bool = False, **options: Any) -> Any:
-    """What ``source`` holds, as ``cad inspect FILE [REF]`` says it: a model's document (its handle), an
-    ``.xbf``, a STEP or a GLB through the engine (``query``: ``summary``, ``structure``, ``closure``, ``geometry``
-    or ``build``; with ``ref``, what one element or part is and what made it); a URDF's or an SRDF's conformance
-    check, a ``CheckResult`` (``strict``, ``packages`` for a URDF, ``urdf`` for an SRDF, ``verbose``). A KiCad board
-    or schematic is refused, naming what reads it now (``cad.registry.INSTEAD``).
-
-    ``interference=True``: a model's, an ``.xbf``'s or a STEP's interference check, which parts share volume
-    (``poses``, ``fits``, ``min_volume``). ``ranges=True``: its joint stops, found from its geometry (``step``,
-    ``clearance``, ``joint``, ``verbose``). Each a ``CheckResult``. An option the source's inspection does not take is
-    refused by name, as is a source whose type has none, naming the types that have it.
-    """
-    if interference and ranges:
-        raise TypeError("cad.inspect() takes interference=True or ranges=True, not both")
-    mode = "interference" if interference else "ranges" if ranges else None
-    document_type, name = _typed(source, "inspect", mode)
-    done = operation(document_type, name)
-    said = f"cad.inspect() of {article(document_type)}" + (f" with {mode}=True" if mode else "")
-    if name != "inspect":  # a check: interference, ranges, a robot description's conformance
-        if ref is not None or query is not None:
-            raise TypeError(f"{said} takes no ref or query: it answers a check's findings")
-        _given(done, options, said)
-        return done(source, **options)
-    _given(done, options, said)
-    return done(source, ref, **({"query": query} if query is not None else {}), **options)
-
-
-def snapshot(source: Any = None, out: Any = None, *, job: Any = None, folder: Any = None, display: Any = None,
-             camera: Any = None, grid: bool = False, preview: bool = False, pose: Any = None, width: int | None = None,
-             height: int | None = None, size_profile: str | None = None, annotation: Any = None,
-             measurements: Any = None, **options: Any) -> Any:
-    """Draw ``source`` into ``out`` (a ``.png``) as the viewer draws it, as ``cad snapshot SRC OUT.png`` does: any
-    document a viewer opens -- a model's handle, an ``.xbf``, a STEP, a mesh, a DXF, a URDF or an SRDF; a KiCad board
-    or schematic is refused, naming KiCad's own plot of it (``cad.registry.INSTEAD``). ``job`` draws every picture a Quick
-    Edit packet or a job names instead, each that names no path into ``folder``, ``source`` then drawn in place of
-    each job's input. ``display``, ``camera``, ``grid``, ``preview``, ``pose``, ``width``, ``height``,
-    ``size_profile``, ``annotation`` and ``measurements`` are the viewer's, as ``cad._engine.api.snapshot`` takes
-    them; its own options (``progress``, ``daemon``) pass on. A ``Drawn``, or a list of them for a job."""
-    given = {"job": job, "folder": folder, "display": display, "camera": camera, "grid": grid, "preview": preview,
-             "pose": pose, "width": width, "height": height, "size_profile": size_profile, "annotation": annotation,
-             "measurements": measurements, **options}
-    if source is None:
-        from cad._engine import api
-
-        return api.snapshot(None, out, **given)
-    document_type, _ = _typed(source, "snapshot")
-    return operation(document_type, "snapshot")(source, out, **given)
-
-
-def dfm(source: Any, **options: Any) -> Any:
-    """Check a part can be made, as ``cad dfm FILE`` does: a model's handle, an ``.xbf`` or a STEP measured
-    exactly, for ``process`` ``cnc``, ``sheet``, ``molding`` or ``printing`` (a model's or an ``.xbf``'s parts'
-    declared one where none is given); a mesh (STL, 3MF, GLB) for ``printing``; a DXF as a sheet's cut file. The
-    options are the process's (``material``, ``axes``, ``tools``, ``thickness``, ``technology``, ...: the type's own
-    signature, its type's manufacturing check's), and ``strict`` fails a warning too. A ``CheckResult`` whose ``status`` is
-    ``ok``, ``failed`` or ``not_checked``. A KiCad file's checks are KiCad's: ``cad.kicad.drc``, ``cad.kicad.erc``.
-
-    ``source`` may be a live build123d shape a script holds too (a part, or an assembly's every part), checked
-    exactly in this process with the build123d integration, nothing exported and no engine asked: the same options
-    by the same names (``tools=[3, 6]``, ``pull="z"``), ``candidates`` (molding's pulls or printing's orientations
-    ranked instead) and ``strict``, and the same ``CheckResult``, its findings at refs of the document the engine
-    would make of the shape (``plate/face 7``); with no ``process``, the one its parts declare
-    (``part.material = metals.aluminum(process=machined())``)."""
-    if source_type(source, "dfm") is None:
-        from cad.build123d._producers import is_shape
-
-        if is_shape(source):
-            from cad.build123d._dfm_check import dfm as measured
-
-            return measured(source, **options)
-    document_type, name = _typed(source, "dfm")
-    return operation(document_type, name)(source, **options)
-
-
-def fea(source: Any, *, study: Any = None, out: Any = None, occurrence: str | None = None, deck: bool = False,
-        verbose: bool = False) -> Any:
-    """A linear static stress study of a part or a bonded assembly, as ``cad fea FILE`` does: a model's handle,
-    an ``.xbf`` or a STEP. With no ``study``, its setup, writing nothing: the parts, the pairs that touch and a part's
-    faces by ref (``occurrence``); with ``study`` (a JSON file, inline JSON or a dict) and ``out`` (a folder), the
-    solve, meshed by netgen and solved by CalculiX, its results written into ``out`` (``deck``, ``verbose``). A
-    ``cad.results.FeaResult``."""
-    document_type, name = _typed(source, "fea")
-    return operation(document_type, name)(source, study=study, out=out, occurrence=occurrence, deck=deck,
-                                          verbose=verbose)

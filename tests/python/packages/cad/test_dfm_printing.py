@@ -29,11 +29,13 @@ from cad._internal import meshops_printing as mo
 from cad._internal.dfm import printing as rules
 from cad.build123d import _dfm_brep as brep
 from cad.build123d import _dfm_printing as measured
+from tests.python.support import operations
+from tests.python.support import shape_checks
 
 
 def _dfm(path, process: str = "printing", candidates: bool = False, **given):
-    """A mesh's check measured in this process and finished as the public call finishes it. These tests are of
-    the measurement: ``cad.stl.dfm`` measures in a process of its own, held to a check's limits -- a second a
+    """A mesh's check measured in this process and finished as the command's check finishes it. These tests are of
+    the measurement: ``cad dfm`` measures an STL in a process of its own, held to a check's limits -- a second a
     check, and out of a test's reach to patch."""
     resolved = manufacturing.options("stl", process, given, candidates=candidates)
     found = manufacturing._measured_here({"type": "stl", "source": str(path), "process": process,
@@ -48,7 +50,7 @@ A = (bd.Align.CENTER, bd.Align.CENTER, bd.Align.MIN)
 
 def check(shape, name: str, **options):
     shape.label = name
-    result = cad.build123d.printing(shape, **options)
+    result = shape_checks.printing(shape, **options)
     json.dumps(result.measurements, allow_nan=False)
     return result
 
@@ -817,7 +819,7 @@ class TurnedOnThePlateTest(unittest.TestCase):
 
 class OrientationTest(unittest.TestCase):
     def test_candidates_rank_by_the_stated_weighting(self) -> None:
-        result = cad.build123d.printing(wedge(30.0), candidates=True)
+        result = shape_checks.printing(wedge(30.0), candidates=True)
         ranked = result.measurements["orientations"]
         rows = ranked["candidates"]
         self.assertGreaterEqual(len(rows), 6)
@@ -841,7 +843,7 @@ class StepTest(unittest.TestCase):
             part = tunnel(8.0)
             part.label = "tunnel"
             bd.export_step(part, str(path))
-            result = cad.step.dfm(path, process="printing", technology="sla")
+            result = operations.dfm(path, process="printing", technology="sla")
         self.assertEqual(result.measurements["source"]["measured_as"], "brep")
         bridge = items(result, "bridges", kind="bridge")[0]
         self.assertAlmostEqual(bridge["length_mm"], 8.0, places=4)
@@ -1254,7 +1256,7 @@ class DefaultPrinterTest(unittest.TestCase):
             self.assertIsNone(resolved["printer"])
             part = bd.Box(500, 20, 10, align=A)
             part.label, part.material = "bar", plastics.pla(process=fdm())
-            result = cad.build123d.dfm(part)
+            result = shape_checks.dfm(part)
             self.assertIn("CAD_PRINTER", result.measurements["build_volume"]["volume_origin"])
             self.assertIn("printing.build_volume", codes(result))
 
@@ -1275,16 +1277,16 @@ class DefaultPrinterTest(unittest.TestCase):
                 manufacturing.declared("step", [("a", plastics.pla(process=fdm()))], {}, printer_snapshot=snapshot)
             part = bd.Box(10, 10, 10, align=A)
             part.label, part.material = "block", metals.aluminum(process=machined())
-            cad.build123d.dfm(part)  # a CNC check: the printer it would not use is never its error
+            shape_checks.dfm(part)  # a CNC check: the printer it would not use is never its error
             part.material = plastics.pla(process=fdm())
             with self.assertRaisesRegex(ValueError, rf"^CAD_PRINTER {re.escape(str(gone))} "):
-                cad.build123d.dfm(part)
+                shape_checks.dfm(part)
 
     def test_a_check_of_a_file_reads_it_through_the_command(self) -> None:
         mesh = self.root / "bar.stl"
         self.assertTrue(bd.export_stl(bd.Box(500, 20, 10, align=A), str(mesh)))
         with self.named(self.threemf(self.SETTINGS)):
-            result = cad.stl.dfm(mesh)
+            result = operations.dfm(mesh)
         self.assertIn("CAD_PRINTER", result.measurements["build_volume"]["volume_origin"])
         self.assertIn("printing.build_volume", codes(result))
 

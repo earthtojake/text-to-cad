@@ -413,7 +413,7 @@ _MJCF = ('<mujoco model="arm"><worldbody><body name="a"><joint name="j" type="hi
 
 class MujocoCheck(unittest.TestCase):
     """``cad mujoco check``: an integration's operation on a file of its tool's own, which is no document type
-    (``cad._cli.integrations``). The generated mirror of ``cad.mujoco.check``, run here where this
+    (``cad._cli.integrations``). Generated from its function (``cad.mujoco._check``), run here where this
     environment holds mujoco, else in the environment of ``cad[mujoco]``."""
 
     def setUp(self) -> None:
@@ -506,7 +506,7 @@ class MujocoCheck(unittest.TestCase):
 
 class KicadChecks(unittest.TestCase):
     """``cad kicad drc BOARD`` and ``cad kicad erc SCHEMATIC``: KiCad's own checks, the kicad integration's operations
-    (``cad.kicad.drc``, ``cad.kicad.erc``), each of its own kind of file. What they find is the KiCad suite's
+    (``cad.kicad._check``, ``cad.kicad._schematic``), each of its own kind of file. What they find is the KiCad suite's
     (``tests/python/packages/kicad``); here, what each takes and refuses."""
 
     def test_each_takes_its_own_kind_of_file_and_names_the_other(self) -> None:

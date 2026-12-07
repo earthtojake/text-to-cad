@@ -16,7 +16,7 @@ from unittest import mock
 from tests.python.support.tmp_root import RetryingTemporaryDirectory
 
 
-from cad import srdf
+from cad.srdf._check import validate as validate_srdf
 
 URDF = """\
 <robot name="edge">
@@ -184,14 +184,14 @@ class SrdfFindingsTests(unittest.TestCase):
     def _report(self, srdf_text: str, *, strict: bool = False):
         """The public verb's CheckResult for this SRDF.
 
-        The findings ARE the result now: `cad.srdf.validate` answers with the
+        The findings ARE the result now: `cad inspect` of an SRDF answers with the
         typed issues (code included) that the CLI prints, so these tests read the
         same values a caller does instead of a CLI-private report dict.
         """
         srdf_path = self.temp_root / "robot.srdf"
         srdf_path.write_text(srdf_text, encoding="utf-8")
         with contextlib.redirect_stdout(io.StringIO()), contextlib.redirect_stderr(io.StringIO()):
-            return srdf.validate(srdf_path, strict=strict)
+            return validate_srdf(srdf_path, strict=strict)
 
     def _codes(self, srdf_text: str) -> tuple[set[str], set[str]]:
         issues = self._report(srdf_text).findings
@@ -299,8 +299,8 @@ class SrdfFindingsTests(unittest.TestCase):
             encoding="utf-8",
         )
         with contextlib.redirect_stdout(io.StringIO()), contextlib.redirect_stderr(io.StringIO()):
-            default_result = srdf.validate(srdf_path, strict=False)
-            strict_result = srdf.validate(srdf_path, strict=True)
+            default_result = validate_srdf(srdf_path, strict=False)
+            strict_result = validate_srdf(srdf_path, strict=True)
         self.assertTrue(default_result.ok)
         self.assertFalse(strict_result.ok)
 

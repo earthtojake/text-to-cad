@@ -21,7 +21,7 @@ from pathlib import Path
 
 import numpy as np
 
-from cad import urdf
+from cad.urdf._check import validate as validate_urdf
 from cad._engine import api, document, mechanism
 from cad._engine.description import (
     Closure,
@@ -220,7 +220,7 @@ class _Folder(unittest.TestCase):
         self.addCleanup(shutil.rmtree, self.folder, ignore_errors=True)
 
     def assertValid(self, path: Path, **options) -> None:
-        checked = urdf.validate(path, **options)
+        checked = validate_urdf(path, **options)
         self.assertTrue(checked.ok, "\n".join(f"{f.severity} {f.code}: {f.message}" for f in checked.findings))
         self.assertEqual([f.code for f in checked.findings if f.severity != "info"], [],
                          "\n".join(f"{f.severity} {f.code}: {f.message}" for f in checked.findings))
@@ -272,7 +272,7 @@ class HandBuiltTest(_Folder):
         with self.assertWarnsRegex(ExportWarning, r"^1 name held by a link and a joint both: slider \(legal URDF; "
                                                   r"cad inspect warns of it, joint_link_name_collision"):
             write_description(rig(), path)
-        checked = urdf.validate(path)
+        checked = validate_urdf(path)
         self.assertTrue(checked.ok, [f.message for f in checked.findings])
         self.assertIn("joint_link_name_collision", {finding.code for finding in checked.findings})
         robot = read_urdf(path)
@@ -303,7 +303,7 @@ class HandBuiltTest(_Folder):
                                   for joint in description.joints]
             path = self.folder / f"{named}.urdf"
             write_description(description, path)
-            checked = urdf.validate(path)
+            checked = validate_urdf(path)
             self.assertTrue(checked.ok, [finding.message for finding in checked.findings])
             robot = read_urdf(path)
             # KDL takes no inertia on the root: an empty link before it, where the base stands; the description's
@@ -526,7 +526,7 @@ class EngineTest(_Folder):
         out = self.folder / "robot" / "hinge.urdf"
         [written] = api.export(xbf, out, daemon=False, progress=False)
         self.assertEqual(written.kind, "urdf")
-        self.assertTrue(urdf.validate(out).ok)
+        self.assertTrue(validate_urdf(out).ok)
         robot = read_robot(out)
         elbow = next(joint for joint in robot.joints if joint.name == "elbow")
         # Its range around the as-built 30 degrees, its axis the world's +Y.
@@ -555,7 +555,7 @@ class EngineTest(_Folder):
         [written] = api.export(xbf, zeroed, zero="home", daemon=False, progress=False)
         self.assertEqual((written.robot["zero"], written.robot["base"]), ("home", "free"))
         self.assertFalse((zeroed.parent / "scene.xml").exists(), "a scene is an MJCF's")
-        self.assertTrue(urdf.validate(zeroed).ok)
+        self.assertTrue(validate_urdf(zeroed).ok)
         then, now = read_robot(built), read_robot(zeroed)
         # The free base is the root, an empty base_link before it (the plate has an inertia), no world joint.
         self.assertEqual((now.root, [joint.name for joint in now.joints]), ("base_link", ["base_link_joint", "shoulder",

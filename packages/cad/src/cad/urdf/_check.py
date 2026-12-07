@@ -1,5 +1,4 @@
-"""``cad inspect ROBOT.urdf`` and ``cad.inspect`` of a URDF: its conformance check (``validate``),
-which ``cad.urdf.validate``, its earlier spelling, is an alias of (``cad._internal.verbs``)."""
+"""``cad inspect ROBOT.urdf``: a URDF's conformance check (``validate``)."""
 
 from __future__ import annotations
 

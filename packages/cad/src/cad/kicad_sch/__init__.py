@@ -9,8 +9,8 @@ not at all when the block raises. A schematic is read the same way, through KiPy
 (``s.get_symbols()``).
 
 KiCad's outputs of it (a ``.pdf``, the ``.net`` netlist, a ``.csv`` BOM, its SVGs into a folder or a ``.zip``) are
-``cad.export(schematic, dst)``, and KiCad's electrical rules check ``cad.kicad.erc`` (``cad kicad erc SCHEMATIC``),
-each run by KiCad's own ``kicad-cli``, the ``kicad`` integration's (kicode, ``cad[kicad]``), as the board's are. cad
+``cad export SCHEMATIC DST``, and KiCad's electrical rules check ``cad kicad erc SCHEMATIC``, the ``cad`` command's
+both, each run by KiCad's own ``kicad-cli``, the ``kicad`` integration's (kicode, ``cad[kicad]``), as the board's are. cad
 reads no schematic of its own since 0.12, draws no sheet and says nothing of one in one look: KiPy and KiCad's own
 plot do (``cad run kicad-cli sch export png ...``), and the names that did (``read``, ``inspect``, ``snapshot``) say
 so in one line (``REMOVED``).

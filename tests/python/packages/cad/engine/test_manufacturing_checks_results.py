@@ -1,4 +1,4 @@
-"""A manufacturing check's result (``cad dfm``, ``cad.<type>.dfm``) as its caller measures it (``api.check``): a
+"""A manufacturing check's result (``cad dfm``) as its caller measures it (``api.check``): a
 STEP's and an xbf's from its file, a model's from its ``.xbf``, by its document's reader's kernel process, else in a
 process of its own (``manufacturing._watched``, ``checks.measure``). It equals the one the same document gets read from a file in this process, for every process,
 with no process given and ranking candidates; the same check of the same bytes is the result kept on disk
@@ -19,6 +19,7 @@ import uuid
 from pathlib import Path
 from unittest import mock
 
+from tests.python.support import operations
 from tests.python.support.manufacturing_fixtures import DECLARED, MEASURES, MODELS, SRC, _plain, _today
 
 PROCESSES = ("cnc", "sheet", "molding", "printing")
@@ -92,30 +93,30 @@ class SameResultTest(unittest.TestCase):
             api.export(xbf, exported, progress=False)
             for process in PROCESSES:
                 with self.subTest(model=xbf, process=process):
-                    held = cad.xbf.dfm(xbf, process=process)
+                    held = operations.dfm(xbf, process=process)
                     self.assertEqual(_plain(held), _plain(_today("xbf", exported, Path(xbf), process)))
                     for finding in [f for f in held.findings if f.location and "/" in f.location][:2]:
-                        self.assertIn(cad.xbf.inspect(xbf, finding.location)["kind"], ("face", "edge"))
+                        self.assertIn(api.inspect(xbf, finding.location)["kind"], ("face", "edge"))
         plate = fixture.xbfs[0]
         exported = fixture.folder / f"exported-{Path(plate).name}"
         for process in ("molding", "printing"):
             with self.subTest(candidates=process):
-                self.assertEqual(_plain(cad.xbf.dfm(plate, process=process, candidates=True)),
+                self.assertEqual(_plain(operations.dfm(plate, process=process, candidates=True)),
                                  _plain(_today("xbf", exported, Path(plate), process, candidates=True)))
         step = fixture.folder / "part.step"
         bd.export_step(bd.Box(30, 20, 6) - bd.Pos(5, 0, 0) * bd.Cylinder(2, 6), str(step))
         xbf = fixture.folder / f"exported-{Path(fixture.xbfs[1]).name}"
         # A file's reader is what differs from a model's, not its process (every process was compared above):
-        # each file type by two processes, each process by one file. The .xbf a model is saved as is cad.xbf's,
-        # checked as the file it is.
-        for document_type, of, path, processes in (("step", cad.step, step, ("cnc", "molding")),
-                                                   ("xbf", cad.xbf, xbf, ("sheet", "printing"))):
+        # each file type by two processes, each process by one file. The .xbf a model is saved as is checked as
+        # the file it is.
+        for document_type, path, processes in (("step", step, ("cnc", "molding")),
+                                               ("xbf", xbf, ("sheet", "printing"))):
             for process in processes:
                 with self.subTest(file=path.name, process=process):
-                    held = of.dfm(path, process=process)
+                    held = operations.dfm(path, process=process)
                     self.assertEqual(_plain(held), _plain(_today(document_type, path, path.resolve(), process)))
                     for finding in [f for f in held.findings if f.location and "face " in f.location][:1]:
-                        self.assertEqual(of.inspect(path, finding.location)["kind"], "face")
+                        self.assertEqual(api.inspect(path, finding.location)["kind"], "face")
 
     def test_a_declared_process_and_material_read_as_the_file_reads_them(self) -> None:
         """No process given: the part's declared process and material, read from the model's xbf as from a copy of
@@ -131,19 +132,19 @@ class SameResultTest(unittest.TestCase):
         api.export(block, exported, progress=False)
         self.assertEqual(api.check(block, {"type": "xbf", "process": None, "resolved": None, "candidates": False,
                                            "given": {}}, manufacturing._watched)["measured_in"], api.IN_CALLER)
-        held = cad.xbf.dfm(block)
+        held = operations.dfm(block)
         today = _today("xbf", exported, Path(block), None)
         self.assertEqual(_plain(held), _plain(today))
         self.assertEqual(held.measurements["process"], "cnc")
         self.assertTrue({"process_declared", "material_declared"} <= {f.code for f in held.findings})
-        self.assertEqual(_plain(cad.xbf.dfm(exported)), _plain(_today("xbf", exported, exported.resolve(), None)))
+        self.assertEqual(_plain(operations.dfm(exported)), _plain(_today("xbf", exported, exported.resolve(), None)))
         _restarted()
         before = fixture.measured
-        self.assertEqual(_plain(cad.xbf.dfm(block)), _plain(today))
+        self.assertEqual(_plain(operations.dfm(block)), _plain(today))
         self.assertEqual(fixture.measured, before, "its result kept on disk: nothing measured")
         for process in ("cnc", "sheet"):
             with self.subTest(process=process):
-                self.assertEqual(_plain(cad.xbf.dfm(block, process=process, material="steel")),
+                self.assertEqual(_plain(operations.dfm(block, process=process, material="steel")),
                                  _plain(_today("xbf", exported, Path(block), process, material="steel")))
         self.assertEqual(fixture.measured, before + 2)
 
@@ -243,21 +244,21 @@ class KeptResultTest(unittest.TestCase):
 
         fixture = Fixture(self, MODELS)
         plate = fixture.xbfs[0]
-        first = cad.xbf.dfm(plate, process="cnc", material="aluminum")
+        first = operations.dfm(plate, process="cnc", material="aluminum")
         before = fixture.measured
-        again = cad.xbf.dfm(plate, process="cnc", material="aluminum")
+        again = operations.dfm(plate, process="cnc", material="aluminum")
         self.assertEqual(_plain(again), _plain(first))
         self.assertEqual(fixture.measured, before, "kept: nothing measured")
 
-        cad.xbf.dfm(plate, process="cnc", material="steel")  # other options: measured
+        operations.dfm(plate, process="cnc", material="steel")  # other options: measured
         self.assertEqual(fixture.measured, before + 1)
 
         fixture.build()  # the same code run again: the same bytes, kept
-        cad.xbf.dfm(plate, process="cnc", material="aluminum")
+        operations.dfm(plate, process="cnc", material="aluminum")
         self.assertEqual(fixture.measured, before + 1)
 
         fixture.build(MODELS.replace("bd.Box(40, 30, 10)", "bd.Box(44, 30, 10)"))  # an edit: a new version
-        edited = cad.xbf.dfm(plate, process="cnc", material="aluminum")
+        edited = operations.dfm(plate, process="cnc", material="aluminum")
         self.assertEqual(fixture.measured, before + 2)
         self.assertNotEqual(edited.measurements["bodies"][0]["bbox_mm"], first.measurements["bodies"][0]["bbox_mm"])
 
@@ -269,14 +270,14 @@ class KeptResultTest(unittest.TestCase):
         thin, thick = step.read_bytes(), other.read_bytes()
         width = max(len(thin), len(thick)) + 8
         step.write_bytes(thin + b" " * (width - len(thin)))
-        cad.step.dfm(step, process="printing")
-        cad.step.dfm(step, process="printing")
+        operations.dfm(step, process="printing")
+        operations.dfm(step, process="printing")
         self.assertEqual(fixture.measured, before + 3, "an unchanged file is not read again")
         stat = step.stat()
         step.write_bytes(thick + b" " * (width - len(thick)))
         os.utime(step, ns=(stat.st_atime_ns, stat.st_mtime_ns))
         self.assertEqual((step.stat().st_size, step.stat().st_mtime_ns), (stat.st_size, stat.st_mtime_ns))
-        changed = cad.step.dfm(step, process="printing")
+        changed = operations.dfm(step, process="printing")
         self.assertEqual(fixture.measured, before + 4)
         self.assertAlmostEqual(changed.measurements["bodies"][0]["volume_mm3"], 5400.0, delta=1e-6)
 
@@ -291,10 +292,10 @@ class KeptResultTest(unittest.TestCase):
         bd.export_step(bd.Box(30, 20, 6), str(step))
         before = fixture.measured
         for technology in ("fdm", "sls", "sla"):
-            cad.step.dfm(step, process="printing", technology=technology)
+            operations.dfm(step, process="printing", technology=technology)
         self.assertEqual(fixture.measured, before + 3, "other options measure again")
         bd.export_step(bd.Box(30, 20, 9), str(step))
-        cad.step.dfm(step, process="printing", technology="fdm")
+        operations.dfm(step, process="printing", technology="fdm")
         self.assertEqual(fixture.measured, before + 4, "other bytes measure again")
         self.assertTrue(clean({"measured": {"report": {"partial": False}}}))
         for unkept in ({"unmeasured": {"code": "c", "message": "m"}}, {"refused": "no"},
@@ -315,28 +316,28 @@ class KeptResultTest(unittest.TestCase):
         plate = fixture.xbfs[0]
         step = fixture.folder / "kept.step"
         bd.export_step(bd.Box(30, 20, 6), str(step))
-        first = cad.step.dfm(step, process="printing")
-        model = cad.xbf.dfm(plate, process="cnc", tools="11")
+        first = operations.dfm(step, process="printing")
+        model = operations.dfm(plate, process="cnc", tools="11")
         _restarted()
         before = fixture.measured
         fixture.build()
-        self.assertEqual(_plain(cad.step.dfm(step, process="printing")), _plain(first))
-        self.assertEqual(_plain(cad.xbf.dfm(plate, process="cnc", tools="11")), _plain(model))
+        self.assertEqual(_plain(operations.dfm(step, process="printing")), _plain(first))
+        self.assertEqual(_plain(operations.dfm(plate, process="cnc", tools="11")), _plain(model))
         self.assertEqual(fixture.measured, before, "the new process measured none")
 
         kept = list((Path(os.environ["CAD_CACHE_DIR"]) / "documents" / file_id(plate) / "checks").glob("*.json"))
         self.assertEqual(len(kept), 1)
         kept[0].write_bytes(b"{not json")
         _restarted()
-        self.assertEqual(_plain(cad.xbf.dfm(plate, process="cnc", tools="11")), _plain(model))
+        self.assertEqual(_plain(operations.dfm(plate, process="cnc", tools="11")), _plain(model))
         self.assertEqual(fixture.measured, before + 1, "an entry that does not read is measured again")
         self.assertEqual(json.loads(kept[0].read_text(encoding="utf-8"))["result"]["measured"]["process"], "cnc")
 
         bd.export_step(bd.Box(30, 20, 9), str(step))
         fixture.build(MODELS.replace("bd.Box(40, 30, 10)", "bd.Box(46, 30, 10)"))
         _restarted()
-        cad.step.dfm(step, process="printing")
-        cad.xbf.dfm(plate, process="cnc", tools="11")
+        operations.dfm(step, process="printing")
+        operations.dfm(plate, process="cnc", tools="11")
         self.assertEqual(fixture.measured, before + 3, "other bytes, another build")
 
     def test_the_disk_store_holds_one_version_and_its_bounds_and_drops_what_does_not_read(self) -> None:

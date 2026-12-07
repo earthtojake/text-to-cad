@@ -85,11 +85,10 @@ def _source_said(verb: str) -> str:
 
     files = _files_said(verb)
     if verb == "fea":
-        return (f"the part or the assembly: a {files} file, a model's .xbf read as the file it is{_LINKED}; in "
-                "Python, the handle a model's call returns too")
+        return f"the part or the assembly: a {files} file, a model's .xbf read as the file it is{_LINKED}"
     if verb == "dfm":
         return (f"the file to check, its type by its suffix: {files}, a model's .xbf checked as the file it is"
-                f"{_LINKED}; in Python, the handle a model's call returns too")
+                f"{_LINKED}")
     job = "; with --job, drawn in place of every job's input" if verb == "snapshot" else ""
     return (f"the file, its type by its suffix: {files}, a model's .xbf read as the file it is{_LINKED}{job}")
 

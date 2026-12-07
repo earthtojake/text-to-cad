@@ -1,5 +1,5 @@
-"""The interference check a B-rep type shares (``cad.xbf.interference``, of a model held or saved,
-``cad.step.interference``): which parts of a document share volume.
+"""The interference check a B-rep type shares (``cad inspect FILE --interference``, of an ``.xbf`` or a STEP):
+which parts of a document share volume.
 
 The caller measures it from the file, in a process of the kernel's environment it holds to a check's limits
 (``cad._engine.api.check``, by
@@ -146,10 +146,8 @@ def _runs(row: dict[str, Any], names: list[str], values: list[float]) -> list[li
 
 
 def _label(source: Any) -> Path:
-    """What a result names its document by: a file's path, else a handle's document id."""
-    if isinstance(source, (str, os.PathLike)):
-        return Path(os.fspath(source)).expanduser().resolve()
-    return Path(str(getattr(source, "id", None) or source))
+    """What a result names its document by: its file's path."""
+    return Path(os.fspath(source)).expanduser().resolve()
 
 
 def finish(label: Path, checked: dict[str, Any], resolved: dict[str, Any]) -> Any:
@@ -232,25 +230,23 @@ def finish(label: Path, checked: dict[str, Any], resolved: dict[str, Any]) -> An
 
 
 def interference_for(document_type: str) -> Any:
-    """``cad.<document_type>.interference``: the interference check of a model (its handle or document id),
-    an ``.xbf`` or a STEP."""
+    """The interference check of a file of ``document_type``, an ``.xbf`` or a STEP: what ``cad inspect FILE
+    --interference`` runs (``cad._internal.verbs.operation``)."""
 
     def interference(source: Any, *, poses: Any = (), sweep: dict[str, tuple[float, float]] | None = None,
                      step: float | None = None, fits: Any = (), min_volume: float | None = None) -> Any:
-        from cad._internal.document_type import refuse_other
         from cad._engine import api
 
-        of = refuse_other(document_type, source)
         resolved = options(poses=poses, sweep=sweep, step=step, fits=fits, min_volume=min_volume)
         from cad._internal.manufacturing import _watched
 
-        checked = api.check(source, {"type": of, "process": "interference", "resolved": resolved,
+        checked = api.check(source, {"type": document_type, "process": "interference", "resolved": resolved,
                                      "candidates": False, "given": {}}, _watched)
         return finish(_label(source), checked, resolved)
 
     interference.__name__ = interference.__qualname__ = "interference"
     interference.__module__ = f"cad.{document_type}"
-    interference.__doc__ = f"""cad.{document_type}.interference: which parts of the document share volume.
+    interference.__doc__ = f"""Which parts of the document share volume.
 
 Every pair of parts whose boxes meet is answered, as built and at each pose asked, from the file, in a process of
 the kernel's environment: a pair whose meshes show air between the two parts shares nothing, and every other is measured

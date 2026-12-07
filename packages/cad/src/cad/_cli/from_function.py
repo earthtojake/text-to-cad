@@ -1,4 +1,4 @@
-"""Derive a CLI from a public verb function's signature (the package's law 20).
+"""Derive a CLI from an operation's function's signature (the package's law 20).
 
 A *mirror* command is one whose parser is GENERATED from the function it calls,
 so a flag and a parameter cannot drift: adding a keyword-only argument adds a
@@ -95,8 +95,7 @@ def _resolve_annotation(annotation: Any, *, where: str) -> tuple[Any, bool, tupl
         args = typing.get_args(annotation)
         non_none = [arg for arg in args if arg is not type(None)]
         # An OBJECT option: ``str | dict | None`` — CLI-side always one string
-        # (a saved name, inline JSON, or a path); the verb interprets it, and
-        # library callers pass real dicts through the same parameter.
+        # (a saved name, inline JSON, or a path); the verb interprets it.
         if len(args) == 3 and set(non_none) == {str, dict}:
             return str, True, None
         if len(args) != 2 or len(non_none) != 1:

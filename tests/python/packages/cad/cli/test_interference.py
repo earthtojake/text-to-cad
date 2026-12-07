@@ -129,18 +129,6 @@ class CommandTest(unittest.TestCase):
             self.assertEqual(refused.returncode, 2, refused.stdout)
             self.assertIn(words, refused.stderr)
 
-        # A script asks the same of the handle its model call returns.
-        (self.folder / "ask.py").write_text(
-            "import json\nfrom cad import xbf\nfrom kit import kit\n"
-            "found = xbf.interference(kit(), fits=[('press', 'base')], poses=['down'])\n"
-            "print(json.dumps([found.status, [finding.refs for finding in found.findings if finding.code == "
-            "'overlapping_parts']]))\n", encoding="utf-8")
-        asked = self.run_("ask.py")
-        self.assertEqual(asked.returncode, 0, asked.stderr)
-        status, pairs = json.loads(asked.stdout.splitlines()[-1])
-        self.assertEqual(status, "failed")
-        self.assertIn(["kit/bar", "kit/stop"], pairs)
-
 
 def setUpModule() -> None:
     viewer_service.isolate(unittest.addModuleCleanup)

@@ -19,13 +19,13 @@ with warnings.catch_warnings(record=True) as said:
     import cad.engine
     import cad.engine.serve
     import cad.engine.places
-    from cad.engine.export.dxf import validate_dxf_file
+    from cad.engine.export.dxf import validate_drawing_document
     from cad.engine import model
 import cad._engine, cad._engine.serve, cad._engine.model, cad._engine.export.dxf, cad._state.places
 assert cad.engine is cad._engine
 assert cad.engine.serve is cad._engine.serve and cad._engine.serve.__spec__.name == "cad._engine.serve"
 assert model is cad._engine.model
-assert validate_dxf_file is cad._engine.export.dxf.validate_dxf_file
+assert validate_drawing_document is cad._engine.export.dxf.validate_drawing_document
 assert sys.modules["cad.engine.places"] is cad._state.places
 print("\\n".join(str(each.message) for each in said if each.category.__name__ == "CadDeprecationWarning"))
 """

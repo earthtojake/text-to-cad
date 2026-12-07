@@ -7,9 +7,9 @@ at its end when it was changed (made by KiCad when the file is not there yet) an
 A board is read the same way, through KiPy inside the block (``b.get_footprints()``, ``b.get_nets()``,
 ``b.get_tracks()``).
 
-KiCad's fabrication, assembly and 3D outputs are ``cad.export(board, dst, as_=...)`` (``cad export BOARD DST [--as
-KIND]``: ``board.step``, ``fab/gerbers/ --as gerbers``), and KiCad's design rule check ``cad.kicad.drc`` (``cad kicad
-drc BOARD``), each run by KiCad's own ``kicad-cli``, the ``kicad`` integration's (kicode, ``cad[kicad]``). cad reads
+KiCad's fabrication, assembly and 3D outputs are ``cad export BOARD DST [--as KIND]`` (``board.step``,
+``fab/gerbers/ --as gerbers``), and KiCad's design rule check ``cad kicad drc BOARD``, the ``cad`` command's both,
+each run by KiCad's own ``kicad-cli``, the ``kicad`` integration's (kicode, ``cad[kicad]``). cad reads
 no board of its own since 0.12, draws no still of one and says nothing of it in one look: KiPy and KiCad's own plot
 and summary do (``cad run kicad-cli pcb export png ...``, ``pcb export stats ...``), and the names that did
 (``read``, ``inside``, ``inspect``, ``snapshot``) say so in one line (``REMOVED``).

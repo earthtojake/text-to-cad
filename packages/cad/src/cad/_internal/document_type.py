@@ -9,30 +9,25 @@ step`` is one object that is
 * its reader, where it has one: ``step.read(path)``;
 * the vocabulary its own standard defines, where that takes no third-party objects.
 
-What is done to a document is a verb's, the library's and the command's alike: ``cad.export``, ``cad.inspect``,
-``cad.snapshot``, ``cad.dfm`` and ``cad.fea`` (``cad._internal.verbs``), ``cad.save`` a shape's ``.xbf``. A
-type's operations under its own name (``cad.step.export``, ``cad.stl.dfm``, ``cad.urdf.validate``,
-``cad.kicad_pcb.drc``) are their earlier spellings, aliases of the verbs (``verbs.per_type``), as is a file
-type's call given a shape (``step(shape, "crate.step")`` is ``cad.export``'s, ``xbf(shape, "crate.xbf")``
-``cad.save``'s): each answers as before and says once that it is deprecated (``cad._compat.aliases``).
+What is done to a file of the type is the ``cad`` command's (``cad export``, ``cad inspect``, ``cad snapshot``,
+``cad dfm``, ``cad fea``), and the type has no function for it: an operation's name under the type's
+(``cad.step.export``, ``cad.stl.dfm``, ``cad.urdf.validate``, ``cad.kicad_pcb.drc``), which the library had until
+0.12, answers in one line that names the command (``_former``). A file type's call given a shape
+(``step(shape, "crate.step")`` is ``cad.export``'s, ``xbf(shape, "crate.xbf")`` ``cad.save``'s) answers as before
+and says once that it is deprecated (``cad._compat.aliases``).
 
-Everything loads on first use: ``import cad`` imports no CAD kernel. A source of another type is
-refused by name before anything runs: a file of another type (``cad.stl.export("part.glb", ...)``: that's
-a glb's), a model's handle or document id given to a file's type (that's ``cad.xbf``'s), and a file
-given to ``cad.xbf`` but the one a model is saved as, its ``.xbf``: ``cad.xbf`` is a document the engine
-holds or that file, and its operations run on the file as the file it is. ``cad.model``, its earlier spelling,
-is an alias of ``cad.xbf`` (``cad._compat.aliases``).
+Everything loads on first use: ``import cad`` imports no CAD kernel. ``cad.model``, the earlier spelling of
+``cad.xbf``, is an alias of it (``cad._compat.aliases``).
 """
 
 from __future__ import annotations
 
-import os
 import sys
 import types
 from pkgutil import resolve_name as _resolve
 from typing import Any
 
-__all__ = ["DocumentType", "XbfType", "bind", "is_file", "refuse_other"]
+__all__ = ["DocumentType", "XbfType", "bind"]
 
 # A type's reader: the function that reads a file of it into a model. ``xbf``'s reads the .xbf a model is
 # saved as.
@@ -41,7 +36,7 @@ _READERS = {"step": "cad._engine.model.read_step", "xbf": "cad._engine.model.rea
 
 
 class DocumentType(types.ModuleType):
-    """A document type: its decorator, its reader and its operations, from its registry entry."""
+    """A document type: its decorator, its reader and its edit, from its registry entry."""
 
     @property
     def entry(self) -> Any:
@@ -64,9 +59,9 @@ class DocumentType(types.ModuleType):
         from cad._engine import model
 
         if model._given(target, file, out)[2] is not None:
-            from cad._compat.aliases import spelled
+            from cad._compat.aliases import warn
 
-            spelled(f"cad.{entry.id}(shape, ...)", f"cad.export(shape, 'part{entry.suffix}')")
+            warn(f"cad.{entry.id}(shape, ...)", f"cad.export(shape, 'part{entry.suffix}')")
 
         # A GLB's, an STL's or a 3MF's own mesh tolerance and angle go to the engine's decorator, which alone
         # takes them.
@@ -80,15 +75,12 @@ class DocumentType(types.ModuleType):
             value = _resolve(_READERS[entry.id])
             self.__dict__[name] = value  # one object, every lookup: cad.read_step is cad.step.read
             return value
-        from cad._internal.verbs import FORMER, per_type
-
-        if name in entry.operation_names or name in FORMER.get(entry.id, {}):
-            # An operation under the type's name: an alias of the verb that does it now, which says so once.
-            value = per_type(entry.id, name)
-            self.__dict__[name] = value
-            return value
         if name.startswith("__"):
             raise AttributeError(name)
+        gone = _former(entry).get(name)
+        if gone is not None:
+            # An operation under the type's name, which the library had until 0.12: the command's now, in one line.
+            raise ImportError(gone, name=f"{self.__name__}.{name}")
         from cad._compat.aliases import lookup
 
         try:
@@ -99,10 +91,12 @@ class DocumentType(types.ModuleType):
 
         has = [*([entry.id] if entry.decorator else []), *(["read"] if entry.reader else []),
                *(["edit"] if entry.edit is not None else []), *self._declarations]
-        verbs = [f"cad.{verb}" for verb in VERBS if operation_for(verb, entry.id) is not None]
+        verbs = [f"cad {verb}" for verb in VERBS if operation_for(verb, entry.id) is not None]
         takes = f"{', '.join(verbs[:-1])} and {verbs[-1]}" if len(verbs) > 1 else verbs[0]
         raise AttributeError(f"cad.{entry.id} has no {name!r}; it has {', '.join(has) or 'no names of its own'}, and "
-                             f"{takes} take{'s' if len(verbs) == 1 else ''} its files")
+                             f"the commands {takes} take its files" if len(verbs) > 1 else
+                             f"cad.{entry.id} has no {name!r}; it has {', '.join(has) or 'no names of its own'}, and "
+                             f"the command {takes} takes its files")
 
     #: What a script declares with the type beside its decorator, by name: none but the model's (``ModelType``).
     _declarations: tuple[str, ...] = ()
@@ -116,49 +110,23 @@ class DocumentType(types.ModuleType):
         entry = self.entry
         return f"<document type {entry.id!r}: {'held in memory, or ' if entry.held else ''}{', '.join(entry.extensions)}>"
 
-def refuse_other(document_type: str, source: Any) -> str:
-    """``document_type``, for an operation of it given ``source``, after refusing a source of any other type by
-    name before anything runs: a file of another type (``cad.stl.export("part.glb")`` is a glb's: use cad.glb), a
-    model's handle given to a file's type (use cad.xbf), any other file given to ``cad.xbf``
-    than its ``.xbf``. None (no source: a snapshot's job names its own) passes."""
-    if source is None:
-        return document_type
-    from cad.registry import DOCUMENT_TYPES, type_of
-
-    entry = DOCUMENT_TYPES[document_type]
-    if isinstance(source, (str, os.PathLike)):
-        text = os.fspath(source)
-        from cad._engine.addresses import parts, web_link
-
-        named = parts(text)[0]  # a FILE#REF's file, a path that holds a '#' itself whole
-        shown = web_link(named)
-        if shown is not None:
-            raise ValueError(f"cad.{entry.id} takes a {entry.suffix} file, not a link ({shown}): the cad command "
-                             "reads a link")
-        found = type_of(named)
-        if found is not None and found.id != entry.id:
-            raise ValueError(f"{text} is a {found.id}, not a {entry.id}: the verbs (cad.export, cad.inspect, ...) take "
-                             "a file of any type")
-        if found is None and entry.held:
-            raise ValueError(f"cad.xbf takes a model's handle or the {entry.suffix} file a model is saved as, not "
-                             f"{text!r}")
-        return entry.id
-    if not entry.held:
-        raise ValueError(f"cad.{entry.id} takes a {entry.suffix} file; {_what(source)} is a model's: the verbs "
-                         "(cad.export, cad.inspect, ...) take it as it is")
-    return entry.id
+#: The command that does each operation a type's package had as a function until 0.12 (``cad.step.dfm``,
+#: ``cad.kicad_pcb.drc``), as the line that answers the name says it (``_former``).
+_COMMANDS = {"export": "cad export SRC DST", "snapshot": "cad snapshot SRC OUT.png", "inspect": "cad inspect FILE",
+             "dfm": "cad dfm FILE", "interference": "cad inspect FILE --interference",
+             "ranges": "cad inspect FILE --ranges", "solve": "cad fea FILE", "validate": "cad inspect FILE",
+             "drc": "cad kicad drc BOARD", "erc": "cad kicad erc SCHEMATIC"}
+# KiCad's own checks, which the KiCad types' packages had too.
+_KICAD_CHECKS = {"kicad_pcb": ("drc",), "kicad_sch": ("erc",)}
 
 
-def is_file(source: Any) -> bool:
-    """Whether ``source`` names a file (a path, a ``FILE#REF``'s file), not a model the engine holds (its handle):
-    a model's operation given its ``.xbf`` reads the file as the file it is."""
-    return isinstance(source, (str, os.PathLike))
-
-
-def _what(source: Any) -> str:
-    """A model's source as a person names it: the handle of a document, a model by its name."""
-    name = getattr(source, "name", None) or getattr(source, "id", None)
-    return f"{type(source).__name__} {name!r}" if name else type(source).__name__
+def _former(entry: Any) -> dict[str, str]:
+    """The functions ``cad.<type>`` had and has no more (0.12), each with the line that answers it: the type's
+    operations, which are the ``cad`` command's alone now, by the command that does each."""
+    return {name: f"cad.{entry.id}.{name} is no longer part of cad (removed in 0.12): what is done to a file is the "
+                  f"cad command's, `{_COMMANDS[name]}` (--json answers its result as data)"
+                  + ("; cad.export writes a shape or a model's handle a program holds" if name == "export" else "")
+            for name in (*entry.operation_names, *_KICAD_CHECKS.get(entry.id, ()))}
 
 
 class XbfType(DocumentType):
@@ -187,9 +155,9 @@ class XbfType(DocumentType):
         from cad._engine import model
 
         if model._given(target, file, out)[2] is not None:
-            from cad._compat.aliases import spelled
+            from cad._compat.aliases import warn
 
-            spelled("cad.xbf(shape, ...)", "cad.save(shape, 'part.xbf')")
+            warn("cad.xbf(shape, ...)", "cad.save(shape, 'part.xbf')")
         return model.model(target, file, out=out, name=name, animations=animations)
 
 
