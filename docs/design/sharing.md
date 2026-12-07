@@ -324,10 +324,11 @@ the remote holds no more: "This shared model has expired or was deleted." (`not_
 account does not hold: `<link> is no document of this account's.` (`not_found`); a document's link refused the
 account's token: `signin_required`.
 
-It says what it wrote and the file the link is of, the one its zip names. Of a model with its source, it says
-`Its source matches the build record arm.xbf holds: every file it names, byte for byte`, or, where the link holds not
-all the record names, which (`not in the link`: a file left out where it was pushed, such as one edited since; `outside
-it`: a path outside the folder, judged by its text and never read); and then, as plainly, that the source is the code
+It says what it wrote and the file the link is of, the one its zip names, every local file by its absolute path. Of
+a model with its source, it says `Its source matches the build record /home/me/clones/arm/XBF/arm.xbf holds: every
+file it names, byte for byte`, or, where the link holds not all the record names, which, each where it would be here
+(`not in the link`: a file left out where it was pushed, such as one edited since; `outside it`: a path outside the
+folder, judged by its text and never read); and then, as plainly, that the source is the code
 of whoever pushed it, that any command run in that folder runs it -- a test runner, an install from its dependency
 files, and the printed `cad run`, which first installs what the script's header and the project's `pyproject.toml`,
 `uv.lock`, `uv.toml` or requirements name, from wherever they point (a package index, a URL; a packaged project built
@@ -336,18 +337,19 @@ are the ones a record, also written by whoever pushed it, names, so its code and
 running anything there, and that a package folder or a module named like one of Python's own runs ahead of the one
 its name says. Of a model with no source, it says that the `.xbf` is the model as its last run made it, to
 open, inspect, measure and export, with nothing to build or run. It runs nothing and builds nothing, and makes no
-project: the next steps it prints are `cad viewer FOLDER/<file>`, which shows it as it was pushed, and, of a model with
-its source, `cad run FOLDER/<script>`, which builds it again, for the person to run once they have read its code.
-Building again is theirs to ask for, never the clone's. The file the link is of goes into the library with the link
+project: the next steps it prints are `cad viewer` of the file's absolute path, which shows it as it was pushed, and,
+of a model with its source, `cad run` of the script's, which builds it again, for the person to run once they have
+read its code. Building again is theirs to ask for, never the clone's. The file the link is of goes into the library with the link
 it came from and whether the signed-in account owns it (**What is kept**) -- a document's link always; a share's where
 the account's shares (`GET /v1/shares`) list it, with its document's name there --, written by the running viewer service as
 a push is, so that it is among the viewer's Recents, the link names it on this computer (**A link names this
 computer's copy**), and, of one the account owns, a push of it commits that document's next revision; it says so
-(`It is your own document, arm/XBF/arm.xbf: a push of XBF/arm.xbf commits its next revision`). Any other clone pushed
-makes a file of its own. Where the library cannot keep it, a line says so. `--json` is one object: `local` (false),
-`link`, `owned`, `folder`, `name`, `files` (`count`, `bytes`, `paths`: every path it
-wrote), `file` (the shared file's path in the folder), `source` (null, or `count`, `paths`, `script` and `function`,
-`differs`, each `path` and `why` -- `missing`, `outside` --, `run`, and `warning`, the words on running it) and `next`.
+(`It is your own document, arm/XBF/arm.xbf: a push of /home/me/clones/arm/XBF/arm.xbf commits its next revision`).
+Any other clone pushed makes a file of its own. Where the library cannot keep it, a line says so. `--json` is one object: `local` (false),
+`link`, `owned`, `folder`, `name`, `files` (`count`, `bytes`, `paths`: every file it
+wrote), `file` (the shared file), `source` (null, or `count`, `paths`, `script` and `function`, `differs`, each `path`
+-- where it would be here -- and `why` -- `missing`, `outside` --, `run`, and `warning`, the words on running it) and
+`next`; `folder` and every path it gives are absolute.
 
 **A share this computer pushed.** A share's link this computer's library holds (**What is kept**: that remote's
 origin and that share's id), whose file is still where it was pushed from, is downloaded by no one: the command writes
