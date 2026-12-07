@@ -42,6 +42,20 @@ test("a browser that cannot run the view core, or a model too large for it, says
   assert.deepEqual([large.reportable, large.reload], [false, true]);
 });
 
+test("a page of an earlier build than its server's says so and asks for a reload, never another browser, and is no fault to report", async () => {
+  const { finalForBytes } = await import("./pageRead.js");
+  const error = Object.assign(new Error("This page is of an earlier build of the viewer than its server has now: its module 0123456789abcdef answered 404. Reload the page."),
+    { code: "view-core-stale" });
+  const stale = documentAlert({ value: null, failure: { error, version: "" } }, { name: "arm.xbf" });
+  assert.equal(stale.title, "This page is from an earlier version of the viewer");
+  assert.equal(stale.recovery, "Reload the page to read it with the viewer’s current version.");
+  assert.doesNotMatch(`${stale.message} ${stale.recovery}`, /Chrome|Firefox|Safari|browser/);
+  assert.equal(stale.reason, error.message);
+  assert.deepEqual([stale.reportable, stale.reload], [false, true]);
+  assert.equal(finalForBytes(error), false, "not final: asking again, or a reload, reads it");
+  assert.equal(documentAlert({ value: null, failure: { error, version: "" } }, { name: "plan.dxf", drawing: true }).title, stale.title);
+});
+
 test("a document the view core trapped on, or whose Worker stopped, is that document's alert, offers a reload and is not permanent", () => {
   const trapped = failureAlert("bad.xbf", "bad.xbf could not be read: the viewer's CAD reader failed on it (unreachable).", { kind: "view-core-unreadable" });
   assert.equal(trapped.title, "The model could not be read");
