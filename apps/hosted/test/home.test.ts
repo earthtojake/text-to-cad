@@ -43,7 +43,7 @@ describe("the home", () => {
     const html = await page.text();
     // The viewer's own page, marked as the home, under the viewer pages' one policy.
     expect(html).toBe(INDEX.replace("<head>", `<head><base href="/">${HOME_MARK}`));
-    expect(page.headers.get("Content-Security-Policy")).toBe((await pageHeaders(html, { base: true }))["Content-Security-Policy"]);
+    expect(page.headers.get("Content-Security-Policy")).toBe((await pageHeaders(html))["Content-Security-Policy"]);
     expect(page.headers.get("Content-Security-Policy")).toContain("form-action 'none'");
     await refusal(await call("/home", { method: "POST", headers: { "Cad-Test-Session": ADA } }), 405, "method_not_allowed");
   });
