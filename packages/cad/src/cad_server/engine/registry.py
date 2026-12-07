@@ -7,8 +7,8 @@ revision, built, facts?, program?, cache?, opened?, pinned?, preview?}`` (identi
 script and the function it points at; the command that builds it again is always ``cad run``
 of its home); ``shape``, a shape a program handed over (``home``: the script that handed it over,
 or the folder it was handed over in; ``program``: that program, where there is one; nothing builds
-it again); or ``file``, an on-disk CAD file the person opened (``home`` and ``opened`` alone, and
-``pinned`` and ``preview``: never a ``revision``, never bytes). The registry POINTS: no geometry, no
+it again); or ``file``, an on-disk CAD file the person opened or a launch registered (``home``, and
+``opened``, ``pinned`` and ``preview`` once a page opened it: never a ``revision``, never bytes). The registry POINTS: no geometry, no
 mesh, no xbf and no memo is ever written here. A model's record may say that the engine's cache
 holds its document (``cache``: ``{revision, bytes, read}``), whose bytes live in the
 cache folder, not here (``Registry.cache``: ``<cache>/documents/<id>/document.xbf``, the engine's

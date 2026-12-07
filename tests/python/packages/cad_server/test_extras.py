@@ -82,6 +82,10 @@ class NamingTest(unittest.TestCase):
                           '#   "localpkg",\n# ]\n# ///\nimport pandas\n', encoding="utf-8")
         self.assertEqual(extras.header(script),
                          {"dependencies": ["pandas>=2", "localpkg"], "requires-python": ">=3.11"})
+        # Written with a byte order mark (Windows PowerShell 5.1's `Set-Content -Encoding utf8`, Notepad), as Python
+        # reads it: the block is still the first line's.
+        script.write_text('# /// script\n# dependencies = ["pandas>=2"]\n# ///\n', encoding="utf-8-sig")
+        self.assertEqual(extras.header(script), {"dependencies": ["pandas>=2"], "requires-python": None})
         script.write_text("import build123d\n", encoding="utf-8")
         self.assertEqual(extras.header(script), {}, "no block: the base")
         for text, said in (("# /// script\n# dependencies = 'pandas'\n# ///\n", "a list of requirement strings"),
@@ -351,11 +355,13 @@ class ChoosingTest(unittest.TestCase):
         self.write("attribute.py", "import cad.kicad_pcb\n\nwith cad.kicad_pcb.edit('x.kicad_pcb') as b:\n    pass\n")
         self.write("schematic.py", "from cad.kicad_sch import edit\n\nwith edit('d.kicad_sch') as s:\n    pass\n")
         self.write("dynamic.py", "import importlib\nimportlib.import_module('build' + '123d')\n")
+        (self.folder / "marked.py").write_text("import build123d as bd\n", encoding="utf-8-sig")  # a byte order mark
         self.assertEqual(scan.scan(script=self.folder / "model.py"), {"build123d", "kicad"})
         self.assertEqual(scan.scan(script=self.folder / "plain.py"), set(), "the core alone")
         self.assertEqual(scan.scan(script=self.folder / "attribute.py"), {"kicad"})
         self.assertEqual(scan.scan(script=self.folder / "schematic.py"), {"kicad"}, "a schematic's edit, as a board's")
         self.assertEqual(scan.scan(script=self.folder / "dynamic.py"), set(), "an import by name is not seen")
+        self.assertEqual(scan.scan(script=self.folder / "marked.py"), {"build123d"}, "read as Python reads it")
         self.assertEqual(scan.scan(module="lib", cwd=self.folder), {"build123d"})
         self.assertEqual(scan.scan(code="import OCP.TopoDS", cwd=self.folder), {"build123d"})
         # The materials a model gives its parts are the kernel's, imported alone too, and a run that lacks them says so.
