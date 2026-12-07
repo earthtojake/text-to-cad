@@ -763,7 +763,7 @@ def measure(document_type: str, source: Any, process: str, options: dict[str, An
     try:
         document = ezdxf.readfile(str(path))
     except Exception as error:  # noqa: BLE001 - a file that does not read is the check's answer
-        raise Unmeasured("document_unreadable", f"failed to read {path.name}: {error}") from None
+        raise Unmeasured("document_unreadable", f"failed to read {path}: {error}") from None
     try:
         code = int(document.header.get("$INSUNITS", 0))
     except (TypeError, ValueError):

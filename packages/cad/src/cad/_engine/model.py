@@ -966,7 +966,7 @@ class BuildContext:
             listed = [(memo.ListInput(path), digest) for path, digest in self.listed.items()]
             listed += [(memo.LoadStarted(said), None) for said in dict.fromkeys(self.started)]
         if dynamic is None and unnamed:
-            reason = (f"loads {', '.join(os.path.basename(path) for path in unnamed[:3])} when it runs, by no import "
+            reason = (f"loads {', '.join(os.path.abspath(path) for path in unnamed[:3])} when it runs, by no import "
                       "statement of its code: every module in memory counts by its bytes")
             reasons = self.fallbacks.setdefault(marked.identity, [])
             if reason not in reasons:

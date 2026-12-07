@@ -270,7 +270,7 @@ def read(document_type: str, source: Any) -> Document:
     try:
         return _loaded(Loaded(path))
     except Exception as error:  # noqa: BLE001 - a file that does not read is the check's answer
-        raise Unmeasured("document_unreadable", f"failed to read {path.name}: {error}") from None
+        raise Unmeasured("document_unreadable", f"failed to read {path}: {error}") from None
 
 
 def of_source(source: Any) -> Document:

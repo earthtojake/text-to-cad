@@ -1378,10 +1378,10 @@ class ThreadTest(unittest.TestCase):
                 if reason.endswith(given)]
 
     def test_a_body_that_reads_on_a_thread_it_started_runs_on_every_build_and_says_what(self) -> None:
-        self.assertEqual(self.always_runs("pooled"), [f"reads cfg.json{_THREAD_GIVEN}"])
-        self.assertEqual(self.always_runs("threaded"), [f"reads cfg.json{_THREAD_GIVEN}"])
-        self.assertEqual(self.always_runs("listed"), [f"lists parts{_THREAD_GIVEN}"])
-        self.assertEqual(self.always_runs("stocked"), [f"reads stock.step{_THREAD_GIVEN}"])
+        self.assertEqual(self.always_runs("pooled"), [f"reads {self.folder / 'cfg.json'}{_THREAD_GIVEN}"])
+        self.assertEqual(self.always_runs("threaded"), [f"reads {self.folder / 'cfg.json'}{_THREAD_GIVEN}"])
+        self.assertEqual(self.always_runs("listed"), [f"lists {self.folder / 'parts'}{_THREAD_GIVEN}"])
+        self.assertEqual(self.always_runs("stocked"), [f"reads {self.folder / 'stock.step'}{_THREAD_GIVEN}"])
         self.assertEqual(self.always_runs("raw", given=_PAST_GIVEN), [f"starts a thread past threading{_PAST_GIVEN}"])
         self.put(5)
         report = self.build("pooled")
@@ -1394,7 +1394,7 @@ class ThreadTest(unittest.TestCase):
 
     def test_a_body_held_to_a_load_whose_thread_read_runs_on_every_build(self) -> None:
         self.assertEqual(self.always_runs("made", "loaded.py"),
-                         [f"is held to its script's load, which reads cfg.json{_THREAD_GIVEN}"])
+                         [f"is held to its script's load, which reads {self.folder / 'cfg.json'}{_THREAD_GIVEN}"])
         self.put(5)
         self.assertAlmostEqual(self.build("made", "loaded.py")["facts"]["bounds"][0], 5.0, places=3)
         self.build("valued", "loaded.py")
@@ -1412,7 +1412,7 @@ class ThreadTest(unittest.TestCase):
     def test_a_pool_a_library_keeps_reads_for_each_build_that_hands_it_work(self) -> None:
         # The pool's thread was started by the first build, and is the model's in every build after.
         self.library()
-        self.assertEqual(self.always_runs("kept", "kept.py"), [f"reads cfg.json{_THREAD_GIVEN}"])
+        self.assertEqual(self.always_runs("kept", "kept.py"), [f"reads {self.folder / 'cfg.json'}{_THREAD_GIVEN}"])
         for width in (5, 6):
             self.put(width)
             report = self.build("kept", "kept.py")
@@ -1426,7 +1426,7 @@ class ThreadTest(unittest.TestCase):
 
         self.addCleanup(keeps.POOL.shutdown)
         _as_the_engine("def warm(pool):\n    pool.submit(int).result()\n")["warm"](keeps.POOL)  # its thread
-        self.assertEqual(self.always_runs("handed", "kept.py"), [f"reads cfg.json{_THREAD_GIVEN}"])
+        self.assertEqual(self.always_runs("handed", "kept.py"), [f"reads {self.folder / 'cfg.json'}{_THREAD_GIVEN}"])
         self.put(5)
         self.assertAlmostEqual(self.build("handed", "kept.py")["facts"]["bounds"][0], 5.0, places=3)
 
@@ -1436,7 +1436,7 @@ class ThreadTest(unittest.TestCase):
 
         self.addCleanup(keeps.POOL.shutdown)
         keeps.POOL.submit(int).result()  # first-party code, as a program's own is, between its builds
-        self.assertEqual(self.always_runs("between", "kept.py"), [f"reads cfg.json{_THREAD_GIVEN}"])
+        self.assertEqual(self.always_runs("between", "kept.py"), [f"reads {self.folder / 'cfg.json'}{_THREAD_GIVEN}"])
 
     def test_a_thread_works_for_the_run_it_was_started_in_and_those_nested_in_it_while_it_builds(self) -> None:
         import weakref

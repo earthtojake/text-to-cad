@@ -1243,7 +1243,7 @@ def check(source: Any, check: dict[str, Any], measured: Callable[..., dict[str, 
         if checks.clean(found) and measured == version:
             checks.disk().keep(ident, version, asked, found, by)
         return {**found, "release": ours, "measured_in": IN_CALLER}
-    superseded = EngineError(f"{path.name} was rewritten under each read of it: check it again once it is written")
+    superseded = EngineError(f"{path} was rewritten under each read of it: check it again once it is written")
     superseded.reason = "superseded"
     raise superseded
 
