@@ -153,15 +153,17 @@ runs KiCad's own command, `kicad-cli`. Where each item of the two checklists lan
    `CAD_KICAD_CLI` names) and never one on `PATH` or in KiCad's installation folders, no `DISPLAY` or
    `WAYLAND_DISPLAY` reaches it, and the server never starts KiCad by itself: Open in hands a
    `.kicad_*` file to a person's own KiCad at their click (`cad/_viewer/open_in.py`). What is
-   made from an edited board is an explicit call after the block:
+   made from an edited board is the command, run on the file after the block:
 
    ```python
-   import cad
    from cad import kicad_pcb
 
    with kicad_pcb.edit("board.kicad_pcb") as b:   # KiPy's open Board (kicode's); the file is the source
        ...
-   cad.export("board.kicad_pcb", "STEP/board.step")
+   ```
+
+   ```bash
+   cad export board.kicad_pcb STEP/board.step
    ```
 7. **The viewer**: the board renderer (`packages/ui/src/renderers/board/`), the plot payload the page's
    KiCad reader makes (`packages/core/src/lib/kicad/`) from the project's files the server lists in the document's

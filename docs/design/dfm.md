@@ -192,8 +192,7 @@ answer, the check crashed -- never 1, which
 says the part fails: under `--json` the failure's document, `{"ok": false, "error": ..., "status":
 "not_checked", "reason": ...}`, the reason the engine's own where its error carries one (`error.reason`),
 else `engine_stopped`, `engine_failed`, `engine_unavailable` or `failed`; without, its words on stderr and
-`NOT CHECKED <source>: <reason>` on stdout. A library call raises those as it did. Exit 2 stays the command
-line's mistake.
+`NOT CHECKED <source>: <reason>` on stdout. Exit 2 stays the command line's mistake.
 
 **A finding** is a severity, a code, a message, a location and a `hint` saying what to change. A rule's
 verdict is one finding for each feature that fails the rule, and carries the verdict as data, so nothing is

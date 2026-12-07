@@ -625,7 +625,7 @@ was not judged, and the line says both. Read the state from `status` (or the exi
 severity: a `not_checked` result carries an `error` finding too, the one whose code is its `reason`, which
 says why nothing was judged. The command exits 3 too for a check that did not run to its end --
 its document changed under every try of it, its environment gave no answer, it crashed -- where `--json` is the failure's document with `"status": "not_checked"` and a
-`reason`, and one line on stderr says `NOT CHECKED (<reason>)` and why; a library call raises those. Every check
+`reason`, and one line on stderr says `NOT CHECKED (<reason>)` and why. Every check
 of a file runs in a process of the kernel's environment, its document's reader's kernel process, else one its caller
 starts, held to a check's limits (`CAD_CHECK_SECONDS`, `CAD_CHECK_RSS_MB`): past one its result is `not_checked`,
 `over_time` or `over_memory`. Exit 2 stays the command line's mistake (`"status": "usage"` in its `--json`
