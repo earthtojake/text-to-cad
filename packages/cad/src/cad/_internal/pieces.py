@@ -86,19 +86,45 @@ def collect(name: str, data: bytes, held: frozenset[str], most: int, out: Binary
     return True
 
 
-def main(argv: list[str] | None = None) -> int:
-    from cad._cli.parser import parser as command_parser
+USAGE = "usage: python -m cad._internal.pieces [--most BYTES] NAME < HELD_LINE_THEN_XBF > STREAM"
 
-    parser = command_parser("python -m cad._internal.pieces", description=__doc__.split("\n\n")[0])
-    parser.add_argument("name", help="the file's name (its stem is the name its structure is read under)")
-    parser.add_argument("--most", type=int, default=0, help="the most bytes the members come to (0: no most)")
-    args = parser.parse_args(argv)
-    source = sys.stdin.buffer
+
+def arguments(argv: list[str]) -> tuple[str, int]:
+    """The file's name (its stem is the name its structure is read under) and ``--most``, the most bytes the members
+    come to (0: no most). Read by hand: this module is the library's, which uses none of the command's parsers, and
+    the one process that runs it names these two alone."""
+    name: str | None = None
+    most = 0
+    rest = list(argv)
+    while rest:
+        word = rest.pop(0)
+        if word in ("-h", "--help"):
+            print(f"{USAGE}\n\n{(__doc__ or '').split(chr(10) + chr(10))[0]}")
+            raise SystemExit(0)
+        if word == "--most" and rest and rest[0].isdigit():
+            most = int(rest.pop(0))
+        elif word.startswith("--most=") and word[len("--most="):].isdigit():
+            most = int(word[len("--most="):])
+        elif name is None and not word.startswith("-"):
+            name = word
+        else:
+            raise ValueError(f"unexpected argument {word!r}")
+    if name is None:
+        raise ValueError("the file's name is missing")
+    return name, most
+
+
+def main(argv: list[str] | None = None) -> int:
     try:
+        name, most = arguments(sys.argv[1:] if argv is None else argv)
+        source = sys.stdin.buffer
         held = frozenset(str(ident) for ident in json.loads(source.readline(HELD_BYTES) or b"[]"))
-    except (ValueError, TypeError):
-        parser.error("the input's first line is a JSON list of the held meshes' ids")
-    return 0 if collect(args.name, source.read(), held, args.most, sys.stdout.buffer) else 3
+    except (ValueError, TypeError) as error:
+        detail = "the input's first line is a JSON list of the held meshes' ids" \
+            if isinstance(error, (json.JSONDecodeError, TypeError)) else str(error)
+        print(f"{USAGE}\nerror: {detail}", file=sys.stderr)
+        return 2
+    return 0 if collect(name, source.read(), held, most, sys.stdout.buffer) else 3
 
 
 if __name__ == "__main__":
