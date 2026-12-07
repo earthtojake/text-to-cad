@@ -11,9 +11,9 @@ the server's (``server``: ``start``, ``stop``, ``status``), the CAD app an agent
 installation's (``requirement``, ``setup``, ``doctor``, ``cache``, ``telemetry``, ``update``, whose ``update auto`` is
 cad's own switch, and ``plugin``). ``cad --help`` lists them all but ``_UNLISTED``'s.
 
-A spelling the command had (``cad xbf export``, ``cad urdf validate``, ``cad kicad_pcb drc``, bare ``cad server``)
-runs nothing: it is answered in one line with the spelling it has now, exit 2 (``_hint``, one table: ``_RENAMED``,
-``_BARE``, ``_OPERATIONS_NOW`` and ``_KICAD_EXPORT``).
+A spelling the command had (``cad xbf export``, ``cad urdf validate``, ``cad kicad_pcb drc``, bare ``cad server``,
+``cad orcaslicer``) runs nothing: it is answered in one line with the spelling it has now, or what to do instead, exit
+2 (``_hint``, one table: ``_RENAMED``, ``_BARE``, ``_OPERATIONS_NOW``, ``_KICAD_EXPORT`` and ``_GONE``).
 
 A command that reaches the server holds it to its own release (``cad._engine.client.RELEASE``): one of another
 release is refused in one line, but one that finds none, or an older one, while cad's own update switches releases
@@ -123,11 +123,10 @@ _UNLISTED = frozenset({"setup", "requirement"})
 VERB_COMMANDS = ("export", "inspect", "snapshot", "dfm", "fea")
 
 # Each integration's command, by its name, for those with operations of their own on their tool's files:
-# ``cad <integration> <operation>`` (``cad._cli.integrations``); a deprecated one's command line is answered
-# with what to do instead (``_hint``). A name is a type's, an integration's or a verb's, never two
-# (``tests/python/packages/cad/test_registry.py``).
+# ``cad <integration> <operation>`` (``cad._cli.integrations``). A name is a type's, an integration's or a verb's,
+# never two (``tests/python/packages/cad/test_registry.py``).
 INTEGRATION_COMMANDS: dict[str, str] = {name: f"cad._cli.{name}" for name, entry in INTEGRATIONS.items()
-                                        if entry.operations and not entry.deprecated}
+                                        if entry.operations}
 
 # The commands the command had and has no more, each with the one that does it now: answered in one line, nothing
 # run (``_hint``). None now: `cad server stop` and `cad server status` answer their one line themselves
@@ -138,6 +137,12 @@ _RENAMED: dict[str, str] = {}
 # releases 0.10.0 to 0.11.11 told a person to run outside an agent's sandbox (``cad._cli.server`` asks it).
 _BARE: dict[str, tuple[str, frozenset[str]]] = {
     "server": ("cad viewer", frozenset({"start", "stop", "status", "--rotate-token", "-h", "--help"}))}
+# The commands the command had that nothing in cad replaces, each with what to do instead: answered in one line,
+# nothing run (``_hint``): `cad orcaslicer`, which releases 0.11.12 to 0.11.22 ran (from 0.11.16 unlisted, saying
+# it was deprecated), for OrcaSlicer's own command line slices a project saved from its app.
+_GONE: dict[str, str] = {
+    "orcaslicer": "OrcaSlicer's own command line slices a project saved from the app (File > Save Project) as it is, "
+                  "and from OrcaSlicer 2.5 the built-in presets are binary caches this command cannot read"}
 # The commands the command had and has none in the place of (the migration guide): answered as any unknown command is,
 # with no command named, for none is what they did (``_unknown``).
 _REMOVED = frozenset({"serve", "delete"})
@@ -267,9 +272,8 @@ def _hint(argv: list[str]) -> str | None:
             return f"'cad {word} {operation}' is '{now}' now; 'cad {verb} --help' says its options"
         return (f"'cad {word}' is no command now: a verb takes the file, its type by its suffix (cad export, cad "
                 "inspect, cad snapshot, cad dfm, cad fea); 'cad --help' lists them")
-    entry = INTEGRATIONS.get(word)
-    if entry is not None and entry.deprecated:
-        return f"'cad {word}' is no command now: {entry.deprecated}"
+    if word in _GONE:
+        return f"'cad {word}' is no command now: {_GONE[word]}"
     return None
 
 

@@ -397,7 +397,7 @@ class TheCommandTable(unittest.TestCase):
                    for name in DOCUMENT_TYPES for operation in document_types.operations_of(name)}
         parsers.update({f"cad {verb}": verbs.build_parser(verb) for verb in VERBS})
         parsers.update({f"cad {name} {operation}": integrations.build_parser(name, operation)
-                        for name, entry in INTEGRATIONS.items() if not entry.deprecated
+                        for name, entry in INTEGRATIONS.items()
                         for operation in entry.operation_names
                         if any(by_extension(suffix) for suffix in entry.files_of(operation))})
         parsers.update({f"cad {name}": cli.build_parser_for(name) for name in ("viewer", "push")})
@@ -437,7 +437,7 @@ class MujocoCheck(unittest.TestCase):
         self.assertIn("integrations, a tool's own operations on its files (cad <integration> <operation> FILE):\n"
                       "  kicad   drc, erc  KiCad's design rule check of a board (.kicad_pcb); KiCad's electrical rules "
                       "check of a schematic (.kicad_sch)\n  mujoco  check     compile a MuJoCo model", said)
-        # A deprecated integration has no command: `cad orcaslicer` answers with what to do instead (test_cli).
+        # A command no more is listed nowhere: `cad orcaslicer` answers with what to do instead (test_cli).
         self.assertNotIn("orcaslicer", said.split("integrations, a tool's own operations", 1)[1])
         code, said, _ = _run(["mujoco", "--help"])
         self.assertEqual(0, code)

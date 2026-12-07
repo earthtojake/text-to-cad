@@ -37,9 +37,7 @@ class TheCopyIsTheLibrary(unittest.TestCase):
         self.assertEqual([entry["name"] for entry in docs["documentTypes"]], spelled)
         xbf = next(entry for entry in docs["documentTypes"] if entry["name"] == "xbf")
         self.assertIn("read", [member["name"] for member in xbf["members"]])
-        # A deprecated integration is left out, as `cad --help` leaves it out.
-        self.assertEqual([entry["name"] for entry in docs["integrations"]],
-                         [name for name, entry in INTEGRATIONS.items() if not entry.deprecated])
+        self.assertEqual([entry["name"] for entry in docs["integrations"]], list(INTEGRATIONS))
         self.assertEqual({entry["name"] for entry in docs["names"]} | set(spelled), set(cad.__all__))
         # A type is its decorator, its reader and its edit; what it does for a verb is the verb's (``cad.export``,
         # ``cad.dfm``: the root's names), and its own spelling of one an alias, listed nowhere.

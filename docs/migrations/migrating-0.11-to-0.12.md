@@ -233,6 +233,12 @@ does (`ModuleNotFoundError`, `ImportError`, `AttributeError`):
 | `bd.offset(profile, amount=...)`, build123d's own | `cad.build123d.offset_profile(profile, ...)` |
 | `mujoco.MjModel.from_xml_path(path)`, MuJoCo's own | `cad.mujoco.compile_model(path)` |
 | `cad.mujoco.check(path)`, whose result holds the compile's findings | `cad.mujoco.compile_findings(path)` |
+| OrcaSlicer's own command line on a project saved from its app (File > Save Project), which slices as it is | `cad.orcaslicer.presets(kind)` |
+| the same | `cad.orcaslicer.complete(...)` |
+
+`cad.orcaslicer`, the library behind `cad orcaslicer`, warned of nothing: its command said from 0.11.16 that it was
+deprecated, and the library goes with it, for from OrcaSlicer 2.5 the built-in presets it completed are binary
+caches it cannot read.
 
 The drawing checks a DXF export runs are `cad.dxf.check(path)` on any DXF on disk, whoever wrote it: its findings
 (each a `severity`, `code` and `message`), empty for a clean drawing. A script that called the engine's own

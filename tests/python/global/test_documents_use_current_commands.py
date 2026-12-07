@@ -65,14 +65,12 @@ ALLOWED: dict[str, frozenset[str] | None] = {
     "docs/design/build-closure.md": frozenset({"cad xbf export"}),
     "tests/python/packages/cad/engine/test_reads.py": frozenset({"cad xbf export"}),
     # The pages that say what an earlier spelling answers.
-    "docs/design/laws.md": frozenset({"cad orcaslicer"}),
     "docs/design/viewer-service.md": frozenset(
         {"cad xbf export", "cad <type> <operation>", "cad model <operation>", "cad orcaslicer"}),
     "docs/design/cli.md": frozenset(
         {"cad xbf export", "cad model ...", "cad step solve", "cad urdf validate", "cad kicad_pcb drc",
          "cad kicad_pcb export", "cad kicad_pcb snapshot", "cad kicad_pcb inspect", "cad orcaslicer"}),
-    "docs/design/document-types-and-integrations.md": frozenset(
-        {"cad <type> <operation>", "cad model ...", "cad orcaslicer"}),
+    "docs/design/document-types-and-integrations.md": frozenset({"cad <type> <operation>", "cad model ..."}),
     # This test's own examples.
     "tests/python/global/test_documents_use_current_commands.py": None,
 }

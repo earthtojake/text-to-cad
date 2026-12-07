@@ -229,7 +229,7 @@ class Manifest(unittest.TestCase):
                        "cad_server._internal.leftovers", "cad._cli.sdf", "cad.sdf", "cad._engine.sdf_source",
                        "cad._cli.xbf", "cad._cli.step", "cad._cli.urdf", "cad._cli.model",
                        "cad._cli.serve",
-                       "cad._cli.orcaslicer"):
+                       "cad._cli.orcaslicer", "cad.orcaslicer"):
             with self.subTest(module=module), self.assertRaises(ModuleNotFoundError), warnings.catch_warnings():
                 warnings.simplefilter("ignore", FutureWarning)  # cad's deprecation, not this test's subject
                 importlib.import_module(module)

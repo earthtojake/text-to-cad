@@ -26,11 +26,7 @@ These words mean one thing each, in the code, the commands and every document.
   helpers that take its objects, producers and operations; and a process kind: in-process, separate process,
   or both. An integration's operations are its tool's own checks of its files -- KiCad's `drc` of a board and
   `erc` of a schematic, `check` of a MuJoCo model's file, which is no document type -- each answering findings
-  as a type's check does (`cad kicad drc board.kicad_pcb`, `cad.kicad.drc`). The `orcaslicer` integration
-  (`cad.orcaslicer`) is deprecated: it completed the presets OrcaSlicer stores, from its own folders, for its
-  command line, and cannot from OrcaSlicer 2.5 on, which keeps the built-in ones in binary caches; a project
-  saved from the app slices as it is (law 28). Its command, `cad orcaslicer`, runs nothing: it answers in one
-  line with that (law 14's first tier).
+  as a type's check does (`cad kicad drc board.kicad_pcb`, `cad.kicad.drc`).
 - **Dependency**: one installable package or binary, named only in the distribution's metadata and lock
   files, never in the API, the CLI or the docs. It becomes an integration only when we write code for that
   tool: OCP is a dependency of `build123d`, not an integration.
@@ -348,8 +344,7 @@ renumbers the list and every citation in the same change.
     library alone (kicad's `_program`, its tables of exports, `_files`, `_models3d`) the commands' side imports where it lists, serves
     or shares the tool's files. A command line an extra installs runs the same
     way (`cad run kicad-cli …`), headless in private homes, never one on PATH. cad runs the program its
-    extra pins, unless `CAD_CCX` or `CAD_KICAD_CLI` names another copy of it. An integration with no
-    extra (`orcaslicer`, the standard library alone) runs in the command's own process.
+    extra pins, unless `CAD_CCX` or `CAD_KICAD_CLI` names another copy of it.
 28. **cad wraps a tool only where it adds something.** *The package.* A helper or a typed command for
     a third-party tool exists only where cad adds what the tool lacks, and says what: one result shape
     for a check (`cad kicad drc`), a safety guarantee (an edit that saves only when its block

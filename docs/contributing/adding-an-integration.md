@@ -27,7 +27,7 @@ Three questions decide most of it.
    of what we write. If nothing is missing, the skill teaches the tool as it is and there is no
    integration to add. Check what the tool itself does before writing code around its files:
    the orcaslicer integration completed presets from OrcaSlicer's own folders, could not once
-   OrcaSlicer kept them in binary caches, and is deprecated.
+   OrcaSlicer kept them in binary caches, and was removed.
 
 What those answers gave so far:
 

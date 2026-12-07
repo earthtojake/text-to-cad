@@ -11,8 +11,7 @@ an `Integration`: `name`, `extra`, `process`, the `commands` its extra installs,
 its `Probe` -- the program, the minimum version, the install hint and the variable that names it outright
 -- and its `operations`, its tool's own checks of its files, with the `files` those on one file take
 (`FILE_OPERATIONS`): `kicad`'s `drc` on `.kicad_pcb` and `erc` on `.kicad_sch`, `mujoco`'s `check` on `.xml`
-and `.mjcf`, which is no document type's; `orcaslicer`'s `presets` and `complete`, on presets found by name, take
-none). `by_extension` and
+and `.mjcf`, which is no document type's). `by_extension` and
 `type_of` map a file to its type. Every layer reads it: the viewer's file kinds, the content types its
 file route sends, the extensions a page opens, the formats each kind
 exports, the CAD app's list of formats, the analytics kinds, and the format tables of the @cad/core
@@ -241,21 +240,6 @@ stand at `qpos0` (`mj_geomDistance`). It runs in the command's own process where
 in the environment of `cad[mujoco]` at the installation's release, made once by the command (`mujoco-core`
 and `mujoco-studio`, about 20 MB: the compiler and the bindings, and Studio's web viewer, no GL). A
 MuJoCo function's `save` says the same of the file it wrote.
-
-**OrcaSlicer's presets (deprecated).** The `orcaslicer` integration is on its way out: a project saved from
-OrcaSlicer's app carries its settings and slices on its command line as it is, and from OrcaSlicer 2.5 the
-built-in presets are binary caches these commands cannot read. Its command, `cad orcaslicer`, runs nothing:
-it answers in one line with that (the registry entry's `deprecated`). What its library, `cad.orcaslicer`, does:
-OrcaSlicer keeps a preset as its differences from a parent (`inherits`), and its
-command line neither fills the parent in nor reads compatibility conditions. The `orcaslicer` integration's two
-operations take preset names, not a file: `presets(kind)` lists the
-selectable presets of one kind, and `complete(...)` writes a printer, a process and each filament
-merged with every parent, the process and filaments naming the printer as compatible, as `printer.json`,
-`process.json` and `filament-N.json` (`cad.orcaslicer._presets`: the folders given first, then the person's own,
-the Flathub build's and the app's profiles; of several vendors' presets of one name, the one that lists the
-printer, else the nearest). Every preset is resolved before a file is written. The integration has no extra:
-its code is the standard library alone, so it runs in its caller's process, asking the engine nothing.
-OrcaSlicer itself is never run.
 
 **A part's convex hulls.** `cad.mujoco.decompose(spec, part, max_hulls=16, threshold=None)` replaces a part's
 collision in a MuJoCo function's spec with the convex hulls CoACD cuts its mesh into, the `coacd` integration's
