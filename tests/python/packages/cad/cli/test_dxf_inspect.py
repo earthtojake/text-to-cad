@@ -66,7 +66,7 @@ class Inspect(unittest.TestCase):
     def test_its_lines_are_a_check_s_and_a_file_that_is_no_dxf_fails_in_the_reader_s_words(self) -> None:
         code, out, _ = _run(str(self.plate))
         self.assertEqual(code, 0)
-        self.assertTrue(out.splitlines()[-1].startswith(f"OK {self.plate.resolve()}:"), out)
+        self.assertTrue(out.splitlines()[-1].startswith(f"OK {self.plate.resolve().as_posix()}:"), out)  # a check's line: /
         code, out, _ = _run(str(self.torn))
         self.assertEqual(code, 1)
         self.assertIn("error: zero_length_entity: zero-length LINE on layer '0'", out)

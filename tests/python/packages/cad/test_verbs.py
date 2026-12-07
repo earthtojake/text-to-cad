@@ -90,13 +90,16 @@ class WhatTheLibraryHadForAFile(unittest.TestCase):
                                  "(--json answers its result as data)", self.said("cad", name))
 
     def test_each_type_s_operations(self) -> None:
+        from cad._internal.document_type import _NEW as NEW_IN_012
         from cad.registry import DOCUMENT_TYPES
 
         commands = {"export": "cad export SRC DST", "snapshot": "cad snapshot SRC OUT.png",
                     "inspect": "cad inspect FILE", "dfm": "cad dfm FILE", "validate": "cad inspect FILE",
                     "interference": "cad inspect FILE --interference", "ranges": "cad inspect FILE --ranges",
                     "solve": "cad fea FILE", "drc": "cad kicad drc BOARD", "erc": "cad kicad erc SCHEMATIC"}
-        cases = [(entry.id, name) for entry in DOCUMENT_TYPES.values() for name in entry.operation_names]
+        # What a type had as a function until 0.12; an operation new in the command (a DXF's checks) never was one.
+        cases = [(entry.id, name) for entry in DOCUMENT_TYPES.values() for name in entry.operation_names
+                 if name not in NEW_IN_012.get(entry.id, ())]
         cases += [("kicad_pcb", "drc"), ("kicad_sch", "erc")]
         self.assertGreater(len(cases), 30)
         for document_type, name in cases:
