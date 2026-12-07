@@ -858,13 +858,14 @@ def main(argv: list[str] | None = None) -> None:
     parser.add_argument("--max-file-bytes", type=int, default=0, help="RLIMIT_FSIZE for the runs (0: unchanged)")
     parser.add_argument("--pieces", type=Path, default=PIECES,
                         help="what names the meshes and the structures the image's library makes "
-                             "(pieces.generated.json); none there: a build makes no pieces")
+                             "(pieces.generated.json); none there: a build makes none of the artifacts the viewer "
+                             "needs to draw the document")
     parser.add_argument("--home", type=Path, default=HOME,
-                        help="the pieces' process's home: an empty folder it cannot write (none there: one of the "
-                             "scratch folder's)")
+                        help="the home of the process that makes the artifacts the viewer needs to draw the document: "
+                             "an empty folder it cannot write (none there: one of the scratch folder's)")
     parser.add_argument("--producer", type=Path, default=PRODUCER,
-                        help="the page's module's manifest (libcad/manifest.json), whose SHA-256 a build's pieces are "
-                             "made for; none there: a build makes none")
+                        help="the page's module's manifest (libcad/manifest.json), whose SHA-256 the artifacts the "
+                             "viewer needs to draw the document are made for; none there: a build makes none")
     args = parser.parse_args(argv)
     undumpable()
     for limit, value in ((resource.RLIMIT_NPROC, args.max_processes), (resource.RLIMIT_FSIZE, args.max_file_bytes)):

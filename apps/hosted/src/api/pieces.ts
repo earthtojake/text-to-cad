@@ -100,9 +100,9 @@ interface Asked { producer: string; kind: string; ids: string[] }
 function askedOf(context: Context): Asked | { refusal: Response } {
   const query = context.url.searchParams;
   const ids = query.getAll("id");
-  if (ids.length > PIECE_IDS) return { refusal: refuse("bad_request", `A read of pieces names up to ${PIECE_IDS} of them.`) };
+  if (ids.length > PIECE_IDS) return { refusal: refuse("bad_request", `A read of the artifacts the viewer needs to draw the document names up to ${PIECE_IDS} of them.`) };
   const kind = query.get("kind") ?? "";
-  if (!KINDS.has(kind)) return { refusal: refuse("bad_request", `A piece is one of ${[...KINDS].join(", ")}.`) };
+  if (!KINDS.has(kind)) return { refusal: refuse("bad_request", `An artifact the viewer needs to draw the document is one of ${[...KINDS].join(", ")}.`) };
   return { producer: query.get("producer") ?? "", kind, ids };
 }
 
@@ -144,12 +144,12 @@ async function indexOf(context: Context, account: string, file: string, revision
  * were made beside. */
 async function answered(context: Context, asked: Asked, index: PiecesIndex | null, read: RangeRead): Promise<Response> {
   if (asked.producer !== await pageModule(context.env)) {
-    return refuse("conflict", "These pieces are for this release's page: reload the page.");
+    return refuse("conflict", "The artifacts the viewer needs to draw the document here are for this release's page: reload the page.");
   }
   const structures = index?.structurer === STRUCTURER;
   const meshes = index?.mesher === MESHER;
   if (!index || (!structures && !meshes)) {
-    return refuse("not_found", "This revision has no pieces this page reads: the page derives them itself.");
+    return refuse("not_found", "This revision keeps none of the artifacts the viewer needs to draw the document: the page derives them itself.");
   }
   const readable = asked.kind === "structure" ? structures : asked.kind === "mesh" && meshes;
   const pieces = (readable && (index.pieces as Record<string, Record<string, ManifestFile>>)[asked.kind]) || {};
@@ -179,7 +179,7 @@ function heldTo(told: { inflated: number }): TransformStream<Uint8Array, Uint8Ar
   return new TransformStream({
     transform(chunk, controller) {
       seen += chunk.byteLength;
-      if (seen > told.inflated) controller.error(new Error("A piece inflates to more than it says."));
+      if (seen > told.inflated) controller.error(new Error("An artifact the viewer needs to draw the document inflates to more than it says."));
       else controller.enqueue(chunk);
     },
   });

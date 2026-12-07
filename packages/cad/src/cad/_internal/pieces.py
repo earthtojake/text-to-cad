@@ -1,5 +1,5 @@
-"""What a page reads of an ``.xbf``, made of the file's own bytes in a process of its own: for a server that keeps a
-page's pieces of the documents it builds, which runs this after a build (``giving.page_pieces``).
+"""What a page reads of an ``.xbf``, made of the file's own bytes in a process of its own: for a server that keeps the
+artifacts the viewer needs to draw the documents it builds, which runs this after a build (``giving.page_pieces``).
 
     python -I -m cad._internal.pieces [--most BYTES] NAME < HELD_LINE_THEN_XBF > STREAM
 

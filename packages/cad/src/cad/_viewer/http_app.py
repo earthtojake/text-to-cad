@@ -1075,7 +1075,7 @@ class CadApp:
 
         idents = request.query.get_all("id")
         if len(idents) > derived.IDS:
-            raise ValueError(f"a read of pieces names up to {derived.IDS} of them")
+            raise ValueError(f"a read of the artifacts the viewer needs to draw the document names up to {derived.IDS} of them")
         kind = request.query.get("kind")
         store = self._derived(request.query.get("producer"), kind)
         most = derived.answer_bytes(request.headers.get(derived.ANSWER_HEADER))

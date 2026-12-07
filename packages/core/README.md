@@ -272,9 +272,9 @@ The core is one per client (`createViewCoreAt`, `lib/xbf/libcad.js`): its module
 (`/libcad/manifest.json`, naming the module by its digest, `libcad.<16 hex>.wasm`, and its SHA-256: cad's server
 serves them from the libcad package, the share service from the viewer's build, which puts a copy there), read with
 the client's fetch, so the CAD app reads it through its tunnel a range at a time. The manifest's SHA-256 names the
-module before its bytes come, so a page asks its stores under it at once and a document whose pieces they hold is
-drawn before the module arrives: the module is fetched beside, not before, at the first piece none holds or once the
-document is drawn, and the core runs no bytes but those it names (a page whose server's build is another since is
+module before its bytes come, so a page asks its stores under it at once and a document whose artifacts the viewer needs
+to draw it they hold is drawn before the module arrives: the module is fetched beside, not before, at the first
+artifact none holds or once the document is drawn, and the core runs no bytes but those it names (a page whose server's build is another since is
 told to reload, `VIEW_CORE_STALE`). Its HTTP adapter owns the protocol;
 renderers consume documents and what their readers make of them.
 
@@ -287,7 +287,7 @@ none holds it (`lib/xbf/derivedStore.js`):
    IndexedDB is refused (an opaque-origin frame, a private window) there is none, and the memory holds for the page's
    life;
 3. the document's own store, where its backend gives one (`CadDocument.derived`, a `CadDerivedStore`:
-   `read(producer, kind, ids)` and, where it takes pieces, `write(producer, kind, entries)`). A local viewer's is its
+   `read(producer, kind, ids)` and, where it takes the artifacts the viewer needs to draw the document, `write(producer, kind, entries)`). A local viewer's is its
    computer's disk cache (`createEngineDerived`, `client/derivedClient.js`, over `/api/derived`), which another
    browser, another profile and another port read; a hosted revision's `.xbf`'s is what the service's machine made of
    it as it built it (`HostedService.derived`, read-only, the same client over the revision's `/pieces`); a share

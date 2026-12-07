@@ -341,7 +341,7 @@ export function pageModule(env: Env): Promise<string | null> {
       if (!answer.ok) {
         await answer.body?.cancel();
         // Said once an isolate: without it, no build's pieces are asked for and every read of them is refused.
-        if (!unserved) console.warn(`pieces are off: /libcad/manifest.json answered ${answer.status}`);
+        if (!unserved) console.warn(`builds keep none of the artifacts the viewer needs to draw the document: /libcad/manifest.json answered ${answer.status}`);
         unserved = true;
         return null;
       }

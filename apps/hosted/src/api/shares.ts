@@ -117,7 +117,7 @@ async function pinned(storage: HostedStorage, share: ShareRow): Promise<Manifest
  * (`bucket`), by the same limit, so a page's many reads of them never hold up its reads of the manifest and packs. */
 export function readLimited(context: Context, bucket?: "pieces"): Promise<Response | null> {
   const reader = context.caller?.account;
-  const what = bucket ? "reads of shares' pieces" : "reads of shares";
+  const what = bucket ? "reads of the artifacts the viewer needs to draw shares' documents" : "reads of shares";
   return reader ? limited(context.env.LIMIT_ACCOUNT, context.request, what, reader, bucket)
                 : limited(context.env.LIMIT_PUBLIC, context.request, what, undefined, bucket);
 }
