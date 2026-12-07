@@ -38,12 +38,20 @@ def operations_of(integration: str) -> tuple[str, ...]:
 
 
 def build_parser(integration: str, operation: str, prog: str | None = None) -> argparse.ArgumentParser:
-    """The parser of ``cad <integration> <operation>``: its options, exactly as the command parses them."""
+    """The parser of ``cad <integration> <operation>``: its options, exactly as the command parses them. An operation
+    on a document type's files (KiCad's checks) takes a link to one too, as every verb does (``linked``)."""
+    from cad._cli.document_types import linked_source
     from cad._cli.from_function import generated_parser
 
     if operation not in operations_of(integration):
         raise KeyError(f"cad {integration} has no operation {operation!r}")
-    return generated_parser((f"cad.{integration}", operation), prog=prog or f"cad {integration} {operation}")
+    parser = generated_parser((f"cad.{integration}", operation), prog=prog or f"cad {integration} {operation}")
+    return linked_source(parser) if _documents(integration, operation) else parser
+
+
+def _documents(integration: str, operation: str) -> bool:
+    """Whether the files ``cad <integration> <operation>`` takes are a document type's, which a link names."""
+    return any(by_extension(suffix) is not None for suffix in INTEGRATIONS[integration].files_of(operation))
 
 
 def _refuse_other_file(integration: str, operation: str, source: str) -> None:
@@ -80,16 +88,13 @@ def _run(integration: str, operation: str) -> Callable[[list[str], str], int]:
         from cad._envs import integration_env
         from cad._cli.from_function import JSON_FLAG_DEST, _call_arguments, _explicit_option_dests, _verb, emit
 
+        from cad._cli.document_types import linked_check
+
         verb = _verb((f"cad.{integration}", operation))
-        parser = build_parser(integration, operation, prog)
         named = next(iter(_inspect.signature(verb).parameters))
-
-        def check(parsed: argparse.Namespace) -> None:
-            source = getattr(parsed, named, None)
-            if source is not None:
-                _refuse_other_file(integration, operation, str(source))
-
-        parser.checks.append(check)  # type: ignore[attr-defined]
+        parser = linked_check(build_parser(integration, operation, prog), named,
+                              lambda source: _refuse_other_file(integration, operation, source),
+                              documents=_documents(integration, operation))
         parsed = parser.parse_args(argv)
         positional, keywords = _call_arguments(verb, parsed, explicit_keywords=_explicit_option_dests(parser, argv))
 

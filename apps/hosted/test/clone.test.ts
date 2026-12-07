@@ -35,7 +35,7 @@ describe("a share cloned", () => {
     expect(cloned.folder).toBe("bracket");
     expect(cloned.files.map((file) => [file.name, file.kind])).toEqual([
       ["bracket/parts/bracket.xbf", "xbf"], ["bracket/parts/bracket.py", "py"], ["bracket/parts/plate.step", "step"]]);
-    expect(cloned.files[0].link).toBe(`${ORIGIN}/d/${cloned.files[0].id}`);
+    expect(cloned.files[0].link).toBe(`${ORIGIN}/p/${cloned.files[0].id}`);
     expect(cloned.modules).toEqual([{ name: "bracket/parts/bracket.py", code: "print('bracket')" }]);
     expect(cloned.left_out).toEqual([]);
 
@@ -73,11 +73,17 @@ describe("a share cloned", () => {
     const bob = await fresh();
     await refusal(await clone(bob, {}), 400, "bad_request");
     await refusal(await clone(bob, { link: 7 }), 400, "bad_request");
-    await refusal(await clone(bob, { link: `${ORIGIN}/d/${newId()}` }), 400, "bad_request");
+    await refusal(await clone(bob, { link: `${ORIGIN}/x/${newId()}` }), 400, "bad_request");
     expect((await refusal(await clone(bob, { link: `${ORIGIN}/${newId()}#key` }), 400, "bad_request")).hint)
       .toContain("cad clone");
-    await refusal(await clone(bob, { link: `${ORIGIN}/p/${newId()}` }), 404, "not_found");
-    const { link } = await shared();
+    // A link of no share: one deleted or never made, and a document's own, the caller's or another's, alike.
+    const none = await refusal(await clone(bob, { link: `${ORIGIN}/p/${newId()}` }), 404, "not_found");
+    expect(none.hint).toBe("No share has this link: it was deleted, or never existed. A document of yours is copied by "
+      + "building it again.");
+    const { ada, link } = await shared();
+    const [mine] = (await (await call("/v1/files?kind=xbf", { as: ada })).json<{ files: { link: string }[] }>()).files;
+    expect(await refusal(await clone(ada, { link: mine.link }), 404, "not_found")).toEqual(none);
+    expect(await refusal(await clone(bob, { link: mine.link }), 404, "not_found")).toEqual(none);
     await refusal(await clone(bob, { link, folder: "../up" }), 400, "bad_request");
     await refusal(await clone(`${bob} cad:read`, { link }), 403, "forbidden");
   });

@@ -33,16 +33,14 @@ below holds it, so a document of one part takes its elements by the document's n
 its names, `faceNames` and the XBM2 buffer use. `FILE` (everything before the first `#`,
 JSON-quoted where it holds one; a command's or a tool's source, `FILE#REF`, takes the longest part of
 itself that is a file, so a path that holds a `#` -- a folder named `project#1` -- is never cut there:
-`addresses.parts`) is an absolute CAD file path, the last segments of the document's
-path, or a document's id (a model's, which `cad run SCRIPT.py` prints, or a file's), and must be the
-document resolved in: the same file, the same path's last segments, or the same id. A script is
-never a `FILE`: `<uuid>#face 1` names face 1 of the model whose id it is, read from that model's
-`.xbf`. A canonical ref -- what `inspect` answers --
+`addresses.parts`) is an absolute CAD file path or the last segments of the document's path (a
+command reads a link as the file it names first: `engine_verbs.linked`), and must be the document
+resolved in: the same file, or the same path's last segments. A script is never a `FILE`, nor is a
+document's id. A canonical ref -- what `inspect` answers --
 spells the element by its name (its ordinal only where it has none) under its part's label where
 that label names one occurrence, else under the occurrence's path from the root; in a document of
 one part, under the document's name. It is also what the viewer copies of an `.xbf`'s selection,
-the file's path first (`/work/XBF/kit.xbf#kit/hand/finger.2/face 7`), or its id first where the page names
-the document by its id: the viewer's parser and speller
+the file's path first (`/work/XBF/kit.xbf#kit/hand/finger.2/face 7`): the viewer's parser and speller
 of this grammar (`cadRefs` in the bundled runtime) are held to this module's, case for case, by a
 fixture both suites assert.
 

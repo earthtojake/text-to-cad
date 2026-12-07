@@ -166,11 +166,11 @@ class EngineTelemetryTest(unittest.TestCase):
         from cad._engine import api
         from cad._engine.snapshot import SnapshotRefused
 
-        ident = "c9b8b08f-8634-5011-a447-55648e01d810"
+        handle = api.Document("private", self.tmp / "private.py", {"ok": True}, self.tmp)
         file = self.tmp / "private.xbf"
         file.touch()
         # Direct sources (Python, CLI, MCP) and Quick Edit packets use the same observed verb.
-        for source, kind in ((ident, "model"), (file, "xbf")):
+        for source, kind in ((handle, "model"), (file, "xbf")):
             for packet in (False, True):
                 for failed in (False, True):
                     heard = {"source": source} if packet else {}
@@ -189,7 +189,7 @@ class EngineTelemetryTest(unittest.TestCase):
         self.assertEqual([(row["kind"], row["reason"], row["part"], row["count"]) for row in failures],
                          [("model", "bad_request", "other", 2), ("xbf", "bad_request", "other", 2)])
         self.assertNotIn("private", json.dumps(payload))
-        self.assertNotIn(ident, json.dumps(payload))
+        self.assertNotIn(str(self.tmp), json.dumps(payload))
 
     def test_a_kicad_file_s_refused_snapshot_counts_nothing(self) -> None:
         # cad drew a board and a schematic until 0.12; a still asked of one now (a board's Quick Edit packet, the
@@ -542,7 +542,7 @@ class ThroughTheViewerTest(unittest.TestCase):
         self.assertNotIn("secret", json.dumps(kept))
 
     def test_a_telemetry_batch_holds_no_id_and_no_path(self) -> None:
-        """Verbs by document id -- a pointer model's and a shape's handed over, one refused, one whose body
+        """Verbs by a model's .xbf -- a pointer model's and a shape's handed over, one refused, one whose body
         raised -- count kinds, outcomes and times: no id, script or state folder reaches the spool or the batch."""
         from cad._engine.ids import canonical
         from tests.python.support.ids import model_id
@@ -567,11 +567,12 @@ class ThroughTheViewerTest(unittest.TestCase):
         self.assertEqual(run.returncode, 0, run.stderr)
         pointer, handed = model_id(self.folder / "part.py", "part"), run.stdout.split("SHAPE ", 1)[1].split()[0]
         refused = model_id(self.folder / "part.py", "nowhere")
-        for ident in (pointer, handed):
-            done = self.run_in("-m", "cad._cli", "export", ident, str(self.folder / f"{ident}.stl"))
+        for name in ("part", "handed"):
+            done = self.run_in("-m", "cad._cli", "export", f"{name}.xbf", str(self.folder / f"{name}.stl"))
             self.assertEqual(done.returncode, 0, done.stderr)
-        self.assertNotEqual(self.run_in("-m", "cad._cli", "export", refused, str(self.folder / "x.stl")).returncode, 0)
-        done = self.run_in("-m", "cad._cli", "snapshot", pointer, str(self.folder / "part.png"))
+        self.assertNotEqual(self.run_in("-m", "cad._cli", "export", "nowhere.xbf", str(self.folder / "x.stl")).returncode,
+                            0)
+        done = self.run_in("-m", "cad._cli", "snapshot", "part.xbf", str(self.folder / "part.png"))
         self.assertEqual(done.returncode, 0, done.stderr)
         spool = self.state / analytics.SPOOL
         spooled = spool.read_text(encoding="utf-8")
@@ -579,8 +580,8 @@ class ThroughTheViewerTest(unittest.TestCase):
         outcomes = [(build["kind"], build["outcome"]) for counts in counted for build in counts.get("builds", [])]
         # The daemon counts the model's builds, the one whose body raised in ``count`` alone (the person's).
         self.assertEqual([outcome for outcome in outcomes if outcome[0] == "model"], [("model", "ok")] * 2)
-        self.assertEqual(outcomes.count(("stl", "ok")), 2, "both exports by id were counted")
-        self.assertTrue(any(counts.get("snapshots") for counts in counted), "the snapshot by id was counted")
+        self.assertEqual(outcomes.count(("stl", "ok")), 2, "both exports were counted")
+        self.assertTrue(any(counts.get("snapshots") for counts in counted), "the snapshot was counted")
         # What the sender sends: the spool taken into a batch, kept beside the settings when nothing answers. The
         # engine stopped first, as in the test above: a recorder of its takes the kept file aside while it sends
         # (``Recorder.send_kept``), so a read of that file beside a live engine may find none.

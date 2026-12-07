@@ -1,26 +1,25 @@
 /**
  * The viewer's pages: the built client's `index.html` (`ASSETS`), which opens what its address names. `/home` is the
- * home of the account the browser is signed in to, its documents, and `/d/<id>` one of them, each read with its
- * session (a browser signed in to none is sent to sign in first, and back); `/p/<id>` a share, for anyone; the earlier share service's `/<id>` (`legacy/share.ts`)
- * the same page under that service's policy. The build's asset URLs are relative (`./assets/...`): a page two
+ * home of the account the browser is signed in to, its documents (a browser signed in to none is sent to sign in
+ * first, and back); `/p/<id>` a share, for anyone, or a document of the account the browser is signed in to, for it
+ * alone (`idPage`); the earlier share service's `/<id>` (`legacy/share.ts`) the same page under that service's
+ * policy. The build's asset URLs are relative (`./assets/...`): a page two
  * segments deep is given `<base href="/">`, so they resolve from the root as they do from `/<id>`, and the service's
  * own pages are marked as what they are (`pageMark`), which the client reads to know them. Each page runs under
  * one content security policy: the viewer fetches from its own origin only, each inline script of the HTML allowed by
- * its hash, never by 'unsafe-inline'. Whose the document is, and whether the share is there, the page's own reads
- * say (`/v1/documents/<id>/manifest`, `/v1/shares/<id>`): the page answers the same for every id of its form, but for
- * a share that is down (`src/abuse.ts`), whose page is `410`, and the link to report it, which every page of a share
- * carries (`/report?share=<its path>`), the earlier service's among them.
- */
+ * its hash, never by 'unsafe-inline'. What the document holds, the page's own reads say
+ * (`/v1/documents/<id>/manifest`, `/v1/shares/<id>`); a share that is down (`src/abuse.ts`) is `410`, and every page
+ * of a share carries the link to report it (`/report?share=<its path>`), the earlier service's among them. */
 
 import { shareDown } from "../abuse";
+import { shareOf } from "../api/shares";
+import { storageOf } from "../api/common";
 import type { Env } from "../env";
 import { refuse } from "../http";
 import type { Context } from "../worker";
 import { escape, html, page, redirect } from "./page";
 import { connectGuide } from "./site";
 
-/** A document's or share's id: 22 base64url characters. */
-const ID = /^[A-Za-z0-9_-]{22}$/;
 const UTF8 = new TextEncoder();
 
 // The page's policy. 'wasm-unsafe-eval': the viewer's mesh decoders and view core compile WebAssembly.
@@ -86,8 +85,8 @@ export function sharePageGone(): Response {
 export type PageKind = "home" | "document" | "share";
 
 /** The mark of a page of the service, written in its head, which the client reads to know what the page is: the home
- * (an engine serves its own page at any path of one segment, `/home` among them), a document (`/d/<id>`) or a share
- * (`/p/<id>`, the path at which an engine serves its own page of a document too). The mark tells them apart, never
+ * (an engine serves its own page at any path of one segment, `/home` among them), a document or a share (both at
+ * `/p/<id>`, the path at which an engine serves its own page of a document too). The mark tells them apart, never
  * the address or the form of an id. */
 export function pageMark(kind: PageKind): string {
   return `<meta name="cad-page" content="${kind}">`;
@@ -130,16 +129,6 @@ export async function viewerPage(request: Request, env: Env,
   return new Response(html, { status: index.status, headers });
 }
 
-/** `GET /d/<id>`: the viewer on a document of the account the browser is signed in to; a browser signed in to none
- * goes to sign in, and comes back here. */
-export async function documentPage(context: Context): Promise<Response> {
-  const { id } = context.params;
-  if (!ID.test(id)) return refuse("not_found", `Nothing is at /d/${id}.`);
-  const caller = await context.who();
-  if (caller?.via !== "cookie") return redirect(`/signin?next=${encodeURIComponent(`/d/${id}`)}`);
-  return viewerPage(context.request, context.env, { base: true, kind: "document" });
-}
-
 /** `GET /home`: the viewer's home over the account the browser is signed in to (its documents, the last changed first,
  * `GET /v1/documents`); a browser signed in to none goes to sign in, and comes back here. */
 export async function homePage(context: Context): Promise<Response> {
@@ -148,9 +137,39 @@ export async function homePage(context: Context): Promise<Response> {
   return viewerPage(context.request, context.env, { base: true, kind: "home" });
 }
 
-/** `GET /p/<id>`: the viewer on a share, for anyone, with the link to report it; `410` for a share that is down. */
-export async function sharePage(context: Context): Promise<Response> {
+/** `GET /p/<id>`: the viewer on what the id is. A share's: its page, for anyone, with the link to report it (`410` for
+ * a share that is down), the session never read. A document's of the account the browser is signed in to: its page,
+ * for that browser. Anything else, `notFound`: an id that is neither, a document of another account's, and any
+ * document's for a browser signed in to none answer alike, so the page never says a document is there. The session's
+ * cookie is read only once the id is no share's. */
+export async function idPage(context: Context): Promise<Response> {
   const id = context.params.file;
   if (await shareDown(context.env, id)) return sharePageGone();
-  return viewerPage(context.request, context.env, { base: true, kind: "share", report: `/p/${id}` });
+  if (await shareOf(context, id)) {
+    return viewerPage(context.request, context.env, { base: true, kind: "share", report: `/p/${id}` });
+  }
+  const caller = await context.who();
+  if (caller?.via !== "cookie") return byCookie(notFound(id, false));
+  const row = await storageOf(context).fileById(caller.account, id);
+  if (!row || row.kind === "py") return byCookie(notFound(id, true));
+  return byCookie(await viewerPage(context.request, context.env, { base: true, kind: "document" }));
+}
+
+/** A page of `/p/<id>` the session's cookie chose (a document's, or not found): kept by no shared cache
+ * (`Cache-Control: private`), and by a browser's for that cookie alone (`Vary: Cookie`). A share's page is the same
+ * for everyone, and keeps its headers. */
+function byCookie(answer: Response): Response {
+  answer.headers.set("Cache-Control", `private, ${answer.headers.get("Cache-Control") ?? "no-cache"}`);
+  answer.headers.append("Vary", "Cookie");
+  return answer;
+}
+
+/** The page of `/p/<id>` that shows nothing: `404`, the same for every id; for a browser signed in to none, with the
+ * link to sign in and come back, which a document's owner takes. */
+function notFound(id: string, signedIn: boolean): Response {
+  const back = `/signin?next=${encodeURIComponent(`/p/${id}`)}`;
+  return page("Not found", signedIn
+    ? html`<h1>Nothing is here</h1><p class="muted">No share has this link, and no document of your account.</p>`
+    : html`<h1>Nothing is here</h1><p class="muted">No share has this link. If it is your own document's, <a
+href="${back}">sign in</a> to see it.</p>`, { status: 404 });
 }

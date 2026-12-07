@@ -54,7 +54,7 @@ export interface BuildResult {
   warm: boolean | null;
   exit: number | null;
   models: unknown[];
-  files: { name: string; kind: string; id: string; revision: number; link: string }[];
+  files: { name: string; kind: string; revision: number; link: string }[];
   left_out: { name: string; reason: string }[];
   stdout: string;
   stderr: string;
@@ -141,6 +141,8 @@ interface ModelReport {
   xbf: string | null;
   files: string[];
   sources: string[];
+  /** The one line a model's report adds: its own document was written outside the project, and not kept. */
+  notice: string | null;
   error: unknown;
 }
 
@@ -252,8 +254,8 @@ export async function runBuild(env: Env, machine: Machine, job: BuildJob, answer
     const done = await storage.commit(job.account, name, manifest, null, { build: job.id, module: module.name });
     if (done.ok) {
       committed.set(name, done.entry as { id: string; revision: number; link: string | null; kind: string });
-      result.files.push({ name: done.entry.name, kind: done.entry.kind, id: done.entry.id,
-                          revision: done.entry.revision, link: done.entry.link! });
+      result.files.push({ name: done.entry.name, kind: done.entry.kind, revision: done.entry.revision,
+                          link: done.entry.link! });
     } else {
       result.left_out.push({ name, reason: done.reason });
     }
@@ -264,8 +266,8 @@ export async function runBuild(env: Env, machine: Machine, job: BuildJob, answer
     let document = null;
     if (model.xbf) {
       const found = committed.get(model.xbf) ?? await storage.file(job.account, model.xbf).then(
-        (row) => row && { id: row.id, revision: row.revision, link: `${job.origin}/d/${row.id}`, kind: row.kind });
-      if (found) document = { id: found.id, name: model.xbf, revision: found.revision, link: found.link };
+        (row) => row && { id: row.id, revision: row.revision, link: `${job.origin}/p/${row.id}`, kind: row.kind });
+      if (found) document = { name: model.xbf, revision: found.revision, link: found.link };
     }
     const { xbf: _xbf, files: _files, sources: _sources, ...said } = model;
     result.models.push({ ...said, document });

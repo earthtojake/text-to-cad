@@ -189,7 +189,7 @@ The rule: `cad <verb> <file>`, the file's type by its suffix as the registry nam
 (`cad.registry.VERBS`, `operation_for`; `inspect --interference` and `--ranges` are `MODES`), and a type that
 lacks the verb is refused in one line naming the types that have it, before anything runs, exit 2
 (`r.urdf is a urdf, which has no dfm: cad dfm takes xbf, step, stl, glb, threemf and dxf files`;
-`wrong_type`), as is a file of no type (`x.dae is not a file cad export takes: it takes .xbf, .step, ...`), and a
+`wrong_type`), as is a file of no type (`x.dae is not a file cad export takes: it takes a file (.xbf, .step, ...) or a link`), and a
 file of the type that is not there, by every verb alike (`no such file: part.stl`; `not_found`), as is a file an
 option names that is not there (`--urdf robot.urdf: no such file`; `--annotation`, `--measurements`, `--job`; the
 snapshot refuses one as `snapshot.NoSuchFile`, a `SnapshotRefused`). A verb that drew or read a KiCad file until
@@ -319,7 +319,7 @@ or the caller's own process refused it.
 
 `python SCRIPT.py` executes normal Python. Decoration only registers a model;
 imports and definitions build nothing. A call such as `arm()` asks its script's worker to
-build that model and the children its body calls, prints its report -- its `id:` and the files it
+build that model and the children its body calls, prints its report -- the files it
 wrote -- when the call is the program's (made in `__main__`, wherever the model is defined:
 `python caller.py` calling `parts.cube()` reports cube), and returns the document's handle
 (`api.Document`), whose `.shape` is transferred only when it is read. The run line (`built …`,
@@ -343,7 +343,7 @@ error left uncaught, that the program stopped there: `the run stopped at bad`, a
 calls a model after that line, `: a model it calls after this one is not built` (`model._calls_after`,
 read from the program's source). Nothing builds those models for it: Python decides which calls run
 (law 11), so each keeps the document of its last run until the program runs again. While its worker lives, a
-verb that reads the failed model by its id says so once on stderr (`the last run of bad failed; exporting its
+verb that reads the failed model's `.xbf` says so once on stderr (`the last run of bad failed; exporting its
 previous good build; fix parts.py and run it again`) and goes on, and `cad inspect` says its state `failed`. A body that fails in a kernel call with an OCCT exception (often bare: `Standard_Failure`,
 `Standard_DomainError`, by OCCT build) has that call named on its failure line, as the memo saw it --
 `failed plate.py::plate at Solid.make_box(0, 60, 5): the kernel refused it` -- and in its report

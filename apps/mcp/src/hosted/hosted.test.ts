@@ -7,16 +7,19 @@ import { createHostedSync, LOST_AFTER, SYNC_MS } from './sync';
 
 const ID = 'AbCdEfGhIjKlMnOpQrSt_-';
 const PACK = 'd61037e21c7e5fc5318069739439f61ccea49f6b11a1dad1ecf15cb0d831e680';
-const LINK = `https://cad.fun/d/${ID}`;
+const LINK = `https://cad.fun/p/${ID}`;
 
 afterEach(() => { vi.useRealTimers(); });
 
 describe('the hosted launch', () => {
   it('names a document or a share by its page, and is never the computer\'s', () => {
-    const launch = { protocol: HOSTED_PROTOCOL, page: 'viewer', surface: 'agent', model: LINK, browser: LINK, version: '1.0.0' };
+    const launch = { protocol: HOSTED_PROTOCOL, page: 'viewer', surface: 'agent', model: LINK, kind: 'document', browser: LINK,
+      version: '1.0.0' };
     expect(readHostedLaunch({ structuredContent: { launch } } as ToolResult)).toEqual({ launch, address: { kind: 'document', id: ID } });
-    expect(readHostedLaunch({ structuredContent: { launch: { ...launch, model: `https://cad.fun/p/${ID}` } } } as ToolResult)?.address)
+    // The same path is a share's page: the launch's kind says which, never its address.
+    expect(readHostedLaunch({ structuredContent: { launch: { ...launch, kind: 'share' } } } as ToolResult)?.address)
       .toEqual({ kind: 'share', id: ID });
+    expect(readHostedLaunch({ structuredContent: { launch: { ...launch, kind: undefined } } } as ToolResult)).toBeNull();
     // The computer's launch (protocol 11, a path), or a page that names no document, is not this page's.
     expect(readHostedLaunch({ structuredContent: { launch: { ...launch, protocol: 11, model: '/work/model.xbf' } } } as ToolResult)).toBeNull();
     expect(readHostedLaunch({ structuredContent: { launch: { ...launch, model: 'https://cad.fun/account' } } } as ToolResult)).toBeNull();
@@ -66,7 +69,7 @@ describe('the hosted sync', () => {
     const calls: Record<string, unknown>[] = [];
     const answers: ToolResult[] = [
       { content: [], structuredContent: { show: null, revisions: { [ID]: 1 } } },
-      { content: [], structuredContent: { show: { document: 'other', name: 'b.stl', link: 'https://cad.fun/d/other' }, revisions: {} } },
+      { content: [], structuredContent: { show: { document: 'other', name: 'b.stl', link: 'https://cad.fun/p/other', kind: 'document' }, revisions: {} } },
     ];
     const bridge = { callTool: vi.fn(async (name: string, args: Record<string, unknown>) => {
       calls.push({ name, ...args });
@@ -83,7 +86,7 @@ describe('the hosted sync', () => {
     expect(revisions[0]).toEqual({ [ID]: 1 });
     await vi.advanceTimersByTimeAsync(SYNC_MS);
     // A show is followed by the next sync at once.
-    expect(shows).toEqual([{ document: 'other', name: 'b.stl', link: 'https://cad.fun/d/other' }]);
+    expect(shows).toEqual([{ document: 'other', name: 'b.stl', link: 'https://cad.fun/p/other', kind: 'document' }]);
     expect(calls.length).toBe(3);
     lifetime.abort();
     await running;

@@ -372,17 +372,19 @@ class HandleTest(unittest.TestCase):
         self.assertEqual(sorted(path.name for path in project.glob("*.xbf")), ["crate.xbf", "scratch.xbf", "tag.xbf"],
                          "from a REPL, which has no script, <name>.xbf in its working folder: no document without its file")
         self.assertTrue((project / "kept" / "kept.xbf").is_file(), "and where a path is given, relative to that folder")
-        # Exported by its id, as any document; after a restart, from its .xbf.
-        self.assertEqual(self.cli("export", ident, str(project / "again.stl")).returncode, 0)
+        # Exported by its .xbf, as any document; after a restart, the same; its bare id names nothing.
+        crate = str(project / "crate.xbf")
+        self.assertEqual(self.cli("export", crate, str(project / "again.stl")).returncode, 0)
         self.restart()
-        self.assertEqual(self.cli("export", ident, str(project / "restarted.stl")).returncode, 0)
-        # With its .xbf gone, its id names nothing.
+        self.assertEqual(self.cli("export", crate, str(project / "restarted.stl")).returncode, 0)
+        self.assertEqual(self.cli("export", ident, str(project / "bare.stl")).returncode, 2)
+        # With its .xbf gone, it names nothing.
         self.assertEqual(self.cli("stop").returncode, 0)
         (project / "crate.xbf").unlink()
         viewer_service.start(self.env)
-        refused = self.cli("export", ident, str(project / "gone.stl"))
+        refused = self.cli("export", crate, str(project / "gone.stl"))
         self.assertEqual(refused.returncode, 2, refused.stderr)
-        self.assertIn(f"no document {ident} is held", refused.stderr)
+        self.assertIn(f"no document {crate}", refused.stderr)
 
     def test_a_handle_is_posed_where_the_engine_holds_its_mechanism(self) -> None:
         # From a plain script, the handle is posed (its .shape carries no joints, and says what to pass

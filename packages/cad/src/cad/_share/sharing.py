@@ -34,7 +34,8 @@ client, ``cad._account.client``, which is too):
   by the lowercase hex SHA-256 of its bytes; two files of the same bytes are one member, named twice;
 - **the routes** (``Remote``, ``push``, ``download``): ``POST /v1/packs/missing``, ``PUT /v1/packs/<pack id>``,
   ``UPLOADS`` at a time, of the packs the account lacks, then the commit of the file's manifest (``FORMAT``, unsealed),
-  ``PUT /v1/files/<name>``, and ``POST /v1/shares``, each as the signed-in account; and ``GET`` of a link's zip
+  ``PUT /v1/files/<name>``, and ``POST /v1/shares``, each as the signed-in account, and of a clone whether the
+  account owns a page's document (``Remote.document_name``); and ``GET`` of a link's zip
   (``Link.zip``: a share's ``<origin>/p/<id>.zip``, an own document's ``/v1/documents/<id>/zip`` with the account's
   token, an earlier share's ``<origin>/<id>.zip``), its files and its source, and the document among them
   (``Cad-Share-Document``). With ``urllib``, in the calling process, so an agent app's sandbox sees the connection and
@@ -226,8 +227,8 @@ TIMEOUT_SECONDS = 120.0
 ANSWER_BYTES = 1024 * 1024
 
 _ID = re.compile(r"[A-Za-z0-9_-]{22}")
-# What comes before a link's id, by what it is of (``Link``).
-PLACES = {"share": "p/", "document": "d/", "legacy": ""}
+# What comes before a link's id, by what it is of (``Link``): a share's page and a document's are one path.
+PLACES = {"share": "p/", "document": "p/", "legacy": ""}
 # The kinds of document the remote keeps, by their types' ids, each with the suffixes of its files there: a robot
 # description and a KiCad file stay on this computer.
 KINDS = {"xbf": (".xbf",), "step": (".step", ".stp"), "stl": (".stl",), "threemf": (".3mf",), "glb": (".glb",),
@@ -1485,6 +1486,30 @@ class Remote:
             raise Refused(_status, "the remote answered no share", what="the share")
         return said
 
+    def document_name(self, ident: str) -> str | None:
+        """``GET /v1/documents/<id>/manifest``: whether the account owns a document of the id, in one request: of one
+        it owns, its file's name there (the answer's ``Cad-File-Name``, percent-encoded UTF-8; ``""`` where it names
+        none); None where it owns none (404, as the remote answers for another account's document and for no
+        document alike). ``Refused`` for any other refusal, ``Unreachable`` where the remote does not answer."""
+        from urllib.parse import quote, unquote
+
+        from cad._account import client
+
+        try:
+            answer = client.request("GET", f"/documents/{quote(ident, safe='')}/manifest", origin=self.origin,
+                                    sleep=self._sleep)
+        except client.Unreachable as error:
+            raise Unreachable(str(error)) from None
+        if answer.status == 404:
+            return None
+        if answer.status >= 400:
+            raise _refused(answer.status, answer.body, "the account's files")
+        named = answer.headers.get("Cad-File-Name") if answer.headers is not None else None
+        try:
+            return unquote(str(named or ""), errors="strict")
+        except UnicodeDecodeError:
+            return ""
+
 
 @dataclass(frozen=True)
 class Pushed:
@@ -1640,9 +1665,10 @@ def push(remote: Remote, name: str, sources: Sources, source: Sources | None = N
 
 @dataclass(frozen=True)
 class Link:
-    """A link ``cad clone`` takes, read (``link_of``): its ``origin``, what it is of (``kind``: ``share``, a share's
-    ``<origin>/p/<id>``; ``document``, an account's own ``<origin>/d/<id>``; ``legacy``, a share of the earlier share
-    service's, ``<origin>/<id>``) and its ``id``."""
+    """A link ``cad clone`` takes, read (``link_of``): its ``origin``, what it is of (``kind``: ``share``, a page's
+    ``<origin>/p/<id>``, read as a share's; ``document``, the same page once the signed-in account's files say it is
+    a document of its own, which the address never says; ``legacy``, a share of the earlier share service's,
+    ``<origin>/<id>``) and its ``id``."""
 
     origin: str
     kind: str
@@ -1661,9 +1687,9 @@ class Link:
 
 
 def link_of(text: str) -> Link | None:
-    """``text`` as a link of a share (``<origin>/p/<id>``, or its files' ``<origin>/p/<id>.zip``), of a document of
-    the account's (``<origin>/d/<id>``), or of the earlier share service (``<origin>/<id>``, ``<origin>/<id>.zip``),
-    whatever its fragment; None for anything else."""
+    """``text`` as a page's link (``<origin>/p/<id>``, a share's or a document's of the account's own, read as a
+    share's; or a share's files', ``<origin>/p/<id>.zip``), or of the earlier share service (``<origin>/<id>``,
+    ``<origin>/<id>.zip``), whatever its fragment; None for anything else."""
     from urllib.parse import urlsplit
 
     try:
@@ -1674,11 +1700,11 @@ def link_of(text: str) -> Link | None:
         return None
     origin = f"{parts.scheme}://{parts.netloc}"
     path = parts.path.strip("/")
-    for prefix, kind, files in (("p/", "share", True), ("d/", "document", False), ("", "legacy", True)):
+    for prefix, kind in (("p/", "share"), ("", "legacy")):
         if not path.startswith(prefix):
             continue
         ident = path[len(prefix):]
-        ident = ident[:-len(".zip")] if files and ident.endswith(".zip") else ident
+        ident = ident[:-len(".zip")] if ident.endswith(".zip") else ident
         if _ID.fullmatch(ident):
             return Link(origin, kind, ident)
     return None
@@ -2013,9 +2039,9 @@ class NoCopy(LookupError):
 
 
 def document_link(text: object) -> tuple[Link, str | None] | None:
-    """A link where cad takes a document -- a share's (``<origin>/p/<id>``), a document's of the account's
-    (``<origin>/d/<id>``) or an earlier share's (``<origin>/<id>``), of the remote this computer uses
-    (``remote_url``) or of cad.fun -- and the ``#<selector>`` after it where a ref is taken, as ``(link, selector)``,
+    """A link where cad takes a document -- a page's (``<origin>/p/<id>``: a share's, or a document's of the
+    account's) or an earlier share's (``<origin>/<id>``), of the remote this computer uses (``remote_url``) or of
+    cad.fun -- and the ``#<selector>`` after it where a ref is taken, as ``(link, selector)``,
     the selector None where it has none; None for any other text: a path, a document's id, a link of another origin
     or of a share's files."""
     from cad._state.services import REMOTE, remote_url
@@ -2033,13 +2059,14 @@ def document_link(text: object) -> tuple[Link, str | None] | None:
 
 def _same(text: Any, link: Link) -> bool:
     found = link_of(text) if isinstance(text, str) else None
-    return found is not None and (found.kind, found.id) == (link.kind, link.id) \
+    return found is not None and PLACES[found.kind] + found.id == PLACES[link.kind] + link.id \
         and found.origin.lower() == link.origin.lower()
 
 
 def copy_of(link: Link) -> str:
-    """The path of this computer's copy of what ``link`` names, as the library holds it: the file pushed as that
-    document, or shared under that link (an entry's ``remote``); else the file a clone of it wrote (an entry's
+    """The path of this computer's copy of what ``link`` names, as the library holds it: the file pushed as the
+    document of the page's id, or shared under it (an entry's ``remote``: which of the two the id is, the library's
+    ids say, never the link); else the file a clone of it wrote (an entry's
     ``origin``), there still; else, of an earlier share's link, the file an earlier release shared under it or
     imported from it (an entry's ``shares`` or ``imported``). ``NoCopy``, in a line naming the clone that makes one,
     for a link this computer has no copy of."""
@@ -2050,8 +2077,8 @@ def copy_of(link: Link) -> str:
             continue
         pushed = entry.get("remote")
         kept = pushed.get(link.origin) if isinstance(pushed, dict) else None
-        if isinstance(kept, dict) and ((link.kind == "document" and kept.get("id") == link.id) or (
-                link.kind == "share" and isinstance(kept.get("share"), dict) and kept["share"].get("id") == link.id)):
+        if isinstance(kept, dict) and link.kind != "legacy" and (kept.get("id") == link.id or (
+                isinstance(kept.get("share"), dict) and kept["share"].get("id") == link.id)):
             return path
     for entry in _library().read()["files"].values():
         path = entry.get("path")

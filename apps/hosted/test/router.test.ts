@@ -148,10 +148,13 @@ describe("the Worker", () => {
     const home = await exports.default.fetch("https://cad.fun/", { redirect: "manual" });
     await refusal(home, 404, "not_found");
     expect(home.headers.get("X-Robots-Tag")).toBe("noindex, nofollow");
-    for (const path of ["/nothing", "/v1/nothing", "/oauth/nothing", "/p/AAAAAAAAAAAAAAAAAAAAAA",
-                        "/p/AAAAAAAAAAAAAAAAAAAAAA.zip", "/v1/shares/AAAAAAAAAAAAAAAAAAAAAA"]) {
+    for (const path of ["/nothing", "/v1/nothing", "/oauth/nothing", "/p/AAAAAAAAAAAAAAAAAAAAAA.zip",
+                        "/v1/shares/AAAAAAAAAAAAAAAAAAAAAA"]) {
       await refusal(await exports.default.fetch(`https://cad.fun${path}`), 404, "not_found");
     }
+    // A page no share or document is at is the page that says so.
+    const page = await exports.default.fetch("https://cad.fun/p/AAAAAAAAAAAAAAAAAAAAAA");
+    expect([page.status, page.headers.get("Content-Type")]).toEqual([404, "text/html; charset=utf-8"]);
     // An account's routes ask who calls, and no one is signed in.
     await refusal(await exports.default.fetch("https://cad.fun/v1/files"), 401, "unauthorized");
     await refusal(await exports.default.fetch("https://cad.fun/v1/account"), 401, "unauthorized");

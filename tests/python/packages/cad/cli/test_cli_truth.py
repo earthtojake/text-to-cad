@@ -73,7 +73,9 @@ class VerbsTest(unittest.TestCase):
         script.write_text(textwrap.dedent(SCRIPT.format(fail=False)), encoding="utf-8")
         built = cls.run_("parts.py")
         assert built.returncode == 0, built.stderr
-        cls.box, cls.bad = [line.split()[1] for line in built.stdout.splitlines() if line.strip().startswith("id:")]
+        # Each model named by the .xbf its run wrote, beside the script, as the run's report says it.
+        cls.box, cls.bad = str(cls.folder / "box.xbf"), str(cls.folder / "bad.xbf")
+        assert all(f"\n  {Path(xbf).name} (written" in built.stdout for xbf in (cls.box, cls.bad)), built.stdout
         with mock.patch.dict(os.environ, {"CAD_RUNTIME_DIR": str(engine)}):  # a page opened on it, by the viewer
             from cad._engine.client import request
 
@@ -97,13 +99,14 @@ class VerbsTest(unittest.TestCase):
         line = next(line for line in self.cli("inspect", ident).stdout.splitlines() if line.startswith("state "))
         return re.sub(r"\d+", "N", line)
 
-    def said(self, ident: str, ref: str, words: str | None) -> None:
-        """Every verb reading ``ident`` succeeds and says ``words`` (its verb's -ing form in place of
+    def said(self, xbf: str, ref: str, words: str | None) -> None:
+        """Every verb reading the model's ``xbf`` succeeds and says ``words`` (its verb's -ing form in place of
         ``{doing}``) once on stderr; nothing at all on stderr where ``words`` is None."""
-        verbs = [("export", [str(self.folder / f"{ident}.glb")]), ("inspect", []), ("inspect", [ref]),
-                 ("snapshot", [str(self.folder / f"{ident}.png"), "--width", "64", "--height", "48"])]
+        stem = Path(xbf).stem
+        verbs = [("export", [str(self.folder / f"{stem}-said.glb")]), ("inspect", []), ("inspect", [ref]),
+                 ("snapshot", [str(self.folder / f"{stem}-said.png"), "--width", "64", "--height", "48"])]
         for verb, args in verbs:
-            done = self.cli(verb, ident, *args)
+            done = self.cli(verb, xbf, *args)
             self.assertEqual(done.returncode, 0, done.stderr)
             if words is None:
                 self.assertEqual(done.stderr, "", f"{verb} {args}")
@@ -163,12 +166,15 @@ class VerbsTest(unittest.TestCase):
                 self.assertRegex(done.stdout, r"\(64x48, solid\) in ", done.stdout)
 
     def test_the_page_link_a_run_prints_names_its_document_and_no_other_link_does(self) -> None:
-        """A page's link -- the viewer's page of a document, its token in the query -- is the document's id
+        """A page's link -- the viewer's page of a document, its token in the query -- is the file it shows
         wherever a verb takes a document, a generated parser's (``dfm``) too; a link to another address, to a page of
         this server that is no document's, and one of a document it holds none of, are refused in one line, none of
-        them saying the token."""
+        them saying the token; and the id in a page's link, given alone, names nothing."""
+        from cad._engine.ids import file_id
+
+        ident = file_id(Path(self.box))
         link = self.views[0]
-        self.assertRegex(link, rf"^http://127\.0\.0\.1:\d+/p/{self.box}\?token=\S+$")
+        self.assertRegex(link, rf"^http://127\.0\.0\.1:\d+/p/{ident}\?token=\S+$")
         token = link.partition("token=")[2]
 
         def command(verb: str, *args: str):
@@ -185,23 +191,79 @@ class VerbsTest(unittest.TestCase):
         done = command("dfm", link, "--process", "cnc", "--json")
         self.assertEqual(json.loads(done.stdout)["path"], self.box, done.stderr)
         # A page's link of a release before /p/<id>, which the server sends on to it, names the same document.
-        done = command("inspect", link.replace(f"/p/{self.box}", f"/{self.box}") + "#box/link")
+        done = command("inspect", link.replace(f"/p/{ident}", f"/{ident}") + "#box/link")
         self.assertEqual(done.returncode, 0, done.stderr)
         self.assertIn('"path": "box/link"', done.stdout)
         port = link.split(":")[2].split("/")[0]
         other = {"another address": link.replace(f":{port}/", ":9/"),
-                 "a web page": f"http://example.com/{self.box}?token={token}",
+                 "a web page": f"http://example.com/{ident}?token={token}",
                  "a page of this server that is no document's": f"http://127.0.0.1:{port}/?token={token}"}
         for what, text in other.items():
             with self.subTest(what):
                 done = command("export", text, str(self.folder / "refused.glb"))
                 self.assertEqual((done.returncode, done.stdout), (2, ""))
                 self.assertRegex(done.stderr, r"^cad export: http://[^?\s]+ is a web link, not a file cad export takes: it takes "
-                                              r".xbf, [^\n]*, a share's link \(https://cad\.fun/p/<id>\) or a page of this "
-                                              r"computer's viewer \(its link\)\n$")
+                                              r"a file \(.xbf, [^\n]*\) or a link \(a cad\.fun page, "
+                                              r"https://cad\.fun/p/<id>, or a page of this computer's viewer\)\n$")
         unheld = "01234567-89ab-cdef-0123-456789abcdef"
-        done = command("export", link.replace(self.box, unheld), str(self.folder / "refused.glb"))
-        self.assertEqual((done.returncode, done.stderr), (2, f"cad export: no document {unheld} is held\n"))
+        done = command("export", link.replace(ident, unheld), str(self.folder / "refused.glb"))
+        self.assertEqual((done.returncode, done.stderr),
+                         (2, f"cad export: http://127.0.0.1:{port}/p/{unheld} is a page of no file this computer "
+                             "holds\n"))
+        # The id alone is no file and no link: refused as any other word is, by every verb, and by the library's.
+        for verb, args in (("export", [str(self.folder / "refused.glb")]), ("inspect", []),
+                           ("snapshot", [str(self.folder / "refused.png")]), ("dfm", ["--process", "cnc"])):
+            with self.subTest(verb=verb):
+                done = command(verb, ident, *args)
+                self.assertEqual((done.returncode, done.stdout), (2, ""), done.stderr)
+                self.assertTrue(done.stderr.startswith(f"cad {verb}: {ident} is not a file cad {verb} takes: it takes a "
+                                                       "file ("), done.stderr)
+                self.assertIn(") or a link", done.stderr)
+        from cad._engine import api
+
+        for verb in (lambda: api.export(ident, str(self.folder / "refused.glb")),
+                     lambda: api.inspect(ident), lambda: api.snapshot(ident, str(self.folder / "refused.png"))):
+            with self.assertRaises(ValueError):
+                verb()
+
+    def test_the_link_cad_viewer_prints_names_its_file_and_its_id_alone_names_nothing(self) -> None:
+        """The link ``cad viewer FILE`` prints names that file wherever a document is taken, before any browser
+        opened its page (a job's input among them); the id in it, given alone, is refused by ``cad fea`` and ``cad
+        viewer`` as by every verb, and a ref that starts with it names another file than the document."""
+        from cad._engine.ids import file_id
+
+        other = self.folder / "other.xbf"
+        shutil.copyfile(self.box, other)
+        dist = self.folder / "dist"
+        dist.mkdir(exist_ok=True)
+        (dist / "index.html").write_text("<!doctype html><title>CAD</title>", encoding="utf-8")
+        done = self.run_("-m", "cad._cli", "viewer", str(other), "--no-open", "--json", "--dist", str(dist))
+        self.assertEqual(done.returncode, 0, done.stderr)
+        link = json.loads(done.stdout)["url"]
+        token = link.partition("token=")[2]
+        ident = file_id(other)
+        self.assertIn(f"/p/{ident}?token=", link)
+        done = self.run_("-m", "cad._cli", "inspect", link, "--json")
+        self.assertEqual(done.returncode, 0, done.stderr)
+        out = self.folder / "job.png"
+        job = json.dumps({"input": link, "outputs": [str(out)]})
+        done = self.run_("-m", "cad._cli", "snapshot", "--job", job)
+        self.assertEqual((done.returncode, out.is_file()), (0, True), done.stderr)
+        done = self.run_("-m", "cad._cli", "snapshot", "--job", json.dumps({"input": ident, "outputs": [str(out)]}))
+        self.assertEqual(done.returncode, 2, done.stderr)
+        self.assertIn(f"{ident} is neither a document (.xbf, .step) nor a file the stills draw", done.stderr)
+        self.assertIn("the cad command takes a link to one too", done.stderr)
+        done = self.run_("-m", "cad._cli", "fea", ident)
+        self.assertEqual(done.returncode, 2, done.stderr)
+        self.assertTrue(done.stderr.startswith(f"cad fea: {ident} is not a file cad fea takes: it takes a file ("),
+                        done.stderr)
+        done = self.run_("-m", "cad._cli", "viewer", ident, "--no-open", "--json", "--dist", str(dist))
+        self.assertEqual((done.returncode, json.loads(done.stdout)),
+                         (2, {"ok": False, "error": f"no such file: {ident}", "reason": "not_found"}))
+        done = self.run_("-m", "cad._cli", "inspect", str(other), f"{ident}#box/link")
+        self.assertEqual(done.returncode, 2, done.stderr)
+        self.assertIn(f"the ref's file is {ident}, not other.xbf", done.stderr)
+        self.assertNotIn(token, done.stdout + done.stderr)
 
     def test_a_step_cadgen_exported_holds_no_closure_because_the_format_carries_none(self) -> None:
         self.assertEqual(self.cli("export", self.box, str(self.folder / "box.step")).returncode, 0)

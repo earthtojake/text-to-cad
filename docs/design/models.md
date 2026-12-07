@@ -50,7 +50,7 @@ def base():
     return bd.Compound(children=[bd.Box(20, 20, 3), peg().shape.moved(bd.Pos(5, 0, 6))])
 
 if __name__ == "__main__":
-    handle = base()               # built; its id is printed
+    handle = base()               # built; its .xbf is printed
     handle.export("base.step")    # export(handle, "base.step")
     handle.shape.volume           # the shape, transferred now
 ```

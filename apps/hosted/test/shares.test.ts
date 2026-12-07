@@ -29,7 +29,7 @@ describe("a share", () => {
     // Reading never moves it.
     expect((await read()).files["bracket.xbf"].sha256).toBe(first.files["bracket.xbf"].sha256);
 
-    const again = await call("/v1/shares", { method: "POST", as: ADA, body: { source: `https://cad.fun/d/${first.entry.id}` } });
+    const again = await call("/v1/shares", { method: "POST", as: ADA, body: { source: `https://cad.fun/p/${first.entry.id}` } });
     expect(again.status).toBe(200);
     expect(await again.json()).toMatchObject({ id: share.id, revision: 2 });
     expect((await read()).files["bracket.xbf"].sha256).toBe(second.files["bracket.xbf"].sha256);

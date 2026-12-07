@@ -109,7 +109,7 @@ class LiveModels:
         """Every live worker, as ``cad status`` lists it: its process (its id and when it started,
         ``workers.identity``), its script and Python, state, memory, how long since it was
         used, how long its build or preview under way has run (``busy``, None with none), whether a page watches it,
-        and the documents it holds."""
+        and the documents it holds: their ids (``documents``) and, in that order, each one's ``.xbf`` (``files``)."""
         from cad._engine import workers
 
         now = time.time()
@@ -125,7 +125,9 @@ class LiveModels:
                           "idle": round(max(0.0, now - used), 1) if used > 0 else 0.0,
                           "busy": _since(seen.state.get("busySince"), now),
                           "progress": seen.state.get("progress"),
-                          "documents": sorted(held) if isinstance(held, dict) else []})
+                          "documents": sorted(held) if isinstance(held, dict) else [],
+                          "files": [(held[ident] or {}).get("xbf") for ident in sorted(held)]
+                          if isinstance(held, dict) else []})
         return found
 
     # --- what is asked of a worker ------------------------------------------------------------------------------

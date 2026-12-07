@@ -305,7 +305,7 @@ export interface CadFilesClient extends CadService {
   /** What the viewer shows it by: `/<its name>`. */
   readonly file: string;
 }
-/** What a hosted service's page address names (`readHostedAddress`): `/d/<id>`, an account's own document, or `/p/<id>`, a share. */
+/** What a hosted service's page names (`readHostedAddress`): at `/p/<id>`, an account's own document or a share. */
 export interface HostedAddress { kind: 'document' | 'share'; id: string }
 /**
  * A hosted service's reads of one document or share (`openHosted`): its current revision's manifest (`cad-file/1`, its

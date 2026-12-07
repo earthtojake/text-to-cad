@@ -35,7 +35,7 @@ only once someone asks for files.
 `exports.py` ([standing deliverables](exports.md#standing-deliverables-exportspy)) is the
 one script in a project that writes files.
 
-A child model has its own document, id and page, so it can be inspected, drawn and
+A child model has its own document, `.xbf` and page, so it can be inspected, drawn and
 exported alone; a helper runs within its caller and is no document. Separate root scripts
 build at once, each in its own worker, so subsystem scripts let several agents build and
 check their parts before the root assembly takes them in.

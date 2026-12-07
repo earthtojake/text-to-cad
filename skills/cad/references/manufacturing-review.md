@@ -15,7 +15,7 @@ says when a check runs, and each process's reference what is particular to it.
 A model, a STEP or an xbf is measured exactly, each finding at a face or edge ref; a mesh (STL, 3MF,
 GLB) as triangles, each finding at `x, y, z` in millimetres.
 
-Check a part by its own id: each part model has its own document. An assembly's check judges every
+Check a part by its own `.xbf`: each part model has its own document. An assembly's check judges every
 part as it stands there, and a part used several times each way it stands (a print's overhangs and a
 molding's draft turn with it): an occurrence turned another way has findings of its own, at its own
 ref, and the totals count every occurrence.

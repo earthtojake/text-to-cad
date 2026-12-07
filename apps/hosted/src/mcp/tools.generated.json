@@ -37,7 +37,7 @@
      "required": true,
      "schema": {
       "type": "string",
-      "description": "the file, its type by its suffix: .xbf, .step, .stp, .glb, .urdf or .srdf, a model's .xbf read as the file it is; or a share's link (https://cad.fun/p/<id>): this computer's copy of it, the file it shared or the copy in the folder cad clone wrote it into. A path is absolute."
+      "description": "the file, its type by its suffix: .xbf, .step, .stp, .glb, .urdf or .srdf, a model's .xbf read as the file it is; or a link: a page of this computer's viewer (the link cad viewer prints), or a cad.fun page (https://cad.fun/p/<id>), which names this computer's copy of it: the file pushed or shared, or the copy cad clone wrote. A path is absolute."
      }
     },
     {
@@ -49,7 +49,7 @@
      "required": true,
      "schema": {
       "type": "string",
-      "description": "The document: a file of the account's by its name (parts/bracket.xbf) or its id, or a link to one (https://cad.fun/d/<id>, or a share's, https://cad.fun/p/<id>)."
+      "description": "The document: its path in your account (parts/bracket.xbf) or a link (https://cad.fun/p/<id>: your own document's or a share's)."
      }
     },
     {
@@ -62,7 +62,7 @@
      "required": false,
      "schema": {
       "type": "string",
-      "description": "[FILE#][OWNER/]ELEMENT or [FILE#]OWNER (cad._engine.refs; FILE a share's link too): OWNER a part's or an assembly's label, or its occurrence path (hand/finger.2); ELEMENT an element name (f:..., e:..., v:...) or face N (edge, vertex). An element answers what the kernel measures of it, placed where its occurrence stands, and what made it; a part or an assembly its volume, mass and world bounds, a part its placement. Without it: what the document holds (its state, parts, bounds, volume, materials, joints, couplings, states, sequences, animations, parameters and declared files), then its build closure"
+      "description": "[FILE#][OWNER/]ELEMENT or [FILE#]OWNER (cad._engine.refs; FILE a file or a link, as the document is): OWNER a part's or an assembly's label, or its occurrence path (hand/finger.2); ELEMENT an element name (f:..., e:..., v:...) or face N (edge, vertex). An element answers what the kernel measures of it, placed where its occurrence stands, and what made it; a part or an assembly its volume, mass and world bounds, a part its placement. Without it: what the document holds (its state, parts, bounds, volume, materials, joints, couplings, states, sequences, animations, parameters and declared files), then its build closure"
      }
     },
     {
@@ -320,7 +320,7 @@
      "required": false,
      "schema": {
       "type": "string",
-      "description": "the file, its type by its suffix: .xbf, .step, .stp, .stl, .glb, .3mf, .dxf, .urdf or .srdf, a model's .xbf read as the file it is; or a share's link (https://cad.fun/p/<id>): this computer's copy of it, the file it shared or the copy in the folder cad clone wrote it into; with --job, drawn in place of every job's input. A path is absolute."
+      "description": "the file, its type by its suffix: .xbf, .step, .stp, .stl, .glb, .3mf, .dxf, .urdf or .srdf, a model's .xbf read as the file it is; or a link: a page of this computer's viewer (the link cad viewer prints), or a cad.fun page (https://cad.fun/p/<id>), which names this computer's copy of it: the file pushed or shared, or the copy cad clone wrote; with --job, drawn in place of every job's input. A path is absolute."
      }
     },
     {
@@ -332,7 +332,7 @@
      "required": false,
      "schema": {
       "type": "string",
-      "description": "The document: a file of the account's by its name (parts/bracket.xbf) or its id, or a link to one (https://cad.fun/d/<id>, or a share's, https://cad.fun/p/<id>)."
+      "description": "The document: its path in your account (parts/bracket.xbf) or a link (https://cad.fun/p/<id>: your own document's or a share's)."
      }
     },
     {
@@ -356,7 +356,7 @@
      "required": false,
      "schema": {
       "type": "string",
-      "description": "a Quick Edit packet, a job or a list of jobs: its JSON or a file of it. Every picture its outputs name is drawn, each job's view as it was -- its camera, display, hidden and isolated parts, pose -- with the packet's ink and dimensions, at its output settings (padding, tightFrame, transparent, background, renderScale, sizeProfile), each output at its path or, naming none, in out; its input (or a job's) may be a share's link, which names this computer's copy of it; the other flags override every job"
+      "description": "a Quick Edit packet, a job or a list of jobs: its JSON or a file of it. Every picture its outputs name is drawn, each job's view as it was -- its camera, display, hidden and isolated parts, pose -- with the packet's ink and dimensions, at its output settings (padding, tightFrame, transparent, background, renderScale, sizeProfile), each output at its path or, naming none, in out; its input (or a job's) a file or a link, as the source is; the other flags override every job"
      }
     },
     {
@@ -368,7 +368,7 @@
      "required": false,
      "schema": {
       "type": "string",
-      "description": "a Quick Edit packet, a job or a list of jobs: its JSON or a file of it. Every picture its outputs name is drawn, each job's view as it was -- its camera, display, hidden and isolated parts, pose -- with the packet's ink and dimensions, at its output settings (padding, tightFrame, transparent, background, renderScale, sizeProfile), each output answered as an image; its input (or a job's) may be a share's link, which names this computer's copy of it; the other flags override every job"
+      "description": "a Quick Edit packet, a job or a list of jobs: its JSON or a file of it. Every picture its outputs name is drawn, each job's view as it was -- its camera, display, hidden and isolated parts, pose -- with the packet's ink and dimensions, at its output settings (padding, tightFrame, transparent, background, renderScale, sizeProfile), each output answered as an image; its input (or a job's) a file or a link, as the source is; the other flags override every job"
      }
     },
     {
@@ -560,7 +560,7 @@
      "required": true,
      "schema": {
       "type": "string",
-      "description": "the file, its type by its suffix: .xbf, .step, .stp, .stl, .glb, .3mf, .kicad_pcb or .kicad_sch, a model's .xbf read as the file it is; or a share's link (https://cad.fun/p/<id>): this computer's copy of it, the file it shared or the copy in the folder cad clone wrote it into. A path is absolute."
+      "description": "the file, its type by its suffix: .xbf, .step, .stp, .stl, .glb, .3mf, .kicad_pcb or .kicad_sch, a model's .xbf read as the file it is; or a link: a page of this computer's viewer (the link cad viewer prints), or a cad.fun page (https://cad.fun/p/<id>), which names this computer's copy of it: the file pushed or shared, or the copy cad clone wrote. A path is absolute."
      }
     },
     {
@@ -572,7 +572,7 @@
      "required": true,
      "schema": {
       "type": "string",
-      "description": "The document: a file of the account's by its name (parts/bracket.xbf) or its id, or a link to one (https://cad.fun/d/<id>, or a share's, https://cad.fun/p/<id>)."
+      "description": "The document: its path in your account (parts/bracket.xbf) or a link (https://cad.fun/p/<id>: your own document's or a share's)."
      }
     },
     {
@@ -716,7 +716,7 @@
      "required": true,
      "schema": {
       "type": "string",
-      "description": "the file to check, its type by its suffix: .xbf, .step, .stp, .stl, .glb, .3mf or .dxf, a model's .xbf checked as the file it is; in Python, the handle a model's call returns too. A path is absolute."
+      "description": "the file to check, its type by its suffix: .xbf, .step, .stp, .stl, .glb, .3mf or .dxf, a model's .xbf checked as the file it is; or a link: a page of this computer's viewer (the link cad viewer prints), or a cad.fun page (https://cad.fun/p/<id>), which names this computer's copy of it: the file pushed or shared, or the copy cad clone wrote; in Python, the handle a model's call returns too. A path is absolute."
      }
     },
     {
@@ -728,7 +728,7 @@
      "required": true,
      "schema": {
       "type": "string",
-      "description": "The document: a file of the account's by its name (parts/bracket.xbf) or its id, or a link to one (https://cad.fun/d/<id>, or a share's, https://cad.fun/p/<id>)."
+      "description": "The document: its path in your account (parts/bracket.xbf) or a link (https://cad.fun/p/<id>: your own document's or a share's)."
      }
     },
     {

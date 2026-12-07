@@ -388,7 +388,7 @@ count a summary says.
   call is refused (`ArgumentRefused`, exit 2), naming each route and its parts, as one that declares none is.
 - The source unreadable is `document_unreadable` or `mesh_unreadable`, a missing file `invalid_target` (the
   command refuses one first, `not_found`, exit 2), a document with no part that has a face
-  `document_empty`: each `not_checked`. A document id whose file is not found is its `NotHeld` (the
+  `document_empty`: each `not_checked`. A handle whose file is not found is its `NotHeld` (the
   command's `not_found`, exit 2). A part with no face beside others (an empty
   label an exporter left) is skipped and said, `empty_parts` (info).
 - **Not a solid.** Exact geometry is a part of material: a part holding no closed solid of any volume -- an
@@ -1449,7 +1449,7 @@ SLA 0.1, SLS 0.1, MJF 0.08, metal 0.03), `--nozzle` and `--printer` (FDM's only)
 metal powder bed fusion (`pbf`) prints a metal, the others a plastic (`--material aluminum` with `fdm`, `pla` with
 `pbf`), as molding refuses a metal.
 
-A STEP, an xbf or a document id is measured on its exact geometry (B-rep), every item at a face ref
+A STEP, an xbf or a model's handle is measured on its exact geometry (B-rep), every item at a face ref
 (`bracket/face 7`, resolved by `cad inspect`); an STL, a 3MF or a GLB as triangles, every item at `x, y, z`.
 The powder processes (SLS, MJF) need no support: their overhangs are facts, never verdicts, and trapped powder is.
 
@@ -1492,7 +1492,7 @@ a closed body whose surface passes through itself), `several_bodies` (info: an a
 (a warning: a part of several solids, and a mesh of several bodies, which names no parts), `clearance_bounded`
 (info: a clearance the mesh path's budget cut short, with the two figures it lies between), `overhangs` (the sum of the down-facing area: info where `printing.overhang_angle` judges each face
 -- FDM, SLA, metal, at the angle limit used -- and for powder, a warning only where no rule judges them; with a hint, and on an assembly the sentence that the parts are measured as printed together, in place,
-and a part printed on its own is checked by its own id), `plate_edge_round` (info: rounds on the plate's edge facing
+and a part printed on its own is checked by its own `.xbf`), `plate_edge_round` (info: rounds on the plate's edge facing
 down under the limit; a 45 deg chamfer is not one), `walls_not_measured`, `internal_void` (FDM: a sealed void prints
 as infill; never on an open mesh, whose voxel "voids" are its holes), `no_bed_contact`,
 `warping_risk` (FDM in abs, nylon, nylon_gf, pc, pc_abs, pp, peek, pei, pom, pbt with a flat bottom on the plate),
@@ -1598,7 +1598,7 @@ wall under two beads and a part no machine holds.
   largest cross-section and thick sections. FDM's horizontal holes are judged by diameter against cad's
   own 10 mm (no fetched source gives one).
 - An assembly is measured as printed together, in place: its contacts are clearances of 0 and its parts' undersides
-  in the assembled pose are overhangs. A part printed on its own is checked by its own id.
+  in the assembled pose are overhangs. A part printed on its own is checked by its own `.xbf`.
 
 ### Budgets (exact geometry; each stated in the report it limits)
 

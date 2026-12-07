@@ -240,8 +240,8 @@ class RunLineTest(unittest.TestCase):
         self.assertEqual(heard, [])
 
     def test_a_run_s_report_is_flushed_as_it_is_said(self) -> None:
-        # Through a pipe stdout is block-buffered: the `id:` line would wait for whatever the script
-        # does after the call (a self-check loading the kernel), and the id with it.
+        # Through a pipe stdout is block-buffered: the report would wait for whatever the script does
+        # after the call (a self-check loading the kernel), and the .xbf it names with it.
         import io
         from unittest import mock
 
@@ -255,10 +255,11 @@ class RunLineTest(unittest.TestCase):
 
         pipe = Pipe()
         report = {"ok": True, "model": "m.py::m", "memo": {"bodies_loaded": 1}, "timings": {}, "bodies": {},
-                  "cache": {"from": "memory"}, "id": "an-id"}
+                  "cache": {"from": "memory"}}
         with mock.patch("sys.stdout", pipe):
             said.reported([report], 0.1, None, False)
-        self.assertTrue(pipe.flushed.endswith("  id: an-id\n"), pipe.flushed)
+        self.assertTrue(pipe.flushed.startswith("took m.py::m in 0.10s: "), pipe.flushed)
+        self.assertEqual(pipe.flushed, pipe.getvalue())
 
     def test_a_run_s_report_is_said_where_its_process_has_no_standard_output(self) -> None:
         # A program started with its standard output closed (as some schedulers start one): Python's is None, what

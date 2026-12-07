@@ -320,6 +320,12 @@ class Runner:
         sources += [self.named(row[1] if row[0] in ("file", "read") else row[2])
                     for row in closure.get("inputs") or [] if isinstance(row, list) and len(row) > 2 - (row[0] in ("file", "read"))]
         xbf = (found.get("source") or {}).get("xbf")
+        # A file at an absolute path, or one that climbs out with `..`, is written outside the working folder: the
+        # build never sees it. The model's line says so of its own document alone, once it is written: its .xbf (the
+        # engine's `files` lists each file it declares, a file derived from the .xbf among them), or, a model with
+        # none, the files it declares.
+        own = [xbf] if xbf else list(found.get("files") or {})
+        away = bool(found.get("ok")) and any(self.named(path) is None for path in own if path)
         return {
             "model": found.get("model"),
             "ok": bool(found.get("ok")),
@@ -332,6 +338,8 @@ class Runner:
             "xbf": self.named(xbf) if xbf else None,
             "files": [name for name in (self.named(path) for path in (found.get("files") or {})) if name],
             "sources": sorted({name for name in sources if name}),
+            "notice": f"{found.get('model')}'s file was written outside the project and is not kept: give it a path "
+                      "inside the project, or none" if away else None,
             "error": None if found.get("ok") else self.error(found),
         }
 

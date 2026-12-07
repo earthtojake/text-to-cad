@@ -5,7 +5,7 @@ export declare function validatePromptReference(reference: unknown): PromptRefer
 export declare function validatePromptContext(context: unknown): PromptContext;
 export declare function createPromptContext(parts: readonly PromptPart[], operationId?: string, options?: { folders?: PromptContext['folders'] }): PromptContext;
 export declare function displayPath(path: string, folders?: PromptFolders | null): string;
-/** A document's address as a message names it: a file as `displayPath` names it, a model by its id, a link as it is. */
+/** A document's address as a message names it: a file as `displayPath` names it (a model's, its .xbf), a link as it is. */
 export declare function promptAddress(resource: ResourceRef, folders?: PromptFolders | null): string;
 export declare function referencePart(reference: PromptReference, id?: string): Extract<PromptPart, { kind: 'reference' }>;
 export declare function textPart(text: string, id?: string): Extract<PromptPart, { kind: 'text' }>;

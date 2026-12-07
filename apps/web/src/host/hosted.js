@@ -1,6 +1,6 @@
 /**
- * The hosted service this page was served by, at its page `/d/<id>` (a document of the account the browser is signed
- * in to) or `/p/<id>` (a share), read at its API on the page's own origin and nowhere else: what `@cad/core/client`'s
+ * The hosted service this page was served by, at its page `/p/<id>` (a document of the account the browser is signed
+ * in to, or a share, as the service marks the page), read at its API on the page's own origin and nowhere else: what `@cad/core/client`'s
  * `openHosted` reads a revision with (`hostedService`). A document's reads carry the browser's session cookie, the
  * only credential the page has (`/v1/documents/<id>/manifest` and its packs); a share's carry none
  * (`/v1/shares/<id>` and its packs). A manifest is asked for never from a cache and, where the page holds a revision,
@@ -18,23 +18,19 @@ export const HOSTED_ICON = "/brand/favicon.svg";
 /** A document's read the service refused for want of a session (401): the browser is not signed in, or no longer. */
 export const SIGNED_OUT = "hosted-signed-out";
 
-const PAGE = { document: "d", share: "p" };
-
 /**
- * The hosted service's document or share this page is (`{ kind, id }`), or null for any other page: its address
- * (`readHostedAddress`: `/d/<id>`, `/p/<id>`) where the service marked the page as that kind
- * (`<meta name="cad-page" content="document">`, `content="share"`, which it writes in the page's head). An engine
- * serves its own page of a document at `/p/<id>` too, and marks none: the mark tells the two apart, never the address
- * or the form of an id.
+ * The hosted service's document or share this page is (`{ kind, id }`), or null for any other page: its address,
+ * `/p/<id>`, as the kind the service marked the page (`<meta name="cad-page" content="document">`, `content="share"`,
+ * which it writes in the page's head: `readHostedAddress`). An engine serves its own page of a document at `/p/<id>`
+ * too, and marks none: the mark tells them apart, never the address or the form of an id.
  */
 export function readHostedPage(location = window.location, page = document) {
-  const address = readHostedAddress(location.href);
-  return address && page.querySelector(`meta[name="cad-page"][content="${address.kind}"]`) ? address : null;
+  return readHostedAddress(location.href, page.querySelector('meta[name="cad-page"]')?.getAttribute("content"));
 }
 
-/** The page of `address` (`{ kind, id }`) on `origin` (the page's own): `<origin>/d/<id>` or `<origin>/p/<id>`. */
-export function hostedLink({ kind, id }, origin = window.location.origin) {
-  return new URL(`/${PAGE[kind]}/${encodeURIComponent(id)}`, origin).href;
+/** The page of `address` (`{ id }`, a document's or a share's) on `origin` (the page's own): `<origin>/p/<id>`. */
+export function hostedLink({ id }, origin = window.location.origin) {
+  return new URL(`/p/${encodeURIComponent(id)}`, origin).href;
 }
 
 /** The API of `address` on `origin`: a document's `/v1/documents/<id>`, a share's `/v1/shares/<id>`. */

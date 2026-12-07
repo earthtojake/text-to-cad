@@ -441,9 +441,8 @@ it.each(['/Users/jake/robots/demo/twin_orbit.kicad_pcb', '/Users/jake/robots/dem
 // part as the view names the file (`xbfNodeRefs`), what a mark touches as the host's prompts do (`xbfCopyText`) -- and the
 // local host names this computer's files from its workspace (`promptFiles.folders`), the share's by its link (`promptSubject`).
 const LINK = 'https://cad.example/AbCdEfGhIjKlMnOpQrSt_-';
-const ID = '98427829-14ec-563f-a02d-9372a85cecef';
 it.each([
-  ['model', { kind: 'cad-model', path: ID }, { kind: 'cad-model', path: ID }, ID],
+  ['model', { kind: 'workspace-file', path: '/Users/jake/robots/demo/parts/bracket.xbf' }, { kind: 'workspace-file', path: '/bracket.xbf' }, 'parts/bracket.xbf'],
   ['file', { kind: 'workspace-file', path: '/Users/jake/robots/demo/parts/bracket.step' }, { kind: 'workspace-file', path: '/bracket.step' }, 'parts/bracket.step'],
 ] as const)("a Quick Edit of a %s from a shared page is the engine page's, word for word, but for the file's address", async (_kind, localFile, sharedFile, address) => {
   const { resolvePromptMessage } = await import('@cad/core/prompt');

@@ -1,8 +1,8 @@
 /** The views an account has open: each a CAD page an agent app shows, which reports in with `cad_sync` about once a
  * second. The account's object keeps them (in memory: a view that is not heard from again is gone, and one that is
  * comes back at its next sync), for `cad_show`, which switches one to a document; and `cad_open`, `cad_show` and
- * `cad_sync` as the MCP server answers them. Everywhere else the document's link is the view: `<origin>/d/<id>`, a
- * share's `<origin>/p/<id>`, which open in a browser signed in to the service. */
+ * `cad_sync` as the MCP server answers them. Everywhere else the document's link is the view: `<origin>/p/<id>`, a
+ * share's or the account's own document's, which open in a browser (the account's own signed in to the service). */
 
 import { ID } from "../ids";
 import type { Context } from "../worker";
@@ -20,6 +20,14 @@ export interface Shown {
   document: string;
   name: string;
   link: string;
+  /** What `link` is the page of, which its address does not say: the account's own document or a share. */
+  kind: "document" | "share";
+}
+
+/** Who opens a page's link of `kind`, which its address does not say, in the words every answer that gives one says
+ * it in. */
+export function whoOpens(kind: Shown["kind"]): string {
+  return kind === "share" ? "a share: anyone with the link" : "your own document: only you, signed in";
 }
 
 interface View {

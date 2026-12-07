@@ -5,9 +5,8 @@ render process. One dispatcher by SRC's suffix:
 - ``.xbf``, ``.step``: a document's file, drawn by its reader (``readers``): one process per document file,
   which holds it between its versions and meshes only the parts whose geometry keys are new, each part's mesh kept
   on disk by its key (``render/kept.py``); where no reader can be had, by the same component in the process that
-  asks. A document named by its id is its file first, where this process finds it (``api.LOCATE``), and is
-  refused where it finds none; a build's document held in this process and in no file (``cadgen.snapshot(model,
-  ...)``, a ``source``) is meshed here (``render/service.py``). No still is asked of a build's worker.
+  asks. A build's document held in this process and in no file (``cadgen.snapshot(model, ...)``, a ``source``) is
+  meshed here (``render/service.py``). No still is asked of a build's worker.
 - ``.stl``, ``.3mf``, ``.glb``: a mesh file, read by its reader (``formats/``: numpy, zip and XML,
   Pillow for a GLB's base colour textures) into a structure and part buffers as a document's are,
   with the viewer's feature edges, and drawn by the documents' own path.
@@ -83,7 +82,7 @@ from typing import Any, Callable, Iterator, TypeVar
 
 from cad._engine.atomic_replace import replace_atomic, staging
 
-__all__ = ["SnapshotRefused", "Still", "authored", "by_id", "draw", "draw_pictures",
+__all__ = ["SnapshotRefused", "Still", "authored", "draw", "draw_pictures",
            "job_input", "job_pictures", "options", "parse_annotation", "parse_camera", "parse_display",
            "parse_job", "parse_measurements", "parse_pose", "picture_path", "refusing", "snapshot"]
 
@@ -808,8 +807,7 @@ def names_a_folder(text: str) -> bool:
 
 
 def stem_of(source: Any) -> str:
-    """What a generated picture name starts with: the drawn file's stem, a model's name, or a
-    document's id."""
+    """What a generated picture name starts with: the drawn file's stem, or a model's name."""
     named = getattr(source, "name", None)
     if isinstance(named, str) and not isinstance(source, Path):
         return named  # a Model
@@ -920,18 +918,13 @@ def snapshot(document: Path, out: Path, *, display: dict[str, Any] | None = None
 
 def _checked(document: Path, out: Path, source: Any = None) -> str:
     """What a picture draws and where it goes, checked before anything renders: SRC a file the
-    stills draw, and there (unless a build's ``source`` holds it), or a document's id, OUT a
-    ``.png``. SRC's suffix (an id's document is drawn as an ``.xbf``)."""
-    if by_id(document):
-        if out.suffix.lower() != ".png":
-            raise SnapshotRefused(f"a snapshot is a .png; {out.name} is not one", part="out")
-        _writable([out])
-        return ".xbf"
+    stills draw, and there (unless a build's ``source`` holds it), OUT a ``.png``. SRC's suffix."""
     suffix = document.suffix.lower()
     _kicad_refused(document)
     if suffix not in DOCUMENTS and suffix not in FILES:
         raise SnapshotRefused(f"{document.name} is neither a document (.xbf, .step) nor a file the stills draw "
-                              f"({', '.join(FILES)})", part="source")
+                              f"({', '.join(FILES)}): name one by its path (the cad command takes a link to one too)",
+                              part="source")
     if source is None and not document.is_file():
         raise SnapshotRefused(f"no document {document}", part="source")
     if out.suffix.lower() != ".png":
@@ -989,21 +982,20 @@ def _snapshot(document: Path, out: Path, *, display: dict[str, Any] | None, came
 def _job_scope(document: Path, outputs: list[Path], progress: Callable[[dict[str, Any]], None] | None) -> Any:
     """The job whose frames a picture's stages are (``progress.say``): this process's where one runs
     (a worker's request, a job's pictures) -- left as it is -- else a snapshot job of its own for the
-    document (named by its id, or its file's name) and its pictures, each frame to ``progress``
+    document (named by its file's name) and its pictures, each frame to ``progress``
     (``progress.building``)."""
     from cad._engine import progress as progressing
 
     if progressing.current() is not None:
         return contextlib.nullcontext()
-    job = os.fspath(document) if by_id(document) else document.name
+    job = document.name
     return progressing.building(progressing.Progress(progress or (lambda _frame: None), kind="snapshot", job=job,
                                                      outputs=[str(path) for path in outputs]))
 
 
 def _still(document: Path, out: Path, still: Still, daemon: bool, source: Any, started: float,
            progress: Callable[[dict[str, Any]], None] | None = None) -> dict[str, Any]:
-    """A still drawn by the software renderer and written: a document named by its id is its file first
-    (``_id_file``), and a B-rep document's file (an ``.xbf``, a STEP) is drawn by its reader (``readers.draw``: this
+    """A still drawn by the software renderer and written: a B-rep document's file (an ``.xbf``, a STEP) is drawn by its reader (``readers.draw``: this
     process's own read of it where no reader can be had); a mesh file, a robot or a drawing is read here
     (``render/stills.py``); a build's document held in this process (``source``) is meshed here first
     (``service.draw_here_each``). The answer is the PNG's bytes; this writes the one file. Its stages are said as the
@@ -1011,33 +1003,12 @@ def _still(document: Path, out: Path, still: Still, daemon: bool, source: Any, s
     from cad._engine.progress import say
 
     with _job_scope(document, [out], progress):
-        filed = _id_file_or_refused(document) if by_id(document) and source is None else document
-        [(data, report)] = _drawn(filed, [still], source, daemon)
+        [(data, report)] = _drawn(document, [still], source, daemon)
         # A build's document held in memory, no file of it (``draw``), is served under a name made from
         # ``out``: a path no file is at, which the report never names.
         stand_in = source is not None and getattr(source, "path", None) is None
         say("write", detail=out.name)
-        found = _written(filed, out, data, report, started, named=None if stand_in else str(filed))
-        if filed is not document:
-            found["document"] = os.fspath(document)  # what was drawn, by the id it was named by
-        return found
-
-
-def _id_file(document: Path) -> Path | None:
-    """The file of the document an id names, where this process finds it (``api.LOCATE``, the ``cad`` command's
-    library lookup), else None."""
-    from cad._engine import api
-
-    return api._file_or_none(os.fspath(document))
-
-
-def _id_file_or_refused(document: Path) -> Path:
-    """The file of the document an id names (``_id_file``); refused where this process finds none."""
-    filed = _id_file(document)
-    if filed is None:
-        raise SnapshotRefused(f"{os.fspath(document)} is a document id whose file is not found here: name its .xbf "
-                              "instead", part="source")
-    return filed
+        return _written(document, out, data, report, started, named=None if stand_in else str(document))
 
 
 def _drawn(document: Path, stills: list[Still], source: Any, daemon: bool = True) -> list[tuple[bytes, dict[str, Any]]]:
@@ -1079,13 +1050,6 @@ def _written(document: Path, out: Path, data: bytes, report: dict[str, Any], sta
 
 
 # --- a job: a Quick Edit packet's views, drawn ---------------------------------------------------
-
-
-def by_id(document: Any) -> bool:
-    """Whether a picture's document is named by its id: drawn from what the engine holds."""
-    from cad._engine.ids import is_id
-
-    return is_id(os.fspath(document))
 
 
 @refusing("job")
@@ -1265,9 +1229,12 @@ def job_pictures(job: Any, source: Any = None, *, folder: Any = None, display: A
             raise SnapshotRefused(f"{where} has no {', '.join(unknown)}; a job takes {', '.join(sorted(JOB_KEYS))}")
         if not named:
             raise SnapshotRefused(f"{where} names no input, and no SRC is given")
-        document = Path(os.fspath(named))
-        if not by_id(document):
-            document = document.expanduser().resolve()
+        from cad._engine.addresses import web_link
+
+        if web_link(os.fspath(named)) is not None:
+            raise SnapshotRefused(f"{where}'s input {web_link(os.fspath(named))} is a link: name its file here (the "
+                                  "cad command reads a link)", part="source")
+        document = Path(os.fspath(named)).expanduser().resolve()
         drawing = document.suffix.lower() == ".dxf"
         shown_flags = parse_display(display, grid) if display is not None else None
         settings = _settings(view.get("output"), f"{where}.output", drawing)
@@ -1350,7 +1317,7 @@ def job_pictures(job: Any, source: Any = None, *, folder: Any = None, display: A
 def draw_pictures(pictures: list[tuple[Path, Path, Still]], *, daemon: bool = True,
                   progress: Callable[[dict[str, Any]], None] | None = None) -> list[dict[str, Any]]:
     """A job's pictures drawn (``job_pictures``), each written to its file in this process, each file read once for
-    all its pictures (a B-rep document's by its reader, ``_drawn``; a document named by its id, its file's). All or
+    all its pictures (a B-rep document's by its reader, ``_drawn``). All or
     nothing: every picture is drawn into a staged file beside its output, and the staged files are moved over the
     outputs only once every one is drawn. A picture that fails leaves every output as it was and removes only the staged files
     (``_staged``). Where each picture is goes to ``progress`` (``snapshot``'s frames)."""
@@ -1369,12 +1336,8 @@ def draw_pictures(pictures: list[tuple[Path, Path, Still]], *, daemon: bool = Tr
 def _draw_staged(staged: list[tuple[Path, Path, Path, Still]], daemon: bool,
                  progress: Callable[[dict[str, Any]], None] | None = None) -> list[dict[str, Any]]:
     """Each picture of a job drawn into its staged file (``draw_pictures``): a file's pictures in a row drawn from one
-    read of it (``_drawn``), a document named by its id its file's (``_id_file``)."""
+    read of it (``_drawn``)."""
     from cad._engine.progress import say
-
-    named = {document: _id_file_or_refused(document) for document, _out, _stage, _shown in staged if by_id(document)}
-    staged = [(named.get(document, document), out, stage, still) for document, out, stage, still in staged]
-    ids = {filed: ident for ident, filed in named.items()}
 
     drawn: list[dict[str, Any]] = []
     at = 0
@@ -1391,8 +1354,6 @@ def _draw_staged(staged: list[tuple[Path, Path, Path, Still]], daemon: bool,
             for index, ((_document, out, stage, _shown), (data, report)) in enumerate(zip(group, answers)):
                 say("write", detail=out.name, count=[index, len(group)] if len(group) > 1 else None)
                 drawn.append(_written(document, stage, data, report, started))
-                if document in ids:
-                    drawn[-1]["document"] = os.fspath(ids[document])  # what was drawn, by the id it was named by
     return drawn
 
 

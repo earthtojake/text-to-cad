@@ -266,7 +266,13 @@ def _object(properties: dict[str, Any] | None = None, required: list[str] | None
 
 
 # What names a model, the one argument name every tool that takes one gives it (cad_show, cad_open).
-_SOURCE = {"type": "string", "description": "A CAD file's absolute path: a model's .xbf, which running its script writes, or any CAD file."}
+def _source_said() -> str:
+    from cad._cli.engine_verbs import _LINKED
+
+    return f"A CAD file's absolute path: a model's .xbf, which running its script writes, or any CAD file{_LINKED}."
+
+
+_SOURCE = {"type": "string", "description": _source_said()}
 # The tools the agent calls with a model or a view, whose arguments are checked against what they take
 # (``_arguments``): the host's own surfaces (``cad_file``, ...) are called with what the host sends.
 _AGENT_TOOLS = ("cad_open", "cad_show")
@@ -783,7 +789,7 @@ class Server:
         optional = [key for key in schema["properties"] if key not in required]
         takes = (f"{name} takes {' and '.join(required) or 'nothing'}"
                  + (f", optionally {' and '.join(optional)}" if optional else "")
-                 + ("; source is a CAD file's absolute path (a model's .xbf, which running its script writes)"
+                 + ("; source is a CAD file's absolute path (a model's .xbf, which running its script writes) or a link"
                     if "source" in schema["properties"] else "") + ".")
         said = _refusal(name, missing, unknown, takes)
         if "source" in missing:
@@ -793,7 +799,7 @@ class Server:
     # launches -----------------------------------------------------------------
 
     def _launch(self, model: str, *, surface: str | None = None) -> dict[str, Any]:
-        """The launch that shows ``model`` (absolute, or a document's id): the view browses from its folder, and
+        """The launch that shows ``model`` (an absolute path): the view browses from its folder, and
         adds the model to the library once it is on screen, as every CAD view does. Its document's read goes with
         it only where the page alone reads it (``_read``: a tool result's UI-only metadata, a show's sync)."""
         launch: dict[str, Any] = {"protocol": PROTOCOL, "page": "viewer", "model": model}
@@ -807,12 +813,10 @@ class Server:
         its first request is for the document's bytes; None where it does not read (the view reads it itself, and
         says why it cannot). It names a local path and a model's parameters: the page's alone, never in
         what an agent's tool answers the model (``_DOCUMENT_META``)."""
-        from cad._engine.ids import is_id
-
         try:
             app = self.app
             with app.serving(self.caller):
-                return app.read_document(model) if is_id(model) else app.read_document(path=model)
+                return app.read_document(path=model)
         except Exception as error:  # noqa: BLE001 - the view reads the document itself, and says why it cannot
             LOG.info("the launch of %s carries no read: %s", model, error)
             return None
@@ -868,26 +872,29 @@ class Server:
         launch["browser"] = link
 
     def _model_path(self, value: Any) -> str:
-        """An existing CAD file, from the absolute path a caller named, or from a document's id: the file the router
-        finds for it as every command finds one (``projects.locate``: a file it was named, the library's, a live
-        worker's ``.xbf`` or the one a build said of the id in the record, a project folder's), with nothing running.
-        Nothing is built."""
+        """An existing CAD file, from the absolute path a caller named, or from a link: the file it names on this
+        computer, as every command reads one (``engine_verbs.linked``). Nothing is built."""
         if not isinstance(value, str) or not value.strip():
             raise ToolFailed('Name the model in "source": a CAD file\'s absolute path (a model\'s .xbf, which running '
-                             "its script writes).", "no_path")
-        from cad._engine.ids import is_id
+                             "its script writes), or a link to one.", "no_path")
+        if value.startswith(("http://", "https://")):
+            from cad._cli.engine_verbs import linked
+            from cad._engine.addresses import web_link
+            from cad._cli.errors import Failure
 
-        if is_id(value):
-            app = self.app
-            with app.serving(self.caller):
-                found = app._file_of(value)
-            if found is None:
-                raise ToolFailed(f"no document {value} is held", "no_file")
-            return found
+            try:
+                named = str(linked(value))
+            except Failure as failure:
+                raise ToolFailed(str(failure), "no_file") from None
+            if named == value:
+                raise ToolFailed(f"{web_link(value)} is a web link, not a CAD file's: name the model by its "
+                                 "absolute path, or by a link to it: a page of this computer's viewer, or a cad.fun "
+                                 "page (https://cad.fun/p/<id>).", "not_cad")
+            value = named
         path = local_path(value)
         if not os.path.isabs(path):
-            raise ToolFailed(f"{value} is not an absolute path: name the model by its absolute path{no_drive(path)}.",
-                             "relative_path")
+            raise ToolFailed(f"{value} is not an absolute path: name the model by its absolute path, or by a link to "
+                             f"it{no_drive(path)}.", "relative_path")
         path = os.path.abspath(path)
         if not os.path.isfile(path):
             raise ToolFailed(f"No file at {path}.", "no_file")
@@ -921,9 +928,7 @@ class Server:
 
     def _tool_cad_tab(self, arguments, context):
         current = next((view.model for view in self.views.live(context.meta.get("threadId")) if view.model), None) or self._model
-        from cad._engine.ids import is_id
-
-        if current is not None and not is_id(current) and not os.path.isfile(current):
+        if current is not None and not os.path.isfile(current):
             current = None
         launch = self._launch(current, surface="tab") if current else self._home(surface="tab")
         return _text("CAD is open.", {"launch": launch})
@@ -1048,21 +1053,22 @@ class Server:
         return _text(f"Showing {model} in CAD.", {"delivered": 1, "view": view.id})
 
     def _browser_url(self, model: str | None = None) -> str:
-        """The web viewer's page of ``model`` (an absolute path or a document id), or of the home
-        without one: the engine's own (``browser.viewer_url``), started if none runs. Raises
+        """The web viewer's page of ``model`` (a CAD file's absolute path), or of the home without one: the engine's own (``browser.viewer_url``), started if none runs. Raises
         ``ViewerUnavailable`` where the engine can give none."""
         from .browser import viewer_url
 
         return (self._viewer_url or viewer_url)(model)
 
     def _open_in_browser(self, method: str, body: bytes) -> dict[str, Any]:
-        """``POST /api/local/browser/open`` with ``{"model": <path or id> | null}``, the card's Open in
-        browser: this process opens the web viewer's page of that document (the home's with none) in
-        the person's browser, through an owner-only redirect file so the page's token is on no
+        """``POST /api/local/browser/open`` with ``{"model": <id> | null}``, the card's Open in browser: ``model``
+        the id of the document the page shows, as its page's link and its reads carry it, whose file this route
+        finds (``locate``; 404 where none is), and this process opens the web viewer's page of that file (the
+        home's with none) in the person's browser, through an owner-only redirect file so the page's token is on no
         command line (``browser_open``) -- a host may not follow a link to a loopback page, and Codex
         does not. ``{"opened": true}``, or 503 in words where no page or no browser can be opened
         here (no display, a remote shell), when the card opens its launch's page (``browser``)
         through its host instead. The request names a document, never a URL."""
+        from cad._engine.ids import is_id
         from cad._viewer import browser_open
         from .browser import ViewerUnavailable
         from .tunnel import _result
@@ -1079,13 +1085,16 @@ class Server:
         except ValueError:
             return refused(400, "the body is not JSON")
         model = asked.get("model") if isinstance(asked, dict) else None
-        if model is not None and not isinstance(model, str):
-            return refused(400, "model is a path or a document id")
+        if model is not None and not is_id(model):
+            return refused(400, "model is the id of the document the page shows")
         cannot = browser_open.display_refusal()  # said before a page is asked of the engine
         if cannot is not None:
             return refused(503, cannot)
+        path = None if model is None else self.app._file_of(model)
+        if model is not None and path is None:
+            return refused(404, f"no file of document {model} is on this computer")
         try:
-            self._open_page(self._browser_url(model or None))
+            self._open_page(self._browser_url(path))
         except (ViewerUnavailable, browser_open.CannotOpen) as failure:
             return refused(503, str(failure))
         return _result(200, json_type, b'{"opened":true}')
@@ -1161,25 +1170,24 @@ class Server:
         text, and after it, where the tool answers its pictures (``cad_snapshot``), each picture the command wrote as
         image content (``pictures``). A refusal of the command's own (``{"ok": false, "error", "reason"}``, its failure contract) is an
         error result with that JSON. The source and the file it writes are named by absolute path, as every tool of
-        this server names a model; a document id or a share's link is the command's to read. The command's words go on
+        this server names a model; a link is the command's to read, as ``cad_open``'s (``engine_verbs.linked``). The command's words go on
         its standard input (``_COMMAND``), so an argument of any length reaches it whole; a process that cannot be
         started is the call's error, in words that say why. A call stopped (cancelled, or its session ended:
         ``_stop_calls``) ends its command at once, and answers that it was."""
         from cad._cli.errors import REASONS
-        from cad._engine.ids import is_id
 
         from .catalog import Refused, command_line, tool
 
         given = dict(arguments)
         for key in ("source", "dst"):
             value = given.get(key)
-            if not isinstance(value, str) or (key == "source" and (is_id(value.partition("#")[0])
-                                                                    or value.startswith(("http://", "https://")))):
+            if not isinstance(value, str) or (key == "source" and value.startswith(("http://", "https://"))):
                 continue
             path = local_path(value)
             if not os.path.isabs(path):
+                link = ", or by a link to it" if key == "source" else ""
                 raise ToolFailed(f"{name}: {key} {value} is not an absolute path: name it by its absolute "
-                                 f"path{no_drive(path)}.", "relative_path")
+                                 f"path{link}{no_drive(path)}.", "relative_path")
             given[key] = path
         try:
             words = command_line(name, given)

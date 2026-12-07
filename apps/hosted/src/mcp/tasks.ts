@@ -14,6 +14,7 @@ import { cancelBuild, getBuild, MAX_WAIT, startBuild } from "../api/builds";
 import type { BuildResult } from "../objects/runs";
 import { answered, INVALID_PARAMS, outcome, refused, routed, RpcError, type McpCall, type Structured, type ToolResult }
   from "./calls";
+import { whoOpens } from "./views";
 
 /** How long a call waits for a build's end, in seconds; a test shortens it. */
 export const waiting = { seconds: MAX_WAIT };
@@ -74,21 +75,24 @@ async function rowOf(call: McpCall, params: Structured): Promise<BuildRow> {
 
 // ---- cad_build ---------------------------------------------------------------------------------------------------
 
-/** The lines a build's result says: each model's line, then its document's link; each other file it wrote, its
- * link; what it left out; and why it failed. */
+/** The lines a build's result says: each model's line, then its document's link or why its file is not kept; each
+ * other file it wrote, its link; what it left out; and why it failed. */
 function lines(result: BuildResult): string {
   const said: string[] = [];
   const shown = new Set<string>();
   for (const model of result.models as { line?: string; document?: { name: string; link: string } | null;
-                                          error?: { message?: string } | null }[]) {
+                                          notice?: string | null; error?: { message?: string } | null }[]) {
     if (model.line) said.push(model.line);
     if (model.document) {
-      said.push(`  ${model.document.link}`);
+      said.push(`  ${model.document.link} (${whoOpens("document")})`);
       shown.add(model.document.name);
     }
+    if (model.notice) said.push(`  ${model.notice}`);
     if (model.error?.message && !model.line?.includes(model.error.message)) said.push(`  ${model.error.message}`);
   }
-  for (const file of result.files) if (!shown.has(file.name)) said.push(`wrote ${file.name}: ${file.link}`);
+  for (const file of result.files) {
+    if (!shown.has(file.name)) said.push(`wrote ${file.name}: ${file.link}${file.link ? ` (${whoOpens("document")})` : ""}`);
+  }
   for (const file of result.left_out) said.push(`left out ${file.name} (${file.reason})`);
   if (result.error) {
     said.push(`${result.state} (${result.error.reason}): ${result.error.message}`);

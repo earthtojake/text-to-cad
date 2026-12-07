@@ -64,7 +64,7 @@
    "isError": true,
    "structuredContent": {
     "ok": false,
-    "error": "{work}/cube.png is not a file cad dfm takes: it takes .xbf, .step, .stp, .stl, .glb, .3mf or .dxf",
+    "error": "{work}/cube.png is not a file cad dfm takes: it takes a file (.xbf, .step, .stp, .stl, .glb, .3mf or .dxf) or a link",
     "reason": "wrong_type"
    }
   }

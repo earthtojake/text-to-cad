@@ -105,8 +105,7 @@ its parts declare, its process's options refused once the document is read.
 
 **A B-rep's check is measured from its file: by its reader's kernel process, else by its caller.** The caller
 (the command, or `cad.dfm` in any Python) resolves the options and asks `api.check`: a STEP's or an xbf's file -- a
-model's handle or document id is its `.xbf` (`api._file_of`: the handle's own, else where the process finds the id,
-`api.LOCATE`, which the `cad` command sets to its library's files) -- is measured by the kernel process of the
+model's handle is its `.xbf` (`api._file_of`) -- is measured by the kernel process of the
 document's reader (`api._kernel_check`, `readers.kernel`, `kernel_child`: warm, holding the file's version it last
 read, held by the reader to the check's limits the caller sends, `api.kernel_limits`); where no reader can be had,
 in a process the caller starts and holds to those limits itself (`manufacturing._watched`, `checks.measure`).

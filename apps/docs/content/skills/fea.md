@@ -42,7 +42,7 @@ The solve writes into a folder:
 cad fea part.step --study study.json --out /tmp/bracket-load --json
 ```
 
-`cad fea` takes a model's id, or its `.xbf`. The first study installs netgen for the mesh and CalculiX for the solve. If the safety factor comes out under 3, the run meshes again at half the element size and the finer result is the one written.
+`cad fea` takes a model's `.xbf`. The first study installs netgen for the mesh and CalculiX for the solve. If the safety factor comes out under 3, the run meshes again at half the element size and the finer result is the one written.
 
 | File | What it holds |
 | --- | --- |

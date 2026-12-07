@@ -1,10 +1,11 @@
-"""Document names: an on-disk CAD file's path, or a document's id, and the id each names.
+"""Document names: an on-disk CAD file's path, and the id it is keyed by.
 
-Every verb, tool and ref names a document one of two ways: an on-disk CAD file by its path, or any
-document by its id (``ids``) -- a model's, which ``python script.py`` prints, or a file's. A Python
-script is never a document: nothing here reads, imports or builds one. A path is keyed by its
-canonical spelling (``ids.canonical``); ``#owner/element`` selects geometry inside the document.
-Nothing here reads, builds, or persists a model.
+Every verb, tool and ref names a document by its file's path (a model's, its ``.xbf``); a link names one too,
+read into its file before anything here sees it. A document's id (``ids``) is how the engine keys it within: a
+handle's, a page's, the server's (``key`` and ``document_id`` take one as it is). A Python script is never a
+document: nothing here reads, imports or builds one. A path is keyed by its canonical spelling
+(``ids.canonical``); ``#owner/element`` selects geometry inside the document. Nothing here reads, builds, or
+persists a model.
 """
 from __future__ import annotations
 
@@ -13,7 +14,7 @@ from pathlib import Path
 
 from cad._engine.ids import canonical, file_id, is_id
 
-__all__ = ["document_id", "is_id", "key", "parts", "split"]
+__all__ = ["document_id", "key", "parts", "web_link"]
 
 
 def key(value: str | os.PathLike) -> Path | str:
@@ -33,11 +34,10 @@ def document_id(value: str | os.PathLike) -> str:
 def parts(value: str | os.PathLike) -> tuple[str, str | None]:
     """``FILE#REF`` as ``(FILE, REF)`` as given, the ref None where there is none. A file's path may hold a
     ``#`` itself (a folder named ``project#1``): the file is the whole text where a file is there, else the
-    longest part of it before a ``#`` that is one; a document's id, or a path that names no file, ends at
-    the first ``#``."""
+    longest part of it before a ``#`` that is one; a path that names no file ends at the first ``#``."""
     text = os.fspath(value)
     head, separator, ref = text.partition("#")
-    if separator and not is_id(head):
+    if separator:
         at = len(text)
         while at >= 0:
             if os.path.isfile(os.path.expanduser(text[:at])):
@@ -46,7 +46,15 @@ def parts(value: str | os.PathLike) -> tuple[str, str | None]:
     return head, ref if separator else None
 
 
-def split(value: str | os.PathLike) -> tuple[str, str | None]:
-    """``FILE#REF`` as ``(the document's key, the ref)`` (``parts``); the ref None where there is none."""
-    source, ref = parts(value)
-    return str(key(source)), ref
+def web_link(text: str) -> str | None:
+    """``text`` as a refusal names it where it is a web link: by where it points, never by its query, which carries
+    the server's token in a page's link; None for any other text."""
+    if not text.lower().startswith(("http://", "https://")):
+        return None
+    from urllib.parse import urlsplit
+
+    try:
+        where = urlsplit(text)
+        return f"{where.scheme}://{where.netloc.rpartition('@')[2]}{where.path}"
+    except ValueError:
+        return text.partition("?")[0].partition("#")[0]

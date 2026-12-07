@@ -15,10 +15,9 @@ its atom is named now -- never picking one.
     ELEMENT   = NAME | ("face" | "edge" | "vertex") " " N    NAME: f:..., e:..., v:... (``ELEMENT_NAME``)
 
 ``FILE`` is the document, everything before the first ``#`` (JSON-quoted when it holds one, or a
-quote): an on-disk CAD file's absolute path, the last segments of its path, or a document's id
-(``ids``; a model's id, which ``python script.py`` prints, or a file's). A source given as a path,
-an id or a model must be that document (an absolute ``FILE`` the same file, a relative one the
-last segments of its path, an id that id). A script is never a ``FILE``. An occurrence is named by the labels on the
+quote): an on-disk CAD file's absolute path, or the last segments of its path (a model's, its ``.xbf``). A
+source given as a path or a model must be that document (an absolute ``FILE`` the same file, a relative one the
+last segments of its path). A script is never a ``FILE``. An occurrence is named by the labels on the
 way to it: ``hand/finger.2`` is the second component labelled ``finger`` of ``hand``, a label
 its siblings do not share needs no number (``hand/palm``), and an owner may start at any level
 (``finger.2``, ``palm``) when what it names is one occurrence -- or several of which one holds all
@@ -633,14 +632,7 @@ def _element_ref(root: Node, part: Node, kind: str, ordinal: int, name: str | No
 
 
 def _same_document(file: str, document: Path) -> bool:
-    """Whether a ref's ``FILE`` is the document: the same id, the same file, or the last segments
-    of its path. A document known by its id alone (a model's) is named by that id alone."""
-    from cad._engine.ids import file_id, is_id
-
-    if is_id(str(document)):
-        return file == str(document)
-    if is_id(file):
-        return file == file_id(document)
+    """Whether a ref's ``FILE`` is the document: the same file, or the last segments of its path."""
     given = Path(file).expanduser()
     if given.is_absolute():
         return os.path.normcase(str(given.resolve())) == os.path.normcase(str(document.resolve()))
@@ -656,7 +648,9 @@ def check_file(file: str | None, document: Path | None) -> None:
     if file is None or document is None:
         return
     if not _same_document(file, document):
-        raise RefError(f"the ref names {file}, not {os.path.basename(str(document))}")
+        from cad._engine.addresses import web_link
+
+        raise RefError(f"the ref's file is {web_link(file) or file}, not {os.path.basename(str(document))}")
 
 
 # --- a served document's structure (``cad inspect``) ----------------------------------------
@@ -682,10 +676,7 @@ def resolve_structure(structure: dict[str, Any], ref: str, document: Path | None
         held = prototypes[node.payload["prototype"]].get(f"{kind}Names") or {}
         return {int(ordinal): text for ordinal, text in held.items()}
 
-    from cad._engine.ids import is_id
-
-    shown = (os.path.basename(str(document)) if document is not None and not is_id(str(document))
-             else str(structure.get("name") or "the document"))
+    shown = os.path.basename(str(document)) if document is not None else str(structure.get("name") or "the document")
     folds = (lambda node: table(prototypes[node.payload["prototype"]]["key"])) if table is not None else None
     return resolve(root, selectors, _Names(named, lambda _node, _kind: None, folds), shown)
 

@@ -13,7 +13,8 @@ afterEach(() => {
 
 const MODEL = {
   model: "bracket.py::bracket", ok: true, state: "built", line: "built bracket.py::bracket cold in 2.76s: 1 part",
-  summary: { parts: 1 }, delta: null, xbf: "bracket.xbf", files: ["bracket.xbf"], sources: ["bracket.py"], error: null,
+  summary: { parts: 1 }, delta: null, xbf: "bracket.xbf", files: ["bracket.xbf"], sources: ["bracket.py"], notice: null,
+  error: null,
 };
 
 async function builder(scopes?: string[]) {
@@ -35,11 +36,22 @@ describe("cad_build", () => {
     expect(built.isError).toBeUndefined();
     const result = built.structuredContent!;
     expect(result).toMatchObject({ state: "done", name: "bracket.py", revision: 1, error: null });
-    const link = `${ORIGIN}/d/${result.files[0].id}`;
+    const link = result.files[0].link;
+    expect(link).toMatch(new RegExp(`^${ORIGIN}/p/[A-Za-z0-9_-]{22}$`));
     expect(result.models[0].document.link).toBe(link);
-    expect(text(built)).toBe(`${MODEL.line}\n  ${link}`);
+    expect(text(built)).toBe(`${MODEL.line}\n  ${link} (your own document: only you, signed in)`);
     const [sent] = await machine(ada).requests();
     expect(sent.files).toEqual({ "bracket.py": "print('bracket')", "plate.step": "plate" });
+  });
+
+  it("says of a model whose file was written outside the project that it is not kept", async () => {
+    const { ada, token } = await builder();
+    const notice = "bracket.py::bracket's file was written outside the project and is not kept: give it a path "
+      + "inside the project, or none";
+    await machine(ada).plan({ report: ran({ models: [{ ...MODEL, xbf: null, files: [], notice }] }) });
+    const built = await tool(token, "cad_build", { name: "bracket.py", code: "print('bracket')" });
+    expect(built.structuredContent).toMatchObject({ state: "done", files: [], models: [{ document: null, notice }] });
+    expect(text(built)).toBe(`${MODEL.line}\n  ${notice}`);
   });
 
   it("answers a failed build as an error, saying why", async () => {

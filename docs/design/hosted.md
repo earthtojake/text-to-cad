@@ -161,7 +161,7 @@ not, comes to at most its stored-bytes limit and one commit's worth more (`FREE_
 **Routes.** Every one of these is the caller's own account's; a bearer token reads and writes them, and the browser's
 session cookie only the documents' reads (their methods marked `cookie`). An `Entry` is `{id, name, kind, bytes,
 revision, created, updated, link, share, made_by}`: `bytes` is its document's own file's size, `link` its private page
-(`<origin>/d/<id>`, null for a module), `share` `{id, link, revision}` or null.
+(`<origin>/p/<id>`, null for a module), `share` `{id, link, revision}` or null.
 
 | Route | Scope | Answer |
 |---|---|---|
@@ -175,7 +175,7 @@ revision, created, updated, link, share, made_by}`: `bytes` is its document's ow
 | `POST /v1/uploads` | build | `{"name"}` → `{"url", "expires", "max_bytes"}`: an upload link, one use, 15 minutes, its token's SHA-256 kept in `OAUTH_KV` |
 | `PUT /v1/uploads/<token>` | public | The file's raw bytes (`Content-Length`, at most `MAX_BUILD_BYTES`): compressed into one gzip member, cut into 4 MiB packs as it comes, committed as a one-file manifest (the file at its base name, named for it) as the name's next revision; `201 Entry`. `410 gone` for a used, expired or unknown token, or one whose account was deleted |
 | `GET /v1/documents?cursor=&limit=` | read | `{"documents": [Entry], "next"}`: the account's documents (its files but its modules), the last changed first (`updated`, then `id`), 200 a page at most; `next` is the last one's place, which a cursor goes on from |
-| `GET /v1/documents/<id>/manifest` | read, owner | The current revision's manifest, `ETag: "<revision>"`, `Cad-Revision`; `304` to an `If-None-Match` of that revision |
+| `GET /v1/documents/<id>/manifest` | read, owner | The current revision's manifest, `ETag: "<revision>"`, `Cad-Revision`, and the file's name (`Cad-File-Name`, percent-encoded UTF-8); `304` to an `If-None-Match` of that revision |
 | `GET /v1/documents/<id>/packs/<pack>` | read, owner | A pack, `Cache-Control: private, max-age=31536000, immutable` |
 | `GET /v1/documents/<id>/zip` | read, owner | The current revision's files and source as a zip |
 
@@ -189,7 +189,7 @@ share's revision is kept as long as it pins it.
 
 | Route | Who | Answer |
 |---|---|---|
-| `POST /v1/shares` | build | `{"source": <name, id or /d/ link>, "with_source": true}` → `201` made, `200` moved: `{"id", "link": "<origin>/p/<id>", "zip": "<origin>/p/<id>.zip", "document", "revision"}`. A module is not shared (`400`) |
+| `POST /v1/shares` | build | `{"source": <name, link, or the id a push answered, as cad push sends it>, "with_source": true}` → `201` made, `200` moved: `{"id", "link": "<origin>/p/<id>", "zip": "<origin>/p/<id>.zip", "document", "revision"}`. A module is not shared (`400`) |
 | `GET /v1/shares` | read | `{"shares": [{"id", "link", "document", "name", "revision", "created", "updated"}]}`, the newest first |
 | `DELETE /v1/shares/<id>` | its owner's bearer, build | `204`; another account's is `404` |
 | `GET /v1/shares/<id>` | public | The pinned revision's manifest, without `source` where it was shared without it; `Cache-Control: no-store`, `Cad-Revision` |
@@ -210,7 +210,8 @@ was shared with its source each file of the source on its own, a module or a doc
 The packs are copied from the owner's in the service; a name taken is `409 conflict` (naming it) before anything is
 made. `201 {"folder", "files": [Entry], "modules": [{"name", "code"}], "left_out"}`: each module's text, 200,000
 characters at most (cut short, it says `"truncated": true`), so an agent can edit it and build it. An earlier share
-service's link is not cloned here (`400`: `cad clone` reads it on a computer), nor a document of one's own.
+service's link is not cloned here (`400`: `cad clone` reads it on a computer), nor a document of one's own: its
+link is no share's, `404` as any other, whose hint says a document of one's own is copied by building it again.
 
 ## The zip
 
@@ -234,7 +235,7 @@ its icon the service's (`brand/favicon.svg`), as on a document's and a share's p
 said cut where more follow), the last changed first, each a card or a row by its name, its kind and when it last
 changed, and a format's glyph for a picture (the service keeps none); no Starred, no projects and no star. The list is
 asked again every 30 s while the page is seen and at once when it is seen again. A card opens the document's page
-(`/d/<id>`), a page load; Search looks through the same list. A document's ⋯ adds what the account's page does to it:
+(`/p/<id>`), a page load; Search looks through the same list. A document's ⋯ adds what the account's page does to it:
 Copy share link and Stop sharing… where it is shared, and Delete…, each change asked first in a dialog and posted
 as `/account`'s own forms (`delete-share`, `delete-file`) from the page's origin, after which the list is read again.
 Making a share stays a computer's (`POST /v1/shares`, a bearer's).
@@ -259,15 +260,17 @@ them as it answers the account page's forms. A share's page has no foot and no a
 
 ## The pages of a document and a share
 
-`src/pages/viewer.ts` serves the viewer's built client (`ASSETS`, its `index.html`) at `GET /d/<id>`, a document of
-the account the browser is signed in to, and `GET /p/<id>`, a share, for anyone (`/p/<id>.zip` stays the share's zip).
-A browser with no session at `/d/<id>` (a bearer token is no browser) is sent to `/signin?next=/d/<id>`, which comes
-back. Each is marked in its head, after its base, as what it is (`<meta name="cad-page" content="document">`,
+`src/pages/viewer.ts` serves the viewer's built client (`ASSETS`, its `index.html`) at one path, `GET /p/<id>`, for
+what the id is (`idPage`): a share's id, the share's page, for anyone, the session never read (`/p/<id>.zip` stays
+the share's zip); else, for the browser signed in to the account that holds a document of that id (its session's
+cookie, read only here: a bearer token is no browser), the document's page. Any other answers one page of the
+service's own, `404` "Nothing is here": an id that is neither, a document of another account's, and any document's
+id asked by a browser signed in to none answer alike, so the page never says a private document exists; to a browser
+signed in to none it carries the link to sign in, `/signin?next=/p/<id>`, which comes back. Each page of the viewer
+is marked in its head, after its base, as what it is (`<meta name="cad-page" content="document">`,
 `content="share"`), as the home is: an engine serves its own page of a document at `/p/<id>` too, and marks none, so
-the client takes a page for the service's by its address and its mark together, never by the form of an id. The page
-is the same for every id of the form: whose the document is, and whether the share is there, the page's
-own reads say (the documents' routes answer `404` to anyone but the owner, and the shares' to a share deleted). A
-share's page is not, in two ways: a share that is down answers a plain page of the service's own, `410`, saying it is
+the client takes a page for the service's, and of which kind, by its mark, never by its address or the form of an
+id. A share's page carries more: a share that is down answers a plain page of the service's own, `410`, saying it is
 no longer available; and every other carries the link that reports it, `/report?share=/p/<id>`, written last in the
 body as a small fixed link with an inline stylesheet of its own (the policy takes inline styles), so the viewer's
 client knows nothing of it. It wears the viewer's palette, light or dark as the viewer is, and stands where nothing of
@@ -278,14 +281,15 @@ The viewer's dialogs and a phone's sheet come over it. The earlier service's pag
 page gets `<base href="/">` first in its head, as the build's asset URLs are relative and the page is two segments
 deep, and runs under the earlier share service's page policy (`default-src 'self'`, `script-src 'self'
 'wasm-unsafe-eval'` and each inline script by its hash, `connect-src 'self' data: blob:`, `frame-ancestors 'none'`,
-...) with `base-uri 'self'` in place of `'none'`; `Cache-Control: no-cache`.
+...) with `base-uri 'self'` in place of `'none'`; `Cache-Control: no-cache`. A page of `/p/<id>` the session's
+cookie chose, a document's or its not-found page, is `Cache-Control: private` with `Vary: Cookie` besides.
 
 The page (`apps/web`, `main.tsx`; its reader is `@cad/core`'s `openHosted`) reads a revision as a share is read now:
 the manifest (`GET /v1/documents/<id>/manifest` with the session's cookie, or `GET /v1/shares/<id>` with none), then
 the packs of the document's own file (`.../packs/<pack>`, which the browser keeps: a pack is immutable), then the
-document from its files as files in hand are read. A `/d/<id>` page follows rebuilds: while it is visible it asks for
+document from its files as files in hand are read. A document's page follows rebuilds: while it is visible it asks for
 the manifest every 3 s with `If-None-Match: "<revision>"` (`304` while current), and once as soon as it is seen again;
-a new revision is read behind the one on screen and replaces it when it is drawn. A `/p/<id>` page shows its pinned
+a new revision is read behind the one on screen and replaces it when it is drawn. A share's page shows its pinned
 revision and never asks again. The files a later revision names unchanged are never fetched again: they are read
 through the page's memory of files by their SHA-256.
 
@@ -404,7 +408,7 @@ answer a tar, `report.json` first, then each file it keeps at `out/<name>`.
 | Route | Request | Answer |
 |---|---|---|
 | `GET /health` | | `{"ok": true, "busy"}` |
-| `POST /run` | `{"module", "seconds", "max_bytes"}` and the files | The module run as `cad run <name>` runs it, in the image's one environment (`python -P -m cad._internal.program <name>`), in the working folder emptied and holding the files placed alone. `report.json`: `exit`, `seconds`, `warm`, each model's report (`model`, `ok`, `state` `built`, `cached` or `failed`, its run `line`, `summary`, `delta`, `xbf`, the `files` it wrote, the `sources` its build record names and its `error`: message, type, frames and the kernel's call), the `outputs` (each file of a document's kind the run wrote or changed, by digest against what was placed), `left_out` (any other file, by name), the last 20,000 characters of `stdout` and `stderr`, `error` (`timeout`, `cancelled`, `failed`, `too_large`) and the files a failed run's words name that were not placed (`missing`) |
+| `POST /run` | `{"module", "seconds", "max_bytes"}` and the files | The module run as `cad run <name>` runs it, in the image's one environment (`python -P -m cad._internal.program <name>`), in the working folder emptied and holding the files placed alone. `report.json`: `exit`, `seconds`, `warm`, each model's report (`model`, `ok`, `state` `built`, `cached` or `failed`, its run `line`, `summary`, `delta`, `xbf`, the `files` it wrote, the `sources` its build record names, its `notice`, the one line saying its file was written outside the working folder (an absolute path, or one that climbs out with `..`) and is not kept, and its `error`: message, type, frames and the kernel's call), the `outputs` (each file of a document's kind the run wrote or changed, by digest against what was placed), `left_out` (any other file, by name), the last 20,000 characters of `stdout` and `stderr`, `error` (`timeout`, `cancelled`, `failed`, `too_large`) and the files a failed run's words name that were not placed (`missing`) |
 | `POST /verb` | `{"argv", "seconds", "max_bytes"}` and the files | `cad ARGV` (`inspect`, `snapshot`, `dfm` or `export` alone) in the working folder: `exit`, `seconds`, `stdout`, `stderr`, its `json`, `outputs` (every file it wrote or changed), `error` |
 | `POST /stop` | | The run going stopped: `{"stopped"}` |
 
@@ -468,15 +472,19 @@ A build places the module, its inputs and every document the module's last build
 the module. Each document it wrote or changed is committed as its file's next revision, made by the build: a
 model's `.xbf` with its `source`, the module and each placed file its build record names. A module that raised
 keeps what it wrote before; a run stopped (`timeout`, `cancelled`) or past its bytes (`too_large`) keeps nothing,
-nor one past the account's stored bytes (`quota_exceeded`). A file whose name is not a name is in `left_out`. A
+nor one past the account's stored bytes (`quota_exceeded`). A file whose name is not a name is in `left_out`; a
+model whose own document (its `.xbf`) was written outside the project has no `document`, and its `notice` says
+so; a file derived from a kept `.xbf` written there is not kept and not said. A
 failed run's words that name a file of the account not given as an input say to name it in `inputs`. The result is
 `{"build", "state", "name", "revision", "seconds", "warm", "exit", "models", "files", "left_out", "stdout",
-"stderr", "error"}`, each model's report with its `document` (`id`, `name`, `revision`, `link`).
+"stderr", "error"}`, each file (`name`, `kind`, `revision`, `link`) and each model's report with its `document`
+(`name`, `revision`, `link`) named by its path in the account and its link, never a bare id.
 
 **Reads** (`src/api/verbs.ts`): `POST /v1/inspect`, `/v1/snapshot`, `/v1/dfm` and `/v1/export` (`cad:read`), each
 with its tool's input as the hosted server offers it (`src/mcp/tools.generated.json`), run in the account's queue
-and within the cap, the document placed at its name: the caller's own by name, id or `/d/` link, or any share's
-revision by its `/p/` link (placed at its base name). A module is no document. The answer is the command's JSON;
+and within the cap, the document placed at its name: any share's revision by its link, `<origin>/p/<id>` (placed at
+its base name), or the caller's own by its path in the account (`parts/bracket.xbf`) or its link of the same form;
+a bare id names none, refused `404` saying the two forms. A module is no document. The answer is the command's JSON;
 its own refusals (`wrong_type`, `invalid_argument`, `not_found`, `usage`) are `400` with their word, anything else
 it fails `422 failed`. A snapshot answers `{"report", "images": [{"name", "png"}]}` (base64, 8 pictures of 4 MiB at
 most); an export, `{"download": {"url", "expires", "name", "format", "bytes", "sha256"}, "said"}`.
@@ -633,7 +641,7 @@ does not answer). `/account` shows the same, each part a card, in the buttons an
 pages, its figures worded as the home's account menu words them (`amount`, `src/pages/account.ts`: the viewer's
 `usageAmount` rule, "34 MB of 1 GB", "12 min of 5 hr"); the account's files, by name, a
 page of `GET /v1/files` at a time (200, the next at `/account?files=<next>`), each with its size, when it changed
-and its `/d/<id>` link; its shares, each with what it pins and its `/p/<id>` link (a share does not expire); the
+and its `/p/<id>` link; its shares, each with what it pins and its `/p/<id>` link (a share does not expire); the
 computers and apps connected to it (`#apps`: the provider's grants of the account, 100 at most, a computer signed in
 by `cad login` as "cad", an app by its metadata document's host or else by the name it gave itself, said to be its
 own word), each with a Disconnect, which revokes that grant and every token of it; the
@@ -682,14 +690,14 @@ hint.
 
 | Tool | Scope | What |
 |---|---|---|
-| `cad_build` | build | `{"name", "code"?, "inputs"?}`: `POST /v1/builds`; or `{"build"}` alone, to wait for an earlier one. Its result (`BuildResult`), its text each model's line then its link; a build that failed or was cancelled is an error. `execution.taskSupport: "optional"` |
+| `cad_build` | build | `{"name", "code"?, "inputs"?}`: `POST /v1/builds`; or `{"build"}` alone, to wait for an earlier one. Its result (`BuildResult`), its text each model's line then its link, and who opens it ("your own document: only you, signed in"); a build that failed or was cancelled is an error. `execution.taskSupport: "optional"` |
 | `cad_inspect`, `cad_snapshot`, `cad_export`, `cad_dfm` | read | Listed from the catalogue as it gives them to the hosted server (`tools.generated.json`: titles, descriptions, annotations, the arguments marked `hosted` as the input schema), each its read's route. A snapshot answers `{"report"}`, each picture an `image` content item (PNG, base64) beside it; an export `{"download", "said"}` and a `resource_link` to the download |
-| `cad_open` | read | `{"source"}`: `{"link", "document", "name", "launch"}`: the caller's own document at `<ORIGIN>/d/<id>`, a share at its `/p/<id>`; its listing mounts the CAD app's page (`_meta.ui.resourceUri`, below), which `launch` starts on; its text says a view opens on the document with the answer where the app shows them, so nothing more is called to show it (`cad_show` is for another document later: one called before the page has loaded and synced finds no view), and gives the link for an app that does not |
-| `cad_show` | read | `{"source", "view"?}`: the view named, or the one heard from last, is asked to show it: `{"shown": true, "view"}`; with none open, `{"shown": false, "link"}`, its text "no view is open: call cad_open once, or give the person this link" |
-| `cad_list` | read | `{"prefix"?, "kind"?, "cursor"?}`: `GET /v1/files` |
-| `cad_delete` | build | `{"source"}`, a file of the caller's by name, id or `/d/` link, deleted as `DELETE /v1/files/<name>` deletes it: `{"deleted": <name>, "shares": <how many went with it>}` |
-| `cad_upload` | build | `{"name", "text"?, "content"?}`: the file put in the account as an upload link's PUT puts it (one gzip member cut into 4 MiB packs, a one-file manifest, the name's next revision; the names, kinds, commit size, stored bytes and files a push meets), answering its `Entry`, its text its link. With neither, `POST /v1/uploads`'s link: `{"name", "upload": {"url", "expires", "max_bytes"}}`, whose PUT answers the `Entry` (below) |
-| `cad_clone` | build | `{"link", "folder"?}`: `POST /v1/clone` |
+| `cad_open` | read | `{"source"}`: `{"link", "name", "launch"}`: the page, `<ORIGIN>/p/<id>`, of the caller's own document or of a share; its listing mounts the CAD app's page (`_meta.ui.resourceUri`, below), which `launch` starts on; its text says a view opens on the document with the answer where the app shows them, so nothing more is called to show it (`cad_show` is for another document later: one called before the page has loaded and synced finds no view), and gives the link for an app that does not, with who opens it ("a share: anyone with the link", or "your own document: only you, signed in": the link does not say) |
+| `cad_show` | read | `{"source", "view"?}`: the view named, or the one heard from last, is asked to show it: `{"shown": true, "view"}`; with none open, `{"shown": false, "link"}`, its text "no view is open: call cad_open once, or give the person this link", with who opens it as `cad_open` says it |
+| `cad_list` | read | `{"prefix"?, "kind"?, "cursor"?}`: `GET /v1/files`, each file by its path and its link (its `id` and its share's left out) |
+| `cad_delete` | build | `{"source"}`, a file of the caller's by its path or its link, deleted as `DELETE /v1/files/<name>` deletes it: `{"deleted": <name>, "shares": <how many went with it>}` |
+| `cad_upload` | build | `{"name", "text"?, "content"?}`: the file put in the account as an upload link's PUT puts it (one gzip member cut into 4 MiB packs, a one-file manifest, the name's next revision; the names, kinds, commit size, stored bytes and files a push meets), answering its `Entry` without its `id` or its share's, its text its link and who opens it (a module's, its path alone). With neither, `POST /v1/uploads`'s link: `{"name", "upload": {"url", "expires", "max_bytes"}}`, whose PUT answers the `Entry` (below) |
+| `cad_clone` | build | `{"link", "folder"?}`: `POST /v1/clone`, each file by its path and its link (its `id` and its share's left out) |
 | `cad_sync` | read | A view's own call (`_meta.ui.visibility: ["app"]`): `{"view", "document"?, "watch"?}` → `{"show", "revisions"}`: what `cad_show` asked of it since (once), and the current revision of each document of the account it watches (32 at most) |
 | `cad_http` | read | A view's own call (`_meta.ui.visibility: ["app"]`), the computer's shape: `{"method", "url", "headers"?, "body"?}` → `{"status", "headers", "body", "encoding"?}`, a read of the page's (below) answered as its route answers it |
 
@@ -697,8 +705,9 @@ hint.
 the server lists (`resources/list`, `resources/read`; the `resources` capability): the shell the computer's `cad mcp`
 serves (`apps/mcp`, `shell.html`), under the computer's URI form, `ui://cad/<build>/app.html`, its build the
 first 16 hex of the shell's SHA-256 (any build's URI reads as the current shell, so a view an app kept still opens). The
-shell takes `cad_open`'s `launch` (`{"protocol": 1, "page": "viewer", "surface": "agent", "model", "browser",
-"version"}`, `model` and `browser` the document's link) and loads the app through `cad_http` (`GET /app`): here the
+shell takes `cad_open`'s `launch` (`{"protocol": 1, "page": "viewer", "surface": "agent", "model", "kind",
+"browser", "version"}`, `model` and `browser` the document's link, `kind` what that page is of, `document` or
+`share`, which the link does not say; a `cad_show` the sync hands on carries its `kind` too) and loads the app through `cad_http` (`GET /app`): here the
 hosted app (`apps/mcp`'s `src/hosted/`, built as one module, `dist/hosted/app.js`), the shared viewer over one document
 or share, read as the web viewer's page of it reads it (`@cad/core`'s `openHosted`). It syncs once a second
 (`cad_sync`, the hosted shape above): a `cad_show` switches it; a new revision of the document it shows (a build) is
@@ -867,7 +876,8 @@ requests the account's, `cad._account.client`) speak the files' and shares' rout
 `PUT /v1/packs/<hex>` for those missing, `PUT /v1/files/<name>` with a `cad-file/1` manifest (a commit's
 `missing_packs` packed again and a `conflict` committed again, once each), and with `--share` `POST /v1/shares`. A
 clone downloads `/p/<id>.zip`, `/v1/documents/<id>/zip` with the bearer, or an earlier share's `/<id>.zip`, and asks
-`GET /v1/files` and `GET /v1/shares` whether the account owns what it cloned: of the configured remote's links, or
+`GET /v1/documents/<id>/manifest` once, and of no document of its own `GET /v1/shares`, whether the account owns
+what it cloned: of the configured remote's links, or
 another origin's where a sign-in is kept for it; a share of any other origin is cloned with no bearer. No route here
 redirects the bearer's requests; the client follows a redirect to another origin without it. The library keeps a push's file there
 (`remote`: its id, name, revision and share) and a clone's link (`origin`), so the next push of either commits to the

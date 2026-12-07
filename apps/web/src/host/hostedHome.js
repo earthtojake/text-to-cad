@@ -1,7 +1,7 @@
 /**
  * The hosted service's home, as the viewer's home reads it: its `/home` page, the documents of the account the browser
  * is signed in to, flat and the last changed first (no projects: an account's files are in no folders), each opening
- * at its own page (`/d/<id>`); the account itself (`/v1/account`), for the panel's foot; and what the home does to a
+ * at its own page (`/p/<id>`); the account itself (`/v1/account`), for the panel's foot; and what the home does to a
  * document, through the service's own routes for the browser. Everything is read from the page's own origin with the
  * session's cookie, the only credential the page has, on the routes that take it for a read (`GET /v1/documents`,
  * `GET /v1/account`).

@@ -1,6 +1,6 @@
 import { buildBoardRefToken, isBoardRefPath, parseBoardRefSelector, parseBoardRefToken } from '../lib/boardRefs.js';
 import { buildSchematicRefToken, isSchematicRefPath, parseSchematicRefSelector, parseSchematicRefToken } from '../lib/schematicRefs.js';
-import { buildCadRefToken, isDocumentId, isEngineRefFile, isEngineSelector, isLabelSelector, parseCadRefToken } from '../lib/cadRefs.js';
+import { buildCadRefToken, isEngineRefFile, isEngineSelector, isLabelSelector, parseCadRefToken } from '../lib/cadRefs.js';
 
 export { snapshotPacket, snapshotPacketText } from './snapshotPacket.js';
 
@@ -17,9 +17,6 @@ export function validatePromptReference(reference) {
     // A file is named by its absolute path, `/`-separated (`/a/b.step`, `C:/a/b.step`).
     requireValue(typeof resource.path === 'string' && /^(?:[A-Za-z]:)?\//.test(resource.path) && !/[\\\0]/.test(resource.path)
       && resource.path.replace(/^(?:[A-Za-z]:)?\//, '').split('/').every(part => part && part !== '.' && part !== '..'), 'file paths must be normalized and absolute');
-  } else if (resource.kind === 'cad-model') {
-    // A document the engine holds by its id alone (a model's): its id, never a path.
-    requireValue(isDocumentId(resource.path), 'model references name the document by its id');
   } else {
     requireValue(resource.kind === 'url' && typeof resource.url === 'string', 'unknown resource kind');
     let url; try { url = new URL(resource.url); } catch { /* Report the contract error below. */ }
@@ -28,11 +25,10 @@ export function validatePromptReference(reference) {
   requireValue(resource.revision === undefined || typeof resource.revision === 'string', 'revision must be a string');
   requireValue(reference.label === undefined || typeof reference.label === 'string', 'label must be text');
   if (target.kind === 'text-range') {
-    requireValue(resource.kind !== 'cad-model', 'a model has no text ranges');
     requireValue(position(target.start) && position(target.end), 'invalid text range');
     requireValue(target.end.line > target.start.line || (target.end.line === target.start.line && target.end.character >= target.start.character), 'range end precedes its start');
   } else if (target.kind === 'cad-selector') {
-    // A document the engine draws (an .xbf, a STEP, a model) is named in the engine's grammar; any
+    // A document the engine draws (an .xbf, a STEP) is named in the engine's grammar; any
     // other file by its renderer's labels (cadRefs.js).
     // A KiCad board or schematic in its references' grammar (`boardRefs.js`, `schematicRefs.js`).
     // A document named by its link (a shared model's page) has no file name to tell its grammar by: it is
@@ -130,7 +126,7 @@ export function parsePromptReference(text) {
   }
   const parsed = line ? parseCadRefToken(line) : null;
   if (!parsed || parsed.token.trim() !== line || !parsed.selectors.length) return null;
-  try { return validatePromptReference({ resource: { kind: isDocumentId(parsed.cadPath) ? 'cad-model' : 'workspace-file', path: parsed.cadPath }, target: { kind: 'cad-selector', selectors: parsed.selectors } }); }
+  try { return validatePromptReference({ resource: { kind: 'workspace-file', path: parsed.cadPath }, target: { kind: 'cad-selector', selectors: parsed.selectors } }); }
   catch { return null; }
 }
 
@@ -169,7 +165,7 @@ export function displayPath(path, folders) {
 
 /**
  * A document's address as a message names it: a file by its absolute path, or as `displayPath` names it by
- * `folders`; a model by its id; a document by its link (a shared model's page) as it is. A Quick Edit's
+ * `folders` (a model's, its .xbf); a document by its link (a shared model's page) as it is. A Quick Edit's
  * `File:` line and its snapshot packet's `input` are this one spelling.
  * @param {import('./types.js').ResourceRef} resource
  * @param {import('./types.js').PromptFolders | null} [folders]

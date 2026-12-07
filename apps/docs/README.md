@@ -74,8 +74,8 @@ draws it in the hero's background as a faint technical drawing, each part's fold
 with its hidden lines removed, and plays the clip slowed to a background's pace. The site and its
 checks read only that committed file;
 nothing in the docs app's build or `npm run check` reads the sample corpus. Refresh it
-by hand after changing the model: run its script, which prints its document id, then
-`cad export <id> apps/docs/public/hero/planetary.glb`. Preserve the `meshCycle`
+by hand after changing the model: run its script, which prints the `.xbf` it writes, then
+`cad export <that .xbf> apps/docs/public/hero/planetary.glb`. Preserve the `meshCycle`
 clip and verify playback before committing the refreshed GLB.
 
 ## The shape of the app

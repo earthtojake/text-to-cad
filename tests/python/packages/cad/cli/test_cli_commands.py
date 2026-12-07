@@ -196,12 +196,13 @@ class TheCommandTable(unittest.TestCase):
                                          {"ok": False, "error": f"no such file: {missing}", "reason": "not_found",
                                           **state})
         code, _, err = _run(["inspect", "robot.txt"])
-        self.assertEqual((code, err), (2, "cad inspect: robot.txt is not a file cad inspect takes: it takes .xbf, "
-                                          ".step, .stp, .glb, .urdf or .srdf\n"))
+        self.assertEqual((code, err), (2, "cad inspect: robot.txt is not a file cad inspect takes: it takes a file "
+                                          "(.xbf, .step, .stp, .glb, .urdf or .srdf) or a link\n"))
         # An .xml is no document type: a MuJoCo model's file, which its integration's command takes.
         code, _, err = _run(["inspect", "robot.xml"])
-        self.assertEqual((code, err), (2, "cad inspect: robot.xml is not a file cad inspect takes: it takes .xbf, "
-                                          ".step, .stp, .glb, .urdf or .srdf (cad mujoco check takes .xml and .mjcf)\n"))
+        self.assertEqual((code, err), (2, "cad inspect: robot.xml is not a file cad inspect takes: it takes a file "
+                                          "(.xbf, .step, .stp, .glb, .urdf or .srdf) or a link (cad mujoco check takes "
+                                          ".xml and .mjcf)\n"))
 
     def test_a_file_whose_path_holds_a_hash_is_its_type_s(self) -> None:
         """A folder or a file named with a '#' (project#1) is the file whole, as ``cad._engine.addresses.parts``
@@ -223,11 +224,11 @@ class TheCommandTable(unittest.TestCase):
         the skills' own form, and the help says the same -- never ``python SCRIPT.py``."""
         for argv, said in (
                 (["inspect", "part.py"], "part.py is a model's script, not a document: `cad run part.py` builds its "
-                                         "models, writes each one's .xbf and prints each one's id, which cad inspect "
+                                         "models, writes each one's .xbf and prints its path, which cad inspect "
                                          "takes"),
                 (["snapshot", "src/my part.py::part", "out.png"],
                  "src/my part.py::part is a model's script, not a document: `cad run 'src/my part.py'` builds its "
-                 "models, writes each one's .xbf and prints each one's id, which cad snapshot takes")):
+                 "models, writes each one's .xbf and prints its path, which cad snapshot takes")):
             with self.subTest(argv=argv):
                 code, out, err = _run(argv)
                 self.assertEqual((code, out), (2, ""))
@@ -235,7 +236,7 @@ class TheCommandTable(unittest.TestCase):
         # And the command that takes a file but is no verb's: the page it opens.
         code, out, err = _run(["viewer", "part.py"])
         self.assertEqual((code, out, err), (2, "", "cad viewer: part.py is a model's script, not a CAD file: `cad run "
-                                                   "part.py` builds its models and prints each one's id, and `cad viewer FILE.xbf` opens one\n"))
+                                                   "part.py` builds its models and prints each one's .xbf, and `cad viewer FILE.xbf` opens one\n"))
         from cad._cli.document_types import OPERATIONS, build_parser
         from cad._cli.verbs import build_parser as verb_parser
 
@@ -246,17 +247,19 @@ class TheCommandTable(unittest.TestCase):
         # A path, never an id, is what the help tells a person to give.
         self.assertEqual([text for text in helps if "cad run SCRIPT.py prints" in text], [])
 
-    def test_a_model_s_id_is_its_xbf_s_and_a_file_is_its_type_s(self) -> None:
-        """A model's document id is an xbf's source as its .xbf is; any other word is a file by its suffix."""
+    def test_a_model_is_its_xbf_and_a_file_is_its_type_s(self) -> None:
+        """A model's .xbf is an xbf's source; any other word is a file by its suffix, and a bare id is a word."""
+        from cad._cli.errors import Failure
         from cad._cli.verbs import resolve
 
-        ident = "0b4c5f1e-1a2b-4c3d-8e9f-0123456789ab"
-        self.assertEqual(("xbf", "export", None), resolve("export", [ident, "arm.glb"]))
-        self.assertEqual(("xbf", "interference", "interference"), resolve("inspect", [ident, "--interference"]))
+        self.assertEqual(("xbf", "export", None), resolve("export", ["arm.xbf", "arm.glb"]))
+        self.assertEqual(("xbf", "interference", "interference"), resolve("inspect", ["arm.xbf", "--interference"]))
+        with self.assertRaises(Failure):
+            resolve("export", ["0b4c5f1e-1a2b-4c3d-8e9f-0123456789ab", "arm.glb"])
         self.assertEqual(("step", "solve", None), resolve("fea", ["arm.STP"]))
         code, _, err = _run(["inspect", "arm"])
-        self.assertEqual((code, err), (2, "cad inspect: arm is not a file cad inspect takes: it takes .xbf, .step, "
-                                          ".stp, .glb, .urdf or .srdf\n"))
+        self.assertEqual((code, err), (2, "cad inspect: arm is not a file cad inspect takes: it takes a file (.xbf, "
+                                          ".step, .stp, .glb, .urdf or .srdf) or a link\n"))
         code, _, err = _run(["mujoco", "check", "arm.xbf"])
         self.assertEqual((code, err), (2, "cad mujoco check: arm.xbf is a xbf, not a file cad mujoco check takes (.xml "
                                           "or .mjcf): cad dfm takes it\n"))
@@ -324,26 +327,26 @@ class TheCommandTable(unittest.TestCase):
         self.assertEqual([call.args for call in export.call_args_list],
                          [(str(saved), dst) for dst in ("arm.step", "arm.stp", "arm.3mf", "arm.xml")])
 
-    def test_an_xbf_takes_a_model_by_its_id_or_saved_as_a_file(self) -> None:
-        """Every verb of an xbf takes the ``.xbf`` a model is saved as beside a document id: the file is told by its
-        suffix, as the registry reads one, where the operation's parser reads its source, and its help says so. A file
-        that is not there is refused before anything runs, as every type's is; a destination is no source."""
+    def test_an_xbf_takes_a_model_saved_as_a_file(self) -> None:
+        """Every verb of an xbf takes the ``.xbf`` a model is saved as: the file is told by its suffix, as the registry
+        reads one, where the operation's parser reads its source, and its help says so. A file that is not there is
+        refused before anything runs, as every type's is; a destination is no source."""
         from cad._cli.document_types import _refuse_other_type, build_parser
 
-        ident = "0b4c5f1e-1a2b-4c3d-8e9f-0123456789ab"
         with tempfile.TemporaryDirectory() as folder:
             saved = Path(folder) / "Arm.XBF"
             saved.write_bytes(b"")
             for operation in ("export", "snapshot", "inspect", "dfm", "interference", "solve", "ranges"):
                 with self.subTest(operation=operation):
-                    for source in (ident, str(saved), f"{saved}#arm/face 1"):
+                    for source in (str(saved), f"{saved}#arm/face 1"):
                         _refuse_other_type("xbf", operation, source)  # taken: no refusal
                     said = " ".join(build_parser("xbf", operation).format_help().split())
                     self.assertTrue("the .xbf file a model is saved as" in said or "a .xbf, .step or .stp" in said, said)
 
-    def test_an_xbf_reads_only_its_source_as_a_file_and_an_id_stays_the_model_s(self) -> None:
-        """A destination is no source: ``cad export ID out.xbf`` is the export of what the engine holds, however its
-        destination is spelled; and a file is handed on as the path it is."""
+    def test_an_xbf_reads_only_its_source_as_a_file_and_a_bare_id_is_no_source(self) -> None:
+        """A destination is no source: ``cad export arm.xbf share/arm.xbf`` exports the file it names, however its
+        destination is spelled, handed on as the path it is; a document's bare id names nothing, refused as any word
+        that is no file is."""
         from unittest import mock
 
         ident = "0b4c5f1e-1a2b-4c3d-8e9f-0123456789ab"
@@ -356,9 +359,10 @@ class TheCommandTable(unittest.TestCase):
         with tempfile.TemporaryDirectory() as folder, mock.patch("cad._cli.engine_verbs.answered", answered):
             saved = str(Path(folder) / "arm.xbf")
             Path(saved).write_bytes(b"")
-            self.assertEqual(_run(["export", ident, "share/arm.xbf"])[0], 0)
+            self.assertEqual(_run(["export", saved, "share/arm.xbf"])[0], 0)
             self.assertEqual(_run(["export", saved, "arm.glb"])[0], 0)
-        self.assertEqual(asked, [(ident, ["share/arm.xbf"], "cad export"), (saved, ["arm.glb"], "cad export")])
+            self.assertEqual(_run(["export", ident, "share/arm.xbf"])[:2], (2, ""))
+        self.assertEqual(asked, [(saved, ["share/arm.xbf"], "cad export"), (saved, ["arm.glb"], "cad export")])
 
     def test_a_types_own_option_before_its_file_is_no_file(self) -> None:
         """``--urdf robot.urdf`` is an SRDF check's own option, wherever it stands: the file it checks is the one the
@@ -376,6 +380,31 @@ class TheCommandTable(unittest.TestCase):
             code, said, _ = _run(["inspect", "--urdf", str(urdf), str(urdf), "--json"])
             self.assertEqual(2, code)
             self.assertIn("unrecognized arguments: --urdf", said)
+
+    def test_every_command_that_takes_a_document_says_it_takes_a_file_or_a_link_in_the_same_words(self) -> None:
+        # Its source's help, as `cad <verb> FILE --help` prints it, each type's and every verb's, an integration's
+        # operation on a document type's files, cad viewer's and cad push's: the one phrase, after the files.
+        import argparse
+
+        from cad.registry import INTEGRATIONS, by_extension
+        from cad._cli import document_types, integrations, verbs
+        from cad._cli.engine_verbs import _LINKED
+
+        def source(parser: argparse.ArgumentParser) -> str:
+            return next(action for action in parser._actions if not action.option_strings).help or ""  # noqa: SLF001
+
+        parsers = {f"cad {operation} FILE.{name}": document_types.build_parser(name, operation)
+                   for name in DOCUMENT_TYPES for operation in document_types.operations_of(name)}
+        parsers.update({f"cad {verb}": verbs.build_parser(verb) for verb in VERBS})
+        parsers.update({f"cad {name} {operation}": integrations.build_parser(name, operation)
+                        for name, entry in INTEGRATIONS.items() if not entry.deprecated
+                        for operation in entry.operation_names
+                        if any(by_extension(suffix) for suffix in entry.files_of(operation))})
+        parsers.update({f"cad {name}": cli.build_parser_for(name) for name in ("viewer", "push")})
+        self.assertIn("cad kicad drc", parsers)
+        for named, parser in parsers.items():
+            with self.subTest(named):
+                self.assertIn(_LINKED, source(parser))
 
 
 _MJCF = ('<mujoco model="arm"><worldbody><body name="a"><joint name="j" type="hinge" range="-90 90"/>'

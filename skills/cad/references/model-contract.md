@@ -20,7 +20,7 @@ files into a model, or working out why a run ran what it ran.
   so a script's `__main__` chooses, in plain Python (an argument, a loop), which models
   its run builds.
 - **The handle a call returns** has `.name` and `.report` (how it built) beside its id,
-  page, shape and export. `.shape` is brought into the calling process, and the kernel
+  shape and export. `.shape` is brought into the calling process, and the kernel
   loaded there, when it is first read and never before, so a script that only builds
   pays nothing for it. In a plain script (a check, a drawing) it is the tree a calling
   body reads, every part placed, named, coloured and given its material, without its
@@ -92,8 +92,8 @@ if __name__ == "__main__":
     assembly()
 ```
 
-- **A child builds in the same run** and keeps its own document and id, which every
-  command answers. Its `.shape` is what its body returned, before the caller placed or
+- **A child builds in the same run** and keeps its own document and `.xbf`, which every
+  command takes. Its `.shape` is what its body returned, before the caller placed or
   labelled it. Called twice it is built once, each call a new placement of the one
   result; called only to save its `.xbf`, it is a bare call.
 - **A jointed child brings its mechanism**: its joints, states and sequences are in the
@@ -257,8 +257,8 @@ def rig():
 
 ## Documents and workers
 
-- **The id names the model, not a state of it.** It is that of the model's `.xbf`
-  (`bracket.id`, without a call), which is named for the function or for
+- **The `.xbf` names the model, not a state of it.** The handle's id is that file's
+  (`bracket.id`, without a call), and the file is named for the function or for
   `@xbf(name="bracket")`. A renamed function is a new document, and two models of one
   name in a folder, in one script or two, save one file and are one document, the last
   one built: nothing refuses it.
@@ -267,8 +267,8 @@ def rig():
   prints the closure). A file derived from a document (a simulator's description, a GLB
   beside a film) that records the key can tell whether the document has been built from
   other sources since. The key is `None` where the model's code cannot be keyed.
-- **A document is its `.xbf`**, across restarts: its id answers every command as
-  last built while the file is there, and with the file gone the id names nothing: run its
+- **A document is its `.xbf`**, across restarts: it answers every command as
+  last built while the file is there, and with the file gone nothing does: run its
   script again. cad keeps no other copy of it, so to be rid of a document is to delete its
   file. Delete only what the person asked to delete.
 - **A shape with no script** (a notebook cell, a REPL, a script that only holds a

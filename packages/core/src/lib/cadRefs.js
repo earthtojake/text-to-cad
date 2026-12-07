@@ -1,5 +1,5 @@
-// Two kinds of ref. Every document the engine draws -- an `.xbf`, a STEP (`.step`, `.stp`), a
-// document the engine holds by its id -- is named in the engine's own grammar, at the end of this
+// Two kinds of ref. Every document the engine draws -- an `.xbf`, a STEP (`.step`, `.stp`) -- is
+// named in the engine's own grammar, at the end of this
 // module ("The engine's grammar"), the one `cad inspect` and `select` read. Any other file the
 // viewer draws (a robot description, a mesh, a drawing) names what is picked by its renderer's own
 // name for it, a plain label a selector (`robot.urdf#upper_arm`, `bracket.dxf#h2F`, `part.glb#glb:3`).
@@ -101,7 +101,7 @@ export function buildCadRefToken({ cadPath = "", selector = "", selectors, engin
 
 // ---- The engine's grammar -----------------------------------------------------------------------
 //
-// A document the engine draws (an `.xbf`, a STEP, a document by its id) is named as the engine names
+// A document the engine draws (an `.xbf`, a STEP) is named as the engine names
 // it, in the grammar `cad inspect` and `select` read: cad/_engine/refs.py's `parse`, mirrored
 // here case for case. The `refCases` of cadRefs.parity.json are asserted against both parsers, and
 // its `spellingCases` against `spellEngineRefs` here and the resolution `cad inspect` runs there.
@@ -130,8 +130,8 @@ const isBlank = character => character === " " || character === "\t";
 const DOCUMENT_ID_RE = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/;
 
 /**
- * Whether `value` is a document's id (`cad._engine.ids`): a lower-case canonical UUID, as the
- * engine prints it -- a model's, or a file's. A ref's FILE may be one.
+ * Whether `value` is a document's id (`cad._engine.ids`): a lower-case canonical UUID, as a page's address
+ * (`/p/<id>`) holds it. No ref's FILE is one: a ref names its document by its file.
  */
 export function isDocumentId(value) {
   return typeof value === "string" && DOCUMENT_ID_RE.test(value);
@@ -139,12 +139,10 @@ export function isDocumentId(value) {
 
 /**
  * Whether a file's refs are the engine's grammar: every document the engine draws -- an `.xbf`, its
- * own document; a STEP (`.step`, `.stp`), which it reads and serves as one; a document it holds by its
- * id (a model's).
+ * own document (a model's); a STEP (`.step`, `.stp`), which it reads and serves as one.
  */
 export function isEngineRefFile(path) {
-  const text = String(path || "").trim();
-  return isDocumentId(text) || ENGINE_REF_FILE_RE.test(text);
+  return ENGINE_REF_FILE_RE.test(String(path || "").trim());
 }
 
 // A JSON string starting at `at` (a quote), read as Python's `raw_decode` reads one: its value and

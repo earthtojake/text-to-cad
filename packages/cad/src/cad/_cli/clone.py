@@ -2,8 +2,8 @@
 of this computer's, and the file added to its library with the link it came from (``cad._share.sharing``; the
 engine's **Sharing**): ``cad push``'s match.
 
-LINK is a share's link (``<origin>/p/<id>``, or its files' ``<origin>/p/<id>.zip``), a document's of the signed-in
-account's (``<origin>/d/<id>``: a sign-in, else ``signin_required`` naming ``cad login``), or an earlier share
+LINK is a page's link (``<origin>/p/<id>``): a share's, or its files' ``<origin>/p/<id>.zip``, or a document's of the
+signed-in account's, which only the account tells apart from a share's, asked once (``_owner``); or an earlier share
 service's link (``<origin>/<id>``) while it lives. This process downloads the link's zip (``sharing.download``:
 ``<origin>/p/<id>.zip``, ``<origin>/v1/documents/<id>/zip`` with the account's token, ``<origin>/<id>.zip``), as
 ``cad push`` uploads, so an agent app's sandbox sees the connection and its network rules apply; the server is never
@@ -31,7 +31,7 @@ Nothing is run, and nothing is built: the next steps it prints are ``cad viewer 
 document as it was pushed, and, of a model with its source, the ``cad run`` that builds it again, for the person to
 run once they have read its code. The document goes into the library with its origin (``sharing.origin_record``):
 the link, and whether the signed-in account owns it -- a document's link always, a share's where the account's shares
-list it (``GET /v1/shares``) -- with the document's id and name there, so that a push of the file commits to that
+list it -- with the document's id and name there, so that a push of the file commits to that
 document again (``cad push``, ``cad run --share``) and any other push makes a file of its own; asked of the running
 server as ``cad push`` keeps a push, so that it is among the viewer's Recents and the link names it here wherever cad
 takes a document (``sharing.copy_of``). ``--json`` answers in one object.
@@ -63,8 +63,8 @@ DESCRIPTION = (
     "settings or instructions, a file Python or a loader runs unread) is refused whole and nothing is written. A "
     "source is its author's code: any command run in that folder runs it, and its matching the record proves only "
     "that it is what the record, also its author's, names; read it before running anything there. LINK is a share's "
-    "link (https://cad.fun/p/<id>), its files' link (<link>.zip), your own document's (https://cad.fun/d/<id>, "
-    "signed in), or an earlier share link (https://cad.fun/<id>) while it lives. It runs nothing: it says what it "
+    "link (https://cad.fun/p/<id>), its files' link (<link>.zip), your own document's (the same form, signed in), or "
+    "an earlier share link (https://cad.fun/<id>) while it lives. It runs nothing: it says what it "
     "wrote, the command that shows it and, of a model with its source, the one that builds it again. It adds the "
     "file to the library with the link it came from, so it is among the viewer's Recents and the link names it here "
     "wherever cad takes a document; a push of a clone of your own document commits to that document again, any "
@@ -124,54 +124,46 @@ def _refused_folder(folder: Path) -> None:
         raise Failure(f"{folder} is a file: clone into a new folder, or an empty one", "invalid_argument")
 
 
-def _owner(link: Any, waiting: Any) -> tuple[str, str] | None:
-    """Of a link the signed-in account owns, its document's id and its file's name there; None for any other. A
-    document's link (``/d/<id>``) needs the sign-in (``signin_required``, naming ``cad login``) and is the account's
-    or no one's (``not_found``): the account's files are paged through for its name. A share's is the account's where
-    the account is signed in and its shares list it (``GET /v1/shares``); where the account cannot be asked, the share
-    is cloned as anyone's. The account is the link's origin's alone (``client.credential``): ``CAD_TOKEN`` where it is
-    the configured remote, else a sign-in kept for it, and never over plain http to another computer; a share of any
-    other origin is cloned as anyone's, nothing of the account sent there, and a document's link there needs a sign-in
-    to it."""
-    from urllib.parse import urlencode
+def _owner(link: Any, waiting: Any) -> tuple[Any, tuple[str, str] | None]:
+    """What a link is, and of one the signed-in account owns, its document's id and its file's name there. A page's
+    link (``/p/<id>``) is a share's or a document's of the account's own, which its address does not say: where the
+    account is signed in to the link's origin (``client.signed_in``), one request asks it for its document of the id
+    (``Remote.document_name``) -- a document (``kind`` ``document``), its owner's alone, its zip read with the
+    account's token -- and of none, its shares (``GET /v1/shares``) for a share of its own. A sign-in that has ended
+    or a token refused is said as such, naming ``cad login`` (``client.request``), and any other refusal of the first
+    request, or no answer to it, is said too: never a share's download in its place. Signed out, nothing is asked: the
+    link is a share, cloned as anyone's. The account is the link's origin's alone (``client.credential``):
+    ``CAD_TOKEN`` where it is the configured remote, else a sign-in kept for it, and never over plain http to another
+    computer; a link of any other origin is cloned as anyone's share, nothing of the account sent there."""
+    from dataclasses import replace
 
     from cad._account import client
     from cad._cli.errors import Failure
     from cad._share import sharing
 
-    remote = sharing.Remote(link.origin, waiting)
-    if link.kind == "document":
-        client.credential(link.origin)
-        cursor = None
-        while True:
-            query = urlencode({"limit": 200, **({"cursor": cursor} if cursor else {})})
-            try:
-                _status, page = remote.ask("GET", f"/files?{query}", "the account's files")
-            except sharing.Unreachable as error:
-                from cad._cli.push import _unreached
-
-                raise Failure(_unreached(link.origin, error)) from None
-            except sharing.Refused as refusal:
-                raise Failure(f"{client.host(link.origin)} refused the account's files ({refusal.status}): "
-                              f"{refusal.error}" + (f"; {refusal.hint}" if refusal.hint else "")) from None
-            for entry in page.get("files") or ():
-                if isinstance(entry, dict) and entry.get("id") == link.id and isinstance(entry.get("name"), str):
-                    return link.id, entry["name"]
-            cursor = page.get("next")
-            if not isinstance(cursor, str) or not cursor:
-                raise Failure(f"{link.view} is no document of this account's: a document's link is its owner's "
-                              "alone, signed in; a share's link (/p/<id>) is anyone's", "not_found")
     if link.kind != "share" or not client.signed_in(link.origin):
-        return None
+        return link, None
+    remote = sharing.Remote(link.origin, waiting)
+    try:
+        name = remote.document_name(link.id)
+    except sharing.Unreachable as error:
+        from cad._cli.push import _unreached
+
+        raise Failure(_unreached(link.origin, error)) from None
+    except sharing.Refused as refusal:
+        raise Failure(f"{client.host(link.origin)} refused {refusal.what} ({refusal.status}): {refusal.error}"
+                      + (f"; {refusal.hint}" if refusal.hint else "")) from None
+    if name is not None:
+        return replace(link, kind="document"), ((link.id, name) if name else None)
     try:
         _status, said = remote.ask("GET", "/shares", "the account's shares")
     except (sharing.Unreachable, sharing.Refused, Failure):
-        return None
+        return link, None
     for share in said.get("shares") or ():
         if isinstance(share, dict) and share.get("id") == link.id and isinstance(share.get("document"), str) \
                 and isinstance(share.get("name"), str):
-            return share["document"], share["name"]
-    return None
+            return link, (share["document"], share["name"])
+    return link, None
 
 
 def _clone(given_link: str, given: str | None, *, as_json: bool, prog: str) -> int:
@@ -183,9 +175,8 @@ def _clone(given_link: str, given: str | None, *, as_json: bool, prog: str) -> i
     link = sharing.link_of(given_link)
     if link is None:
         # Not said back: a mistyped link may still hold a share's id.
-        raise Failure("that is no link cad clone takes: a share's link is <origin>/p/<id>, its files' "
-                      "<origin>/p/<id>.zip, your own document's <origin>/d/<id>, and an earlier share's "
-                      "<origin>/<id>", "invalid_argument")
+        raise Failure("that is no link cad clone takes: a share's link, and your own document's, is <origin>/p/<id>, "
+                      "a share's files' <origin>/p/<id>.zip, and an earlier share's <origin>/<id>", "invalid_argument")
     mine = sharing.made_here(link)
     if mine is not None:
         return _local(mine, link, given, as_json=as_json)
@@ -198,23 +189,22 @@ def _clone(given_link: str, given: str | None, *, as_json: bool, prog: str) -> i
             print(f"{prog}: {link.origin} asks this computer to wait {seconds:.0f} seconds: waiting",
                   file=sys.stderr, flush=True)
 
-    owned = _owner(link, waiting)
-    token = None
-    if link.kind == "document":
-        from cad._account import client
+    from cad._account import client
 
-        token = client.credential(link.origin).token
+    link, owned = _owner(link, waiting)
+    token = client.credential(link.origin).token if link.kind == "document" else None
     shown = given if given is not None else "its folder"
     with tempfile.TemporaryFile() as archive:
         try:
             document = sharing.download(link, archive, token=token, waiting=waiting)
         except sharing.Refused as refusal:
             if refusal.status == 404:
-                raise Failure("This shared model has expired or was deleted." if link.kind != "document" else
-                              f"{link.view} is no document of this account's.", "not_found") from None
+                raise Failure(f"{link.view} is no document of this account's." if link.kind == "document" else
+                              "This shared model has expired or was deleted." + (
+                                  "" if link.kind == "legacy" or client.signed_in(link.origin) else
+                                  " A document's own link is cloned by its owner, signed in: cad login."),
+                              "not_found") from None
             if refusal.status == 401:
-                from cad._account import client
-
                 raise client.signin_required(link.origin) from None
             raise Failure(f"{link.origin} refused {refusal.what} ({refusal.status}): {refusal.error}"
                           + (f"; {refusal.hint}" if refusal.hint else "")) from None

@@ -71,8 +71,8 @@ class RootExports(unittest.TestCase):
         self.assertTrue(cad.xbf.export.__doc__.endswith(inspect.cleandoc(api.export.__doc__)))
 
     def test_a_types_operations_take_its_own_sources_alone(self):
-        """A source of another type is refused by name before anything runs (law 23): a file of another type, a
-        model's id given to a file's type, and any file given to ``cad.xbf`` but the one a model is saved as."""
+        """A source of another type is refused by name before anything runs (law 23): a file of another type, and
+        any file given to ``cad.xbf`` but the one a model is saved as; a bare id is a word that names no file."""
         ident = "0b4c5f1e-1a2b-4c3d-8e9f-0123456789ab"
         anyone = "the verbs (cad.export, cad.inspect, ...) take a file of any type"
         for call, said in (
@@ -80,13 +80,35 @@ class RootExports(unittest.TestCase):
                 (lambda: cad.xbf.inspect("arm"), "cad.xbf takes a model's handle or the .xbf file a model is saved as, "
                                                  "not 'arm'"),
                 (lambda: cad.step.export("share/arm.xbf", "arm.glb"), f"share/arm.xbf is a xbf, not a step: {anyone}"),
-                (lambda: cad.step.export(ident, "arm.glb"), f"{ident} is a model's document id, not a .step file: the "
-                                                            "verbs (cad.export, cad.inspect, ...) take it as it is"),
+                (lambda: cad.step.export(ident, "arm.glb"), f"{ident} is no document: an export reads an .xbf, a "
+                                                            ".step or a mesh (.glb, .stl, .3mf)"),
                 (lambda: cad.stl.export("part.glb", "part.3mf"), f"part.glb is a glb, not a stl: {anyone}")):
             with self.subTest(said=said):
                 with self.assertRaises(ValueError) as refused:
                     call()
                 self.assertEqual(str(refused.exception), said)
+
+    def test_a_verb_takes_no_bare_id_and_says_a_link_by_where_it_points_never_its_token(self):
+        """A bare id is no source of a verb's; a link is the command's to read (``cad inspect LINK``), so a verb
+        refuses one by name, with none of its query: a page's link carries the viewer's token."""
+        from cad._engine import api
+
+        ident = "0b4c5f1e-1a2b-4c3d-8e9f-0123456789ab"
+        with self.assertRaisesRegex(ValueError, f"^cad.inspect takes a model's handle, or a .* file, not '{ident}'$"):
+            cad.inspect(ident)
+        page = f"http://127.0.0.1:3245/p/{ident}"
+        link = f"{page}?token=secret"
+        for name, call in (("cad.inspect", lambda: cad.inspect(link)), ("cad.export", lambda: cad.export(link, "a.glb")),
+                           ("cad.snapshot", lambda: cad.snapshot(link, "a.png")), ("cad.dfm", lambda: cad.dfm(link)),
+                           ("cad.fea", lambda: cad.fea(link)), ("cad.step.export", lambda: cad.step.export(link, "a.glb")),
+                           ("api.export", lambda: api.export(link, "a.glb")), ("api.inspect", lambda: api.inspect(link)),
+                           ("api.snapshot", lambda: api.snapshot(link, "a.png")),
+                           ("a job's input", lambda: cad.snapshot(job={"input": link, "outputs": ["a.png"]}))):
+            with self.subTest(name), self.assertRaises(ValueError) as refused:
+                call()
+            self.assertIn(page, str(refused.exception))
+            self.assertNotIn("secret", str(refused.exception))
+            self.assertRegex(str(refused.exception), r"(`cad \w+`|the cad command) reads a link\)?$")
 
     def test_cad_model_is_a_model_held_or_saved_and_its_operations_run_on_the_file_as_the_file_s(self):
         """``cad.xbf``'s operations take the ``.xbf`` a model is saved as, as ``cad inspect arm.xbf`` does: the source
@@ -98,8 +120,10 @@ class RootExports(unittest.TestCase):
         from cad._engine import api
 
         ident = "0b4c5f1e-1a2b-4c3d-8e9f-0123456789ab"
-        self.assertEqual([refuse_other("xbf", source) for source in (ident, "share/arm.xbf", "ARM.XBF", None)],
-                         ["xbf", "xbf", "xbf", "xbf"])
+        self.assertEqual([refuse_other("xbf", source) for source in ("share/arm.xbf", "ARM.XBF", None)],
+                         ["xbf", "xbf", "xbf"])
+        with self.assertRaisesRegex(ValueError, f"the .xbf file a model is saved as, not '{ident}'$"):
+            refuse_other("xbf", ident)
         for name, rest in (("export", ("arm.glb",)), ("inspect", ()), ("snapshot", ("arm.png",))):
             with self.subTest(operation=name), mock.patch.object(api, name, return_value="done") as verb:
                 # An operation binds the engine's verb when it is made: a fresh one here (``verbs._make``).
@@ -109,9 +133,8 @@ class RootExports(unittest.TestCase):
                 verb.assert_called_once_with("share/arm.xbf", *rest)
         with mock.patch.object(api, "check", return_value={"unmeasured": {"message": "gone", "code": "stopped"}}) as check:
             cad.inspect("share/arm.xbf", interference=True)
-            cad.inspect(ident, interference=True)
         self.assertEqual([(call.args[0], call.args[1]["type"]) for call in check.call_args_list],
-                         [("share/arm.xbf", "xbf"), (ident, "xbf")])
+                         [("share/arm.xbf", "xbf")])
 
     def test_model_read_reads_the_file_a_model_is_saved_as_and_refuses_any_other_by_name(self):
         """``xbf.read`` is the engine's one reader of an ``.xbf`` (``cad._engine.read_xbf``), the kernel's

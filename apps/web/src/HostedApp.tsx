@@ -24,11 +24,11 @@ type HostedWorkspace = ReturnType<typeof hostedWorkspace>;
 
 /**
  * The page's history over the service's own pages, each a page load of its own: the home at `/home`, a document at
- * `/d/<id>` (the one on screen at the page's own address, as the view names it by its file). Going elsewhere is the
+ * `/p/<id>` (the one on screen at the page's own address, as the view names it by its file). Going elsewhere is the
  * browser going there; nothing moves in place, so the browser's Back and Forward are the history.
  */
 export function hostedHistory(step: ViewStep, here: string, go: (href: string) => void = href => window.location.assign(href)): HistoryPort {
-  const hrefOf = (to: ViewStep) => (to.document ? (to.document === step.document ? here : `/d/${encodeURIComponent(to.document)}`) : HOME_PATH);
+  const hrefOf = (to: ViewStep) => (to.document ? (to.document === step.document ? here : `/p/${encodeURIComponent(to.document)}`) : HOME_PATH);
   return { current: () => step, subscribe: () => () => {}, go: to => go(hrefOf(to)), hrefOf };
 }
 
@@ -109,7 +109,7 @@ function useLibrary(workspace: HostedWorkspace, onSignedOut: () => void): Librar
 }
 
 /**
- * The hosted service's pages of an account's own: its home (`/home`: `client` null) and a document of it (`/d/<id>`,
+ * The hosted service's pages of an account's own: its home (`/home`: `client` null) and a document of it (`/p/<id>`,
  * its `client`), the viewer's own home and sidebar over the account (`hostedWorkspace`: its documents, flat, the last
  * changed first, no projects), and the account in the sidebar's foot beside Settings (`readAccount`: who, what it used,
  * its page, Sign out). A document opens at its own page and the logo, the service's mark, goes home, each a page load. What else the page

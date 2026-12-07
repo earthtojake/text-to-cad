@@ -37,10 +37,10 @@ this app. The Python wheel consumes only the production build.
 src/
   App.tsx               the CadViewer's browser host: URL, history, addresses, title, appearance, the file menu and the library
   BundleApp.tsx         the host of a share: its document alone, read from its files, with no engine
-  HostedApp.tsx         a hosted service's pages of an account's own: its home (/home) and a document (/d/<id>)
+  HostedApp.tsx         a hosted service's pages of an account's own: its home (/home) and a document (/p/<id>)
   SharePage.tsx         a share's pages that are no view: why it did not open, and its delete page
   main.tsx              host/client bootstrap and cleanup, and the choice between the engine's page, a hosted
-                        service's (`/home`, `/d/<id>`, `/p/<id>`) and a share's (`/<share>`)
+                        service's (`/home`, `/p/<id>`) and a share's (`/<share>`)
   StartingView.tsx      the page while it asks its server what it is: the app's own frame, inert
   host/                 browser clipboard, prompt delivery, Settings' links, reload under a new server
   persistence/          the tab record in sessionStorage
@@ -129,8 +129,8 @@ is said in one line), registers each FILE (an
 on-disk CAD file, or a share's link, this computer's copy of it) by its id, prints its page's URL
 (`/p/<id>`, a line each; the home's, `/`, with none), opens the first in the browser, and exits. `--json` prints the launch
 record without opening a browser; `--no-open` prints only the URL. A FILE that is not there (`not_found`), or that is
-no CAD file -- a model's script among them, which `cad run` builds and prints the id of (`wrong_type`) -- is refused
-before the viewer service is asked, exit 2, as an id the viewer service does not hold is (`not_found`); under `--json` a failure is
+no CAD file -- a model's script among them, which `cad run` builds and prints the `.xbf` of (`wrong_type`) -- is refused
+before the viewer service is asked, exit 2; under `--json` a failure is
 the `cad` command's one `{"ok": false, "error", "reason"}` document on stdout. There is no
 foreground viewer server and no `--detach` or `viewer stop`. `cad stop` stops
 the viewer service and every worker; never stop a viewer service you did not start.
@@ -237,12 +237,12 @@ ids): they change with the build, so the service computes them from the `index.h
 ## A hosted document
 
 The hosted service keeps an account's files as revisions, each a manifest of the share's form, not sealed
-(`cad-file/1`), and the packs it names, and serves this same built client at `/d/<id>` (a file of the account the
-browser is signed in to; a browser signed in to none is sent to the service's sign-in first) and `/p/<id>` (a share
-of one revision, for anyone), with `<base href="/">` added so the build's relative asset URLs resolve from the root.
-Each is marked as what it is (`<meta name="cad-page" content="document">`, `content="share"`, which the service writes
-in its head), and `main.tsx` takes a page for a hosted one by its address (`readHostedAddress`, `@cad/core/client`) and
-that mark together (`src/host/hosted.js`'s `readHostedPage`): the engine serves its own page of a document at
+(`cad-file/1`), and the packs it names, and serves this same built client at `/p/<id>`: a share of one revision, for
+anyone, or a file of the account the browser is signed in to, for it alone (the service looks the id up), with
+`<base href="/">` added so the build's relative asset URLs resolve from the root. Each is marked as what it is
+(`<meta name="cad-page" content="document">`, `content="share"`, which the service writes in its head), and
+`main.tsx` takes a page for a hosted one, and of which kind, by that mark at that address (`src/host/hosted.js`'s
+`readHostedPage`, `readHostedAddress` of `@cad/core/client`): the engine serves its own page of a document at
 `/p/<id>` too, and marks none, so the mark tells them apart, never the form of an id. The page reads the revision from its
 own origin alone (`src/host/hosted.js`): a document's manifest at `/v1/documents/<id>/manifest` and its packs at
 `.../packs/<pack id>` with the session's cookie, a share's at `/v1/shares/<id>` and its packs with none; the manifest
@@ -699,7 +699,7 @@ Appearance (System, Light, Dark) is Settings' Theme row, the person's choice, ke
 engine (`colorScheme`, over a file and on the home; the tab's record keeps a copy for the first paint: see
 [docs/storage.md](docs/storage.md)); the page has no light/dark button of its own. Loading states are the UI package's one
 indicator, a step line over a thin bar, with no mark. The C and CAD marks are the UI package's; the favicons are this
-app's, exported alongside the docs brand assets. A hosted service's pages (`/home`, `/d/<id>`, `/p/<id>`) wear the
+app's, exported alongside the docs brand assets. A hosted service's pages (`/home`, `/p/<id>`) wear the
 service's own: its small mark as the navbar's logo (the host's `mark`) and its icon, files it serves under `/brand/`
 (`host/hosted.js`). See
 [the brand recipe](../../scripts/brand/README.md).
@@ -715,7 +715,7 @@ composer has no camera action: its note to the agent is Quick Edit.
 
 ## Live models
 
-A model's page is `/p/<id>`, its document's id -- its `.xbf`'s -- which `cad run SCRIPT.py` prints (`id:`), and the
+A model's page is `/p/<id>`, its document's id -- its `.xbf`'s, the file `cad run SCRIPT.py` prints -- and the
 page opening that `.xbf` by its path opens. The page reads the document by id (`GET /api/documents/<id>`); it
 never builds or imports a script, and no project lists one. Its ⋯ menu has the document's actions and its script's
 ([Export](#export)), and it is in the project its `.xbf` is in, if any, whose page

@@ -13,7 +13,7 @@ import { missingPacks, putPack } from "./packs";
 import { deleteShare, listShares, makeShare, readShare, readSharePack, shareUploadGone, shareZip, shareZipPage } from "./shares";
 import { newUpload, putUpload } from "./uploads";
 import { dfmRoute, exportRoute, inspectRoute, snapshotRoute } from "./verbs";
-import { documentPage, homePage, sharePage, sharePageGone } from "../pages/viewer";
+import { homePage, idPage, sharePageGone } from "../pages/viewer";
 
 /** `/v1/files`, `/v1/packs`, `/v1/uploads`, `/v1/documents` and `/v1/shares`, a share's zip, `/v1/clone`, and the
  * viewer's pages: the home, a document and a share. */
@@ -53,12 +53,11 @@ export const STORAGE_ROUTES: Route[] = [
   { path: "/v1/shares/:id/zip", methods: { GET: { access: "public", handler: shareZip } } },
   // A share's document and source copied into the caller's account.
   { path: "/v1/clone", methods: { POST: { access: "cad:build", handler: cloneRoute } } },
-  // The viewer's pages: the account's home and its own document (the browser's session, else sign in first), and a
-  // share, or its zip (`/p/<id>.zip`).
+  // The viewer's pages: the account's home (the browser's session, else sign in first), and a share or a document of
+  // the account's (`idPage`: the session read only for an id no share has), or a share's zip (`/p/<id>.zip`).
   { path: "/home", methods: { GET: { access: "public", cookie: true, handler: homePage } } },
-  { path: "/d/:id", methods: { GET: { access: "public", cookie: true, handler: documentPage } } },
-  { path: "/p/:file", methods: { GET: { access: "public", handler: (context) => (ID.test(context.params.file)
-    ? sharePage(context) : shareZipPage(context)) } } },
+  { path: "/p/:file", methods: { GET: { access: "public", cookie: true, handler: (context) => (ID.test(context.params.file)
+    ? idPage(context) : shareZipPage(context)) } } },
 ];
 
 /** The machine's: builds, the reads of a document, and export links. */

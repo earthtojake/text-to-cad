@@ -646,12 +646,17 @@ class TabServerTest(_Session):
                 self.assertEqual(path.stat().st_mode & 0o777, 0o600)
             return True
 
-        self.server._viewer_url = lambda model=None: "http://127.0.0.1:3245/" + ("doc" if model else "") + "?token=t"
+        asked: list[str | None] = []
+        self.server._viewer_url = lambda model=None: asked.append(model) or \
+            "http://127.0.0.1:3245/" + ("doc" if model else "") + "?token=t"
         self.server._browser_opener = opener
         route = "http://cad.invalid/api/local/browser/open"
+        # The page names the document it shows by its id, whose file the route asks the page of.
+        ident = self.http("GET", f"/api/documents?path={quote(self.bracket, safe='')}")[1]["id"]
         with mock.patch.dict(os.environ, {"CAD_RUNTIME_DIR": str(engine)}), \
                 mock.patch.object(browser_open, "display_refusal", return_value=None):
-            self.assertEqual(self.http("POST", route, {"model": self.bracket}), (200, {"opened": True}))
+            self.assertEqual(self.http("POST", route, {"model": ident}), (200, {"opened": True}))
+            self.assertEqual(asked, [self.bracket])
             self.assertEqual(self.http("POST", route, {"model": None}), (200, {"opened": True}))
             self.assertEqual(len(opened), 2)
             for (target, page), url in zip(opened, ("http://127.0.0.1:3245/doc?token=t", "http://127.0.0.1:3245/?token=t")):
@@ -815,7 +820,7 @@ class HeadlessCodexTest(_Session):
         self.assertTrue(refused["isError"])
         self.assertEqual(refused["content"][0]["text"], "cad_show: missing source; unknown id. cad_show takes source, "
                                                         "optionally view; source is a CAD file's absolute path (a "
-                                                        "model's .xbf, which running its script writes).")
+                                                        "model's .xbf, which running its script writes) or a link.")
 
     def test_a_model_a_read_refuses_opens_no_page(self) -> None:
         cut = self.workspace / "parts" / "cut.xbf"
@@ -1178,7 +1183,7 @@ class ToolArgumentsTest(unittest.TestCase):
         self.assertTrue(shown["isError"])
         self.assertEqual(shown["content"][0]["text"], "cad_show: missing source; unknown path. cad_show takes source, optionally "
                                                       "view; source is a CAD file's absolute path (a model's .xbf, which "
-                                                      "running its script writes).")
+                                                      "running its script writes) or a link.")
 
     def test_every_host_is_told_what_exports_inspects_and_snapshots(self) -> None:
         # The Codex app's agent is told the verb tools, each its command; an app offered no tools, the commands it

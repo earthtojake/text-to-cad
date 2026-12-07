@@ -184,15 +184,15 @@ describe("the account page", () => {
     const keptShare = await shared(token, "a/kept.xbf");
     const goneShare = await shared(token, "b/gone.xbf");
     const page = await (await browser.fetch("/account")).text();
-    expect(page).toContain(`<span><a href="https://cad.fun/d/${kept.id}">a/kept.xbf</a></span><span class="muted">15 bytes · changed `);
-    expect(page).toContain(`<a href="https://cad.fun/d/${gone.id}">b/gone.xbf</a>`);
+    expect(page).toContain(`<span><a href="https://cad.fun/p/${kept.id}">a/kept.xbf</a></span><span class="muted">15 bytes · changed `);
+    expect(page).toContain(`<a href="https://cad.fun/p/${gone.id}">b/gone.xbf</a>`);
     expect(page).toContain(`<span>a/kept.xbf, revision 1</span><span class="muted"><a href="${keptShare.link}">${keptShare.link}</a></span>`);
     expect(page).toContain(goneShare.link);
     // A page of files starts where the list's own next says.
     const next = (await (await api("/v1/files?limit=1", { token })).json<{ next: string }>()).next;
     const later = await (await browser.fetch(`/account?files=${next}`)).text();
     expect(later).toContain("b/gone.xbf");
-    expect(later).not.toContain(`/d/${kept.id}`);
+    expect(later).not.toContain(`/p/${kept.id}`);
     expect(later).toContain('<a href="/account">The first files</a>');
 
     // Posted as the signed-in home's own dialog posts it, having asked: done at once.

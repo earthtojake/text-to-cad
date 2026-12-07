@@ -321,7 +321,7 @@ No page offers files in hand yet: which entry (a drop, a picker, an address) ope
 ## A hosted service's host
 
 A hosted service's pages of an account's own (`apps/web`'s `HostedApp.tsx`: the home at `/home` and a document at
-`/d/<id>`) are a host with a home and no engine: `CadViewer` over a `Workspace` of the account's documents
+`/p/<id>`) are a host with a home and no engine: `CadViewer` over a `Workspace` of the account's documents
 (`host/hostedHome.js`: one place, Recents' read, its rows the service's list, read with the session's cookie and asked
 again while the page is seen; the rest refused or empty, its `capabilities` all off), set flat by `library` (a
 `LibraryOptions`: `flat`, the host's `actions` and `note` of a document, and its `welcome`, which stands for the
@@ -394,9 +394,8 @@ one) is where it is already saved: `resolveAttachmentPaths(context)` waits for
 them all. Producers freeze resource and selection identity before
 asynchronous capture. Blob URLs are delivery leases, never portable identity.
 
-A reference contains a workspace-file identity (the file's absolute path,
-`/`-separated: `/a/b.step`, `C:/a/b.step`; validation rejects any other spelling), a
-`cad-model` identity (a document the engine holds by its id alone: `path` is the id), or an
+A reference contains a workspace-file identity (the file's absolute path, a model's its `.xbf`,
+`/`-separated: `/a/b.step`, `C:/a/b.step`; validation rejects any other spelling), or an
 HTTP(S) URL (a document by its link, a shared model's page) plus a tagged
 selection: `whole-resource`, `text-range`, or `cad-selector`. Text positions are
 zero-based UTF-16 with an exclusive end. CAD selectors use the engine's

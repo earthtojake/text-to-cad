@@ -26,7 +26,7 @@ electrical rules check of a schematic are the kicad integration's operations, ``
 
 ``xbf`` is the engine's own document: a file, its ``.xbf``, which names it (``by_extension(".xbf")`` is
 ``xbf``), and, where a model built from code made it, a document the engine also holds in its memory, addressed by
-its document id or the handle the model's call returns (``@xbf`` declares a model, and every model writes its
+the handle the model's call returns (``@xbf`` declares a model, and every model writes its
 ``.xbf``). ``model``, the earlier id of that document, is an alias of ``xbf`` wherever a type is looked up by id
 (``ALIASES``: ``DOCUMENT_TYPES["model"]`` is ``DOCUMENT_TYPES["xbf"]``), and is listed nowhere.
 
@@ -342,7 +342,7 @@ _TYPES = (
     DocumentTypeEntry(
         "xbf", "XBF", "the engine's own document, an XCAF document as BinXCAF with its build closure, saved as a "
                       "file, its .xbf: every model built from code writes one, and holds it in the engine's memory "
-                      "too, addressed by its document id (cad run SCRIPT.py prints it) or the handle its call returns",
+                      "too, addressed by that .xbf (cad run SCRIPT.py prints it) or the handle its call returns",
         (".xbf",), "application/octet-stream", "document", (*_DOCUMENT_CONTENT, "animations", "build closure", "parameters"),
         (_EXPORT_DOCUMENT, _SNAPSHOT, _INSPECT_DOCUMENT, _DFM_EXACT, _INTERFERENCE, _SOLVE, _RANGES), decorator=True,
         # ``xbf.read``: the reader of the .xbf a model is saved as.

@@ -4,7 +4,7 @@ import { describe, expect, it } from "vitest";
 
 import { pageHeaders, pageMark, reportLink } from "../src/pages/viewer";
 import worker from "../src/worker";
-import { call, refusal } from "./hosted";
+import { account, call, pushed, refusal } from "./hosted";
 
 const ID = "AbCdEfGhIjKlMnOpQrSt_-";
 // What a build's index.html begins with: a script inline in its head, its assets relative to it.
@@ -15,26 +15,70 @@ const withViewer = (html = INDEX) => ({ ...env, ASSETS: { fetch: async () => new
   headers: { "Content-Type": "text/html", ETag: "\"built\"", "Content-Length": String(html.length) } }) } }) as unknown as typeof env;
 
 describe("the viewer's pages", () => {
-  it("opens a document only for the browser signed in, sending any other to sign in and back", async () => {
-    for (const headers of [{}, { "Cad-Test-Account": "adapages000000000000000" }] as Record<string, string>[]) {
-      const answer = await call(`/d/${ID}`, { headers, bindings: withViewer() });
-      expect(answer.status).toBe(302);
-      expect(answer.headers.get("Location")).toBe(`/signin?next=%2Fd%2F${ID}`);
-    }
-    const page = await call(`/d/${ID}`, { headers: { "Cad-Test-Session": "adapages000000000000000" }, bindings: withViewer() });
+  const ADA = "adapages000000000000000";
+  const BOB = "bobpages000000000000000";
+  /** Ada's document and the share of another of hers: their ids. */
+  async function made() {
+    await account(ADA);
+    await account(BOB);
+    const document = (await pushed(ADA, "pages/own.xbf", [["own.xbf", "a document of hers"]])).entry.id;
+    await pushed(ADA, "pages/shared.xbf", [["shared.xbf", "a shared document"]]);
+    const share = (await (await call("/v1/shares", { method: "POST", as: ADA, body: { source: "pages/shared.xbf" } }))
+      .json<{ id: string }>()).id;
+    return { document, share };
+  }
+
+  it("opens a document at /p/<id> for the browser signed in to its account alone, and to no other says it is there", async () => {
+    const { document } = await made();
+    const page = await call(`/p/${document}`, { headers: { "Cad-Test-Session": ADA }, bindings: withViewer() });
     expect(page.status).toBe(200);
-    // Whose the document is, the page's own read says: the page is the same for every id, marked as a document's.
     expect(await page.text()).toBe(INDEX.replace("<head>", `<head><base href="/">${pageMark("document")}`));
-    await refusal(await call("/d/short", { headers: { "Cad-Test-Session": "adapages000000000000000" } }), 404, "not_found");
+    // The cookie chose it: no shared cache keeps it, and a browser keeps it for that cookie alone.
+    expect([page.headers.get("Cache-Control"), page.headers.get("Vary")]).toEqual(["private, no-cache", "Cookie"]);
+    // Not signed in, an id that is a document's and one that is nothing's answer the same page: not found, with the
+    // sign-in that comes back here. A bearer token is no browser's session.
+    const anonymous = async (id: string, headers: Record<string, string> = {}) => {
+      const answer = await call(`/p/${id}`, { headers, bindings: withViewer() });
+      return { status: answer.status, type: answer.headers.get("Content-Type"), cache: answer.headers.get("Cache-Control"),
+        vary: answer.headers.get("Vary"), body: await answer.text() };
+    };
+    const own = await anonymous(document);
+    expect(own.status).toBe(404);
+    expect(own.type).toBe("text/html; charset=utf-8");
+    expect([own.cache, own.vary]).toEqual(["private, no-store", "Cookie"]);
+    expect(own.body).toContain(`<a\nhref="/signin?next=%2Fp%2F${document}">sign in</a>`);
+    expect(await anonymous(ID)).toEqual({ ...own, body: own.body.replaceAll(document, ID) });
+    expect(await anonymous(document, { "Cad-Test-Account": ADA })).toEqual(own);
+    // Signed in to another account, her document and an id that is nothing's answer alike too, with no sign-in.
+    const signedIn = async (id: string) => {
+      const answer = await call(`/p/${id}`, { headers: { "Cad-Test-Session": BOB }, bindings: withViewer() });
+      return { status: answer.status, cache: answer.headers.get("Cache-Control"), vary: answer.headers.get("Vary"),
+        body: await answer.text() };
+    };
+    const hers = await signedIn(document);
+    expect(hers.status).toBe(404);
+    expect([hers.cache, hers.vary]).toEqual(["private, no-store", "Cookie"]);
+    expect(hers.body).not.toContain("/signin?next=");
+    expect(await signedIn(ID)).toEqual({ ...hers, body: hers.body.replaceAll(document, ID) });
+    // There is no other page of a document: /d/<id> is nothing.
+    await refusal(await call(`/d/${document}`, { headers: { "Cad-Test-Session": ADA }, bindings: withViewer() }), 404, "not_found");
   });
 
   it("opens a share for anyone, with the link to report it, and its zip is still its zip", async () => {
-    const page = await call(`/p/${ID}`, { bindings: withViewer() });
-    expect(page.status).toBe(200);
-    const html = await page.text();
+    const { share } = await made();
+    // Whoever asks, signed in or not, the same page: the session has no part in a share's.
+    const pages = await Promise.all(([{}, { "Cad-Test-Session": BOB }, { "Cad-Test-Session": ADA }] as Record<string, string>[]).map(async (headers) => {
+      const page = await call(`/p/${share}`, { headers, bindings: withViewer() });
+      expect(page.status).toBe(200);
+      return { headers: [...page.headers], html: await page.text() };
+    }));
+    expect(pages[1]).toEqual(pages[0]);
+    expect(pages[2]).toEqual(pages[0]);
+    const html = pages[0].html;
+    const page = { headers: new Headers(pages[0].headers) };
     // Marked as a share's: an engine serves its own page of a document at /p/<id> too, and marks none.
     expect(html).toBe(INDEX.replace("<head>", `<head><base href="/">${pageMark("share")}`)
-      .replace("</body>", `${reportLink(`/p/${ID}`)}</body>`));
+      .replace("</body>", `${reportLink(`/p/${share}`)}</body>`));
     expect(pageMark("share")).toBe('<meta name="cad-page" content="share">');
     expect(reportLink(`/p/${ID}`)).toContain(`<a class="cad-report" href="/report?share=%2Fp%2F${ID}" rel="nofollow">Report</a>`);
     // It stands where nothing of the viewer does: the view's bottom-right corner in a wide window; in a narrower one,
@@ -45,13 +89,16 @@ describe("the viewer's pages", () => {
     expect(style).toContain("@media (max-width:599.98px){.cad-report{top:56px}}");
     expect(style).not.toMatch(/left:/);
     expect(page.headers.get("Content-Type")).toBe("text/html; charset=utf-8");
+    // The same page whatever the cookie: not private, and varying on nothing.
     expect(page.headers.get("Cache-Control")).toBe("no-cache");
+    expect(page.headers.get("Vary")).toBeNull();
     expect(page.headers.get("ETag")).toBeNull();
     expect(page.headers.get("Content-Security-Policy")).toBe((await pageHeaders(html, { base: true }))["Content-Security-Policy"]);
+    expect((await call(`/p/${share}.zip`)).status).toBe(200);
     // A share no one made is no zip.
     await refusal(await call(`/p/${ID}.zip`), 404, "not_found");
     // A share's page is /p/<id> and nothing else: no other path of one segment and an id is a share's.
-    await refusal(await call(`/s/${ID}`, { bindings: withViewer() }), 404, "not_found");
+    await refusal(await call(`/s/${share}`, { bindings: withViewer() }), 404, "not_found");
   });
 
   it("runs under one policy: its own origin, each inline script by its hash, its base its own", async () => {
@@ -66,9 +113,10 @@ describe("the viewer's pages", () => {
   });
 
   it("says the viewer is not there where none is deployed, or its page has no head", async () => {
+    const { share } = await made();
     // No viewer is built into the tests' Worker.
-    await refusal(await call(`/p/${ID}`), 404, "not_found");
-    await refusal(await call(`/p/${ID}`, { bindings: withViewer("<!doctype html><body></body>") }), 404, "not_found");
+    await refusal(await call(`/p/${share}`), 404, "not_found");
+    await refusal(await call(`/p/${share}`, { bindings: withViewer("<!doctype html><body></body>") }), 404, "not_found");
   });
 });
 

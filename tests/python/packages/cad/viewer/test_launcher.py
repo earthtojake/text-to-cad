@@ -198,15 +198,16 @@ class LauncherTest(unittest.TestCase):
         self.assertEqual(status, 404)
         self.assertIn('is here', json.loads(data)['error'])
         # A script, a file of no type and one that is not there are the command line's (refused before the engine
-        # is asked, as the engine refuses them), an id it does not hold the engine's to say: each by its reason.
+        # is asked, as the engine refuses them), a bare id among them, a word that names no file: each by its reason.
         (self.root / 'model.py').write_text('print(1)\n', encoding='utf-8')
         (self.root / 'notes.txt').write_text('x\n', encoding='utf-8')
         self.assertEqual(self.launch('model.py', ok=False, reason='wrong_type'),
                          "model.py is a model's script, not a CAD file: `cad run model.py` builds its models and prints "
-                         "each one's id, and `cad viewer FILE.xbf` opens one")
+                         "each one's .xbf, and `cad viewer FILE.xbf` opens one")
         self.assertIn('no CAD file at', self.launch('notes.txt', ok=False, reason='wrong_type'))
         self.assertEqual(self.launch('gone.step', ok=False, reason='not_found'), 'no such file: gone.step')
-        self.assertIn('is held', self.launch('6f1c2a4e-1b2c-5d3e-8f4a-0123456789ab', ok=False, reason='not_found'))
+        self.assertEqual(self.launch('6f1c2a4e-1b2c-5d3e-8f4a-0123456789ab', ok=False, reason='not_found'),
+                         'no such file: 6f1c2a4e-1b2c-5d3e-8f4a-0123456789ab')
         # The engine refuses the same FILEs by the same rule, for a launch that did not check them first.
         from unittest import mock
 

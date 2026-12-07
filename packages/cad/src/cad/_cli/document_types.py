@@ -67,8 +67,7 @@ __all__ = ["OPERATIONS", "build_parser", "flagged", "kicad_export", "kicad_rules
 _ENGINE_SOURCES = {"export": "source", "snapshot": "document", "inspect": "document"}
 
 def source_word(document_type: str) -> str:
-    """What a type's runner takes, as a usage line says it: ``FILE``, or for ``xbf`` a document id or its
-    saved file."""
+    """What a type's runner takes, as a usage line says it: ``FILE``, or for ``xbf`` its saved file."""
     entry = DOCUMENT_TYPES[document_type]
     return f"FILE{entry.suffix}" if entry.held else "FILE"
 
@@ -467,17 +466,7 @@ def _checked_elsewhere(document_type: str, target: tuple[str, str], integration:
 
 def _named(source: Any) -> str:
     """A source as the library's runner in another environment takes it (``integration_env.call``): a file's
-    path made absolute, as this folder reads it, and a document id its file's path where this command finds it
-    (``cad._engine.api.LOCATE``), else as it is."""
-    from cad._engine.ids import is_id
-
-    if is_id(str(source)):
-        from cad._engine import api
-        from cad._cli.engine_verbs import found_here
-
-        found_here()
-        located = api._file_or_none(str(source))
-        return str(located) if located is not None else str(source)
+    path made absolute, as this folder reads it."""
     return str(Path(source).expanduser().resolve())
 
 
@@ -528,8 +517,7 @@ def _solve_elsewhere(document_type: str, target: tuple[str, str], integration: s
         options(study=keywords.get("study"), out=keywords.get("out"), occurrence=keywords.get("occurrence"),
                 deck=bool(keywords.get("deck")))
         python = integration_env.environment(integration, said)
-        # Paths as absolute text: the runner's process reads them as the command would, in this folder; a model's
-        # document id as it is.
+        # Paths as absolute text: the runner's process reads them as the command would, in this folder.
         plain = {name: str(Path(value).expanduser().resolve()) if isinstance(value, Path) else value
                  for name, value in keywords.items()}
         found = integration_env.call(python, document_type, target[1], [_named(value) for value in positional], plain)
@@ -664,15 +652,8 @@ def kicad_rules(operation: str, refuse: Callable[[str], None]) -> Callable[[list
         from cad.results import CheckFinding, CheckResult
         from cad._cli.from_function import JSON_FLAG_DEST, emit, generated_parser, run_cli
 
-        parser = generated_parser(target, prog=prog)
         named = _first_parameter(target)
-
-        def check(parsed: argparse.Namespace) -> None:
-            source = getattr(parsed, named, None)
-            if source is not None:
-                refuse(str(source))
-
-        parser.checks.append(check)  # type: ignore[attr-defined]
+        parser = linked_check(linked_source(generated_parser(target, prog=prog)), named, refuse)
         if _runs_kicad_here():
             from cad._cli.from_function import _verb
 
@@ -860,21 +841,55 @@ def build_parser(document_type: str, operation: str, prog: str | None = None) ->
     if (document_type, operation) not in OPERATIONS:
         raise KeyError(f"{document_type} has no operation {operation!r}")
     if document_type == "kicad_pcb":
-        return _board_parser(prog, operation)
+        return linked_source(_board_parser(prog, operation))
     if document_type == "kicad_sch":
-        return _schematic_parser(prog, operation)
+        return linked_source(_schematic_parser(prog, operation))
     if operation in _ENGINE_SOURCES:
         from cad._cli.engine_verbs import parser_for
 
         return parser_for(operation, prog, document_type=document_type)
     if document_type == "urdf":
-        return _urdf_parser(prog)
+        return linked_source(_urdf_parser(prog))
     if operation == "interference":
-        return _interference_parser(document_type, prog)
+        return linked_source(_interference_parser(document_type, prog))
     from cad._cli.from_function import generated_parser
 
-    return flagged(generated_parser((f"cad.{document_type}", operation), prog=prog),
-                   "ranges" if operation == "ranges" else None)
+    return linked_source(flagged(generated_parser((f"cad.{document_type}", operation), prog=prog),
+                                 "ranges" if operation == "ranges" else None))
+
+
+def linked_check(parser: argparse.ArgumentParser, named: str, refuse: Callable[[str], None], *,
+                 documents: bool = True) -> argparse.ArgumentParser:
+    """``parser`` reading its source (``named``) as it was typed, then, where its files are a document type's
+    (``documents``), as the file a link names (``engine_verbs.linked``): ``refuse`` is given it as a refusal says it,
+    never by a link's query (``web_link``), and the operation the path."""
+    from cad._cli.engine_verbs import linked
+    from cad._engine.addresses import web_link
+
+    given = next((action for action in parser._actions if action.dest == named), None)  # noqa: SLF001
+    if given is not None and given.type is Path:
+        given.type = None  # a Path's text is no link (it folds the //), so it is made one once it names a file
+
+    def check(parsed: argparse.Namespace) -> None:
+        source = getattr(parsed, named, None)
+        if source is not None:
+            source = str(linked(str(source)) if documents else source)
+            refuse(web_link(source) or source)
+            setattr(parsed, named, Path(source))
+
+    parser.checks.append(check)  # type: ignore[attr-defined]
+    return parser
+
+
+def linked_source(parser: argparse.ArgumentParser) -> argparse.ArgumentParser:
+    """``parser`` with its source, its first positional, said as every command that takes a document says it: after
+    the files it takes, a link (``engine_verbs._LINKED``)."""
+    from cad._cli.engine_verbs import _LINKED
+
+    source = next(action for action in parser._actions if not action.option_strings)  # noqa: SLF001
+    if source.help and _LINKED not in source.help:
+        source.help = source.help.rstrip(". ") + _LINKED
+    return parser
 
 
 def operations_of(document_type: str) -> tuple[str, ...]:
@@ -886,51 +901,48 @@ def _typed(parser: argparse.ArgumentParser, document_type: str, operation: str, 
     """``parser`` (the command's, ``cad._cli.parser``) with the check that the source it reads
     as ``attribute`` is the type's and is there (``_refuse_other_type``): a source of another type, and a file
     that is not there, are the command line's failures, said the same for every type before anything runs. A source
-    that is a share's link is this computer's copy of it from then on, and refused where it has none
-    (``engine.cli.linked``)."""
+    that is a link is the file it names from then on, and refused where this computer has none
+    (``engine_verbs.linked``)."""
 
     def check(parsed: argparse.Namespace) -> None:
         source = getattr(parsed, attribute, None)
-        if isinstance(source, str):
-            from cad._cli.engine_verbs import linked
+        from cad._cli.engine_verbs import linked
+        from cad._engine.addresses import web_link
 
-            # A share's link: this computer's copy of it, the file it shared or its import's (``engine.cli.linked``).
+        if isinstance(source, str):
+            # A link: the file it names on this computer (``engine_verbs.linked``).
             source = linked(source)
             setattr(parsed, attribute, source)
         if source is not None:
-            _refuse_other_type(document_type, operation, str(source))
+            _refuse_other_type(document_type, operation, web_link(str(source)) or str(source))
 
     parser.checks.append(check)  # type: ignore[attr-defined]
-    return parser
+    return linked_source(parser)
 
 
 def _refuse_other_type(document_type: str, operation: str, source: str) -> None:
     """A source of another type, refused by name before anything runs (``Failure``, ``wrong_type``): a file
-    of another type or of no type, a model's document id given to a file's type, a file given to ``xbf`` but its
-    ``.xbf``; and a file of the type's that is not there (``not_found``), whichever the type. The verbs give each
-    runner a source of its own type (``cad._cli.verbs``): this holds the runners to it."""
+    of another type or of no type, a file given to ``xbf`` but its ``.xbf``; and a file of the type's that is not
+    there (``not_found``), whichever the type. The verbs give each runner a source of its own type
+    (``cad._cli.verbs``): this holds the runners to it."""
     from cad._engine.addresses import parts
-    from cad._engine.ids import is_id
     from cad._cli.errors import Failure
 
     given = parts(source)[0]  # a FILE#REF's file, a path that holds a '#' itself (project#1/part.step) whole
     entry = DOCUMENT_TYPES[document_type]
-    if is_id(given):
-        if not entry.held:
-            raise Failure(f"{source} is a model's document id, not a {entry.suffix} file", "wrong_type")
-        return
     script = given.partition("::")[0]
     if script.lower().endswith(".py"):
         # A model's script where its document is wanted: what builds the document.
         import shlex
 
         raise Failure(f"{source} is a model's script, not a document: `cad run {shlex.quote(script)}` builds its "
-                      "models, writes each one's .xbf and prints each one's id", "wrong_type")
+                      "models, writes each one's .xbf and prints its path", "wrong_type")
     suffix = Path(given).suffix
     found = by_extension(suffix) if suffix else None
     if found is not None and found.id != document_type:
         raise Failure(f"{source} is a {found.id}, not a {document_type}", "wrong_type")
     if found is None:
-        raise Failure(f"{source} is not a {document_type} file: it takes {' or '.join(entry.extensions)}", "wrong_type")
+        raise Failure(f"{source} is not a {document_type} file: it takes a file ({' or '.join(entry.extensions)}) or a "
+                      "link", "wrong_type")
     if not os.path.exists(os.path.expanduser(given)):
         raise Failure(f"no such file: {source}", "not_found")

@@ -567,10 +567,9 @@ class SnapshotTest(unittest.TestCase):
             with self.subTest(said=said), self.assertRaisesRegex(SnapshotRefused, said):
                 job_pictures(broken)
         self.assertEqual(stale.read_bytes(), b"an earlier run's", "a refused job writes nothing, and takes nothing away")
-        # A document's id is drawn in place of the job's input, as the engine holds it; a script never is.
+        # A document's bare id names nothing, refused as a script is: neither is a document.
         ident = "6f1c2a4e-1b2c-5d3e-8f4a-0123456789ab"
-        self.assertEqual(str(job_pictures(packet, ident)[0][0]), ident)
-        for script in (self.folder / "stand.py", f"{self.folder / 'stand.py'}::stand"):
+        for script in (ident, self.folder / "stand.py", f"{self.folder / 'stand.py'}::stand"):
             with self.subTest(script=str(script)), self.assertRaisesRegex(SnapshotRefused, "is neither a document"):
                 job_pictures(packet, script)
         import contextlib

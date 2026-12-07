@@ -227,11 +227,11 @@ export function xbfNodeRefs({ scene, tree, resource, ids }) {
 }
 
 // How a node and an element are referenced in `resource`: by the engine's canonical refs, which
-// every document the engine draws is named by (an .xbf, a STEP, a model by its id). A node's copy is
-// its reference with the file's path, or the document's id; or, where the host's prompts name the
+// every document the engine draws is named by (an .xbf, a STEP). A node's copy is
+// its reference with the file's path; or, where the host's prompts name the
 // file otherwise (`subject`), by that name.
 function referencing({ tree, resource, subject = null }) {
-  const workspace = resource?.kind === "workspace-file" || resource?.kind === "cad-model";
+  const workspace = resource?.kind === "workspace-file";
   const referenceOf = selector => (workspace && selector
     ? { resource: { ...resource }, target: { kind: "cad-selector", selectors: [selector] } } : null);
   const nodeSelector = id => tree.refOf(id);

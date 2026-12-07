@@ -98,8 +98,7 @@ class SummaryTest(unittest.TestCase):
         shown = self.run_("-m", "cad._cli.engine_verbs", "inspect", str(xbf))
         self.assertEqual(shown.returncode, 0, shown.stderr)
         lines = shown.stdout.splitlines()
-        ident = lines[0].split()[-1]
-        self.assertEqual(lines[0], f"hinge  {ident}")
+        self.assertEqual(lines[0], "hinge")
         # The script above left a live worker holding the model, so its file is the model it holds.
         self.assertRegex(lines[1], r"^state       live, built \d+s ago$")
         self.assertEqual(lines[2:20], [

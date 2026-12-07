@@ -31,12 +31,15 @@ describe("a read", () => {
     expect(sent.request.argv).toEqual(["inspect", "parts/bracket.xbf", "#p1", "--pose", "open", "--sweep", "elbow", "15",
                                        "30", "--verbose", "--json"]);
     expect(sent.files).toEqual({ "parts/bracket.xbf": "the bracket's model" });
-    // By its id, or its link, the same.
-    await verb(ada, "dfm", { source: id, process: "cnc" });
-    await verb(ada, "dfm", { source: `${ORIGIN}/d/${id}` });
-    const [, byId, byLink] = await machine(ada).requests();
-    expect(byId.request.argv).toEqual(["dfm", "parts/bracket.xbf", "--process", "cnc", "--json"]);
+    // By its link, the same; by a bare id, nothing: it is no path and no link, and nothing runs.
+    await verb(ada, "dfm", { source: `${ORIGIN}/p/${id}`, process: "cnc" });
+    const [, byLink] = await machine(ada).requests();
+    expect(byLink.request.argv).toEqual(["dfm", "parts/bracket.xbf", "--process", "cnc", "--json"]);
     expect(byLink.files).toEqual(sent.files);
+    expect(await refusal(await verb(ada, "dfm", { source: id }), 404, "not_found")).toMatchObject({
+      hint: `You have no document ${JSON.stringify(id)}: name it by its path in your account (parts/bracket.xbf) or a `
+        + "link (https://cad.fun/p/<id>)." });
+    expect(await machine(ada).requests()).toHaveLength(2);
   });
 
   it("reads a share's revision for anyone signed in, placed at its base name", async () => {
@@ -48,6 +51,15 @@ describe("a read", () => {
     const [sent] = await machine(bob).requests();
     expect(sent.request.argv).toEqual(["inspect", "bracket.xbf", "--json"]);
     expect(sent.files).toEqual({ "bracket.xbf": "the bracket's model" });
+    // Deleted, its link is no share's and no document of his: said so, in the words her own document's link gets from
+    // him, which name neither. Nothing runs.
+    const shareId = share.link.split("/").at(-1)!;
+    expect((await call(`/v1/shares/${shareId}`, { method: "DELETE", as: ada })).status).toBe(204);
+    const gone = await refusal(await verb(bob, "inspect", { source: share.link }), 404, "not_found");
+    expect(gone.hint).toBe("No share has this link, and no document of yours.");
+    const { id } = await withModel();
+    expect(await refusal(await verb(bob, "inspect", { source: `${ORIGIN}/p/${id}` }), 404, "not_found")).toEqual(gone);
+    expect(await machine(bob).requests()).toHaveLength(1);
   });
 
   it("answers the command's own refusals as 400, and its failures as 422", async () => {

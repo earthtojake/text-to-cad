@@ -87,7 +87,7 @@ ELEMENT  = NAME | face N | edge N | vertex N    NAME: f:..., e:..., v:...
 kit/hand/finger.2                       the second component labelled finger in hand
 finger.2/face 3                         face 3 of it: the path may start at any level that names one occurrence
 palm/f:kit.body.6;M:kit.relief          a face of palm by its name
-7a9724e8-f676-5676-acaa-160d7c6cc5fa#palm,finger.1   two selectors, with the model's id first
+/work/kit.xbf#palm,finger.1             two selectors, with the model's .xbf first
 /work/STEP/kit.step#palm                a file's document, by its absolute path
 "m3/screw"/f:kit.screw.1                a label holding '/', ',' or a quote is JSON-quoted
 plate/face 3                            in a document of one part, its elements by the document's name
@@ -101,7 +101,7 @@ plate/face 3                            in a document of one part, its elements 
 - **An element is named by its name or its number**, the part's own face, edge and vertex numbers
   that the viewer and `inspect` show. A name survives edits that a number does not. A bare element
   after an owner belongs to that owner (`palm,f:kit.body.1`).
-- **`FILE` must be the document resolved in**: the model's id, or the file's path or its last
+- **`FILE` must be the document resolved in**: the file's path (a model's, its `.xbf`) or its last
   segments. The viewer copies a ref with it first.
 - **A ref resolves now, never as it was.** An element a later run moved or resized resolves where
   it is; one it deleted fails, naming it; one whose making changed fails too, saying what it is

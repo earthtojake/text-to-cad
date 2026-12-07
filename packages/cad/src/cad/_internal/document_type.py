@@ -119,7 +119,7 @@ class DocumentType(types.ModuleType):
 def refuse_other(document_type: str, source: Any) -> str:
     """``document_type``, for an operation of it given ``source``, after refusing a source of any other type by
     name before anything runs: a file of another type (``cad.stl.export("part.glb")`` is a glb's: use cad.glb), a
-    model's handle or document id given to a file's type (use cad.xbf), any other file given to ``cad.xbf``
+    model's handle given to a file's type (use cad.xbf), any other file given to ``cad.xbf``
     than its ``.xbf``. None (no source: a snapshot's job names its own) passes."""
     if source is None:
         return document_type
@@ -128,15 +128,13 @@ def refuse_other(document_type: str, source: Any) -> str:
     entry = DOCUMENT_TYPES[document_type]
     if isinstance(source, (str, os.PathLike)):
         text = os.fspath(source)
-        from cad._engine.addresses import parts
-        from cad._engine.ids import is_id
+        from cad._engine.addresses import parts, web_link
 
         named = parts(text)[0]  # a FILE#REF's file, a path that holds a '#' itself whole
-        if is_id(named):
-            if not entry.held:
-                raise ValueError(f"{text} is a model's document id, not a {entry.suffix} file: the verbs (cad.export, "
-                                 "cad.inspect, ...) take it as it is")
-            return entry.id
+        shown = web_link(named)
+        if shown is not None:
+            raise ValueError(f"cad.{entry.id} takes a {entry.suffix} file, not a link ({shown}): the cad command "
+                             "reads a link")
         found = type_of(named)
         if found is not None and found.id != entry.id:
             raise ValueError(f"{text} is a {found.id}, not a {entry.id}: the verbs (cad.export, cad.inspect, ...) take "
@@ -152,14 +150,9 @@ def refuse_other(document_type: str, source: Any) -> str:
 
 
 def is_file(source: Any) -> bool:
-    """Whether ``source`` names a file (a path, a ``FILE#REF``'s file), not a model the engine holds (its handle,
-    its document id): a model's operation given its ``.xbf`` reads the file as the file it is."""
-    if not isinstance(source, (str, os.PathLike)):
-        return False
-    from cad._engine.addresses import parts
-    from cad._engine.ids import is_id
-
-    return not is_id(parts(os.fspath(source))[0])
+    """Whether ``source`` names a file (a path, a ``FILE#REF``'s file), not a model the engine holds (its handle):
+    a model's operation given its ``.xbf`` reads the file as the file it is."""
+    return isinstance(source, (str, os.PathLike))
 
 
 def _what(source: Any) -> str:

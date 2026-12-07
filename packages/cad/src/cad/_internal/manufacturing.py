@@ -395,13 +395,9 @@ def declared(document_type: str, parts: list[tuple[str, Any]], given: dict[str, 
 
 
 def _label(source: Any) -> Path:
-    from cad._engine.ids import is_id
-
-    if isinstance(source, (str, os.PathLike)) and not is_id(os.fspath(source)):
+    if isinstance(source, (str, os.PathLike)):
         return Path(os.fspath(source)).expanduser().resolve()
     ident = getattr(source, "id", None)  # a document's handle; a model, by its name
-    if ident is None and isinstance(source, (str, os.PathLike)):
-        ident = os.fspath(source)
     return Path(str(ident or getattr(source, "name", None) or source))
 
 
@@ -1044,8 +1040,8 @@ def _kind_of(document_type: str) -> str:
 
 def _source_help(document_type: str) -> str:
     if document_type == "xbf":
-        return ("the .xbf file a model is saved as, checked as the file it is; in Python, the handle a model's call "
-                "returns too.")
+        return ("the .xbf file a model is saved as, checked as the file it is, or (in Python) the handle a model's call "
+                "returns.")
     from cad.registry import DOCUMENT_TYPES
 
     extensions = " or ".join(DOCUMENT_TYPES[document_type].extensions)

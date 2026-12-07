@@ -52,7 +52,7 @@ describe("a commit", () => {
     expect(made.headers.get("ETag")).toBe('"1"');
     const entry = await made.json<{ id: string }>();
     expect(entry).toMatchObject({ name: "parts/bracket.xbf", kind: "xbf", bytes: 18, revision: 1,
-                                  link: `https://cad.fun/d/${entry.id}`, share: null, made_by: null });
+                                  link: `https://cad.fun/p/${entry.id}`, share: null, made_by: null });
     expect(entry.id).toMatch(/^[A-Za-z0-9_][A-Za-z0-9_-]{21}$/);
     const again = await commit(ADA, "parts/bracket.xbf", manifestOf(files));
     expect(again.status).toBe(200);

@@ -101,9 +101,11 @@ export function mounting(uri: string): Structured {
   return { ui: { resourceUri: uri }, "openai/ui": { preferredModelDisplayMode: "fullscreen" } };
 }
 
-/** The launch `cad_open` hands the page: the document's page by its link, which the page reads its address from. */
-export function launchOf(link: string): Structured {
-  return { protocol: PROTOCOL, page: "viewer", surface: "agent", model: link, browser: link, version: packageJson.version };
+/** The launch `cad_open` hands the page: the document's page by its link, which the page reads its address from, and
+ * what that page is of (`kind`: `document`, the account's own, or `share`), which the address does not say. */
+export function launchOf(link: string, kind: "document" | "share"): Structured {
+  return { protocol: PROTOCOL, page: "viewer", surface: "agent", model: link, kind, browser: link,
+           version: packageJson.version };
 }
 
 // ---- cad_http ----------------------------------------------------------------------------------------------------
