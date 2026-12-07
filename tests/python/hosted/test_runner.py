@@ -78,7 +78,7 @@ if __name__ == "__main__":
 
 AWAY = """\
 import build123d as bd
-from cad import xbf
+from cad import step, xbf
 
 
 @xbf("../../climbs.xbf")
@@ -96,11 +96,21 @@ def near():
     return bd.Box(30, 10, 10)
 
 
+@xbf
+@step("../../spare.step")
+def spare():
+    return bd.Box(40, 10, 10)
+
+
 if __name__ == "__main__":
     climbs()
     far()
     near()
+    spare()
 """
+
+# A model that fails, its .xbf declared outside the project: it writes nothing, there or anywhere.
+FAILS_AWAY = BAD.replace("@xbf\n", '@xbf("../../bad.xbf")\n')
 
 SLOW = """\
 import time
@@ -287,7 +297,7 @@ class RunnerTest(unittest.TestCase):
         report, files = self.build("parts/away.py", {"parts/away.py": AWAY.replace("FAR", str(far)).encode()})
         self.assertIsNone(report["error"], report["stderr"])
         self.assertTrue(far.exists())
-        self.assertEqual(sorted(files), ["parts/near.xbf"])
+        self.assertEqual(sorted(files), ["parts/near.xbf", "parts/spare.xbf"])
         said = {model["model"]: model for model in report["models"]}
         for name in ("climbs", "far"):
             model = said[f"parts/away.py::{name}"]
@@ -296,6 +306,16 @@ class RunnerTest(unittest.TestCase):
                                               "not kept: give it a path inside the project, or none")
         self.assertEqual((said["parts/away.py::near"]["xbf"], said["parts/away.py::near"]["notice"]),
                          ("parts/near.xbf", None))
+        # Its .xbf kept, a file derived from it written outside: the model's own document is kept, and nothing is said.
+        spare = said["parts/away.py::spare"]
+        self.assertEqual((spare["ok"], spare["xbf"], spare["files"], spare["notice"]),
+                         (True, "parts/spare.xbf", ["parts/spare.xbf"], None))
+
+    def test_a_failed_model_whose_file_was_declared_outside_says_nothing_of_it(self) -> None:
+        report, files = self.build("parts/bad.py", {"parts/bad.py": FAILS_AWAY.encode()})
+        self.assertEqual((report["error"]["reason"], files), ("failed", {}))
+        [model] = report["models"]
+        self.assertEqual((model["ok"], model["xbf"], model["notice"]), (False, None, None))
 
     def test_documents_past_the_build_bytes_are_refused_whole(self) -> None:
         report, files = self.build("parts/bracket.py", {"parts/bracket.py": BRACKET.encode()}, max_bytes=1000)

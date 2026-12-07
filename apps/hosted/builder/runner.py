@@ -321,8 +321,11 @@ class Runner:
                     for row in closure.get("inputs") or [] if isinstance(row, list) and len(row) > 2 - (row[0] in ("file", "read"))]
         xbf = (found.get("source") or {}).get("xbf")
         # A file at an absolute path, or one that climbs out with `..`, is written outside the working folder: the
-        # build never sees it, so the model's line says so.
-        away = any(self.named(path) is None for path in [xbf, *(found.get("files") or {})] if path)
+        # build never sees it. The model's line says so of its own document alone, once it is written: its .xbf (the
+        # engine's `files` lists each file it declares, a file derived from the .xbf among them), or, a model with
+        # none, the files it declares.
+        own = [xbf] if xbf else list(found.get("files") or {})
+        away = bool(found.get("ok")) and any(self.named(path) is None for path in own if path)
         return {
             "model": found.get("model"),
             "ok": bool(found.get("ok")),

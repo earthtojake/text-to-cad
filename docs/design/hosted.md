@@ -473,7 +473,8 @@ the module. Each document it wrote or changed is committed as its file's next re
 model's `.xbf` with its `source`, the module and each placed file its build record names. A module that raised
 keeps what it wrote before; a run stopped (`timeout`, `cancelled`) or past its bytes (`too_large`) keeps nothing,
 nor one past the account's stored bytes (`quota_exceeded`). A file whose name is not a name is in `left_out`; a
-model whose file was written outside the project has no `document`, and its `notice` says so. A
+model whose own document (its `.xbf`) was written outside the project has no `document`, and its `notice` says
+so; a file derived from a kept `.xbf` written there is not kept and not said. A
 failed run's words that name a file of the account not given as an input say to name it in `inputs`. The result is
 `{"build", "state", "name", "revision", "seconds", "warm", "exit", "models", "files", "left_out", "stdout",
 "stderr", "error"}`, each file (`name`, `kind`, `revision`, `link`) and each model's report with its `document`
