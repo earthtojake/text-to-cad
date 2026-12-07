@@ -455,8 +455,7 @@ The account's routes (**The hosted service**), each under `<remote>/v1` with the
 pack's bytes. Every request that carries the token, a clone's download too, is made by one opener
 (`client.opened`): refused before it is sent unless its origin is https or this computer itself (`localhost`,
 `127.0.0.0/8`, `[::1]`), and a redirect to another origin followed without it. The remote is `https://cad.fun`; `CAD_REMOTE_URL`, an http or https origin, names another (a test's
-stand-in, a staging remote). `CAD_SHARE_URL`, its earlier name, is read for one more minor release, said once on
-standard error when it is.
+stand-in, a staging remote).
 
 **The files.** The file itself and its assets (**A share's files**), by their paths under the files' root:
 relative, `/` separated, with no empty, `.` or `..` segment, at most 1024 bytes; 200,000 files at most, with the

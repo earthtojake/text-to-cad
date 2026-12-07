@@ -250,8 +250,7 @@ own yes, once a computer, by the same `--yes` (**Sharing**).
 
 **The account** (`cad._account`, imported by `cad login`, `cad logout`, `cad status`, `cad push`, `cad run --share` and
 `cad clone` alone). The remote is
-`CAD_REMOTE_URL` where it is an http(s) URL (`CAD_SHARE_URL`, its earlier name, read for one more minor release and
-said once on stderr when it is), else the `remote` setting `cad login URL` keeps (`cad/_state/remote.py`),
+`CAD_REMOTE_URL` where it is an http(s) URL, else the `remote` setting `cad login URL` keeps (`cad/_state/remote.py`),
 else `https://cad.fun` (`services.remote_url()`). `cad login` signs in by the device flow (RFC 8628, client
 `cad-cli`, scopes `cad:read cad:build`). Starting it, the command also tells the remote this computer's name
 (`device_name`: `socket.gethostname()`, 64 characters at most, left out where the system gives none) and itself

@@ -8,29 +8,18 @@ The remote, ``https://cad.fun``: the hosted service ``cad login`` signs in to an
 (``cad/_account``; ``cad push``, ``cad run --share`` and ``cad clone``: ``cad/_share/sharing.py``), asked only by those
 commands, which a person runs by name, and by ``cad status``'s account line. ``CAD_REMOTE_URL`` points them at another
 origin when it is http(s) (a test's stand-in, staging), else the ``remote`` setting does (``cad/_state/remote.py``).
-The variable's earlier name, from when cad.fun was a share service alone, is still read in its place
-(``cad._compat.env``), with one line on stderr naming the current one.
 """
 
 from __future__ import annotations
 
-import sys
-
 API = "https://api.texttocad.dev/v1"
 REMOTE = "https://cad.fun"
-
-
-_TOLD: set[str] = set()
 
 
 def _override(name: str) -> str | None:
     from cad._compat import env
 
     given = str(env.get(name) or "").strip().rstrip("/")
-    spelled = env.named(name)
-    if given and spelled != name and spelled not in _TOLD:
-        _TOLD.add(spelled)
-        print(f"cad: {spelled} is {name} now; it is read for one more minor release", file=sys.stderr, flush=True)
     return given if given.startswith(("https://", "http://")) else None
 
 

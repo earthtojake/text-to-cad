@@ -168,9 +168,6 @@ A spelling 0.11 had runs nothing now: it answers in one line with the one that d
 | `cad snapshot BOARD.kicad_pcb OUT.png` (`--display MODE`, `--window X0,Y0,X1,Y1`), `cad snapshot SCHEMATIC.kicad_sch OUT.png` (`--sheet PATH`, `--border`), and `cad snapshot --job` of a board's Quick Edit packet | none in cad: KiCad's own plot, `cad run kicad-cli pcb export png ...` (a schematic's `sch export png ...`), which the line names ([What cad drew and read of a board or a schematic](#what-cad-drew-and-read-of-a-board-or-a-schematic)) |
 | `cad inspect BOARD.kicad_pcb`, `cad inspect SCHEMATIC.kicad_sch [REF]` | none in cad: KiCad's own summary of a board, `cad run kicad-cli pcb export stats ...`, and KiPy, which reads a board or a schematic inside its edit, which the line names |
 
-`CAD_SHARE_URL`, which that build's sharing read, is `CAD_REMOTE_URL` now, the remote `cad login`, `cad push` and
-`cad clone` use; the old name is read for one more minor release, said once in a line on stderr when it is.
-
 `cad export a.xbf b.xbf`, refused in 0.11, writes a copy of the document, its build closure with it.
 `cad dfm` of a KiCad board or schematic is refused, naming `cad kicad drc` or `cad kicad erc`; `cad snapshot` of one,
 naming KiCad's own plot of it; and `cad inspect` of one, naming what reads it now. `cad kicad_pcb snapshot`, `cad
