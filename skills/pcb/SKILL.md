@@ -28,7 +28,7 @@ DRC and exports. There is no board model or build step; the files are the source
 
 ## Setup
 
-Written for `cad==0.11.22`. Before first use in a chat, run `cad --version`. If it fails, or `cad` is missing or older
+Written for `cad==0.11.23`. Before first use in a chat, run `cad --version`. If it fails, or `cad` is missing or older
 than 0.11.12, run `uv tool install --force cad`. If it is older than the release this skill was written for, run
 `cad update`.
 
@@ -50,12 +50,6 @@ on disk, once); `cad run` gives a script the same. Things to know about that KiC
   tables do (`${KICAD10_SYMBOL_DIR}/Device.kicad_sym`) is read from the KiCad the person installed;
   with none installed, ERC warns `lib_symbol_issues` and DRC `lib_footprint_issues`. A project that
   carries its libraries (`${KIPRJMOD}`) needs no KiCad installed.
-- **A read through KiPy, or an edit, needs a local socket.** It runs KiCad's edit server on a Unix socket
-  in a private folder in the temporary folder (`TMPDIR`; a named pipe on Windows), and reaches no network
-  host. A shell sandbox that refuses local sockets (an agent app's default) stops a read or an edit at
-  once, saying so: ask the person to approve that one `cad run`, through the app's own approval prompt,
-  for that socket alone. KiCad's command line (DRC, ERC, exports, plots, the netlist) runs inside the
-  sandbox.
 - **A KiCad the person installed is never run.** Where the fetched one does not run on a computer,
   `CAD_KICAD_CLI` names another `kicad-cli` (KiCad 9 or newer; a nightly's for a read or an edit).
 

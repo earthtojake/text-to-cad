@@ -562,6 +562,33 @@ class OutlineTest(unittest.TestCase):
         self.assertAlmostEqual(tab["length_mm"], 15.0, places=4)
         self.assertGreater(tab["xyz"][0], 40.0)  # located at the tab
 
+    def test_sides_that_meet_off_their_line_by_a_hair_make_no_tab(self) -> None:
+        # a U channel's flat (50 x 96.8) as an unfold laid it from a STEP: where a flange's piece meets its bend's,
+        # each long side steps off its line by 0.3 um, and each stretch past a step read as a tab 50 wide
+        low, top = -31.3982297, 65.3982297
+        points = [(0.0, low), (50.0, low), (49.999619, 0.0), (49.999658, 38.3982297), (50.0, 38.3982297),
+                  (50.0, top), (0.0, top), (0.000342, 0.0)]
+        loop = plane.Loop(points, [True] * len(points), label="outer")
+        self.assertEqual(plane.tabs(loop, material_left=True, least=0.02), [])
+        self.assertNotEqual(plane.tabs(loop, material_left=True, least=0.0), [])  # each step a corner, as before
+        # a step as deep as a real tab's shoulder still is one
+        points = [(0.0, low), (50.0, low), (50.0, 0.0), (52.0, 0.0), (52.0, 10.0), (50.0, 10.0), (50.0, top),
+                  (0.0, top)]
+        (tab,) = plane.tabs(plane.Loop(points, [True] * len(points), label="outer"), material_left=True, least=0.02)
+        self.assertAlmostEqual(tab.width, 10.0)
+        self.assertAlmostEqual(tab.length, 2.0)
+        # and a tab whose tip has such a step is one: an L's flat, each leg's end between two notches 6 deep, read
+        # back from a STEP: one leg's end steps 0.3 um, and its tab was lost
+        notch, end = -17.3982297, -33.3982297
+        points = [(50.0, 13.0), (44.0, 13.0), (44.0, 29.0), (50.0, 29.0), (50.0, 37.0), (0.0, 37.0), (0.0, 29.0),
+                  (6.0, 29.0), (6.0, 13.0), (0.0, 13.0), (0.000342, 0.0), (0.0, notch), (6.0, notch), (6.0, end),
+                  (0.0, end), (0.0, -41.3982297), (50.0, -41.3982297), (50.0, end), (44.0, end), (44.0, notch),
+                  (50.0, notch), (50.0, 0.0)]
+        loop = plane.Loop(points, [True] * len(points), label="outer")
+        self.assertEqual([(round(tab.width, 4), round(tab.length, 4)) for tab in
+                          plane.tabs(loop, material_left=True, least=0.02)], [(30.3982, 6.0)] * 2)
+        self.assertEqual(len(plane.tabs(loop, material_left=True, least=0.0)), 1)  # as before
+
     def test_the_hull_keeps_the_corners_of_a_side_that_is_vertical_but_for_rounding(self) -> None:
         # a flat's outline as an unfold laid it: the points of its two vertical sides differ in x by rounding
         # (1e-15), so they come sorted by that and not by y. The hull dropped the corners (-50, -37) and

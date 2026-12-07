@@ -26,7 +26,7 @@ flat pattern is a toolpath, not a document: that is the cad skill's.
 
 ## Setup
 
-Written for `cad==0.11.22`. Before first use in a chat, run `cad --version`. If it fails, or `cad` is missing or older
+Written for `cad==0.11.23`. Before first use in a chat, run `cad --version`. If it fails, or `cad` is missing or older
 than 0.11.12, run `uv tool install --force cad`. If it is older than the release this skill was written for, run
 `cad update`.
 
@@ -85,13 +85,13 @@ The run prints the PDF it wrote and anything it noticed while drawing. Read thos
 - **"measures blank paper"**: a dimension's model points do not land on the view's geometry. Usually
   the part was built from a corner and the script assumed it was centred: check its bounding box.
 - **"annotation overlaps"**: two callouts print over each other, usually one view's outermost
-  dimension against the label of the view above. Pass a larger `three_views(gap=...)` or place one
-  with `offset=`.
+  dimension against the label of the view above, or a callout prints over the part's own edges (a
+  dimension between inside points whose offset does not clear the geometry). Pass a larger
+  `three_views(gap=...)` or place one with `offset=`.
 
 Then open the PDF. The sheet keeps callouts clear of the views and reports annotation over
-annotation, but it does not check annotation against line work: confirm no dimension text sits on a
-view, hidden lines appear where features are behind faces, every hole has a centre mark, and no
-leader crosses the part. A dimension of a few millimetres puts its value on its own extension line:
+annotation and over the views' edges, but not a leader: confirm hidden lines appear where features
+are behind faces, every hole has a centre mark, and no leader crosses the part. A dimension of a few millimetres puts its value on its own extension line:
 dimension the larger feature instead.
 
 The script raises instead of writing a wrong or partial document: views that run off the frame (the

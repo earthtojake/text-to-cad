@@ -217,6 +217,27 @@ class LauncherTest(unittest.TestCase):
                 EngineApp.document(mock.Mock(), name, str(self.root))
             self.assertEqual(refused.exception.reason, reason)
 
+    def test_a_file_launched_and_never_opened_keeps_its_page_after_a_restart(self):
+        # An agent prints a file's link and nobody opens it before the engine restarts: the engine that follows
+        # finds the file by the library's entry the launch made, so the link still reaches it; no page opened it.
+        from cad._engine.ids import file_id
+
+        parts = [self.root / 'a.stl', self.root / 'b.stl']
+        for part in parts:
+            part.write_text('solid x\nendsolid x\n', encoding='utf-8')
+        first = self.launch('--no-open', *[part.name for part in parts])
+        a, b = (file_id(part) for part in parts)
+        self.assertEqual([row['id'] for row in first['documents']], [a, b])
+        self.stop_engine()
+        again = self.launch()
+        self.assertNotEqual(again['pid'], first['pid'], 'another engine, over the same state folder')
+        for ident, part in ((a, parts[0]), (b, parts[1])):
+            status, _, data = self.get(again, f'/api/documents/{ident}')
+            self.assertEqual(status, 200, data)
+            self.assertEqual(os.path.realpath(json.loads(data)['local']['path']), os.path.realpath(part))
+        files = json.loads((self.root / 'state' / 'library.json').read_text(encoding='utf-8'))['files']
+        self.assertEqual({ident: 'opened' in files[ident] for ident in (a, b)}, {a: False, b: False})
+
     def test_every_route_requires_token_and_keeps_host_and_post_gates(self):
         launch = self.launch()
         for route in ('/', '/assets/app.js', '/app', '/api/server', '/api/server', '/api/documents', '/mcp'):
