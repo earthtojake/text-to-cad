@@ -1,4 +1,4 @@
-"""KiCad's design rule check of a saved board: ``cad.kicad.drc`` and ``cad kicad drc``.
+"""KiCad's design rule check of a saved board: ``cad kicad drc``.
 
 ``kicad-cli pcb drc`` (kicode's, or the one ``CAD_KICAD_CLI`` names: ``_program``) runs against the saved
 board and the ``.kicad_pro`` beside it, with no display to reach and every KiCad home (settings,

@@ -1,9 +1,9 @@
 """KiCad's own checks and exports through the ``cad`` command, as a person types them: ``cad kicad drc BOARD``,
 ``cad kicad erc SCHEMATIC`` and ``cad export FILE DST [--as KIND]``, run by the Python of the environment of
 ``cad[kicad]`` (``tests/python/support/kicode.py``), where the command runs KiCad itself. Each answer is the one the
-library's call gives (``cad.kicad.drc``, ``cad.kicad.erc``), the same findings; an export writes what DST says, each
-board kind of several files into a folder and a ``.zip``, and the library's ``cad.export(file, dst, as_=...)`` the
-same; and ``cad dfm`` of either file is refused, naming its KiCad check."""
+check's function gives (``cad.kicad._check``, ``cad.kicad._schematic``), the same findings; an export writes what DST
+says, each board kind of several files into a folder and a ``.zip``; and ``cad dfm`` of either file is refused,
+naming its KiCad check."""
 
 from __future__ import annotations
 
@@ -112,44 +112,37 @@ class KicadChecksCommand(unittest.TestCase):
         self.assertIn("refused/ is a folder, which takes a board's Gerbers", done.stderr)
         self.assertFalse((self.root / "refused").exists())
 
-    def test_the_library_s_export_is_the_command_s(self) -> None:
-        """``cad.export(file, dst, as_=...)`` in a script, as ``cad run`` runs one: the drill files and the PDF, each
-        into a folder and a ``.zip``; the GLB, the IPC-2581, the BOM and a schematic's PDF at the file named; and a
-        one-file kind into a folder refused by name, ``as_`` spelled as the library spells it."""
-        code = """
-import json, sys, zipfile
-from pathlib import Path
-import cad
-board, schematic = sys.argv[1:3]
-said = {}
-for dst, kind in (("lib/drill/", "drill"), ("lib/drill.zip", "drill"), ("lib/pdf/", "pdf"), ("lib/pdf.zip", "pdf"),
-                  ("lib/board.glb", None), ("lib/board.xml", "ipc2581"), ("lib/bom.csv", "bom")):
-    done = cad.export(board, dst, as_=kind)
-    said[dst] = [done.to, [Path(path).relative_to(Path.cwd()).as_posix() for path in done.written]]
-    if dst.endswith(".zip"):
-        said[dst].append(sorted(zipfile.ZipFile(dst).namelist()))
-done = cad.export(schematic, "lib/sheets.pdf")
-said["lib/sheets.pdf"] = [done.to, [Path(path).relative_to(Path.cwd()).as_posix() for path in done.written]]
-try:
-    cad.export(board, "lib/", as_="glb")
-except ValueError as refused:
-    said["refused"] = str(refused)
-print(json.dumps(said))
-"""
-        done = kicode.run_python(self, code, str(self.board), str(self.schematic), cwd=self.root,
-                                 env={**os.environ, "PYTHONUTF8": "1"})
-        self.assertEqual(0, done.returncode, done.stderr)
-        said = json.loads(done.stdout.strip().splitlines()[-1])
-        self.assertEqual(said["lib/drill/"], ["drill", ["lib/drill/blinky.drl"]])
-        self.assertEqual(said["lib/drill.zip"], ["drill", ["lib/drill.zip"], ["blinky.drl"]])
-        self.assertEqual(said["lib/pdf/"], ["pdf", ["lib/pdf/blinky-back.pdf", "lib/pdf/blinky-front.pdf"]])
-        self.assertEqual(said["lib/pdf.zip"], ["pdf", ["lib/pdf.zip"], ["blinky-back.pdf", "blinky-front.pdf"]])
-        for dst, kind in (("lib/board.glb", "glb"), ("lib/board.xml", "ipc2581"), ("lib/bom.csv", "bom"),
-                          ("lib/sheets.pdf", "pdf")):
-            self.assertEqual(said[dst], [kind, [dst]])
-        self.assertTrue((self.root / "lib" / "bom.csv").read_text(encoding="utf-8").startswith("Reference,Value"))
-        self.assertEqual(said["refused"], "lib/ is a folder, and a board's GLB is one file: name the file "
-                                          "(lib/blinky.glb)")
+    def test_export_writes_each_other_kind_where_dst_says(self) -> None:
+        """The drill files and the PDF, each into a folder and a ``.zip``; the GLB, the IPC-2581, the BOM and a
+        schematic's PDF at the file named; and a one-file kind into a folder refused by name."""
+        lib = self.root / "lib"
+
+        def written(answer: dict) -> list[str]:
+            return [Path(path).relative_to(self.root).as_posix() for path in answer["written"]]
+
+        answer = self.exported(str(self.board), "lib/drill/", "--as", "drill")
+        self.assertEqual((answer["as"], written(answer)), ("drill", ["lib/drill/blinky.drl"]))
+        answer = self.exported(str(self.board), "lib/drill.zip", "--as", "drill")
+        self.assertEqual((answer["as"], written(answer)), ("drill", ["lib/drill.zip"]))
+        with zipfile.ZipFile(lib / "drill.zip") as archive:
+            self.assertEqual(sorted(archive.namelist()), ["blinky.drl"])
+        answer = self.exported(str(self.board), "lib/pdf/", "--as", "pdf")
+        self.assertEqual((answer["as"], written(answer)), ("pdf", ["lib/pdf/blinky-back.pdf", "lib/pdf/blinky-front.pdf"]))
+        answer = self.exported(str(self.board), "lib/pdf.zip", "--as", "pdf")
+        self.assertEqual((answer["as"], written(answer)), ("pdf", ["lib/pdf.zip"]))
+        with zipfile.ZipFile(lib / "pdf.zip") as archive:
+            self.assertEqual(sorted(archive.namelist()), ["blinky-back.pdf", "blinky-front.pdf"])
+        for file, dst, given, kind in ((self.board, "lib/board.glb", (), "glb"),
+                                       (self.board, "lib/board.xml", ("--as", "ipc2581"), "ipc2581"),
+                                       (self.board, "lib/bom.csv", ("--as", "bom"), "bom"),
+                                       (self.schematic, "lib/sheets.pdf", (), "pdf")):
+            with self.subTest(dst=dst):
+                answer = self.exported(str(file), dst, *given)
+                self.assertEqual((answer["as"], written(answer)), (kind, [dst]))
+        self.assertTrue((lib / "bom.csv").read_text(encoding="utf-8").startswith("Reference,Value"))
+        done = self.cad("export", str(self.board), "lib/", "--as", "glb")
+        self.assertEqual(2, done.returncode)
+        self.assertIn("lib/ is a folder, and a board's GLB is one file: name the file (lib/blinky.glb)", done.stderr)
 
 
 if __name__ == "__main__":

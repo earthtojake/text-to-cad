@@ -509,7 +509,7 @@ class TheRouterIsGone(unittest.TestCase):
             self.assertIn("board.create_items", said)
             with self.subTest(f"cad.kicad.{name}"), self.assertRaises(ImportError):
                 getattr(cad.kicad, name)
-        self.assertEqual(["drc", "erc"], cad.kicad.__all__)
+        self.assertEqual([], cad.kicad.__all__, "the namespace has no public name: its checks are the command's")
         with self.assertRaises(AttributeError):
             cad.kicad.no_such_name  # noqa: B018 - any other name is Python's own AttributeError
 

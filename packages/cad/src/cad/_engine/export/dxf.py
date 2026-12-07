@@ -36,10 +36,10 @@ units set, no zero-length or degenerate entity, no exact duplicate (a double cut
 closed (polylines, circles, and line, arc and spline chains whose every endpoint is shared an even
 number of times), and something drawn. Open geometry is allowed on a layer whose name says it is
 not a cut path (``layer_intent``: bend, engrave, reference, by whole tokens). An error refuses the
-file, saying which. ``validate_dxf_file`` runs the same checks on any DXF on disk, one no model
-wrote too, where the file itself says whether it is a dimensioned drawing (dimensions, viewports,
-paper space) or a cut layout, and which layers are construction (not plotted, or a dashed line
-type).
+file, saying which. ``cad inspect PLATE.dxf`` runs the same checks on any DXF on disk
+(``check_file``, for ``cad.dxf._check``), one no model wrote too, where the file itself says whether it is a dimensioned
+drawing (dimensions, viewports, paper space) or a cut layout, and which layers are construction (not
+plotted, or a dashed line type).
 
 The file is replaced only when its bytes change: the same drawing again leaves the file, and its
 stat, as they were.
@@ -58,9 +58,9 @@ from typing import Any, Iterable
 from cad._engine.atomic_replace import put
 from cad._engine.export import ExportRefused
 
-__all__ = ["DEFAULT_LAYER", "DrawingFinding", "DrawingValidationError", "DxfDeterminismError", "document_is_drawing",
-           "drawing_apparatus", "dxf_bytes", "layer_allows_open_geometry", "layer_intent", "layer_table_intents",
-           "raise_on_error_findings", "rendered", "validate_drawing_document", "validate_dxf_file", "write"]
+__all__ = ["DEFAULT_LAYER", "DrawingFinding", "DrawingValidationError", "DxfDeterminismError", "DxfUnreadable",
+           "check_file", "document_is_drawing", "drawing_apparatus", "dxf_bytes", "layer_allows_open_geometry", "layer_intent", "layer_table_intents",
+           "raise_on_error_findings", "rendered", "validate_drawing_document", "write"]
 
 # The layer of a document of one part. Layers are CAM operations (CUT, ENGRAVE, SCORE); a
 # drawing of one need not name it.
@@ -633,8 +633,19 @@ def raise_on_error_findings(findings: list[DrawingFinding], *, label: str = "") 
         raise DrawingValidationError(errors, label=label)
 
 
-def validate_dxf_file(path: Path | str) -> list[DrawingFinding]:
-    """The drawing checks on a DXF on disk, whoever wrote it."""
+class DxfUnreadable(ValueError):
+    """A file that is no DXF its reader reads, in the reader's own words."""
+
+
+def check_file(path: Path | str) -> tuple[list[DrawingFinding], int, int]:
+    """The drawing checks on a DXF on disk, whoever wrote it: its findings, and how many entities on how many
+    layers its modelspace holds. ``DxfUnreadable`` for a file the reader does not read."""
     import ezdxf
 
-    return validate_drawing_document(ezdxf.readfile(str(path)))
+    try:
+        document = ezdxf.readfile(str(path))
+    except (OSError, ezdxf.DXFError) as error:
+        raise DxfUnreadable(str(error).strip() or type(error).__name__) from None
+    entities = list(document.modelspace())
+    layers = {str(entity.dxf.get("layer", "0")) for entity in entities}
+    return validate_drawing_document(document), len(entities), len(layers)

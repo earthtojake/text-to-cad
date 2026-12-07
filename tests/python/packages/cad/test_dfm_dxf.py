@@ -1,6 +1,6 @@
 #!/usr/bin/env python3
 
-"""A sheet's cut file checked (``cad.dxf.dfm(path, process="sheet")``, ``cad.build123d._dfm_dxf``): units,
+"""A sheet's cut file checked (``cad dfm PLATE.dxf``, ``cad.build123d._dfm_dxf``): units,
 closed contours, curves cut twice, crossings, degenerate loops, annotation and stray geometry on cut layers,
 curves drawn as chords, islands that fall out, and the features measured against the thickness and the
 kerf -- each planted in a file written here with ezdxf, beside a clean control, with the place it was
@@ -18,6 +18,7 @@ import ezdxf
 
 from cad import dxf
 from cad.build123d import _dfm_dxf
+from tests.python.support import operations
 
 # what every clean cut file says: whose the rules are, and what a flat drawing holds none of (its bends, reliefs,
 # hems and thickness: the bent part's check judges them)
@@ -45,7 +46,7 @@ class CutFileTest(unittest.TestCase):
         return path
 
     def check(self, path: Path, **options):
-        return dxf.dfm(path, process="sheet", **options)
+        return operations.dfm(path, process="sheet", **options)
 
     def codes(self, result) -> set[str]:
         return {finding.code for finding in result.findings}

@@ -170,7 +170,7 @@ class DrawingTest(unittest.TestCase):
         # Curves stay curves: the rounded corners ARCs, the holes CIRCLEs; open lines on their layers.
         self.assertEqual(_entities(self.plate), Counter({("ARC", "CUT"): 4, ("LINE", "CUT"): 4, ("CIRCLE", "CUT"): 5,
                                                          ("LINE", "ENGRAVE"): 2, ("LINE", "BEND"): 1}))
-        self.assertEqual(engine_dxf.validate_dxf_file(self.plate), [])
+        self.assertEqual(engine_dxf.validate_drawing_document(ezdxf.readfile(str(self.plate))), [])
         # One shape is the layer CUT, and a model with no @xbf writes its DXF alone.
         self.assertEqual(set(_entities(self.folder / "gasket.dxf")), {("LINE", "CUT"), ("CIRCLE", "CUT")})
         self.assertFalse((self.folder / "XBF/gasket.xbf").exists())

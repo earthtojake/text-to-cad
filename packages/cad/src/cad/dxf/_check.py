@@ -31,19 +31,15 @@ def validate(path: Path, *, strict: bool = False) -> CheckResult:
     if not target.is_file():
         return failed(target, "file not found")
 
-    import ezdxf
-
-    from cad._engine.export.dxf import validate_drawing_document
+    from cad._engine.export.dxf import DxfUnreadable, check_file
 
     try:
-        document = ezdxf.readfile(str(target))
-    except (OSError, ezdxf.DXFError) as error:  # not a DXF ezdxf reads: its own words
-        return failed(target, str(error).strip() or type(error).__name__, code="unreadable")
+        found, entities, layers = check_file(target)
+    except DxfUnreadable as error:  # not a DXF its reader reads: the reader's own words
+        return failed(target, str(error), code="unreadable")
     findings = FindingsReport()
-    for found in validate_drawing_document(document):
-        findings.add(found.severity, found.code, found.message)
-    entities = list(document.modelspace())
-    layers = {str(entity.dxf.get("layer", "0")) for entity in entities}
-    summary = (f"OK {display_path(target)}: {len(entities)} entit{'y' if len(entities) == 1 else 'ies'} on "
-               f"{len(layers)} layer{'' if len(layers) == 1 else 's'}")
+    for each in found:
+        findings.add(each.severity, each.code, each.message)
+    summary = (f"OK {display_path(target)}: {entities} entit{'y' if entities == 1 else 'ies'} on "
+               f"{layers} layer{'' if layers == 1 else 's'}")
     return result_from_findings(target, findings, strict=strict, summary=summary)

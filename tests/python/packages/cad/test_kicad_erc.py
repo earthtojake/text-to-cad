@@ -1,4 +1,4 @@
-"""``cad.kicad.erc`` as it reads KiCad's report, with no KiCad: the hierarchy it is run on and what it lists.
+"""``cad kicad erc``'s check as it reads KiCad's report, with no KiCad: the hierarchy it is run on and what it lists.
 
 KiCad's ERC runs on the project's root sheet whichever sheet it is given, so the hierarchy's labels name their nets;
 the check lists KiCad's findings alone, and the library checks KiCad could not make from its private homes as one
@@ -29,8 +29,8 @@ class Erc(unittest.TestCase):
         self.root = write_schematic(Path(holder.name) / "divider").resolve()
 
     def checked(self, schematic: Path, report: dict):
-        """``cad.kicad.erc(schematic)`` with a kicad-cli that writes ``report``: the result, and the sheet it ran on."""
-        import cad
+        """The check of ``schematic`` with a kicad-cli that writes ``report``: the result, and the sheet it ran on."""
+        from cad._internal.verbs import operation
         from cad.kicad import _schematic
 
         ran: list[list[str]] = []
@@ -42,7 +42,7 @@ class Erc(unittest.TestCase):
 
         with mock.patch.object(_schematic, "ready", lambda: Path("kicad-cli")), \
                 mock.patch.object(_schematic.subprocess, "run", kicad_cli):
-            result = cad.kicad.erc(schematic)
+            result = operation("kicad", "erc")(schematic)
         [command] = ran
         return result, Path(command[-1])
 
@@ -74,15 +74,16 @@ class Erc(unittest.TestCase):
 
         import cad
         from cad._internal.document_type import DocumentType
+        from cad._internal.verbs import operation
 
         self.assertIsInstance(cad.kicad_sch, DocumentType)
         # KiCad's own operations run kicad-cli, the kicad integration's: without one they say how to get it.
         with mock.patch.dict(os.environ, {"CAD_KICAD_CLI": str(self.root.parent / "no-kicad-cli")}):
-            checked = cad.kicad_sch.erc(self.root)
+            checked = operation("kicad", "erc")(self.root)
             self.assertEqual([finding.code for finding in checked.findings], ["kicad_missing"])
             self.assertIn("cad[kicad]", checked.findings[0].message)
             with self.assertRaisesRegex(RuntimeError, r"cad\[kicad\]"):
-                cad.kicad_sch.export(self.root, "netlist", self.root.parent / "out")
+                operation("kicad_sch", "export")(self.root, "netlist", self.root.parent / "out")
 
 
 if __name__ == "__main__":

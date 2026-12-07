@@ -1,6 +1,6 @@
 """KiCad's electrical rules check of a saved schematic and its outputs, by KiCad's own command line,
-headless, in private homes: ``cad.kicad.erc`` and the schematic's ``export``, and the commands ``cad kicad erc``
-and ``cad export``, which run them here or in the environment of ``cad[kicad]``.
+headless, in private homes: the schematic's check and its ``export``, which the commands ``cad kicad erc``
+and ``cad export`` run here or in the environment of ``cad[kicad]``.
 
 ``kicad-cli`` is kicode's, or the one ``CAD_KICAD_CLI`` names (``_program``), found and run as the board's DRC
 and exports are: every run gets homes of its own, opens no window, and leaves the project's folder as it found

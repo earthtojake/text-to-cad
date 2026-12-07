@@ -13,12 +13,14 @@ import unittest
 from pathlib import Path
 from unittest import mock
 
+import ezdxf
+
 from tests.python.support.paths import add_sources
 
 add_sources()
 
 from cad._cli.verbs import dispatch  # noqa: E402
-from cad._engine.export.dxf import validate_dxf_file  # noqa: E402
+from cad._engine.export.dxf import validate_drawing_document  # noqa: E402
 from cad._envs import integration_env  # noqa: E402
 
 
@@ -34,8 +36,6 @@ def _run(*argv: str) -> tuple[int, str, str]:
 
 class Inspect(unittest.TestCase):
     def setUp(self) -> None:
-        import ezdxf
-
         folder = tempfile.TemporaryDirectory()
         self.addCleanup(folder.cleanup)
         self.folder = Path(folder.name)
@@ -60,7 +60,7 @@ class Inspect(unittest.TestCase):
         found = json.loads(out)
         self.assertEqual((code, found["ok"], found["status"]), (1, False, "failed"))
         self.assertEqual([(each["severity"], each["code"], each["message"]) for each in found["findings"]],
-                         [(each.severity, each.code, each.message) for each in validate_dxf_file(self.torn)])
+                         [(each.severity, each.code, each.message) for each in validate_drawing_document(ezdxf.readfile(str(self.torn)))])
         self.assertEqual({each["code"] for each in found["findings"]}, {"open_cut_profile", "zero_length_entity"})
 
     def test_its_lines_are_a_check_s_and_a_file_that_is_no_dxf_fails_in_the_reader_s_words(self) -> None:

@@ -15,7 +15,6 @@ from cad._engine.export.dxf import (
     layer_intent,
     raise_on_error_findings,
     validate_drawing_document,
-    validate_dxf_file,
 )
 from tests.python.support.tmp_root import temporary_directory
 
@@ -52,7 +51,7 @@ class PathChecksTest(unittest.TestCase):
         with self.assertRaises(DrawingValidationError):
             raise_on_error_findings(findings, label="empty")
 
-    def test_validate_dxf_file_roundtrip(self) -> None:
+    def test_a_saved_drawing_read_back_passes_the_checks(self) -> None:
         document = _new_document()
         document.modelspace().add_lwpolyline(
             [(0, 0), (40, 0), (40, 20), (0, 20)], close=True, dxfattribs={"layer": "CUT"}
@@ -61,7 +60,7 @@ class PathChecksTest(unittest.TestCase):
             path = Path(root) / "outline.dxf"
             document.saveas(str(path))
 
-            self.assertEqual([], validate_dxf_file(path))
+            self.assertEqual([], validate_drawing_document(ezdxf.readfile(str(path))))
 
 
 class LayerIntentTokenTest(unittest.TestCase):

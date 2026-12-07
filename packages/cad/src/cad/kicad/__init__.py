@@ -15,19 +15,21 @@ client (as ``kicode``), one KiCad nightly's build of both. A person's own KiCad 
   project symbol libraries loaded first), saved at the block's end when it was changed and not when the
   block raises, the server stopped and its folder removed; ``_drift``, the board's check at the save of the
   nets KiCad moved onto a pad's.
-* ``drc`` and ``erc``: KiCad's own checks, its design rule check of a board (``_check``) and its electrical
-  rules check of a schematic (``_schematic``), the integration's operations on its tool's files: ``cad kicad
-  drc BOARD`` and ``cad kicad erc SCHEMATIC``, one to one.
+* ``_check`` and ``_schematic``: KiCad's own checks, its design rule check of a board and its electrical rules
+  check of a schematic, the integration's operations on its tool's files, which the ``cad`` command runs: ``cad
+  kicad drc BOARD`` and ``cad kicad erc SCHEMATIC``. The library has no function for either (``REMOVED``).
 * ``_export``: the board's fabrication, assembly and 3D outputs by ``kicad-cli`` (``EXPORTS``: gerbers,
   drill, pos, bom, step, glb, odb, ipc2581, pdf, dxf), each into a folder as KiCad names its files.
 * ``_schematic``: a schematic's electrical rules check and its outputs (``EXPORTS``: pdf, svg, netlist,
   bom) by ``kicad-cli``, from its project's root sheet (``erc``).
-* ``_destination``: where ``cad.export(file, dst, as_=KIND)`` and ``cad export FILE DST [--as KIND]`` put
+* ``_destination``: where ``cad export FILE DST [--as KIND]`` puts
   either's: DST a file by its suffix, a folder or a ``.zip``, checked before KiCad runs, and the files KiCad
   wrote put there.
 
 cad routes no board: a board's tracks and vias are KiPy's own objects, made inside the edit. ``route`` and
-``Routed``, which routed a plan there until 0.12, are gone and say so in one line (``__getattr__``).
+``Routed``, which routed a plan there until 0.12, are gone and say so in one line (``__getattr__``). The
+namespace has no public name: what a script uses of KiCad is the types' edits (``cad.kicad_pcb.edit``,
+``cad.kicad_sch.edit``) and KiPy's own objects.
 
 A board and a schematic are read by a script through KiPy inside their edit; the viewer's page reads them itself, with
 a reader of the file format of its own, so viewing one needs no KiCad. Importing this package starts nothing and
@@ -36,11 +38,7 @@ imports no kicode.
 
 from __future__ import annotations
 
-from pathlib import Path
-
-from cad.results import CheckResult
-
-__all__ = ["drc", "erc"]
+__all__: list[str] = []
 
 #: The names this integration had and has no more, each answered by the line that says what to do instead.
 _INSTEAD = ("cad routes no board; make the tracks and vias with KiPy inside the edit (with kicad_pcb.edit(path) as "
@@ -48,6 +46,9 @@ _INSTEAD = ("cad routes no board; make the tracks and vias with KiPy inside the 
 REMOVED = {
     "route": f"cad.kicad.route is no longer part of cad (removed in 0.12): {_INSTEAD}",
     "Routed": f"cad.kicad.Routed, what cad.kicad.route answered, is no longer part of cad (removed in 0.12): {_INSTEAD}",
+    **{name: f"cad.kicad.{name} is no longer part of cad (removed in 0.12): what is done to a file is the cad "
+             f"command's, `{command}` (--json answers its result as data)"
+       for name, command in (("drc", "cad kicad drc BOARD"), ("erc", "cad kicad erc SCHEMATIC"))},
 }
 
 
@@ -57,45 +58,3 @@ def __getattr__(name: str):
     if name in REMOVED:
         raise ImportError(REMOVED[name], name=f"{__name__}.{name}")
     raise AttributeError(f"module {__name__!r} has no attribute {name!r}")
-
-
-def _taken(path: Path | str, suffix: str, check: str) -> Path:
-    """``path`` as a check takes it, after refusing a file of another kind by name before anything runs."""
-    given = Path(path)
-    if given.suffix.lower() != suffix:
-        raise ValueError(f"cad.kicad.{check} checks a {suffix} file, not {str(path)!r}"
-                         + ("; a schematic's check is cad.kicad.erc" if given.suffix.lower() == ".kicad_sch" else
-                            "; a board's check is cad.kicad.drc" if given.suffix.lower() == ".kicad_pcb" else ""))
-    return given
-
-
-def drc(board: Path) -> CheckResult:
-    """Check the KiCad board BOARD with KiCad's design rule check.
-
-    Runs ``kicad-cli pcb drc`` on the saved file with every severity reported
-    and lists each violation and unconnected item with where it is (millimetres
-    from the board's origin). The board fails when any error-severity violation
-    or any unconnected item exists; warnings are reported and do not fail it.
-    The result's ``measurements["drc"]`` is every finding as KiCad reported it,
-    each item with its uuid and position.
-
-    board: the .kicad_pcb to check (its .kicad_pro beside it carries the rules).
-    """
-    from cad.kicad._check import check
-
-    return check(_taken(board, ".kicad_pcb", "drc"))
-
-
-def erc(schematic: Path) -> CheckResult:
-    """Check the KiCad schematic SCHEMATIC with KiCad's electrical rules check.
-
-    Runs ``kicad-cli sch erc`` on the saved hierarchy (from its project's root sheet) with every
-    severity reported, and lists each violation with its sheet and where it is (millimetres on that
-    sheet's page). The schematic fails when any error-severity violation exists; warnings are reported and
-    do not fail it.
-
-    schematic: the .kicad_sch to check (any sheet of its project: the check reads the whole hierarchy).
-    """
-    from cad.kicad._schematic import check
-
-    return check(_taken(schematic, ".kicad_sch", "erc"))

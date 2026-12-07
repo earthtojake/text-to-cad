@@ -2,7 +2,7 @@
 and the libraries a project names by KiCad's own variables, read by ERC and its board's DRC.
 
 The schematics are the test projects (``tests/python/support/kicad_schematic.py``), written fresh in a
-temporary folder; ``cad.kicad_sch.erc`` and ``export`` run where the ``cad`` command runs them, in the
+temporary folder; the schematic's check and its ``export`` run where the ``cad`` command runs them, in the
 environment of ``cad[kicad]`` (``tests/python/support/kicode.py``): kicode's kicad-cli, headless, in private
 homes. The page's reader runs in Node (``tests/python/support/kicad_reader.py``).
 """
@@ -27,7 +27,7 @@ def reader_nets(case: unittest.TestCase, root: Path) -> dict[str, set[str]]:
 
 
 def export(case: unittest.TestCase, schematic: Path, to: str, out: Path) -> list[Path]:
-    """``cad.kicad_sch.export`` in the environment of ``cad[kicad]``: the files it wrote."""
+    """A schematic's export in the environment of ``cad[kicad]``: the files it wrote."""
     done = kicode.call(case, "export", schematic, to, out, document_type="kicad_sch")
     return [Path(path) for path in done["written"]]
 
