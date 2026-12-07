@@ -69,7 +69,8 @@ class LiveModelsTest(WorkerCase):
                          (ident, "live", "plate", str(xbf)))
         self.assertIsInstance(model["builtAt"], (int, float))
         [worker] = live.models()
-        self.assertEqual((worker["documents"], worker["state"], worker["watched"]), ([ident], "idle", False))
+        self.assertEqual((worker["documents"], worker["files"], worker["state"], worker["watched"]),
+                         ([ident], [str(xbf)], "idle", False))
         self.assertEqual(Path(worker["script"]).name, "plate.py")
 
         rows = live.parameters(ident)
