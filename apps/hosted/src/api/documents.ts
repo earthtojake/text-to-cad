@@ -9,7 +9,7 @@ import type { FileRow, HostedStorage } from "../storage";
 import type { Context } from "../worker";
 import { accountOf, storageOf } from "./common";
 import { PAGE } from "./files";
-import { zipAnswer } from "./zip";
+import { headerText, zipAnswer } from "./zip";
 
 const HEX_SHA256 = /^[0-9a-f]{64}$/;
 const STAMP = /^\d{4}-\d{2}-\d{2}T\d{2}:\d{2}:\d{2}(?:\.\d+)?Z$/;
@@ -56,8 +56,9 @@ async function documentOf(context: Context):
   return { storage, account, row };
 }
 
-/** `GET /v1/documents/<id>/manifest`: the current revision's manifest, `ETag: "<revision>"`; `304` to an
- * `If-None-Match` of it, which a page asks every few seconds to follow rebuilds. */
+/** `GET /v1/documents/<id>/manifest`: the current revision's manifest, `ETag: "<revision>"`, and the file's name in
+ * the account, percent-encoded UTF-8 (`Cad-File-Name`), by which `cad clone` of the document's page link commits a
+ * push to it again; `304` to an `If-None-Match` of it, which a page asks every few seconds to follow rebuilds. */
 export async function documentManifest(context: Context): Promise<Response> {
   const found = await documentOf(context);
   if ("refusal" in found) return found.refusal;
@@ -70,7 +71,7 @@ export async function documentManifest(context: Context): Promise<Response> {
   }
   const read = await storage.readManifest(account, row.id, row.revision);
   if (!read) return refuse("not_found", "You have no document of this id.");
-  return json(200, read.manifest, headers);
+  return json(200, read.manifest, { ...headers, "Cad-File-Name": headerText(row.name) });
 }
 
 /** `GET /v1/documents/<id>/packs/<pack id>`: a pack the account holds, never changing under its name. */

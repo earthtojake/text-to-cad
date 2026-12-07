@@ -3,7 +3,7 @@ of this computer's, and the file added to its library with the link it came from
 engine's **Sharing**): ``cad push``'s match.
 
 LINK is a page's link (``<origin>/p/<id>``): a share's, or its files' ``<origin>/p/<id>.zip``, or a document's of the
-signed-in account's, which only the account's files tell apart from a share's (``_owner``); or an earlier share
+signed-in account's, which only the account tells apart from a share's, asked once (``_owner``); or an earlier share
 service's link (``<origin>/<id>``) while it lives. This process downloads the link's zip (``sharing.download``:
 ``<origin>/p/<id>.zip``, ``<origin>/v1/documents/<id>/zip`` with the account's token, ``<origin>/<id>.zip``), as
 ``cad push`` uploads, so an agent app's sandbox sees the connection and its network rules apply; the server is never
@@ -127,14 +127,15 @@ def _refused_folder(folder: Path) -> None:
 def _owner(link: Any, waiting: Any) -> tuple[Any, tuple[str, str] | None]:
     """What a link is, and of one the signed-in account owns, its document's id and its file's name there. A page's
     link (``/p/<id>``) is a share's or a document's of the account's own, which its address does not say: where the
-    account is signed in to the link's origin (``client.signed_in``), its files are paged through for the id -- a
-    document (``kind`` ``document``), its owner's alone, its zip read with the account's token -- and else its shares
-    (``GET /v1/shares``) for a share of its own. Where the account cannot be asked, or neither lists it, the link is a
-    share, cloned as anyone's. The account is the link's origin's alone (``client.credential``): ``CAD_TOKEN`` where it
-    is the configured remote, else a sign-in kept for it, and never over plain http to another computer; a link of any
-    other origin is cloned as anyone's share, nothing of the account sent there."""
+    account is signed in to the link's origin (``client.signed_in``), one request asks it for its document of the id
+    (``Remote.document_name``) -- a document (``kind`` ``document``), its owner's alone, its zip read with the
+    account's token -- and of none, its shares (``GET /v1/shares``) for a share of its own. A sign-in that has ended
+    or a token refused is said as such, naming ``cad login`` (``client.request``), and any other refusal of the first
+    request, or no answer to it, is said too: never a share's download in its place. Signed out, nothing is asked: the
+    link is a share, cloned as anyone's. The account is the link's origin's alone (``client.credential``):
+    ``CAD_TOKEN`` where it is the configured remote, else a sign-in kept for it, and never over plain http to another
+    computer; a link of any other origin is cloned as anyone's share, nothing of the account sent there."""
     from dataclasses import replace
-    from urllib.parse import urlencode
 
     from cad._account import client
     from cad._cli.errors import Failure
@@ -143,17 +144,18 @@ def _owner(link: Any, waiting: Any) -> tuple[Any, tuple[str, str] | None]:
     if link.kind != "share" or not client.signed_in(link.origin):
         return link, None
     remote = sharing.Remote(link.origin, waiting)
-    cursor = None
     try:
-        while True:
-            query = urlencode({"limit": 200, **({"cursor": cursor} if cursor else {})})
-            _status, page = remote.ask("GET", f"/files?{query}", "the account's files")
-            for entry in page.get("files") or ():
-                if isinstance(entry, dict) and entry.get("id") == link.id and isinstance(entry.get("name"), str):
-                    return replace(link, kind="document"), (link.id, entry["name"])
-            cursor = page.get("next")
-            if not isinstance(cursor, str) or not cursor:
-                break
+        name = remote.document_name(link.id)
+    except sharing.Unreachable as error:
+        from cad._cli.push import _unreached
+
+        raise Failure(_unreached(link.origin, error)) from None
+    except sharing.Refused as refusal:
+        raise Failure(f"{client.host(link.origin)} refused {refusal.what} ({refusal.status}): {refusal.error}"
+                      + (f"; {refusal.hint}" if refusal.hint else "")) from None
+    if name is not None:
+        return replace(link, kind="document"), ((link.id, name) if name else None)
+    try:
         _status, said = remote.ask("GET", "/shares", "the account's shares")
     except (sharing.Unreachable, sharing.Refused, Failure):
         return link, None

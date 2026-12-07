@@ -1434,6 +1434,89 @@ class CloneTest(unittest.TestCase):
         self.assertIn(("/v1/shares", f"Bearer {TOKEN}"),
                       [(path, headers.get("Authorization")) for _method, path, headers, _when in self.remote.seen])
 
+    def test_signed_in_one_request_tells_the_accounts_own_document_from_a_share(self) -> None:
+        """Signed in, one request asks the account for its document of the link's id (``GET
+        /v1/documents/<id>/manifest``), however many files it holds: its own is downloaded with its token and kept with
+        the file's name there; of none, its shares are asked once for a share of its own, then the share's zip is.
+        Signed out, the share's zip alone is asked for."""
+        for name in ("a.stl", "b.stl", "c.stl"):  # files the account holds besides: none is listed
+            self.remote.files[name] = {**self.remote.file_of(self.pushed.entry["id"]), "id": "Z" * 21 + name[0]}
+        stranger = "S" * 22
+        self.remote.zips[stranger] = _zipped("plate", [("plate.xbf", gzip.compress(self.files["plate.xbf"].encode(),
+                                                                                   mtime=0))])
+        self.remote.documents[stranger] = "plate.xbf"
+        mine, ours = self.pushed.entry["id"], self.share["id"]
+        for name, link, token, asked, owned in (
+                ("signed out", f"{self.remote.url}/p/{stranger}", "", [f"/p/{stranger}.zip"], None),
+                ("another's share", f"{self.remote.url}/p/{stranger}", TOKEN,
+                 [f"/v1/documents/{stranger}/manifest", "/v1/shares", f"/p/{stranger}.zip"], None),
+                ("its own document", self.pushed.entry["link"], TOKEN,
+                 [f"/v1/documents/{mine}/manifest", f"/v1/documents/{mine}/zip"], "project/plate.xbf"),
+                ("its own share", self.link, TOKEN,
+                 [f"/v1/documents/{ours}/manifest", "/v1/shares", f"/p/{ours}.zip"], "project/plate.xbf")):
+            with self.subTest(name):
+                self.remote.seen.clear()
+                done = self.clone(link, name, "--json", CAD_TOKEN=token)
+                self.assertEqual(done.returncode, 0, done.stdout + done.stderr)
+                self.assertEqual(self.downloads(), asked)
+                (entry,) = [row for row in self.origins() if row["link"] == link]
+                self.assertEqual(entry.get("name"), owned)
+
+    def test_signed_in_a_refused_token_is_said_never_cloned_as_a_share_in_its_place(self) -> None:
+        """The one request's refusal is the command's: a token refused, a sign-in that has ended (its refresh refused
+        too), each naming how to sign in again, and nothing downloaded after it."""
+        self.state.mkdir(parents=True, exist_ok=True)
+        (self.state / "account.json").write_text(json.dumps({self.remote.url: {
+            "account": {"id": "acct_ada", "email": "ada@example.com", "name": "Ada", "via": "github"},
+            "store": "file", "tokens": {"access": "at_ended", "expires": "2999-01-01T00:00:00Z",
+                                        "refresh": "rt_ended"}}}), encoding="utf-8")
+        host = self.remote.url.split("://", 1)[1]
+        for name, token, said in (
+                ("a token refused", "cad_pat_not_this_one",
+                 f"CAD_TOKEN was refused: make a new one at {self.remote.url}/account"),
+                ("a sign-in ended", "", f"the sign-in to {host} has ended: cad login")):
+            with self.subTest(name):
+                self.remote.seen.clear()
+                refused = self.clone(self.pushed.entry["link"], name, "--json", CAD_TOKEN=token)
+                self.assertEqual(refused.returncode, 2, refused.stdout + refused.stderr)
+                answer = json.loads(refused.stdout)
+                self.assertEqual((answer["error"], answer["reason"]), (said, "signin_required"))
+                self.assertEqual([path for path in self.downloads() if not path.startswith("/oauth")],
+                                 [f"/v1/documents/{self.pushed.entry['id']}/manifest"])
+                self.assertFalse((self.here / name).exists())
+
+    def test_signed_in_any_other_refusal_of_the_one_request_or_no_answer_is_said(self) -> None:
+        from cad._account import client
+        from cad._cli import clone
+        from cad._cli.errors import Failure
+        from cad._share import sharing
+
+        link = sharing.link_of(self.link)
+        for name, answered, said in (
+                ("a scope refused", client.Answer(403, {"error": "forbidden", "hint": "This token cannot read."}, {}),
+                 f"{self.remote.url.split('://', 1)[1]} refused the account's files (403): forbidden; This token "
+                 "cannot read."),
+                ("no answer", client.Unreachable("connection refused"),
+                 "the network here does not reach the remote: connection refused.")):
+            with self.subTest(name):
+                asked: list[str] = []
+
+                def request(method: str, path: str, **_given: Any) -> Any:
+                    asked.append(f"{method} {path}")
+                    if isinstance(answered, Exception):
+                        raise answered
+                    return answered
+
+                with mock.patch.object(client, "signed_in", return_value=True), \
+                        mock.patch.object(client, "request", request), self.assertRaises(Failure) as caught:
+                    clone._owner(link, None)
+                self.assertTrue(str(caught.exception).startswith(said), str(caught.exception))
+                self.assertEqual(asked, [f"GET /documents/{self.share['id']}/manifest"])
+        # Signed out: nothing is asked.
+        with mock.patch.object(client, "signed_in", return_value=False), \
+                mock.patch.object(client, "request", side_effect=AssertionError("asked")):
+            self.assertEqual(clone._owner(link, None), (link, None))
+
     def origins(self) -> list[dict[str, Any]]:
         """The files the library keeps with the link they came from (``origin``), each with its path, in a file this
         user alone may read or write."""

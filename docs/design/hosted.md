@@ -175,7 +175,7 @@ revision, created, updated, link, share, made_by}`: `bytes` is its document's ow
 | `POST /v1/uploads` | build | `{"name"}` → `{"url", "expires", "max_bytes"}`: an upload link, one use, 15 minutes, its token's SHA-256 kept in `OAUTH_KV` |
 | `PUT /v1/uploads/<token>` | public | The file's raw bytes (`Content-Length`, at most `MAX_BUILD_BYTES`): compressed into one gzip member, cut into 4 MiB packs as it comes, committed as a one-file manifest (the file at its base name, named for it) as the name's next revision; `201 Entry`. `410 gone` for a used, expired or unknown token, or one whose account was deleted |
 | `GET /v1/documents?cursor=&limit=` | read | `{"documents": [Entry], "next"}`: the account's documents (its files but its modules), the last changed first (`updated`, then `id`), 200 a page at most; `next` is the last one's place, which a cursor goes on from |
-| `GET /v1/documents/<id>/manifest` | read, owner | The current revision's manifest, `ETag: "<revision>"`, `Cad-Revision`; `304` to an `If-None-Match` of that revision |
+| `GET /v1/documents/<id>/manifest` | read, owner | The current revision's manifest, `ETag: "<revision>"`, `Cad-Revision`, and the file's name (`Cad-File-Name`, percent-encoded UTF-8); `304` to an `If-None-Match` of that revision |
 | `GET /v1/documents/<id>/packs/<pack>` | read, owner | A pack, `Cache-Control: private, max-age=31536000, immutable` |
 | `GET /v1/documents/<id>/zip` | read, owner | The current revision's files and source as a zip |
 
@@ -873,7 +873,8 @@ requests the account's, `cad._account.client`) speak the files' and shares' rout
 `PUT /v1/packs/<hex>` for those missing, `PUT /v1/files/<name>` with a `cad-file/1` manifest (a commit's
 `missing_packs` packed again and a `conflict` committed again, once each), and with `--share` `POST /v1/shares`. A
 clone downloads `/p/<id>.zip`, `/v1/documents/<id>/zip` with the bearer, or an earlier share's `/<id>.zip`, and asks
-`GET /v1/files` and `GET /v1/shares` whether the account owns what it cloned: of the configured remote's links, or
+`GET /v1/documents/<id>/manifest` once, and of no document of its own `GET /v1/shares`, whether the account owns
+what it cloned: of the configured remote's links, or
 another origin's where a sign-in is kept for it; a share of any other origin is cloned with no bearer. No route here
 redirects the bearer's requests; the client follows a redirect to another origin without it. The library keeps a push's file there
 (`remote`: its id, name, revision and share) and a clone's link (`origin`), so the next push of either commits to the

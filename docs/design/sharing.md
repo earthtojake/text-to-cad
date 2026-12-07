@@ -502,8 +502,9 @@ with the manifest.
 made or `200` moved to the current revision, `{"id", "link": "<origin>/p/<id>", "zip": "<origin>/p/<id>.zip",
 "document", "revision"}`.
 
-**`GET /v1/files?limit=200[&cursor=...]`** and **`GET /v1/shares`**, a clone's: whether the signed-in account owns
-the link's document, and its name there.
+**`GET /v1/documents/<id>/manifest`**, a clone's, signed in: one request, whether the account owns the link's
+document (`200`, the file's name there in `Cad-File-Name`) or not (`404`); of none, **`GET /v1/shares`**, whether
+it owns the link's share, and its document's id and name. A refusal of the first, or no answer, is the clone's.
 
 **The zips**, a clone's: `GET /p/<id>.zip` (a share's, public), `GET /v1/documents/<id>/zip` (a document's, its
 owner's bearer) and `GET /<id>.zip` (an earlier share's, public): its files and its source, as a zip of one folder
