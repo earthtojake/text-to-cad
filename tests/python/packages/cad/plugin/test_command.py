@@ -92,7 +92,7 @@ class InstallTests(PluginRuns):
         for said_line in ("Claude Code: installed", "Codex: installed", "Gemini CLI: installed", "Muse: installed",
                           "Grok Build: skipped: it loads Claude Code's plugin",
                           "Cursor: skipped: it loads Claude Code's plugin",
-                          "Cline: installed: 2 skills in ~/.cline/skills"):
+                          f"Cline: installed: 2 skills in {self.home / '.cline/skills'}"):
             self.assertIn(said_line, said)
         self.assertEqual(said[-2:], ["", "Start a new session in each app to use it."])
         self.assertNotIn("removed", done.stdout)
