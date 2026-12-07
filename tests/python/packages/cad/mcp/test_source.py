@@ -125,14 +125,19 @@ class SourceTest(unittest.TestCase):
         self.call("cad_sync", {"view": "v1", "surface": "tab"})
         for word in (self.ident, "bracket"):
             with self.subTest(word=word):
-                shown = self.call("cad_show", {"source": word})
-                self.assertTrue(shown["isError"])
-                self.assertEqual(shown["content"][0]["text"],
-                                 f"{word} is not an absolute path: name the model by its absolute path, or by a link to it.")
+                for tool in ("cad_show", "cad_open"):
+                    shown = self.call(tool, {"source": word})
+                    self.assertTrue(shown["isError"], tool)
+                    self.assertEqual(shown["content"][0]["text"], f"{word} is not an absolute path: name the model by "
+                                                                  "its absolute path, or by a link to it.")
                 # A verb tool's source the same: refused before its command runs.
-                inspected = self.call("cad_inspect", {"source": word})
-                self.assertTrue(inspected["isError"])
-                self.assertIn(f"cad_inspect: source {word} is not an absolute path", inspected["content"][0]["text"])
+                for tool, rest in (("cad_inspect", {}), ("cad_snapshot", {"out": str(self.tmp / "a.png")}),
+                                   ("cad_export", {"dst": str(self.tmp / "a.step")}),
+                                   ("cad_dfm", {"process": "printing"})):
+                    refused = self.call(tool, {"source": word, **rest})
+                    self.assertTrue(refused["isError"], tool)
+                    self.assertIn(f"{tool}: source {word} is not an absolute path: name it by its absolute path, or "
+                                  "by a link to it.", refused["content"][0]["text"])
 
 
 if __name__ == "__main__":
