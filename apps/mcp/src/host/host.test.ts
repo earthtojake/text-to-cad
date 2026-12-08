@@ -242,12 +242,12 @@ describe('a view\'s one call each second', () => {
     } finally { vi.useRealTimers(); }
   });
 
-  // A server that answers, refusing the view (the host restarted it since the view opened), is not
+  // A server that answers, refusing the view (a capability it does not take), is not
   // gone: the view says what it said, never to quit and reopen the host (#729).
   it('says what the server answered when it refuses every sync', async () => {
     vi.useFakeTimers();
     try {
-      const refusal = 'This CAD view was opened before CAD restarted: close it and open CAD again.';
+      const refusal = 'This CAD view\'s capability is not one CAD takes now: the view asks for its launch again (cad_resume).';
       const server = { sync: vi.fn(async (): Promise<SyncReply> => { throw new ServerError(refusal); }) };
       const said: [boolean, string | undefined][] = [];
       const stop = new AbortController();

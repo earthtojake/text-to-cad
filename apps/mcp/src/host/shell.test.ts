@@ -72,7 +72,7 @@ it('a page its host carries no call for says so and links the page (#797)', asyn
   expect(root.querySelector('a')).toBeNull();
 });
 
-it('a call CAD\'s server refuses for the shell\'s capability is the can\'t-connect notice, in the stale words where it was', async () => {
+it('a call an earlier CAD\'s server refuses for the shell\'s capability is the can\'t-connect notice, in the stale words where it was', async () => {
   const launch = { protocol: 9, page: 'viewer' as const, model: 'd5e6', browser: 'http://127.0.0.1:3245/p/d5e6?token=day-link' };
   for (const refused of ['capability', 'stale'] as const) {
     const answer = { isError: true, content: [{ type: 'text', text: 'Only a CAD view calls this tool.' }], structuredContent: { refused } };
@@ -83,7 +83,7 @@ it('a call CAD\'s server refuses for the shell\'s capability is the can\'t-conne
   const bridge = { hostContext: {}, hostCapabilities: {}, request: vi.fn() };
   unconnected(bridge as any, launch, root, 'stale');
   expect(root.querySelector('.cad-notice .cad-notice-line')?.textContent).toBe(
-    'This view was opened before CAD restarted, so it can\'t connect. Ask your agent to show the model again, or open it in your browser.');
+    'CAD no longer recognizes this view, and it couldn\'t reconnect by itself. Ask your agent to show the model again, or open it in your browser.');
   expect(root.querySelector('a.cad-notice-button')?.getAttribute('href')).toBe(launch.browser);
   expect(root.textContent).not.toContain('Only a CAD view');
 });

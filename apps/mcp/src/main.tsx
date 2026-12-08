@@ -4,9 +4,8 @@ import { createCrashReporter, listenForCrashes, provideXbfLookEnvironment } from
 import { version } from '../package.json';
 import Connection from './Connection';
 import Notice, { noticeTranslator } from './Notice';
-import { appCapability } from './host/capability';
-import { createChannel, declaresServerTools } from './host/channel';
-import { createServer, PROTOCOL } from './host/server';
+import { resume } from './host/resume';
+import { PROTOCOL } from './host/server';
 import { lookEnvironment } from './host/look';
 import { sendCrash } from './host/crashes';
 import { followHostTheme } from './host/theme';
@@ -48,27 +47,28 @@ globalThis.__cadApp = { unmount: () => root.unmount() };
  * bridge is this page's.
  */
 async function start(shell: CadShell) {
-  const { bridge, launch, result } = shell;
+  const { bridge } = shell;
+  let { launch, result } = shell;
   bridge.onHostContext(context => { hostLocale = context.locale || hostLocale; });
   try {
     followHostTheme(bridge);
     hostLocale = bridge.hostContext.locale || hostLocale;
     // The page starts on its launch alone: the launch carries what the server is (its protocol,
-    // version and platform). One from another build -- a tab the host restored after another release
-    // was installed -- says so: this page reads only its own protocol's.
+    // version and platform). One from another build -- a view the host drew again from a result an earlier
+    // release made -- is asked for again (`host/resume.ts`), and the view starts on this build's; only where none
+    // comes does it say so: this page reads only its own protocol's.
+    const resumed = launch.protocol !== PROTOCOL;
+    if (resumed) {
+      const fresh = await resume(bridge, launch);
+      if (fresh) ({ launch, result } = fresh);
+    }
     if (launch.protocol !== PROTOCOL) {
       root.render(<Notice title={say('cad.updated.title')} message={say('cad.updated.message')} t={say} details={`view ${PROTOCOL} · launch ${launch.protocol}${launch.version ? ` (${launch.version})` : ''}`} />);
       return;
     }
-    // Whether the host carries this page's calls to CAD's server: what it declared, until a call says
-    // (`host/channel.ts`). A host that refuses them all gets the viewer's page instead.
-    const channel = createChannel(declaresServerTools(bridge.hostCapabilities));
-    // The page's capability, from the launch (`host/capability.ts`). With none, nothing it asks CAD's
-    // server can be answered: the view says it cannot connect, and links the page.
-    const token = appCapability(result);
-    if (!token) channel.refusedCapability('capability');
-    const server = createServer(bridge, token ?? '', channel);
-    root.render(<StrictMode><Connection bridge={bridge} server={server} channel={channel} launch={launch} /></StrictMode>);
+    // The view, on the launch and the capability its result carried; where CAD's server refuses that capability, the
+    // view asks for its launch again before it says it cannot connect (`Connection.tsx`).
+    root.render(<StrictMode><Connection bridge={bridge} launch={launch} result={result} resumed={resumed} /></StrictMode>);
   } catch (error) {
     root.render(<Notice title={say('cad.couldNotOpenTitle')} message={error instanceof Error ? error.message : String(error)} details={`CAD ${version}`} t={say} />);
   }

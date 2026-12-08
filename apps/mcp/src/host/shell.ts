@@ -11,9 +11,12 @@
  * launch and its result), which the app starts on (`main.tsx`). After an update the app asks the
  * shell to load the engine's app again (`reload`), in place: the new release's.
  *
- * Where the host refuses that call, or CAD's server refuses the view's capability, the app cannot be
- * loaded, so the shell says what the app's own notice says (`unconnected`): this chat cannot connect
- * to CAD's engine, and the browser page of what it was to show.
+ * CAD's server answers that call whatever capability it carries (the app's code is the file every install of its
+ * release ships), so a view drawn again from a result whose capability the server no longer takes still loads the
+ * app, which asks for its launch again (`host/resume.ts`). Where the host refuses the call, or a server of an earlier
+ * release refuses it for its capability, the app cannot be loaded, so the shell says what the app's own notice says
+ * (`unconnected`): this chat cannot connect to CAD's engine, or CAD no longer recognizes this view, and the browser
+ * page of what it was to show.
  */
 import { resolveLocale } from '@cad/ui/i18n/locale';
 import words from 'virtual:cad-shell-words';
@@ -56,7 +59,7 @@ export async function viaTunnel(bridge: Pick<CadShell['bridge'], 'callTool'>, to
     const headers: Record<string, string> = { 'x-cad-app': token, range, ...(etag ? { 'if-range': etag } : {}) };
     const result = await bridge.callTool('cad_http', { method: 'GET', url: `${TUNNEL_ORIGIN}${APP_ROUTE}`, headers, body: '' },
       { timeoutMs: 120_000 });
-    // CAD's server refused the shell's capability (none, or one from before CAD restarted): it cannot connect.
+    // A server of an earlier release refused the shell's capability (none, or not its own): it cannot connect.
     const refused = refusalOf(result);
     if (refused) throw new Unconnected(refused);
     if (result.isError) throw new Error(toolText(result, 'CAD could not load its app.'));
