@@ -20,7 +20,7 @@ import { MissingCadFile } from './MissingCadFile.js';
 import { ControlUsageProvider } from '../usage/controls.js';
 import { WhatsNewDialog } from '../whats-new/WhatsNewDialog.js';
 import { hostAlertSlot } from './hostAlert.js';
-import { useNavigationGizmo, useShowGrid } from '../renderers/kit/camera/useNavigationGizmo.js';
+import { useNavigationGizmo, useShowGrid, useShownButton } from '../renderers/kit/camera/useNavigationGizmo.js';
 
 // A STEP: read by the engine, at a length its size decides (the home's pictures ask first, as
 // they do for a model's document, by its id).
@@ -227,8 +227,14 @@ export function CadViewer<Model extends LibraryModel = LibraryModel>({ client, h
   // And whether its 3D views show the floor grid, the same way (the client's `grid`).
   const keptGrid = useShowGrid(client.grid);
   const showGrid = host.showGrid !== undefined ? host.showGrid : keptGrid;
-  const viewerHost = useMemo<ViewerHost>(() => ({ ...host, background: client.background, navigationGizmo, showGrid, navigation: homed ? { openFile, home } : {} }),
-    [host, client.background, navigationGizmo, showGrid, openFile, home, homed]);
+  // And whether the navbar shows its Donate and Discord buttons (the client's `community`), each hidden by its X or
+  // Settings' Community, for every CAD view.
+  const keptDonate = useShownButton(client.community?.donate);
+  const keptDiscord = useShownButton(client.community?.discord);
+  const keptCommunity = useMemo(() => (keptDonate || keptDiscord ? { donate: keptDonate, discord: keptDiscord } : null), [keptDonate, keptDiscord]);
+  const community = host.community !== undefined ? host.community : keptCommunity;
+  const viewerHost = useMemo<ViewerHost>(() => ({ ...host, background: client.background, navigationGizmo, showGrid, community, navigation: homed ? { openFile, home } : {} }),
+    [host, client.background, navigationGizmo, showGrid, community, openFile, home, homed]);
 
   // The home's pictures for cards without a current one, drawn out of sight one at a time and kept as
   // the file on screen's are. A STEP or a model's document the engine does not hold is left to

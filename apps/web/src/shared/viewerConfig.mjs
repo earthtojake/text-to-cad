@@ -1,15 +1,20 @@
 import { TEXT_TO_CAD_LINKS, releaseNotesUrl } from "@cad/ui/links";
 
 // The links every app's navbar draws, by default (`@cad/ui/links`); this build may point
-// GitHub and Discord elsewhere (`VIEWER_GITHUB_URL`, `VIEWER_DISCORD_URL`).
+// GitHub, Discord and Donate elsewhere (`VIEWER_GITHUB_URL`, `VIEWER_DISCORD_URL`, `VIEWER_DONATE_URL`).
 export const DEFAULT_VIEWER_GITHUB_URL = TEXT_TO_CAD_LINKS.github;
 export const DEFAULT_VIEWER_DISCORD_URL = TEXT_TO_CAD_LINKS.discord;
+export const DEFAULT_VIEWER_DONATE_URL = TEXT_TO_CAD_LINKS.donate;
 
 export function normalizeViewerGithubUrl(value = "", fallback = DEFAULT_VIEWER_GITHUB_URL) {
   return normalizeHttpUrlCandidate(value) || normalizeHttpUrlCandidate(fallback);
 }
 
 export function normalizeViewerDiscordUrl(value = "", fallback = DEFAULT_VIEWER_DISCORD_URL) {
+  return normalizeHttpUrlCandidate(value) || normalizeHttpUrlCandidate(fallback);
+}
+
+export function normalizeViewerDonateUrl(value = "", fallback = DEFAULT_VIEWER_DONATE_URL) {
   return normalizeHttpUrlCandidate(value) || normalizeHttpUrlCandidate(fallback);
 }
 

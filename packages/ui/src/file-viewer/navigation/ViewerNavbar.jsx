@@ -16,6 +16,7 @@ import { FLOATING_SURFACE_CLASS } from "../../lib/floatingSurface.js";
 import { useViewerMobile } from "../responsive.js";
 
 import { AppMenu } from "./AppMenu.jsx";
+import { CommunityButtons } from "./CommunityButtons.jsx";
 import { OpenInMark } from "./appMarks.jsx";
 import { openInMenu } from "./entry-menu.js";
 import { FolderExplorer } from "./FolderExplorer.jsx";
@@ -31,12 +32,12 @@ const TAB_CONTROLS = Object.freeze({ models: "models", files: "explorer" });
 /**
  * The row above a file and above the host's home, in every host: the same row whatever is open, so a
  * person finds each control in the same place. Over the home it has only the logo (its menu without
- * Back to home), Back and Forward and the host's actions. Preview hides it, drawing its own bar in its
+ * Back to home), Back and Forward, Donate and Discord and the host's actions. Preview hides it, drawing its own bar in its
  * place, and a compact view (an offscreen picture) has none.
  *
  * Left, in this order: the panel's toggle, over a file with a panel (below); the text-to-cad logo (the C mark, over the home and over a document
  * alike), which opens the app's menu (`AppMenu`: Back to home
- * where the host has a home, then the person's settings, feedback and links); Back and Forward,
+ * where the host has a home, then Settings, the person's own in a dialog, then feedback and links); Back and Forward,
  * where the host keeps the view's own history (`history`), on a desktop's row alone (a phone's has
  * no room for them); the open document's name, which opens the name menu (Models, the host's library's models, and Files, the explorer)
  * where the view can show another; and the ⋯ menu of what can be done with the document: Copy path,
@@ -48,12 +49,14 @@ const TAB_CONTROLS = Object.freeze({ models: "models", files: "explorer" });
  * open or shut, its tooltip naming its key, its icon on the panel's inset (`--panel-inset`, 16px), the line every
  * text and control in the panel beside it stands on.
  *
- * Right, only what a host or a file adds, in this order: the file's own actions (the viewer's
+ * Right, only what a host or a file adds, in this order: first, the project's Donate and Discord buttons
+ * (`CommunityButtons`, each where the host links to it and the person has not hidden it), over a file and the home
+ * alike; the file's own actions (the viewer's
  * one: a dismissed alert's icon, which brings its card back); the view's own controls, Display (the plain cube) then,
  * where the view has it, Preview, which the view on screen portals into the row's view slot (`../navbarSlots.js`);
  * the host's own actions (`actions`: the CAD app's Full size, inline); last, outermost, the host's update button
  * while its install is behind or an update is underway or failed (`update`, the blue `UpdateButton` from `@cad/ui/update`).
- * The colour scheme is the app menu's.
+ * The colour scheme is Settings', opened from the app menu.
  *
  * Nothing here is drawn for its own sake: a control appears only where it does something.
  */
@@ -331,8 +334,10 @@ function PanelToggleButton({ toggle }) {
 /**
  * @param {object} props
  * @param {(() => void) | undefined} [props.onHome] The host's home, where it has one: the menu's Back to home.
- * @param {{ links?: import("../../host/types.js").ViewerLinks, appSettings?: readonly import("../types.js").AppSetting[], colorScheme?: import("../types.js").ColorSchemeSetting, platform?: string } | null} [props.menu]
- *   The rest of the app's menu: the host's links and the person's settings.
+ * @param {{ links?: import("../../host/types.js").ViewerLinks, appSettings?: readonly import("../types.js").AppSetting[], colorScheme?: import("../types.js").ColorSchemeSetting,
+ *   language?: import("../types.js").LanguageSetting, display?: object | null, community?: import("../../host/types.js").ViewerHost["community"], platform?: string } | null} [props.menu]
+ *   The rest of the app's menu: the host's links and the person's settings (Settings'). Its links and `community` are
+ *   the Donate and Discord buttons' too.
  * @param {import("../types.js").ViewerHistory | null} [props.history] The view's own history, where the host keeps one: Back and Forward after the logo.
  * @param {string | null} [props.file] The open file, by its absolute path (a document with no file of its own: its id).
  * @param {string} [props.name] The document's name where its path does not give it (a model's).
@@ -394,6 +399,7 @@ export function ViewerNavbar({ onHome: goHome, menu = null, history = null, file
         <div ref={homeSlots.right} className="flex shrink-0 items-center gap-2" data-navbar-home-right="" />
       </div> : null}
       <div ref={trail} className={cn(NAVBAR_CONTROLS_CLASS, homing && "empty:hidden")}>
+        <CommunityButtons links={menu?.links} community={menu?.community} />
         {trailing}
         {/* The view's settings, the view's own (Display, then Preview where the view has it), portalled
             in by the view on screen (`../navbarSlots.js`); before the host's actions. */}

@@ -43,3 +43,16 @@ export function useNavigationGizmo(navigation) {
 export function useShowGrid(grid) {
   return usePersonSetting(grid, shown, noGrid);
 }
+
+const alwaysShown = () => true;
+const notHidden = value => value !== false;
+
+/**
+ * Whether the navbar shows one of its community buttons (Donate, Discord; shown by default): Settings' Community and
+ * the button's own X, kept as the grid is.
+ * @param {{ getSnapshot(): boolean, subscribe(listener: () => void): () => void, update(value: boolean): void } | null | undefined} button
+ * @returns {{ value: boolean, onChange: (value: boolean) => void } | null}  null with no store.
+ */
+export function useShownButton(button) {
+  return usePersonSetting(button, notHidden, alwaysShown);
+}

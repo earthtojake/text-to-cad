@@ -33,13 +33,13 @@ export interface PromptFiles {
   folders?(): Promise<{ start?: string; home?: string }>;
 }
 /**
- * What the app menu links to — the running version (its release notes), the source and the
- * community — and how a link is followed. Build it with
+ * What the app menu, Settings and the navbar link to — the running version (its release notes), the source, the
+ * community and where to donate — and how a link is followed. Build it with
  * `viewerLinks` (`@cad/ui/links`), which fills in the defaults.
  */
 export interface ViewerLinks {
   /**
-   * The version this host runs, as the app menu shows it and a new issue names it: `0.7.4` for the
+   * The version this host runs, as Settings' About shows it and a new issue names it: `0.7.4` for the
    * release's own build, `0.7.4-dev.<build>` for a custom build of it (`viewerLinks`' `build`).
    */
   version: string;
@@ -47,7 +47,10 @@ export interface ViewerLinks {
   release: string;
   x: string;
   github: string;
+  /** The community's chat: the app menu's Discord, and the navbar's Discord button. Empty: neither is offered. */
   discord: string;
+  /** Where a person donates to the project: the navbar's Donate button. Absent or empty: none is offered. */
+  donate?: string;
   /**
    * Where a person opens a new issue (GitHub's `issues/new`): the app menu's Send feedback (over
    * every file and on the home) and an alert's Report Issue fill one in for them to finish, through GitHub's `title`, `labels`
@@ -105,6 +108,12 @@ export interface ViewerHost {
    * file keeps its own, as before.
    */
   showGrid?: { value: boolean; onChange(value: boolean): void } | null;
+  /**
+   * Whether the navbar shows its Donate and Discord buttons (each shown by default), and what hides or shows each: a
+   * button's X and Settings' Community. Kept for every CAD view by the host as `showGrid` is (`CadViewer`: its client's
+   * `community`). Absent: both shown, where `links` has their address, with no X and no Community section.
+   */
+  community?: { donate: { value: boolean; onChange(value: boolean): void } | null; discord: { value: boolean; onChange(value: boolean): void } | null } | null;
   /** The navbar's links: the version, X, Discord, GitHub and new issues. A host with none gets none. */
   links?: ViewerLinks;
   /**

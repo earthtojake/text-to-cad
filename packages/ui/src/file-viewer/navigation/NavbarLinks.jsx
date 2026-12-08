@@ -1,12 +1,15 @@
+import { MessageCircle } from "lucide-react";
 import { useI18n } from "@cad/ui/i18n";
 
+import { useControlUsage } from "../../usage/controls.js";
+import { DiscordMark, GitHubMark } from "./brandMarks.jsx";
 import { issueUrl } from "./links.js";
 
 /**
  * The host's links (`ViewerHost.links`, built by `viewerLinks` in `links.js`), as the viewer shows
- * them. The app menu (`AppMenu.jsx`) holds Send feedback (`feedbackUrl`), GitHub and Discord, and
- * in its footer the version (its release notes) and "Made by @…" (`MadeBy`, the host's X account),
- * over a file and on the home alike. Every link opens the host's way: a page that can open one itself follows an ordinary link to a new tab; a page in a
+ * them. The app menu (`AppMenu.jsx`) holds Send feedback (`feedbackUrl`), GitHub and Discord (`useOutwardLinks`);
+ * Settings' About (`SettingsDialog.jsx`) the version (its release notes) and "Made by @…" (`MadeBy`, the host's X
+ * account); the navbar's own buttons Donate and Discord (`CommunityButtons.jsx`), over a file and on the home alike. Every link opens the host's way: a page that can open one itself follows an ordinary link to a new tab; a page in a
  * frame that cannot hands it to `links.open` (the host's own browser).
  */
 
@@ -37,7 +40,29 @@ export function feedbackUrl(links, platform) {
 }
 
 /**
- * Who made it: "Made by @handle", the host's X account, in the app menu's footer.
+ * The host's links out, each as whatever draws it needs: its name, its address, its mark and what a press does (the
+ * link followed the host's way, `useFollow`; Send feedback counted, `feedback`). Each null where the host gives no
+ * such link.
+ * @param {import("../../host/types.js").ViewerLinks | undefined} links
+ * @param {string} [platform] The host's `environment.platform`, which Send feedback names.
+ * @returns {Record<"github" | "discord" | "feedback", { id: string, label: string, href: string,
+ *   Icon: import("react").ComponentType<any>, onClick(event: import("react").MouseEvent): void } | null>}
+ */
+export function useOutwardLinks(links, platform) {
+  const { t } = useI18n();
+  const follow = useFollow(links);
+  const usage = useControlUsage();
+  const link = (id, label, href, Icon) => (href ? { id, label, href, Icon,
+    onClick: event => { if (id === "feedback") usage.used("feedback"); follow?.(event); } } : null);
+  return {
+    feedback: link("feedback", t("menu.feedback"), links ? feedbackUrl(links, platform) : "", MessageCircle),
+    github: link("github", "GitHub", links?.github, GitHubMark),
+    discord: link("discord", "Discord", links?.discord, DiscordMark),
+  };
+}
+
+/**
+ * Who made it: "Made by @handle", the host's X account, in Settings' About.
  * @param {{ links: import("../../host/types.js").ViewerLinks, onError?: (error: Error) => void }} props
  */
 export function MadeBy({ links, onError }) {

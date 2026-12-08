@@ -45,3 +45,9 @@ test("the release's own build runs its version; a custom build runs it with its 
   assert.deepEqual(shown({ version: "0.7.15", build: "b80844940" }), ["0.7.15-dev.b80844940", notes]);
   assert.deepEqual(shown({ version: "0.7.15", build: "b80844940-dirty" }), ["0.7.15-dev.b80844940-dirty", notes]);
 });
+
+test("every host links to the project's Ko-fi for the navbar's Donate unless it names its own, or none", () => {
+  assert.equal(viewerLinks({ version: "0.11.0" }).donate, "https://ko-fi.com/earthtojake");
+  assert.equal(viewerLinks({ version: "0.11.0", donate: "https://example.com/give" }).donate, "https://example.com/give");
+  assert.equal(viewerLinks({ version: "0.11.0", donate: "" }).donate, "");
+});

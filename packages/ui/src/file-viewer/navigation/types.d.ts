@@ -72,17 +72,18 @@ export function fuzzyMatch(
 
 /**
  * The one navbar, over a file and over a host's home (with no file, history or Back to home). Left: the logo, which opens the app's menu
- * (`AppMenu`), Back and Forward where the host keeps the view's history (`history`), the open file's
+ * (`AppMenu`: Back to home, Settings, the links), Back and Forward where the host keeps the view's history (`history`), the open file's
  * name, with no glyph (the door to the name menu: Models and Files, where the host has them) and its ⋯ (Copy path, Open in, then
  * the host's own items: the viewer's Export). Over a file with a panel, the panel's toggle comes
- * first, before the logo. Right: `trailing` (the file's actions), then `actions`, then `update`, outermost.
+ * first, before the logo. Right: Donate and Discord (where `menu.links` has them and `menu.community` does not hide
+ * them), `trailing` (the file's actions), then `actions`, then `update`, outermost.
  * Back and Forward are a desktop row's alone: a phone's has no room for them.
  */
 export const ViewerNavbar: ComponentType<{
   /** The host's home, where it has one: the app menu's Back to home. */
   onHome?: () => void;
-  /** The rest of the app's menu: the host's links and the person's settings. */
-  menu?: { links?: import("../../host/types.js").ViewerLinks; appSettings?: readonly import("../types.js").AppSetting[]; colorScheme?: import("../types.js").ColorSchemeSetting; language?: import("../types.js").LanguageSetting; platform?: string } | null;
+  /** The rest of the app's menu: the host's links and the person's settings, which it opens in Settings. */
+  menu?: AppMenuContent | null;
   /** The view's own history, where the host keeps one: Back and Forward, each disabled where there is nowhere to go. */
   history?: import("../types.js").ViewerHistory | null;
   /** The open file, by its absolute path. */
@@ -121,18 +122,32 @@ export const ViewerNavbar: ComponentType<{
 }>;
 
 /**
- * The app's menu, from the navbar's logo: Back to home (`onHome`), the
- * person's settings (`appSettings`), Send feedback, GitHub and Discord, then the version and who
- * made it. `trigger` is the button that opens it.
+ * What the app's menu and Settings hold: the host's links, the person's settings — the tab's theme, the language, the
+ * host's switches (Telemetry), the person's Background, Navigation and Show grid (`display`), whether the navbar shows
+ * Donate and Discord (`community`) — and the platform Send feedback names.
  */
-export const AppMenu: ComponentType<{
-  trigger: import("react").ReactElement;
-  onHome?: () => void;
+export interface AppMenuContent {
   links?: import("../../host/types.js").ViewerLinks;
   appSettings?: readonly import("../types.js").AppSetting[];
   colorScheme?: import("../types.js").ColorSchemeSetting;
   language?: import("../types.js").LanguageSetting;
+  display?: {
+    background: { value: "system" | "light" | "dark"; onChange(value: "system" | "light" | "dark"): void } | null;
+    navigation: { value: "axes" | "cube"; onChange(value: "axes" | "cube"): void } | null;
+    grid: { value: boolean; onChange(value: boolean): void } | null;
+  } | null;
+  community?: import("../../host/types.js").ViewerHost["community"];
   platform?: string;
+}
+
+/**
+ * The app's menu, from the navbar's logo: Back to home (`onHome`), Settings (the person's settings in a dialog of
+ * sections: Appearance, Language, Privacy, Community, About), then Send feedback, GitHub and Discord. `trigger` is the
+ * button that opens it, and has the focus back as Settings closes.
+ */
+export const AppMenu: ComponentType<AppMenuContent & {
+  trigger: import("react").ReactElement;
+  onHome?: () => void;
 }>;
 
 /**

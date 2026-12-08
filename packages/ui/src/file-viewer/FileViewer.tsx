@@ -299,9 +299,18 @@ export function FileViewer({ file, name, filePath = null, host, renderers, state
     ? { source, folder, onOpen: onOpenFile, onFolderChange: onExplorerFolderChange } : null,
     [navigationPath, folder, source, onOpenFile, onExplorerFolderChange]);
   const recentMenu = useMemo(() => recent && onOpenFile ? { list: () => recent.list(), onOpen: onOpenFile } : null, [recent, onOpenFile]);
-  // The logo's app menu: the host's links and the person's settings (Back to home is `onHome`).
-  const menu = useMemo(() => host.links || appSettings?.length || colorScheme || language ? { links: host.links, appSettings, colorScheme, language, platform: appearance.platform } : null,
-    [host.links, appSettings, colorScheme, language, appearance.platform]);
+  // The logo's app menu: the host's links and the person's settings, which it opens in Settings (Back to home is
+  // `onHome`). Settings' Model view holds the person's Background, Navigation and Show grid too, where the host keeps
+  // them (the Display card's second section, the same choices); its Community, the navbar's Donate and Discord.
+  const setBackground = host.background?.update;
+  const display = useMemo(() => (host.background || host.navigationGizmo || host.showGrid ? {
+    background: host.background && setBackground ? { value: (backgroundChoice ?? "system") as "system" | "light" | "dark", onChange: (value: "system" | "light" | "dark") => setBackground(value) } : null,
+    navigation: host.navigationGizmo ?? null, grid: host.showGrid ?? null,
+  } : null), [host.background, setBackground, backgroundChoice, host.navigationGizmo, host.showGrid]);
+  const community = host.community ?? null;
+  const menu = useMemo(() => host.links || appSettings?.length || colorScheme || language || display
+    ? { links: host.links, appSettings, colorScheme, language, display, community, platform: appearance.platform } : null,
+    [host.links, appSettings, colorScheme, language, display, community, appearance.platform]);
   // The navbar is drawn over every file and over the host's home — there only the logo's menu (no
   // Back to home), Back and Forward where the host keeps the view's history, and the host's
   // actions and update button, as over a file — never over a view drawn small with no chrome
