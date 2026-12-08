@@ -94,7 +94,8 @@ class CommitTest(unittest.TestCase):
         self.assertEqual(missing.exception.shas, [sha(b"b")])
         for files, refused in (([], "at least one file"), ([("a.step", held), ("a.step", held)], "once"),
                                ([("notes.txt", held)], "no document"), ([("../a.step", held)], "no file's name"),
-                               ([("/a.step", held)], "no file's name"), ([("a.step", "ABC")], "no SHA-256")):
+                               ([("/a.step", held)], "no file's name"), ([("-a.step", held)], "no file's name"),
+                               ([("a.step", "ABC")], "no SHA-256")):
             with self.subTest(files=files), self.assertRaisesRegex(ValueError, refused):
                 service.store.commit("alice", files)
         self.assertEqual(service.store.feed("alice")["seq"], 0)  # nothing refused was written

@@ -178,6 +178,8 @@ class CommitTest(unittest.TestCase):
                      {**model, "source": [entry("arm.py", SCRIPT), entry("arm.py", SCRIPT)]},
                      {"name": "a.stl", "kind": "stl", "files": [entry("a.stl", MESH)], "source": [entry("a.py", SCRIPT)]},
                      {**model, "name": "../arm.xbf"}, {**model, "name": "/arm.xbf"}, {**model, "shared": "yes"},
+                     {"name": "-arm.xbf", "kind": "xbf", "files": [entry("-arm.xbf", XBF)]},  # read as an option
+                     {**model, "source": [entry("-rf.py", SCRIPT)]},
                      {**model, "facts": []}, {**model, "parameters": {}}, {**model, "more": 1}, {"name": "arm.xbf"}):
             with self.subTest(body=body):
                 answered = self.api.send("POST", "/api/documents", body)

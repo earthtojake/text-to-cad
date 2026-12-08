@@ -215,10 +215,12 @@ def _sha(value: Any) -> str:
 
 
 def _name(value: Any) -> str:
-    """A file's name in a document: a relative path, ``/`` between folders, none of its parts empty, ``.`` or ``..``."""
-    if not isinstance(value, str) or not value or "\\" in value or "\0" in value or value.startswith("/") \
+    """A file's name in a document: a relative path, ``/`` between folders, none of its parts empty, ``.`` or ``..``,
+    and not beginning with ``-``, which a command given the name (a pulled copy's own tools) would read as an option."""
+    if not isinstance(value, str) or not value or "\\" in value or "\0" in value or value.startswith(("/", "-")) \
             or any(part in ("", ".", "..") for part in value.split("/")):
-        raise ValueError(f"{value!r} is no file's name: a relative path, / between folders, no part empty, . or ..")
+        raise ValueError(f"{value!r} is no file's name: a relative path, / between folders, no part empty, . or .., "
+                         "not beginning with -")
     return value
 
 
