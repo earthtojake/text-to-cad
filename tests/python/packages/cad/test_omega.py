@@ -16,7 +16,7 @@ from pathlib import Path
 
 import numpy as np
 
-from cad.omega._check import measure, queryable, read_stl
+from cad.omega._check import Bracket, _judge_volume, measure, read_stl
 
 HAS_OMEGA = importlib.util.find_spec("omega_core") is not None
 NEEDS_OMEGA = "needs omega-core (cad[omega]: macOS and Linux)"
@@ -73,9 +73,26 @@ class Measurements(unittest.TestCase):
             with self.assertRaisesRegex(ValueError, "not an STL"):
                 read_stl(junk)
 
-    def test_the_evaluator_is_handed_the_model_without_its_scene_and_whole_line_comments(self) -> None:
-        text = "@scene(40)\n// the part\ns = sphere(10); // kept\nreturn s;\n"
-        self.assertEqual("s = sphere(10); // kept\nreturn s;\n", queryable(text))
+    def test_a_volume_the_evaluator_did_not_narrow_proves_nothing_finer_than_its_bracket(self) -> None:
+        from cad._internal.findings import FindingsReport
+
+        def judged(volume: float, proved: Bracket) -> tuple[set[tuple[str, str]], dict]:
+            findings, measurements = FindingsReport(), {"volume_mm3": volume}
+            _judge_volume(findings, measurements, proved, "part.gsl")
+            return {(finding.severity, finding.code) for finding in [*findings.errors, *findings.warnings]}, measurements
+
+        # Narrow and holding the mesh: nothing to say.
+        self.assertEqual(set(), judged(100.0, Bracket(99.5, 100.5, True, None))[0])
+        # A lattice's bracket after the evaluator's ten seconds: +-7%, not converged. The mesh inside it is not passed
+        # as checked to 1%.
+        found, measurements = judged(100.0, Bracket(93.0, 107.0, False, "time"))
+        self.assertEqual({("warning", "volume_unproven")}, found)
+        self.assertEqual(("time", [93.0, 107.0]), (measurements["field_volume_unproven"],
+                                                    measurements["field_volume_mm3"]))
+        # An imported mesh's vdbSdf: bounded from above alone.
+        self.assertEqual({("warning", "volume_unproven")}, judged(100.0, Bracket(0.0, 140.0, True, None))[0])
+        # Outside even a wide bracket the mesh is wrong: the bracket always holds.
+        self.assertEqual({("error", "volume_mismatch")}, judged(80.0, Bracket(93.0, 107.0, False, "time"))[0])
 
 
 class Command(unittest.TestCase):

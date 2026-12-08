@@ -38,8 +38,9 @@ def validate(path: Path, *, mesh: Path | None = None, strict: bool = False, verb
     edge is shared by exactly two of them (no holes, nothing non-manifold); it encloses a positive volume
     (not inside-out); it stops short of the ``@scene`` box (not cut off: a model needs ``@scene``, without
     which ``gsl`` guesses the box); and its volume lies within the bracket omega's evaluator proves for the
-    field (nothing thinner than a cell lost). Zero-area triangles are a warning. Errors always block; under
-    ``strict`` warnings do too.
+    field (nothing thinner than a cell lost). Zero-area triangles are a warning, and so is a bracket the
+    evaluator could not narrow to 1% (``volume_unproven``: a lattice, a blend), which proves no lost wall
+    absent. Errors always block; under ``strict`` warnings do too.
 
     path: the .gsl model to check.
     mesh: an STL of this model to judge instead of meshing it here (one written by `gsl compile -t stl`).

@@ -20,6 +20,11 @@ held to the field through omega's own evaluator (``omega_core.Session``, the ext
 - ``volume_mismatch``: the mesh's volume lies outside the bracket omega's evaluator proves for the field over
   the box, beyond a margin of its own, so something the field holds was not meshed (a wall thinner than a cell)
   or the mesh holds what the field does not.
+- ``volume_unproven`` (a warning): the evaluator stopped before its bracket was as narrow as ``VOLUME_TOLERANCE``
+  (its time or budget ran out: a lattice, a blend; or a field it bounds from above alone, such as an imported
+  mesh's ``vdbSdf``), so a mesh inside that wide bracket may still have lost a wall: the check says it proved
+  nothing finer than the bracket, rather than that it passed. A warning, since the mesh may well be sound; under
+  ``strict`` it blocks.
 - ``degenerate_triangles`` (a warning): triangles of zero area, which a slicer drops and a B-rep sewer cannot.
 
 Every measurement is a row of ``measurements`` (``--json``).
@@ -31,10 +36,11 @@ import json
 import subprocess
 import sys
 from pathlib import Path
+from typing import Any, NamedTuple
 
 from cad.results import CheckResult
 
-__all__ = ["SUFFIXES", "VOLUME_MARGIN", "VOLUME_TOLERANCE", "check", "measure", "queryable", "read_stl"]
+__all__ = ["SUFFIXES", "VOLUME_MARGIN", "VOLUME_TOLERANCE", "Bracket", "bracket", "check", "measure", "read_stl"]
 
 SUFFIXES = (".gsl",)
 #: The relative tolerance the evaluator's volume bracket is asked for, and the margin a mesh's volume may lie
@@ -103,10 +109,15 @@ def check(path: Path, *, mesh: Path | None = None, strict: bool = False, verbose
                     measurements["scene_half_mm"] = half
                     _judge(findings, measurements, half, where)
                     if not findings.errors:
-                        bracket = _volume(gsl, target, half, findings, where)
-                        if bracket is not None:
-                            measurements["field_volume_mm3"] = list(bracket)
-                            _judge_volume(findings, measurements["volume_mm3"], bracket, where)
+                        import omega_core
+
+                        try:
+                            proved = bracket(gsl, target, "", half)
+                        except omega_core.EvalError as error:
+                            findings.add("error", "volume_not_measured", "omega's evaluator measured no volume, so a "
+                                         f"lost wall cannot be ruled out: {error}", path=where)
+                        else:
+                            _judge_volume(findings, measurements, proved, where)
                     if not blocks(findings, strict=strict):
                         low, high = measurements["bbox_min"], measurements["bbox_max"]
                         size = " x ".join(f"{b - a:.4g}" for a, b in zip(low, high))
@@ -223,40 +234,52 @@ def _judge(findings, measured: dict, half: float, where: str) -> None:
                      "area", path=where)
 
 
-def _volume(gsl: Path, target: Path, half: float, findings, where: str) -> tuple[float, float] | None:
-    """The bracket omega's evaluator proves for the volume where the field is negative over the ``@scene`` box,
-    as ``(lower, upper)`` mm3; None, with an error naming why, where it answers none."""
+class Bracket(NamedTuple):
+    """The volume omega's evaluator proves for a field, mm3: it lies between ``lower`` and ``upper``; ``converged``
+    where that is as narrow as was asked, else ``reason`` says what stopped it (``time``, ``budget``, ``depth``)."""
+
+    lower: float
+    upper: float
+    converged: bool
+    reason: str | None
+
+
+def bracket(gsl: Path, target: Path, defs: str, half: float) -> Bracket:
+    """The bracket omega's evaluator proves for the volume where the model's field, with ``defs``, is negative over
+    its ``@scene`` box, asked of the model's file, so what it imports is read beside it. Raises
+    ``omega_core.EvalError`` in gsl's words."""
     import omega_core
 
-    try:
-        with omega_core.Session(source_paths=(target.parent,), program=str(gsl)) as session:
-            answer = session.code(queryable(target.read_text(encoding="utf-8"))).volume(
-                region=(-half, -half, -half, half, half, half), relative_tolerance=VOLUME_TOLERANCE)
-    except omega_core.EvalError as error:
-        findings.add("error", "volume_not_measured", f"omega's evaluator measured no volume, so a lost wall cannot "
-                     f"be ruled out: {error}", path=where)
-        return None
-    return float(answer.lower_mm3), float(answer.upper_mm3)
+    request: dict[str, Any] = {"op": "volume", "source": str(target), "relativeTolerance": VOLUME_TOLERANCE,
+                               "region": [-half, -half, -half, half, half, half]}
+    if defs:
+        request["defs"] = defs
+    with omega_core.Session(source_paths=(target.parent,), program=str(gsl)) as session:
+        answer = session.request(request)
+    return Bracket(float(answer["lowerMm3"]), float(answer["upperMm3"]), bool(answer.get("converged", True)),
+                   answer.get("reason"))
 
 
-def queryable(text: str) -> str:
-    """A model's text as omega-core 0.1.1's evaluator can assemble a query of it: without its ``@scene`` line and
-    its whole-line comments. The evaluator rebuilds the model around a ``return`` of its own, and in 0.1.1 that
-    rebuild fails on a whole-line comment just above the model's ``return`` and on a ``return`` just below
-    ``@scene`` (``failed to assemble query: return // ...``), so a model ``gsl compile`` meshes would be refused
-    here. Neither line changes the field, and the region a check asks about is given outright. omega-core #46 fixes
-    the rebuild; this stays until the pin moves to a release that carries it."""
-    import re
-
-    kept = [line for line in text.splitlines()
-            if not line.lstrip().startswith("//") and not re.fullmatch(r"\s*@scene\s*\([^)]*\)\s*;?\s*", line)]
-    return "\n".join(kept) + "\n"
-
-
-def _judge_volume(findings, volume: float, bracket: tuple[float, float], where: str) -> None:
-    low, high = bracket
-    if low * (1.0 - VOLUME_MARGIN) <= volume <= high * (1.0 + VOLUME_MARGIN):
+def _judge_volume(findings, measurements: dict, proved: Bracket, where: str) -> None:
+    """The mesh's volume held to the field's bracket: its rows in ``measurements`` (``field_volume_mm3`` and, where
+    the bracket did not narrow, ``field_volume_unproven``: what stopped it) and the findings it makes."""
+    low, high = proved.lower, proved.upper
+    volume = measurements["volume_mm3"]
+    measurements["field_volume_mm3"] = [low, high]
+    # The bracket always holds, so a mesh outside it is wrong however wide it is.
+    if not low * (1.0 - VOLUME_MARGIN) <= volume <= high * (1.0 + VOLUME_MARGIN):
+        lost = volume < low
+        findings.add("error", "volume_mismatch", f"the mesh holds {volume:.6g} mm3 and the field {low:.6g} to "
+                     f"{high:.6g} mm3: {'something the field holds was not meshed (a wall thinner than a mesh cell)' if lost else 'the mesh holds more than the field'}",
+                     path=where, hint="mesh finer (gsl compile --subdivision) or thicken the thin walls")
         return
-    findings.add("error", "volume_mismatch", f"the mesh holds {volume:.6g} mm3 and the field {low:.6g} to "
-                 f"{high:.6g} mm3: {'something the field holds was not meshed (a wall thinner than a mesh cell)' if volume < low else 'the mesh holds more than the field'}",
-                 path=where, hint="mesh finer (gsl compile --subdivision) or thicken the thin walls")
+    width = (high - low) / high if high > 0 and low > 0 else float("inf")
+    if proved.converged and width <= 2 * VOLUME_TOLERANCE:
+        return
+    measurements["field_volume_unproven"] = proved.reason or "wide"
+    said = f"to within {100 * width / 2:.2g}%" if width != float("inf") else "from above alone (no lower bound)"
+    stopped = f" (it stopped: {proved.reason})" if proved.reason else ""
+    findings.add("warning", "volume_unproven", f"omega's evaluator bracketed the field's volume only {said}, "
+                 f"{low:.6g} to {high:.6g} mm3{stopped}, not to the {100 * VOLUME_TOLERANCE:g}% the check asks: the "
+                 f"mesh's {volume:.6g} mm3 lies inside it, so a wall the mesh lost is not ruled out", path=where,
+                 hint="look at the part's picture (cad run gsl render) for a missing wall, or mesh finer")

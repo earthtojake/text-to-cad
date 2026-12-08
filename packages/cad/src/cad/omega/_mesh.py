@@ -190,21 +190,6 @@ def _meshed(gsl: Path, target: Path, defs: str, depth: int | None, half: float, 
         return dict(session.request(request))
 
 
-def _bracket(gsl: Path, target: Path, defs: str, half: float) -> tuple[float, float]:
-    """The bracket omega's evaluator proves for the volume of the model, with ``defs``, over its ``@scene`` box."""
-    import omega_core
-
-    from cad.omega._check import VOLUME_TOLERANCE
-
-    request: dict[str, Any] = {"op": "volume", "source": str(target), "relativeTolerance": VOLUME_TOLERANCE,
-                               "region": [-half, -half, -half, half, half, half]}
-    if defs:
-        request["defs"] = defs
-    with omega_core.Session(source_paths=(target.parent,), program=str(gsl)) as session:
-        answer = session.request(request)
-    return float(answer["lowerMm3"]), float(answer["upperMm3"])
-
-
 def mesh(path: Path, out: Path | None = None, *, define: tuple[str, ...] = (), depth: int | None = None,
          strict: bool = False, verbose: bool = False) -> CheckResult:
     import importlib.util
@@ -214,7 +199,7 @@ def mesh(path: Path, out: Path | None = None, *, define: tuple[str, ...] = (), d
     from cad._internal.findings import FindingsReport
     from cad._internal.validation_door import blocks, display_path, failed, resolved_target, result_from_findings
     from cad.engine.places import cache_dir
-    from cad.omega._check import SUFFIXES, _judge, _judge_volume, measure
+    from cad.omega._check import SUFFIXES, Bracket, _judge, _judge_volume, bracket, measure
     from cad.omega._program import EXTRA, GSL, OmegaMissingError, find_gsl
 
     target = resolved_target(path, label="omega")
@@ -292,6 +277,11 @@ def mesh(path: Path, out: Path | None = None, *, define: tuple[str, ...] = (), d
     if cached:
         # What was kept passed; its warnings are said again, and under ``strict`` they refuse it as they would have.
         _judge(findings, measurements, half, where)
+        if measurements.get("field_volume_mm3"):
+            low, high = measurements["field_volume_mm3"]
+            unproven = measurements.get("field_volume_unproven")
+            _judge_volume(findings, measurements, Bracket(low, high, unproven is None,
+                                                          None if unproven == "wide" else unproven), where)
         if blocks(findings, strict=strict):
             return refused(measurements)
     else:
@@ -322,13 +312,12 @@ def mesh(path: Path, out: Path | None = None, *, define: tuple[str, ...] = (), d
             _judge(findings, measurements, half, where)
             if not findings.errors:
                 try:
-                    bracket = _bracket(gsl, target, defs, half)
+                    proved = bracket(gsl, target, defs, half)
                 except omega_core.EvalError as error:
                     findings.add("error", "volume_not_measured", "omega's evaluator measured no volume, so a lost "
                                  f"wall cannot be ruled out: {error}", path=where)
                 else:
-                    measurements["field_volume_mm3"] = list(bracket)
-                    _judge_volume(findings, measurements["volume_mm3"], bracket, where)
+                    _judge_volume(findings, measurements, proved, where)
             if blocks(findings, strict=strict):
                 return refused(measurements)
             # Kept only once it has passed, the mesh before its record: a record names a mesh that is there.
