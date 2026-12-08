@@ -580,8 +580,8 @@ with one).
   does: [Selection and gestures](viewer-ux.md#selection-and-gestures).
 - **A finger reaches further on the picture**: an edge within 20px (within 16px it wins over the face under it), ink,
   a measurement or the eraser within 16px (`TOUCH_HIT_PX`), a joint's knob within 22px, an axis ball within 22px of its
-  centre (the nearest wins: a 44px circle round each where they stand apart). On a phone touch gestures move the camera. The axis
-  balls and the view cube are a desktop's alone.
+  centre (the nearest wins: a 44px circle round each where they stand apart). The same gizmo supports both scales. When touch targets overlap,
+  the frontmost ball at the contact point takes the tap.
 - **The pointer's kind never sets the layout**; only the viewer's width does. It may change how input is read (reach,
   slop, zoom speed, when a menu opens) and what waits for a hover (row actions, a peek, key hints). A canvas shows no
   iOS callout and selects no text.

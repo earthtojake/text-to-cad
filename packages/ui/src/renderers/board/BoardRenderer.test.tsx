@@ -1146,20 +1146,19 @@ it("at 900px the panel stands open over the board's left edge, and below 700px i
   expect(narrow.pane.querySelector('[data-flat-panel-scrim]')).toBeNull();
   narrow.dispose();
   cleanup();
-  // A phone: no docked panel and no pill; the navbar's toggle opens the panel as a sheet from the left, and
-  // the display column is the desktop's — Side, 2D/3D, Style — at the corner itself, a phone having no zoom there; no
-  // bottom sheet. Side pressed turns the board over.
+  // A phone opens its panel as a sheet. Its display column stays under the touch-sized zoom button.
   sized(400);
   const phone = await open();
   await opened(phone.pane);
-  expect([phone.pane.querySelector('[data-flat-panel]'), phone.pane.querySelector('[data-zoom-pill]')]).toEqual([null, null]);
+  expect(phone.pane.querySelector('[data-flat-panel]')).toBeNull();
+  expect(phone.pane.querySelector('[data-zoom-pill] [data-zoom-control]')).not.toBeNull();
   expect(within(phone.pane).queryByRole('button', { name: 'More tools' })).toBeNull();
   fireEvent.click(within(phone.pane.querySelector<HTMLElement>('[data-viewer-navbar]')!).getByRole('button', { name: 'Show panel' }));
   await waitFor(() => expect(document.querySelector('[data-panel-sheet] [data-flat-panel="page"]')).not.toBeNull());
   fireEvent.keyDown(document.querySelector('[data-panel-sheet]')!, { key: 'Escape' });
   await waitFor(() => expect(document.querySelector('[data-panel-sheet]')).toBeNull());
   expect([viewButtons(phone.pane), columnButtons(phone.pane), column(phone.pane)!.style.top, document.querySelector('[data-vaul-drawer], [data-view-sheet]')])
-    .toEqual([['Preview'], ['Top side', '2D view', 'Style'], 'calc(8px + var(--cad-viewport-corner-top, 0px))', null]);
+    .toEqual([['Preview'], ['Top side', '2D view', 'Style'], 'calc(58px + var(--cad-viewport-corner-top, 0px))', null]);
   pickView(phone.pane, 'data-board-side-option', 'bottom');
   await waitFor(() => expect(drawn.at(-1)).toMatchObject({ side: 'bottom' }));
   expect([viewValue(phone.pane, 'side'), columnButtons(phone.pane)[0]]).toEqual(['bottom', 'Bottom side']);

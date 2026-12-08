@@ -260,8 +260,8 @@ no home).
     turns the view there. A drag across it orbits.
 - A flat view, including a board in 3D, has a zoom percentage aligned with the middle of the strip. Its menu offers
   Zoom in, Zoom out, Zoom to 100%, Zoom to fit and Zoom to selection. On a board in 3D these act on its camera.
-- The host's corner offsets move navigation and the display column together. On a phone the column starts at the
-  upper-right inset and touch gestures move the camera. Preview, loading, failed and compact views hide the column.
+- The host's corner offsets move navigation and the display column together. On a phone the corner moves below any tool rows that would
+  overlap it. Preview, loading, failed and compact views hide the column.
 
 ### The display column
 
@@ -276,7 +276,7 @@ the current choice. A desktop tooltip opens to its left.
 - **Boards** show Side (Top or Bottom, **Shift+F**), **2D/3D** (**3**) and Style under the zoom percentage. Style
   opens the Board, Copper, Assembly and Placement presets. Custom identifies a layer combination changed in the
   Layers tab. In 3D, Projection follows Style.
-- **Drawings and schematics** have just the zoom control on desktop.
+- **Drawings and schematics** have just the zoom control.
 - **Settings → Appearance → Model view** holds Background, Navigation and Show grid for all files.
 - A GSL model's Detail: how much of the model each ray asks gsl's march for. Full asks for all of it; Balanced (the
   default) lets go what a pixel cannot show, at the sizes on screen gsl's own viewer uses (a displacement narrower
@@ -338,7 +338,8 @@ The bar where a person writes a note to their agent about what is on screen (`Qu
 - **The strip** is one row of 36px tiles that never wraps. Tools that do not fit go, from the end, into More (an
   ellipsis, last, there only while a tool does not fit), where a tool is a row ticked while it is in hand. A slider row
   is 20rem, and Draw's row wraps.
-- **The display column** starts at the upper-right inset with touch-sized buttons. Pinch to zoom, drag to orbit, or
+- **Navigation** stays above the display column. Tap the axis balls or cube to orient a model, or open a flat view's
+  zoom menu. Pinch to zoom, drag to orbit, or
   long-press for the view's menu, including Zoom to fit and Zoom to selection.
 - **Quick Edit** spans the view less 8px a side, above the safe area, and never takes the keyboard by itself.
 - **Menus** open and close at a finger's tap; a submenu opens in place ([Menus](design-system.md#menus)). No hint opens.
@@ -347,7 +348,7 @@ The bar where a person writes a note to their agent about what is on screen (`Qu
 
 ## What each file shows
 
-| File | Panel tabs | Tool strip | Display column, top to bottom | Desktop navigation | Preview |
+| File | Panel tabs | Tool strip | Display column, top to bottom | Navigation | Preview |
 |---|---|---|---|---|---|
 | STEP, .xbf | Model, Params where declared, Joints or Motion where present | Select ⌄, Draw, Measure ⌄ | Style, Projection, Clip, Explode (assembly) | Axis balls or cube | Yes |
 | GLB | Model, Animation where present | Select, Draw, Measure | Style, Projection, Clip, Explode (at least two rigid parts) | Axis balls or cube | Yes |
@@ -858,7 +859,6 @@ A file shown in a page of its own takes the keyboard where nothing else has it, 
 - **+/− buttons in the corner.** The zoom menu and its keys already do their work.
 - **A Home button of the corner's own.** Zoom to fit already frames the model; Home is the yellow
   centre ball of the axis gizmo or the home corner of the cube.
-- **The cube on a phone.** Touch gestures orbit and zoom, leaving room for the display column.
 - **Search as a row above the tabs.** Tabs mean nothing while searching, and a second row pushes the list down.
 - **A loading animation.** The animated 3D mark looked dated, cost time, and said nothing the step line does not.
 - **Icons on status screens.** The words carry the state; an icon on an empty page is noise.

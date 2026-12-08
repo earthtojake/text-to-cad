@@ -155,15 +155,13 @@ function AxisGizmo({
   };
   // A click that ends a drag does nothing; one from the keyboard (no pointer: `detail` 0) always acts.
   const clicked = event => event.detail === 0 || !draggedRef.current;
-  // A press on the disc between the balls: the ball within reach of it, nearest first.
-  const pickOnDisc = event => {
-    if (event.target instanceof Element && event.target.closest("button")) return;
+  // Resolve a finger by the drawn ball, then the nearest centre. The larger touch buttons can overlap.
+  const pickAtPointer = (event, targets, reach) => {
     if (!clicked(event) || !rootRef.current) return;
     const rect = rootRef.current.getBoundingClientRect();
     const x = (event.clientX - rect.left) * unitsPerPx, y = (event.clientY - rect.top) * unitsPerPx;
-    const reach = (pointerTypeRef.current === "mouse" ? POINTER_REACH_PX : TOUCH_REACH_PX) * unitsPerPx;
-    const id = ballAt(balls, x, y, reach);
-    if (id) turnTo(id);
+    const id = ballAt(targets, x, y, reach * unitsPerPx);
+    if (id === "home") home(); else if (id) turnTo(id);
   };
   const hoverProps = id => ({
     onPointerEnter: event => { if (event.pointerType === "mouse" && !dragCleanupRef.current) setHoveredId(id); },
@@ -175,10 +173,9 @@ function AxisGizmo({
   });
   const order = Object.fromEntries(balls.map((ball, index) => [ball.id, index]));
   const ink = GIZMO_INK[scheme === "dark" ? "dark" : "light"];
-  const buttonPx = 24;
   // A button of the scale's size, centred on (`x`, `y`) in the view box.
-  const centred = (x, y, zIndex) => ({ left: percent(x), top: percent(y), width: buttonPx, height: buttonPx, zIndex, transform: "translate(-50%, -50%)" });
-  const ballButtonClass = "pointer-events-auto absolute cursor-pointer rounded-full focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring";
+  const centred = (x, y, zIndex) => ({ left: percent(x), top: percent(y), zIndex, transform: "translate(-50%, -50%)" });
+  const ballButtonClass = "pointer-events-auto absolute size-icon-button cursor-pointer rounded-full focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring";
   // A ball's colour: its axis's (`axisColors`, the grid's), a negative end's dimmed, taken back toward the disc as it turns
   // away from the eye (solid, so nothing behind shows through), its own under the pointer.
   const colourOf = (ball, hovered) => {
@@ -230,7 +227,16 @@ function AxisGizmo({
       <div ref={rootRef} role="group" aria-label={t("display.navigation.axes")}
         className={`pointer-events-none relative touch-none select-none ${scheme === "dark" ? "text-white" : "text-black"}`} style={{ width: size, height: size }}
         onPointerDown={event => { event.stopPropagation(); startDrag(event); }}
-        onClick={event => { event.stopPropagation(); pickOnDisc(event); }}
+        onClickCapture={event => {
+          if (!event.detail || pointerTypeRef.current !== "touch") return;
+          event.stopPropagation();
+          const centre = { id: "home", x: GIZMO_CENTER, y: GIZMO_CENTER, r: GIZMO_HOME_RADIUS };
+          pickAtPointer(event, [...behind, centre, ...inFront], TOUCH_REACH_PX);
+        }}
+        onClick={event => {
+          event.stopPropagation();
+          if (!event.target.closest?.("button")) pickAtPointer(event, balls, POINTER_REACH_PX);
+        }}
         onDoubleClick={event => event.stopPropagation()}
         onContextMenu={event => event.stopPropagation()}>
         <svg className="absolute inset-0 h-full w-full overflow-visible" viewBox="0 0 100 100" aria-hidden="true">
@@ -257,7 +263,7 @@ function AxisGizmo({
             own drawn size, at its depth as its drawing is: over the balls behind it, under those in front of it, where a
             press is theirs (a ball looked straight down at, which then turns the view to the other side). */}
         <button type="button" aria-label={t("viewCube.home")} data-gizmo-home="" className={ballButtonClass + " pointer-events-none!"}
-          style={{ ...centred(GIZMO_CENTER, GIZMO_CENTER, 20), width: 24, height: 24 }}
+          style={centred(GIZMO_CENTER, GIZMO_CENTER, 20)}
           onClick={event => { event.stopPropagation(); if (clicked(event)) home(); }}
           onFocus={event => { if (event.currentTarget.matches(":focus-visible")) setHoveredId("home"); }}
           onBlur={() => setHoveredId(current => (current === "home" ? "" : current))} />

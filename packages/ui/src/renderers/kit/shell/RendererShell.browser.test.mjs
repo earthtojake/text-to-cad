@@ -386,13 +386,14 @@ test('a finger on a phone: the navbar\'s menus stay open, a held press opens the
   assert.deepEqual(errors, []);
 });
 
-test('a phone\'s tools centre on the viewport as space runs out; its Preview is the navbar\'s, its display column at the corner, and it draws no axis balls', async (t) => {
+test('a phone\'s tools centre on the viewport as space runs out; its Preview is the navbar\'s, its navigation and display column stay clear of the strip', async (t) => {
   const origin = await serve(t);
   const { page, errors } = await newPage(t);
   await page.goto(`${origin}/?file=panel.harness`);
   const pane = page.getByTestId('one');
   await pane.getByRole('group', { name: 'Interaction tools' }).waitFor();
-  for (const width of [599, 390, 320, 240, 600, 599]) {
+  await pane.locator('[data-nav-gizmo]').waitFor();
+  for (const width of [599, 393, 375, 320, 240, 600, 599]) {
     await page.locator('#root > div').evaluate((element, width) => element.style.setProperty('width', `${width}px`, 'important'), width);
     await page.waitForFunction(width => {
       const pane = document.querySelector('[data-testid="one"]');
@@ -404,23 +405,22 @@ test('a phone\'s tools centre on the viewport as space runs out; its Preview is 
       const mobile = width < 600;
       if (Math.abs(view.width - width) > 1 || column.hasAttribute('data-mobile') !== mobile) return false;
       const expected = view.left + Math.max(8, (view.width - tools.width) / 2);
-      return Math.abs(tools.left - expected) < 1 && tools.right <= view.right - 7;
+      const navigation = pane.querySelector('[data-nav-gizmo]').getBoundingClientRect();
+      const clear = navigation.left >= tools.right || navigation.top >= tools.bottom;
+      return (!mobile || clear) && Math.abs(tools.left - expected) < 1 && tools.right <= view.right - 7;
     }, width);
   }
-  // At 599 every tool fits, and the navbar's right end is Preview alone: no More, no cube, no zoom; the corner's
-  // control is not drawn on a phone (no axis balls), so the display column stands at the corner itself, on the chrome's
-  // inset, its buttons the phone's control.
+  // With room beside the strip the corner returns to its usual inset. The column sits below the gizmo.
   assert.equal(await pane.getByRole('button', { name: 'More tools', exact: true }).count(), 0);
-  assert.deepEqual(await pane.locator('[data-navbar-view] [data-navbar-view-controls] > *').evaluateAll(nodes => nodes.map(node => node.getAttribute('aria-label'))), ['Preview']);
-  assert.deepEqual([await pane.locator('[data-view-cube]').count(), await pane.locator('[data-zoom-pill]').count(),
-    await pane.locator('[data-nav-gizmo="axes"]').count()], [0, 0, 0]);
-  const placed = await page.evaluate(() => {
-    const pane = document.querySelector('[data-testid="one"]');
-    const stage = pane.querySelector('[data-cad-canvas]').getBoundingClientRect(), column = pane.querySelector('[data-view-column]').getBoundingClientRect();
-    return { top: Math.round(column.top - stage.top), right: Math.round(stage.right - column.right),
-      sizes: [...pane.querySelectorAll('[data-view-column] button')].map(button => Math.round(button.getBoundingClientRect().height)) };
+  assert.deepEqual(await pane.locator('[data-navbar-view-controls] > *').evaluateAll(nodes => nodes.map(node => node.getAttribute('aria-label'))), ['Preview']);
+  const placed = await pane.evaluate(element => {
+    const stage = element.querySelector('[data-cad-canvas]').getBoundingClientRect();
+    const nav = element.querySelector('[data-nav-gizmo]').getBoundingClientRect();
+    const column = element.querySelector('[data-view-column]').getBoundingClientRect();
+    return { below: column.top > nav.top + 65, atTop: nav.top < stage.top + 8,
+      right: Math.round(stage.right - column.right), sizes: [...element.querySelectorAll('[data-view-column] button')].map(button => button.offsetHeight) };
   });
-  assert.deepEqual(placed, { top: 8, right: 8, sizes: [36, 36] }, `the column at the corner, the phone's controls: ${JSON.stringify(placed)}`);
+  assert.deepEqual(placed, { below: true, atTop: true, right: 8, sizes: [36, 36] });
   assert.deepEqual(errors, []);
 });
 
@@ -499,17 +499,14 @@ for (const [what, file, route, groups] of [['a 3D view', 'panel.harness', undefi
     }
     assert.ok(open.over && reopened.over && shut.panel === 0, 'the panel stands over the picture');
     assert.ok(Math.abs(reopened.stageWidth - shut.stageWidth) <= 1 && Math.abs(reopened.canvasWidth - shut.canvasWidth) <= 1, 'the panel takes nothing from the picture');
-    // A phone: no docked panel, no pill, the strip centred in the view.
+    // A phone: navigation at the right and the strip centred in the view.
     await page.locator('#root > div').evaluate(element => element.style.setProperty('width', '390px', 'important'));
     await page.waitForFunction(() => document.querySelector('[data-testid="one"] [data-cad-tool-groups]')?.hasAttribute('data-mobile'));
     await settle(page);
     const phone = await measure();
     assert.ok(Math.abs(phone.strip - phone.view) <= 1, `on a phone the strip is at the view's centre: ${phone.strip} of ${phone.view}`);
-    assert.equal(await pane.locator('[data-flat-panel], [data-zoom-pill], [data-view-cube]').count(), 0, 'a phone has no docked panel, pill or cube');
-    // A phone's 3D view has no axis balls: the picture is turned by a finger, and Fit and the navbar are the rest.
-    if (groups.length) {
-      assert.equal(await pane.locator('[data-nav-gizmo]').count(), 0, 'a phone draws no axis balls');
-    }
+    assert.equal(await pane.locator('[data-flat-panel]').count(), 0, 'the phone uses a sheet');
+    await pane.locator(groups.length ? '[data-nav-gizmo="axes"]' : '[data-zoom-pill]').waitFor();
     // Its panel is a sheet from the left under the navbar, over the model with no scrim and no slide, opened by the
     // navbar's toggle; a tap outside shuts it, at once, and focus goes back to the toggle.
     await pane.locator('[data-navbar-panel="left"]').click();
@@ -743,7 +740,7 @@ test('a shell renderer restores isolated view state on a remount', async (t) => 
   await page.goto(`${origin}/?grid=off`);
   const first = page.getByTestId('one');
   // A view's settings are its display column's. A pane narrower than a phone's breakpoint (each of two side by side)
-  // has a phone's strip and no cube (its corner, once its model is in, the axis balls): the column stands at its corner.
+  // has a phone's strip and the axis balls above its display column.
   const viewButton = pane => pane.locator('[data-view-column] [data-view-column-item="display"]');
   const cameraZoom = id => page.evaluate(pane => window.cadHarness[pane].controller?.readState().camera?.zoom ?? null, id);
   await viewButton(first).waitFor().catch(async (error) => { throw new Error(`${error.message}; page errors: ${errors.join('; ')}; body: ${await page.locator("body").innerText()}; requests: ${requests.join(", ")}`); });

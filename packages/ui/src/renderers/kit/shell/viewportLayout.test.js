@@ -1,7 +1,7 @@
 import assert from "node:assert/strict";
 import test from "node:test";
 
-import { DISPLAY_COLUMN_RIGHT, VIEWPORT_STACK_BOTTOM, ZOOM_BOTTOM_PX, displayColumnTop, viewCornerLayout } from "./viewportLayout.js";
+import { DISPLAY_COLUMN_RIGHT, VIEWPORT_STACK_BOTTOM, zoomBottom, displayColumnTop, viewCornerLayout } from "./viewportLayout.js";
 
 // The corner is the view's top-right (the bottom row is Quick Edit's alone), its one control the camera's own: the axis
 // balls or the cube, or a flat view's zoom, right-aligned on the chrome's inset (8px) and its middle on the tool strip's
@@ -14,9 +14,10 @@ test("the corner stands at the top-right: the zoom on the strip's middle line, o
 });
 
 test("the display column starts a fixed gap under the corner's control", () => {
-  assert.equal(ZOOM_BOTTOM_PX, 42);
-  assert.equal(displayColumnTop(ZOOM_BOTTOM_PX), "calc(50px + var(--cad-viewport-corner-top, 0px))");
+  assert.equal(zoomBottom(false), 42);
+  assert.equal(zoomBottom(true), 50);
+  assert.equal(displayColumnTop(zoomBottom(false)), "calc(50px + var(--cad-viewport-corner-top, 0px))");
   assert.equal(displayColumnTop(77.7), "calc(86px + var(--cad-viewport-corner-top, 0px))");
-  // No corner control (a phone): the column takes the corner on the chrome's inset.
+  // A view without a navigation control can use the corner inset.
   assert.equal(displayColumnTop(0), "calc(8px + var(--cad-viewport-corner-top, 0px))");
 });

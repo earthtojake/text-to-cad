@@ -278,7 +278,7 @@ for selection, isolation and references.
 The upper-centre strip offers Select, Draw and Measure where the file supports them. Draw's controls and Measure's
 chips hang below it. The upper-right column holds Style, Projection, Clip and, when parts can separate, Explode
 below the navigation gizmo. On a board, Side, 2D/3D and Style sit below zoom, followed by Projection in 3D.
-Clip and Explode each open a slider to the left of their button. On a phone the column starts at the top-right inset.
+Clip and Explode each open a slider to the left of their button. Phones keep the same navigation controls above the column.
 See [the display column](docs/viewer-ux.md#the-display-column) for the file-specific choices.
 
 The view's one panel, docked at the left, whatever the tool

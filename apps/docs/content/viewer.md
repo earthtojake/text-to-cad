@@ -21,7 +21,7 @@ With no file it opens the home in your browser. With a file it opens that file's
 
 Use the top strip to **Select**, **Draw** or **Measure**, depending on the file. For a 3D model, look below the axis balls or view cube at the upper right. **Style** opens the available looks, **Projection** switches between orthographic and perspective, and **Clip** opens a slider for cutting through the model. **Explode** appears when the model has parts you can separate.
 
-On a board, the controls below the zoom percentage let you flip the **Side**, switch between **2D** and **3D**, and choose a board **Style**. In 3D you can also switch projection. On a phone, these controls start at the top right and you can pinch to zoom. To change the background, navigation gizmo or grid across files, open **Settings → Appearance → Model view**.
+On a board, the controls below the zoom percentage let you flip the **Side**, switch between **2D** and **3D**, and choose a board **Style**. In 3D you can also switch projection. On a phone, tap the navigation gizmo to orient a model or the zoom percentage to frame a board. You can also drag the model to orbit or pinch to zoom. To change the background, navigation gizmo or grid across files, open **Settings → Appearance → Model view**.
 
 - **Models, STEP and xbf**: select faces, edges and parts, measure, explode an assembly, clip it, and read its structure in the view's panel. Selection and measurement are exact because the server holds the B-rep (the solid's exact surfaces).
 - **Meshes (GLB, STL, 3MF)**: orbit and clip, and hide or isolate parts from the panel or the view's menu; an STL lists its bodies, Body 1 to Body N. A GLB or 3MF can also be measured, but only approximately, on triangles.

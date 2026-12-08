@@ -471,7 +471,7 @@ it('a load the model did not survive leaves only the card saying so, and a faile
 // A 3D view's display column (`DisplayColumn.jsx`), under a file's navbar: Preview alone in the navbar; the column at
 // the view's top-right under the corner's control, right-aligned on the chrome's inset, Style then Projection, bare
 // buttons; Style's menu opens to its left, its top on the button's, the chosen row's check at its right; Projection
-// is one press (and 5). A phone has the same column at the corner itself (no corner control there).
+// is one press (and 5). A phone has the same column below its navigation gizmo.
 it("a 3D view's display column: Style (its menu to the left, the check at the right) then Projection (one press, or 5); Preview alone in the navbar; the same on a phone", async () => {
   const user = userEvent.setup({ skipHover: true });
   const host = testHost({ links: viewerLinks({ version: '0.7.5' }), environment: { colorScheme: 'light', platform: 'darwin' },
@@ -506,22 +506,22 @@ it("a 3D view's display column: Style (its menu to the left, the check at the ri
   act(() => { document.querySelector<HTMLElement>('[data-slot="cad-file-view"]')!.focus(); });
   await user.keyboard('5');
   expect(columnItem('projection').getAttribute('data-view-projection')).toBe('orthographic');
+  const underGizmo = column()!.style.top;
   view.unmount();
   cleanup();
-  // A phone: Preview in the navbar, no corner control at all (the axis balls are hidden on a phone); the column at the
-  // corner itself, on the chrome's inset.
+  // The phone honours the same gizmo preference and reserves the same space for it.
   render(viewer('mobile'));
   await screen.findByRole('button', { name: 'Preview' });
   expect([right(), viewportProps.current.viewCube, viewportProps.current.navigationGizmo, document.querySelector('[data-zoom-pill]'),
-    document.querySelector('[data-view-corner]'), columnButtons(), column()!.style.top])
-    .toEqual([['Preview'], false, 'axes', null, null, ['Style', 'Orthographic'], 'calc(8px + var(--cad-viewport-corner-top, 0px))']);
+    columnButtons(), column()!.style.top])
+    .toEqual([['Preview'], true, 'axes', null, ['Style', 'Orthographic'], underGizmo]);
   cleanup();
   // The person's Navigation and Show grid, where the host keeps them, are Settings' alone: never the column's.
   const chose = (gizmo: string) => <FileViewer file="/models/one.harness" host={{ ...host, navigationGizmo: { value: gizmo, onChange: vi.fn() }, showGrid: { value: true, onChange: vi.fn() } } as any}
     renderers={[createHarnessRenderer({ preferences: tabSettings() })]} state={{}} onStateChange={() => {}} layout={'mobile' as any} />;
   render(chose('cube'));
   await screen.findByRole('button', { name: 'Preview' });
-  expect([viewportProps.current.viewCube, viewportProps.current.navigationGizmo, columnButtons()]).toEqual([false, 'cube', ['Style', 'Orthographic']]);
+  expect([viewportProps.current.viewCube, viewportProps.current.navigationGizmo, columnButtons()]).toEqual([true, 'cube', ['Style', 'Orthographic']]);
 });
 
 it("an alert's own icon stands at the navbar's right for as long as the alert does, and toggles its card; it goes when the alert clears", async () => {
