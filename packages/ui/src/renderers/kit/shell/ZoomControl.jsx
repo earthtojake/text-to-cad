@@ -14,7 +14,7 @@ import { DISPLAY_COLUMN_BUTTON_CLASS, DISPLAY_COLUMN_WORD_CLASS } from "./Displa
 
 export { ZOOM_FACTOR };
 
-// The zoom: ONE control in the corner, its percentage alone, bare as the display column's buttons under it are
+// The zoom: ONE control in the corner, its percentage alone, bare like the display column's buttons
 // (`DisplayColumn.jsx`): no surface and no chevron, the navbar's muted ink haloed in the picture's own tone, a faint
 // foreground fill under the pointer and a little more while its menu is open; the control tall, the digits tabular and
 // as wide as their widest reading, so it never shifts as the zoom changes.
@@ -34,7 +34,7 @@ const ZOOM_BUTTON_CLASS = cn(DISPLAY_COLUMN_BUTTON_CLASS, DISPLAY_COLUMN_WORD_CL
  * moves. The number is the view's, read through `zoom.read()` and redrawn at most once a frame as the view
  * tells it moved (`zoom.subscribe(listener)`, which hands back its unsubscribe); nothing else re-renders.
  *
- * It stands in the corner, right-aligned on the chrome's inset (8px) as the display column under it is, its middle on
+ * It stands in the corner, right-aligned on the chrome's inset (8px) like the display column, its middle on
  * the tool strip's (`viewCornerLayout`'s `pill`), unless `style` places it.
  *
  * @param {{ zoom: ViewZoom, style?: object }} props

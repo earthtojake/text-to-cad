@@ -13,8 +13,6 @@ import PreviewPlaybar from "../tools/playbar/PreviewPlaybar.jsx";
 import AnimationSection, { JointsMotionContext } from "../tools/playbar/AnimationSection.jsx";
 import NavbarViewControls from "./NavbarViewControls.jsx";
 import DisplayColumn, { viewGroups3d } from "./DisplayColumn.jsx";
-import { displayColumnTop } from "./viewportLayout.js";
-import { AXIS_GIZMO_AREA } from "../camera/AxisGizmo.jsx";
 import { animationControlsHaveContent } from "../tools/playbar/AnimationTimeControl.js";
 import QuickEdit from "../tools/quick-edit/QuickEdit.jsx";
 import ShellViewport from "./ShellViewport.jsx";
@@ -38,7 +36,7 @@ const DOUBLE_PRESS_MS = 600;
  * its cover, its bar and its button), for a file with routines its panel's Animation tab
  * (`AnimationSection.jsx`; no playbar under the model), the
  * tool stack, and Preview's own chrome (its playbar among it); its corner is the viewport's axis balls or cube, and
- * under them the display column (`DisplayColumn.jsx`: Style, Projection, then the model's effects). The same
+ * at mid-right the display column (`DisplayColumn.jsx`: Style, Projection, then the model's effects). The same
  * structure, classes and data attributes for every renderer: hosts, stylesheets and tests key on
  * them. The toolbar is for using tools, the sidebar for reading the file: a tool's own controls are
  * panels in the tool stack, shown by the tool they belong to; what there is to read of the file (a
@@ -348,11 +346,10 @@ export default function RendererShell({ shell, tools, toolPanels = null, subTool
     resource={frame.resource} references={references} chips={referenceChips} nameReference={nameReference} annotation={annotation} prompt={frame.quickEditPrompt}
     notes={promptNotes} onCopy={copyAction} onEscape={frame.escape} onClear={clearQuickEdit} disabled={viewerLoading || !scene} /> : null;
   // **Preview**, a play triangle: the file's navbar's right end, a phone's too. How the picture is drawn is the display
-  // column's, under the corner's axis balls or cube at both scales.
+  // column's, at the right midpoint at both scales.
   const viewControls = shell.previewable && !previewing;
   const viewSettings = viewControls ? <NavbarViewControls>{previewFrame.navbarButton}</NavbarViewControls> : null;
-  const column = <DisplayColumn groups={viewControls ? viewGroups : []} tools={columnTools} mobile={mobile} disabled={shell.idle}
-    top={displayColumnTop(AXIS_GIZMO_AREA.top + AXIS_GIZMO_AREA.height)} />;
+  const column = <DisplayColumn groups={viewControls ? viewGroups : []} tools={columnTools} mobile={mobile} disabled={shell.idle} />;
   // Under Select a press on the canvas picks, front to back: the renderer's own overlays (a
   // measurement), then the annotation's mark (and the marks drawn with it), then a part. Shift adds or
   // takes away; a press that picks one kind lets go of the others, unless Shift keeps them.
@@ -419,9 +416,8 @@ export default function RendererShell({ shell, tools, toolPanels = null, subTool
         onReload: view.reload, file: frame.modelKey || view.file?.path }}>
       {/* The canvas is clipped to the stage; the strip is not, so it reaches over the docked panel. Its
           box's background is the scene's edge colour (the stage's): the scene is resized on the next
-          frame, and one frame of another colour above a dark stage is a visible band. On phones its
-          gizmo shares the stage’s stacking context so it draws above the tool strip. */}
-      <div className={`pointer-events-auto absolute inset-0 overflow-hidden ${mobile ? "" : "z-0"}`}>
+          frame, and one frame of another colour above a dark stage is a visible band. */}
+      <div className="pointer-events-auto absolute inset-0 z-0 overflow-hidden">
         <div className="absolute inset-0">
           <ShellViewport
             ref={frame.viewerRef}
@@ -444,8 +440,8 @@ export default function RendererShell({ shell, tools, toolPanels = null, subTool
             // Under Preview the editor draws nothing; it draws what it owes as Preview goes.
             suspended={previewing}
             isLoading={viewerLoading}
-            // The corner's control, the axis balls or the cube: hidden in compact views and after a failure.
-            viewCube={!compact && !failed}
+            // The corner's control, the axis balls or the cube: hidden on phones, in compact views and after a failure.
+            viewCube={!mobile && !compact && !failed}
             navigationGizmo={gizmo}
             viewUpdate={frame.viewUpdate}
             loadingPresentation={frame.loading}

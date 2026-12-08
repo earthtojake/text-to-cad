@@ -1,4 +1,5 @@
-import { forwardRef, useCallback, useEffect, useImperativeHandle, useLayoutEffect, useMemo, useRef, useState } from "react";
+import { forwardRef, useCallback, useEffect, useImperativeHandle, useLayoutEffect, useMemo, useRef, useState, useSyncExternalStore } from "react";
+import { useViewerMobile } from "../../../file-viewer/responsive.js";
 import * as THREE from "three";
 import { createInspectEnvironmentResource, INSPECT_ENVIRONMENT_ID } from "@cad/core/common/inspectEnvironment.js";
 import { resolveCadGridSettings } from "@cad/core/common/cadInk.js";
@@ -68,6 +69,14 @@ import { VIEWPORT_CORNER_INSET_PX } from "./viewportLayout.js";
 
 // The cube fitted to the axis balls' area, so the corner's control is the same size and in the same place whichever the
 // person chose, and the display column stands under either in one place.
+// A phone in landscape can use the desktop layout while its primary input is still touch.
+const touchNavigationMedia = () => globalThis.matchMedia?.("(hover: none) and (pointer: coarse)");
+const touchNavigation = () => Boolean(touchNavigationMedia()?.matches);
+const observeTouchNavigation = notify => {
+  const media = touchNavigationMedia();
+  media?.addEventListener("change", notify);
+  return () => media?.removeEventListener("change", notify);
+};
 const CUBE_PLACE = viewCubePlacement(AXIS_GIZMO_AREA);
 
 const STORED_CAMERA_COORDINATES = "cad-z-up-v1";
@@ -162,6 +171,8 @@ const ShellViewport = forwardRef(function ShellViewport({
   if (scene && !isKitScene(scene)) {
     throw new Error("ShellViewport needs a kit scene: { object3D, bounds, dispose() } (kit/scene.js).");
   }
+  const mobile = useViewerMobile();
+  const touchOnly = useSyncExternalStore(observeTouchNavigation, touchNavigation, () => false);
   const normalizedSceneScaleMode = normalizeSceneScaleMode(sceneScaleMode);
   const normalizedProjection = normalizeCameraProjection(projection);
   const defaultGridRadius = defaultSceneGridRadius(normalizedSceneScaleMode);
@@ -1319,7 +1330,7 @@ const ShellViewport = forwardRef(function ShellViewport({
       {overlay}
       {/* The corner's control is the tools view's: preview has none to draw or keep in step with the orbit,
           a model still loading has none to orient, and a compact view (`viewCube`) has no room. */}
-      {viewCube && !isLoading && <div className="pointer-events-none absolute inset-0">
+      {viewCube && !mobile && !touchOnly && !isLoading && <div className="pointer-events-none absolute inset-0">
       {normalizeNavigationGizmo(navigationGizmo) === "axes" ? <AxisGizmo
         orientation={viewPlaneOrientation}
         // The drawn balls 12px off the view's top and right edges in the opening view, and their full reach inside it

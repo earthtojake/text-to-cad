@@ -25,8 +25,13 @@ it('the corner\'s control is drawn in the editor, the axis balls unless the view
   expect(extras()).toEqual([0, 0]);
   rerender(viewport(false, false, 'cube'));
   expect(shown()).toEqual([0, 1]);
-  rerender(viewport(true, false, 'something else'));
-  expect(shown()).toEqual([1, 0]);
+  for (const style of ['axes', 'cube']) {
+    rerender(viewport(true, false, style));
+    expect(shown()).toEqual([0, 0]);
+  }
+  vi.stubGlobal('matchMedia', (query: string) => ({ matches: query === '(hover: none) and (pointer: coarse)', addEventListener() {}, removeEventListener() {} }));
+  rerender(viewport(false, false, 'cube'));
+  expect(shown()).toEqual([0, 0]);
   expect(extras()).toEqual([0, 0]);
   rerender(viewport(false, true));
   expect(shown()).toEqual([0, 0]);

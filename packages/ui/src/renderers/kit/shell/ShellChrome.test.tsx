@@ -482,10 +482,10 @@ it("a 3D view's display column: Style (its menu to the left, the check at the ri
   const view = render(viewer());
   await screen.findByRole('button', { name: 'Preview' });
   expect([right(), screen.queryByRole('button', { name: 'Display' }), document.querySelector('[data-display-settings-card]')]).toEqual([['Preview'], null, null]);
-  // The column: a vertical toolbar of bare buttons (no surface), outside the corner, on the zoom's right edge.
+  // The column: a vertical toolbar of bare buttons (no surface), vertically centred on the viewport's right edge.
   expect([column()!.getAttribute('role'), column()!.getAttribute('aria-orientation'), column()!.closest('[data-view-corner]'), columnButtons()])
     .toEqual(['toolbar', 'vertical', null, ['Style', 'Orthographic']]);
-  expect([column()!.style.right, column()!.style.top]).toEqual(['calc(var(--cad-viewport-corner-right, 2px) + 6px)', expect.stringMatching(/^calc\(\d+px \+ var\(--cad-viewport-corner-top, 0px\)\)$/)]);
+  expect(column()!.style.right).toBe('8px');
   for (const id of ['display', 'projection']) {
     expect([columnItem(id).classList.contains('bg-transparent'), columnItem(id).querySelector('.lucide-chevron-down')]).toEqual([true, null]);
   }
@@ -506,22 +506,21 @@ it("a 3D view's display column: Style (its menu to the left, the check at the ri
   act(() => { document.querySelector<HTMLElement>('[data-slot="cad-file-view"]')!.focus(); });
   await user.keyboard('5');
   expect(columnItem('projection').getAttribute('data-view-projection')).toBe('orthographic');
-  const underGizmo = column()!.style.top;
   view.unmount();
   cleanup();
-  // The phone honours the same gizmo preference and reserves the same space for it.
+  // Phones hide both navigation styles and show the display column.
   render(viewer('mobile'));
   await screen.findByRole('button', { name: 'Preview' });
   expect([right(), viewportProps.current.viewCube, viewportProps.current.navigationGizmo, document.querySelector('[data-zoom-pill]'),
-    columnButtons(), column()!.style.top])
-    .toEqual([['Preview'], true, 'axes', null, ['Style', 'Orthographic'], underGizmo]);
+    columnButtons(), column()!.style.right])
+    .toEqual([['Preview'], false, 'axes', null, ['Style', 'Orthographic'], '8px']);
   cleanup();
   // The person's Navigation and Show grid, where the host keeps them, are Settings' alone: never the column's.
   const chose = (gizmo: string) => <FileViewer file="/models/one.harness" host={{ ...host, navigationGizmo: { value: gizmo, onChange: vi.fn() }, showGrid: { value: true, onChange: vi.fn() } } as any}
     renderers={[createHarnessRenderer({ preferences: tabSettings() })]} state={{}} onStateChange={() => {}} layout={'mobile' as any} />;
   render(chose('cube'));
   await screen.findByRole('button', { name: 'Preview' });
-  expect([viewportProps.current.viewCube, viewportProps.current.navigationGizmo, columnButtons()]).toEqual([true, 'cube', ['Style', 'Orthographic']]);
+  expect([viewportProps.current.viewCube, viewportProps.current.navigationGizmo, columnButtons()]).toEqual([false, 'cube', ['Style', 'Orthographic']]);
 });
 
 it("an alert's own icon stands at the navbar's right for as long as the alert does, and toggles its card; it goes when the alert clears", async () => {
@@ -595,13 +594,13 @@ it('a host showing the view small gets the model alone: no tools, no view action
   expect(viewportProps.current.viewCube).toBe(false);
 });
 
-it("the strip is the tools alone, Preview the navbar's, and the corner the camera's control alone, the display column under it; a tool taken up leaves the column as it is, and Preview puts it away", async () => {
+it("the strip is the tools alone, Preview the navbar's, and the corner the camera's control alone, the display column at mid-right; a tool taken up leaves the column as it is, and Preview puts it away", async () => {
   const user = userEvent.setup({ skipHover: true });
   const { remount } = frame();
   expect([strip(), barButtons(), columnButtons()]).toEqual([['Select', 'Draw', 'Keep', 'Pose'], ['Preview'], ['Style', 'Orthographic']]);
   // No rule on the strip.
   expect(document.querySelector('[data-strip-rule]')).toBeNull();
-  // The corner is the camera's control alone: the column stands under it, not in it.
+  // The corner is the camera's control alone: the column stands at mid-right.
   expect([viewportProps.current.viewCube, document.querySelector('[data-view-corner]')!.childElementCount, column()!.closest('[data-view-corner]')]).toEqual([true, 0, null]);
   // Projection wears the projection on screen; Preview's settings wear the orthographic cube, whatever the projection.
   const glyph = () => columnItem('projection').querySelector('svg')!.innerHTML;

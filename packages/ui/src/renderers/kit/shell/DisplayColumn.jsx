@@ -11,11 +11,11 @@ import { OrthographicProjectionIcon, PerspectiveProjectionIcon } from "../camera
 import { ChangedDot } from "../tools/ChangedDot.jsx";
 import { StripTouchProvider } from "../tools/stripTouch.js";
 import { PROJECTION_SHORTCUT } from "../tools/toolShortcuts.js";
-import { DISPLAY_COLUMN_RIGHT } from "./viewportLayout.js";
+import { VIEWPORT_INSET_PX } from "./viewportLayout.js";
 
 /**
  * The view's **display column** (`docs/viewer-ux.md`, "The corner"): how the picture is drawn, at hand, in the
- * top-right corner under the camera's own control (the axis balls or the cube; a flat view's zoom), right-aligned on the
+ * vertical centre of the viewport, right-aligned on the
  * chrome's inset. One bare button a row, top to bottom in the order the view hands them (a 3D view's Style, then
  * Projection; a flat view's Side, its 2D/3D, Style, then Projection while it is drawn in 3D), then the model's effects,
  * the tools that change the model and stay changed, each only where the file offers it.
@@ -28,7 +28,6 @@ import { DISPLAY_COLUMN_RIGHT } from "./viewportLayout.js";
  *
  * Bare: no surface behind them; the muted ink of the navbar's glyphs, haloed in the picture's own tone, so they read over
  * a model; a faint foreground fill under the pointer, a little more while a menu is open. Tooltips open to the left.
- * `top`: where the column starts (CSS, under the corner's control: `viewportLayout.js`'s `displayColumnTop`).
  */
 
 /** A bare button on the picture: no surface; the navbar's muted ink, haloed in the picture's own background tone. */
@@ -136,18 +135,17 @@ function EffectButton({ tool, mobile, open, onOpenChange }) {
 }
 
 /**
- * The column: `groups` (in order) then `tools`, at `top`, right-aligned on the chrome's inset (the host's corner
- * variable moves it with the corner); nothing where there is nothing to hold.
- * @param {{ groups?: object[], tools?: object[], top: string, mobile?: boolean, disabled?: boolean }} props
+ * The column holds the available display groups and tools at the midpoint of the viewport’s right edge.
+ * @param {{ groups?: object[], tools?: object[], mobile?: boolean, disabled?: boolean }} props
  */
-export default function DisplayColumn({ groups = [], tools = [], top, mobile = false, disabled = false }) {
+export default function DisplayColumn({ groups = [], tools = [], mobile = false, disabled = false }) {
   const { t } = useI18n();
   const [openEffect, setOpenEffect] = useState(null);
   const shown = groups.filter(group => group?.options?.length);
   if (!shown.length && !tools.length) return null;
   return <div role="toolbar" aria-orientation="vertical" aria-label={t("toolbar.view")}
-    className="pointer-events-none absolute z-30 flex flex-col items-end gap-0.5 [&_button]:pointer-events-auto"
-    style={{ top, right: DISPLAY_COLUMN_RIGHT }} data-view-column="">
+    className="pointer-events-none absolute inset-y-0 z-30 my-auto flex h-max flex-col items-end gap-0.5 [&_button]:pointer-events-auto"
+    style={{ right: VIEWPORT_INSET_PX }} data-view-column="">
     {shown.map(group => (group.kind === "menu"
       ? <MenuButton key={group.id} group={group} disabled={disabled} />
       : <CycleButton key={group.id} group={group} disabled={disabled} />))}

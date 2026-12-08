@@ -85,7 +85,7 @@ const BoardPreview = props => <Suspense fallback={null}><BoardPreviewView {...pr
  * (`kit/shell/FlatPanel.jsx`) is a search over three tabs, the Parts (in their schematic blocks), the
  * Nets and the Layers (each layer's eye, a row's press for the active layer), and under them the
  * picked part's or net's pads (`BoardSection.jsx`'s detail); its view
- * settings are the display column's (`BoardDisplay.jsx`'s `boardViewGroups`), under the corner's zoom: Side (top or
+ * settings are the display column's (`BoardDisplay.jsx`'s `boardViewGroups`), at mid-right: Side (top or
  * bottom; ⇧F), 2D/3D (3), Style (the preset), then in 3D Projection (5); the Layers tab has the
  * layers, the other layers, the pours and the opacities: one contract with `cad <type> snapshot --display`. A payload without its
  * index (an older server's) is the picture alone: no tools, no Parts or Nets, no Quick Edit.
@@ -810,7 +810,7 @@ function BoardSurface({ view, data }) {
   const solid = dimension === "3d" && layered && plot;
   // The board in 3D is mounted while it is the view, and while it leaves (`closing3d`).
   const mounted3d = (dimension === "3d" || closing3d) && layered && plot;
-  // The board's settings as the display column draws them (`kit/shell/DisplayColumn.jsx`), under the corner's zoom:
+  // The board's settings as the display column draws them (`kit/shell/DisplayColumn.jsx`), at mid-right:
   // Side, 2D/3D, Style, then in 3D Projection.
   const viewGroups = layered ? boardViewGroups({ t, used: controls.used, display, sheet, onChange: setDisplay, dimension, onDimensionChange: switchDimension,
     onSide: chooseSide, projection: solid ? { value: projection, onChange: value => { controls.used(`projection_${value}`); setProjection(value); } } : null }) : null;

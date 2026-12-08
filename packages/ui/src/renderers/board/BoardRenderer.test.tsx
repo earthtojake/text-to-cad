@@ -174,7 +174,7 @@ const strip = (pane: HTMLElement) => within(pane).getByRole('group', { name: 'In
 const cornerStack = (pane: HTMLElement) => pane.querySelector<HTMLElement>('[data-navbar-view-controls]');
 const viewButtons = (pane: HTMLElement) => [...(cornerStack(pane)?.querySelectorAll('button') ?? [])]
   .map(button => button.getAttribute('aria-label') || button.textContent);
-// The board's view settings, the display column under the zoom (`kit/shell/DisplayColumn.jsx`, `BoardDisplay.jsx`'s
+// The board's view settings, the display column at mid-right (`kit/shell/DisplayColumn.jsx`, `BoardDisplay.jsx`'s
 // `boardViewGroups`): Side (a press turns the board over), 2D/3D (a press switches), Style (its presets' menu), then in
 // 3D Projection (a press switches). Each button by its group's id, and the column's buttons by name.
 const column = (pane: HTMLElement) => pane.querySelector<HTMLElement>('[data-view-column]');
@@ -275,14 +275,14 @@ const tap = (pane: HTMLElement, at: [number, number], init: Record<string, unkno
   fireEvent.pointerUp(canvas, event);
 };
 
-it("a board's strip is a drawing's — Select (in hand), Draw, Measure; its view settings (Side, 2D/3D, Style) the display column under the zoom; its panel is docked, open, the Parts, the Nets, then the Layers", async () => {
+it("a board's strip is a drawing's — Select (in hand), Draw, Measure; its view settings (Side, 2D/3D, Style) the display column at mid-right; its panel is docked, open, the Parts, the Nets, then the Layers", async () => {
   const { pane, dispose } = await open();
   await opened(pane);
   const tools = strip(pane);
   expect([...tools.querySelectorAll(':scope button[aria-pressed]')].map(button => button.getAttribute('aria-label'))).toEqual(['Select', 'Draw', 'Measure']);
   expect(within(tools).getByRole('button', { name: 'Select' }).getAttribute('aria-pressed')).toBe('true');
   expect(within(tools).getByRole('button', { name: 'Filter: everything' })).toBeTruthy();
-  // Its view settings are the display column's, under the zoom at the view's right — Side (its glyph, the side shown),
+  // Its view settings are the display column's, at the view's right midpoint — Side (its glyph, the side shown),
   // 2D/3D (its word), Style (the preset's glyph, its menu the presets) — bare buttons; the navbar holds Preview alone,
   // the corner the zoom alone, and the strip has no rule. In 2D there is no Projection.
   expect([viewButtons(pane), columnButtons(pane)]).toEqual([['Preview'], ['Top side', '2D view', 'Style']]);
@@ -352,7 +352,7 @@ it('a board without its index is the picture, its view controls, and its Layers 
   const { pane, dispose } = await open();
   await opened(pane);
   expect(pane.querySelector('canvas')?.getAttribute('aria-label')).toBe('Board: blinky.kicad_pcb');
-  // No tools: no strip at all; its view controls are the display column's, under the zoom.
+  // No tools: no strip at all; its view controls are the display column's, at mid-right.
   expect(within(pane).queryByRole('group', { name: 'Interaction tools' })).toBeNull();
   expect([viewButtons(pane), columnButtons(pane)]).toEqual([['Preview'], ['Top side', '2D view', 'Style']]);
   expect(pane.querySelector('[data-zoom-pill]')).not.toBeNull();
@@ -1146,7 +1146,7 @@ it("at 900px the panel stands open over the board's left edge, and below 700px i
   expect(narrow.pane.querySelector('[data-flat-panel-scrim]')).toBeNull();
   narrow.dispose();
   cleanup();
-  // A phone opens its panel as a sheet. Its display column stays under the touch-sized zoom button.
+  // A phone opens its panel as a sheet. Its display column stays at mid-right.
   sized(400);
   const phone = await open();
   await opened(phone.pane);
@@ -1157,8 +1157,8 @@ it("at 900px the panel stands open over the board's left edge, and below 700px i
   await waitFor(() => expect(document.querySelector('[data-panel-sheet] [data-flat-panel="page"]')).not.toBeNull());
   fireEvent.keyDown(document.querySelector('[data-panel-sheet]')!, { key: 'Escape' });
   await waitFor(() => expect(document.querySelector('[data-panel-sheet]')).toBeNull());
-  expect([viewButtons(phone.pane), columnButtons(phone.pane), column(phone.pane)!.style.top, document.querySelector('[data-vaul-drawer], [data-view-sheet]')])
-    .toEqual([['Preview'], ['Top side', '2D view', 'Style'], 'calc(58px + var(--cad-viewport-corner-top, 0px))', null]);
+  expect([viewButtons(phone.pane), columnButtons(phone.pane), column(phone.pane)!.style.right, document.querySelector('[data-vaul-drawer], [data-view-sheet]')])
+    .toEqual([['Preview'], ['Top side', '2D view', 'Style'], '8px', null]);
   pickView(phone.pane, 'data-board-side-option', 'bottom');
   await waitFor(() => expect(drawn.at(-1)).toMatchObject({ side: 'bottom' }));
   expect([viewValue(phone.pane, 'side'), columnButtons(phone.pane)[0]]).toEqual(['bottom', 'Bottom side']);

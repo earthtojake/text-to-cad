@@ -181,21 +181,20 @@ test('in 3D the board is its two faces in the 2D colours, a press on a pad’s p
   await page.goto(`http://127.0.0.1:${server.address().port}/?file=blinky.kicad_pcb`);
   const pane = page.getByTestId('one');
   await frame(pane);
-  // In 2D the corner, at the top-right (the bottom row is Quick Edit's): the zoom, ONE bare control 28px tall, its right
-  // edge 8px in from the pane's (the chrome's inset), its middle on the tool strip's; the display column under it on the
-  // same right edge: Side, 2D/3D and Style, 28px each, 2px apart, a fixed 8px under the zoom.
+  // The zoom pill stands at the top right. Side, 2D/3D and Style share the right midpoint.
   const controls = () => pane.evaluate(element => [...element.querySelectorAll('[data-view-column] :is([data-view-column-item="side"], [data-view-column-item="dimension"], [data-view-column-item="display"])'), ...element.querySelectorAll('[data-zoom-pill]')]
     .map(control => { const { x, y, width, height } = control.getBoundingClientRect(); return { x, y, width, height }; }));
   const flat = await controls();
   const pill = flat.at(-1);
   const stage = await pane.locator('[data-cad-canvas]').first().boundingBox();
   const strip = await pane.getByRole('group', { name: 'Interaction tools' }).boundingBox();
-  assert.equal(flat.length, 4, 'the zoom in the corner, and Side, 2D/3D and Style under it');
+  assert.equal(flat.length, 4, 'the zoom in the corner, and Side, 2D/3D and Style at mid-right');
   assert.deepEqual([pill.height, stage.x + stage.width - pill.x - pill.width, Math.round(pill.y + pill.height / 2 - (strip.y + strip.height / 2))],
     [28, 8, 0], `the zoom: one control 28px tall, 8px in from the right, on the strip's middle line: ${JSON.stringify({ pill, strip })}`);
   assert.deepEqual(await pane.locator('[data-zoom-pill] button').evaluateAll(buttons => buttons.map(button => button.textContent)), ['100%'], 'no − or +');
   assert.deepEqual(flat.slice(0, 3).map(button => [button.height, Math.round(stage.x + stage.width - button.x - button.width)]), [[28, 8], [28, 8], [28, 8]], 'the column on the zoom\'s right edge');
-  assert.deepEqual([Math.round(flat[0].y - (pill.y + pill.height)), Math.round(flat[1].y - flat[0].y), Math.round(flat[2].y - flat[1].y)], [8, 30, 30], 'a fixed gap under the zoom, the buttons 2px apart');
+  assert.equal((flat[0].y + flat[2].y + flat[2].height) / 2, stage.y + stage.height / 2);
+  assert.deepEqual([flat[1].y - flat[0].y, flat[2].y - flat[1].y], [30, 30], 'the buttons are 2px apart');
   assert.deepEqual(await pane.locator('[data-navbar-view-controls] button').evaluateAll(buttons => buttons.map(button => button.getAttribute('aria-label'))), ['Preview'], 'the navbar\'s Preview alone');
   // The percentage opens the zoom's menu to its left, its top on the zoom's, the zoom's commands alone.
   await pane.locator('[data-zoom-pill] [data-zoom-control]').click();
@@ -209,10 +208,11 @@ test('in 3D the board is its two faces in the 2D colours, a press on a pad’s p
   await page.waitForFunction(() => document.querySelector('[data-board-surface] canvas[role=img]')?.classList.contains('invisible'));
   // Toggled to 3D on a board just opened: the board in 3D, never the view's "Could not display that file".
   assert.equal(await page.getByText('Could not display that file').count(), 0, 'the board in 3D, not the error card');
-  // In 3D the zoom alone in the corner, where it stood, and the column's buttons where they stood, Projection under
-  // them: no Home on the picture.
+  // In 3D zoom stays in the corner and Projection joins the centred column.
   const solid = await controls();
-  assert.deepEqual(solid, flat, 'the zoom and the column where they stood');
+  assert.deepEqual(solid.at(-1), pill, 'board zoom stays at the top-right in both dimensions');
+  const solidColumn = await pane.locator('[data-view-column]').boundingBox();
+  assert.equal(solidColumn.y + solidColumn.height / 2, stage.y + stage.height / 2, 'four controls stay centred in 3D');
   assert.deepEqual(await pane.locator('[data-view-column] [data-view-column-item]').evaluateAll(buttons => buttons.map(button => button.getAttribute('data-view-column-item'))),
     ['side', 'dimension', 'display', 'projection'], 'Projection last, in 3D');
   assert.equal(await pane.locator('[data-view-home]').count(), 0, 'no Home: its way back is the zoom\'s fit');

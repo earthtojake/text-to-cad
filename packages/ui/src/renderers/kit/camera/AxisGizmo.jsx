@@ -50,8 +50,7 @@ const reachDown = Math.max(...OPENING_BALLS.map(ball => ball.y + ball.r - GIZMO_
 const reachLeft = Math.max(...OPENING_BALLS.map(ball => GIZMO_CENTER - ball.x + ball.r)) * PX;
 /**
  * The corner's area: the opening view's balls as drawn, from the view's top and right edges (the host's corner variables
- * aside). The view cube is fitted to it (`ViewPlaneControl.js`'s placement), so the display column under either
- * (`DisplayColumn.jsx`) stands in one place.
+ * aside). The view cube is fitted to it (`ViewPlaneControl.js`'s placement), so either choice occupies the same corner.
  */
 export const AXIS_GIZMO_AREA = Object.freeze({
   top: AXIS_GIZMO_PLACEMENT.top + SIZE_PX / 2 - reachUp,

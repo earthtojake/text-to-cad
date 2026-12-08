@@ -393,7 +393,3 @@
 .cad-library-error { margin-bottom: 16px; color: var(--destructive); }
 .cad-library-error p { margin: 0; }
 @media (prefers-reduced-motion: reduce) { .cad-library-actions button, .cad-library-row .cad-library-main { transition: none; } .cad-library [data-loading] .cad-library-thumbnail, .cad-library-placeholder { animation: none; } }
-
-/* The phone cube overlays the toolbar. Only its faces, edges and corners take a press. */
-[data-cad-canvas][data-mobile] [data-view-cube-selector] { pointer-events: none; }
-[data-cad-canvas][data-mobile] [data-view-cube-selector] [role=button] { pointer-events: auto; }

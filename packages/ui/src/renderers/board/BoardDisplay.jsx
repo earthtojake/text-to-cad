@@ -14,7 +14,7 @@ import { BoardBottomSideIcon, BoardTopSideIcon } from "./boardSideIcons.jsx";
  * How a board is drawn (`docs/viewer-ux.md`, "The corner"), by how often it is changed (the rule: on the screen what is
  * changed often, in the panel or behind a menu what is changed now and then):
  *
- * - **The display column** (`boardViewGroups`, `kit/shell/DisplayColumn.jsx`), under the corner's zoom: **Side**
+ * - **The display column** (`boardViewGroups`, `kit/shell/DisplayColumn.jsx`), at mid-right: **Side**
  *   (KiCad's View ▸ Flip Board View), the side the board is seen from, top or bottom: from the bottom the board is
  *   mirrored, its back layers on top; **2D/3D**; **Style**, the presets (the modes, `plot2d/boardDisplay.js`'s layer
  *   sets, KiCad's layer presets: Board, Copper, Assembly, Placement, and **Custom** while the Layers tab's eyes have left
