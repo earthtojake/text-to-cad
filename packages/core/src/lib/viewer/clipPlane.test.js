@@ -16,13 +16,13 @@ const bounds = {
 };
 
 test("a supplied clip cuts unless it says enabled: false; none at all is no clip", () => {
-  assert.deepEqual(normalizeStepClipSettings(), { enabled: false, axis: "x", invert: false, partColors: true });
-  assert.deepEqual(normalizeStepClipSettings({}), { enabled: true, axis: "x", invert: false, partColors: true });
+  assert.deepEqual(normalizeStepClipSettings(), { enabled: false, axis: "x", invert: false, partColors: false });
+  assert.deepEqual(normalizeStepClipSettings({}), { enabled: true, axis: "x", invert: false, partColors: false });
   assert.deepEqual(normalizeStepClipSettings({ axis: "Y", at: -4.5, invert: true, partColors: true }),
     { enabled: true, axis: "y", invert: true, partColors: true, at: -4.5 });
   assert.deepEqual(normalizeStepClipSettings({ enabled: false, at: 3 }),
-    { enabled: false, axis: "x", invert: false, partColors: true, at: 3 }, "off keeps where the plane stands");
-  assert.deepEqual(normalizeStepClipSettings({ axis: "bad", at: "3" }), { enabled: true, axis: "x", invert: false, partColors: true },
+    { enabled: false, axis: "x", invert: false, partColors: false, at: 3 }, "off keeps where the plane stands");
+  assert.deepEqual(normalizeStepClipSettings({ axis: "bad", at: "3" }), { enabled: true, axis: "x", invert: false, partColors: false },
     "validation refuses what the normalizer drops");
   const at = normalizeStepClipSettings({ axis: "z", at: 0 });
   assert.deepEqual(normalizeStepClipSettings(at), at, "normalization is idempotent");
@@ -63,19 +63,23 @@ test("a patch merges into the clip, and a new axis without a coordinate drops th
   assert.deepEqual(buildStepClipPatch(cut, { axis: "z" }), { enabled: true, axis: "z", invert: false, partColors: true });
   assert.deepEqual(buildStepClipPatch(cut, { axis: "z", at: 150 }), { enabled: true, axis: "z", invert: false, partColors: true, at: 150 });
   assert.deepEqual(buildStepClipPatch(cut, { axis: "y" }), cut, "the same axis keeps it");
-  const off = { enabled: false, axis: "x", invert: false, partColors: true };
+  const off = { enabled: false, axis: "x", invert: false, partColors: false };
   assert.deepEqual(buildStepClipPatch(null, { axis: "z" }), { ...off, axis: "z" }, "an axis alone is no cut");
   assert.deepEqual(buildStepClipPatch(off, { axis: "y", invert: true, partColors: true }), { ...off, axis: "y", invert: true, partColors: true });
   assert.deepEqual(buildStepClipPatch(off, { at: 3 }), { ...off, enabled: true, at: 3 },
     "placing the plane is a cut, whatever the clip was");
-  assert.deepEqual(buildStepClipPatch(null, { axis: "y", at: 5 }), { enabled: true, axis: "y", invert: false, partColors: true, at: 5 });
+  assert.deepEqual(buildStepClipPatch(null, { axis: "y", at: 5 }), { enabled: true, axis: "y", invert: false, partColors: false, at: 5 });
 });
 
-test('Part colors defaults on and patches never apply or move the cut', () => {
+test('Part colors defaults off, a choice of either is kept, and patches never apply or move the cut', () => {
   const neutral = normalizeStepClipSettings();
-  const off = buildStepClipPatch(neutral,{partColors:false});
-  assert.deepEqual(off,{...neutral,partColors:false});
-  const applied = buildStepClipPatch(off,{axis:'z',at:4});
-  assert.equal(applied.partColors,false);
-  assert.deepEqual(buildStepClipPatch(applied,{partColors:true}),{...applied,partColors:true});
+  assert.equal(neutral.partColors,false,'the cut faces are the section colour unless asked');
+  // A clip saved without the key (an earlier view's) reads as the default; one that says true or false keeps it.
+  assert.deepEqual([normalizeStepClipSettings({axis:'x'}).partColors,normalizeStepClipSettings({partColors:true}).partColors,
+    normalizeStepClipSettings({partColors:false}).partColors],[false,true,false]);
+  const on = buildStepClipPatch(neutral,{partColors:true});
+  assert.deepEqual(on,{...neutral,partColors:true});
+  const applied = buildStepClipPatch(on,{axis:'z',at:4});
+  assert.equal(applied.partColors,true);
+  assert.deepEqual(buildStepClipPatch(applied,{partColors:false}),{...applied,partColors:false});
 });

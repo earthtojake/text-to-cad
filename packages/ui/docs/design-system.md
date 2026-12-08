@@ -102,14 +102,18 @@ vertical step.
 - One row, the control + 4 tall, 8px under the panel's top. **Tab pills** are the control tall, 6px in at each side
   (`TAB_PAD_PX`) and 4px apart (`TAB_GAP_PX`). The open one is `bg-accent` with foreground text at medium weight; the
   others are muted, with `bg-accent/50` under the pointer. A pill is as wide as its name at medium weight, so choosing
-  a tab moves nothing, and it never shrinks, truncates, wraps or scrolls.
+  a tab moves nothing, and it never shrinks, truncates or wraps.
+- **Too many tabs to fit** scroll as one row (`FlatPanel.jsx`'s `TabStrip`, a `ScrollArea` with no bar): the wheel, a
+  swipe and the keyboard scroll it, and the open tab is scrolled whole into view, clear of the fades. An edge with
+  more tabs past it fades to nothing over 24px (`TAB_FADE_PX`, a mask, so it reads on any surface), only while there
+  are. The row is padded by the focus ring's 2px inside its scroller and hangs out by as much, so a ring is never cut.
 - **With tabs**, the row has 8px under it and then a full-width 1px rule, level with the strip's bottom edge. **One
   tab** is a plain title at medium weight, with no rule and no gap kept for one.
-- **The icon buttons** (⋯, search) are the control square with a 14px muted glyph, 4px apart at the right end:
-  `bg-accent/50` under the pointer, `bg-accent` while open.
+- **The search's icon button** is the control square with a 14px muted glyph, 4px after the tabs at the right end:
+  `bg-accent/50` under the pointer.
 - **The open search replaces the row in place**, with no box (no border, fill or ring): its magnifier on the left
   line, its X ending on the right one. It keeps the head's rule, or its lack of one, so nothing below moves. What the
-  head holds, and where a fourth tab goes: [The panel](viewer-ux.md#the-panel).
+  head holds, and how a fourth tab scrolls: [The panel](viewer-ux.md#the-panel).
 
 #### Hairlines
 
@@ -194,8 +198,10 @@ blue-grey in dark, over a canvas a step deeper in each.
   up to 28% toward that tone as it turns away; the centre ball yellow (#fcd74a) is Home, drawn at its depth. No other
   buttons stand on the balls.
 - **Preview's chrome takes its backdrop's scheme**: its bar, playbar and cover follow Preview's Background where that
-  is at least 50% opaque, else the viewport's canvas (`backdropScheme`). Its surfaces are the tools view's: the bar the
-  navbar's row on the frosted surface, the playbar the strip's. Its Background and Floor default to the model area's
+  is at least 50% opaque, else the viewport's canvas (`backdropScheme`). The bar is the navbar's row with no surface (no
+  fill, blur or rule: the picture runs under it), its controls in the foreground rather than muted (on no surface the
+  muted ink fell under 4.5:1), its hover and open fills a wash of its ink (the foreground at 10%);
+  the playbar is the strip's surface. Its Background and Floor default to the model area's
   cool greys ([render-mode.md](render-mode.md#rendering-costs-and-camera-behavior)). Why: Preview is the same app
   presenting the model, not a second scheme.
 - **What the person works with keeps the app's theme**: the navbar, the strip and sub-toolbars, the panel and the
@@ -214,31 +220,27 @@ layout, never a surface. Why: chrome reads as chrome over any canvas, light or d
 | Surface | How | Look | Used by |
 | --- | --- | --- | --- |
 | Docked chrome | `bg-sidebar` | opaque, a 1px rule on its inner edge | the navbar, a tab's actions row |
-| Frosted chrome | `globals.css`, "The frosted surface" | `--frost-tint` at `--frost-panel`, a 3px blur, a 1px rule on its inner edge | the docked panel, a phone's sheet (its frost layer), Preview's bar |
+| Frosted chrome | `globals.css`, "The frosted surface" | `--frost-tint` at `--frost-panel`, a 3px blur, a 1px rule on its inner edge | the docked panel, a phone's sheet (its frost layer) |
 | Floating chrome | `FLOATING_CHROME_SURFACE_CLASS` | the popover colour at 90%, a border, `shadow-md`, `backdrop-blur-sm` | the strip, sub-toolbars, the tool stack, Quick Edit's bar, the bar over picked ink, Preview's playbar |
 | Popups | `FLOATING_SURFACE_CLASS` | the popover colour at 95%, a border, `shadow-sm`, `backdrop-blur-md` | dropdown lists, tool menus, the app menu, the view's menu, the name menu, chip lists |
 | Cards | `PANEL_PEEK_CARD_CLASS`, `SettingsCard` | opaque `bg-sidebar`, a border, `shadow-md`, 10px corners | the panel's peek, the Display card, Preview's Settings |
-| On the picture | the picture's scheme | the zoom: the foreground at 6% (10% under the pointer, 14% open), haloed; the update status: the background at 95% | the corner's zoom, the update status |
+| On the picture | the picture's scheme | the zoom: the foreground at 6% (10% under the pointer, 14% open), haloed; the update status: the background at 95%; Preview's bar: none, its fills the foreground at 10% | the corner's zoom, the update status, Preview's bar |
 
 Corners: a tile is `rounded-control` (4px; 6 on a phone), and a bar round tiles takes the tile's radius + 6 (10px; 12),
 so the curves run parallel. A card is 10px. Rows, pills, fields, menus, chips and tooltips are `rounded-md` (8px).
 
 ### The frosted surface
 
-The panel floats over the picture's left edge (`viewer-ux.md`, "Nothing moves under the pointer"), a phone's sheet
-over the model, and Preview's bar over its top edge in the navbar's place. They are one surface, its values tokens
-(`tokens.css`), never literals in a component; nothing else is frosted (the navbar, the strip and Quick Edit keep
-their surfaces, above):
+The panel floats over the picture's left edge (`viewer-ux.md`, "Nothing moves under the pointer"), and a phone's sheet
+over the model. They are one surface, its values tokens (`tokens.css`), never literals in a component; nothing else is
+frosted (the navbar, the strip and Quick Edit keep their surfaces, above; Preview's bar has none):
 
 - **Colour**: `--frost-tint` at `--frost-panel`: the app's `--sidebar` at 50% in the light theme; in the dark theme the
   sidebar's colour taken near black (`--sidebar` 10% into black) at 82%, so over a light model the panel still reads as the
   dark navbar beside it, not a grey box, while the model shows through.
 - **Blur**: `--frost-blur`, 3px, no saturation: the model behind stays recognisable and lends it no tint. Every
   `backdrop-filter` has its `-webkit-` twin (Safari).
-- **Edge**: the panel's rule on its right, `--border`, as before; Preview's bar the navbar's rule under it.
-- **Preview's bar** is drawn in its backdrop's scheme (its `.light` or `.dark` scope), not the app's: a dark bar is
-  always over a dark backdrop, so it takes the frost the panel takes over a dark model area (`--frost-*-over-dark`)
-  and measures as the dark navbar; a light one the light frost, as the light navbar.
+- **Edge**: the panel's rule on its right, `--border`.
 - **Inside**: the sidebar's text and rows; accent fills (hover, the open tab) are washes of the text's colour, which
   read on any frost. Rows scrolling under the panel's head fade over 8px instead of being cut off.
 - **A phone's sheet**: transparent over a frost layer of its own, always mounted, that only moves with it, so WebKit
@@ -370,8 +372,7 @@ popup, one keyboard and one touch rule, so a fix lands in every picker.
 
 ### Menus
 
-- **A menu of actions is a `DropdownMenu`**: the file's ⋯, the app menu, the view's menu, a tab's overflow, a tool's
-  chevron, the zoom. A tree row's right-click menu is `ContextMenu`, with the same items. A picker drawn as a toolbar
+- **A menu of actions is a `DropdownMenu`**: the file's ⋯, the app menu, the view's menu, a tool's chevron, the zoom. A tree row's right-click menu is `ContextMenu`, with the same items. A picker drawn as a toolbar
   tile (Draw's colour and stroke, Clip's axis, Preview's routines) keeps its tile and opens a `DropdownMenu`.
 - **The menu** is `rounded-md` with 4px of padding, at least 8rem wide, 4px to 6px from its trigger and 8px from the
   window's edges. A menu taller than its room scrolls in a `ScrollArea`.
@@ -589,7 +590,7 @@ transitions and drawn sizes, not class names, and a test of a layout that is gon
 | … "every popup trigger opens on one tap and shuts on a second tap on it" | the touch rule in the navbar, the strip, the Display card, the sheet and Preview's Settings |
 | … "the type scale and the strip's proportions, as drawn" | the 40px strip of 28px tiles, the 32px head with its rule under the strip, panel and menu text 12/16, the navbar 13/20, a tooltip 11/16 |
 | … "a toolbar button under the pointer is seen…", "Preview's bar takes the backdrop's ink…" | hover fills and ink read on their surface |
-| … "three tabs and the search fit the 232px panel…", "Display's card is the peek card's mirror…" | the tab budget; the card's top, gaps and 12px inset, its 288px width, its dropdowns one width, nothing cut |
+| … "three tabs and the search fit the 232px panel…", "Display's card is the peek card's mirror…" | the tab budget, and past it the row's sideways scroll, its fades, its wheel and keys; the card's top, gaps and 12px inset, its 288px width, its dropdowns one width, nothing cut |
 | `scripts/test/check-ui-strings.mjs`, `i18n/i18n.test.mjs` | no English literal in the chrome; the locales mirror `en.js` |
 | `tests/python/global/test_document_links.py` | every relative link and `#anchor` in these docs lands on a heading |
 
