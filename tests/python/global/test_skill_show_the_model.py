@@ -43,7 +43,7 @@ class ShowTheModelTest(unittest.TestCase):
         # pushed and shared, and the share's view link given, again after each change, the first share agreed to
         # first. A board, a schematic and a robot description are refused by `cad push`: the section says so.
         self.assertIn("4. They are not (you run in a cloud sandbox, or they are on a phone): share it, `cad push FILE "
-                      "--share`\n   (a model's `.xbf`) or `cad run --share SCRIPT.py`", text)
+                      "--share`\n   (a model's `.xbf`), and give them the view link it prints", text)
         self.assertIn("share it\n   again after each change", text)
         self.assertIn("run it again with `--yes` once they have", text)
         self.assertIn("A board, a schematic or a robot\n   description is not shared from `cad`", text)

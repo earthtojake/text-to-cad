@@ -233,7 +233,7 @@ them. Show a page with the first of these you have:
    open the page there yourself, and give the person the link as well.
 3. Neither, and the person is at this computer: give them the link, to open in their browser.
 4. They are not (you run in a cloud sandbox, or they are on a phone): share it, `cad push FILE --share`
-   (a model's `.xbf`) or `cad run --share SCRIPT.py`, and give them the view link it prints; share it
+   (a model's `.xbf`), and give them the view link it prints; share it
    again after each change. The first share on a computer is refused until the person agrees: pass on
    what it says, and run it again with `--yes` once they have. A board, a schematic or a robot
    description is not shared from `cad`: say so.
