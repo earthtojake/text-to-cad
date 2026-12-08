@@ -150,7 +150,7 @@ test("the update button is the navbar's top-right corner, over a file and over t
   await page.evaluate(() => { document.querySelector("#root > div").style.width = "1000px"; window.harness.update("none"); window.harness.open("/work/notes.txt"); });
 });
 
-test("the navbar's right end is one row of equal controls, 8px apart: Donate, Discord and Settings the icon buttons' height, with the update button outermost, over a file and the home, at a desktop's width and a phone's", async () => {
+test("the navbar's right end is one row of equal controls, 8px apart: desktop community links, Settings and the update button over a file and the home; the phone leaves out both links", async () => {
   await reset();
   await waitPayload("root-a notes");
   const navbar = pane().locator("[data-viewer-navbar]");
@@ -169,13 +169,16 @@ test("the navbar's right end is one row of equal controls, 8px apart: Donate, Di
         .map((node) => { const box = node.getBoundingClientRect(); return { name: node.getAttribute("data-community") ?? node.getAttribute("aria-label"), left: box.left, right: box.right, top: box.top, height: box.height }; }));
       const size = await navbar.evaluate((row) => parseFloat(getComputedStyle(row).getPropertyValue("--cad-control")));
       const at = `${where} at ${width}: ${JSON.stringify(controls)}`;
-      assert.deepEqual(controls.map((control) => control.name).slice(0, 3), ["donate", "discord", "Settings"], at);
+      const names = controls.map(control => control.name);
+      const community = names.filter(name => name === "donate" || name === "discord");
+      assert.deepEqual(community, width === 390 ? [] : ["donate", "discord"], at);
+      assert.equal(names.indexOf("Settings"), community.length, at);
       // Donate, Discord and Settings (and the view's, where there are some) the control tall, on one line; the update its own 24px.
       for (const control of controls.filter((control) => !String(control.name).startsWith("Update"))) assert.equal(control.height, size, `${control.name}: ${at}`);
       assert.equal(new Set(controls.filter((control) => control.height === size).map((control) => control.top)).size, 1, `one line: ${at}`);
       // Discord the icon buttons' square.
-      const discord = controls[1];
-      assert.equal(discord.right - discord.left, size, `Discord's square: ${at}`);
+      const discord = controls.find(control => control.name === "discord");
+      if (discord) assert.equal(discord.right - discord.left, size, `Discord's square: ${at}`);
       // One gap between every pair of them, the row's 8px.
       const gaps = controls.slice(1).map((control, index) => Math.round((control.left - controls[index].right) * 10) / 10);
       assert.deepEqual([...new Set(gaps)], [8], `one gap: ${at}`);

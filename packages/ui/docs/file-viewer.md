@@ -112,7 +112,7 @@ The logo, Back and Forward and the ⋯ are one kind of control: transparent
 at rest, the same accent background while the pointer is on it and while its menu is open, and a
 pointer cursor; only the logo has a tooltip.
 
-At the right, only what a host or a file adds: a renderer's actions; Donate and Discord, where the host links to
+At the right, only what a host or a file adds: a renderer's actions; Donate and Discord on desktop layouts, where the host links to
 them; the Settings cog, which opens the person's settings (their About holds Send feedback and GitHub, where the
 host links to them); the view's own controls, Display (the plain
 cube, whose card holds how the picture is drawn, a 3D view's Projection among it) and a 3D view's or a board's Preview,

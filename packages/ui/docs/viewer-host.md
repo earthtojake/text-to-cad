@@ -560,7 +560,7 @@ transparent at rest, the same accent background while the pointer is on them or 
 is open, and a pointer cursor; of them only the logo has a tooltip. The ⋯ offers Copy path and Reveal in Finder / Show in Explorer / Show in file
 manager, each where `fileActions` can do it, and is absent where it can do none (no
 right-click on the name). Right, left to right: the file's own actions first (the renderer's navigation actions, a
-dismissed alert's icon), only where there are some; then **Donate** and **Discord** (`CommunityButtons.jsx`), where
+dismissed alert's icon), only where there are some; then **Donate** and **Discord** (`CommunityButtons.jsx`) on desktop layouts, where
 the host links to them (`links.donate`, `links.discord`) and the person has not hidden them (`community`, below);
 then the **Settings** cog (`SettingsButton.jsx`), which opens the person's settings; then the view's own Display
 and Preview, which the view portals into the navbar's view slot (below); then the host's actions (`navbarActions`:

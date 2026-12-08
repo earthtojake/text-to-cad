@@ -123,7 +123,7 @@ phone's sheet, are the frosted surface ([The frosted surface](design-system.md#t
   the app is where every site keeps its way home, and a menu behind it hid the one thing it is pressed for.
 - **Donate and Discord** (`navigation/CommunityButtons.jsx`), after the file's own actions, over every file and the
   home, each where the host links to it (`links.donate`, the project's Ko-fi; `links.discord`) and the person has not
-  hidden it. Both are shown by default; a press opens the link the host's way.
+  hidden it. Both are shown by default in the desktop layout; a press opens the link the host's way.
   - **Donate** is a button the control tall in the viewer's one brand fill, the update button's blue, its glyph (a mug
     with a heart) and "Donate". With the update button showing too, Donate stays here and the update stays outermost:
     a worded blue button among the controls, and the one blue icon in the corner.
@@ -131,8 +131,7 @@ phone's sheet, are the frosted surface ([The frosted surface](design-system.md#t
   - **Neither has an X**: Settings' Community hides either. Why: one place to hide them, and no small target beside a
     link a person meant to press.
   - The choices are the person's, kept in `settings.json` and the same in every view and both apps. Why: the project
-    lives on its community and its donors; a person who does not want to be asked says so once. On a phone each is its
-    glyph alone, the control square ([A phone](#a-phone)).
+    lives on its community and its donors; a person who does not want to be asked says so once. The phone layout omits both links ([A phone](#a-phone)).
 - **The name** is the file's name, plain text, truncated where the row is short; a press does nothing. Why: the home
   lists every model and file, one press of the logo away.
 - **The ⋯ file menu**: Copy path, Copy link, Open in ▸ (Browser, the file manager, the source's apps, each export's
@@ -370,12 +369,9 @@ The bar where a person writes a note to their agent about what is on screen (`Qu
   never the window, so a narrow desktop window works as a phone. Its sizes are the phone scale
   ([Two scales](design-system.md#two-scales)); what changes in the layout is below.
 - **The page is pinned** (`fixed inset-0`) and never scrolls.
-- **The navbar** is 48px, with no Back or Forward (no room). Its right end keeps its order. Display, Preview and the
-  Settings cog stay in it, without tooltips. At 390px the row holds the logo, the toggle, the name, the ⋯, Donate,
-  Discord, Settings, Display and Preview, each its 36px square; the file's name is what gives way, cut short to an
-  ellipsis (to its first letter at that width), and over the home the search folds to its icon. Donate is its glyph
-  alone, a 36px square in the brand's blue, named for assistive technology: there is no room for its word. Discord is
-  the same icon as on a desktop. Settings' Community hides either.
+- **The navbar** is 48px tall. It omits Back, Forward, Donate and Discord to leave more room for the file's name
+  and controls. The Settings cog, Display and Preview use 36px tiles without tooltips. Over the home the search
+  folds to its icon. The Community switches in Settings still control the buttons in wider views.
 - **Settings** is the whole window, its sections a row under the search, and it does not raise the keyboard as it
   opens.
 - **The panel is a sheet** from the left, under the navbar and over the model: 85% of the width, at most
@@ -885,7 +881,7 @@ A file shown in a page of its own takes the keyboard where nothing else has it, 
 - **No hint** where the control says what it is: Back, Forward, the name, the ⋯, Donate, the X on
   a chip, a card or a navbar button,
   Play/Pause, the scrubber, the Playback menu, Clip's axis, Colour, Clear, and buttons with words. Exit preview is the
-  one X with a hint. A finger never raises a hint, and the navbar's logo, Discord, Settings, Display and Preview have none on a phone.
+  one X with a hint. A finger never raises a hint, and the navbar's logo, Settings, Display and Preview have none on a phone.
 - **The hover tip** names what a press would pick. Every picking view's frame owns one (`HoverTip.jsx`): under Select,
   after a 450ms rest, a small tip near where the pointer stopped gives the thing's name and a short kind. It goes on
   leaving, on a press or when Select is put down, and takes no pointer. The panel never shows a pick's details.

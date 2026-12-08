@@ -256,7 +256,7 @@ the launch's `_meta` first (`host/capability.ts`).
   and a renderer's link to another file (a robot's mesh) is plain text. It is drawn
   under the same 40px navbar as every other view, so the panel's toggle is there: first the
   logo, which with no home opens Settings, then the panel's toggle, the file's name and its ⋯ (no Open in › Browser; File
-  info, the file's facts), then at the right Donate, Discord and the Settings cog, the view's Display and Preview, then Full size where the host offers it,
+  info, the file's facts), then at the right Donate and Discord on desktop layouts, the Settings cog, the view's Display and Preview, then Full size where the host offers it,
   then the update button.
   Preview's bar hides the
   navbar as it does everywhere. Its launch carries no page (`browser`). The agent reads it
