@@ -338,9 +338,11 @@ Resources:
               - !Sub "arn:${AWS::Partition}:iam::${AWS::AccountId}:role/cad-fun-${Stage}-PublisherRole-*"
               - !Sub "arn:${AWS::Partition}:iam::${AWS::AccountId}:role/cad-fun-${Stage}-SweeperRole-*"
             Condition: {StringEquals: {"iam:PermissionsBoundary": !Ref Boundary}}
-          - Sid: TheBoundary  # read alone: the deploy script names it to the stack where it is there
+          # Read alone: the deploy script names it to the stack where it is there, and CloudFormation asks what
+          # carries it as it puts it on a role.
+          - Sid: TheBoundary
             Effect: Allow
-            Action: iam:GetPolicy
+            Action: [iam:GetPolicy, iam:ListEntitiesForPolicy]
             Resource: !Ref Boundary
           - Sid: PassTheFunctionsRole
             Effect: Allow

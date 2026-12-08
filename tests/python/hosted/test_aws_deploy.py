@@ -151,6 +151,9 @@ class RoleTest(unittest.TestCase):
             if "iam:" in text and "Role" in text:
                 self.assertNotIn("-deploy", text)
         self.assertIn("ManagedPolicyName: !Sub cad-fun-${Stage}-boundary", self.boundary)
+        of_the_boundary = [text for text in self.statements.values() if "Resource: !Ref Boundary" in text]
+        self.assertEqual(len(of_the_boundary), 1)  # the conditions aside, it reads it and no more
+        self.assertIn("Action: [iam:GetPolicy, iam:ListEntitiesForPolicy]\n", of_the_boundary[0])
         self.assertRegex(self.text, r"(?m)^      ManagedPolicyArns: \[!Ref DeployStack, !Ref DeployFunctions, "
                                     r"!Ref DeployEdge, !Ref DeployCadFunctions\]$")
         self.assertNotRegex(self.role, r"(?m)^      Policies:")  # a role's own policies hold 10,240 characters

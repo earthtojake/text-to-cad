@@ -683,7 +683,7 @@ class RealTest(unittest.TestCase):
 
         def left(what: str) -> dict[tuple[str, str], bytes]:
             pack = (root / "work" / ".out" / f"{what}.pack").read_bytes()
-            listed = json.loads((root / "work" / ".out" / f"{what}.json").read_text())["pieces"]
+            listed = json.loads((root / "work" / ".out" / f"{what}.json").read_text(encoding="utf-8"))["pieces"]
             for _kind, _name, offset, length in listed:
                 self.assertEqual(struct.unpack_from("<I", pack, offset - 4), (length,), "each piece in its frame")
             return {(kind, name): pack[offset:offset + length] for kind, name, offset, length in listed}
