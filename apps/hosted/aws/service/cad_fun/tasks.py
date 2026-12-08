@@ -158,10 +158,10 @@ QUEUE_SECONDS = 300
 #: How long a task is kept after it was made: the bucket's temporary prefix keeps its files as long.
 TASK_SECONDS = 86400
 #: What one account runs at once: tasks that have not ended, and builds among them; and, apart from those, the
-#: service's own makings of what its documents' pages draw (``pieces.py``).
+#: service's own makings of what its documents' pages draw (``pieces.py``: what two commits start, three each).
 ACCOUNT_TASKS = 6
 ACCOUNT_BUILDS = 2
-ACCOUNT_MAKINGS = 4
+ACCOUNT_MAKINGS = 6
 #: How many seconds of each CAD function one account's tasks have in an hour of the clock (**An hour's seconds**),
 #: by the function's name; and the least a task is started for: with less left, it is refused.
 HOUR_SECONDS = {"build": 1200, "read": 1800}

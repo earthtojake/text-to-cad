@@ -59,7 +59,7 @@ written), `held/` (a document's files a takedown for `csam` or `illegal` keeps, 
 | Table | Key | What it holds |
 | --- | --- | --- |
 | accounts | `id` | who the account is (sign-in's: `email`, `name`, `identities`, the providers it signs in with, `keys`, its identities' items, `suspended` where an operator suspended it), `created`; `seq`, the account's feed's last number; `epoch`, a random token of the feed's, which a cursor of it names; `deleting`, when its deletion was asked; `stored` and `made`, the bytes of its documents and of what was made of them (**The account's documents**); the sweep's `sweep_queue` and `sweep_due` while it is queued (the index `sweep-due` lists them, the soonest due first), `sweep_mark`, `sweep_gen` and `sweep_until`, its lease (**Deletion and the sweep**, below) |
-| documents | `id` | `account`, `kind`, `name` (its own file's), `location` (the account's name of it, `parts/arm.xbf`), `version` (its files and source together), `files` (what its page draws: its own first, then its assets), `source` (a model's, what a clone writes beside them), `facts`, `parameters` (what the document records), `shared`, `taken_down` (`{"reason", "at"}` while an operator's takedown is in force), `created`, `updated`, `starred`, `seq` (the change that last changed it); the index `account-updated` lists an account's, the last changed first. Beside each document a name names, its name's claim, `name:<account>:<the name's SHA-256>` → `document`, which a commit of the name finds it by (it has no `updated`, so the index lists none) |
+| documents | `id` | `account`, `kind`, `name` (its own file's), `location` (the account's name of it, `parts/arm.xbf`), `version` (its files and source together), `files` (what its page draws: its own first, then its assets), `source` (a model's, what a clone writes beside them), `facts`, `parameters` (what the document records), `shared`, `taken_down` (`{"reason", "at"}` while an operator's takedown is in force), `created`, `updated`, `starred`, `pictured` and `parts` (what its row of the home says of its own file's bytes once the service has drawn them: **What a page draws**), `seq` (the change that last changed it); the index `account-updated` lists an account's, the last changed first. Beside each document a name names, its name's claim, `name:<account>:<the name's SHA-256>` → `document`, which a commit of the name finds it by (it has no `updated`, so the index lists none) |
 | feed | `account`, `seq` | each change: the `document` it changed, its `version` then, the home's `places` whose lists moved, `at`; kept 30 days (`expires`, the table's TTL); its stream (each new row) calls the publisher |
 | tokens | `digest` | a personal token's SHA-256 (never the token): its `id`, `account`, `name`, `scopes`, `created`, `expires` (the table's TTL), `used`; the index `account-created` lists an account's |
 | identities | `id` | `identity:<provider>:<subject>` → the account that identity signs in to; `address:<email>` → the account whose address it is |
@@ -107,7 +107,7 @@ rest for the next read. No route holds a request open on work. Routes:
 | `DELETE /api/documents/<id>` | the document gone (**The account's documents**) |
 | `POST /api/documents/<id>/share` | whether anyone with its link reads it (**The account's documents**) |
 | `GET /api/documents/<id>/file?name=` | `307` to a link that reads the file's bytes from S3 for five minutes, `x-cad-version` the file's version: a function's answer is at most about 6 MB, and a Python function's is not streamed. A file of its `files` or of its `source`. The bucket answers the page's origin (CORS, any origin: the link is the credential), and the bytes come from S3's origin, never the service's |
-| `GET .../thumbnail`, `POST .../preview` | no picture yet (404); a preview refused as the local service refuses a model no live worker holds (409, `code` `no_worker`): the hosted service builds no previews |
+| `GET .../thumbnail`, `POST .../preview` | the picture the service drew of its file as it is now, the local answer (`image/png`, `no-store`; 404 where none is kept of this version: **What a page draws**); a preview refused as the local service refuses a model no live worker holds (409, `code` `no_worker`): the hosted service builds no previews |
 | `GET .../export?format=&version=` | the document written as another file, asked and refused as locally (`x-cad-viewer`, else 403; 400 a format its kind is not written as; 409 `moved` a version it is no longer in; 422 a document that cannot be written), its bytes by a `307` to a link, as a file's are; 503 with `Retry-After` while it is still being written (**What a page draws**, below) |
 | `GET /api/derived?kind=&id=...&doc=&version=` | what a page draws of a document, the local read and its answer byte for byte (the pieces in the order asked, each after its length, or `none`, or `later`), of a document the asker reads; an answer carries 4 MiB at most, and a first piece larger than that is a `307` to a link that reads the same answer (**What a page draws**, below) |
 | `GET /home` | the account's home: the viewer's page (**The viewer's page**, below); to a browser signed in to no one, `302` to `/signin?next=/home` |
@@ -407,7 +407,7 @@ its account answers a visitor. The routes that answer one, and nothing else:
 | `GET /api/server` | the service's facts (public, as before) |
 | `GET /api/documents/<id>` | the read, without what only its owner reads (`location`, `shared`, `link`, `takenDown`) |
 | `GET /api/documents/<id>/file?name=` | a file of its `files` or its `source`, as its owner reads it |
-| `GET /api/documents/<id>/thumbnail` | its answer: no picture yet (404) |
+| `GET /api/documents/<id>/thumbnail` | its picture, as its owner reads it (404 where none is kept) |
 
 Any other route, and these for a document that is not shared, taken down, or whose account is suspended, answer a
 visitor as a document that is not there: 401 with no credential (sign in), 404 with another account's. A visitor reaches no home,
@@ -419,12 +419,14 @@ by the document's id alone, held under the owner's account (so the publisher rea
 surface that costs the owner and that nothing limits yet. It is left for when there are limits; until then a later
 push is seen by a visitor when the page is loaded again.
 
-*The home's changes*, `POST /api/home` `{"action", "id", ...}`, the local wire and its refusals (`_HOME_ACTIONS`;
-413 past the local body's ceiling), answered `{"row"}`: `star` and `unstar` kept (a change in the feed moving
-`recents` and `starred`); `opened` and `picture` (`png`, `version`) checked as the local service checks them and kept
-nowhere yet: a picture is the page's to send only of a kind its own reader draws (a board, a schematic), none of
-which the service keeps, so each is refused (400) in the local service's words; the hosted home has no pictures, and
-orders by when a document changed. A document that is not the account's is the local 404 ("no document <id> is here").
+*The home's changes*, `POST /api/home` `{"action", "id", ...}`, the local wire and its refusals (`_HOME_ACTIONS`; 413
+past the local body's ceiling), answered `{"row"}`: `star` and `unstar` kept (a change in the feed moving `recents`
+and `starred`); `opened`, a page shows the document: its picture is started where none is kept or being drawn (**What
+a page draws**), and when it was opened is kept nowhere (a row's `opened` is null, and the home orders by when a
+document changed); `picture` (`png`, `version`) checked as the local service checks it and refused (400) in the local
+service's words for every document here: a picture is the page's to send only of a kind its own reader draws (a board,
+a schematic), none of which the service keeps, so every document's picture is the service's own. A document that is
+not the account's is the local 404 ("no document <id> is here").
 
 *The account's settings*, `GET` and `PUT /api/settings`, the local wire, kept per account (the `settings` map of the
 account's item, a section a setting, as the local settings file keeps them), checked by the local modules' own rules
@@ -671,8 +673,8 @@ so one caller at a few requests a second took that route (sign-in, the report fo
 | A report | 5 an hour by address | a person reports a few things; never the day's total, which would let one caller silence everyone |
 | The operator's notices | one a document a day, 50 a day | a mailbox a person reads |
 | An account's documents | 5 GiB (the stack's `AccountBytes`), and one budget's upload links a day | *The account's budget* (**The account's documents**) |
-| What is made of an account's documents (their pieces and exports) | a pack of `max(64 MiB, 8 x its file)`, an export of 300 MiB, and of an account 5 GiB (`AccountBytes` again, counted apart from its documents) | *How much is kept* (**What a page draws**) |
-| An account's time on the CAD functions | 1,200 seconds of builds and 1,800 of reads in an hour of the clock, and four makings of what a page draws at once | the instances are everyone's: *An hour's seconds* (**Tasks**) |
+| What is made of an account's documents (their pieces, exports and pictures) | a pack of `max(64 MiB, 8 x its file)`, an export of 300 MiB, a picture of 1 MiB, and of an account 5 GiB (`AccountBytes` again, counted apart from its documents) | *How much is kept* (**What a page draws**) |
+| An account's time on the CAD functions | 1,200 seconds of builds and 1,800 of reads in an hour of the clock, and six makings of what a page draws at once (what two commits start) | the instances are everyone's: *An hour's seconds* (**Tasks**) |
 
 Over a counter's limit the answer is 429 with `Retry-After` (its window's length, in seconds), `code` `rate_limited`
 where it is JSON. The HTTP API's own throttle answers 429 `{"message":"Too Many Requests"}` with no `Retry-After`:
@@ -803,65 +805,93 @@ file's time and size.
 `accounts/<account>/derived/<the file's SHA-256>/<maker>/<stem>/`: `draw.pack` and `draw.json` (what a page draws:
 a model's structure and each part's mesh, or a DXF's drawing; every piece end to end in the pack, each after its
 length, and the index saying where each is), `elements.pack` and `elements.json` (every part's whole element table,
-what a pick in the part asks), and `export-<format>` (the file written as another). They are named by the bytes they
+what a pick in the part asks), `export-<format>` (the file written as another), and, under a maker of its own
+(`picture-1`), `picture` (the document's picture for its row of the home). They are named by the bytes they
 were made of, so a new version of a document never reads a piece of the last one and two documents of the same
 bytes read the same pieces; by `maker`, a digest of what decides a piece's bytes (the mesh's, the structure's and
 the facts' numbers of `cad._engine.mesh_format`; for a DXF's drawing, the release), so a build of the service that
-makes other bytes reads none an earlier one made; and by the name the file is read under (its stem, which a STEP's
+makes other bytes reads none an earlier one made (and still reads the pictures one drew, whose maker is numbered
+apart); and by the name the file is read under (its stem, which a STEP's
 unnamed roots are named by). An index is written last and never changed: a read finds every piece of a version or
 none.
 
 *When they are made.* Every commit of a model or a drawing (an `.xbf`, a STEP, a DXF: `pieces.DRAWN`) starts the
-making of what its page draws and of its parts' element tables, two tasks of the `read` function at once, so the
-first page that opens it finds them or waits for no more than is left of them; a miss by the document's owner starts
-them where nothing did (a document committed before the service drew any, pieces a sweep took, a build of the
-service that makes other bytes). *A visitor* of a shared document starts what the commit would have, once: each of
-the two where nothing ever tried it, which is where the tasks table has no row of it (`pieces._View._visited`).
-That is the document shared and never opened by its owner, after a release that makes other bytes: its owner is
-often an agent that pushed, shared the link and will not open it. The making runs on the owner's seconds, as the
-commit's does. Where a row is there, whatever it says (being made, failed, lost, canceled), a visitor starts
-nothing: so a visitor costs an owner at most the two makings a commit of that version would have run, once for as
-long as their rows are kept (a day). Where nothing is being made after that (a making that ended without its
-pieces, which its owner's page starts again; the owner's seconds of the hour spent; four makings running; the
-account's budget of what is made full) the read is refused (501, which the page shows as a model not drawn here
-yet), and none of the last three leaves a row, so the next visitor's read tries. Who may read the document is asked
-first: a document not shared, or taken down, is no document to a visitor, and nothing of it is looked at. An export
-is made when its owner first asks for it, waited for 20 seconds (then 503 with `Retry-After`, and the page asks
-again) and kept; a visitor reads one that is kept and starts none (403). Its link names the download after the
-document's file, and a file's name is its account's to choose, so the header the link asks S3 for is written as a
-computer's viewer writes its own (`exporting.disposition`, RFC 6266's two forms: `filename="..."` in ASCII with a
-quote, a backslash and anything else replaced, and `filename*=UTF-8''...` percent-encoded), and a name says no
-more there than a name. One making a version: a row of the tasks table
-(`pieces:<what>:...`, its task) is written only where there is none, so however many pages ask at once, one task
-runs; and the making of a version a newer commit replaced is canceled (`drawn:<document>` says which tasks the
-document's last commit started). A making that failed is answered as a computer's viewer answers a document its
+making of what its page draws and of its parts' element tables, and every commit of a document the viewer pictures
+that of its picture (below): three tasks of the `read` function at once for a model, two for a drawing, one for a
+mesh, so the first page that opens it finds them or waits for no more than is left of them; a miss by the document's
+owner starts them where nothing did (a document committed before the service drew any, pieces a sweep took, a build of
+the service that makes other bytes). *A visitor* of a shared document starts what the commit would have, once: each of
+them where nothing ever tried it, which is where the tasks table has no row of it (`pieces._View._visited`). That is
+the document shared and never opened by its owner, after a release that makes other bytes: its owner is often an agent
+that pushed, shared the link and will not open it. The making runs on the owner's seconds, as the commit's does. Where
+a row is there, whatever it says (being made, failed, lost, canceled), a visitor starts nothing: so a visitor costs an
+owner at most the three makings a commit of that version would have run, once for as long as their rows are kept (a
+day). Where nothing is being made after that (a making that ended without its pieces, which its owner's page starts
+again; the owner's seconds of the hour spent; six makings running; the account's budget of what is made full) the read
+is refused (501, which the page shows as a model not drawn here yet), and none of the last three leaves a row, so the
+next visitor's read tries. Who may read the document is asked first: a document not shared, or taken down, is no
+document to a visitor, and nothing of it is looked at. An export is made when its owner first asks for it, waited for
+20 seconds (then 503 with `Retry-After`, and the page asks again) and kept; a visitor reads one that is kept and
+starts none (403). Its link names the download after the document's file, and a file's name is its account's to
+choose, so the header the link asks S3 for is written as a computer's viewer writes its own (`exporting.disposition`,
+RFC 6266's two forms: `filename="..."` in ASCII with a quote, a backslash and anything else replaced, and
+`filename*=UTF-8''...` percent-encoded), and a name says no more there than a name. One making a version: a row of the
+tasks table (`pieces:<what>:...`, its task) is written only where there is none, so however many pages ask at once,
+one task runs; and the making of a version a newer commit replaced is canceled (`drawn:<document>` says which tasks
+the document's last commit started). A making that failed is answered as a computer's viewer answers a document its
 reader cannot read (422, its words) for as long as its task is kept; one the service lost is started again after a
 minute. A file of more than 256 MiB is not read at all (422, saying so): it is what the `read` function reads within
 its memory and its time.
 
-*How much is kept.* Of one version, a pack (what a page draws; the element tables) is at most 64 MiB or eight times
-its file's bytes, the larger (`pieces.PACK_LEAST`, `PACK_TIMES`), and an export at most 300 MiB: what a function
-left past that is not kept, and the making failed (`too_large`). The numbers are from what was measured: what a
-page draws is about the file's own size for a STEP (29 MB of a 46 MB assembly; 18 KB of a 53 KB bracket) and three
-times it for an `.xbf` (29 MB of 9 MB), and the element tables under half of that again (0.8 MB beside 1.9 MB of
-meshes), so eight times leaves a file whose mesh is unusually heavy its room, and the 64 MiB a small file its; a
-file at the 256 MiB the service reads is held to 2 GiB a pack. Of an account, every byte kept under `derived/` is
-counted on its item (`made`: each pack, index and export as it is kept, less what it replaced) and held to a
-budget the size of its documents' (`AccountBytes`): with the account at or past it no making is started (413,
-`code` `too_large`, with what it holds and its budget; a commit stands and starts none; a visitor's read is the
-501 above), and what a making left that would take it past is not kept (the making failed, `too_large`, the same
-words, read by its page as any failure is). What is kept is read as ever. The count is approximate and the sweep
-puts it right: a sweep takes off what it deletes, and a pass of it that reached every key of the account while
-nothing was kept or committed sets the count to what it listed (`sweeper.py`), which mends what adding and taking
-off can get wrong (a delete done and never answered, an index written over one that was lost). Makings that end
-together are each checked before any is added, so an account goes past its budget by four packs at most.
+*A document's picture and its count of parts*, for its row of the home, as a computer's home has them
+(`cad/_viewer/pictures.py`). The picture is the one the viewer's own code draws of the file for a computer's home
+(the engine's still of the whole model from the default direction, 480 by 320), of every kind the viewer draws one
+of (here an `.xbf`, a STEP, an STL, a 3MF, a GLB, a DXF), made by the `read` function as one more making under the
+rules of the others: one a version, the account's seconds and its makings at once, its budget of what is made, the
+sweep with the bytes it is of. A computer pictures a document when a page first shows it, because its home lists
+what was opened. This home lists every document the account pushed, most of them by an agent and never opened, so
+the picture is started at the commit with the rest; and where the commit started none (the account's makings at
+once taken, its hour's seconds spent, a document committed before the service drew pictures), by the page that
+shows the document: its owner's `opened`, or a read of its structure or its drawing, a visitor's only where nothing
+ever tried, as above. A picture that cannot be drawn is a card without one, and no error of the
+document's. The count is of part occurrences, read from the structure a page draws the document from once that is
+kept (a model's alone, and none of a structure of more than 32 MiB), by the code a computer's home counts with.
+Both are said by the document's record (`pictured`: the bytes it is of, its maker, when it was noted; `parts`: the
+bytes, the count), so the home reads no object for a row: each is written when what it says is kept, or found kept
+at a commit or by a page that shows the document (another document of the same bytes), and only while the
+document's own file is still those bytes. A row says them of the bytes the document is now and of no others: its
+`picture` is a token that changes with the picture (when it was noted, in milliseconds), which the page puts in the
+picture's address, and a new version's row says neither until its own are kept. Writing them is a change of the
+document in the account's feed that moves the places listing it, so a home's page hears (`home`, with the place's
+new revision) and reads its rows again: a card fills in without a reload. `GET /api/documents/<id>/thumbnail`
+answers the picture as a computer's viewer does (`image/png`, `no-store`, the headers a file's raw bytes carry; 404
+where the record says none of this version) to whoever may read the document, and starts nothing. A page sends no
+picture here: the kinds a page pictures itself (a board, a schematic) are none the service keeps.
 
-*They are tasks* (**Tasks**, next) of the service's own kind, `pieces`, which no caller starts: settled as every
-task is, their files checked and then copied from the task's prefix to the account's folder above (each copy made
-only of the object the service read the size of: its ETag, `CopySourceIfMatch`). They take no place among the six
-tasks an account's callers run at once; an account has four of them at once (one past that is not started: the page
-that reads it asks again, and a commit's is started by its owner's page), and they run on the account's seconds of
-the `read` function in the hour, as any read does (**Limits**).
+*How much is kept.* Of one version, a pack (what a page draws; the element tables) is at most 64 MiB or eight times
+its file's bytes, the larger (`pieces.PACK_LEAST`, `PACK_TIMES`), an export at most 300 MiB, and a picture 1 MiB
+(`PICTURE_BYTES`; one is a few kilobytes to a few tens) and a PNG of a card's size, or it is not kept: what a function
+left past that is not kept, and the making failed (`too_large`). The numbers are from what was measured: what a page
+draws is about the file's own size for a STEP (29 MB of a 46 MB assembly; 18 KB of a 53 KB bracket) and three times it
+for an `.xbf` (29 MB of 9 MB), and the element tables under half of that again (0.8 MB beside 1.9 MB of meshes), so
+eight times leaves a file whose mesh is unusually heavy its room, and the 64 MiB a small file its; a file at the 256
+MiB the service reads is held to 2 GiB a pack. Of an account, every byte kept under `derived/` is counted on its item
+(`made`: each pack, index, export and picture as it is kept, less what it replaced) and held to a budget the size of
+its documents' (`AccountBytes`): with the account at or past it no making is started (413, `code` `too_large`, with
+what it holds and its budget; a commit stands and starts none; a visitor's read is the 501 above), and what a making
+left that would take it past is not kept (the making failed, `too_large`, the same words, read by its page as any
+failure is). What is kept is read as ever. The count is approximate and the sweep puts it right: a sweep takes off
+what it deletes, and a pass of it that reached every key of the account while nothing was kept or committed sets the
+count to what it listed (`sweeper.py`), which mends what adding and taking off can get wrong (a delete done and never
+answered, an index written over one that was lost). Makings that end together are each checked before any is added, so
+an account goes past its budget by what its six makings at once leave, at most.
+
+*They are tasks* (**Tasks**, next) of the service's own kind, `pieces`, which no caller starts: settled as every task
+is, their files checked and then copied from the task's prefix to the account's folder above (each copy made only of
+the object the service read the size of: its ETag, `CopySourceIfMatch`). They take no place among the six tasks an
+account's callers run at once; an account has six of them at once, what two commits start (one past that is not
+started: the page that reads it asks again, and a commit's is started by its owner's page), and they run on the
+account's seconds of the `read` function in the hour, as any read does (**Limits**).
 
 *An answer's size.* A function answers at most about 6 MB, so one answer here carries 4 MiB at most (a computer's
 carries 32 MiB): the rest of a read is `later`, which the page asks for next, as it does of any server. A read's
@@ -1090,9 +1120,9 @@ time, and every process it started found again and killed.
   there goes to `tmp/tasks/<account>/<task>/out/` in the bucket, from where the service answers it as a link, or
   commits it to the account where the request named a `dst`. A
   kind of read is one row of `read.KINDS` (the command it runs): the four verbs, and `pieces`, the service's own,
-  which makes what a page draws of the document, its parts' element tables or the document written as another file
-  with the viewer's own code (`work/pieces.py`, a program beside the module, run by its path; **What a page
-  draws**). A document whose name begins with `-` is given to a command as `./<name>`, a file and never an option.
+  which makes what a page draws of the document, its parts' element tables, its picture or the document written as
+  another file with the viewer's own code (`work/pieces.py`, a program beside the module, run by its path; **What
+  a page draws**). A document whose name begins with `-` is given to a command as `./<name>`, a file and never an option.
 
 A build's worker (the engine's, which outlives the command on purpose) is kept between an account's builds in an
 instance, so the next build of the module starts warm; it is killed with everything else where a build fails, is
@@ -1395,8 +1425,12 @@ was tried, a pack past its file's share not kept, what is kept counted on the ac
 its budget, a download's name in its link, a new version, the sweep (and what it takes off the count) and an
 account's deletion,
 the makings an account has at once and the seconds they run on, a making that failed or was lost, an answer's size
-and the link for a long piece, an export written once and answered by a link, the template's permissions; and,
-where the checkout has the kernel, the functions' own program held to what libcad makes of the file), who may
+and the link for a long piece, an export written once and answered by a link, a document's picture and its count of
+parts (started at the commit and by a page that shows the document, once; said by its row as each is kept and of
+the bytes the document is now alone; the home told; answered to whoever reads the document; what a function left
+checked; counted, held to the budget and swept), the template's permissions; and, where the checkout has the
+kernel, the functions' own program held to what libcad makes of the file and its picture to the one a computer's
+viewer draws, byte for byte), who may
 deploy (`test_aws_deploy.py`: the workflow's jobs that build holding no credential and those that hold one building
 nothing, its actions named by their commits, the role making and changing roles within the boundary alone, the
 boundary on every role of the template and holding every action those roles are given, the statements over the
@@ -1482,7 +1516,9 @@ functions' side run by their own handler with a command that stands in for `cad`
   ends: 948 MB after builds of several modules, of the 10,240 a build function has); an image whose first read costs
   no account a wait without the deploy's warm-up (a new instance in a zone the warm-up did not reach still fetches
   what it reads); a read of a document of more than 64 files.
-- Of what a page draws: a document's pictures (`GET .../thumbnail`) and counts of parts; a parameter's preview (the
+- Of what a page draws: when a document was last opened (a row's `opened`), and a home ordered by it; a picture of
+  a document whose making found no room at its commit before a page shows it (its card has none until then); a
+  parameter's preview (the
   service runs none, and the page's deploy carries no view core's module); a visitor's read starting again the
   making of a shared document one was tried for and left nothing of (its owner's page starts that again; 501
   until then), and a visitor's asking writing an export (403); a file of more than 256 MiB.

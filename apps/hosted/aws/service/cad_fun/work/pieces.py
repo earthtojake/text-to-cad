@@ -1,29 +1,33 @@
-"""The pieces a page draws a document from, and a document written as another file, made in a CAD function by the
-code a computer's viewer makes them with: a program of its own (``python -P pieces.py <file> <request>``), run in a
-read's scratch folder on the document's own file (``read.KINDS``'s row ``pieces``).
+"""The pieces a page draws a document from, a document's picture for the home, and a document written as another
+file, made in a CAD function by the code a computer's viewer makes them with: a program of its own (``python -P
+pieces.py <file> <request>``), run in a read's scratch folder on the document's own file (``read.KINDS``'s row
+``pieces``).
 
 ``request`` (JSON) says ``what`` to make of the file, the ``version`` the service names the file by (the SHA-256 of
-its bytes, which a page's names of its pieces carry) and the ``maker`` the service expects (``maker``: one of another
-build makes nothing):
+its bytes, which a page's names of its pieces carry) and the ``maker`` the service expects (``maker``, a picture's
+``pictured``: one of another build makes nothing):
 
 * ``draw``: what a page draws. Of an ``.xbf`` or a STEP, its structure and every part's mesh; of a DXF, its drawing;
 * ``elements``: the whole element table of every part of an ``.xbf`` or a STEP: what a pick in the part asks;
+* ``picture``: the home's picture of the file, the still a computer's viewer draws of it (``cad._viewer.pictures``);
 * ``export`` (with ``format`` and ``document``): the file written as another, the bytes ``cad export`` writes.
 
 **Made by the viewer's own code.** A computer's viewer makes these on a miss (``cad._viewer.making``) by asking a
 process that reads the file once (``making.once``: ``python -m cad._engine.reading --once``), which keeps each piece
 where a reader keeps its parts, and answers a read from there (``cad._viewer.derived.Store``). So does this: the job
 is ``making.Maker``'s, asked through ``making.once``; each piece is then read through ``derived.Store`` by the name a
-page asks a computer for it by, and an export is ``cad._viewer.exporting.export``'s. What differs is the version in a
-piece's name: a computer names a file's state by its time and size (``ids.stamp``), the service by its bytes.
+page asks a computer for it by, an export is ``cad._viewer.exporting.export``'s, and a picture is what a computer's
+viewer asks of a process that reads the file once and takes from its answer (``pictures.asked``,
+``pictures.taken``). What differs is the version in a piece's name: a computer names a file's state by its time and
+size (``ids.stamp``), the service by its bytes.
 
 **What it leaves** in the run's output folder (``OUT``), which the function writes under the task's prefix and the
 service keeps from there (``cad_fun.pieces``): ``<what>.pack``, every piece end to end, each after its length (four
 bytes, little-endian: the frame ``/api/derived`` answers it in); and ``<what>.json``, ``{"made", "what", "version",
 "pieces": [[kind, name, offset, length], ...]}``, where each piece's bytes are in the pack. An export leaves the one
-file ``export``. Its last line of output is ``{"ok": true, ...}``, or ``{"ok": false, "reason", "error", "hint"}`` and
-exit status 1: ``unreadable`` for a file its reader refuses (the words a computer's viewer answers), ``other_build``
-for a request of another build's.
+file ``export``, a picture the one file ``picture.png``. Its last line of output is ``{"ok": true, ...}``, or
+``{"ok": false, "reason", "error", "hint"}`` and exit status 1: ``unreadable`` for a file its reader refuses (the
+words a computer's viewer answers), ``other_build`` for a request of another build's.
 """
 
 from __future__ import annotations
@@ -38,13 +42,15 @@ import time
 from pathlib import Path
 from typing import Any, NoReturn
 
-__all__ = ["MADE", "OUT", "WHATS", "main", "maker"]
+__all__ = ["MADE", "OUT", "PICTURED", "WHATS", "main", "maker", "pictured"]
 
 #: The number of what this module leaves (the pack, its index, which pieces): moved on when that changes.
 MADE = 1
 #: The folder of a run's scratch it writes into (``verbs.OUT``).
 OUT = ".out"
-WHATS = ("draw", "elements", "export")
+#: The number of the picture it leaves (its size, its framing, what it stands on): moved on when that changes.
+PICTURED = 1
+WHATS = ("draw", "elements", "picture", "export")
 _LENGTH = struct.Struct("<I")
 
 
@@ -61,6 +67,12 @@ def maker(dxf: bool = False) -> str:
     else:
         named = [MADE, meshed_by("native"), structured_by(), FACTS_VERSION]
     return hashlib.blake2b(json.dumps(named).encode("utf-8"), digest_size=8).hexdigest()
+
+
+def pictured() -> str:
+    """What decides a picture made here (``cad_fun.pieces.pictured`` is the same): its own number, and none of a
+    piece's, so a build that makes other pieces keeps the pictures an earlier one drew."""
+    return f"picture-{PICTURED}"
 
 
 def _refuse(reason: str, error: str, hint: str) -> NoReturn:
@@ -160,6 +172,24 @@ def _exported(path: Path, asked: dict[str, Any], out: Path) -> dict[str, Any]:
     return {"bytes": target.stat().st_size, "seconds": {"read": round(time.monotonic() - began, 3)}}
 
 
+def _drawn(path: Path, asked: dict[str, Any], out: Path) -> dict[str, Any]:
+    """The file's picture, as a computer's viewer has one drawn where the file has no reader: by a process that
+    reads it once."""
+    from cad._viewer import making, pictures
+    from cad._viewer.kinds import file_kind
+
+    began = time.monotonic()
+    answer, data = making.once(path, pictures.asked(file_kind(path.name)), lambda _frame: None)
+    png = pictures.taken(answer, data)
+    if png is None:
+        said = (str(answer.get("failed") or "").strip().splitlines() or [f"no picture of {path.name} was drawn"])[-1]
+        if answer.get("code") == "refused":
+            _refuse("unreadable", said, "fix the file, or build its model again")
+        _refuse("error", said, "ask again")
+    (out / "picture.png").write_bytes(png)
+    return {"bytes": len(png), "seconds": {"read": round(time.monotonic() - began, 3)}}
+
+
 def main(argv: list[str]) -> int:
     if len(argv) != 2:
         print("usage: python -P pieces.py FILE REQUEST (a CAD function's own, run for a task)", file=sys.stderr)
@@ -168,13 +198,14 @@ def main(argv: list[str]) -> int:
     what = asked.get("what")
     if what not in WHATS or not isinstance(asked.get("version"), str):
         _refuse("error", "a request says what to make, and the version of the file it is of", "ask again")
-    ours = maker(path.suffix.lower() == ".dxf")
+    ours = pictured() if what == "picture" else maker(path.suffix.lower() == ".dxf")
     if asked.get("maker") != ours:
         _refuse("other_build", f"this function's build makes {ours}, and the service asked for {asked.get('maker')}",
                 "deploy the service's functions and its API from one commit")
     out = Path(OUT)
     out.mkdir(exist_ok=True)
-    answer = _exported(path, asked, out) if what == "export" else _made(path, asked, out)
+    answer = _exported(path, asked, out) if what == "export" else _drawn(path, asked, out) if what == "picture" \
+        else _made(path, asked, out)
     print(json.dumps({"ok": True, "what": what, **answer}), flush=True)
     return 0
 

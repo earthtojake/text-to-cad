@@ -435,6 +435,31 @@ class PublishTest(unittest.TestCase):
         self.assertEqual(service.watch(again, [record["id"]], ["recents"], told[page][0]["cursor"])["events"],
                          [home(service, "alice", "recents")])
 
+    def test_a_picture_or_a_count_kept_of_a_document_is_said_to_the_home_that_lists_it(self) -> None:
+        # What the service drew of a document changes no version of it: its row of the home reads otherwise, so
+        # the places that list it are said with their new revision, and a home's page reads its rows again
+        # (a computer's ``refresh_home``).
+        service = Sockets()
+        record = service.step("alice")
+        sha = record["files"][0]["version"]
+        lister = service.opened("alice")
+        service.watch(lister, [], ["recents"])
+        service.dynamodb.stream("t-feed")
+        for values, row in (({"parts": {"version": sha, "count": 3}}, (None, 3)),
+                            ({"pictured": {"version": sha, "by": "picture-1", "at": 12.5}}, ("12500", 3))):
+            before = service.revision("alice", "recents")
+            self.assertIsNotNone(service.store.change("alice", record["id"], values, ["recents"], own=sha))
+            told = service.publish()
+            self.assertEqual(told[lister][0]["events"], [home(service, "alice", "recents")])
+            self.assertNotEqual(service.revision("alice", "recents"), before)
+            read, = payload(service.call("GET", "/api/home", token=service.token("alice"),
+                                         query={"place": "recents"}))["rows"]
+            self.assertEqual((read["picture"], read["parts"], read["version"]), (*row, sha))
+        # Said of bytes the document no longer is: nothing is written, and nothing said.
+        self.assertIsNone(service.store.change("alice", record["id"], {"parts": {"version": "0" * 64, "count": 9}},
+                                               ["recents"], own="0" * 64))
+        self.assertEqual(service.publish(), {})
+
     def test_changes_that_come_together_are_said_once_each_subject_at_its_latest(self) -> None:
         service = Sockets()
         first, second = service.step("alice"), service.step("alice", "bracket.step", b"ISO-10303-21; bracket")

@@ -17,7 +17,7 @@ printed, with every file it wrote into the run's output folder (``verbs.OUT``):
 **A kind is one row of ``KINDS``**: the command it runs for a request, given where the document's own file was
 placed. The four verbs are the command's (``python -m cad._cli <verb> ...``, their lines made by ``verbs.words``
 from the command's own catalogue). ``pieces`` is the service's own: what a page draws of the document, its parts'
-element tables, or the document written as another file, made by the viewer's own code (``pieces.py``, a program
+element tables, its picture, or the document written as another file, made by the viewer's own code (``pieces.py``, a program
 beside this module, run by its path: a command's Python is given no folder of the function's to import from). Its
 files are answered the same way, and kept by the service where a page's reads find them (``cad_fun.pieces``).
 """

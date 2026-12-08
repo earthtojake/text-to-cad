@@ -26,7 +26,9 @@ credential (the session cookie a link gives, or the token) and the same gates; n
 **The hosted service** answers the same API from an account's documents ([hosted.md](hosted.md)): a document's read has no `local`, a file's bytes are a `307` to a short-lived link that reads them (its
 `x-cad-version` the file's version, its SHA-256), `GET /api/server` answers `platform` null and its `capabilities`
 (the local keys) false, and a family it does not offer (`/api/projects`, `/api/local/...`) is answered 501. What a
-page draws (`/api/derived`) and a document's export are answered there as here, below.
+page draws (`/api/derived`) and a document's export are answered there as here, below; a row of its home says a
+`picture` and `parts` as a computer's does, of pictures the service draws itself (`POST /api/home` `picture` is
+refused of every document there), and its `opened` is null.
 
 **The document routes and the event socket.** One read for every type of document, one route for its files'
 bytes, and one event socket per page for everything that changes (`_viewer/document_files.py`, `_viewer/watcher.py`):

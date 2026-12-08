@@ -370,6 +370,15 @@ elif module == "pieces":
     what, version, stem = asked["what"], asked["version"], Path(placed).stem
     if what == "export":
         (out / "export").write_bytes(b"written as " + asked["format"].encode() + b": " + data)
+    elif what == "picture":
+        # A PNG's first bytes, of a card's size (of another where the file says ``SMALLPICTURE``), then the file's.
+        if b"UNPICTURED" in data:
+            say({"ok": False, "reason": "unreadable", "error": f"cannot draw {placed}", "hint": "fix the file"})
+            sys.exit(1)
+        size = (48, 32) if b"SMALLPICTURE" in data else (480, 320)
+        (out / "picture.png").write_bytes(b"\x89PNG\r\n\x1a\n" + struct.pack(">I", 13) + b"IHDR"
+                                          + struct.pack(">II", *size) + b"\x08\x06\x00\x00\x00" + b" of " + data[:24]
+                                          + (b"." * 2**20 if b"LONGPICTURE" in data else b""))
     else:
         parts = {}
         for line in data.decode("utf-8", "replace").splitlines():
@@ -383,7 +392,8 @@ elif module == "pieces":
         elif what == "draw":
             kind = "xbf" if placed.endswith(".xbf") else "step"
             structure = json.dumps({"tessellation": TESSELLATION, "of": data[:20].decode("utf-8", "replace"),
-                                    "prototypes": [{"index": at, "key": key} for at, key in enumerate(parts)]})
+                                    "prototypes": [{"index": at, "key": key} for at, key in enumerate(parts)],
+                                    "instances": [{"prototype": at} for at in range(len(parts))] * 2})
             pieces = [("structure", f"{kind}:{version}:{stem}", structure.encode())]
             pieces += [("mesh", f"{key}@{TESSELLATION}", (b"mesh of " + key.encode()).ljust(size, b".") + data[:8])
                        for key, size in parts.items()]
