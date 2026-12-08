@@ -3,7 +3,8 @@
 A GSL model is drawn as its field, the page marching it: ``field`` is what the page marches it with, the shader
 library omega's ``gsl`` writes of the model (``cad_server._internal.fields``), as JSON: ``{"schema", "key",
 "target", "code", "entry", "uniformBlock", "blockBytes", "uniforms", "sliders", "textures", "bodies",
-"region"}``. ``code`` is a GLSL ES 3.00 library with no entry point; ``uniforms`` and ``sliders`` say where each
+"region", "bounds", "timed"}``: ``bodies`` each of the model's returns by a short name, ``region`` its ``@scene``
+box and ``bounds`` the box of what it holds, which the page frames (null where gsl found no surface). ``code`` is a GLSL ES 3.00 library with no entry point; ``uniforms`` and ``sliders`` say where each
 value sits in the block, so a slider moves by writing one number, with no request; each of ``textures`` is read
 as raw texels from the route beside this one, by its ``name``.
 

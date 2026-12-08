@@ -6,7 +6,8 @@ page needs for that, in GLSL ES 3.00 for WebGL2: a library with no entry point t
 ``gsl_march(...)`` (the first surface along a ray, as omega's own viewer marches), one uniform block carrying
 time and the model's sliders, each with the byte it sits at, and the textures the field reads, as raw texels
 written to a folder. ``payload`` asks for it and answers with it as plain data, each texture named by its file in
-that folder and never by a path.
+that folder and never by a path, each body by a short name (``cad.omega._mesh.body_names``), and with the box of
+what the model holds (gsl's ``bounds``), which the page frames in place of the whole ``@scene`` box.
 
 Run as ``python -P -m cad.omega._shader MODEL OUT_DIR`` in the environment of ``cad[omega]``: the payload is one
 line of JSON on stdout, a refusal gsl's words on stderr with exit status 2. ``--version`` in place of the two says
@@ -36,8 +37,24 @@ def _asked(gsl: Path, model: Path, out_dir: Path) -> dict[str, Any]:
     ``omega_core.EvalError`` in gsl's words."""
     import omega_core
 
+    from cad.omega._mesh import body_names
+
     with omega_core.Session(source_paths=(model.parent,), program=str(gsl)) as session:
-        return dict(session.request({"op": "shader", "source": str(model), "target": TARGET, "outDir": str(out_dir)}))
+        answer = dict(session.request({"op": "shader", "source": str(model), "target": TARGET,
+                                       "outDir": str(out_dir)}))
+        described = session.document(model).describe()
+        try:
+            found = session.request({"op": "bounds", "source": str(model)})
+        except omega_core.EvalError:
+            found = {}
+    names = {name for name in described.names if name != "return"}
+    returns = [str(body.get("name")) for body in answer.get("bodies") or ()]
+    answer["bodies"] = [dict(body, name=name) for body, name in zip(answer.get("bodies") or (),
+                                                                     body_names(returns, names))]
+    # Where the model is, which its @scene box only holds: what the page frames. None where gsl found no surface.
+    answer["bounds"] = ([*found["bboxMin"], *found["bboxMax"]]
+                        if found.get("found") and found.get("bboxMin") and found.get("bboxMax") else None)
+    return answer
 
 
 def payload(model: Path, out_dir: Path) -> dict[str, Any]:
@@ -59,9 +76,25 @@ def payload(model: Path, out_dir: Path) -> dict[str, Any]:
         named = {key: value for key, value in texture.items() if key != "path"}
         named["file"] = Path(str(texture.get("path", ""))).name
         textures.append(named)
+    whole = _whole(model)
+    answer["sliders"] = [dict(slider, integer=slider.get("name") in whole) for slider in answer.get("sliders") or ()]
     return {key: answer.get(key) for key in ("target", "code", "entry", "uniformBlock", "blockBytes", "uniforms",
-                                             "sliders", "bodies", "region")} | {"textures": textures,
+                                             "sliders", "bodies", "region", "bounds")} | {"textures": textures,
                                                                                 "timed": _timed(model)}
+
+
+#: A slider as the model writes it: ``@range(lo, hi)`` and, on a line after it, ``name = value;``.
+_SLIDER = r"@range\s*\(\s*([^,\s)]+)\s*,\s*([^,\s)]+)\s*\)\s*([A-Za-z_][A-Za-z0-9_]*)\s*=\s*([^;\s]+)\s*;"
+
+
+def _whole(model: Path) -> set[str]:
+    """The sliders whose ends and value the model writes as whole numbers (``@range(6, 40)`` and ``teeth = 20;``,
+    no point or exponent): a count, which the page steps by one. JSON's numbers cannot tell ``8.0`` from ``8``."""
+    import re
+
+    text = re.sub(r"//[^\n]*|/\*.*?\*/", "", model.read_text(encoding="utf-8", errors="replace"), flags=re.S)
+    return {found.group(3) for found in re.finditer(_SLIDER, text)
+            if all(re.fullmatch(r"[-+]?\d+", found.group(index)) for index in (1, 2, 4))}
 
 
 def _timed(model: Path) -> bool:

@@ -448,6 +448,24 @@ class Shades(unittest.TestCase):
                          [("r", 8, 2, 15, 4)])
         self.assertEqual(found["region"], [-20, -20, -20, 20, 20, 20])
         self.assertEqual(found["textures"], [])
+        # What the page frames is the ball, not its @scene box; a radius is no count.
+        for low, high in zip(found["bounds"][:3], found["bounds"][3:]):
+            self.assertAlmostEqual(low, -8, delta=0.1)
+            self.assertAlmostEqual(high, 8, delta=0.1)
+        self.assertFalse(found["sliders"][0]["integer"])
+
+    def test_each_body_is_named_short_and_a_slider_written_whole_is_a_count(self) -> None:
+        from cad.omega._shader import payload
+
+        model = self.folder / "two.gsl"
+        model.write_text("@scene(60)\n@range(1, 6)\ncount = 3;\nhousing = length(p - [-12.0, 0.0, 0.0]) - 6.0;\n"
+                         "pin = length(p - [12.0, 0.0, 0.0]) - count;\n"
+                         "return housing, transform.translate(pin, [0.0, 0.0, 3.0]);\n", encoding="utf-8")
+        out = self.folder / "out"
+        out.mkdir()
+        found = payload(model, out)
+        self.assertEqual([body["name"] for body in found["bodies"]], ["housing", "pin"])
+        self.assertEqual([(slider["name"], slider["integer"]) for slider in found["sliders"]], [("count", True)])
 
     def test_a_model_gsl_refuses_is_refused_in_its_words(self) -> None:
         from cad.omega._shader import ShaderRefused, payload
