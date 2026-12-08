@@ -20,7 +20,7 @@ The host contains `files`, optional native `fileActions`, `clipboard`,
 `homeHref`), the optional `links` (Settings' About and Community, and the navbar's Donate and Discord), the optional `community` (whether the person shows Donate and Discord: [below](#host-chrome-slots)), the optional `navigationGizmo` and `showGrid` (the person's navigation and grid: [below](#host-chrome-slots)), the optional `usage`
 (`used(feature)`: what the person used, for the host's telemetry to count, never what
 they made; absent, nothing is counted; and `controls(counts)`: which of the view's controls a
-person used, counted once by the shared UI for every host — see below), the optional `background` (Display's
+person used, counted once by the shared UI for every host — see below), the optional `background` (the model view's
 Background, the person's for every view: the client's live `background`, `getSnapshot()`, `subscribe(listener)` and
 `update(mode)`; absent, a view keeps it in its own preferences) and `environment`. `environment` carries the resolved `colorScheme`,
 the resolved `locale` (the language the view reads in: the person's choice, else what the
@@ -137,16 +137,14 @@ relative viewport below it. The generic FileViewer knows nothing about export jo
 The controls of every view (an engine document's, GLB, mesh, robot, and a DXF's, a board's and a schematic's alike)
 are its own, over the viewport, in the one frame (`kit/shell/ViewFrame.jsx`): its
 tool strip, the tool in hand's sub-toolbar and its docked panel (a phone's sheet), the corner's control, Quick Edit,
-its view's settings (under a file's navbar Display, whose card docks at the view's right edge — a DXF's and a
-schematic's the Background alone — and, for a 3D view or a board, Preview, the same on a phone) and, in Preview,
-Preview's own bar
-([Camera, animation and Preview](viewer-ux.md#camera-animation-and-preview)). The layout a person gives the tool stack's panels is one
+the file's display column and, for a 3D view or board, Preview in the navbar. In Preview the renderer draws its own
+bar ([Camera, animation and Preview](viewer-ux.md#camera-animation-and-preview)). The layout a person gives the tool stack's panels is one
 of the tab's settings (`settings.toolStack` of the tab record, `@cad/ui/tab-store`),
 beside the appearance and the home's layout; the panel — open or collapsed by the person (a choice that then holds on
 that file at any window width; what the view's width does is not kept, nor a peek), its width (200 to 480px) and its
 tab — is the file's, kept in its view as its camera is (`file-viewer/filePanel.js`, merged
 into the renderer's record by `FileViewer`).
-The model area is drawn in **the viewport's theme**. The server keeps Display's Background alongside Language.
+The model area is drawn in **the viewport's theme**. The server keeps the Model view Background alongside Language.
 System follows the viewer's `environment.colorScheme`. The choice is resolved by
 `kit/look/useViewportTheme.js` over `@cad/core/lib/viewportTheme.js`; a renderer draws its scene and its picture in
 its `scheme` and hands it to its frame, which scopes the canvas box and the corner to it
@@ -204,9 +202,8 @@ commands should read the current viewport through a ref, avoiding parent/child
 render loops. These actions use existing host capabilities for effects. What a
 person tells the agent about a CAD file is [Quick Edit](#prompt-handoff)'s.
 
-A renderer's controls for the view are the renderer's own: the viewer's for a 3D view, under a file's navbar
-portalled into its view slot (Display, then Preview), the axis balls or the cube (the person's `navigationGizmo`) alone at the top-right;
-and in Preview its bar's Display and Exit preview, the navbar hidden. The host draws none of them. The host's `captureRequest`
+A 3D renderer draws its display column below the axis balls or view cube (the person's `navigationGizmo`). It portals
+Preview into the navbar's view slot. Preview has its own bar with Display and Exit preview. The host's `captureRequest`
 command is the same capture: to a composer destination it delivers the view and
 the selection through `promptContext.deliver`. Neither route detects the platform.
 
@@ -365,8 +362,8 @@ document or revision never retargets it. A Quick Edit that reached its destinati
 fed by it, and every renderer, menu and the home count through `useControlUsage()` — `used(name)` for
 a press, `changed(name)` for a setting (a burst of moves is one change), `active(name, on)` for a
 control that stays on (the tool in hand, Preview: a use each time it turns on, and its seconds while
-it is on and the page is shown; Explode and Clip, popovers rather than tools in hand, are a `used` each
-time one opens, with no seconds). A host receives, at most every minute it has something to say, as
+it is on and the page is shown; Explode and Clip record a `used` each
+time their tool is selected, with no seconds). A host receives, at most every minute it has something to say, as
 the page is hidden and as the view goes, `[{ control, count, seconds }]`: a name of `CONTROLS`, a
 closed list that the server and the receiver hold too (a name not on it is dropped here), and two whole
 numbers. Never a value typed, a setting's value (unless it is itself a name on the list: a render
@@ -562,8 +559,7 @@ manager, each where `fileActions` can do it, and is absent where it can do none 
 right-click on the name). Right, left to right: the file's own actions first (the renderer's navigation actions, a
 dismissed alert's icon), only where there are some; then **Donate** and **Discord** (`CommunityButtons.jsx`), where
 the host links to them (`links.donate`, `links.discord`) and the person has not hidden them (`community`, below);
-then the **Settings** cog (`SettingsButton.jsx`), which opens the person's settings; then the view's own Display
-and Preview, which the view portals into the navbar's view slot (below); then the host's actions (`navbarActions`:
+then the **Settings** cog (`SettingsButton.jsx`), which opens the person's settings; then Preview where supported, which the view portals into the navbar's view slot (below); then the host's actions (`navbarActions`:
 `CadViewer` hands it the host's `fullSize`, the CAD app's Full size); and the update button outermost, while it
 shows. Over the home the same, without the view's: Donate, Discord, Settings, Full size, the update.
 
@@ -572,7 +568,7 @@ A host with no home and nothing for Settings to show has no logo.
 **Settings** (`SettingsDialog.jsx`, its sections `settingsSections.js`) is FileViewer's too, the dialog the navbar's
 cog opens, built from the person's `FileViewerProps.appSettings`, `colorScheme` and `language` (which `CadViewer`
 passes on) and the host's `background`, `navigationGizmo`, `showGrid`, `community` and `links`: **Appearance**
-(Theme, then the model view's Background, Navigation and Show grid, the same choices as Display's lower section),
+(Theme, then the model view's Background, Navigation and Show grid),
 **Language**, **Privacy** (the host's on/off settings), **Community** (whether Donate and Discord show, where the host
 links to them) and **About**: the version, a link to its release notes (`links.release`); where the host has a
 tracker (`links.issues`), **Send feedback**, a link to a new issue titled "Feedback: " (`feedbackUrl`, `links.js`),
@@ -607,9 +603,8 @@ through its client's `navigation` (`useNavigationGizmo` over the client's live s
 person comes back to the page, in the one read that brings the Background too), so both apps share one choice;
 a host that keeps it itself hands its own, and one with neither gets the axis balls and no row. `showGrid` (`{ value, onChange }`) is the person's Show
 grid the same way (the client's `grid` store: `/api/v1/settings`' `grid`, the `grid` section of `settings.json`, on by
-default): every 3D view's grid follows it and Display's Reset leaves it; a host with neither keeps the grid per file, as
-before. Settings' Appearance holds these, with the Background, and Display's card leaves out each one the host keeps
-(`keptInSettings`). `community` (`{ donate, discord }`, each `{ value, onChange }` or
+default). Settings → Appearance offers the host's Background, Navigation and Show grid choices.
+`community` (`{ donate, discord }`, each `{ value, onChange }` or
 null) is whether the person shows the navbar's Donate and Discord: `CadViewer` reads and keeps it through its client's
 `community` (`/api/v1/settings`' `community`, the `community` section of `settings.json`: both shown by default), so
 both apps share one choice; Settings' Community switches change it. A host with none shows both. `appSettings` (`{ id, label, checked, info?, disabled?, onCheckedChange }[]`, `info` the
@@ -645,21 +640,16 @@ and "Could
 not open that file" and the reason otherwise, each with a Go home button where the host has a home.
 
 The viewport's edges and corners are the shell's, never the host's: the tool strip at the
-top centre of the window (no view controls on it under a navbar, which holds Display and Preview: below), the tool
+top centre of the window, the tool
 in hand's sub-toolbar under it, the one panel
 (the file's structure, then its Params, Joints and Animation, as tabs) docked over the picture's left edge, nothing
 moving as it opens or shuts (collapsed on its own where under 640px of the view would stay clear, until the person
 opens or closes it on that file; a mouse resting on its toggle peeks
 it over the model as a floating card, and only the toggle pins it), Quick Edit's bar always at the bottom, one row (its attachments a row above it while something is picked), centred on the window as the strip is
 (the panel never moves either; where they meet it they stand over it), the bottom row Quick Edit's alone, and at the
-top-right the camera's own control alone: the axis balls, their yellow centre ball Home (a 100px box,
-its opening-view balls 12px off the top and right edges) or the view cube (a 6rem box, 2px from the right edge and 8px off the top), as `navigationGizmo` says, or a flat view's
-"100%" zoom dropdown. Under a file's navbar the view's settings are its right end for every kind of file — **Display**,
-a toggle whose card docks under the navbar at the view's right edge, over the corner (a 3D view's Projection, Style | Background, Navigation, Show grid; a board's Side, Mode, in 3D Projection, Style | Background; a drawing's Background,
-`DisplaySettings.jsx`), then a 3D view's or a board's Preview: the
-file viewer draws a view slot there (`file-viewer/navbarSlots.js`'s `NavbarViewSlotContext`) and the view portals them
-in (`NavbarViewControls.jsx`). On a phone the slot holds the same Display and Preview, the picture has no cube or zoom (a 3D view's corner is the
-axis balls alone, under the strip, where they are chosen),
+top-right the navigation gizmo or a flat view's zoom menu. A model's display column sits below the gizmo and a board's
+below zoom. The renderer portals Preview into the navbar's view slot for a 3D view or a board
+(`NavbarViewSlotContext`, `NavbarViewControls.jsx`). On a phone the display column starts at the upper-right inset,
 and the panel is a sheet from the left (shadcn's Sheet, portalled into the viewer's element:
 `ViewerElementContext`), so a host keeps the viewer's element round its view. A host's one notice goes through the shell
 too: `notice` is drawn at the top-right, under the corner (an inset under its lowest control), once the
@@ -698,7 +688,7 @@ that edge (a chat's composer) sets `--cad-host-bottom-inset` on an ancestor to t
 covers: the model library scrolls its last rows clear of it. A host whose own control
 floats over the view's top-right corner sets `--cad-viewport-corner-top` to the room
 it takes from the top edge, and the view's whole corner sits that much lower; `--cad-viewport-corner-right` (the cube's
-right inset, 2px, unset) moves it in from the right edge. The axis balls, the cube and a flat view's zoom all follow (the zoom placed
+right inset, 2px, unset) moves it in from the right edge. The axis balls, the cube, a flat view's zoom and the display column all follow (the zoom placed
 from the same variable, the corner's inset from the edge: `viewportLayout.js`'s `viewCornerLayout`).
 The shared viewer consumes these layout values without identifying the host.
 

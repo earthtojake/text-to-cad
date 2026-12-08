@@ -94,8 +94,8 @@ vertical step.
   actions row stands 8px under the last control, with 8px under its buttons.
 - **A card's inset is 12px on all four sides**: the panel inset less the card's 4px gap, so its content stands where
   the docked panel's does.
-- **Over the view**, the strip and the tool stack stand 8px in (`CHROME_INSET_PX`), the corner's zoom 12px
-  (`CORNER_INSET_PX`), a card or a peek 4px (`PANEL_PEEK_GAP_PX`). The navbar has 8px of side padding.
+- **Over the view**, the strip, the tool stack, the display column and zoom stand 8px in (`CHROME_INSET_PX`). Cards
+  and peeks have 4px of clearance (`PANEL_PEEK_GAP_PX`). The navbar has 8px of side padding.
 
 #### The panel's head
 
@@ -125,8 +125,7 @@ Only the rule under the panel's tabs and a menu's separators run full width. A s
 
 ## Colour
 
-The app's theme (System, Light or Dark, Settings' Theme) colours the chrome. The viewport's scheme (Display's
-Background) colours the picture and what belongs to it.
+The app's theme (System, Light or Dark, Settings' Theme) colours the chrome. The viewport's scheme (Settings → Appearance → Background) colours the picture and what belongs to it.
 
 ### The palette
 
@@ -218,7 +217,7 @@ blue-grey in dark, over a canvas a step deeper in each.
   cool greys ([render-mode.md](render-mode.md#rendering-costs-and-camera-behavior)). Why: Preview is the same app
   presenting the model, not a second scheme.
 - **What the person works with keeps the app's theme**: the navbar, the strip and sub-toolbars, the panel and the
-  phone's sheet, Quick Edit, the Display card and Preview's Settings card, menus, tooltips and dialogs. The frosted
+  phone's sheet, Quick Edit, Preview's Settings card, menus, tooltips and dialogs. The frosted
   surface ([below](#the-frosted-surface)) is the app's theme too, whatever the viewport's: a dark app over a light
   model is a dark frost, its text and rows the sidebar's. Why: the picture is something to look at and the chrome
   something to work with, and each keeps its own ground.
@@ -236,8 +235,8 @@ layout, never a surface. Why: chrome reads as chrome over any canvas, light or d
 | Frosted chrome | `globals.css`, "The frosted surface" | `--frost-tint` at `--frost-panel`, a 3px blur, a 1px rule on its inner edge | the docked panel, a phone's sheet (its frost layer) |
 | Floating chrome | `FLOATING_CHROME_SURFACE_CLASS` | the popover colour at 90%, a border, `shadow-md`, `backdrop-blur-sm` | the strip, sub-toolbars, the tool stack, Quick Edit's bar, the bar over picked ink, Preview's playbar |
 | Popups | `FLOATING_SURFACE_CLASS` | the popover colour at 95%, a border, `shadow-sm`, `backdrop-blur-md` | dropdown lists, tool menus, the view's menu, chip lists |
-| Cards | `PANEL_PEEK_CARD_CLASS`, `SettingsCard` | opaque `bg-sidebar`, a border, `shadow-md`, 10px corners | the panel's peek, the Display card, Preview's Settings |
-| On the picture | the picture's scheme | the zoom: the foreground at 6% (10% under the pointer, 14% open), haloed; the update status: the background at 95%; Preview's bar: none, its fills the foreground at 10% | the corner's zoom, the update status, Preview's bar |
+| Cards | `PANEL_PEEK_CARD_CLASS`, `SettingsCard` | opaque `bg-sidebar`, a border, `shadow-md`, 10px corners | the panel's peek, Preview's Settings |
+| On the picture | the picture's scheme | the zoom and display column: muted, haloed glyphs or words on a transparent button, a faint fill on hover or while open; the update status: the background at 95%; Preview's bar: none, its fills the foreground at 10% | the corner's zoom and display column, the update status, Preview's bar |
 
 Corners: a tile is `rounded-control` (4px; 6 on a phone), and a bar round tiles takes the tile's radius + 6 (10px; 12),
 so the curves run parallel. A card is 10px. Rows, pills, fields, menus, chips and tooltips are `rounded-md` (8px).
@@ -268,13 +267,12 @@ The view's layers, bottom to top (`kit/shell/ViewFrame.jsx`). New chrome joins o
 2. **The panel**, docked over the picture's left edge (`z-20`); over both, **the alert card** (`z-30`), centred on the
    whole view and over the docked panel where they meet; and the panel's peek over all of them (`z-40`).
 3. **The top layer** (`data-view-top-layer`, `z-50`): the strip, its rows, the tool stack and Quick Edit.
-4. **The Display card**, on the same z and drawn after it (`SETTINGS_CARD_LAYER_CLASS`), over the strip and corner.
-5. **Portalled popups** at the page's end: menus and lists (a card's own too), tooltips, dialogs (Settings among
+4. **Portalled popups** at the page's end: menus and lists (a card's own too), tooltips, dialogs (Settings among
    them) and sheets.
 
 ### Motion
 
-- **One slide** for every card that comes in at an edge: the panel's peek, the Display card and Preview's Settings
+- **One slide** for every card that comes in at an edge: the panel's peek, Preview's Settings
   (from the right) and the phone's sheet. It slides in over 100ms eased out (`PANEL_PEEK_IN_MS`) and out over 80ms
   eased in (`PANEL_PEEK_OUT_MS`), as a transform, and is gone at its end or after 180ms. Its classes live only in
   `file-viewer/panelPeek.js`. Pinning a peek is instant. Why: every card moves alike, and nobody waits for one.
@@ -303,9 +301,8 @@ The view's layers, bottom to top (`kit/shell/ViewFrame.jsx`). New chrome joins o
   amber). There is none beside a card's title and none on a status screen.
 - **An option's icon shows only where it adds information**: Projection, Style, Side, Background and Navigation keep theirs; the
   board's Mode (2D, 3D) has none. Why: an icon of the same words says them twice.
-- **Display and Preview are a pair**: Display is the plain orthographic cube on every file, Preview a play triangle
-  (`PreviewIcon.jsx`, lucide's path at 15/16). Both have a 1.45 stroke on the 24-unit grid, so each shows 12.5px of
-  ink, and Preview's settings button wears the cube. Why: lucide's own Play stood taller and heavier than the cube.
+- **Projection** shows a cube in the current projection. **Style** shows the chosen mode's glyph. The navbar's
+  **Preview** uses a play triangle (`PreviewIcon.jsx`). Inside Preview, the cube opens its settings.
 - **The changed dot** (`ChangedDot.jsx`) is 4px of `--brand-icon` at the top-right of a tile or a tab's name while
   what it controls is off its default. It moves neither the name nor the tab's width.
 - **Open in's marks** are in the row's muted colour: an app's own single-colour mark where its licence allows, else
@@ -355,7 +352,7 @@ quiet button reads as a button and nothing more, and the one filled button is th
 | A toolbar tile | `ToolbarButton`, `TOP_STRIP_BUTTON_CLASS` | the control square, `rounded-control`, its glyph the glyph token at 70% of the foreground; `sidebar-accent` under the pointer (dark: the foreground at 10%) |
 | The tool in hand | `ToolbarButton active` | the neutral pressed fill (dark: the foreground at 16%), its glyph `--brand-icon`, no hint |
 | A tool with a menu | the tile and `ToolSettingsMenu`'s chevron | one control under one fill, no divider; the chevron half a tile wide, touching it |
-| Navbar items (logo, Back, Forward, ⋯); Display and Preview | `NAV_ITEM_CLASS`; `NAVBAR_VIEW_BUTTON_CLASS` | the control tall, transparent at rest, `bg-accent` under the pointer and while open; the logo the control square, its 16px mark centred, its hint "Home" below (none on a phone); Display and Preview a 16px muted glyph |
+| Navbar items (logo, Back, Forward, ⋯) and Preview | `NAV_ITEM_CLASS`; `NAVBAR_VIEW_BUTTON_CLASS` | the control tall, transparent at rest, `bg-accent` under the pointer and while open; the logo the control square, its 16px mark centred, its hint "Home" below (none on a phone); Preview a 16px muted glyph |
 | The navbar's Settings | `SettingsButton`, a `ToolbarButton` | the control square, the cog a 16px muted glyph, the foreground under the pointer, `bg-accent` while Settings is open; its hint "Settings" below (none on a phone) |
 | The navbar's Donate | `CommunityButtons` | the control tall, `rounded-md`, the brand fill (the update button's, its hover too); a glyph (14px) and `text-xs` medium words in white in both themes, `--cad-pad` in at both ends, no X (Settings' Community hides it); a phone's is the glyph alone, the control square |
 | The navbar's Discord | `CommunityButtons` | an icon link the control square, a 16px glyph, its hint "Discord" below (none on a phone), no X: `--discord` under a white glyph |
@@ -494,26 +491,19 @@ the playback scrubber import the slider primitive. Why: no site brings its own s
 
 ### The settings cards
 
-`SettingsCard` is the one card for settings over the view: the Display card and Preview's Settings. Why: one family,
-so the two look and move alike.
+`SettingsCard` holds Preview's settings.
 
 - **The box mirrors the peek card**: a 1px border, opaque `bg-sidebar`, `shadow-md` and 10px corners, 4px from the
-  view's right edge, from what it docks under (the navbar, or Preview's bar) and, when taller than the view, the bottom.
-- **The width** is at least 288px on a desktop and min(320px, 100vw − 8px) on a phone. Why: half the content then
-  holds the longest option of any card (a 3D file's "Orthographic", 123px on a desktop), so every dropdown is half its
-  row on either; at the panel's 224px it was not, and every dropdown in the card grew past half to match it. The card
-  grows to fit its widest label and value rather than cut either, never past the view less 8px.
+  view's right edge and Preview's bar. A tall card also clears the bottom edge by 4px.
+- **The width** is at least 288px on a desktop and min(320px, 100vw − 8px) on a phone. It grows to fit the widest pair, up to the view's width less 8px.
 - **Inside**, a 12px inset all round and the panel's one type size (`data-panel-surface="card"`). The head is the
   title (medium) and its X on one line, the X's 12px glyph ending on the inset, with no icon beside the title. The
   body scrolls in a `ScrollArea` between the head and Reset. Its rows are a grid, the label column taking the rest and
   the control column at least half; controls are 24px (36 on a phone), 8px apart.
 - **Sections** are parted by one hairline, never a line between rows. A section heading is the foreground at medium
-  weight; the Display card has none. Under a heading a label is short ("Opacity"), its accessible name whole. The
-  Display card's two sections are always the file's own settings over the person's (kept in `settings.json`, the same
-  in every file and view: Background, Navigation, Show grid), so where a choice is kept is where it stands.
+  weight. Under a heading a label is short ("Opacity"), its accessible name whole.
 - **Reset** is a ghost button at the bottom right, the control tall, its text ending on the inset, off while nothing
-  differs. What it puts back: [The Display card](viewer-ux.md#the-display-card),
-  [Camera, animation and Preview](viewer-ux.md#camera-animation-and-preview).
+  differs. Reset restores [Preview's settings](viewer-ux.md#camera-animation-and-preview).
 
 ### A tab's actions
 
@@ -590,7 +580,7 @@ with one).
   does: [Selection and gestures](viewer-ux.md#selection-and-gestures).
 - **A finger reaches further on the picture**: an edge within 20px (within 16px it wins over the face under it), ink,
   a measurement or the eraser within 16px (`TOUCH_HIT_PX`), a joint's knob within 22px, an axis ball within 22px of its
-  centre (the nearest wins: a 44px circle round each where they stand apart). A phone has no corner control: the axis
+  centre (the nearest wins: a 44px circle round each where they stand apart). On a phone touch gestures move the camera. The axis
   balls and the view cube are a desktop's alone.
 - **The pointer's kind never sets the layout**; only the viewer's width does. It may change how input is read (reach,
   slop, zoom speed, when a menu opens) and what waits for a hover (row actions, a peek, key hints). A canvas shows no
@@ -627,11 +617,11 @@ transitions and drawn sizes, not class names, and a test of a layout that is gon
 | `file-viewer/panelPeek.test.js` | the slide's classes carry its duration constants; the fallback outlasts the slide |
 | `kit/inspector/FieldLabels.test.tsx` | every control's label is `FieldLabel`, its value the foreground |
 | `kit/shell/PanelInset.browser.test.mjs` | every piece of the panel's content on the 16px inset, in every tab of several files, placeholder rows too |
-| `RendererShell.browser.test.mjs`: "a phone's scale", "every control and every text on the walk is its scale's" | 36px controls and each text 2px up on a phone, and no fill or ring left by a tap; on a phone and a desktop, every control and text on the view, the Display card, each tab, a menu, Quick Edit and Preview's Settings is its scale's |
-| … "every popup trigger opens on one tap and shuts on a second tap on it" | the touch rule in the navbar, the strip, the Display card, the sheet and Preview's Settings |
+| `RendererShell.browser.test.mjs`: "a phone's scale", "every control and every text on the walk is its scale's" | 36px controls and each text 2px up on a phone, and no fill or ring left by a tap; on a phone and a desktop, every control and text on the view, the display column, each tab, a menu, Quick Edit and Preview's Settings is its scale's |
+| … "every popup trigger opens on one tap and shuts on a second tap on it" | the touch rule in the navbar, the strip, the display column, the sheet and Preview's Settings |
 | … "the type scale and the strip's proportions, as drawn" | the 40px strip of 28px tiles, the 32px head with its rule under the strip, panel and menu text 12/16, the navbar 13/20, a tooltip 11/16 |
 | … "a toolbar button under the pointer is seen…", "Preview's bar takes the backdrop's ink…" | hover fills and ink read on their surface |
-| … "three tabs and the search fit the 232px panel…", "Display's card is the peek card's mirror…" | the tab budget, and past it the row's sideways scroll, its fades, its wheel and keys; the card's top, gaps and 12px inset, its 288px width, its dropdowns one width, nothing cut |
+| … "three tabs and the search fit the 216px panel…" | the tab budget, and past it the row's sideways scroll, its fades, its wheel and keys |
 | `file-viewer/navigation/SettingsDialog.test.tsx`, `SettingsButton.test.tsx` | Settings' sections and their groups, a row only where the host keeps its setting, one control a row and each writing its setting, the search by label and sentence (Enter, Escape), the sections' keys, the focus held and given back to the cog, a phone's whole-window card; the cog's name, hint and open state |
 | `file-viewer/FileViewer.browser.test.mjs`: "the navbar's right end is one row of equal controls…" | Donate, Discord and Settings the control tall on one line, Discord the control square, and one 8px gap between every pair to the update button, over a file and the home, at 1280px and 390px |
 | `file-viewer/navigation/CommunityButtons.test.tsx` | Donate and Discord where the host links to them and the person shows them, Donate's brand fill, Discord an icon in its colour, neither with an X, a press following the link the host's way, a phone's glyph-only squares |

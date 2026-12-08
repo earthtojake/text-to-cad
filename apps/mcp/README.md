@@ -65,9 +65,9 @@ to `host.presentation`, in one change.
   script was moved or deleted; Browser needs none), then the apps the server finds on this computer
   for the document's files, through the tunnel as Reveal goes (the source's, each export's as "App
   (file name)", then Default app) — no Export, as this host has no downloads;
-  then, at the right, a put-away alert's icon, the view's Display and Preview, Full size where the
+  then, at the right, a put-away alert's icon, Donate, Discord, Settings, Preview where available, Full size where the
   host can show a view full size and, outermost, the update button while cad is behind; Back and Forward are dropped on a phone-width view), the tool strip (no view
-  controls on it), the view's panel, the view cube, and Quick Edit. In
+  controls on it), the view's panel, the navigation gizmo and display column where applicable, and Quick Edit. In
   Preview its own bar (the file's name, its settings, its exit) takes the navbar's place. A
   newer card retires the older ones. The page keeps this presentation, tested and shipped in the same
   bundle, for the day a host's cards are verified; `CAD_MCP_PRESENTATION=inline` reaches it (below).
@@ -256,7 +256,7 @@ the launch's `_meta` first (`host/capability.ts`).
   and a renderer's link to another file (a robot's mesh) is plain text. It is drawn
   under the same 40px navbar as every other view, so the panel's toggle is there: first the
   logo, which with no home opens Settings, then the panel's toggle, the file's name and its ⋯ (no Open in › Browser; File
-  info, the file's facts), then at the right Donate, Discord and the Settings cog, the view's Display and Preview, then Full size where the host offers it,
+  info, the file's facts), then at the right Donate, Discord and the Settings cog, Preview where available, then Full size where the host offers it,
   then the update button.
   Preview's bar hides the
   navbar as it does everywhere. Its launch carries no page (`browser`). The agent reads it
