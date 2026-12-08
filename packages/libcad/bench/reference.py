@@ -1,4 +1,4 @@
-"""Reference outputs of cad's own engine for an .xbf: what the view core must answer, written to a folder.
+"""Reference outputs of cad's own engine for an .xbf: what libcad's core must answer, written to a folder.
 
     python reference.py OUT_DIR FILE.xbf|FILE.step [...]   (with cad's environment: `uv run python ...` in the repo)
 
@@ -89,7 +89,7 @@ def step_read(path: Path) -> tuple[dict, list[tuple[int, str, bytes]]]:
     return found, [(p["index"], p["key"], read["shapes"][p["key"]]) for p in structure["prototypes"]]
 
 
-# What each part's folder holds, the same files in every layout (tools/smoke.py's, tools/dump.mjs's).
+# What each part's folder holds, the same files in every layout (tools/smoke.py's).
 PART_FILES = ("shape.bin", "mesh.xbm", "unmeshed.json", "elements.json", "measure.json")
 
 

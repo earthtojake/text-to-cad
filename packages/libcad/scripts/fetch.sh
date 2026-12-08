@@ -1,6 +1,6 @@
 #!/usr/bin/env bash
 # Clone a source the builds take, at the commit scripts/occt-config.sh pins: OCCT at the tag VERSION names, zlib at
-# the tag of Emscripten's zlib port. Refuses, in one line, a clone whose commit is another (a tag moved upstream).
+# ZLIB_TAG. Refuses, in one line, a clone whose commit is another (a tag moved upstream).
 # Usage: fetch.sh occt|zlib DIR      (DIR already a checkout: only checked)
 set -euo pipefail
 WHAT=$1 DIR=$2

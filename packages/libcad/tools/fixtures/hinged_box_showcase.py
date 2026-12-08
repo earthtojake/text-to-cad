@@ -1,5 +1,4 @@
-"""A fixture for the view core: cad's sample hinged box showcase, among the damaged-file checks (its seeded mutations
-once passed the gate's ceilings, tools/mutate.mjs) and the acceptance parity."""
+"""A fixture for the core: cad's sample hinged box showcase, among the acceptance parity's documents."""
 """A hinged box with a lid, a latch and two feet: kinematics and an animation on one model.
 
 The lid's hinge is the mechanism (a revolute joint, two configurations, one motion): the xbf

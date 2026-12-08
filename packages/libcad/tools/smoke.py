@@ -1,6 +1,6 @@
-"""Run the native build of the view core (tools/native.sh) on .xbf files and write what it answers, in
-bench/reference.py's layout: what tools/compare.py holds against cad's engine, and the module's answers
-(tools/dump.mjs) against.
+"""Run a native build of the core (tools/native.sh, or the library scripts/library.sh links) on .xbf files and write
+what it answers, in bench/reference.py's layout: what tools/compare.py holds against cad's engine, and the library
+cad's wheel carries against.
 
     python tools/smoke.py --native libcad.so [--picks 100] [--exports] [--parts DIR] OUT_DIR FILE.xbf|FILE.step [...]
 
@@ -30,13 +30,13 @@ import time
 from pathlib import Path
 
 HERE = Path(__file__).resolve().parent.parent
-# The exports the core writes, by the viewer's format name (hosts/web/libcad.js's EXPORTS).
+# The exports the core writes, by the viewer's format name.
 EXPORTS = {"step": "cad_step", "stl": "cad_stl", "threemf": "cad_3mf", "glb": "cad_glb"}
 
 
 class NativeCore:
-    """The same ABI from a native shared library (tools/native.sh): the core's C++ on the native kernel, to tell a
-    difference of the port from one of WebAssembly."""
+    """The ABI from a native shared library (scripts/library.sh, or tools/native.sh: the core's C++ on another
+    OCCT)."""
 
     def __init__(self, library: Path):
         import ctypes

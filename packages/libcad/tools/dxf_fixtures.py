@@ -7,7 +7,7 @@ Each is small, and each family is one file: curves; fills (solid and pattern hat
 (nesting, scales, mirroring, a MINSERT grid, attributes, a missing block); XCLIP boundaries (a rectangle and a
 polygon); text (TEXT's alignments, MTEXT and its codes); dimensions, leaders and multileaders; pens (layers off,
 frozen, coloured, true colours, linetypes); 3D and OCS entities, paper space and an image; an R12 file in a code page
-in inches; a binary DXF. scripts/test/test-libcad.sh mutates them (tools/mutate.mjs), and cad's parity test of the
+in inches; a binary DXF. cad's parity test of the
 reader (tests/python/packages/cad/engine/test_dxf_reader_parity.py) reads them with the Python readers too.
 """
 

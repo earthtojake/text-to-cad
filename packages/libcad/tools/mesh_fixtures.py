@@ -10,7 +10,7 @@ directory in ZIP64.
 
     python tools/mesh_fixtures.py OUT_DIR
 
-scripts/test/test-libcad.sh converts each by the module and by the native build; cad's test of the conversion
+cad's test of the conversion
 (tests/python/packages/cad/engine/test_mesh_conversion.py) holds the core to cad's Python on them, and makes the files
 it refuses with the builders here.
 """

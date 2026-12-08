@@ -3,9 +3,8 @@
 # Usage: occt-native.sh OCCT_SRC BUILD_DIR INSTALL_DIR
 #   OCCT_SRC   a git checkout of OCCT at the commit scripts/occt-config.sh pins, the tag VERSION names
 #              (scripts/fetch.sh occt OCCT_SRC clones it)
-# OCCT's configuration is scripts/occt-config.sh's, the modules' too: the same toolkits and OCCT's checks on, and
-# natively no window system. Here besides: no signal conversion (-UOCC_CONVERT_SIGNALS: the core installs no signal
-# handler, so OCCT's exceptions are plain C++ ones, as in the modules); position-independent code with every symbol
+# OCCT's configuration is scripts/occt-config.sh's: its toolkits and OCCT's checks on, and no window system. Here besides: no signal conversion (-UOCC_CONVERT_SIGNALS: the core installs no signal
+# handler, so OCCT's exceptions are plain C++ ones); position-independent code with every symbol
 # hidden (-fvisibility=hidden), so the one shared library they are linked into exports the ABI's functions alone and
 # lives beside another OCCT in the same process; floating-point contraction off (-ffp-contract=off), so a compiler
 # that fuses a multiply and an add by default (clang on arm64) rounds as the others do. Where the compiler is MSVC,

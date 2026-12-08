@@ -1,9 +1,9 @@
-# Sourced by the build scripts: what of OCCT the core is built on, in one place for every build (the modules',
-# scripts/occt.sh and core.sh; the native library's, occt-native.sh and library.sh) and every platform.
+# Sourced by the build scripts: what of OCCT the core is built on, in one place for every build (the native library's,
+# occt-native.sh and library.sh) and every platform.
 #
 # The sources, each pinned by its commit: OCCT at the tag VERSION names (scripts/version.sh --tag), whose commit is
 # OCCT_COMMIT (bumping OCCT's release in VERSION is bumping this beside it), and zlib, compiled into the native
-# library (the 3MF's deflate and inflate), at the tag Emscripten's zlib port is, which the modules link. scripts/fetch.sh clones
+# library (the 3MF's deflate and inflate), at ZLIB_TAG. scripts/fetch.sh clones
 # them; every build refuses, in one line, a checkout at another commit (check_commit), so a tag moved upstream builds
 # nothing.
 OCCT_COMMIT=b8f597c677811d1f9f4d8a97f5ae2825c0353a42
@@ -33,7 +33,7 @@ OCCT_OPTIONS=(
   -DUSE_FFMPEG=OFF -DUSE_VTK=OFF -DUSE_TK=OFF -DUSE_EIGEN=OFF -DUSE_JEMALLOC=OFF
   -DBUILD_DOC_Overview=OFF -DBUILD_GTEST=OFF -DBUILD_RELEASE_DISABLE_EXCEPTIONS=OFF
 )
-# Natively besides: no window system (Emscripten's build has none to turn off). TKService is linked for the two
+# Natively besides: no window system. TKService is linked for the two
 # classes a visual material holds, and links no X11, OpenGL, GLES or Direct3D with these off. The install laid out as
 # on Unix on every system (include/opencascade, lib/), Windows too, where OCCT's default is a layout of its own. On
 # macOS, OCCT and the library are built for MACOS_DEPLOYMENT_TARGET and later, which the wheel's tag names.

@@ -10,15 +10,15 @@ within POINT, and where its triangles are not the same bytes, each face's triang
 interior laid otherwise is allowed, nothing else); elements equal but floats within 1e-6 relative (1e-9
 absolute near zero); measures' floats within 1e-9 relative, a measure's box within the positional bar. Where
 both folders hold a model's exports (exports/:
-tools/smoke.py's and tools/dump.mjs's --exports), the STEP must be byte-identical and
+tools/smoke.py's --exports), the STEP must be byte-identical and
 each meshed one the same shape (same_export: its meshes parsed and held to the same bars); with --exact, each
-byte-identical. The module and the native build run two builds of OCCT whose float arithmetic differs in its last
-bits, so a mesh can hold the same triangles in another order, now and then a node more or less inside a face, and a
-length differ in its last digit. --libm is for a STEP read by two builds whose C maths libraries differ (the
-module's and the engine's or the native build's): OCCT's STEP transfer computes a value now and then (an angle
+byte-identical. Two builds of the core on two builds of OCCT (another compiler, another platform) may differ in
+their float arithmetic's last bits, so a mesh can hold the same triangles in another order, now and then a node more
+or less inside a face, and a length differ in its last digit. --libm is for a STEP read by two builds whose C maths
+libraries differ (two platforms'): OCCT's STEP transfer computes a value now and then (an angle
 through acos, atan2) that two libraries round apart in its last bit, so a part's shape bytes may differ; they are
 counted, not failed, and everything else is held as above, the structure exactly. The structure is compared whatever
-the order of an object's keys; without --exact (two builds of the core, the module and a native one), its bytes are
+the order of an object's keys; without --exact (two builds of the core), its bytes are
 held identical besides: a structure is kept by the numbers that decide its bytes (cad's ``mesh_format.STRUCTURE``),
 whichever build made it, so a page reads the native library's as its own. A number that is NaN never passes any bar: every comparison here is one NaN fails,
 and an angle with a NaN normal is pi. Standard library only.

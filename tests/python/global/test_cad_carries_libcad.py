@@ -159,8 +159,7 @@ class ItsSourcesArePinnedByCommit(unittest.TestCase):
         self.assertRegex((REPO_ROOT / "packages/libcad/VERSION").read_text(encoding="utf-8"), r"^\d+\.\d+\.\d+\n?$")
 
     def test_every_build_checks_the_commit_it_was_given(self):
-        for script, needs in (("occt.sh", "OCCT_COMMIT"), ("occt-native.sh", "OCCT_COMMIT"), ("library.sh", "ZLIB_COMMIT"),
-                              ("core.sh", "ZLIB_COMMIT"), ("fetch.sh", "check_commit")):
+        for script, needs in (("occt-native.sh", "OCCT_COMMIT"), ("library.sh", "ZLIB_COMMIT"), ("fetch.sh", "check_commit")):
             with self.subTest(script=script):
                 self.assertIn("check_commit", (self.SCRIPTS / script).read_text(encoding="utf-8"))
                 self.assertIn(needs, (self.SCRIPTS / script).read_text(encoding="utf-8"))

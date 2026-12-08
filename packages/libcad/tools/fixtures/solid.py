@@ -1,4 +1,4 @@
-"""A fixture for the view core's STEP read: a single solid, curved and filleted, as a file of one part is."""
+"""A fixture for the core's STEP read: a single solid, curved and filleted, as a file of one part is."""
 import build123d as bd
 
 from cad import xbf

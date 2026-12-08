@@ -1,4 +1,4 @@
-"""A fixture for the view core's acceptance parity: an .xbf as plain OCCT writes one (XCAF's application, BinXCAF),
+"""A fixture for the core's acceptance parity: an .xbf as plain OCCT writes one (XCAF's application, BinXCAF),
 with none of cad's attributes -- an assembly of a box and a pin, a colour, names -- and standard attributes cad never
 writes (a real, an integer, a comment, two arrays). What the engine opens, the core must."""
 from pathlib import Path

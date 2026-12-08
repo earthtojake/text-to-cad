@@ -1,5 +1,4 @@
-"""A fixture for the view core: cad's sample pulley wheel, among the damaged-file checks (its seeded mutations
-once passed the gate's ceilings, tools/mutate.mjs) and the acceptance parity."""
+"""A fixture for the core: cad's sample pulley wheel, among the acceptance parity's documents."""
 from __future__ import annotations
 
 from bd_materials import FinishedMaterial, metals

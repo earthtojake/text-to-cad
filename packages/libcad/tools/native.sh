@@ -1,8 +1,8 @@
 #!/usr/bin/env bash
-# Build the core natively (everything the module answers), as a shared library on a native OCCT 8.0.1 (e.g. the one in cad's OCP wheel), to tell
-# a difference of the port from one of WebAssembly: tools/smoke.py --native OUT.so answers through it.
+# Build the core natively, as a shared library on a native OCCT 8.0.1 (e.g. the one in cad's OCP wheel), to hold it to
+# the engine on the engine's own kernel: tools/smoke.py --native OUT.so answers through it.
 # Usage: native.sh OCCT_INCLUDE_DIR OCCT_LIB_DIR OUT.so [DEFINE...]   (the libraries may carry a wheel's hashed
-# names; DEFINEs as scripts/core.sh takes them: -DCAD_PROFILE and the variants' switches)
+# names; DEFINEs: -DCAD_PROFILE and the variants' switches, src/base/profile.hpp)
 # A check's tool, for Linux alone (GCC, OCP's libTK*.so*), where CI holds the engine to the core with it
 # (scripts/test/test-libcad.sh). It builds nothing that ships: the library every platform's wheel of cad carries,
 # macOS's and Windows' included, is linked by scripts/library.sh on OCCT built statically (scripts/occt-native.sh),
@@ -14,7 +14,7 @@ DEFINES=("${@:4}")
 HERE=$(cd "$(dirname "$0")/.." && pwd)
 LIBS=$(ls "$LIBDIR"/libTK*.so* | grep -E "/libTK(DESTEP|XSBase|BinXCAF|XCAF|Service|Bin|BinL|CAF|LCAF|CDF|Mesh|BO|ShHealing|TopAlgo|GeomAlgo|BRep|GeomBase|G3d|G2d|Math|ernel)[-.]")
 source "$HERE/scripts/flags.sh"
-# Every source but the WebAssembly build's own (src/base/wasi_only.cpp), as scripts/library.sh compiles them
+# Every source but src/base/wasi_only.cpp (a WebAssembly build's alone), as scripts/library.sh compiles them
 SOURCES=($(ls "$HERE"/src/*/*.cpp | grep -v '/wasi_only\.cpp$'))
 g++ "${CORE_FLAGS[@]}" -fPIC -shared -pthread -DOCC_CONVERT_SIGNALS -DNo_Exception -I"$INC" -Wno-deprecated-declarations \
   ${DEFINES[@]+"${DEFINES[@]}"} "${SOURCES[@]}" $LIBS -lz -Wl,-rpath,"$LIBDIR" -o "$OUT"
