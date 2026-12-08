@@ -56,15 +56,15 @@ export const FIELD_SURFACE_SLOTS = 32;
  * screen, are where gsl's march lets a feature go (`gsl_march`'s `detail`): a displacement narrower than x, a texture
  * finer than y, a body smaller than z (drawn as its `.simple` stand-in, where it has one) and a body smaller than w (left
  * out); 0 keeps it. `steps` scales the march's step budget, under the draft's own (`fieldQuality.js`). Full asks for
- * everything; Balanced lets go what a pixel cannot show, at the rungs gsl's own viewer uses; Fast lets go twice as much
- * and takes fewer steps.
+ * everything; Balanced (the default) lets go what a pixel cannot show, at the rungs gsl's own viewer uses; Fast lets go
+ * twice as much and takes fewer steps.
  */
 export const FIELD_DETAILS = Object.freeze({
   full: Object.freeze({ rungs: Object.freeze([0, 0, 0, 0]), steps: 1 }),
   balanced: Object.freeze({ rungs: Object.freeze([128, 16, 32, 4]), steps: 1 }),
   fast: Object.freeze({ rungs: Object.freeze([256, 32, 64, 8]), steps: 0.75 })
 });
-export const FIELD_DETAIL_DEFAULT = "full";
+export const FIELD_DETAIL_DEFAULT = "balanced";
 export const FIELD_CLIP_GLSL = `
 uniform vec4 uClip[${FIELD_CLIP_PLANES}];
 uniform int uClipCount;
@@ -852,7 +852,7 @@ export function buildFieldScene(THREE, payload, textures = {}, { now = () => glo
       sibling.setDetail(detail);
       return sibling;
     },
-    /** The view's Detail (`FIELD_DETAILS`: "full", "balanced", "fast"); another word is Full. */
+    /** The view's Detail (`FIELD_DETAILS`: "full", "balanced", "fast"); another word is Balanced, the default. */
     setDetail(next) {
       detail = Object.hasOwn(FIELD_DETAILS, next) ? next : FIELD_DETAIL_DEFAULT;
       uniforms.uDetail.value.set(...FIELD_DETAILS[detail].rungs);

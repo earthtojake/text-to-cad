@@ -253,8 +253,8 @@ phone's sheet, are the frosted surface ([The frosted surface](design-system.md#t
   where the file can draw it. A STEP assembly has all six, a STEP part all but Parts, and a file without CAD edges
   (STL, 3MF, GLB, robot) Solid, plus Parts where it has several. A GSL model has no Style: it is drawn one way, its
   surfaces lit with no edges. Render is Preview's, never a Style.
-- A GSL model's Detail: how much of the model each ray asks gsl's march for. Full (the default) asks for all of it;
-  Balanced lets go what a pixel cannot show, at the sizes on screen gsl's own viewer uses (a displacement narrower
+- A GSL model's Detail: how much of the model each ray asks gsl's march for. Full asks for all of it; Balanced (the
+  default) lets go what a pixel cannot show, at the sizes on screen gsl's own viewer uses (a displacement narrower
   than 128 pixels, a texture finer than 16, a body smaller than 32 drawn as its `.simple` stand-in where it has one,
   one smaller than 4 left out); Fast lets go twice as much and takes fewer steps a ray. Preview's Settings has the same
   row.
@@ -262,7 +262,7 @@ phone's sheet, are the frosted surface ([The frosted surface](design-system.md#t
   eyes have left the preset; choosing a preset goes back to it. Mode is the words "2D" and "3D" alone, with no icon
   ([Icons](design-system.md#icons)). Background offers System (the default), Light and Dark.
 - **Reset**, at the bottom right, puts the file's settings back to what a file opened for the first time gets (3D:
-  Orthographic, Solid, and a GSL model's Detail Full; a board: Top, 2D, Board, Orthographic). It never touches the person's rows, the same in every
+  Orthographic, Solid, and a GSL model's Detail Balanced; a board: Top, 2D, Board, Orthographic). It never touches the person's rows, the same in every
   file and every viewer. It is off while nothing differs.
 - **No camera reset row.** The camera comes back by Zoom to fit (F, a double-click on empty space, the view's menu,
   the zoom menu) and by the axis balls' Home (the yellow centre ball) or the cube's home corner. Why: a second reset beside Reset would read as the same thing.

@@ -560,11 +560,12 @@ test('each body wears the colour its file gives it, asked where the ray meets it
   assert.deepEqual(errors, []);
 });
 
-test('Display\'s Detail, and Preview\'s, is how much each ray asks of the march: Full, Balanced, Fast; Reset puts Full back', async (t) => {
+test('Display\'s Detail, and Preview\'s, is how much each ray asks of the march: Full, Balanced (the default), Fast; Reset puts Balanced back', async (t) => {
   served = { status: 200, body: GSL_TINTED };
   const { page, errors, pane } = await open(t);
   await ready(pane);
-  const full = await drawn(page);
+  await page.waitForFunction(() => document.querySelector('[data-display-settings]')?.getAttribute('data-view-detail') === 'balanced');
+  const balanced = await drawn(page);
   await pane.locator('[data-navbar-view-controls] [data-display-settings]').click();
   const card = page.locator('[data-display-settings-card]');
   await card.waitFor();
@@ -577,9 +578,9 @@ test('Display\'s Detail, and Preview\'s, is how much each ray asks of the march:
   // At the rungs and fewer steps, the same model: both bodies, as large.
   let last = await capture(page);
   await waitFor(async () => { const now = await capture(page); const still = same(now, last); last = now; return still; }, 'Fast is still');
-  assert.ok(Math.abs(covered(last) - covered(full)) < 0.01, `Fast draws the same model: ${covered(last)} and ${covered(full)}`);
+  assert.ok(Math.abs(covered(last) - covered(balanced)) < 0.01, `Fast draws the same model: ${covered(last)} and ${covered(balanced)}`);
   await card.getByRole('button', { name: /^Reset/ }).click();
-  await page.waitForFunction(() => document.querySelector('[data-display-settings]')?.getAttribute('data-view-detail') === 'full');
+  await page.waitForFunction(() => document.querySelector('[data-display-settings]')?.getAttribute('data-view-detail') === 'balanced');
   await card.getByRole('button', { name: 'Close display settings', exact: true }).click();
   // Preview's Settings has the same row.
   await togglePreview(page, pane, true);

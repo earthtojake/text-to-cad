@@ -333,24 +333,24 @@ test("a body wears its own colour and material where the library writes them, as
   assert.ok(pull.w > 0 && still.w === 0);
 });
 
-test("a field's Detail is what each ray asks of gsl's march: everything, or what a pixel can show, at fewer steps", () => {
+test("a field's Detail is what each ray asks of gsl's march: what a pixel can show (the default), everything, or less at fewer steps", () => {
   const scene = buildFieldScene(THREE, payload({ code: "// the library" }));
   const { uniforms } = drawn(scene).material;
   const asked = () => [scene.detail(), uniforms.uDetail.value.toArray(), uniforms.uDetailSteps.value];
-  // Full until told: gsl's vec4(0), nothing let go.
-  assert.deepEqual(asked(), ["full", [0, 0, 0, 0], 1]);
+  // Balanced until told: gsl's own viewer's rungs (displacement, textures, the `.simple` stand-in, vanishing), in pixels.
+  assert.deepEqual(asked(), ["balanced", [128, 16, 32, 4], 1]);
   const shader = { uniforms: {}, vertexShader: THREE.ShaderLib.physical.vertexShader, fragmentShader: THREE.ShaderLib.physical.fragmentShader };
   drawn(scene).material.onBeforeCompile(shader, null);
   assert.match(shader.fragmentShader, /gsl_march\(origin, direction, tEntry, tExit, pixelScale, uOrthographic, stepScale \* uDetailSteps, uDetail\);/);
-  // Balanced: gsl's own viewer's rungs (displacement, textures, the `.simple` stand-in, vanishing), in pixels.
-  scene.setDetail("balanced");
-  assert.deepEqual(asked(), ["balanced", [128, 16, 32, 4], 1]);
+  // Full: gsl's vec4(0), nothing let go.
+  scene.setDetail("full");
+  assert.deepEqual(asked(), ["full", [0, 0, 0, 0], 1]);
   scene.setDetail("fast");
   assert.deepEqual(asked(), ["fast", [...FIELD_DETAILS.fast.rungs], 0.75]);
-  // Preview's sibling asks as its editor does; a word it does not know is Full.
+  // Preview's sibling asks as its editor does; a word it does not know is Balanced.
   assert.equal(scene.createSibling().detail(), "fast");
   scene.setDetail("most");
-  assert.deepEqual(asked(), ["full", [0, 0, 0, 0], 1]);
+  assert.deepEqual(asked(), ["balanced", [128, 16, 32, 4], 1]);
 });
 
 // Omega's shader is drawn as it is written or not at all: a GPU that allows less than the field needs, or that cannot

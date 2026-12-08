@@ -74,8 +74,8 @@ function FieldSurface({ view, data, failure = null, onDeviceFailure }) {
   const visibility = useSceneVisibility({ scene, selection, stored, revision: loaded.revision, requestRender: requestVisibilityRender });
   const visibilityRef = useRef(visibility);
   visibilityRef.current = visibility;
-  // Its Detail, a group of Display's card and of Preview's Settings (`fieldScene.js`'s `FIELD_DETAILS`): Full, every
-  // ray asking for the whole model, until the person lets go what a pixel cannot show. Kept with the file's view.
+  // Its Detail, a group of Display's card and of Preview's Settings (`fieldScene.js`'s `FIELD_DETAILS`): Balanced, each
+  // ray letting go what a pixel cannot show, until the person asks for Full or Fast. Kept with the file's view.
   const [detail, setDetail] = useState(() => {
     const kept = readFileView(stored, { detail: DETAIL_SIGNATURE }).renderer.detail;
     return Object.hasOwn(FIELD_DETAILS, kept) ? kept : FIELD_DETAIL_DEFAULT;
