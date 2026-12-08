@@ -44,6 +44,10 @@ dev = [
   # system.
   "distlib",
   "pyrefly==1.5.0",
+  # A WebSocket client another project wrote to RFC 6455, which the viewer's event socket is tested against beside
+  # the test's own (tests/python/packages/cad/viewer/test_event_socket.py). Never a dependency of cad, whose socket is
+  # the standard library's.
+  "websockets",
 ]
 # The fea job's (`uv sync --group fea`): the netgen and calculix integrations a stress study runs on, with netgen
 # at the version the accuracy tests' margins were measured with (the round rod's top-fibre stress is +8.6%

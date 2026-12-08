@@ -21,6 +21,7 @@ dev = [
     { name = "distlib" },
     { name = "playwright", specifier = "==1.65.2" },
     { name = "pyrefly", specifier = "==1.5.0" },
+    { name = "websockets" },
 ]
 fea = [
     { name = "cad", extras = ["build123d", "trimesh", "netgen", "calculix"], editable = "packages/cad" },

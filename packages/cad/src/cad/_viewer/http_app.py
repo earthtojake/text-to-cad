@@ -272,6 +272,123 @@ _DOCUMENT_HINT = ("a document's routes are GET /api/documents/<id>, GET .../file
 # whether its page has left.
 HEARTBEAT_SECONDS = 15.0
 _STREAM_LOOK = 0.5
+# How long an event socket waits for a change before it looks whether its page said something.
+_SOCKET_LOOK = 0.25
+# What a page may say on its event socket (``CadApp._event_socket``), and what it may watch.
+_SOCKET_SAYS = 'a message is {"watch": {"documents": [<id>], "places": [<place>]}, "cursor": <string or null>} or {"keepalive": true}'
+
+
+def _same_origin(request) -> bool:
+    """Whether an event socket's handshake comes from this viewer's own page: no ``Origin`` (no browser's page: a
+    program, held to the credential alone), or one whose host and port are the request's own ``Host``, or the
+    ``X-Forwarded-Host`` a reverse proxy in front of the viewer says it was asked as. A page cannot set either header
+    on a WebSocket's handshake."""
+    from urllib.parse import urlsplit
+
+    origin = request.header("origin").strip()
+    if not origin:
+        return True
+
+    def authority(scheme: str, netloc: str) -> tuple[str, int] | None:
+        try:
+            parts = urlsplit(f"{scheme}://{netloc.strip()}")
+            port = parts.port or {"http": 80, "https": 443}.get(scheme)
+        except ValueError:
+            return None
+        return (parts.hostname or "", port) if parts.hostname else None
+
+    try:
+        said = urlsplit(origin)
+    except ValueError:
+        return False
+    if said.scheme not in ("http", "https") or said.path or said.query:
+        return False
+    page = authority(said.scheme, said.netloc)
+    asked = [request.header("host"), request.header("x-forwarded-host").split(",")[0]]
+    return page is not None and any(authority(said.scheme, host) == page for host in asked if host.strip())
+
+
+class _EventSocket:
+    """One page's event socket (``CadApp._event_socket``) over its connection (``websocket.WebSocket``), served on its
+    handler's thread until it ends: what the page watches, as one subscription of the watcher (``watcher.py``),
+    replaced whole when the page says another, and the batches it is answered."""
+
+    def __init__(self, app: "CadApp", socket) -> None:
+        self.app, self.socket = app, socket
+        self.subscription = None
+        self.seq = 0
+        self.said = time.monotonic()
+
+    def send(self, batch: dict) -> bool:
+        self.said = time.monotonic()
+        return self.socket.send(json.dumps(batch, ensure_ascii=False, separators=(",", ":")))
+
+    def cursor(self) -> str | None:
+        return None if self.subscription is None else self.subscription.cursor(self.seq)
+
+    def serve(self) -> None:
+        from .websocket import GOING_AWAY, Closed
+
+        watcher = self.app.watcher
+        try:
+            while True:
+                if watcher.closed or watcher.stopping.is_set():
+                    self.socket.close(GOING_AWAY, "the viewer stopped")
+                    return
+                if not self.socket.standing():
+                    return
+                try:
+                    message = self.socket.receive(0.0 if self.subscription is not None else _SOCKET_LOOK)
+                except Closed:
+                    return
+                if message is not None and not self.send(self.answer(message)):
+                    return
+                if self.subscription is not None:
+                    events, self.seq = self.subscription.since(self.seq)
+                    if events and not self.send({"events": [{"event": name, "data": data} for name, data in events],
+                                                 "cursor": self.cursor()}):
+                        return
+                if time.monotonic() - self.said >= HEARTBEAT_SECONDS:
+                    if not self.socket.ping():
+                        return
+                    self.said = time.monotonic()
+                if self.subscription is not None:
+                    self.subscription.wait(self.seq, _SOCKET_LOOK)
+        finally:
+            if self.subscription is not None:
+                self.subscription.__exit__(None, None, None)
+
+    def answer(self, message: str) -> dict:
+        """The batch a page's ``message`` is answered with: a watch's, a keepalive's empty one, or a refusal."""
+        try:
+            said = json.loads(message)
+        except ValueError:
+            said = None
+        if isinstance(said, dict) and set(said) == {"keepalive"}:
+            return {"events": [], "cursor": self.cursor()}
+        watch = said.get("watch") if isinstance(said, dict) and set(said) <= {"watch", "cursor"} else None
+        names = None
+        if isinstance(watch, dict) and set(watch) <= {"documents", "places"}:
+            names = [watch.get(key, []) for key in ("documents", "places")]
+            if not all(isinstance(listed, list) and all(isinstance(item, str) for item in listed) for listed in names):
+                names = None
+        cursor = said.get("cursor") if isinstance(said, dict) else None
+        if names is None or not (cursor is None or isinstance(cursor, str)):
+            return {"events": [], "cursor": self.cursor(), "refused": [{"kind": "watch", "error": _SOCKET_SAYS}]}
+        refused: list = []
+        documents, places, fixed = self.app._subjects(*names, [], refused)
+        subscription = self.app.watcher.subscribe(self.app, documents, places, page=self.app.page)
+        subscription.__enter__()  # the one it replaces is let go of after, so nothing it shares stops being watched
+        before, self.subscription = self.subscription, subscription
+        if before is not None:
+            before.__exit__(None, None, None)
+        events, self.seq, full = subscription.read(cursor)
+        if full:
+            events[1:1] = fixed
+        batch: dict = {"events": [{"event": name, "data": data} for name, data in events], "cursor": self.cursor()}
+        if refused:
+            batch["refused"] = refused
+        return batch
 # The status a refused preview of a model's parameters is answered with, by its ``code``
 # (``cad._engine.parameters.CODES``): 400 for a request that names what the model has not or gives a value it
 # does not take -- the same request fails again --; 409 for one the model's state refuses now -- no live worker
@@ -1109,6 +1226,54 @@ class CadApp:
     # --- the event stream: /api/events ---------------------------------------------------
 
     def _events(self, request, response) -> None:
+        """``GET /api/events``: one page's events, over the WebSocket the request upgrades to (``_event_socket``), or,
+        asked without an upgrade, as an event stream (``_event_stream``)."""
+        from . import websocket
+
+        if websocket.asks_upgrade(request):
+            return self._event_socket(request, response)
+        return self._event_stream(request, response)
+
+    def _event_socket(self, request, response) -> None:
+        """``GET /api/events``, upgraded to a WebSocket (``websocket.py``): one page's event socket. Its messages are
+        JSON text. The page says what it watches and where it is, ``{"watch": {"documents": [<id>], "places":
+        [<place>]}, "cursor": <the last answer's, or null>}``, as it connects and again, whole, whenever that changes;
+        it is answered as ``events_since`` answers a caller without a socket (``{"events": [{"event", "data"}],
+        "cursor"}``, and ``refused`` beside them where a name is none): what each thing it names is now (the
+        viewer service's facts first, then each document, each place, the settings), or what changed of them since
+        the cursor where it is one this viewer gave for them; then a batch of the same shape as each change comes.
+        ``{"keepalive": true}``, which a page sends now and then so a proxy does not take the connection for idle, is
+        answered with an empty batch. A message it cannot read is answered with its refusal (``{"kind": "watch",
+        "error"}``) and changes nothing. A ping goes out after ``HEARTBEAT_SECONDS`` with nothing said. What it
+        names is watched while it is open (law 18), and a browser page's socket counts as a page in view (the
+        watcher's ``pages``). It ends -- closed with a status that says why -- when the page closes it, the viewer
+        service stops (1001) or the page token it was admitted under is replaced (1008: ``Response.stands``).
+
+        The handshake is held to every route's gates (the router's Host check; the credential, before it), and, as
+        no browser holds a WebSocket to the same-origin policy, to one of its own: a browser's ``Origin`` must be this
+        viewer's own (``_same_origin``). No address names anything but the ``token`` every route takes: what is
+        watched is in the messages."""
+        from . import websocket
+
+        unknown = sorted({name for name, _value in request.query if name != "token"})
+        if unknown:
+            raise ApiError(400, f"the event socket names what it watches in its messages, not in {', '.join(unknown)}",
+                           'send {"watch": {"documents": [...], "places": [...]}, "cursor": null} once it opens')
+        if not _same_origin(request):
+            raise ApiError(403, f"a page of {request.header('origin')} may not open this viewer's event socket",
+                           "open it from the viewer's own page")
+        refusal = websocket.handshake_refusal(request)
+        if refusal is not None:
+            status, error, headers = refusal
+            raise ApiError(status, error, "open it as a WebSocket of version 13 (RFC 6455)", headers)
+        if not response.streams:
+            raise ApiError(400, "an event socket needs a connection of its own", "read the documents' routes instead")
+        socket = response.upgrade(request.header("sec-websocket-key"))
+        if socket is None:
+            return
+        _EventSocket(self, socket).serve()
+
+    def _event_stream(self, request, response) -> None:
         """``GET /api/events?doc=<id>&doc=<id>&home=<place>``: one page's event stream
         (``text/event-stream``, ``watcher.py``): first what each thing it names is now -- the viewer service (``engine``), each
         document's files (``document``) and its build where one is under way or failed (``build``), each place of the

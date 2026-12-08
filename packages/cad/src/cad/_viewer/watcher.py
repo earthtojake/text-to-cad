@@ -531,6 +531,8 @@ class Subscription:
     def __init__(self, watcher: Watcher, app: Any, documents: list, places: list, page: bool) -> None:
         self.watcher, self.app, self.documents, self.places, self.page = watcher, app, documents, places, page
         self.idents = [ident for ident, _path, _kind in documents]
+        # What it names, as a cursor names it (``Watcher.since``).
+        self.named = _digest([sorted(self.idents), sorted(places)])
 
     def __enter__(self) -> "Subscription":
         watcher = self.watcher
@@ -563,6 +565,19 @@ class Subscription:
         watcher = self.watcher
         with watcher.lock:
             return watcher._events(self.app, self.idents, self.places, cursor), watcher.seq
+
+    def read(self, cursor: Any) -> tuple[list[tuple[str, dict]], int, bool]:
+        """Its events since an opaque cursor this watcher gave for what it names (``Watcher.since``'s), else -- one of
+        another watcher, one ahead, one for other subjects, or none -- what each is now; the sequence number to read
+        from next; and whether the events are what each is now (the cursor read as none)."""
+        watcher = self.watcher
+        with watcher.lock:
+            after = watcher._read(cursor, self.named)
+            return watcher._events(self.app, self.idents, self.places, after), watcher.seq, after is None
+
+    def cursor(self, seq: int) -> str:
+        """The opaque cursor of sequence number ``seq`` for what this subscription names, as ``Watcher.since`` gives."""
+        return f"{self.watcher.instance}.{seq}.{self.named}"
 
     def wait(self, cursor: int, timeout: float) -> bool:
         """Wait up to ``timeout`` seconds for an event after ``cursor``; False once the watcher has ended."""

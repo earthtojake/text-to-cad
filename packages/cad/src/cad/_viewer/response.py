@@ -284,6 +284,32 @@ class Response:
             self._flush()
         return EventStream(self)
 
+    def upgrade(self, key: str):
+        """Answer a WebSocket's opening handshake (101, ``Sec-WebSocket-Accept`` for ``key``) and hand the connection
+        over to it (``websocket.WebSocket``): the handler reads and writes nothing more of it, and closes it once the
+        route returns. What the handler had read past the request's head goes with it. None where the peer went
+        before the answer was sent."""
+        from .websocket import WebSocket, accept_key
+
+        handler = self._handler
+        handler.close_connection = True
+        self._begin(101, [("upgrade", "websocket"), ("connection", "Upgrade"), ("sec-websocket-accept", accept_key(key))])
+        self._flush()
+        if self.gone:
+            return None
+        connection = handler.connection
+        early = b""
+        wait = connection.gettimeout()
+        try:
+            # The handler's buffered reader may hold bytes past the head: taken without waiting for more.
+            connection.setblocking(False)
+            early = handler.rfile.read1(65536) or b""
+        except (BlockingIOError, OSError, ValueError):
+            early = b""
+        finally:
+            connection.settimeout(wait)
+        return WebSocket(connection, early, self.stands)
+
     def _flush(self) -> None:
         if self.gone:
             return
