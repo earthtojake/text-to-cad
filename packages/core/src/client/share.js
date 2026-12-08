@@ -464,8 +464,7 @@ const FINAL = new Set([SHARE_DAMAGED, SHARE_UNSUPPORTED, SHARE_TOO_LARGE]);
  * files (`cache`, else one of its own over `store`: `fileCache.js`), by the page's id for the document (made of its
  * kind and id alone, the same in every revision), each file's path and SHA-256: a file a later revision names
  * unchanged is never fetched or inflated again. The packs are the browser's to keep (a pack never changes under its
- * name); what the page derives of a kernel document is kept as every page keeps it, and an `.xbf`'s is looked for
- * first among what the service keeps of the revision (`service.derived`), which its machine made as it built it; the
+ * name); what the page draws of an `.xbf` is looked for first among what the service keeps of the revision (`service.derived`), which its machine made as it built it; the
  * view core is the page's, made once (`viewCore`).
  *
  * With `follow` (a document's page, by default; a share's pins its revision and never asks again), its document can

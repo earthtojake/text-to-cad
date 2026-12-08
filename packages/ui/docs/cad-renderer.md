@@ -1035,13 +1035,13 @@ with its cursor as it is shown; the CAD app's sync, which asks nothing while its
 seen), so a tab in the background is current when it is shown without a DOM
 dependency in core. A document's reads are its load's (`useDocument`): the load ends them as the view closes or a newer version
 supersedes them, and disposing the client aborts its requests. A kernel document's meshes are the view core's, in the page, by the engine's rule and
-tessellation; the browser keeps them by geometry key (`@cad/core`'s `lib/xbf/xbfCache.js`) and never writes a file.
+tessellation, an engine document's made by its reader and read from the viewer's store (`/api/derived`); the page
+never writes a file.
 
 A mesh file's decode, and a robot's link meshes', are kept in the page's one bounded memory of decodes by document,
 name and version (`@cad/core`'s `lib/render/meshDocument.js`), so reopening a file reads and decodes none of them again
 while file-owned controls restore their own camera and pose. An engine document's parts are held by the versions that
-hold them: a new version meshes only the parts it has not held, and reads from the browser's cache the ones it held
-before. Nothing is kept by an address: a version is a state, so nothing kept is stale. A native GLB scene and its
+hold them: a new version reads only the parts it has not held. Nothing is kept by an address: a version is a state, so nothing kept is stale. A native GLB scene and its
 animation mixer are never kept: they are mutable state with one owner, the mesh renderer's mounted scene.
 
 The STL worker is made on its first request and ends once idle; a request ended cancels its own work alone. Playback clocks are separate

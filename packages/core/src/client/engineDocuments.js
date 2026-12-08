@@ -201,7 +201,8 @@ export function createEngineDocuments({ origin = '', fetch: fetchImpl = globalTh
       ...(rows && !isPreview ? { parameters: Object.freeze({ rows, preview: (values, options) => preview(id, values, options) }) } : {}),
       ...(exports ? { exports } : {}),
       ...(local ? { local: Object.freeze({ path: text(local.path), project: record(local.project) }) } : {}),
-      ...(derived && !isPreview && (kind === 'xbf' || kind === 'step') ? { derived } : {}),
+      // A local viewer's pieces are of this document's version: it makes what it lacks of it (`derived.of`).
+      ...(derived && !isPreview && (kind === 'xbf' || kind === 'step') ? { derived: derived.of ? derived.of(id, files[0].version) : derived } : {}),
     });
   }
 

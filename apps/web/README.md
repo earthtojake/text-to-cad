@@ -253,13 +253,11 @@ which the service does not take for a change.
   page.
 - **Warm work survives navigation.** The app retains one client across navigation, so the
   caches keyed to its resources stay valid across file switches. A kernel document's structure and meshes are
-  the page's (the view core's, in Workers): the browser keeps them in IndexedDB by what they were derived from
-  (a part by its geometry key, a structure by its file's version), under 512 MB, oldest-used first out, so
-  reopening a document, in this tab or another, meshes nothing again; a browser that keeps no site data keeps
-  them for the page's life. The viewer keeps them on disk too, in the cache folder (`/api/derived`, which the
-  web's client is given as its documents' store, `host/cadClient.js`), so another browser, another profile and a
-  viewer on another port read them instead of deriving them, as they read the meshes a `cad` command made. A STEP's refs and exports are the engine's, read by the
-  file's reader; the page reads the STEP's bytes itself.
+  made by its reader and kept on disk, in the cache folder, beside the meshes a `cad` command made; the page reads
+  them (`/api/derived`, which the web's client is given as its documents' store, `host/cadClient.js`) by what they
+  are of (a part by its geometry key, a structure by its file's version), derives none of them and writes nothing
+  back, so reopening a document, in this tab, another browser or a viewer on another port, makes nothing again. A STEP's refs and exports are the engine's, read by the
+  file's reader; the page reads the STEP's bytes only for what its view core answers (an element's facts, an export).
   Inactive WebGL scenes are released, and a file's view (its camera, Display
   settings and pose) is kept for the file on screen, which a refresh brings
   back; a file left is set aside for the page and given back when it is shown again.
@@ -424,9 +422,8 @@ it requires changing the source model or annotations. The viewer has no Material
 or Theme editor. These controls live in `@cad/ui`; see the UI package's
 Render and loading playbooks.
 
-A STEP or an `.xbf` loads its `.xbf`, then its structure and its parts, each meshed by the view core in the page
-at the engine's tessellation (or read from the browser's cache), and a new version meshes only the parts it
-changed (the shared [loading](../../packages/ui/docs/loading.md) playbook). The
+A STEP or an `.xbf` loads its structure and its parts, each meshed by the document's reader at the engine's
+tessellation and read from the viewer's store, and a new version reads only the parts it changed (the shared [loading](../../packages/ui/docs/loading.md) playbook). The
 viewport carries the opening as its one loading indicator, centred in it, and an update's status centred under
 the strip (a progress icon on mobile); an error is a card over the viewport whose Details keep the complete
 compiler output, whose Retry reloads only that file and whose Report Issue opens a

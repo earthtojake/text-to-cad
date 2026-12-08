@@ -314,8 +314,8 @@ test('the read kept is ONE: the next keep replaces it, an open of another docume
   assert.equal(asked.length, 8);
 });
 
-test("a kernel document carries the host's store of what pages derive of it; a preview and any other kind carry none", async () => {
-  const derived = { name: 'disk', read: async () => [], write: async () => {} };
+test("a kernel document carries the host's store of what pages draw of it, of its version where the store makes them; a preview and any other kind carry none", async () => {
+  const derived = { name: 'disk', read: async () => [] };
   const held = `${ID}~preview-0123456789abcdef`;
   const reads = {
     [`/api/documents/${ID}`]: { ...READ, parameters: [{ name: 'wall', value: 2, writable: true, reason: null, source: 'bracket.py' }] },
@@ -333,6 +333,12 @@ test("a kernel document carries the host's store of what pages derive of it; a p
   const { document: preview } = await model.parameters.preview({ wall: 3 });
   assert.equal(preview.id, held);
   assert.equal('derived' in preview, false, "a preview's pieces are this page's alone, and go with it");
-  // A host that gives none: the browser's own store alone.
+  // A host that gives none: the page derives what it draws.
   assert.equal('derived' in await createEngineDocuments({ origin: 'http://one.test', fetch }).open(ID), false);
+  // A store that makes what it lacks is asked of the document's version: the one its file is at.
+  const asked = [];
+  const making = { name: 'disk', makes: true, read: async () => [], of: (id, version) => (asked.push([id, version]), { name: 'disk', makes: true, read: async () => [] }) };
+  const made = await createEngineDocuments({ origin: 'http://one.test', fetch, derived: making }).open(ID);
+  assert.equal(made.derived.makes, true);
+  assert.deepEqual(asked, [[ID, READ.files[0].version]]);
 });

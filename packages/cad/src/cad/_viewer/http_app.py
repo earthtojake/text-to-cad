@@ -508,8 +508,8 @@ class CadApp:
         self._reached_by: dict[str, str] = {}
         # A file a project's folder lists that is no document, by its id: its path, for Open in alone (``open_in``).
         self._listed: dict[str, str] = {}
-        # The store of what pages derived (``derived.Store``), by the module that derived it: the one this serves.
-        self._derived_stores: dict[str, object] = {}
+        # The store of what pages draw of kernel documents (``derived.Store``), once a read asks for it.
+        self._derived_store = None
         # What is made of a document where that store holds none (``making.Maker``), once a read asks for it.
         self._maker = None
         # The page's recorder; an MCP session's requests are counted by its own (``Caller``).
@@ -805,9 +805,7 @@ class CadApp:
         if head == "documents":
             return self._document_routes(request, response, rest)
         if head == "derived" and not rest:
-            return self._methods(request, {"GET": lambda: self._derived_get(request, response),
-                                           "POST": lambda: self._derived_read(request, response),
-                                           "PUT": lambda: self._derived_keep(request, response)})
+            return self._methods(request, {"GET": lambda: self._derived_get(request, response)})
         if head == "events" and not rest:
             return self._methods(request, {"GET": lambda: self._events(request, response)})
         if head == "home" and not rest:
@@ -1163,27 +1161,21 @@ class CadApp:
 
         self._parameter_answer(response, answer)
 
-    # --- what a page derived: /api/derived ------------------------------------------------
+    # --- what a page draws of a kernel document: /api/derived -------------------------------
 
-    def _derived(self, producer, kind):
-        """The store of what the pages of module ``producer`` derived (``derived.Store``), for a piece of ``kind``.
-        A kind that is none is a 400; a producer that is not the module this viewer serves its pages -- a page an
-        earlier release left open -- is a 409: the store keeps one module's pieces, and answers them to no other."""
+    def _derived(self, kind):
+        """The store of what pages draw of kernel documents (``derived.Store``), for a piece of ``kind``: a kind that
+        is none is a 400."""
         from . import derived
-        from .assets import page_module
 
         if kind not in derived.KINDS:
             raise ValueError(f"an artifact the viewer needs to draw the document is one of {', '.join(derived.KINDS)}: {kind!r} is none")
-        if not isinstance(producer, str) or producer != page_module(self.dist_dir):
-            raise ApiError(409, "this viewer keeps what the pages it serves derive, and this page is another release's",
-                           "reload the page")
-        store = self._derived_stores.get(producer)
-        if store is None:
-            store = self._derived_stores[producer] = derived.Store(producer)
-        return store
+        if self._derived_store is None:
+            self._derived_store = derived.Store()
+        return self._derived_store
 
     def _derived_get(self, request, response) -> None:
-        """``GET /api/derived?producer=<module's SHA-256>&kind=<kind>&id=<name>&id=...&doc=<id>&version=<version>``:
+        """``GET /api/derived?kind=<kind>&id=<name>&id=...&doc=<id>&version=<version>``:
         each piece of that kind the store holds by those names, in one answer (``derived.answer``: per name four bytes
         of length, little-endian, then the bytes; ``derived.NONE`` for one not held, ``derived.LATER`` for one to ask
         for again), as every server of a page's pieces answers the page's one client of them (``@cad/core``'s
@@ -1198,7 +1190,7 @@ class CadApp:
         if len(idents) > derived.IDS:
             raise ValueError(f"a read of the artifacts the viewer needs to draw the document names up to {derived.IDS} of them")
         kind = request.query.get("kind")
-        store = self._derived(request.query.get("producer"), kind)
+        store = self._derived(kind)
         most = derived.answer_bytes(request.headers.get(derived.ANSWER_HEADER))
         ident = request.query.get("doc")
         if ident is None:
@@ -1231,31 +1223,6 @@ class CadApp:
             if pieces or not coming or time.monotonic() >= until:
                 return body
             self._maker.wait(until)
-
-    def _derived_read(self, request, response) -> None:
-        """``POST /api/derived`` with ``{"producer": <module's SHA-256>, "kind": <kind>, "ids": [name, ...]}``: the
-        ``GET``'s answer, as a page of the release before asks for it."""
-        from . import derived
-
-        self._limit(request, 262144)
-        payload = json.loads(request.body() or b"{}")
-        if type(payload) is not dict or set(payload) != {"producer", "kind", "ids"} or type(payload["ids"]) is not list \
-                or len(payload["ids"]) > derived.IDS:
-            raise ValueError(f'a read of the artifacts the viewer needs to draw the document is {{"producer", "kind", "ids": [name, ...]}}, of up to {derived.IDS} names')
-        store = self._derived(payload["producer"], payload["kind"])
-        most = derived.answer_bytes(request.headers.get(derived.ANSWER_HEADER))
-        response.send_bytes(200, derived.answer(store, payload["kind"], payload["ids"], most), "application/octet-stream")
-
-    def _derived_keep(self, request, response) -> None:
-        """``PUT /api/derived?producer=<module's SHA-256>&kind=<kind>&id=<name>``, its body the piece: kept in the
-        pages' own folder of the cache (``derived.Store.put``), answered ``{"kept": true}``, or false where the cache
-        cannot be written. A body over the kind's size (``derived.KINDS``) is refused before it is read."""
-        from . import derived
-
-        kind = request.query.get("kind")
-        store = self._derived(request.query.get("producer"), kind)
-        self._limit(request, derived.KINDS[kind])
-        send_json(response, 200, {"kept": store.put(kind, request.query.get("id"), request.body())})
 
     # --- the event socket: /api/events ---------------------------------------------------
 

@@ -1412,22 +1412,28 @@ class TunnelBoundTest(_Session):
 
 
 class TunnelDerivedTest(_Session):
-    """What the viewer's pages derived (``/api/derived``) reaches the CAD app's page through ``cad_http`` as the web
-    page reads it: a batch of pieces whose answer is many replies long arrives whole and equal, one reply a read, the
+    """What a page draws of a kernel document (``/api/derived``) reaches the CAD app's page through ``cad_http`` as the
+    web page reads it: a batch of pieces whose answer is many replies long arrives whole and equal, one reply a read, the
     rest left for the next (``derived.ANSWER_HEADER``), and a piece longer than one reply alone and in parts of one
     answer, never a 502."""
 
-    MODULE = "ab" * 32
     sized = TunnelBoundTest.sized
 
     def setUp(self) -> None:
         super().setUp()
-        from cad._viewer import assets
+        from cad._engine.mesh_format import TESSELLATION
 
-        for patched in (mock.patch.dict(os.environ, {"CAD_CACHE_DIR": str(self.tmp / "cache")}),
-                        mock.patch.object(assets, "page_module", return_value=self.MODULE)):
-            patched.start()
-            self.addCleanup(patched.stop)
+        self.tessellation = TESSELLATION
+        patched = mock.patch.dict(os.environ, {"CAD_CACHE_DIR": str(self.tmp / "cache")})
+        patched.start()
+        self.addCleanup(patched.stop)
+
+    @staticmethod
+    def keep(ident: str, data: bytes) -> bool:
+        """A part's mesh kept where the reader keeps it, under the name a page asks for it by (``<key>@<tessellation>``)."""
+        from cad._engine.render.kept import Parts
+
+        return Parts().put(ident.rpartition("@")[0], data, {})
 
     def batch(self, ids: list[str]) -> tuple[dict[str, bytes | None], list[int], int]:
         """``ids``' meshes read as the CAD app's page reads them (``createDerivedClient`` over the tunnel's fetch,
@@ -1441,7 +1447,7 @@ class TunnelDerivedTest(_Session):
         left, reads = list(ids), 0
         while left:
             reads += 1
-            url = f"http://cad.invalid/api/derived?producer={self.MODULE}&kind=mesh" + "".join(
+            url = "http://cad.invalid/api/derived?kind=mesh" + "".join(
                 f"&id={quote(ident, safe='')}" for ident in left[:128])
             asked, left = left[:128], left[128:]
             whole, etag = b"", ""
@@ -1478,19 +1484,16 @@ class TunnelDerivedTest(_Session):
         return found, sizes, reads
 
     def test_a_batch_of_a_hypercar_s_meshes_arrives_whole_and_equal_one_reply_a_read(self) -> None:
-        from cad._viewer import derived
-
         # Sizes as the hypercar's (695 pieces, 45.7 MB; its largest mesh 4,245,844 bytes, over one reply), bytes that
         # do not compress: 128 names a read, the largest first, one not held.
-        store = derived.Store(self.MODULE)
         sizes = [4_245_844] + [(20_000, 70_000, 150_000, 600_000)[at % 4] for at in range(126)]
-        held = {f"{at:032x}@0.25-28.5": os.urandom(size) for at, size in enumerate(sizes)}
+        held = {f"{at:032x}@{self.tessellation}": os.urandom(size) for at, size in enumerate(sizes)}
         for ident, data in held.items():
-            self.assertTrue(store.put("mesh", ident, data))
-        ids = [*held, "none@0.25-28.5"]
+            self.assertTrue(self.keep(ident, data))
+        ids = [*held, f"none@{self.tessellation}"]
         self.assertGreater(sum(sizes), 6 * MAX_REPLY_BYTES)
         found, messages, reads = self.batch(ids)
-        self.assertEqual(found, {**held, "none@0.25-28.5": None})
+        self.assertEqual(found, {**held, f"none@{self.tessellation}": None})
         self.assertLessEqual(max(messages), MESSAGE_BOUND)
         # One reply a read but for the long piece, which came alone in two parts.
         self.assertEqual(len(messages), reads + 1)
@@ -1505,7 +1508,7 @@ class TunnelDerivedTest(_Session):
         from cad._viewer.response import Captured, Request, Response
         from cad._viewer import url_norm
 
-        url = f"/api/derived?producer={self.MODULE}&kind=mesh" + "".join(f"&id={quote(ident, safe='')}" for ident in ids)
+        url = "/api/derived?kind=mesh" + "".join(f"&id={quote(ident, safe='')}" for ident in ids)
         request = Request(raw_method="GET", path="/api/derived", query=url_norm.request_query(url), headers={},
                           read_body=lambda: b"")
         handler = Captured()
@@ -1521,12 +1524,11 @@ class TunnelDerivedTest(_Session):
         self.assertEqual(derived.answer_bytes("1048576"), 1048576)
         self.assertEqual(derived.answer_bytes(str(2 * derived.ANSWER_BYTES)), derived.ANSWER_BYTES)
         self.assertEqual(derived.answer_bytes("-1"), derived.ANSWER_BYTES)
-        store = derived.Store(self.MODULE)
-        held = {f"k{at}@0.25-28.5": os.urandom(3 * 1024 * 1024) for at in range(3)}
+        held = {f"k{at}@{self.tessellation}": os.urandom(3 * 1024 * 1024) for at in range(3)}
         for ident, data in held.items():
-            store.put("mesh", ident, data)
+            self.keep(ident, data)
         # A page that asks for longer answers through the tunnel is asked for one reply's all the same.
-        url = f"http://cad.invalid/api/derived?producer={self.MODULE}&kind=mesh" + "".join(f"&id={ident}" for ident in held)
+        url = "http://cad.invalid/api/derived?kind=mesh" + "".join(f"&id={ident}" for ident in held)
         reply, _size = self.sized("GET", url, {"range": f"bytes=0-{MAX_REPLY_BYTES - 1}",
                                                derived.ANSWER_HEADER: str(derived.ANSWER_BYTES)})
         self.assertEqual(reply["status"], 200)
@@ -1537,24 +1539,21 @@ class TunnelDerivedTest(_Session):
         self.assertEqual(body[4 + 3 * 1024 * 1024:], b"\xfe\xff\xff\xff" * 2, "the rest left for later")
 
 
-    def test_the_cad_app_s_page_may_read_the_store_and_never_write_it(self) -> None:
+    def test_the_cad_app_s_page_may_only_read_it(self) -> None:
         from cad._viewer import derived
 
-        store = derived.Store(self.MODULE)
-        url = f"http://cad.invalid/api/derived?producer={self.MODULE}&kind=mesh&id=k@0.25-28.5"
-        for method in ("PUT", "PATCH", "DELETE"):
+        ident = f"k@{self.tessellation}"
+        url = f"http://cad.invalid/api/derived?kind=mesh&id={ident}"
+        for method in ("POST", "PUT", "PATCH", "DELETE"):
             with self.subTest(method):
                 reply = self.server.tunnel.serve(method=method, url=url, headers={"x-cad-viewer": "1"}, body=b"a mesh")
                 self.assertEqual(reply["status"], 405)
-                self.assertEqual(reply["headers"]["allow"], "GET, HEAD, POST")
-        self.assertIsNone(store.get("mesh", "k@0.25-28.5"), "nothing was kept")
-        # Its reads go through: by the query, and by the body (a page of the release before's).
-        store.put("mesh", "k@0.25-28.5", b"a mesh")
-        self.assertEqual(self.server.tunnel.serve(method="GET", url=url, headers={}, body=b"")["status"], 200)
-        asked = json.dumps({"producer": self.MODULE, "kind": "mesh", "ids": ["k@0.25-28.5"]}).encode()
-        reply = self.server.tunnel.serve(method="POST", url="http://cad.invalid/api/derived",
-                                         headers={"content-type": "application/json", "x-cad-viewer": "1"}, body=asked)
-        self.assertEqual(reply["status"], 200, reply.get("body", "")[:200])
+                self.assertEqual(reply["headers"]["allow"], "GET, HEAD")
+        self.assertIsNone(derived.Store().get("mesh", ident), "nothing was kept")
+        self.keep(ident, b"a mesh")
+        reply = self.server.tunnel.serve(method="GET", url=url, headers={}, body=b"")
+        self.assertEqual(reply["status"], 200)
+        self.assertEqual(base64.b64decode(reply["body"])[4:], b"a mesh")
 
 class TunnelBodyTest(unittest.TestCase):
     """A large JSON body crosses the host's channel gzipped and says so; nothing else changes."""

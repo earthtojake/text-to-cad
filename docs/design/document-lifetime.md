@@ -204,7 +204,8 @@ memory ceiling, idle -- or dies takes nothing with it but its memo: its document
 builds wrote, and its page and every verb read those from then on. Nothing is taken from the worker, and
 nothing is written.
 
-**Memory.** The viewer holds no document: a page reads a document's file and derives its view in the browser. What a
+**Memory.** The viewer holds no document: a page reads what it draws of a kernel document as the document's reader
+made it, from the cache folder, and the viewer service's own process reads none (**The readers**). What a
 command reads of a document is held by its file's reader (**The readers**), its parts' meshes kept by geometry key
 in the cache folder and its parts' facts in its memory, and a reader goes when it has been idle. Workers are
 processes of their own, each held to its own memory ceiling (**The workers and the viewer**). A process answering a

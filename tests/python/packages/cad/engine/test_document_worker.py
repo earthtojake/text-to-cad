@@ -405,7 +405,7 @@ class DocumentWorkerTest(WorkerCase):
 
         made = list(page_pieces(xbf, stamp(xbf.stat())))
         self.assertEqual([kind for kind, _ident, _data in made], ["structure", "mesh", "mesh"])
-        store = Store("ab" * 32)
+        store = Store()
         for kind, ident, data in made:
             self.assertEqual(store.get(kind, ident), data, ident)
         held = {ident for kind, ident, _data in made if kind == "mesh"}

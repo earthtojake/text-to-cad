@@ -1,6 +1,6 @@
 import { describe, expect, it, vi } from 'vitest';
 import { createEngineDocuments, createFileCache, encodeBase64, type CadDocument } from '@cad/core/client';
-import { createXbfCache } from '@cad/core/lib/xbf/xbfCache.js';
+import { createBrowserStore } from '@cad/core/lib/browserStore.js';
 import { frameDocumentStore, type FileStore } from './files';
 import { READ_TIMEOUT_MS } from '@cad/core/client';
 import { createLaunchedReads } from './launched';
@@ -46,7 +46,7 @@ function engine(files: Record<string, { bytes: Uint8Array; version: string }>) {
 const bytesOf = (text: string) => new TextEncoder().encode(text);
 const textOf = (bytes: Uint8Array) => new TextDecoder().decode(bytes);
 /** A store in memory alone, as the frame's is with IndexedDB (the view core's cache, `budget` bytes, oldest-used out first). */
-const memoryStore = (budget = 1 << 20): FileStore => createXbfCache({ core: `files-${Math.random()}`, indexedDB: null, memoryBytes: budget });
+const memoryStore = (budget = 1 << 20): FileStore => createBrowserStore({ name: `files-${Math.random()}`, indexedDB: null, memoryBytes: budget });
 
 /**
  * The CAD app's documents as its client reads them: the engine's, through the tunnel, its files kept in the frame's
@@ -115,7 +115,7 @@ describe("a document's files, kept in the frame by version", () => {
     const files = { 'd1/a.stl': { bytes: bytesOf('solid a'), version: 'v' } };
     const { fetch, asked } = engine(files);
     const refusing: FileStore = { get: async () => { throw new Error('QuotaExceededError'); }, put: () => { throw new Error('QuotaExceededError'); } };
-    for (const store of [refusing, createXbfCache({ core: 'files', indexedDB: null, memoryBytes: 0 })]) {
+    for (const store of [refusing, createBrowserStore({ name: 'files', indexedDB: null, memoryBytes: 0 })]) {
       const document = await documents(fetch, store).open('d1');
       expect(textOf(await document.read('a.stl'))).toBe('solid a');
       expect(textOf(await document.read('a.stl'))).toBe('solid a');

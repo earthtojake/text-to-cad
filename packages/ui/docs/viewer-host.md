@@ -267,7 +267,7 @@ file name and file version). What each host gives:
 | Host | `events` | `store` |
 | --- | --- | --- |
 | The web page | ONE WebSocket per tab (`createEventSocket`), for its documents, the home's places, the engine and the settings: closed while the page is hidden and opened again with its cursor when it is shown; tried again, longer each time, while the engine is away, and says so (`connection`); a name the engine refuses is told to who names it (`refused`) | none: the page reads a file's bytes again on a new open |
-| The CAD app | its view's once-a-second sync while it is seen (`subscribe`: the same events, by the cursor the last answer gave, `connection` when its server is gone and back, `refused` by name), which also hands over a launch's document read (`given`), taken by the first open | the frame's IndexedDB (its store of the view core's answers, one budget; a preview's files are never kept) |
+| The CAD app | its view's once-a-second sync while it is seen (`subscribe`: the same events, by the cursor the last answer gave, `connection` when its server is gone and back, `refused` by name), which also hands over a launch's document read (`given`), taken by the first open | the frame's IndexedDB (its store of the view core's module and of the documents' files, one budget; a preview's files are never kept) |
 | A share, files in hand | none: the document never changes | none: the files are the page's for its life |
 
 ## A host with no engine

@@ -229,7 +229,7 @@ class KeptTest(unittest.TestCase):
         from cad._engine.serve import MeshCache
         from cad._viewer import derived
 
-        store = derived.Store("ab" * 32, root=self.work / "parts")
+        store = derived.Store(root=self.work / "parts")
         self.put(0)
         kept = self.kept()
         kept.update()

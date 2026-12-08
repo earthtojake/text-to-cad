@@ -391,8 +391,8 @@ bar_id="$("$PYTHON" -c 'import sys; from cad._engine.ids import file_id; print(f
 
 # The failures gate's own copy of the engine document, which it writes again (a later version) while it is open.
 mkdir -p "$project/.fail" && cp "$project/smoke.xbf" "$project/.fail/late.xbf"
-# And a damaged copy the view core traps on as it opens it (the engine only remembers an .xbf it is given: the page
-# reads its bytes), mutated as the core's own damaged-file tool mutates them, by the module the page is served.
+# And a damaged copy the view core traps on as it opens it, which its reader cannot read either, mutated as the core's
+# own damaged-file tool mutates them, by the module the page is served.
 served_module="$RUNTIME/libcad/$("$PYTHON" -c 'import json, sys; print(json.load(open(sys.argv[1]))["module"]["wasm"])' "$RUNTIME/libcad/manifest.json")"
 if ! node "$SCRIPT_DIR/viewer-damaged-xbf.mjs" "$served_module" "$project/smoke.xbf" \
      "$project/.fail/damaged.xbf" >"$log" 2>&1; then

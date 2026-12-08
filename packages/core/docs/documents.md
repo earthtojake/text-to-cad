@@ -26,7 +26,7 @@ interface CadDocument {
   readonly parameters?: CadDocumentParameters; // { rows, preview(values, { signal }) }
   readonly exports?: CadDocumentExports;       // ExportService & { formats }
   readonly local?: CadDocumentLocal;           // { path, project }
-  readonly derived?: CadDerivedStore;          // where the backend keeps what a page derives of a kernel document
+  readonly derived?: CadDerivedStore;          // where the backend keeps what a page draws of a kernel document
 }
 interface CadDerivedStore {
   readonly name: string;                       // the place, as a load says where a piece came from: 'disk'
@@ -64,14 +64,15 @@ interface CadDocumentParameters {
   (`ExportService & { formats, follow? }`), at the document's version: where the backend hears events, `follow(job,
   onJob)` hears a job's state as it changes, the first its state now, so the page waits on no status route. `build`
   and `local` are an engine's.
-- **`derived`** is there only for a kernel document (an `.xbf`, a STEP) whose backend keeps what pages derive of
-  one: a local viewer's, over its disk cache (`createEngineDerived`, `client/derivedClient.js`); a preview has none.
-  It is bytes by name and nothing more: `read` answers each of `ids`' pieces of `kind` (`structure`, `mesh`,
-  `fact`) that `producer` (the view core's module, by its SHA-256) derived, undefined for one not held;
-  `write`, where the backend takes pieces, keeps the ones the page derived. It never fails a document: one that
-  cannot answer answers nothing, and the page derives the piece. The reader looks in it after the page's own cache
-  and before it opens the document (`lib/xbf/derivedStore.js`); a backend adds a place by giving its documents one,
-  and the reader is the same for all of them.
+- **`derived`** is there only for a kernel document (an `.xbf`, a STEP) whose backend keeps what pages draw of one:
+  a local viewer's, over its disk cache (`createEngineDerived`, `client/derivedClient.js`), and a hosted revision's;
+  a preview has none. It is bytes by name: `read` answers each of `ids`' pieces of `kind` (`structure`, `mesh`),
+  undefined for one not held (`producer`, the view core's module by its SHA-256, names the page's pieces to the hosted
+  service). A local viewer's `makes` them: its document's reader makes what the store lacks of the document's
+  version (`of(id, version)`), the page asks again while they are made, reads all it draws of the document from it
+  and derives none of it, and a document the reader cannot read fails the read. Any other never fails a document:
+  one that cannot answer answers nothing, and the page derives the piece; the reader looks in it before it opens the
+  document (`lib/xbf/derivedStore.js`). A page never writes a piece.
 
 ## The backends
 
@@ -123,9 +124,9 @@ It is asked on a miss and told of each file fetched (not waited on), lent the by
 it keeps; IndexedDB does as it writes); what it answers is taken only at the file's listed size (a torn entry is
 none); a store that fails answers nothing and costs nothing. A preview's files are never told to it, nor asked of it:
 they are one page's, and go with the preview. A file on screen costs the page its bytes once (the memory's own, which
-its reader is lent), beside the copy the view core takes into its Worker. What a reader derives of the bytes (a kernel document's structure and parts, a drawing) is kept apart, by
-what it was derived from (`lib/xbf/xbfCache.js`), and a kernel document's is looked for in its own store too, where
-its backend gives it one (`derived`, below).
+its reader is lent), beside the copy the view core takes into its Worker. What a kernel document's reader draws (its
+structure and parts) is read from its own store where its backend gives it one (`derived`, below), never kept by the
+page beyond its memory.
 
 ## The events port
 

@@ -21,8 +21,8 @@ export function pageVisibility(page) {
  * with its cursor the moment it is shown, which says when the engine goes and comes back; the page's documents
  * (`createCadClient`) and its workspace (`createWorkspace`: the home, the settings, the engine), each heard on that
  * socket. Nothing is asked on a timer.
- * What the page derives of a kernel document it looks for, after the browser's own store, in the disk cache of the
- * computer its viewer runs on, and keeps there (`createEngineDerived`).
+ * What the page draws of a kernel document it reads from its viewer, which makes what its disk store lacks
+ * (`createEngineDerived`).
  * `release`: the release the page was built from, which an `.xbf` it writes of a STEP names as its writer.
  */
 export function createWebEngine({ document: page = globalThis.document, WebSocket = globalThis.WebSocket, fetch = globalThis.fetch, release = "" } = {}) {

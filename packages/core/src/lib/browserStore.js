@@ -1,28 +1,25 @@
-// The page's own store of what it derives from a document with the view core -- its memory, then the browser's -- so
-// that a document opened again, another version of it, a preview or a share of the same geometry reads it instead
-// of deriving it again: a part's mesh by its geometry key and tessellation, an element's facts by its part's key, a
-// whole document's structure by its file's version and the name it is read under (`xbfDocument.js`), a drawing by
-// its file's digest. These are the two nearest of the places a kernel
-// document's pieces are looked for in (`derivedStore.js`, which says the others). Every entry is named under the
-// core that made it (`core`, its module's SHA-256), so a core of another build never reads an entry this one made,
-// and an entry of an earlier one ages out.
+// The page's store of bytes it keeps by name -- its memory, then the browser's -- for what a host keeps beside its
+// backend: a host whose fetch the browser's HTTP cache does not see keeps the files of the documents it read (a
+// `CadFileStore`) and the view core's module (`libcad.js`'s `createViewCoreAt`, `keep`) in it. What a page draws of a kernel document is its backend's to make and keep, never
+// this store's. Every entry is named under its store's `name`, so two stores never read each other's entries.
 //
-// The store is IndexedDB, one database for every document, which outlives a reload and a closed tab and is the
+// The store is IndexedDB, one database for every store, which outlives a reload and a closed tab and is the
 // browser's to evict under pressure; within it, entries are let go oldest-used first once they hold more than
 // `budgetBytes`. Where IndexedDB is not there or refuses (a frame of an opaque origin, as the CAD app's in an
-// agent's app; a private window that refuses it; a full disk), the cache is memory only, for the page's life, under
-// one budget for the whole page (every core's cache shares it): everything still works, a reload derives again. A failed read or write is a miss, never an
-// error of the document's.
+// agent's app; a private window that refuses it; a full disk), the store is memory only, for the page's life, under
+// one budget for the whole page (every store shares it): everything still works, a reload fetches again. A failed
+// read or write is a miss, never an error of the document's.
 
 const DATABASE = "cad-view-cache";
 // The record that holds how many bytes the entries hold: in no index, so no eviction ever takes it.
 const TOTAL = "\u0000total";
 const STORE = "entries";
-const VERSION = 1;
+// 2: the database an earlier page kept what it derived of documents in is emptied as it opens (`openDatabase`).
+const VERSION = 2;
 /** What the browser's store holds at most before the oldest-used entries go. */
-export const XBF_CACHE_BUDGET_BYTES = 512 * 2 ** 20;
-/** What the page's memory holds at most, for every cache of the page together, where there is no store (or beside it, for this page's reads). */
-export const XBF_MEMORY_BUDGET_BYTES = 192 * 2 ** 20;
+export const BROWSER_STORE_BUDGET_BYTES = 512 * 2 ** 20;
+/** What the page's memory holds at most, for every store of the page together, where there is no database (or beside it, for this page's reads). */
+export const BROWSER_MEMORY_BUDGET_BYTES = 192 * 2 ** 20;
 // An entry read is marked used again only once its mark is this old: the order entries go in needs no finer one, and
 // a document read again from the store (hundreds of megabytes of parts) writes none of them back to say so.
 const USED_GRAIN_MS = 60 * 60_000;
@@ -62,12 +59,12 @@ function memoryStore(budget) {
   };
 }
 
-// The page's memory of what every core derived: one store under one budget for the page as a whole, however many
-// cores (a client's, a board's) and caches it makes, each entry named by its core (`<core>/...`).
+// The page's memory of what every store keeps: one under one budget for the page as a whole, however many stores it
+// makes, each entry named by its store (`<name>/...`).
 let pageMemory = null;
-const sharedMemory = () => pageMemory || (pageMemory = memoryStore(XBF_MEMORY_BUDGET_BYTES));
-/** How many bytes the page's memory of derived answers holds now (every cache's that shares it). */
-export const xbfMemoryBytes = () => (pageMemory ? pageMemory.bytes : 0);
+const sharedMemory = () => pageMemory || (pageMemory = memoryStore(BROWSER_MEMORY_BUDGET_BYTES));
+/** How many bytes the page's memory holds now (every store's that shares it). */
+export const browserMemoryBytes = () => (pageMemory ? pageMemory.bytes : 0);
 
 const request = (asked) => new Promise((resolve, reject) => {
   asked.onsuccess = () => resolve(asked.result);
@@ -75,7 +72,7 @@ const request = (asked) => new Promise((resolve, reject) => {
 });
 const finished = (transaction) => new Promise((resolve, reject) => {
   transaction.oncomplete = () => resolve();
-  transaction.onabort = transaction.onerror = () => reject(transaction.error || new Error("the cache's transaction failed"));
+  transaction.onabort = transaction.onerror = () => reject(transaction.error || new Error("the store's transaction failed"));
 });
 
 /** The database, opened (made where it is not), or null where this page has none. */
@@ -84,6 +81,8 @@ async function openDatabase(indexedDB) {
   try {
     const opening = indexedDB.open(DATABASE, VERSION);
     opening.onupgradeneeded = () => {
+      // An earlier layout's entries (what pages derived of documents, before their backend made it) are let go whole.
+      if (opening.result.objectStoreNames.contains(STORE)) opening.result.deleteObjectStore(STORE);
       const store = opening.result.createObjectStore(STORE, { keyPath: "key" });
       store.createIndex("used", "used");
     };
@@ -97,19 +96,20 @@ async function openDatabase(indexedDB) {
 }
 
 /**
- * The page's cache of what the core derives. `core` names the module (its SHA-256, or any text that changes with
- * every build of it); `indexedDB` is the browser's (null for memory alone). `now` is the clock, which tests set.
- * @param {{ core: string, indexedDB?: IDBFactory | null, budgetBytes?: number, memoryBytes?: number, now?: () => number }} options
+ * A store of the page's (the module's head says whose). `name` names its entries apart from every other store's;
+ * `indexedDB` is the browser's (null for memory alone); `memoryBytes` 0 keeps nothing in memory. `now` is the clock,
+ * which tests set.
+ * @param {{ name: string, indexedDB?: IDBFactory | null, budgetBytes?: number, memoryBytes?: number, now?: () => number }} options
  */
-export function createXbfCache({ core, indexedDB = globalThis.indexedDB ?? null, budgetBytes = XBF_CACHE_BUDGET_BYTES,
-  memoryBytes = XBF_MEMORY_BUDGET_BYTES, now = Date.now } = {}) {
-  if (!core) throw new Error("a cache of the view core's answers is named by the core that made them");
-  // The page's one memory, unless a budget of its own is asked for (a test's).
-  const memory = memoryBytes === XBF_MEMORY_BUDGET_BYTES ? sharedMemory() : memoryStore(memoryBytes);
+export function createBrowserStore({ name: storeName, indexedDB = globalThis.indexedDB ?? null, budgetBytes = BROWSER_STORE_BUDGET_BYTES,
+  memoryBytes = BROWSER_MEMORY_BUDGET_BYTES, now = Date.now } = {}) {
+  if (!storeName) throw new Error("a browser store is named, so that no other store reads its entries");
+  // The page's one memory, unless a budget of its own is asked for (a test's, or none).
+  const memory = memoryBytes === BROWSER_MEMORY_BUDGET_BYTES ? sharedMemory() : memoryStore(memoryBytes);
   let database = null;
   let opened = null;
   const opening = () => opened || (opened = openDatabase(indexedDB).then(found => (database = found)));
-  const name = (kind, id) => `${core}/${kind}/${id}`;
+  const name = (kind, id) => `${storeName}/${kind}/${id}`;
   const stats = { hits: 0, misses: 0, writes: 0, evicted: 0, store: "pending" };
   opening().then(found => { stats.store = found ? "indexeddb" : "memory"; });
 
@@ -170,7 +170,7 @@ export function createXbfCache({ core, indexedDB = globalThis.indexedDB ?? null,
         await finished(transaction);
         stats.writes += entries.length;
       } catch {
-        // A store that refuses a write (its quota) holds what it held: the write is a miss, never an error.
+        // A database that refuses a write (its quota) holds what it held: the write is a miss, never an error.
       }
     });
     return writing;
@@ -215,10 +215,10 @@ export function createXbfCache({ core, indexedDB = globalThis.indexedDB ?? null,
       for (const { key, value, size } of named) memory.put(key, value, size);
       return writeStored(named);
     },
-    /** The store this cache keeps entries in: "indexeddb", or "memory" where it has none. */
+    /** Where this store keeps its entries: "indexeddb", or "memory" where it has none. */
     async store() { return (await opening()) ? "indexeddb" : "memory"; },
     /** Wait for every write asked for so far (tests, and a page measuring what it wrote). */
     flush: () => writing,
-    close() { memory.drop(`${core}/`); database?.close(); },
+    close() { memory.drop(`${storeName}/`); database?.close(); },
   };
 }

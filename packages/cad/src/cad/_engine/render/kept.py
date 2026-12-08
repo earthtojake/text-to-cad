@@ -169,43 +169,9 @@ def reader_folder(named: bytes) -> str:
     return hashlib.blake2b(named, digest_size=10).hexdigest()
 
 
-def page_reader(module: str) -> str:
-    """The folder the viewer's pages keep what they derived of a document in (``cad._viewer.derived``), under
-    ``parts``: a reader's of its own, named by the module those pages read with (``module``, its SHA-256), which no
-    command reads. Their meshes too, but where a wheel's module made them (``page_meshes``)."""
-    return reader_folder(json.dumps(["page", module]).encode("utf-8"))
-
-
-def page_meshes(module: str, carried: str | None) -> str:
-    """The folder the viewer's pages of module ``module`` keep the meshes they made in: where it is ``carried``, the
-    module cad's wheel carries (built from the same core as its library, ``stills._wheel``), the one named by
-    what decides a mesh's bytes (``mesh_format.meshed_by``, made by the ``wasm`` mesher), which every install whose
-    module meshes the same bytes shares; else -- a checkout's module, built again as its sources change, or another
-    build a viewer was pointed at -- the module's own (``page_reader``)."""
-    from cad._engine.render.stills import _wheel
-
-    if not _wheel() or module != carried:
-        return page_reader(module)
-    return mesher_folder("wasm")
-
-
-def page_structures(module: str, carried: str | None) -> str:
-    """The folder the viewer's pages of module ``module`` keep the structures they made in: where it is ``carried``,
-    the module cad's wheel carries, the one named by what decides a structure's bytes (``structurer_folder``), which
-    the library and every module of the same numbers make alike, so a page of a later release reads the structures
-    an earlier one kept; else -- a checkout's module, or another build a viewer was pointed at -- the module's own
-    (``page_reader``)."""
-    from cad._engine.render.stills import _wheel
-
-    if not _wheel() or module != carried:
-        return page_reader(module)
-    return structurer_folder()
-
-
 def structurer_folder() -> str:
-    """What names the structures a wheel's library and module make (``mesh_format.structured_by``): a folder of the
-    pages' structures (``page_structures``), and what a server that keeps a page's structures names them by
-    (``pieces_json``)."""
+    """What names the structures a wheel's library and module make (``mesh_format.structured_by``): what a server that
+    keeps a page's structures names them by (``pieces_json``)."""
     from cad._engine.mesh_format import structured_by
 
     return reader_folder(json.dumps(structured_by()).encode("utf-8"))
