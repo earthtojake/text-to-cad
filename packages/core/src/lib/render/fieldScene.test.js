@@ -136,3 +136,36 @@ test("a field is measured in millimetres, drawn as its depth for what reads the 
   drawn(scene).onBeforeRender({ getCurrentViewport: target => target.set(0, 0, 10, 10) }, null, camera);
   assert.equal(new THREE.Vector3(0, 0, 0).applyMatrix4(depthMaterial.uniforms.uSceneToView.value).z, -30);
 });
+
+test("a field on screen is a draft while what it shows moves, refined a frame at a time once it is still; the first frame is whole", () => {
+  let time = 0;
+  const scene = buildFieldScene(THREE, payload(), {}, { now: () => time });
+  const owed = [];
+  scene.setFrameRequest(decision => owed.push(decision.refine));
+  const mesh = drawn(scene);
+  const renderer = { getCurrentViewport: target => target.set(0, 0, 800, 500), getRenderTarget: () => null };
+  const camera = new THREE.PerspectiveCamera(50, 1.6, 0.1, 1000);
+  camera.position.set(0, 0, 40);
+  camera.updateMatrixWorld();
+  const draw = () => { time += 16; mesh.onBeforeRender(renderer, null, camera); return mesh.material.uniforms.uStepScale.value; };
+  assert.equal(draw(), 1, "the first frame is the whole picture");
+  assert.equal(draw(), 1, "nothing moved");
+  assert.deepEqual(owed, []);
+  // The camera moves: a draft, a frame owed; still again, refined to the whole picture.
+  camera.position.set(5, 0, 40);
+  camera.updateMatrixWorld();
+  assert.equal(draw(), 0.75);
+  assert.deepEqual([draw(), draw()], [1, 1]);
+  assert.deepEqual(owed, [true]);
+  // A slider moved is the view moving too.
+  scene.setParameter("r", 6);
+  assert.equal(draw(), 0.75);
+  assert.equal(draw(), 1);
+  // A render elsewhere (the ink's depth, a pick) is no frame on screen: the policy is not asked.
+  const before = scene.quality.level;
+  scene.setParameter("r", 7);
+  mesh.onBeforeRender({ ...renderer, getRenderTarget: () => ({}) }, null, camera);
+  assert.equal(scene.quality.level, before);
+  assert.equal(scene.quality.pixelRatioCap(true), 1);
+  assert.equal(scene.quality.pixelRatioCap(false), null);
+});

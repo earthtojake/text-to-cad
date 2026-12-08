@@ -10,6 +10,7 @@ import { TOOL_SHORTCUTS } from "../kit/tools/toolShortcuts.js";
 import { useDeclinedSelectReference, useWorkspaceDocument, workspaceLoadAlert } from "../workspace/useWorkspaceDocument.js";
 import ParametersSection from "../kit/inspector/ParametersSection.jsx";
 import { FIELD_DECLINED_LIVE_COMMANDS, FIELD_TOOL, FIELD_TOOL_MODES } from "./tools.js";
+import FieldQuality from "./FieldQuality.jsx";
 import { useFieldClock } from "./useFieldClock.js";
 import { useFieldParameters } from "./useFieldParameters.js";
 import { useFieldScene } from "./useFieldScene.js";
@@ -70,7 +71,8 @@ function FieldSurface({ view, data }) {
   const strip = [shell.tools.own({ id: FIELD_TOOL.SELECT, label: t("tool.select"), shortcut: TOOL_SHORTCUTS.select, icon: SELECT_ICON }), ...sceneTools.tools];
   return <RendererShell shell={shell} tools={strip} sidebar={null} fileSections={fileSections} promptNotes={parameters.notes}
     subToolbar={sceneTools.subToolbar} references={NO_REFERENCES} referenceChips={NO_REFERENCES} onClearReferences={() => measure.select([])}
-    onSelectPress={sceneTools.onSelectPress} onSelectHover={sceneTools.onSelectHover} viewportOverlay={sceneTools.overlay} />;
+    onSelectPress={sceneTools.onSelectPress} onSelectHover={sceneTools.onSelectHover}
+    viewportOverlay={viewport => <>{sceneTools.overlay(viewport)}<FieldQuality viewport={viewport} scene={scene} /></>} />;
 }
 
 export default function FieldRenderer(props) {

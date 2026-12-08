@@ -17,6 +17,7 @@
 // A field shades itself, by one light of its own.
 
 import { FIELD_SCENE_UNITS } from "../viewer/sceneUnits.js";
+import { createFieldQuality } from "./fieldQuality.js";
 
 export const FIELD_SCHEMA_VERSION = 1;
 
@@ -227,12 +228,13 @@ function texture3d(THREE, described, bytes) {
  * @param {typeof import("three")} THREE
  * @param {object} payload  `GET .../field`'s answer.
  * @param {Record<string, ArrayBuffer>} [textures]  Each texture's raw texels, by its `name`.
+ * @param {{ now?: () => number }} [options]  `now`: the clock the frames' cost is read by, in ms.
  * @returns {import("../viewer/sceneContract.js").KitScene & {
  *   parameters: { name: string, value: number, min: number, max: number }[],
  *   parameterValue: (name: string) => number, setParameter: (name: string, value: number) => boolean,
  *   bodyCount: number }}
  */
-export function buildFieldScene(THREE, payload, textures = {}) {
+export function buildFieldScene(THREE, payload, textures = {}, { now = () => globalThis.performance?.now?.() ?? Date.now() } = {}) {
   assertPayload(payload);
   const [x0, y0, z0, x1, y1, z1] = payload.region;
 
@@ -350,7 +352,27 @@ export function buildFieldScene(THREE, payload, textures = {}) {
     renderer.getCurrentViewport(viewport);
     uniforms.uViewport.value.copy(viewport);
     drawnBy = renderer;
-    if (renderer.getRenderTarget?.() == null) pixelScale = 2 * Math.abs(camera.projectionMatrixInverse.elements[5]) / Math.max(viewport.w, 1);
+    if (renderer.getRenderTarget?.() == null) {
+      pixelScale = 2 * Math.abs(camera.projectionMatrixInverse.elements[5]) / Math.max(viewport.w, 1);
+      // A frame on screen: a draft while anything it shows moves, refined once it is still (`fieldQuality.js`).
+      const decision = quality.frame(viewMoved(camera));
+      uniforms.uStepScale.value = decision.stepScale;
+      if (decision.refine || decision.draftChanged) owed?.(decision);
+    }
+  };
+
+  // What a frame on screen shows, as numbers: the camera, the view's size, the block (time and the sliders) and the
+  // cut. The first frame is the whole picture: a view drawn once (a snapshot) is never a draft.
+  const quality = createFieldQuality({ now });
+  let owed = null;
+  let shown = null;
+  const viewMoved = (camera) => {
+    const numbers = [...camera.matrixWorld.elements, ...camera.projectionMatrix.elements, viewport.x, viewport.y, viewport.z, viewport.w,
+      ...members.flatMap(member => (typeof member.uniform.value === "number" ? [member.uniform.value] : member.uniform.value.toArray())),
+      uniforms.uClipCount.value, ...uniforms.uClip.value.flatMap(plane => plane.toArray())];
+    const moved = shown !== null && (shown.length !== numbers.length || numbers.some((value, index) => value !== shown[index]));
+    shown = numbers;
+    return moved;
   };
 
   // A pick: the one ray marched on the GPU, as the view's pixels are, and read back. The library is GLSL
@@ -433,6 +455,16 @@ export function buildFieldScene(THREE, payload, textures = {}) {
     // A field is shaded by its own fragment, and takes no shadow: the host's looks leave it alone.
     setSurfaceLook() {},
     setShadowReception() {},
+    /** How much of the GPU a frame takes (`fieldQuality.js`): its draft's pixel ratio cap, read by the view. */
+    quality,
+    /**
+     * Who is told a frame is owed: `refine` while a draft is on screen (the next frame refines it), `draftChanged`
+     * when frames' cost moved the draft (its pixel ratio cap with it). Null: no one.
+     * @param {((decision: { refine: boolean, draftChanged: boolean }) => void) | null} request
+     */
+    setFrameRequest(request) {
+      owed = typeof request === "function" ? request : null;
+    },
     dispose() {
       geometry.dispose();
       material.dispose();
