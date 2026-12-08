@@ -149,10 +149,12 @@ registration (RFC 7591) and client metadata documents, authorization with PKCE (
 the browser, the token endpoint (codes, refresh tokens rotated with the one before still good until the next, a
 refresh token that worked once and is refused now ending its grant, and the device grant) and revocation (RFC 7009).
 Its scopes are `cad:read` and `cad:build`; its resources `<ORIGIN>/v1` (the API) and `<ORIGIN>/mcp` (the MCP server).
-A client's address, which limits count by, is the viewer's as CloudFront gives it (`x-viewer-address`), taken only
-from a request that carries the stage's origin secret (`x-cad-origin-secret`, which CloudFront alone adds, and the
-adapter checks and removes), else the HTTP API's (`x-cad-source-ip`, which the adapter sets, in place of any the
-request carried): a caller of the `execute-api` address names no viewer. The pages are plain HTML (their
+Every request carries the stage's origin secret (`x-cad-origin-secret`, which CloudFront alone adds, and the adapter
+checks and removes); one without it did not come through CloudFront (the HTTP API's own `execute-api` address) and is
+refused, 403, on every route, before anything else is read (`function.through_cloudfront`; 503 where the secret
+cannot be read). A client's address, which limits count by, is the viewer's as CloudFront gives it
+(`x-viewer-address`), taken beside the secret alone, else the HTTP API's (`x-cad-source-ip`, which the adapter sets,
+in place of any the request carried). The pages are plain HTML (their
 look is the site's to give), never framed or cached, their forms posting to the service alone.
 
 | Path | Methods | What |
@@ -184,14 +186,16 @@ credential of it is taken; the sweeper deletes the rest (**Deletion and the swee
 **Its secrets** are SSM Parameter Store's SecureString parameters under `/cad-fun/<stage>/` (`github-client-id`,
 `github-client-secret`, `google-client-id`, `google-client-secret`, `email-code-key`), put by
 `scripts/deploy/hosted_aws.py secrets` from the environment, and `origin-secret`, a random value the deploy makes once a
-stage and passes to the stack as the `NoEcho` parameter `OriginSecret`, which CloudFront sends the HTTP API as
-`x-cad-origin-secret`. The function reads them once an instance, at its first need of them; a provider without both of
-its secrets is not offered, and no code is mailed without the key. Nothing secret is in the stack's outputs, the
-function's environment, the package, a log or the repository. A failed read breaks only what needs a secret (a
-provider's round trip, a code mailed: `500`; `/signin` then offers no provider, and no viewer's address is believed):
-the metadata, a token's check and the rest answer as before. The service's origins (`ORIGIN`, the authorization
-server's issuer, and `MCP_ORIGIN`) are the function's environment, from the stack's parameter `Origin`, which the
-deploy script sets to CloudFront's address (a domain's, once there is one).
+stage and passes to the stack as the `NoEcho` parameter `OriginSecret`, which CloudFront sends both APIs as
+`x-cad-origin-secret`. The function reads them once an instance, at its first need of them (the events function, which
+signs no one in, reads `origin-secret` alone, `ORIGIN_SECRET_PARAMETER`); a provider without both of its secrets is not
+offered, and no code is mailed without the key. Nothing secret is in the stack's outputs, the function's environment,
+the package, a log or the repository. A failed read breaks only what needs a secret (a provider's round trip, a code
+mailed: `500`), but the origin secret every request is checked against is one of them, so while they cannot be read
+every route answers 503, to be asked again. The service's origins (`ORIGIN`, the authorization server's issuer, and
+`MCP_ORIGIN`) are the function's environment, from the stack's parameter `Origin`, which the deploy script sets to
+CloudFront's address, or to `https://<Domain>` with `--domain` (the stack's own default, where `Origin` is empty: **A
+stage's own domain**).
 
 ## The event socket
 
@@ -216,10 +220,10 @@ own origin), with `cad:read`: 401 for no one, 403 for a suspended account (whose
 credential without `cad:read`; then an address that names nothing but `token` (400); then a browser's `Origin`, which
 must be the service's own by the local rule (403: its host and port are the `Host` asked, or the first
 `X-Forwarded-Host`, which CloudFront's function sets), which is what holds a cookie to the service's own pages. The
-handshake renews no session (the page's other requests do). It reads no viewer's address and no origin secret: the
-socket counts no limit by address, so CloudFront sends neither to the WebSocket API, and the function drops both
-should a caller send them. A caller of the WebSocket API's own address is held to the same gates; a browser's page
-there sends no cookie of the service's and cannot name the service's host. With no credential the hosted handshake
+handshake renews no session (the page's other requests do). Before every gate, the handshake must carry the origin
+secret (the events origin's custom header, as the HTTP API's): one without it did not come through CloudFront (the
+WebSocket API's own `execute-api` address) and is refused 403. It reads no viewer's address: the socket counts no
+limit by address, so CloudFront sends none, and the function drops one, and the secret, before who is asking. With no credential the hosted handshake
 is refused 401, where the local one is refused 403 ("engine token required"): the page's client reads both as
 refused. A refused handshake is answered with the gate's status and its
 `{"error", "hint"}` (its headers are API Gateway's: a 401's `WWW-Authenticate` does not reach the caller), and never
@@ -986,15 +990,16 @@ lifecycle rules, CORS for reads and uploads), the tables (deletion protection an
 function, its log (two weeks), its role (it reads the accounts' bytes, the site and the tables; it writes the
 accounts' bytes, by the links it signs and as the MCP server, their documents, feed and settings, and the MCP
 server's views, and nothing else)
-and the HTTP API in front of it (one `$default` route to the function; its own `execute-api` address answers as
-CloudFront's does, every route asking who calls); the sign-in section, marked apart: sign-in's four tables, what the
+and the HTTP API in front of it (one `$default` route to the function; its own `execute-api` address is refused 403
+on every route, as it carries no origin secret); the sign-in section, marked apart: sign-in's four tables, what the
 API function may do beside its reads (write sign-in's tables and the tokens table, call the sweeper, read its secrets'
 path, and mail from `MailFrom` alone: it deletes no byte); the sweeper's section: its function, log and role (it reads
 and deletes an account's rows, each table by its key or index, its bytes under `accounts/`, closes its sockets and
 calls itself again, and nothing else), and the hourly rule that calls it; the event socket's section: the WebSocket
 API, its three routes and its stage, the events function, the connections table, the feed table's stream and the
 publisher it calls, each function with a log and a role of its own (the events function's reads who is asking as the
-API function does, and holds no secret); the CAD functions' section, marked apart: the image's repository and the
+API function does, counts the account's requests as it does, and holds the origin secret alone); the CAD functions'
+section, marked apart: the image's repository and the
 tasks table (both there from the first step), what the API function may do for a task (ask either function, and
 sign, read and clear what is under a task's prefix; a task's commit is the API's own), and, once the stack is given
 an image (`ImageUri`): the `finish` function, the network (a VPC, two private subnets, one route table, the gateway
@@ -1003,15 +1008,35 @@ does in their name, and each one's invocation settings (no retry; an invocation 
 every end sent to `finish`); and CloudFront: the static site from `site/` through an origin access
 control, the default (its landing page at `/` by the function `SiteRequest`, its pages' headers by a response-headers
 policy, the viewer's files under `/assets/*` and `/libcad/*` by another: **The static site**); `/api/events` through its own CloudFront function, a handshake to the WebSocket API and
-anything else to the HTTP API; `/api/*`, `/p/*` and sign-in's paths (`/signin*`, `/signout`, `/device*`, `/account`,
+anything else to the HTTP API, both origins with the origin secret; `/api/*`, `/p/*` and sign-in's paths (`/signin*`, `/signout`, `/device*`, `/account`,
 `/oauth/*`, `/.well-known/*`, `/v1/*`, `/mcp`) and the viewer's page at `/home` from the HTTP API, never cached, every header but `Host` sent on, and a
 CloudFront function that sends the host a viewer asked for as `x-forwarded-host`, which the links name, and the
 viewer's address as `x-viewer-address`, beside the origin secret, the HTTP API's origin's own header, which vouches for
 it. The stack is made in two steps (its bucket first, since the function's package is kept in that bucket and the
 template is read from it; then everything). The API function is told the tasks table and, where the stack has them, the two functions (`TASKS_TABLE`,
 `BUILD_FUNCTION`, `READ_FUNCTION`): without them it offers no task and lists no CAD tool. Nothing in the stack costs
-anything while it is not used, but what its bucket, its tables and its repository keep. A later stage adds a custom
-domain (CloudFront's aliases and certificate) beside these, behind a parameter.
+anything while it is not used, but what its bucket, its tables and its repository keep.
+
+**A stage's own domain.** The stack's `Domain` (one host: no `www`, no other) and `CertificateArn` (its ACM
+certificate, in us-east-1, issued) together make it the distribution's one alias, with that certificate by SNI and TLS
+1.2 at least (`TLSv1.2_2021`), and `https://<Domain>` the origin where `Origin` is empty; either empty, CloudFront's own
+address is the service's, as before. With a domain the service answers at one address: each viewer-request function
+(`SiteRequest`, which every path of the site's now runs, `ForwardedHost`, `EventsRequest`) first holds a request to it
+(`canonical`): one asked of CloudFront's own `*.cloudfront.net` address is sent to the domain, 308 with the same path
+and query, where it is a read (`GET`, `HEAD`), and refused 403 where it is not (a change, a sign-in's form, an agent's
+MCP call are made again at the domain, never carried there with their credentials). The outputs' `Address` is then
+the domain's, and `DistributionAddress` CloudFront's own (its DNS record's target). The deploy script's `certificate`
+requests the certificate (DNS validation) and prints its record, `mail` makes the domain's SES identity (Easy DKIM)
+and prints its three records, and `deploy --domain` names both to the stack once the certificate is issued; none of
+them creates a DNS record, which is the DNS host's ([apps/hosted/aws/README.md](../../apps/hosted/aws/README.md), **A
+stage on its own domain**, is the runbook). Moving a stage from CloudFront's address to its domain: a browser's
+session (`cad_session`, its host's alone, no `Domain` attribute) is not sent to the new host, so a browser signs in
+again there (its session at the old one ends as it would); a personal token works at either; an OAuth grant is bound
+to the resources of the origin it was made for (`<origin>/v1`, `<origin>/mcp`), so an access token from before is
+refused at the domain (401, its `WWW-Authenticate` naming the domain's metadata), its refresh token answers
+`invalid_grant`, and the client (an MCP client, `cad login`) authorizes again; an MCP client registered at the old
+address is added again at `https://<Domain>/mcp`, as its calls there are refused; a document's link at the old host
+is sent to the domain.
 
 *The template's size.* CloudFormation takes a template of 51,200 bytes with a request, and of 1 MB from a bucket. The
 template is 71.5 KB as it is read, a quarter of it the comments that say what each resource is for, and 53.4 KB
@@ -1128,6 +1153,7 @@ functions' side run by their own handler with a command that stands in for `cad`
   ([ABUSE.md](../../apps/hosted/ABUSE.md)).
 - A rate limit in front of CloudFront: what CloudFront serves from its cache or the bucket (the static site, the
   viewer's files) and the bucket's own links are limited by nothing of the service's (**Moderation**, its cost).
-- A custom domain.
+- A stage's domain proven end to end: the alias, its certificate and the canonical address need a domain of the
+  owner's (the functions' code is proven in Node and by CloudFront's own test of a function, the rest on fakes).
 - An index of the documents that name each byte, which a sweep of an account of very many documents would need (each
   run reads all of an account's documents).

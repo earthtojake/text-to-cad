@@ -18,8 +18,10 @@
 #
 # A stack is made in two steps, because the function's package is kept in the stack's own bucket: first the bucket
 # alone (the deploy script cuts this file to it); then, the package uploaded to deploy/, everything (with no CodeKey,
-# the tables and the repository alone; the CAD functions where ImageUri names their image). A later stage adds a
-# custom domain (CloudFront's aliases and certificate) beside these, behind its own parameter. The deploy script
+# the tables and the repository alone; the CAD functions where ImageUri names their image). A stage on its own domain
+# (Domain, with CertificateArn: CloudFront's alias and certificate) answers there alone: CloudFront's own address sends
+# a read there and refuses the rest, and neither API answers a request that did not come through CloudFront (the
+# origin secret: cad_fun/function.py). Without them, CloudFront's address is the service's. The deploy script
 # sends this file without its comments, through the bucket: it is larger than the 51,200 bytes CloudFormation takes
 # with a request. docs/design/hosted.md says what each part is for.
 
@@ -43,8 +45,23 @@ Parameters:
     Type: String
     Default: ""
     Description: >-
-      The service's origin (https://<host>, no slash): the authorization server's issuer and the API's base. Empty, the
-      origin each request names; the deploy script sets it to CloudFront's address once there is one.
+      The service's origin (https://<host>, no slash): the authorization server's issuer and the API's base. Empty,
+      https://<Domain> where the stage has one, else the origin each request names; the deploy script sets it to
+      CloudFront's address once there is one, or to https://<Domain> with --domain.
+  Domain:
+    Type: String
+    Default: ""
+    AllowedPattern: "([a-z0-9]([a-z0-9-]{0,61}[a-z0-9])?\\.)+[a-z]{2,63}|"
+    Description: >-
+      The stage's own host (one, no www), whose certificate CertificateArn is: CloudFront's alias, and the one address
+      the service answers at. Empty, CloudFront's own address is the service's.
+  CertificateArn:
+    Type: String
+    Default: ""
+    AllowedPattern: "arn:aws:acm:us-east-1:[0-9]{12}:certificate/[0-9a-f-]+|"
+    Description: >-
+      The ACM certificate of Domain, in us-east-1 (where CloudFront reads them), issued: hosted_aws.py certificate
+      requests it and deploy --domain finds it. Empty with Domain: no alias.
   MailFrom:
     Type: String
     Default: ""
@@ -112,6 +129,8 @@ Conditions:
   HasOriginSecret: !Not [!Equals [!Ref OriginSecret, ""]]
   HasReportsTo: !And [!Condition HasCode, !Not [!Equals [!Ref ReportsTo, ""]]]
   HasWork: !And [!Condition HasCode, !Not [!Equals [!Ref ImageUri, ""]]]  # the CAD functions
+  HasOrigin: !Not [!Equals [!Ref Origin, ""]]
+  HasDomain: !And [!Not [!Equals [!Ref Domain, ""]], !Not [!Equals [!Ref CertificateArn, ""]]]
   HasApiConcurrency: !Not [!Equals [!Ref ApiConcurrency, 0]]
 
 Resources:
@@ -362,8 +381,8 @@ Resources:
           CODES_TABLE: !Ref Codes
           OAUTH_TABLE: !Ref OAuth
           VIEWS_TABLE: !Ref Views
-          ORIGIN: !Ref Origin
-          MCP_ORIGIN: !Ref Origin
+          ORIGIN: !If [HasOrigin, !Ref Origin, !If [HasDomain, !Sub "https://${Domain}", ""]]
+          MCP_ORIGIN: !If [HasOrigin, !Ref Origin, !If [HasDomain, !Sub "https://${Domain}", ""]]
           SECRETS_PATH: !Sub /cad-fun/${Stage}/
           MAIL_FROM: !Ref MailFrom
           SWEEPER_FUNCTION: !Sub cad-fun-${Stage}-sweeper
@@ -884,8 +903,9 @@ Resources:
       RetentionInDays: 14
 
   # What a handshake and a watch read (who is asking: a personal token, whose last use it notes, an access token, a
-  # session, an account's suspension; the account's documents and its feed), the connections it keeps, and a message
-  # said to a connection of this API's. No secret: a handshake needs none.
+  # session, an account's suspension; the account's documents and its feed), the account's requests it counts (the
+  # codes table, as the API function does), the connections it keeps, and a message said to a connection of this
+  # API's. Of the stage's secrets, the origin secret alone: a handshake without it did not come through CloudFront.
   EventsRole:
     Type: AWS::IAM::Role
     Condition: HasCode
@@ -917,6 +937,12 @@ Resources:
               - Effect: Allow
                 Action: dynamodb:UpdateItem  # a personal token's last use
                 Resource: !GetAtt Tokens.Arn
+              - Effect: Allow
+                Action: [dynamodb:UpdateItem, dynamodb:PutItem]  # the account's requests counted (limits)
+                Resource: !GetAtt Codes.Arn
+              - Effect: Allow
+                Action: ssm:GetParameter
+                Resource: !Sub "arn:${AWS::Partition}:ssm:${AWS::Region}:${AWS::AccountId}:parameter/cad-fun/${Stage}/origin-secret"
               - Effect: Allow
                 Action: dynamodb:BatchGetItem  # the documents a watch names, read together
                 Resource: !GetAtt Documents.Arn
@@ -958,8 +984,9 @@ Resources:
           SESSIONS_TABLE: !Ref Sessions
           CODES_TABLE: !Ref Codes
           OAUTH_TABLE: !Ref OAuth
-          ORIGIN: !Ref Origin
-          MCP_ORIGIN: !Ref Origin
+          ORIGIN_SECRET_PARAMETER: !Sub /cad-fun/${Stage}/origin-secret
+          ORIGIN: !If [HasOrigin, !Ref Origin, !If [HasDomain, !Sub "https://${Domain}", ""]]
+          MCP_ORIGIN: !If [HasOrigin, !Ref Origin, !If [HasDomain, !Sub "https://${Domain}", ""]]
 
   PublisherLog:
     Type: AWS::Logs::LogGroup
@@ -1040,8 +1067,8 @@ Resources:
           SESSIONS_TABLE: !Ref Sessions
           CODES_TABLE: !Ref Codes
           OAUTH_TABLE: !Ref OAuth
-          ORIGIN: !Ref Origin
-          MCP_ORIGIN: !Ref Origin
+          ORIGIN: !If [HasOrigin, !Ref Origin, !If [HasDomain, !Sub "https://${Domain}", ""]]
+          MCP_ORIGIN: !If [HasOrigin, !Ref Origin, !If [HasDomain, !Sub "https://${Domain}", ""]]
 
   # The feed's stream, read as soon as a change is written (no waiting for a batch to fill): each change written (a
   # row the table's TTL takes is none), an account's in order; a batch that fails is tried twice more, then dropped (a
@@ -1077,20 +1104,42 @@ Resources:
       FunctionConfig:
         Comment: /api/events upgraded goes to the WebSocket API's stage, else to the API function
         Runtime: cloudfront-js-2.0
-      FunctionCode: |
-        import cf from 'cloudfront';
-        function handler(event) {
-          var request = event.request;
-          request.headers['x-forwarded-host'] = {value: request.headers.host.value};
-          if (request.headers['sec-websocket-key']) {
-            delete request.headers['x-viewer-address'];
-            request.uri = '/events';
-          } else {
-            request.headers['x-viewer-address'] = {value: event.viewer.ip};
-            cf.selectRequestOriginById('api');
+      FunctionCode: !Sub
+        - |
+          import cf from 'cloudfront';
+          var CANONICAL = '${Canonical}';
+          function canonical(request) {
+            if (!CANONICAL || request.headers.host.value === CANONICAL) return null;
+            if (request.method !== 'GET' && request.method !== 'HEAD') {
+              return {statusCode: 403, statusDescription: 'Forbidden', headers: {'cache-control': {value: 'no-store'}}};
+            }
+            var query = [];
+            for (var name in request.querystring) {
+              var field = request.querystring[name];
+              var values = field.multiValue ? field.multiValue : [field];
+              for (var i = 0; i < values.length; i++) {
+                query.push(values[i].value === '' ? name : name + '=' + values[i].value);
+              }
+            }
+            var location = 'https://' + CANONICAL + request.uri + (query.length ? '?' + query.join('&') : '');
+            return {statusCode: 308, statusDescription: 'Permanent Redirect',
+                    headers: {location: {value: location}, 'cache-control': {value: 'no-store'}}};
           }
-          return request;
-        }
+          function handler(event) {
+            var request = event.request;
+            var elsewhere = canonical(request);
+            if (elsewhere) return elsewhere;
+            request.headers['x-forwarded-host'] = {value: request.headers.host.value};
+            if (request.headers['sec-websocket-key']) {
+              delete request.headers['x-viewer-address'];
+              request.uri = '/events';
+            } else {
+              request.headers['x-viewer-address'] = {value: event.viewer.ip};
+              cf.selectRequestOriginById('api');
+            }
+            return request;
+          }
+        - Canonical: !If [HasDomain, !Ref Domain, ""]
 
   # --- the CAD functions ---------------------------------------------------------------------------------------------
   # What runs a task (service/cad_fun/tasks.py): a build of a model from its code, and the command's verbs on a
@@ -1447,6 +1496,10 @@ Resources:
   # The address the function is asked for, which a link it answers names (CloudFront sends the function its own host),
   # and the address the viewer asked from, which sign-in's limits count by (the HTTP API sees CloudFront's); the
   # function takes that address only with the origin secret CloudFront adds (the api origin's custom header).
+  # With a domain, each viewer-request function first holds the request to the one address (canonical): one asked of
+  # CloudFront's own address is sent to the domain, 308 with the same path and query, where it is a read (GET, HEAD),
+  # and refused, 403, where it is not (a change, or an agent's MCP call, is made again at the domain, never carried
+  # there with its credential). The same lines in each function: a function is its own code alone.
   ForwardedHost:
     Type: AWS::CloudFront::Function
     Condition: HasCode
@@ -1456,13 +1509,35 @@ Resources:
       FunctionConfig:
         Comment: The host a viewer asked for, as x-forwarded-host, and its address, as x-viewer-address
         Runtime: cloudfront-js-2.0
-      FunctionCode: |
-        function handler(event) {
-          var request = event.request;
-          request.headers['x-forwarded-host'] = {value: request.headers.host.value};
-          request.headers['x-viewer-address'] = {value: event.viewer.ip};
-          return request;
-        }
+      FunctionCode: !Sub
+        - |
+          var CANONICAL = '${Canonical}';
+          function canonical(request) {
+            if (!CANONICAL || request.headers.host.value === CANONICAL) return null;
+            if (request.method !== 'GET' && request.method !== 'HEAD') {
+              return {statusCode: 403, statusDescription: 'Forbidden', headers: {'cache-control': {value: 'no-store'}}};
+            }
+            var query = [];
+            for (var name in request.querystring) {
+              var field = request.querystring[name];
+              var values = field.multiValue ? field.multiValue : [field];
+              for (var i = 0; i < values.length; i++) {
+                query.push(values[i].value === '' ? name : name + '=' + values[i].value);
+              }
+            }
+            var location = 'https://' + CANONICAL + request.uri + (query.length ? '?' + query.join('&') : '');
+            return {statusCode: 308, statusDescription: 'Permanent Redirect',
+                    headers: {location: {value: location}, 'cache-control': {value: 'no-store'}}};
+          }
+          function handler(event) {
+            var request = event.request;
+            var elsewhere = canonical(request);
+            if (elsewhere) return elsewhere;
+            request.headers['x-forwarded-host'] = {value: request.headers.host.value};
+            request.headers['x-viewer-address'] = {value: event.viewer.ip};
+            return request;
+          }
+        - Canonical: !If [HasDomain, !Ref Domain, ""]
 
   # The static site's front page: a browser signed in (its session's cookie, which no page's script can read) goes to
   # its home; any other is shown the landing page. Decided here, before the cache,
@@ -1476,18 +1551,40 @@ Resources:
       FunctionConfig:
         Comment: / is the landing page, or the home for a browser signed in
         Runtime: cloudfront-js-2.0
-      FunctionCode: |
-        function handler(event) {
-          var request = event.request;
-          if (request.uri === '/' || request.uri === '/index.html') {
-            if (request.cookies.cad_session) {
-              return {statusCode: 302, statusDescription: 'Found',
-                      headers: {location: {value: '/home'}, 'cache-control': {value: 'no-store'}}};
+      FunctionCode: !Sub
+        - |
+          var CANONICAL = '${Canonical}';
+          function canonical(request) {
+            if (!CANONICAL || request.headers.host.value === CANONICAL) return null;
+            if (request.method !== 'GET' && request.method !== 'HEAD') {
+              return {statusCode: 403, statusDescription: 'Forbidden', headers: {'cache-control': {value: 'no-store'}}};
             }
-            request.uri = '/landing.html';
+            var query = [];
+            for (var name in request.querystring) {
+              var field = request.querystring[name];
+              var values = field.multiValue ? field.multiValue : [field];
+              for (var i = 0; i < values.length; i++) {
+                query.push(values[i].value === '' ? name : name + '=' + values[i].value);
+              }
+            }
+            var location = 'https://' + CANONICAL + request.uri + (query.length ? '?' + query.join('&') : '');
+            return {statusCode: 308, statusDescription: 'Permanent Redirect',
+                    headers: {location: {value: location}, 'cache-control': {value: 'no-store'}}};
           }
-          return request;
-        }
+          function handler(event) {
+            var request = event.request;
+            var elsewhere = canonical(request);
+            if (elsewhere) return elsewhere;
+            if (request.uri === '/' || request.uri === '/index.html') {
+              if (request.cookies.cad_session) {
+                return {statusCode: 302, statusDescription: 'Found',
+                        headers: {location: {value: '/home'}, 'cache-control': {value: 'no-store'}}};
+              }
+              request.uri = '/landing.html';
+            }
+            return request;
+          }
+        - Canonical: !If [HasDomain, !Ref Domain, ""]
 
   # The security headers of the static site's front pages (the landing page, the install guide, the terms, the privacy
   # policy, the rules): their own files alone, a script of the site's and no inline
@@ -1554,6 +1651,13 @@ Resources:
         IPV6Enabled: true
         PriceClass: PriceClass_100
         DefaultRootObject: landing.html
+        # The stage's own host, where it has one: its one alias (no www, no other host), and its certificate, by SNI,
+        # TLS 1.2 at least. Without, CloudFront's own address and certificate.
+        Aliases: !If [HasDomain, [!Ref Domain], !Ref AWS::NoValue]
+        ViewerCertificate: !If
+          - HasDomain
+          - {AcmCertificateArn: !Ref CertificateArn, SslSupportMethod: sni-only, MinimumProtocolVersion: TLSv1.2_2021}
+          - !Ref AWS::NoValue
         Origins:
           - Id: site
             DomainName: !GetAtt Bucket.RegionalDomainName
@@ -1562,7 +1666,8 @@ Resources:
             S3OriginConfig: {OriginAccessIdentity: ""}
           - Id: api
             DomainName: !Sub "${HttpApi}.execute-api.${AWS::Region}.${AWS::URLSuffix}"
-            # The sign-in section's: what vouches for x-viewer-address, which the HTTP API's own address cannot.
+            # What says a request came through CloudFront (the function refuses one without it: no caller may use the
+            # HTTP API's own address), and so vouches for x-viewer-address.
             OriginCustomHeaders: !If
               - HasOriginSecret
               - [{HeaderName: x-cad-origin-secret, HeaderValue: !Ref OriginSecret}]
@@ -1572,6 +1677,11 @@ Resources:
               OriginSSLProtocols: [TLSv1.2]
           - Id: events  # the event socket's WebSocket API
             DomainName: !Sub "${EventsApi}.execute-api.${AWS::Region}.${AWS::URLSuffix}"
+            # The same secret: a handshake without it did not come through CloudFront, and is refused.
+            OriginCustomHeaders: !If
+              - HasOriginSecret
+              - [{HeaderName: x-cad-origin-secret, HeaderValue: !Ref OriginSecret}]
+              - !Ref AWS::NoValue
             CustomOriginConfig:
               OriginProtocolPolicy: https-only
               OriginSSLProtocols: [TLSv1.2]
@@ -1596,6 +1706,8 @@ Resources:
             AllowedMethods: [GET, HEAD]
             CachePolicyId: 658327ea-f89d-4fab-a63d-7e88639e58f6  # Managed-CachingOptimized
             ResponseHeadersPolicyId: !Ref ViewerAssetsHeaders
+            FunctionAssociations:  # the one address (SiteRequest's canonical; its / alone is the landing page's)
+              - {EventType: viewer-request, FunctionARN: !GetAtt SiteRequest.FunctionMetadata.FunctionARN}
           # The view core, where the viewer's build carries it: its worker and its WebAssembly, under the same policy.
           - PathPattern: /libcad/*
             TargetOriginId: site
@@ -1604,6 +1716,8 @@ Resources:
             AllowedMethods: [GET, HEAD]
             CachePolicyId: 658327ea-f89d-4fab-a63d-7e88639e58f6  # Managed-CachingOptimized
             ResponseHeadersPolicyId: !Ref ViewerAssetsHeaders
+            FunctionAssociations:  # the one address (SiteRequest's canonical; its / alone is the landing page's)
+              - {EventType: viewer-request, FunctionARN: !GetAtt SiteRequest.FunctionMetadata.FunctionARN}
           # The API and the viewer's page: never cached, every header but Host sent on (Authorization among them).
           # The event socket, before the API's other paths: the upgrade passed to the WebSocket API (EventsRequest).
           - PathPattern: /api/events
@@ -1784,5 +1898,9 @@ Outputs:
     Value: !GetAtt HttpApi.ApiEndpoint
   Address:
     Condition: HasCode
-    Description: The service's address, CloudFront's
+    Description: The service's address, its domain's where it has one, else CloudFront's
+    Value: !If [HasDomain, !Sub "https://${Domain}", !Sub "https://${Distribution.DomainName}"]
+  DistributionAddress:
+    Condition: HasCode
+    Description: CloudFront's own address (with a domain, it sends a read to the domain and refuses the rest)
     Value: !Sub "https://${Distribution.DomainName}"
