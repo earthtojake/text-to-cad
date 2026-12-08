@@ -151,8 +151,7 @@ scripts/deploy/hosted_aws.py site-build --origin <the stage's origin> --out tmp/
 scripts/deploy/hosted_aws.py site --stage staging --built tmp/built/site                     # the role
 ```
 
-The viewer's page is built without the view core's module (`CAD_VIEWCORE` unset): the service draws a document from
-pieces it makes, and the page reads the module only for a parameter's preview, which the service runs none of.
+The viewer's page draws a document from the pieces the service makes of it; nothing of it is read in the page.
 
 ### Who may deploy
 

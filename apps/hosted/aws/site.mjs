@@ -14,7 +14,7 @@
 //     (`brand/`, `favicon.ico`). What the pages say of connecting an agent names this stage's origin: its MCP server
 //     at `<origin>/mcp`, and the command that signs a computer in to it;
 //   * the viewer's page, the computer's own (apps/web's build): its `index.html`, which the function serves at /home
-//     and /p/<id> (cad_fun/page.py), and its files (`assets/`, and `libcad/` where the build carries the view core);
+//     and /p/<id> (cad_fun/page.py), and its files (`assets/`);
 //   * the CAD app's page the MCP server mounts (apps/mcp's build: `mcp/shell.html`, `mcp/app.js`).
 //
 // A file named by its content is kept for good; the pictures a day; a page, and anything else
