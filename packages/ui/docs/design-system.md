@@ -199,7 +199,8 @@ blue-grey in dark, over a canvas a step deeper in each.
   buttons stand on the balls.
 - **Preview's chrome takes its backdrop's scheme**: its bar, playbar and cover follow Preview's Background where that
   is at least 50% opaque, else the viewport's canvas (`backdropScheme`). The bar is the navbar's row with no surface (no
-  fill, blur or rule: the picture runs under it), its hover and open fills a wash of its ink (the foreground at 10%);
+  fill, blur or rule: the picture runs under it), its controls in the foreground rather than muted (on no surface the
+  muted ink fell under 4.5:1), its hover and open fills a wash of its ink (the foreground at 10%);
   the playbar is the strip's surface. Its Background and Floor default to the model area's
   cool greys ([render-mode.md](render-mode.md#rendering-costs-and-camera-behavior)). Why: Preview is the same app
   presenting the model, not a second scheme.

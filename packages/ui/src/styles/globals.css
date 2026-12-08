@@ -150,9 +150,13 @@
 }
 [data-panel-overlay="docked"] { border-right: 1px solid var(--border); }
 /* Preview's bar (`PreviewChrome.jsx`) has no surface: the picture runs under it, and its ink is its backdrop's (its
- * `.light` or `.dark` scope). Its hover and open fills are a wash of that ink, as the panel's are over its frost: the
- * opaque accent a step off the backdrop's grey all but vanished on it. */
-[data-preview-bar], [data-preview-bar]:is(.light, .dark) { --accent: color-mix(in oklab, var(--foreground) 10%, transparent); }
+ * `.light` or `.dark` scope). With no surface to lift them, its controls take the foreground, not the muted ink (which
+ * fell under 4.5:1 on the light backdrop); its hover and open fills are a wash of that ink, as the panel's are over its
+ * frost: the opaque accent a step off the backdrop's grey all but vanished on it. */
+[data-preview-bar], [data-preview-bar]:is(.light, .dark) {
+  --muted-foreground: var(--foreground);
+  --accent: color-mix(in oklab, var(--foreground) 10%, transparent);
+}
 /* The accent fills inside the panel (a tab's and a row's hover and cursor, the open tab) are washes of the text's own
  * colour over the frost: the opaque accent a step off the sidebar's colour could all but vanish into a frost lifted by
  * a light model under it. */

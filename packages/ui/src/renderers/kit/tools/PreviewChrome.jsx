@@ -182,7 +182,8 @@ export default function PreviewChrome({ active, name = "", controls = null, pane
 // surface, no blur and no rule: the picture runs under it to the view's top edge, as a presentation does. Its ink is the
 // backdrop's (`scheme`), so it reads on the backdrop as the navbar's does on the navbar; its hover and open fills are a
 // wash of that ink (`globals.css`), which reads on any backdrop. The only part of the frame that redraws as it comes and
-// goes. The name is the navbar's, in the foreground; its controls the navbar's, muted.
+// goes. The name is the navbar's, in the foreground; its controls the navbar's, in the foreground too (`globals.css`:
+// with no surface under them the muted ink was too faint).
 function PreviewBar({ name, controls, idle, scheme }) {
   const shown = usePreviewShown(idle);
   const reach = shown ? "pointer-events-auto" : "pointer-events-none";

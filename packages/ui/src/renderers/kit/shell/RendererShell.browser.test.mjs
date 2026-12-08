@@ -1743,7 +1743,7 @@ test('three tabs and the search fit the 216px panel with no fade; four scroll si
     await scrolled(viewport => viewport.scrollLeft === 0);
     let at = await strip();
     assert.ok(at.room > 0, `the four tabs overflow at ${width}px: ${JSON.stringify(at)}`);
-    assert.deepEqual([at.fades, /linear-gradient/.test(at.mask), /transparent\)$/.test(at.mask), /^linear-gradient\(to right, rgb\(0, 0, 0\)/.test(at.mask)], [[false, true], true, true, true], JSON.stringify(at));
+    assert.deepEqual([at.fades, /linear-gradient/.test(at.mask), /(transparent|rgba\(0, 0, 0, 0\))\)$/.test(at.mask), /^linear-gradient\(to right, rgb\(0, 0, 0\)/.test(at.mask)], [[false, true], true, true, true], JSON.stringify(at));
     // A mouse's wheel (up and down) scrolls it sideways, to its end: then only the left edge fades.
     const rect = await pane.locator('[data-flat-panel-tab-row]').boundingBox();
     await page.mouse.move(rect.x + rect.width / 2, rect.y + rect.height / 2);
@@ -1754,12 +1754,18 @@ test('three tabs and the search fit the 216px panel with no fade; four scroll si
     await scrolled(viewport => viewport.scrollLeft >= viewport.scrollWidth - viewport.clientWidth - 0.5);
     await page.waitForFunction(() => !document.querySelector('[data-testid="one"] [data-flat-panel-tab-row]').hasAttribute('data-fade-end'));
     at = await strip();
-    assert.deepEqual([at.fades, /^linear-gradient\(to right, transparent/.test(at.mask)], [[true, false], true], JSON.stringify(at));
-    // A finger's swipe to the right scrolls it back to its start: no fade.
+    assert.deepEqual([at.fades, /^linear-gradient\(to right, (transparent|rgba\(0, 0, 0, 0\)),/.test(at.mask)], [[true, false], true], JSON.stringify(at));
+    // A finger's swipe to the right scrolls it back to its start: no fade. (The browser's own touch input, step by step.)
     const touch = await page.context().newCDPSession(page);
-    await touch.send('Input.synthesizeScrollGesture', { x: Math.round(rect.x + rect.width / 2), y: Math.round(rect.y + rect.height / 2), xDistance: 400, yDistance: 0,
-      gestureSourceType: 'touch', speed: 2000 });
+    await touch.send('Emulation.setTouchEmulationEnabled', { enabled: true, maxTouchPoints: 1 });
+    const y = Math.round(rect.y + rect.height / 2);
+    await touch.send('Input.dispatchTouchEvent', { type: 'touchStart', touchPoints: [{ x: Math.round(rect.x + 16), y }] });
+    for (let step = 1; step <= 12; step += 1) {
+      await touch.send('Input.dispatchTouchEvent', { type: 'touchMove', touchPoints: [{ x: Math.round(rect.x + 16 + step * 10), y }] });
+    }
+    await touch.send('Input.dispatchTouchEvent', { type: 'touchEnd', touchPoints: [] });
     await scrolled(viewport => viewport.scrollLeft === 0);
+    await touch.send('Emulation.setTouchEmulationEnabled', { enabled: false });
     await page.waitForFunction(() => !document.querySelector('[data-testid="one"] [data-flat-panel-tab-row]').hasAttribute('data-fade-start'));
     assert.deepEqual((await strip()).fades, [false, true], 'swiped back to its start');
     await touch.detach();
