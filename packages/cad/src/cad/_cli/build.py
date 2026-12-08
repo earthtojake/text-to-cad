@@ -14,12 +14,14 @@ each, ``FILE.py::name``, is printed one a line and nothing is built (exit 2, ``u
 its models is refused in one line naming them (exit 2, ``invalid_argument``). One model a call: each model is
 built by a call of its own.
 
-``cad build --remote FILE.py[::MODEL] [--name NAME] [--json]`` builds it on the remote instead, as the signed-in
-account (``cad._cli.remote.build``): the module's text is sent, built there in the remote's own environment, and its
-report said as here, then the document the build committed to the account and its link. It is one module, with no
-other file of its folder and the packages the remote holds, so it takes none of the options that make an environment
-on this computer; ``--name`` is the module's name in the account (its path under its project by default, as ``cad
-push`` names a file). An interrupt cancels the build there, and says so.
+``cad build --remote FILE.py[::MODEL] [--name NAME] [--out NAME] [--json]`` builds it on the remote instead, as the
+signed-in account (``cad._cli.remote.build``): the module's text is sent, built there in the remote's own
+environment, and its report said as here, then the document the build committed to the account and its link. It is
+one module, with no other file of its folder and the packages the remote holds, so it takes none of the options that
+make an environment on this computer; ``--name`` is the module's name in the account (its path under its project by
+default, as ``cad push`` names a file), and ``--out`` the document the build makes there, where that is not the
+script's own (named as the script, or as ``::MODEL``, beside it): the remote keeps no other, whatever the script's
+code names. An interrupt cancels the build there, and says so.
 
 Exit 0 where it built, 1 where the build (or the environment's making) failed, 2 for a command line the
 script does not answer, 130 for an interrupt (``cad._cli.errors``).
@@ -63,6 +65,11 @@ def build_parser(prog: str = DEFAULT_PROG) -> argparse.ArgumentParser:
     parser.add_argument("--name", metavar="NAME",
                         help="with --remote, the module's name in the account (parts/arm.py), which names its "
                              "document beside it; by default its path under its project, as cad push names a file")
+    parser.add_argument("--out", metavar="NAME",
+                        help="with --remote, the document the build makes, by its name in the account "
+                             "(parts/plate.xbf): for a model that names its own file (out=\"plate.xbf\") or is "
+                             "named otherwise than its script. Without it a build there keeps the document named "
+                             "as the script, or as ::MODEL, beside it, and no other")
     made = parser.add_argument_group("the environment, as uv run takes these options")
     made.add_argument("-w", "--with", dest="with_", action="append", default=[], metavar="REQUIREMENT",
                       help="a package more, as `uv run --with` takes it")
@@ -126,6 +133,9 @@ def main(argv: Sequence[str] | None = None, prog: str = DEFAULT_PROG) -> int:
     if args.name is not None:
         return failed("--name is the module's name in the account, for a build there (--remote): a build on this "
                       "computer writes the files its model declares, beside the script", "usage")
+    if args.out is not None:
+        return failed("--out is the document a build makes in the account, for a build there (--remote): a build "
+                      "on this computer writes the files its model declares (out=\"plate.xbf\")", "usage")
 
     try:
         script, name = address(args.target)
