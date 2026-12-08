@@ -284,7 +284,11 @@ class TemplateTest(unittest.TestCase):
         role = DEPLOY_ROLE.read_text(encoding="utf-8")
         self.assertEqual(sorted(set(re.findall(r"\bacm:[A-Z]\w+", role))), ["acm:DescribeCertificate",
                                                                        "acm:ListCertificates"])
-        self.assertNotRegex(role, r"\b(ses|sesv2|route53):")  # nor any mail identity or DNS
+        # Nor any mail identity or DNS record: what the role's own policies allow, which the boundary beside them
+        # (what a function of the stage may be given, sending its mail among it) is not.
+        policies = role.split("\n  Role:\n", 1)[1]
+        self.assertIn("iam:CreateRole", policies)
+        self.assertNotRegex(policies, r"\b(ses|sesv2|route53):")
 
 
 @unittest.skipIf(shutil.which("node") is None, "node is not on PATH")

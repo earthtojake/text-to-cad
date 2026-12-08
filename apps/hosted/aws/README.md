@@ -134,9 +134,55 @@ bucket and its repository keep.
 From GitHub, `Deploy Hosted (AWS)` (`.github/workflows/deploy-hosted-aws.yml`) deploys a stage on dispatch or on a
 push to `deploy/hosted-aws-staging` or `deploy/hosted-aws-production`, with the role its GitHub environment
 (`hosted-aws-staging`, `hosted-aws-production`) names in its variable `AWS_DEPLOY_ROLE`, beside `AWS_REGION`. The
-role is made once a stage from `deploy-role.yaml` (its head says how); no AWS key is stored. It deploys the stack, then
-builds the viewer's page (with the view core's module, which it reads every model with) and the CAD app's page and
-puts the static site (`site`).
+role is made once a stage from `deploy-role.yaml` (its head says how); no AWS key is stored. Its jobs that build
+hold no credential, and its jobs that hold the role build nothing: `build` (the tests, the function's package, the
+native library, the CAD functions' image as a file, the viewer's page and the CAD app's page), `deploy` (the role:
+the stack and the image, from what `build` handed on), `site` (the static site rendered for the origin the deploy
+answered) and `publish` (the role: the site's files put). The two jobs that take the role each name the GitHub
+environment, so an environment that asks for a reviewer asks twice in a run. By hand the same split is:
+
+```bash
+scripts/deploy/hosted_aws.py package --out tmp/built/package        # no credential
+scripts/deploy/hosted_aws.py image --save tmp/built/cad-fun.tar     # no credential
+scripts/deploy/hosted_aws.py deploy --stage staging --package tmp/built/package/function.zip \
+    --image --image-archive tmp/built/cad-fun.tar                    # the role: builds nothing
+scripts/deploy/hosted_aws.py site-build --origin <the stage's origin> --out tmp/built/site   # no credential
+scripts/deploy/hosted_aws.py site --stage staging --built tmp/built/site                     # the role
+```
+
+The viewer's page is built without the view core's module (`CAD_VIEWCORE` unset): the service draws a document from
+pieces it makes, and the page reads the module only for a parameter's preview, which the service runs none of.
+
+### Who may deploy
+
+Whoever may deploy a stage can run any code as any of that stage's roles: a deploy replaces the functions' code and
+makes their roles. What that reaches is held by the **permissions boundary** `deploy-role.yaml` makes beside the role
+(`cad-fun-<stage>-boundary`: the stage's own bucket, tables, functions, logs, parameters and topic): the role may
+make or change a role only with that boundary on it, the template puts it on each of its roles, and the deploy script
+names it to the stack wherever the account holds one (`Boundary`; a deploy by hand in an account without the role
+file's stack goes without one). So a deploy of staging reaches staging's data and functions, and nothing of
+production's or of the account's.
+
+Staging and production in **one AWS account** share more than that boundary separates:
+
+- the account's limits: Lambda's concurrency (a stage that reserves or uses it all starves the other), CloudFront's,
+  IAM's and DynamoDB's quotas, SES's sending allowance and reputation;
+- the bill, and any budget's alarm;
+- whoever administers the account (or holds a role that may write IAM) administers both stages, whatever this
+  repository's roles say;
+- what a policy cannot name by a stage: the deploy role may make an HTTP API, a CloudFront distribution, a VPC and
+  its parts, and a DNS Firewall rule group anywhere in the account, and reads the account's lists. It changes and
+  deletes only its own stack's APIs, network and rule group, by the tag CloudFormation puts on them; CloudFront
+  says no tags, so **after a stage's first deploy give its role the stack's CloudFront resources** (`Edge`, in
+  `deploy-role.yaml`'s head): until then whoever deploys one stage can change the other's distribution, which is
+  where its visitors' requests go.
+
+So give `hosted-aws-staging` (the GitHub environment) only to people you would let spend the account's money and use
+up its limits, and give `hosted-aws-production` required reviewers and a deployment branch (`deploy/hosted-aws-production`).
+A second account for production is the stronger wall: nothing here needs the two stages to share one.
+
+The stack's `OperatorPolicy` (an operator's reports, takedowns and suspensions) is the deploy role's to rewrite, and
+a boundary does not hold a managed policy: attach it only to a principal that carries the stage's boundary.
 
 `site` builds `site.mjs` for the stage's address (`--origin` names another) from the builds in `apps/web/dist` and
 `apps/mcp/dist`, and puts each file with its type and `Cache-Control` (a file named by its content a year, the pictures

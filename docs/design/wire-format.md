@@ -25,7 +25,8 @@ credential (the session cookie a link gives, or the token) and the same gates; n
 
 **The hosted service** answers the same API from an account's documents ([hosted.md](hosted.md)): a document's read has no `local`, a file's bytes are a `307` to a short-lived link that reads them (its
 `x-cad-version` the file's version, its SHA-256), `GET /api/server` answers `platform` null and its `capabilities`
-(the local keys) false, and a family it does not offer yet is answered 501.
+(the local keys) false, and a family it does not offer (`/api/projects`, `/api/local/...`) is answered 501. What a
+page draws (`/api/derived`) and a document's export are answered there as here, below.
 
 **The document routes and the event socket.** One read for every type of document, one route for its files'
 bytes, and one event socket per page for everything that changes (`_viewer/document_files.py`, `_viewer/watcher.py`):
@@ -183,6 +184,15 @@ at here: every piece is the library's, whatever page reads it; the hosted servic
   bytes). Nothing is written through the route: any other method is a 405. The hosted service answers a page's read
   of a revision's pieces alike, and the page reads both with one client (`@cad/core`'s `createDerivedClient`); the
   names and answers each is held to are one table, `packages/core/src/lib/xbf/derived-wire.json`.
+
+  *On the hosted service* ([hosted.md](hosted.md), **What a page draws**) the answer's bytes are made by the same
+  code (`derived.answered`, `making.Asked`) over pieces a function makes with the viewer's own maker; what differs
+  is beside the wire. The file's version in a piece's name is the SHA-256 of its bytes. A read names its document
+  (`doc`), which says whose pieces are read; one that names none is answered that none is held. The pieces are made at the document's
+  commit, so a miss starts them only for its owner: a visitor of a shared document whose pieces nothing started is
+  answered 501. An answer carries 4 MiB at most where a computer's carries 32 (a function's answer is small), the
+  rest `0xFFFFFFFE` as ever, and a first piece larger than that is a `307` to a link that reads the same answer.
+  A making the account has no seconds left for in the hour is a 429 with `Retry-After`.
 
 The pieces are kept as the command line keeps a part's mesh (`parts/` in the cache folder, `kept.Parts`: one file a
 piece, written whole and moved into place, a file that is not whole no piece, each read a use), in this install's

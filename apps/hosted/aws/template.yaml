@@ -104,6 +104,13 @@ Parameters:
     Description: >-
       How old bytes no document names must be before the sweep takes them, and how long a deleted account's last
       trace is kept (cad_fun/sweeper.py): a day, so an upload in flight is never taken; a trial shortens it.
+  Boundary:
+    Type: String
+    Default: ""
+    Description: >-
+      The managed policy every role of the stack is held within (its permissions boundary), by its ARN: the one the
+      stage's deploy role is made with (deploy-role.yaml), which that role must put on any role it makes or changes.
+      Empty, the roles have none (a stage deployed by its owner, with no deploy role).
   # --- the CAD functions' parameters ---
   ImageUri:
     Type: String
@@ -132,6 +139,7 @@ Conditions:
   HasOrigin: !Not [!Equals [!Ref Origin, ""]]
   HasDomain: !And [!Not [!Equals [!Ref Domain, ""]], !Not [!Equals [!Ref CertificateArn, ""]]]
   HasApiConcurrency: !Not [!Equals [!Ref ApiConcurrency, 0]]
+  HasBoundary: !Not [!Equals [!Ref Boundary, ""]]
 
 Resources:
   # --- the bucket ----------------------------------------------------------------------------------------------------
@@ -302,6 +310,7 @@ Resources:
     Type: AWS::IAM::Role
     Condition: HasCode
     Properties:
+      PermissionsBoundary: !If [HasBoundary, !Ref Boundary, !Ref AWS::NoValue]
       AssumeRolePolicyDocument:
         Version: "2012-10-17"
         Statement:
@@ -677,6 +686,7 @@ Resources:
     Type: AWS::IAM::Role
     Condition: HasCode
     Properties:
+      PermissionsBoundary: !If [HasBoundary, !Ref Boundary, !Ref AWS::NoValue]
       AssumeRolePolicyDocument:
         Version: "2012-10-17"
         Statement:
@@ -911,6 +921,7 @@ Resources:
     Type: AWS::IAM::Role
     Condition: HasCode
     Properties:
+      PermissionsBoundary: !If [HasBoundary, !Ref Boundary, !Ref AWS::NoValue]
       AssumeRolePolicyDocument:
         Version: "2012-10-17"
         Statement:
@@ -1002,6 +1013,7 @@ Resources:
     Type: AWS::IAM::Role
     Condition: HasCode
     Properties:
+      PermissionsBoundary: !If [HasBoundary, !Ref Boundary, !Ref AWS::NoValue]
       AssumeRolePolicyDocument:
         Version: "2012-10-17"
         Statement:
@@ -1264,7 +1276,8 @@ Resources:
 
   # The network: no gateway to the internet and no NAT, so nothing in it has a route out; the gateway endpoint for
   # S3 is its only way anywhere, let through to what a task's links name in this stack's bucket alone: the
-  # accounts' bytes read, a task's prefix read and written.
+  # accounts' bytes read, a task's prefix read and written. Its resolver, which answers whatever asks it from inside
+  # whatever the routes are, is held to one name (WorkNames): a question is a way out too.
   WorkNetwork:
     Type: AWS::EC2::VPC
     Condition: HasWork
@@ -1331,6 +1344,51 @@ Resources:
             Action: s3:PutObject
             Resource: !Sub "${Bucket.Arn}/tmp/tasks/*"
 
+  # The names the network's resolver answers: the bucket's own, where a task's links are, and no other. A name asked
+  # is carried out to whoever serves its zone and an answer comes back, so a resolver that answers any name is a
+  # way out and in for code that has no route (a few hundred bytes a second): every other name is answered as one
+  # that does not exist. The bucket's name is answered whatever names S3's own answer goes through (its aliases).
+  # A list costs by the names it holds ($0.0005 a name a month: two names here) and a question $0.60 a million;
+  # nothing by the hour.
+  WorkNames:
+    Type: AWS::Route53Resolver::FirewallDomainList
+    Condition: HasWork
+    Properties:
+      Name: !Sub cad-fun-${Stage}-bucket
+      Domains: [!Sub "${Bucket}.s3.${AWS::Region}.amazonaws.com."]
+
+  WorkOtherNames:
+    Type: AWS::Route53Resolver::FirewallDomainList
+    Condition: HasWork
+    Properties:
+      Name: !Sub cad-fun-${Stage}-every-other
+      Domains: ["*."]
+
+  WorkNamesRules:
+    Type: AWS::Route53Resolver::FirewallRuleGroup
+    Condition: HasWork
+    Properties:
+      Name: !Sub cad-fun-${Stage}
+      FirewallRules:
+        - Priority: 100
+          Action: ALLOW
+          FirewallDomainListId: !Ref WorkNames
+          FirewallDomainRedirectionAction: TRUST_REDIRECTION_DOMAIN
+        - Priority: 200
+          Action: BLOCK
+          BlockResponse: NXDOMAIN
+          FirewallDomainListId: !Ref WorkOtherNames
+
+  WorkNamesHeld:
+    Type: AWS::Route53Resolver::FirewallRuleGroupAssociation
+    Condition: HasWork
+    Properties:
+      Name: !Sub cad-fun-${Stage}
+      FirewallRuleGroupId: !Ref WorkNamesRules
+      VpcId: !Ref WorkNetwork
+      Priority: 101
+      MutationProtection: DISABLED
+
   WorkGroup:  # nothing comes in; what goes out is HTTPS, which only the endpoint carries anywhere
     Type: AWS::EC2::SecurityGroup
     Condition: HasWork
@@ -1361,6 +1419,7 @@ Resources:
     Type: AWS::IAM::Role
     Condition: HasWork
     Properties:
+      PermissionsBoundary: !If [HasBoundary, !Ref Boundary, !Ref AWS::NoValue]
       AssumeRolePolicyDocument:
         Version: "2012-10-17"
         Statement:
@@ -1380,6 +1439,7 @@ Resources:
     Type: AWS::IAM::Role
     Condition: HasWork
     Properties:
+      PermissionsBoundary: !If [HasBoundary, !Ref Boundary, !Ref AWS::NoValue]
       AssumeRolePolicyDocument:
         Version: "2012-10-17"
         Statement:
@@ -1437,7 +1497,7 @@ Resources:
   Build:
     Type: AWS::Lambda::Function
     Condition: HasWork
-    DependsOn: [WorkPolicy, WorkBucketEndpoint, WorkRoutesA, WorkRoutesB]
+    DependsOn: [WorkPolicy, WorkBucketEndpoint, WorkRoutesA, WorkRoutesB, WorkNamesHeld]
     Properties:
       FunctionName: !Sub cad-fun-${Stage}-build
       Description: cad-fun's builds, a model made from its code and committed as its document
@@ -1460,7 +1520,7 @@ Resources:
   Read:
     Type: AWS::Lambda::Function
     Condition: HasWork
-    DependsOn: [WorkPolicy, WorkBucketEndpoint, WorkRoutesA, WorkRoutesB]
+    DependsOn: [WorkPolicy, WorkBucketEndpoint, WorkRoutesA, WorkRoutesB, WorkNamesHeld]
     Properties:
       FunctionName: !Sub cad-fun-${Stage}-read
       Description: cad-fun's reads, one verb of the command on one document

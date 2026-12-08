@@ -2,8 +2,9 @@
 """Package and deploy a stage of the hosted service on AWS (apps/hosted/aws), and the operator's few commands on it.
 
     scripts/deploy/hosted_aws.py package [--out DIR]
-    scripts/deploy/hosted_aws.py image [--library FILE] [--tag NAME]
-    scripts/deploy/hosted_aws.py deploy --stage S [--image [--library FILE]] [--origin URL] [--mail-from ADDRESS]
+    scripts/deploy/hosted_aws.py image [--library FILE] [--tag NAME] [--save FILE]
+    scripts/deploy/hosted_aws.py deploy --stage S [--image [--library FILE | --image-archive FILE]] [--package FILE]
+                                        [--origin URL] [--mail-from ADDRESS]
                                         [--sweep-grace SECONDS] [--api-concurrency N]
                                         [--reports-to ADDRESS] [--domain HOST | --no-domain]
     scripts/deploy/hosted_aws.py certificate --stage S --domain HOST
@@ -13,7 +14,8 @@
     scripts/deploy/hosted_aws.py token --stage S --email EMAIL --out FILE [--read-only]
     scripts/deploy/hosted_aws.py session --stage S --email EMAIL --out FILE
     scripts/deploy/hosted_aws.py end --stage S --file FILE
-    scripts/deploy/hosted_aws.py site --stage S [--origin URL] [--viewer DIR] [--app DIR]
+    scripts/deploy/hosted_aws.py site-build --origin URL --out DIR [--viewer DIR] [--app DIR]
+    scripts/deploy/hosted_aws.py site --stage S [--built DIR | [--origin URL] [--viewer DIR] [--app DIR]]
     scripts/deploy/hosted_aws.py seed --stage S --account ACCOUNT [--document ID] FILE...
     scripts/deploy/hosted_aws.py delete --stage S
     scripts/deploy/hosted_aws.py reports --stage S [--show ID] [--most N]
@@ -69,6 +71,21 @@ without ``--image`` a deploy leaves the functions the image they have (a stack t
 functions). ``warm`` asks each CAD function to run once under a tenant no account has (``cad_fun/work/warm.py``):
 each builds a model the image carries, so the image is read, the kernel with it, before an account's first task
 waits for that; it prints how long each took.
+
+**What is built apart from what is deployed.** Building the package, the image and the site runs code that is not
+this repository's (an interpreter fetched, packages installed into the image, the site's dependencies), and
+deploying holds credentials that can change the stage; so each build has a form that takes no credential and leaves
+a file, and each deploy takes that file: ``package --out DIR`` and ``deploy --package DIR/function.zip``; ``image
+--save FILE`` (the image as ``docker save`` writes it) and ``deploy --image --image-archive FILE`` (loaded, pushed);
+``site-build --origin URL --out DIR`` (the site rendered for an origin, which ``DIR/ORIGIN`` records) and ``site
+--built DIR`` (put, refused where the stage's origin is another). The deploy workflow builds in jobs that hold no
+AWS credential and deploys in jobs that run nothing but this script, the AWS CLI and docker's load and push
+(``.github/workflows/deploy-hosted-aws.yml``). Without those options each command builds what it deploys, as one
+run on a computer does.
+
+**The roles' boundary.** Where the account holds the managed policy ``cad-fun-<stage>-boundary`` (made with the
+stage's deploy role, ``apps/hosted/aws/deploy-role.yaml``), ``deploy`` names it to the stack (its ``Boundary``) and
+every role of the stack is held within it; a stage with no such policy has roles with no boundary.
 
 ``secrets``, ``token``, ``session`` and ``seed`` act as the operator, with boto3 (run them as ``uv run --no-project
 --with boto3 scripts/deploy/...``). ``secrets`` puts sign-in's secrets, SecureString parameters under
@@ -261,8 +278,9 @@ def parameter(stage: str, name: str) -> str:
 # --- the CAD functions' image --------------------------------------------------------------------------------------
 
 
-def image(tag: str, library: Path | None = None) -> str:
-    """The CAD functions' image, built with docker as ``tag`` (the module): its id."""
+def image(tag: str, library: Path | None = None, save: Path | None = None) -> str:
+    """The CAD functions' image, built with docker as ``tag`` (the module): its id. ``save``: written there too, as
+    ``docker save`` writes it, for a deploy that builds nothing (``deploy --image-archive``)."""
     library = library or LIBRARY
     if not library.is_file():
         raise SystemExit(f"no native library at {library}: packages/libcad/scripts/library.sh links it (for the image, "
@@ -288,14 +306,37 @@ def image(tag: str, library: Path | None = None) -> str:
     found = subprocess.run(["docker", "image", "inspect", "--format", "{{.Id}} {{.Size}}", tag], capture_output=True,
                            text=True, check=True).stdout.split()
     print(f"the image: {tag} {found[0]} {int(found[1])} bytes", flush=True)
+    if save is not None:
+        save.parent.mkdir(parents=True, exist_ok=True)
+        subprocess.run(["docker", "save", "--output", str(save), tag], check=True)
+        print(f"saved {save} ({save.stat().st_size} bytes)", flush=True)
     return found[0]
 
 
-def push_image(stage: str, repository: str, library: Path | None = None) -> str:
-    """The image built and pushed to the stack's ``repository``: its name there by its digest, as the stack takes
-    it. The registry's login is kept in a folder of its own, gone with this call."""
+def loaded_image(archive: Path, tag: str) -> str:
+    """The image an archive of ``image --save`` holds, loaded and named ``tag`` here: its id. Nothing is built."""
+    if not archive.is_file():
+        raise SystemExit(f"no image archive at {archive}: hosted_aws.py image --save writes one")
+    if shutil.which("docker") is None:
+        raise SystemExit("docker is not on PATH: the image is loaded and pushed with it")
+    said = subprocess.run(["docker", "load", "--input", str(archive)], capture_output=True, text=True)
+    named = re.findall(r"^Loaded image(?: ID)?: (\S+)$", said.stdout, re.M)
+    if said.returncode != 0 or len(named) != 1:
+        raise SystemExit(f"{archive} did not load as one image:\n{said.stdout}{said.stderr}")
+    subprocess.run(["docker", "tag", named[0], tag], check=True)
+    found = subprocess.run(["docker", "image", "inspect", "--format", "{{.Id}} {{.Size}}", tag], capture_output=True,
+                           text=True, check=True).stdout.split()
+    print(f"the image: {tag} {found[0]} {int(found[1])} bytes, loaded from {archive.name}", flush=True)
+    return found[0]
+
+
+def push_image(stage: str, repository: str, library: Path | None = None, archive: Path | None = None) -> str:
+    """The image built (or, with ``archive``, loaded from what ``image --save`` wrote) and pushed to the stack's
+    ``repository``: its name there by its digest, as the stack takes it. The registry's login is kept in a folder of
+    its own, gone with this call."""
     local = f"cad-fun-{stage}:latest"
-    tag = f"{repository}:{image(local, library).removeprefix('sha256:')[:16]}"
+    made = loaded_image(archive, local) if archive is not None else image(local, library)
+    tag = f"{repository}:{made.removeprefix('sha256:')[:16]}"
     registry = repository.split("/")[0]
     password = aws("ecr", "get-login-password").stdout
     with tempfile.TemporaryDirectory(prefix="cad-fun-docker-") as config:
@@ -381,9 +422,25 @@ def first(text: str) -> str:
     return "\n".join(kept) + "\n"
 
 
+_BOUNDARIES: dict[str, str] = {}
+
+
+def boundary(stage: str) -> str:
+    """The managed policy the stage's roles are held within (the module), by its ARN: the account's
+    ``cad-fun-<stage>-boundary``, or "" where it holds none."""
+    if stage not in _BOUNDARIES:
+        caller = aws("sts", "get-caller-identity", "--query", "Arn", "--output", "text").stdout.strip().split(":")
+        arn = f"arn:{caller[1]}:iam::{caller[4]}:policy/{stack(stage)}-boundary"
+        found = aws("iam", "get-policy", "--policy-arn", arn, check=False)
+        if found.returncode != 0 and "NoSuchEntity" not in found.stderr:
+            raise SystemExit(f"whether the stage has a boundary could not be read:\n{found.stderr.strip()}")
+        _BOUNDARIES[stage] = arn if found.returncode == 0 else ""
+    return _BOUNDARIES[stage]
+
+
 def _deploy_stack(stage: str, key: str = "", digest: str = "", bucket: str = "", **more: str | None) -> None:
     print(f"deploying {stack(stage)}{' (its bucket)' if not bucket else ''} ...", flush=True)
-    given = [f"Stage={stage}", f"CodeKey={key}", f"CodeDigest={digest}",
+    given = [f"Stage={stage}", f"CodeKey={key}", f"CodeDigest={digest}", f"Boundary={boundary(stage)}",
              *(f"{name}={value}" for name, value in more.items() if value is not None)]
     with tempfile.TemporaryDirectory(prefix="cad-fun-parameters-") as folder:
         # The parameters from a file of the owner's alone: the origin secret among them is never a command's argument.
@@ -572,7 +629,12 @@ def mail(stage: str, domain: str) -> dict:
 
 def deploy(stage: str, origin: str | None = None, mail_from: str | None = None, with_image: bool = False,
            library: Path | None = None, sweep_grace: int | None = None, reports_to: str | None = None,
-           api_concurrency: int | None = None, domain: str | None = None, no_domain: bool = False) -> None:
+           api_concurrency: int | None = None, domain: str | None = None, no_domain: bool = False,
+           image_archive: Path | None = None, packaged: Path | None = None) -> None:
+    if image_archive is not None and not with_image:
+        raise SystemExit("--image-archive is the image --image deploys: give both")
+    if packaged is not None and not packaged.is_file():
+        raise SystemExit(f"no package at {packaged}: hosted_aws.py package writes one")
     # The domain first: a deploy that names one whose certificate is not issued stops before anything is changed.
     certificate_arn = issued_certificate(stage, domain) if domain else None
     if outputs(stage) is None:
@@ -584,9 +646,10 @@ def deploy(stage: str, origin: str | None = None, mail_from: str | None = None, 
         if "ImagesRepository" not in found:  # a stack with no repository yet: that first, the rest as it is
             _deploy_stack(stage, parameter(stage, "CodeKey"), parameter(stage, "CodeDigest"), bucket)
             found = outputs(stage) or {}
-        image_uri = push_image(stage, found["ImagesRepository"], library)
+        image_uri = push_image(stage, found["ImagesRepository"], library, image_archive)
     with tempfile.TemporaryDirectory(prefix="cad-fun-deploy-") as folder:
-        target, digest = package(Path(folder))
+        target, digest = ((packaged, hashlib.sha256(packaged.read_bytes()).hexdigest()) if packaged is not None
+                          else package(Path(folder)))
         key = f"deploy/function-{digest}.zip"
         print(f"the function's package: {target.stat().st_size} bytes, {digest}", flush=True)
         aws("s3api", "put-object", "--bucket", bucket, "--key", key, "--body", str(target))
@@ -740,19 +803,39 @@ def end(stage: str, path: Path) -> None:
     print(json.dumps({"ended": what, "deleted": str(path)}))
 
 
-def site(stage: str, viewer: Path, app: Path, origin: str | None = None) -> None:
-    """The stage's static site built and put in its bucket (the module)."""
+#: Beside a built site's files: the origin it was built for (no file of the site: ``site.json`` lists those).
+SITE_ORIGIN = "ORIGIN"
+
+
+def site_build(origin: str, out: Path, viewer: Path, app: Path) -> None:
+    """The static site built for ``origin`` into ``out`` (the module), with Node and no AWS credential."""
+    if shutil.which("node") is None:
+        raise SystemExit("Node (node) is not on PATH: the static site is built with it")
+    origin = origin.rstrip("/")
+    built = subprocess.run(["node", str(SITE_BUILD), "--origin", origin, "--out", str(out), "--viewer", str(viewer),
+                            "--app", str(app)])
+    if built.returncode != 0:
+        raise SystemExit("the static site was not built")
+    Path(out, SITE_ORIGIN).write_text(origin + "\n", encoding="utf-8")
+
+
+def site(stage: str, viewer: Path, app: Path, origin: str | None = None, built: Path | None = None) -> None:
+    """The stage's static site built and put in its bucket (the module); with ``built``, what ``site-build`` left
+    there is put, and nothing is built."""
     found = outputs(stage)
     if found is None:
         raise SystemExit(f"there is no stack {stack(stage)}")
     origin = (origin or parameter(stage, "Origin") or found.get("Address", "")).rstrip("/")
-    if shutil.which("node") is None:
-        raise SystemExit("Node (node) is not on PATH: the static site is built with it")
     with tempfile.TemporaryDirectory(prefix="cad-fun-site-") as folder:
-        built = subprocess.run(["node", str(SITE_BUILD), "--origin", origin, "--out", folder, "--viewer", str(viewer),
-                                "--app", str(app)])
-        if built.returncode != 0:
-            raise SystemExit("the static site was not built")
+        if built is None:
+            site_build(origin, Path(folder), viewer, app)
+        else:
+            folder = str(built)
+            made_for = Path(folder, SITE_ORIGIN).read_text(encoding="utf-8").strip() \
+                if Path(folder, SITE_ORIGIN).is_file() else ""
+            if made_for != origin:
+                raise SystemExit(f"{built} was built for {made_for or 'no origin'}, and the stage's origin is {origin}: "
+                                 "build it again for that one (site-build --origin)")
         listed = json.loads(Path(folder, "site.json").read_text(encoding="utf-8"))
         # What a page names first, then the pages: a page put never names a file not there yet.
         pages = [each for each in listed if each["type"].startswith("text/html")]
@@ -856,6 +939,12 @@ def main(argv: list[str] | None = None) -> int:
     imaged = commands.add_parser("image", help="build the CAD functions' container image")
     imaged.add_argument("--library", type=Path, help="the native library cad's wheel is built around")
     imaged.add_argument("--tag", default="cad-fun:latest", help="the image's name here")
+    imaged.add_argument("--save", type=Path, metavar="FILE", help="write the image there too, as docker save does")
+    rendered = commands.add_parser("site-build", help="build the static site for an origin, with no AWS credential")
+    rendered.add_argument("--origin", required=True, help="the origin the pages name (https://<host>)")
+    rendered.add_argument("--out", type=Path, required=True, help="where the site is written")
+    rendered.add_argument("--viewer", type=Path, default=ROOT / "apps" / "web" / "dist")
+    rendered.add_argument("--app", type=Path, default=ROOT / "apps" / "mcp" / "dist")
     for name, text in (("deploy", "package, then make or change the stage's stack"),
                        ("warm", "ask each CAD function to run once, so its image is read before an account waits"),
                        ("delete", "empty the stage's bucket and repository and delete its stack (not production)"),
@@ -879,6 +968,10 @@ def main(argv: list[str] | None = None) -> int:
             command.add_argument("--image", action="store_true",
                                  help="build the CAD functions' image, push it and deploy the functions with it")
             command.add_argument("--library", type=Path, help="with --image: the native library cad's wheel is built around")
+            command.add_argument("--image-archive", type=Path, metavar="FILE",
+                                 help="with --image: the image as image --save wrote it, loaded and not built")
+            command.add_argument("--package", type=Path, metavar="FILE",
+                                 help="the function's package as package wrote it, uploaded and not built")
             command.add_argument("--origin", help="the service's origin; CloudFront's address by default")
             command.add_argument("--mail-from", help="the address sign-in codes are mailed from")
             command.add_argument("--sweep-grace", type=int, metavar="SECONDS",
@@ -921,6 +1014,8 @@ def main(argv: list[str] | None = None) -> int:
             command.add_argument("--origin", help="the origin the pages name; the stack's Origin by default")
             command.add_argument("--viewer", type=Path, default=ROOT / "apps" / "web" / "dist")
             command.add_argument("--app", type=Path, default=ROOT / "apps" / "mcp" / "dist")
+            command.add_argument("--built", type=Path, metavar="DIR",
+                                 help="what site-build left: put it, and build nothing")
         if name == "seed":
             command.add_argument("--account", required=True)
             command.add_argument("--document", help="the account's document these files are the next version of")
@@ -930,11 +1025,13 @@ def main(argv: list[str] | None = None) -> int:
         target, digest = package(arguments.out)
         print(f"{target} {target.stat().st_size} bytes sha256 {digest}")
     elif arguments.command == "image":
-        image(arguments.tag, arguments.library)
+        image(arguments.tag, arguments.library, arguments.save)
+    elif arguments.command == "site-build":
+        site_build(arguments.origin, arguments.out, arguments.viewer, arguments.app)
     elif arguments.command == "deploy":
         deploy(arguments.stage, arguments.origin, arguments.mail_from, arguments.image, arguments.library,
                arguments.sweep_grace, arguments.reports_to, arguments.api_concurrency, arguments.domain,
-               arguments.no_domain)
+               arguments.no_domain, arguments.image_archive, arguments.package)
     elif arguments.command == "certificate":
         certificate(arguments.stage, arguments.domain)
     elif arguments.command == "mail":
@@ -952,7 +1049,7 @@ def main(argv: list[str] | None = None) -> int:
     elif arguments.command == "end":
         end(arguments.stage, arguments.file)
     elif arguments.command == "site":
-        site(arguments.stage, arguments.viewer, arguments.app, arguments.origin)
+        site(arguments.stage, arguments.viewer, arguments.app, arguments.origin, arguments.built)
     elif arguments.command in ("reports", "actions", "takedown", "restore", "suspend", "unsuspend"):
         moderate(arguments)
     else:
