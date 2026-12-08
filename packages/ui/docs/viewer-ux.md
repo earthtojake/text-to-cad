@@ -356,7 +356,9 @@ The bar where a person writes a note to their agent about what is on screen (`Qu
   ([Two scales](design-system.md#two-scales)); what changes in the layout is below.
 - **The page is pinned** (`fixed inset-0`) and never scrolls.
 - **The navbar** is 48px, with no Back or Forward (no room). Its right end keeps its order. Display, Preview and the
-  Settings cog stay in it, without tooltips. Donate and Discord are their glyphs alone, 36px squares in their colours, named for assistive technology, with no X: there
+  Settings cog stay in it, without tooltips. At 390px the row holds the toggle, the logo, the name, the ⋯, Donate,
+  Discord, Settings, Display and Preview, each its 36px square; the file's name is what gives way, cut short to an
+  ellipsis (to its first letter at that width), and over the home the search folds to its icon. Donate and Discord are their glyphs alone, 36px squares in their colours, named for assistive technology, with no X: there
   is no room for their words, and an X beside a button a thumb is reaching for is a mistake waiting. Settings'
   Community hides them.
 - **Settings** is the whole window, its sections a row under the search, and it does not raise the keyboard as it
