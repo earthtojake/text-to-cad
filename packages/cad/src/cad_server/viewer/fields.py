@@ -6,8 +6,10 @@ library omega's ``gsl`` writes of the model (``cad_server._internal.fields``), a
 "region", "bounds", "boundsFrom", "timed"}``: ``bodies`` each of the model's returns by a short name, ``region``
 its ``@scene`` box and ``bounds`` the box the page frames: the returns' own ``.box``, declared or inferred by gsl
 (``boundsFrom: "box"``), else what the evaluator finds the field fills (``"evaluated"``), else null and the
-``@scene`` box (``"scene"``). ``code`` is a GLSL ES 3.00 library with no entry point; ``uniforms`` and ``sliders`` say where each
-value sits in the block, so a slider moves by writing one number, with no request; each of ``textures`` is read
+``@scene`` box (``"scene"``). ``code`` is a GLSL ES 3.00 library with no entry point, ``entry`` naming its functions:
+``field`` and ``march``, and where the model gives its bodies a look of their own, ``color`` (an sRGB colour of a
+point and a body, alpha 0 for a body with none) and ``material`` (omega's material record, ``present`` 0 for none);
+``uniforms`` and ``sliders`` say where each value sits in the block, so a slider moves by writing one number, with no request; each of ``textures`` is read
 as raw texels from the route beside this one, by its ``name``.
 
 It is made off the request, one piece of work per model at a time (every request for that model joins it): a

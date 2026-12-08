@@ -28,7 +28,7 @@ __all__ = ["FIELDS_KEPT", "SCHEMA", "TIMEOUT", "Unavailable", "folder", "keep", 
 #: The payload's version, which the page reads (``fieldScene.js``'s ``FIELD_SCHEMA_VERSION``).
 SCHEMA = 1
 #: What a kept field is keyed with besides its inputs: raised when what is asked of gsl, or what is kept, changes.
-_KEPT = 5
+_KEPT = 6
 #: The longest gsl may take to write one field (s).
 TIMEOUT = 300.0
 #: How many fields cad's cache keeps, the least recently used removed past them (``cad cache clean`` removes all).

@@ -54,6 +54,17 @@ class TheBrowserFixturesAreCurrent(unittest.TestCase):
         # Framed by the ball and the cube (x from -15 to 15), not the @scene box; their union asks which bodies are shown.
         self.assertEqual([round(value) for value in pair["bounds"]], [-15, -6, -6, 15, 6, 6])
         self.assertIn("bool gsl_isShapeVisible(uint shapeIndex)", pair["code"])
+        self.assertEqual(pair["entry"], {"field": "gsl_field", "march": "gsl_march"})
+
+    def test_the_tinted_pair_wears_its_own_colours_and_one_its_own_material(self) -> None:
+        tinted = json.loads((FIXTURES / "tinted.gsl.field.json").read_text(encoding="utf-8"))
+        self.assertEqual(tinted["bodies"], [{"index": 1, "name": "warm"}, {"index": 2, "name": "cool"}])
+        self.assertEqual(tinted["entry"], {"field": "gsl_field", "march": "gsl_march", "color": "cad_bodyColor",
+                                           "material": "cad_bodyMaterial"})
+        self.assertIn("vec4 cad_bodyColor(vec3 ", tinted["code"])
+        self.assertIn("gsl_material cad_bodyMaterial(vec3 ", tinted["code"])
+        self.assertEqual([s["name"] for s in tinted["sliders"]], ["r"])
+
 
 if __name__ == "__main__":
     unittest.main()

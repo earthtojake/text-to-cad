@@ -495,6 +495,46 @@ class Shades(unittest.TestCase):
         self.assertEqual([body["name"] for body in found["bodies"]], ["housing", "pin"])
         self.assertEqual([(slider["name"], slider["integer"]) for slider in found["sliders"]], [("count", True)])
 
+    def test_a_body_s_own_colour_and_material_are_functions_of_a_point_and_the_body_the_library_gains(self) -> None:
+        from cad.omega._shader import payload
+
+        model = self.folder / "tinted.gsl"
+        model.write_text("@scene(40)\n@range(2.0, 8.0)\nr = 6.0;\nwarm = length(p - [-9.0, 0.0, 0.0]) - r;\n"
+                         "warm.color = [r / 8.0, 0.25, 0.1];\nwarm.material = material.shinyPlastic;\n"
+                         "cool = box([3.0, -6.0, -6.0], [15.0, 6.0, 6.0]);\ncool.color = color.teal;\n"
+                         "return warm, cool;\n", encoding="utf-8")
+        out = self.folder / "out"
+        out.mkdir()
+        found = payload(model, out)
+        self.assertEqual(found["entry"], {"field": "gsl_field", "march": "gsl_march", "color": "cad_bodyColor",
+                                          "material": "cad_bodyMaterial"})
+        code = found["code"]
+        # Each reads the slider the colour follows from the block, as gsl_field does, and hands gsl's function the body.
+        color = code[code.index("vec4 cad_bodyColor(vec3 "):]
+        self.assertRegex(color[:color.index("\n}")], r"return gsl_colorField\(\w+, _e\d+, cad_body, _e\d+\);")
+        self.assertIn("_group_0_binding_0_fs.time", color[:color.index("\n}")])
+        self.assertIn("gsl_material cad_bodyMaterial(vec3 ", code)
+
+        # A model that gives no look gains nothing: the page wears its own colours.
+        model.write_text(BALL, encoding="utf-8")
+        plain = payload(model, out)
+        self.assertEqual(plain["entry"], {"field": "gsl_field", "march": "gsl_march"})
+        self.assertNotIn("cad_body", plain["code"])
+
+    def test_the_look_is_asked_with_what_gsl_field_hands_its_shape_or_not_at_all(self) -> None:
+        from cad.omega._shader import _looks
+
+        library = ("vec4 gsl_colorField(vec3 p_2, float time_1, uint gsl_colorIdx, float a_1, highp sampler3D t_1) {\n"
+                   "    return vec4(0.0);\n}\n\ngsl_shape gsl_field(vec3 p_4) {\n"
+                   "    float _e3 = _group_0_binding_0_fs.time;\n    float _e6 = _group_0_binding_0_fs.a_;\n"
+                   "    gsl_shape _e8 = sdShape(p_4, _e3, _e6, _group_0_binding_1_fs);\n    return _e8;\n}\n")
+        added, named = _looks(library)
+        self.assertEqual(named, {"color": "cad_bodyColor"})
+        self.assertIn("return gsl_colorField(p_4, _e3, cad_body, _e6, _group_0_binding_1_fs);", added)
+        # One whose colour takes other than what the field is handed is left to the page's colours, not guessed at.
+        self.assertEqual(_looks(library.replace("float a_1, ", "")), ("", {}))
+        self.assertEqual(_looks(library.replace("sdShape(", "otherShape(")), ("", {}))
+
     def test_a_model_gsl_refuses_is_refused_in_its_words(self) -> None:
         from cad.omega._shader import ShaderRefused, payload
 

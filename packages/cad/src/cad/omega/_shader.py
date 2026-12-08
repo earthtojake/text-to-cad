@@ -6,8 +6,10 @@ page needs for that, in GLSL ES 3.00 for WebGL2: a library with no entry point t
 ``gsl_march(...)`` (the first surface along a ray, as omega's own viewer marches), one uniform block carrying
 time and the model's sliders, each with the byte it sits at, and the textures the field reads, as raw texels
 written to a folder. ``payload`` asks for it and answers with it as plain data, each texture named by its file in
-that folder and never by a path, each body by a short name (``cad.omega._mesh.body_names``), and with the box the
-page frames in place of the whole ``@scene`` box (``bounds``, and ``boundsFrom`` where it came from: ``_framed``).
+that folder and never by a path, each body by a short name (``cad.omega._mesh.body_names``), with the box the
+page frames in place of the whole ``@scene`` box (``bounds``, and ``boundsFrom`` where it came from: ``_framed``),
+and with each body's own look where the model gives one (``.color``, ``.material``): two functions of a point and a
+body the library gains, named in ``entry`` (``_looks``).
 
 Run as ``python -P -m cad.omega._shader MODEL OUT_DIR`` in the environment of ``cad[omega]``: the payload is one
 line of JSON on stdout, a refusal gsl's words on stderr with exit status 2. ``--version`` in place of the two says
@@ -17,11 +19,12 @@ which ``gsl`` writes it (``version``).
 from __future__ import annotations
 
 import json
+import re
 import sys
 from pathlib import Path
 from typing import Any
 
-__all__ = ["TARGET", "ShaderRefused", "main", "payload", "version"]
+__all__ = ["LOOKS", "TARGET", "ShaderRefused", "main", "payload", "version"]
 
 #: The language the page's renderer is written in: WebGL2's.
 TARGET = "glsl-es300"
@@ -108,11 +111,55 @@ def payload(model: Path, out_dir: Path) -> dict[str, Any]:
         named = {key: value for key, value in texture.items() if key != "path"}
         named["file"] = Path(str(texture.get("path", ""))).name
         textures.append(named)
+    looks, named = _looks(str(answer.get("code") or ""))
+    if looks:
+        answer["code"] = str(answer["code"]) + looks
+        answer["entry"] = {**(answer.get("entry") or {}), **named}
     whole = _whole(model)
     answer["sliders"] = [dict(slider, integer=slider.get("name") in whole) for slider in answer.get("sliders") or ()]
     return {key: answer.get(key) for key in ("target", "code", "entry", "uniformBlock", "blockBytes", "uniforms",
                                              "sliders", "bodies", "region", "bounds", "boundsFrom")} | {"textures": textures,
                                                                                 "timed": _timed(model)}
+
+
+#: gsl's field as its library defines it: ``gsl_field(p)``, which reads the uniform block and hands ``sdShape`` the
+#: point, the clock, then each slider and texture it takes.
+_FIELD = re.compile(r"^gsl_shape gsl_field\(vec3 (\w+)\) \{\n(.*?)^\}", re.M | re.S)
+
+#: The look gsl writes of the bodies, where the model gives one (its ``.color``, its ``.material``): gsl's function,
+#: what it returns, the key in ``entry`` and the function the library gains for the page.
+LOOKS = (("gsl_colorField", "vec4", "color", "cad_bodyColor"),
+         ("gsl_materialField", "gsl_material", "material", "cad_bodyMaterial"))
+
+
+def _looks(code: str) -> tuple[str, dict[str, str]]:
+    """What the library gains so the page can ask a body's own look at a point, and the entry naming each.
+
+    gsl writes a model's ``.color`` as ``gsl_colorField(p, time, body, ...)``, an sRGB colour and its alpha, 0 where
+    the body has none; and its ``.material`` as ``gsl_materialField(p, time, body, ...)``, the record omega's own
+    viewer shades by (surface: roughness, metallic, ior; emissive: sRGB and strength; volume: transmission,
+    absorption distance, displacement; lay; ``present`` 0 where the body has none). Each takes, after the body, the
+    sliders and textures ``gsl_field`` hands ``sdShape``, in that order. ``cad_bodyColor(p, body)`` and
+    ``cad_bodyMaterial(p, body)`` read them from the uniform block as ``gsl_field`` does, so the page calls them as it
+    calls ``gsl_field``. None where gsl wrote neither, or where its functions do not take what ``gsl_field`` gives."""
+    field = _FIELD.search(code)
+    if not field:
+        return "", {}
+    point, body = field.groups()
+    call = re.search(rf"^\s*gsl_shape (\w+) = sdShape\(\s*{point}\s*,\s*(\w+)\s*((?:,\s*\w+\s*)*)\);\s*\n"
+                     rf"\s*return \1;\s*\n", body, re.M)
+    if not call:
+        return "", {}
+    head, time, rest = body[:call.start()], call.group(2), call.group(3)
+    added, named = [], {}
+    for asked, returns, key, ours in LOOKS:
+        declared = re.search(rf"^{returns} {asked}\(([^)]*)\)", code, re.M)
+        if not declared or declared.group(1).count(",") != rest.count(",") + 2:
+            continue
+        added.append(f"\n{returns} {ours}(vec3 {point}, uint cad_body) {{\n{head}"
+                     f"    return {asked}({point}, {time}, cad_body{rest});\n}}\n")
+        named[key] = ours
+    return "".join(added), named
 
 
 #: A slider as the model writes it: ``@range(lo, hi)`` and, on a line after it, ``name = value;``.
@@ -122,8 +169,6 @@ _SLIDER = r"@range\s*\(\s*([^,\s)]+)\s*,\s*([^,\s)]+)\s*\)\s*([A-Za-z_][A-Za-z0-
 def _whole(model: Path) -> set[str]:
     """The sliders whose ends and value the model writes as whole numbers (``@range(6, 40)`` and ``teeth = 20;``,
     no point or exponent): a count, which the page steps by one. JSON's numbers cannot tell ``8.0`` from ``8``."""
-    import re
-
     text = re.sub(r"//[^\n]*|/\*.*?\*/", "", model.read_text(encoding="utf-8", errors="replace"), flags=re.S)
     return {found.group(3) for found in re.finditer(_SLIDER, text)
             if all(re.fullmatch(r"[-+]?\d+", found.group(index)) for index in (1, 2, 4))}
@@ -132,8 +177,6 @@ def _whole(model: Path) -> set[str]:
 def _timed(model: Path) -> bool:
     """Whether the model's own text reads ``time`` (outside a comment): what a page plays, where one that does
     not is a still. A file it imports is not read for it."""
-    import re
-
     text = re.sub(r"//[^\n]*|/\*.*?\*/", "", model.read_text(encoding="utf-8", errors="replace"), flags=re.S)
     return re.search(r"\btime\b", text) is not None
 
