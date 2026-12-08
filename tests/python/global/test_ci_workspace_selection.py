@@ -258,7 +258,7 @@ class TheWorkflowFollowsTheSelector(unittest.TestCase):
         # page under CAD_VIEWCORE=required, which fails without them; each consumer's flag builds them for the run.
         texts = {"test.yml": WORKFLOW, **{name: (WORKFLOWS / name).read_text(encoding="utf-8")
                                          for name in (*REHEARSALS, "release-publish.yml", "deploy-share.yml",
-                                                      "deploy-hosted.yml")}}
+                                                      "deploy-hosted.yml", "deploy-hosted-aws.yml")}}
         for name, text in texts.items():
             steps = re.split(r"(?m)^      - name: ", text)
             for at, step in enumerate(steps):
