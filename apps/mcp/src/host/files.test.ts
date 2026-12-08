@@ -45,7 +45,7 @@ function engine(files: Record<string, { bytes: Uint8Array; version: string }>) {
 
 const bytesOf = (text: string) => new TextEncoder().encode(text);
 const textOf = (bytes: Uint8Array) => new TextDecoder().decode(bytes);
-/** A store in memory alone, as the frame's is with IndexedDB (the view core's cache, `budget` bytes, oldest-used out first). */
+/** A store in memory alone, as the frame's is with IndexedDB (`budget` bytes, oldest-used out first). */
 const memoryStore = (budget = 1 << 20): FileStore => createBrowserStore({ name: `files-${Math.random()}`, indexedDB: null, memoryBytes: budget });
 
 /**

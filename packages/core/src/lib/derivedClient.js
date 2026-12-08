@@ -14,7 +14,7 @@
 // (`ANSWER_MOST`): a piece past that is none, as a piece not held is.
 
 import { normalizeViewerOrigin, viewerOriginUrl } from './origin.js';
-import { DOCUMENT_UNREADABLE } from './xbf/unreadable.js';
+import { DOCUMENT_UNREADABLE } from './unreadable.js';
 
 /** The local viewer's route. */
 export const DERIVED = '/api/derived';

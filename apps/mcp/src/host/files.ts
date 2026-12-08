@@ -2,9 +2,8 @@ import { createBrowserStore } from '@cad/core/lib/browserStore.js';
 import type { CadFileStore } from '@cad/core/client';
 
 /**
- * Where a document's files are kept in the frame (`frameDocumentStore`): what `createBrowserStore` gives, the store the
- * view core's module is kept in too -- IndexedDB, one budget for all of it, the entries used
- * longest ago going first past it -- with no memory of its own, so a frame whose IndexedDB is not there or refuses
+ * Where a document's files are kept in the frame (`frameDocumentStore`): what `createBrowserStore` gives -- IndexedDB,
+ * one budget for all of it, the entries used longest ago going first past it -- with no memory of its own, so a frame whose IndexedDB is not there or refuses
  * (an opaque origin, a private window, a full disk) keeps nothing and every read fetches.
  */
 export interface FileStore {

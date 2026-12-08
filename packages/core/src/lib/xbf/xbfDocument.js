@@ -23,7 +23,7 @@
 
 import { xbfPageLook } from "./xbfLook.js";
 import { readXbmPart, xbmUnmeshedFaces } from "./xbm.js";
-import { DOCUMENT_UNREADABLE } from "./unreadable.js";
+import { DOCUMENT_UNREADABLE } from "../unreadable.js";
 
 // Parts are looked for this many at a time, so a document of thousands says how far it is as they come.
 const FIND_BATCH = 128;

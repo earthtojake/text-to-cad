@@ -268,8 +268,8 @@ function painted(page) {
 }
 
 /** The staged model's bounds, from the stage its renderer publishes (`__cadStage`). */
-// The page publishes what it did to show a kernel document (`window.__cadXbfLoad`: what it read, meshed and took from
-// its stores, and its core) only to a harness that asks, as it records its performance measures.
+// The page publishes what it did to show a kernel document (`window.__cadXbfLoad`: what it read from its backend and
+// kept of the version before) only to a harness that asks, as it records its performance measures.
 const MEASURE_SCRIPT = () => { window.__cadgenPerf = true; };
 const MODEL_BOUNDS_SCRIPT = () => {
   window.__cadModelBounds = () => {
@@ -488,21 +488,18 @@ async function robotReachGate() {
 /** What the page did to show the kernel document on screen (`__cadXbfLoad`), for a gate to look at. */
 function kernelLoad() {
   const l = window.__cadXbfLoad;
-  return l && { derived: l.derived.length, cached: l.cached.length, from: l.from, structureFrom: l.structureFrom,
-    opened: l.opened, sourceBytes: l.sourceBytes, meshes: l.core?.stats?.meshes ?? 0, opens: l.core?.stats?.opened ?? 0 };
+  return l && { cached: l.cached.length, from: l.from, structureFrom: l.structureFrom };
 }
 
-/** Whether a kernel document's load (`kernelLoad`) was the viewer's store's alone: nothing derived or opened in the page. */
+/** Whether a kernel document's load (`kernelLoad`) was the viewer's store's alone: its structure and every part. */
 function fromStore(load) {
-  return Boolean(load && !load.derived && !load.meshes && !load.opened && !load.opens && !load.sourceBytes
-    && load.structureFrom === "disk" && load.cached && load.from.disk === load.cached);
+  return Boolean(load && load.structureFrom === "disk" && load.cached && load.from.disk === load.cached);
 }
 
 /**
  * A kernel document is drawn from what the viewer makes of it: the engine is asked for its read alone (no `file`), and
  * what the page draws -- its structure and every part's mesh -- is read from the viewer's store (`/api/derived`,
- * only ever `GET`), which has the document's reader make what it lacks; the page derives nothing and opens nothing in
- * its view core. The same document opened again in another page of the browser, the first closed the moment it drew,
+ * only ever `GET`), which has the document's reader make what it lacks. The same document opened again in another page of the browser, the first closed the moment it drew,
  * and in another browser (a context of its own), is read the same way, a pick there is measured from the part's
  * element table the viewer's reader makes, and its STEP is the viewer service's (its export route).
  */
@@ -542,18 +539,16 @@ async function kernelReadGate(fixture, context, page, routes) {
     if (!fromStore(load) || load.cached !== first?.cached || files.length) {
       failures.push(`${fixture.format}: another browser did not read it from the viewer's store alone: ${JSON.stringify({ load, files })}`);
     }
-    // A pick measures from the part's element table, which the viewer's reader makes: the page's core opens nothing.
+    // A pick measures from the part's element table, which the viewer's reader makes.
     const measured = await pickFace(other.page);
-    const after = await other.page.evaluate(kernelLoad);
-    if (!measured || !tables.length || after.opens || files.length) {
-      failures.push(`${fixture.format}: a pick was not measured from the viewer's element table alone: ${JSON.stringify({ measured, tables, opens: after.opens, files })}`);
+    if (!measured || !tables.length || files.length) {
+      failures.push(`${fixture.format}: a pick was not measured from the viewer's element table alone: ${JSON.stringify({ measured, tables, files })}`);
     }
-    // An export is the viewer service's, as `cad export` writes it: the page's core opens nothing, its file is not read.
+    // An export is the viewer service's, as `cad export` writes it: its file is not read.
     const step = await exported(other.page, "step");
-    const written = await other.page.evaluate(kernelLoad);
     if (!step.bytes.toString("latin1", 0, 12).startsWith("ISO-10303-21") || !step.name.endsWith(".step")
-      || !exports.length || written.opens || files.length) {
-      failures.push(`${fixture.format}: its STEP was not the viewer's alone: ${JSON.stringify({ name: step.name, bytes: step.bytes.length, exports, opens: written.opens, files })}`);
+      || !exports.length || files.length) {
+      failures.push(`${fixture.format}: its STEP was not the viewer's alone: ${JSON.stringify({ name: step.name, bytes: step.bytes.length, exports, files })}`);
     }
     if (other.errors.length) failures.push(`${fixture.format}: ${other.errors.join(" | ")}`);
   } finally {
@@ -583,8 +578,7 @@ if __name__ == "__main__":
  * A model a run built is read from the disk alone, by a browser that holds nothing of it and after no other page:
  * behind its run's answer, the script's worker writes the mesh of each part its build made and the document's
  * structure where the viewer's store answers a page (asked here as a page asks, by the page's own names, without
- * naming the document, so the store alone answers and nothing is made for it), so the page asks for no file, opens
- * nothing in its view core and meshes nothing.
+ * naming the document, so the store alone answers and nothing is made for it), so the page asks for no file.
  */
 async function builtGate() {
   const folder = path.join(root, ".built");
@@ -628,15 +622,15 @@ async function builtGate() {
 /**
  * A drawing is drawn from what the viewer makes of it: the engine is asked for its read alone (no `file`) and answers
  * no `drawing` route; its drawing is read from the viewer's store (`/api/derived`, kind `drawing`, only ever `GET`),
- * which a process of the viewer's own draws where it holds none, and the page opens nothing in its view core. The same
+ * which a process of the viewer's own draws where it holds none. The same
  * drawing opened again in another page of the browser, the first closed the moment it drew, is read the same way.
  */
 async function drawingReadGate(fixture, context, page, routes) {
   const asked = [...routes].filter((route) => route !== "read" && route !== "derived GET");
   if (asked.length) failures.push(`${fixture.format}: the page asked for ${asked.join(", ")}: it reads the document and what the viewer made of it alone`);
   if (!routes.has("derived GET")) failures.push(`${fixture.format}: the page never read the viewer's store`);
-  const drawnLoad = () => { const l = window.__cadDrawingLoad; return l && { cached: l.cached, sourceBytes: l.sourceBytes, opened: l.core?.stats?.opened ?? 0 }; };
-  const fromStore = load => Boolean(load?.cached && !load.sourceBytes && !load.opened);
+  const drawnLoad = () => { const l = window.__cadDrawingLoad; return l && { cached: l.cached }; };
+  const fromStore = load => Boolean(load?.cached);
   const first = await page.evaluate(drawnLoad);
   if (!fromStore(first)) failures.push(`${fixture.format}: the first open was not the viewer's store's alone (${JSON.stringify(first)})`);
   // No document route draws it: the generic answer of a route a kind has not, naming the ones it has.
@@ -912,7 +906,7 @@ async function modeCameraGate() {
   // is the open-time fit and not one the tab kept for this file.
   // Each revision the event socket tells the page of is read from the viewer's store at the version the file is in
   // now, which the viewer has the document's reader make: the page asks for the new version's structure, by its name
-  // for that version, never again for the one before, reads no file and opens nothing in its view core.
+  // for that version, never again for the one before, and reads no file.
   const revision = await newPage();
   await revision.page.addInitScript(MEASURE_SCRIPT);
   const structures = [];
@@ -937,11 +931,10 @@ async function modeCameraGate() {
       await settledCameraFrame(revision.page, { stage: `hinge ${reaches}` });
       const asked = structures.slice(since);
       const now = asked.at(-1)?.version;
-      const load = await revision.page.evaluate(kernelLoad);
       if (!shown || !now || now === shown || asked.some(read => read.version === shown)
-        || !asked.at(-1).ids.every(id => id === `step:${now}:hinge`) || fileReads.length || load?.opens) {
+        || !asked.at(-1).ids.every(id => id === `step:${now}:hinge`) || fileReads.length) {
         failures.push(`step revision: the ${reaches} model was not read from the viewer's store at its new version alone: `
-          + JSON.stringify({ shown, asked, fileReads, opens: load?.opens }));
+          + JSON.stringify({ shown, asked, fileReads }));
       }
     }
     return landed;
@@ -1178,13 +1171,6 @@ async function navigationGate() {
 // links, and driving URDF joints and STEP mates, belong to the packages/ui browser
 // specs.
 // Each gate runs where its input is given: the runner hands the engine's page's gates their server.
-/**
- * The page in an app host's frame, whose policy the host writes: the CAD app is this same page. Under the MCP Apps
- * specification's default policy (no `'wasm-unsafe-eval'`) a model is not drawn: the view says the frame does not
- * allow the 3D kernel, and not a byte of the kernel's module is fetched; with `'wasm-unsafe-eval'` and `blob:`
- * Workers, what the CAD app asks a host for, it draws. (The engine's page needs `connect-src 'self'` here, where the
- * CAD app's requests travel through its host instead.)
- */
 // A file's document is named as the engine names it (`Path(file).stem`, once, by the page as by the engine): a STEP whose
 // products name nothing has its root named by its file's stem, the tree of one with two free shapes too (its roots
 // stem1 and stem2), and a name with dots keeps them. What the engine said of each (`--names`: `cad inspect`'s root) is
@@ -1456,7 +1442,7 @@ async function failuresGate() {
   const drawn = page => page.waitForFunction(() => { const b = window.__cadModelBounds?.(); return Array.isArray(b?.min) && b.min.some((v, i) => b.max[i] - v > 0); }, null, { timeout: 120_000 });
   const idOf = async (page, file) => (await (await page.request.get(`${base}/api/documents?path=${encodeURIComponent(path.join(root, file))}`,
     { headers: { Connection: "close" } })).json()).id;
-  // A damaged file (`.fail/damaged.xbf`: a mutation the module traps on as it opens it), opened in the same page as a
+  // A damaged file (`.fail/damaged.xbf`: cut short, which the viewer's reader refuses), opened in the same page as a
   // good one: its reader cannot read it, so the page says it could not be read, Retry asks for it once more and no
   // more, and the good one, back on screen, is drawn and measures.
   {
@@ -1519,7 +1505,7 @@ async function failuresGate() {
 /**
  * A frame's policy decides nothing of what a page draws of a document its viewer serves: the page reads it from the
  * viewer's store, so under the MCP Apps specification's default policy, which refuses WebAssembly and blob Workers, as
- * under one that allows both, an `.xbf` and a DXF are drawn, no module is fetched and nothing is said of the kernel.
+ * under one that allows both, an `.xbf` and a DXF are drawn, no module is fetched and nothing is said over the page.
  */
 async function framePolicyGate() {
   const defaults = "default-src 'none'; script-src 'self' 'unsafe-inline'; style-src 'self' 'unsafe-inline'; img-src 'self' data: blob:; "

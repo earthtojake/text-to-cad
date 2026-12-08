@@ -4,7 +4,7 @@
 // DXF whose backend makes none of it is not read here. Nothing here parses a URL or a DXF.
 
 import { derivedId, xbfStem } from "../xbf/xbfDocument.js";
-import { DOCUMENT_UNREADABLE } from "../xbf/unreadable.js";
+import { DOCUMENT_UNREADABLE } from "../unreadable.js";
 import { DRAWING_SCHEMA_VERSION } from "./drawing.js";
 
 /** A drawing the page could not use (an answer of its backend's that is no drawing it reads): refused as unreadable. */

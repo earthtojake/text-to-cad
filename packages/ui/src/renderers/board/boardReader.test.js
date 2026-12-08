@@ -9,7 +9,7 @@ const encode = text => new TextEncoder().encode(text);
 const documentOf = (board, project) => ({ id: "d1", kind: "kicad_pcb", name: "blinky.kicad_pcb", version: `${board}+${project}`,
   files: [{ name: "blinky.kicad_pcb", size: 11, version: board }, { name: "blinky.kicad_pro", size: 2, version: project }],
   read: async name => encode(name.endsWith(".kicad_pro") ? "{}" : "(kicad_pcb)") });
-const context = (previous = [], previousDocuments = []) => ({ previous, previousDocuments, signal: new AbortController().signal, onProgress() {}, nearMemory() {} });
+const context = (previous = [], previousDocuments = []) => ({ previous, previousDocuments, signal: new AbortController().signal, onProgress() {} });
 
 test("a board is plotted from its file and its project's: a version that moved either is plotted again, one that moved neither is the board held", async () => {
   const asked = [];

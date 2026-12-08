@@ -19,7 +19,7 @@ import { SCENE_COLORS } from "../viewportTheme.js";
 import { applySceneRig, renderWithSceneRig, sceneRigFor } from "../viewer/sceneRig.js";
 import { loadXbfDocument, placeXbfFacts } from "./xbfDocument.js";
 import { ENGINE_ENVIRONMENT, engine as served } from "./__fixtures__/served.js";
-import { DOCUMENT_UNREADABLE } from "./unreadable.js";
+import { DOCUMENT_UNREADABLE } from "../unreadable.js";
 import { ENGINE_LOOK } from "./look.generated.js";
 import { parseXbfLook, provideXbfLookEnvironment, xbfLookRig, xbfLookSurface, xbfLookXrayRig, xbfLookXraySurface } from "./xbfLook.js";
 import { XBF_EDGE_CLASS, readXbmPart, xbmTriangleFaceRows, xbmUnmeshedFaces } from "./xbm.js";

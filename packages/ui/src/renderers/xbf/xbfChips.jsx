@@ -11,7 +11,7 @@ import { useI18n } from "@cad/ui/i18n";
 // subassembly's), size, volume and mass; faces and edges a chip for each kind on each part -- "base ·
 // face 3" alone, "base · 6 faces" for several -- its card its part and its key measure (a face's area,
 // an edge's length), which the kernel measures on the exact shape when the element is picked (the drawn
-// document's `facts`, the view core's in the page).
+// document's `facts`, from the table its backend makes of the part).
 //
 // Each selected thing is also a reference into the document: the engine's canonical refs
 // (`xbfTree.js`: `refOf`, `elementRefOf`), the ones `cad inspect` and `select` read, for an .xbf,

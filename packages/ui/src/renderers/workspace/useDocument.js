@@ -21,12 +21,12 @@ const pause = (ms, signal) => new Promise((resolve, reject) => {
   signal.addEventListener("abort", stop, { once: true });
 });
 
-const IDLE = Object.freeze({ document: null, value: null, version: "", busy: true, progress: null, failure: null, faulted: null,
+const IDLE = Object.freeze({ document: null, value: null, version: "", busy: true, progress: null, failure: null,
   gone: false, previewing: null, previewValue: null, previewVersion: "", previewFailure: null });
 
 /**
  * ONE document on screen, for every renderer: opened through its host's documents (`CadDocuments`, `@cad/core/client`:
- * a local engine's, a share's, files in hand -- the hook never knows which), read into what the renderer draws by its
+ * a local engine's, a share's -- the hook never knows which), read into what the renderer draws by its
  * type's reader (`read`), and followed as it changes (`CadDocument.watch`) -- with one load state (`DocumentLoad`,
  * `document.ts`) whatever the type, which `documentAlert` (`kit/status/loadAlerts.js`) says in the viewer's words.
  *
@@ -58,12 +58,11 @@ const IDLE = Object.freeze({ document: null, value: null, version: "", busy: tru
  *   document's place (`drawn`) once it is ready; `null` puts the document's own value back. A preview is never the
  *   document: `value`, `version` and `document` stay the document's, and its new versions are read as ever, under it.
  *   One that cannot be read leaves what is drawn as it is (`previewFailure`).
- * - **What a value does after it is drawn.** `adopt(value, document, { fail, moved })` is told of each value as it
- *   goes on screen, and answers what to undo when it leaves. `fail(error)` says the value on screen broke after it was
- *   drawn (`faulted`: its reader's core lost it), which `retry()` reads afresh. `moved()` says a read the value made
+ * - **What a value does after it is drawn.** `adopt(value, document, { moved })` is told of each value as it goes on
+ *   screen, and answers what to undo when it leaves. `moved()` says a read the value made
  *   since (a sheet asked for later, a mesh read late) found its file moved or gone: the document is opened and read again.
  *
- * A document that never changes (no `watch`: a share's, files in hand) is read once.
+ * A document that never changes (no `watch`: a share's) is read once.
  *
  * @template T
  * @param {import('./document.js').DocumentOptions<T>} options
@@ -93,7 +92,6 @@ export function useDocument({ documents, file, read, release = () => {}, adopt =
     const h = held.current;
     if (value === null || !live.current.adopt) return;
     h.undo = live.current.adopt(value, document, {
-      fail: error => { if (held.current.value === value) setState(current => ({ ...current, faulted: error })); },
       moved: () => { if (held.current.value === value) held.current.onMoved(); },
     }) || null;
   };
@@ -170,15 +168,12 @@ export function useDocument({ documents, file, read, release = () => {}, adopt =
     signal.addEventListener("abort", wake, { once: true });
     const news = () => new Promise((resolve) => { waking = resolve; });
     h.onMoved = () => { needOpen = true; force = true; wake(); };
-    // Whether the document is near this device's memory as it is read (slower, and said so on a long read).
-    let near = false;
     // What each read reports through: made once, outside every read, so that whatever a read hands them to (a document
     // that keeps them) keeps no value read here.
     const readProgress = (progress) => {
       if (held.current.value === null && reading && !reading.controller.signal.aborted) setState(current => ({ ...current, progress }));
     };
-    const nearMemory = (flag) => { near = Boolean(flag); };
-    setState(current => ({ ...current, busy: true, failure: null, faulted: null, gone: false,
+    setState(current => ({ ...current, busy: true, failure: null, gone: false,
       progress: h.value !== null ? current.progress : current.progress || live.current.opening }));
     const started = performance.now();
     const stop = () => {
@@ -192,7 +187,7 @@ export function useDocument({ documents, file, read, release = () => {}, adopt =
       const ms = performance.now() - started;
       if (ms < LONG_READ_MS) return;
       setState(current => (current.value !== null || !current.busy ? current : {
-        ...current, progress: { ...(current.progress || live.current.opening), elapsedMs: Math.round(ms), detail: `${Math.round(ms / 1000)} s`, nearMemory: near, stop } }));
+        ...current, progress: { ...(current.progress || live.current.opening), elapsedMs: Math.round(ms), detail: `${Math.round(ms / 1000)} s`, stop } }));
     }, 1000);
     signal.addEventListener("abort", () => { clearInterval(ticker); unwatch(); }, { once: true });
     const fail = (error, version) => {
@@ -266,7 +261,6 @@ export function useDocument({ documents, file, read, release = () => {}, adopt =
                 previous: h.value !== null ? [h.value] : [], previousDocuments: h.value !== null && h.document ? [h.document] : [],
                 signal: ended.signal,
                 onProgress: readProgress,
-                nearMemory,
               });
             } finally {
               reading = null;
@@ -282,7 +276,7 @@ export function useDocument({ documents, file, read, release = () => {}, adopt =
             clearInterval(ticker);
             const opened = document;
             setState(current => ({ ...current, document: opened, value, version: opened.version, busy: false, progress: null,
-              failure: held.current.refusal, faulted: null }));
+              failure: held.current.refusal }));
           } else {
             setState(current => ({ ...current, busy: false }));
           }
@@ -339,7 +333,7 @@ export function useDocument({ documents, file, read, release = () => {}, adopt =
       const h = held.current;
       const previous = [h.value, h.previewValue].filter(value => value !== null);
       const previousDocuments = [h.document, h.previewDocument].filter((document, at) => [h.value, h.previewValue][at] !== null);
-      const value = await live.current.read(preview, { previous, previousDocuments, signal, preview: true, onProgress: () => {}, nearMemory: () => {} });
+      const value = await live.current.read(preview, { previous, previousDocuments, signal, preview: true, onProgress: () => {} });
       if (signal.aborted) { live.current.release(value); return; }
       showPreview(preview.id, value, preview.version, preview);
     })().catch((error) => {
@@ -353,7 +347,7 @@ export function useDocument({ documents, file, read, release = () => {}, adopt =
   return {
     document: state.document, value: state.value, version: state.version, busy: state.busy,
     updating: state.busy && state.value !== null, progress: state.value !== null ? null : state.progress,
-    failure: state.failure, faulted: state.faulted, gone: state.gone,
+    failure: state.failure, gone: state.gone,
     previewing: state.previewing, previewFailure: state.previewFailure, drawn,
     drawnVersion: state.previewing ? state.previewVersion : state.version, retry,
   };

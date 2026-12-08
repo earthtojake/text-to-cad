@@ -1,9 +1,9 @@
 /**
- * A DXF's drawing, batched once and then drawn many times: what the view core reads a `.dxf` into in the page
+ * A DXF's drawing, batched once and then drawn many times: what the backend makes of a `.dxf` for the page
  * (`packages/libcad`'s `cad_drawing`, schema 4, which `include/libcad.h` defines whole; `drawingDocument.js`
  * reads it).
  *
- * The core flattens a `.dxf` into five primitive shapes (`point`, `lines`,
+ * The reader flattens a `.dxf` into five primitive shapes (`point`, `lines`,
  * `path`, `filled-paths`, `filled-polygon`) and its text (`text`) in DXF
  * modelspace coordinates, y up. This module turns the shapes into `Path2D`
  * objects ONCE, and then paints them under a view transform on every frame.
@@ -47,7 +47,7 @@
  */
 
 /**
- * The payload shape this module understands: the view core's (`cad_drawing`'s `schemaVersion`). Schema 4 is the
+ * The payload shape this module understands: the reader's (`cad_drawing`'s `schemaVersion`). Schema 4 is the
  * pane's schema 3 with `skipped` (what the drawing holds and does not draw, by what it is) and text laid out by the
  * core's own metrics.
  */
@@ -332,7 +332,7 @@ export function prepareDrawing(payload, { Path2D: injectedPath2D } = {}) {
   if (payload.schemaVersion !== DRAWING_SCHEMA_VERSION) {
     throw new Error(
       `This drawing was rendered at payload schemaVersion ${describe(payload.schemaVersion)}, but `
-      + `this build reads version ${DRAWING_SCHEMA_VERSION}: the view core and this page are of different `
+      + `this build reads version ${DRAWING_SCHEMA_VERSION}: its backend and this page are of different `
       + "builds. Reload the page, or restart the app that shows it."
     );
   }

@@ -1,5 +1,5 @@
-/** An export the page refuses to write, in one line: `status` 400 for a format it does not write, 422 for a document
- * the view core refuses. */
+/** An export refused, in one line: `status` 400 for a format it is not written as, else its backend's own (422 a
+ * document it cannot write, 409 a version gone, 503 none written there). */
 export class ExportRequestError extends Error {
   /** @param {string} message @param {number} status */
   constructor(message, status) { super(message); this.name = 'ExportRequestError'; this.status = status; }

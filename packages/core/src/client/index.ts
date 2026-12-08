@@ -1,5 +1,4 @@
 export { createCadClient, isMissingFileError } from "./client.js";
-export { createViewCoreAt, VIEW_CORE_PATH, VIEW_CORE_STALE, VIEW_CORE_STALE_EVENT } from "../lib/xbf/libcad.js";
 export { createEngineDocuments, DOCUMENT_MISSING, DOCUMENT_MOVED, DOCUMENTS, READ_TIMEOUT_MS } from "./engineDocuments.js";
 export { createDerivedClient, createEngineDerived, DERIVED, readDerivedAnswer } from "../lib/derivedClient.js";
 export { createEventFeed } from "./eventFeed.js";

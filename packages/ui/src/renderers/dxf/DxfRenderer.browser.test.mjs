@@ -9,9 +9,9 @@ import { PNG } from 'pngjs';
 import { APP_THEME_COLORS } from '@cad/core/lib/appTheme.js';
 import { fixtureDxf } from '@cad/core/lib/xbf/__fixtures__/served.js';
 
-// The drawing under test is a COMMITTED payload: exactly the drawing the view core makes of
-// `__fixtures__/sample.dxf` (the Python suite holds it to the core), served as the file's bytes for the
-// harness's stand-in for the core (`fixtureDxf`), so this test needs neither Python nor the module.
+// The drawing under test is a COMMITTED payload: exactly the drawing libcad's reader makes of
+// `__fixtures__/sample.dxf` (the Python suite holds it to the reader), served by the harness as a viewer serves
+// what it makes of the file (`fixtureDxf`, `/api/derived`), so this test needs no Python.
 // `__fixtures__/README.md` says how to regenerate the pair.
 const SAMPLE = JSON.parse(await readFile(new URL('./__fixtures__/sample.drawing.json', import.meta.url), 'utf8'));
 

@@ -9,7 +9,7 @@ import assert from 'node:assert/strict';
 import { readFileSync } from 'node:fs';
 import test from 'node:test';
 
-import { DOCUMENT_UNREADABLE } from './xbf/unreadable.js';
+import { DOCUMENT_UNREADABLE } from './unreadable.js';
 import { derivedId, xbfStem } from './xbf/xbfDocument.js';
 import { ANSWER_MOST, createDerivedClient, createEngineDerived, DERIVED, DERIVED_NOT_OFFERED, readDerivedAnswer, readDerivedStream } from './derivedClient.js';
 

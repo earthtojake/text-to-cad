@@ -312,7 +312,7 @@ test("a kernel document carries the host's store of what pages draw of it, of it
   assert.equal(model.derived, derived, 'an .xbf: the store its host gave');
   assert.equal((await documents.open('/m/gear.step')).derived, derived, 'a STEP too');
   assert.equal((await documents.open('/m/plan.dxf')).derived, derived, 'and a DXF, whose drawing it is');
-  assert.equal('derived' in await documents.open('/m/board.kicad_pcb'), false, 'a board derives nothing with the view core');
+  assert.equal('derived' in await documents.open('/m/board.kicad_pcb'), false, 'a board has nothing made of it');
   const { document: preview } = await model.parameters.preview({ wall: 3 });
   assert.equal(preview.id, held);
   assert.equal(preview.derived, derived, "a preview's pieces are the engine's to make, as a document's are");

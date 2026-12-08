@@ -9,7 +9,7 @@ import { documentRoutes } from './documents.mjs';
 import { chromium } from 'playwright';
 
 // An engine document the harness can open: core's bracket (`lib/xbf/__fixtures__/bracket`, a
-// document's structure and its two part buffers, as the view core derives them: a filleted plate and
+// document's structure and its two part buffers, as libcad's reader makes them: a filleted plate and
 // two instances of one peg), served as the engine's API serves it under each pane's origin
 // (`cad/_viewer/http_app.py`): its read, by its path or its id, its `.xbf` (a stand-in), and what the viewer makes of
 // it -- its structure and its parts' meshes, the fixture's files -- by the document routes (`documents.mjs`), with the

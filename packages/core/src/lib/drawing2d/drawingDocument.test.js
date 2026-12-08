@@ -2,7 +2,7 @@
 import assert from "node:assert/strict";
 import test from "node:test";
 
-import { DOCUMENT_UNREADABLE } from "../xbf/unreadable.js";
+import { DOCUMENT_UNREADABLE } from "../unreadable.js";
 import { DRAWING_SCHEMA_VERSION } from "./drawing.js";
 import { loadDrawingDocument } from "./drawingDocument.js";
 

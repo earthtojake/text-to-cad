@@ -224,16 +224,13 @@ export interface CadFileStore {
 export interface CadParametersRefusal extends Error { code: string; hint: string; reason?: string; detail?: string }
 /**
  * The CAD service a page's renderers read through, one per page, lent to every view: where its documents are read
- * (`documents`: an engine's by its document routes, files in hand by their files), the page's view core
- * they are read by, and the events port its documents are heard on where it has one (an engine's). What an engine holds beside its documents is its
- * `Workspace`, never this.
+ * (`documents`: an engine's by its document routes) and the events port its documents are heard on where it has one
+ * (an engine's). What an engine holds beside its documents is its `Workspace`, never this.
  */
 export interface CadService {
   readonly documents: CadDocuments;
   /** The host's events port its documents are heard on; none where they never change. */
   readonly events?: CadEventsPort | null;
-  /** The page's view core this service's documents are read by (its module beside the page, read with its fetch), made once. */
-  viewCore(): import('../lib/xbf/libcad.js').ViewCore;
   dispose(): void;
 }
 /** A local engine's CAD service (`createCadClient`), at its origin. */
@@ -249,10 +246,6 @@ export interface CadClientOptions {
   given?: { take(ref: string): object | null } | null;
   /** The host's pieces of kernel documents and drawings (the web viewer's and the CAD app's: the viewer's, which makes what it lacks, `createEngineDerived`); none: none is read. */
   derived?: CadDerivedStore | null;
-  /** The view core a test stands in (every document of the client is read by it). */
-  viewCore?: import('../lib/xbf/libcad.js').ViewCore | null;
-  /** Keep the view core's module in the browser's store: a client whose fetch the browser's HTTP cache does not see. */
-  keepViewCore?: boolean;
   origin?: string;
   fetch?: typeof globalThis.fetch;
 }

@@ -41,7 +41,7 @@ function cadClient(documents: ReturnType<typeof documentOf>[] = []) {
     }) },
     events: { subscribe(watched: unknown, onEvent: (event: object) => void) { const entry = { watched, onEvent }; subscriptions.add(entry); return () => { subscriptions.delete(entry); }; } },
     subscriptions,
-    viewCore: () => null, dispose() {},
+    dispose() {},
   };
 }
 const ports = (extra: object = {}) => ({ clipboard: { writeText: async () => {}, writeImage: async () => {} },
