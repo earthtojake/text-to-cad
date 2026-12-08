@@ -358,9 +358,12 @@ export interface EngineFacts {
   update: CadUpdateState | null;
   notices: CadNotice[];
 }
-/** `GET /api/server`: the engine's facts, the system its file manager is, what it does for who asks. */
+/**
+ * `GET /api/server`: the engine's facts, the system its file manager is (null where it has none of the viewer's, as a
+ * hosted service), what it does for who asks.
+ */
 export interface WorkspaceServer extends EngineFacts {
-  platform: 'darwin' | 'win32' | 'linux';
+  platform: 'darwin' | 'win32' | 'linux' | null;
   capabilities: WorkspaceCapabilities;
 }
 /**

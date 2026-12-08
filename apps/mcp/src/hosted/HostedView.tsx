@@ -15,6 +15,7 @@ import { declaresOpenLinks } from '../host/channel';
 import { frameClipboard } from '../host/clipboard';
 import { frameDocumentStore } from '../host/files';
 import { hostDisplayName } from '../host/hostName';
+import { keyboardPlatform } from '../host/platform';
 import { createChatPromptContext, chatReach } from '../host/prompt';
 import type { Server } from '../host/server';
 import { createTunnelFetch, TUNNEL_ORIGIN } from '../host/tunnel';
@@ -24,7 +25,6 @@ import { tunnelHostedService } from './service';
 import { createHostedSync } from './sync';
 
 const newViewId = () => globalThis.crypto?.randomUUID?.() ?? `${Date.now().toString(36)}-${Math.random().toString(36).slice(2)}`;
-const keyboardPlatform = () => /Mac|iPhone|iPad/.test(navigator.platform) ? 'darwin' : /Win/.test(navigator.platform) ? 'win32' : 'linux';
 // The document's page asks after its next revision only when the sync says there is one (`nudge`), never on a timer.
 const NEVER = 2 ** 31 - 1;
 
