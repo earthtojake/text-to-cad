@@ -1,0 +1,6 @@
+"""cad-fun on AWS: the hosted service, the local viewer service's API over S3, DynamoDB and Lambda.
+
+``app`` is the route table (the local service's routes, answered from the account's documents), ``storage`` what an
+account holds and every change to it, ``who`` who is asking, and ``function`` the Lambda function that adapts a
+function URL's request into the route table's and its answer back. ``docs/design/hosted.md`` says what is built.
+"""
