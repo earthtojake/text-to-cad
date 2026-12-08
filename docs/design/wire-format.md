@@ -189,8 +189,8 @@ at here: every piece is the library's, whatever page reads it; the hosted servic
   code (`derived.answered`, `making.Asked`) over pieces a function makes with the viewer's own maker; what differs
   is beside the wire. The file's version in a piece's name is the SHA-256 of its bytes. A read names its document
   (`doc`), which says whose pieces are read; one that names none is answered that none is held. The pieces are made at the document's
-  commit, so a miss starts them only for its owner: a visitor of a shared document whose pieces nothing started is
-  answered 501. An answer carries 4 MiB at most where a computer's carries 32 (a function's answer is small), the
+  commit, and a miss starts them for its owner; for a visitor of a shared document only where no making of them
+  was ever tried, and otherwise a visitor whose document has no pieces is answered 501. An answer carries 4 MiB at most where a computer's carries 32 (a function's answer is small), the
   rest `0xFFFFFFFE` as ever, and a first piece larger than that is a `307` to a link that reads the same answer.
   A making the account has no seconds left for in the hour is a 429 with `Retry-After`.
 

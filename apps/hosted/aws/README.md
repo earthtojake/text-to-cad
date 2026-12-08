@@ -116,7 +116,9 @@ is asked once, under a tenant no account has, and the build function builds the 
 has read the image before an account's first build waits for it. A deploy without `--image` leaves the functions the
 image they have; a stack that never had one has no CAD functions: a task is refused there (501) and the MCP server
 lists no CAD tool. Deleting a stack that has them waits for Lambda to give up their network interfaces, which can
-take half an hour.
+take half an hour. Every `deploy` of a stack that has them reads that their network's resolver fails closed (it
+answers no name while its DNS Firewall cannot be asked), and stops where it does not: nothing in a stack can hold
+that setting, so a deploy that stops there names the command that sets it back.
 
 A stack is made in two steps, since the function's package is kept in its own bucket: its bucket first (the template cut
 to that one resource), then everything, the template sent without its comments through the bucket (it is larger than
@@ -173,17 +175,25 @@ Staging and production in **one AWS account** share more than that boundary sepa
   repository's roles say;
 - what a policy cannot name by a stage: the deploy role may make an HTTP API, a CloudFront distribution, a VPC and
   its parts, and a DNS Firewall rule group anywhere in the account, and reads the account's lists. It changes and
-  deletes only its own stack's APIs, network and rule group, by the tag CloudFormation puts on them; CloudFront
-  says no tags, so **after a stage's first deploy give its role the stack's CloudFront resources** (`Edge`, in
-  `deploy-role.yaml`'s head): until then whoever deploys one stage can change the other's distribution, which is
-  where its visitors' requests go.
+  deletes only its own stack's APIs, network and rule group, by the tag CloudFormation puts on them.
+
+What is left of the deploy role's reach past its own stage, so that it surprises no one:
+
+1. **CloudFront is `*` until `Edge` is given.** CloudFront says no tags, so **after a stage's first deploy give its
+   role the stack's CloudFront resources** (`Edge`, in `deploy-role.yaml`'s head): until then whoever deploys one
+   stage can change the other's distribution, which is where its visitors' requests go.
+2. **The operator's policy is the deploy role's to rewrite.** The stack's `OperatorPolicy` (an operator's reports,
+   takedowns and suspensions) is a managed policy the stack makes, so whoever deploys can change its document. The
+   role cannot attach it to anything, and a boundary does not hold a managed policy: attach it only to a principal
+   that carries the stage's boundary, and what a rewritten one gives is no more than the stage's own.
+
+The boundary lets a role of the stage **mail from one address**, the role file's `MailFrom`: give it the address the
+stack mails from (`deploy --mail-from`), and change the two together. With none there, the stage's roles mail
+nothing, whatever the stack's own policy says.
 
 So give `hosted-aws-staging` (the GitHub environment) only to people you would let spend the account's money and use
 up its limits, and give `hosted-aws-production` required reviewers and a deployment branch (`deploy/hosted-aws-production`).
 A second account for production is the stronger wall: nothing here needs the two stages to share one.
-
-The stack's `OperatorPolicy` (an operator's reports, takedowns and suspensions) is the deploy role's to rewrite, and
-a boundary does not hold a managed policy: attach it only to a principal that carries the stage's boundary.
 
 `site` builds `site.mjs` for the stage's address (`--origin` names another) from the builds in `apps/web/dist` and
 `apps/mcp/dist`, and puts each file with its type and `Cache-Control` (a file named by its content a year, the pictures

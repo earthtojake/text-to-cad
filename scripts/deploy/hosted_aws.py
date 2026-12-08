@@ -675,8 +675,30 @@ def deploy(stage: str, origin: str | None = None, mail_from: str | None = None, 
     if not origin and address:  # a stack made new: CloudFront's address, known now
         _deploy_stack(stage, key, digest, bucket, Origin=address, OriginSecret=vouch)
     print(json.dumps(outputs(stage), indent=2))
+    if mail_from and boundary(stage):
+        print(f"the stage's boundary lets its roles mail from the address its role's stack was given (MailFrom): "
+              f"that must be {mail_from} too", flush=True)
+    names_closed(stage)
     if with_image:
         warm(stage)
+
+
+def names_closed(stage: str) -> None:
+    """The CAD functions' network answers no name where its DNS Firewall cannot be asked (it fails closed, as a
+    network is made), read from AWS itself: a deploy fails where it is not so. Nothing in the stack holds the
+    setting (CloudFormation's resource for it takes no network's own value), so one set open by hand is found here
+    and nowhere else."""
+    network = (outputs(stage) or {}).get("WorkNetwork")
+    if not network:
+        return  # a stack with no CAD functions has no network
+    found = aws("route53resolver", "get-firewall-config", "--resource-id", network, "--query",
+                "FirewallConfig.FirewallFailOpen", "--output", "text").stdout.strip()
+    if found != "DISABLED":
+        raise SystemExit(f"the CAD functions' network ({network}) does not fail closed: its DNS Firewall's fail-open "
+                         f"setting is {found or 'unread'}, and while the firewall cannot be asked its resolver answers "
+                         "every name. Set it back (aws route53resolver update-firewall-config --resource-id "
+                         f"{network} --firewall-fail-open DISABLED) and find out who changed it.")
+    print(f"the CAD functions' network ({network}) fails closed", flush=True)
 
 
 def delete(stage: str) -> None:

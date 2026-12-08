@@ -4,7 +4,8 @@
 # once a stage by hand, by someone who may make IAM roles:
 #
 #   aws cloudformation deploy --stack-name cad-fun-<stage>-deploy-role --template-file apps/hosted/aws/deploy-role.yaml \
-#     --capabilities CAPABILITY_NAMED_IAM --parameter-overrides Stage=<stage> Repository=<owner>/<name> [Provider=<arn>]
+#     --capabilities CAPABILITY_NAMED_IAM --parameter-overrides Stage=<stage> Repository=<owner>/<name> \
+#     [MailFrom=<the address the stage mails from>] [Provider=<arn>]
 #
 # An account holds one provider for GitHub: give its ARN (Provider) where one is there already, else this makes it.
 # Its output Role is the GitHub environment's variable AWS_DEPLOY_ROLE (apps/hosted/aws/README.md).
@@ -15,9 +16,16 @@
 # parameters and topic, and nothing of the account beyond them): the role may make or change a role only with that
 # boundary on it (iam:PermissionsBoundary), template.yaml puts it on each of its roles (its parameter Boundary, which
 # the deploy script gives where this policy is there), and the role may change neither the boundary nor itself.
-# The stack's managed policy for the operator (OperatorPolicy) is the role's to rewrite too, and a boundary does
-# not reach a policy: attach it only to a principal that carries this boundary, and what a rewritten one gives is
-# no more than the stage's own.
+# The boundary's mail is the stage's own address (MailFrom, the stack's parameter of the same name: give both the
+# same; with none here, a role of the stage mails nothing).
+#
+# What is left, said so that it surprises no one:
+#   1. The stack's managed policy for the operator (OperatorPolicy) is the role's to rewrite: whoever deploys can
+#      change that policy's document. The role cannot attach it to anything (it holds no iam:Attach*), and a
+#      boundary does not reach a policy: attach it only to a principal that carries this boundary, and what a
+#      rewritten one gives is no more than the stage's own.
+#   2. CloudFront's distribution, access control and headers policies are "*" until Edge is given (below): until
+#      then whoever deploys one stage can change every distribution of the account.
 #
 # What is named by the stage and what cannot be. A statement names the stage's resources wherever AWS names them by
 # a name the stack chooses (the bucket, the tables, the functions, their roles and logs, the topic, the repository,
@@ -40,7 +48,7 @@
 # stage can change every distribution of the account: in an account that holds two stages, give Edge to both. (A
 # template change that replaces one of the four is deployed with Edge emptied, then given again.)
 # What stays the account's whole: making such a resource, reading and listing (the registry's login, the account's
-# limits, the certificates' list, describing logs and networks).
+# limits, the certificates' list, describing logs and networks, whether a network's resolver fails closed).
 
 AWSTemplateFormatVersion: "2010-09-09"
 Description: The role GitHub Actions deploys cad-fun-<stage> on AWS with
@@ -63,9 +71,16 @@ Parameters:
     Description: >-
       The ARNs of the distribution, origin access control and response headers policies the stage's stack made,
       once its first deploy has made them (the head of this file): the role then changes those alone
+  MailFrom:
+    Type: String
+    Default: ""
+    Description: >-
+      The address the stage mails sign-in codes from (the stack's MailFrom): the boundary lets a role of the stage
+      mail from that address alone, and from none where this is empty
 
 Conditions:
   MakeProvider: !Equals [!Ref Provider, ""]
+  HasMailFrom: !Not [!Equals [!Ref MailFrom, ""]]
   HasEdge: !Not [!Equals [!Join ["", !Ref Edge], ""]]
 
 Resources:
@@ -123,11 +138,17 @@ Resources:
             Resource:
               - !Sub "arn:${AWS::Partition}:sns:${AWS::Region}:${AWS::AccountId}:cad-fun-${Stage}-reports"
               - !Sub "arn:${AWS::Partition}:cloudformation:${AWS::Region}:${AWS::AccountId}:stack/cad-fun-${Stage}/*"
-          # The address mail is sent from is the stack's parameter, held by the function's own policy; the event
-          # socket's API and the CAD functions' network are named by ids of AWS's own.
+          # Mail is sent from the stage's one address (the service's MAIL_FROM), whichever identity of SES carries
+          # it: from no address where none is given here.
+          - Sid: TheStagesMail
+            Effect: Allow
+            Action: ses:SendEmail
+            Resource: "*"
+            Condition: {StringEquals: {"ses:FromAddress": !If [HasMailFrom, !Ref MailFrom, "nobody@mail.invalid"]}}
+          # The event socket's API and the CAD functions' network are named by ids of AWS's own.
           - Sid: WhatIsNamedByNoStage
             Effect: Allow
-            Action: [ses:SendEmail, execute-api:ManageConnections, ec2:CreateNetworkInterface,
+            Action: [execute-api:ManageConnections, ec2:CreateNetworkInterface,
                      ec2:DeleteNetworkInterface, ec2:AssignPrivateIpAddresses, ec2:UnassignPrivateIpAddresses,
                      ec2:DescribeNetworkInterfaces, ec2:DescribeSubnets, ec2:DescribeSecurityGroups, ec2:DescribeVpcs]
             Resource: "*"
@@ -600,6 +621,13 @@ Resources:
             Resource: "*"
             Condition:
               StringEqualsIfExists: {"aws:ResourceTag/aws:cloudformation:stack-name": !Sub "cad-fun-${Stage}"}
+          # Whether the network's resolver fails closed, which a deploy reads once its stack has settled and stops
+          # where it does not (hosted_aws.py's names_closed): one read, of a setting Route 53 names by an id that
+          # carries no tag. The role cannot set it.
+          - Sid: TheNetworksNamesClosed
+            Effect: Allow
+            Action: route53resolver:GetFirewallConfig
+            Resource: "*"
 
 Outputs:
   Role:

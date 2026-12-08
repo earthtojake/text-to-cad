@@ -1187,7 +1187,7 @@ class CadApp:
             raise ApiError(400, f"a {kind} is exported as {known}, not {format or 'nothing'}", "ask for one of those")
         if not version:
             raise ValueError("an export names the version of the file it is of: ?version=<version>")
-        named = (("content-disposition", f'attachment; filename="{Path(path).stem}{exporting.SUFFIXES[format]}"'),)
+        named = (("content-disposition", exporting.disposition(f"{Path(path).stem}{exporting.SUFFIXES[format]}")),)
         try:
             if exporting.own(kind, format):
                 found = os.stat(path)

@@ -63,6 +63,15 @@ worth signed a day (``signed``, ``signed_day`` on the item), which bounds the by
 those live the grace and are counted by nothing, so an account holds at most its budget committed and two days'
 signing (two budgets) uncommitted, the most an upload past the budget costs.
 
+**What is made of its documents** (``pieces.py``: what a page draws of a version, and a version written as another
+file) is counted apart, on the same item (``made``), and held to a budget of the same size: a making is not started
+where the account's are past it, and what one left is not kept where it would take them past it (``making``,
+``OverMade``). The count is approximate, and the sweep's to put right: each thing kept adds its bytes
+(``count_made``, which queues the account as ``dirty`` does), the sweep takes off what it deletes, and a pass of the
+sweep that reached every key while nothing was kept sets the count to what it listed (``sweeper.py``). Makings that
+end together are each checked against the count before any of them is added, so the account's makings at once
+(``tasks.ACCOUNT_MAKINGS``) are the most it goes past its budget by.
+
 **Uploads** (``upload``): a short-lived link that PUTs one file's bytes at their key, which S3 takes only with the
 SHA-256 and the length it was made for, and only where the key holds nothing yet: one PUT, which S3 takes up to
 5 GB and whose whole bytes it checks against the digest (a multipart upload's checksum is its parts', never the
@@ -89,9 +98,8 @@ from cad._viewer.document_files import together
 from cad._viewer.kinds import file_kind
 
 __all__ = ["ACCOUNT_BYTES", "Conflict", "DOCUMENT_FILES", "FEED_DAYS", "FILE_BYTES", "Missing", "OverBudget",
-           "RECORD_BYTES", "SWEEP_GRACE", "SWEEP_QUEUE", "Store", "Tables", "TooLarge", "UPLOAD_SECONDS", "Withheld",
-           "blob_key", "blobs_prefix",
-           "claim_key", "tables_of_environment"]
+           "OverMade", "RECORD_BYTES", "SWEEP_GRACE", "SWEEP_QUEUE", "Store", "Tables", "TooLarge", "UPLOAD_SECONDS",
+           "Withheld", "blob_key", "blobs_prefix", "claim_key", "tables_of_environment"]
 
 # How long the feed keeps a change: a cursor older than this reads the current state again.
 FEED_DAYS = 30
@@ -152,6 +160,17 @@ class OverBudget(TooLarge):
         super().__init__(f"the account's documents hold {_amount(stored)} of its {_amount(budget)}, and {what} needs "
                          f"{_amount(more)} more: delete documents it no longer needs to make room")
         self.stored, self.more, self.budget = stored, more, budget
+
+
+class OverMade(TooLarge):
+    """A making not started, or not kept, because what is kept of what was made of the account's documents is past
+    its budget, or would be (the module): its words say the numbers."""
+
+    def __init__(self, made: int, more: int, budget: int, what: str) -> None:
+        needs = f", and {what} needs {_amount(more)} more" if more else f", so {what} is not made"
+        super().__init__(f"what was made of the account's documents for their pages holds {_amount(made)} of its "
+                         f"{_amount(budget)}{needs}: delete documents it no longer needs to make room")
+        self.made, self.more, self.budget = made, more, budget
 
 
 def _amount(size: int) -> str:
@@ -426,6 +445,40 @@ class Store:
                 if error_code(error) != "ConditionalCheckFailedException":
                     raise
         raise OverBudget(stored, more, self.account_bytes, "this upload, past the day's uploads,")
+
+    # --- what is made of an account's documents (the module) -------------------------------------------------------
+
+    def made(self, account: str) -> int:
+        """What is kept of what was made of the account's documents, in bytes, as its item counts it."""
+        return max(0, int(self._account(account).get("made") or 0))
+
+    def making(self, account: str, more: int, what: str) -> None:
+        """``more`` bytes of ``what`` about to be kept of what was made of the account's documents, or, with none, a
+        making of it about to start: ``OverMade`` where they would take the account past its budget, or where it is
+        there already."""
+        made = self.made(account)
+        if made + more > self.account_bytes or (not more and made >= self.account_bytes):
+            raise OverMade(made, more, self.account_bytes, what)
+
+    def count_made(self, account: str, more: int, *, queue: bool = True) -> None:
+        """``more`` bytes counted among what is kept of what was made of the account's documents (fewer, where it is
+        negative: what a sweep took); ``queue``: the account queued for the sweep as well, as ``dirty`` queues it,
+        since what was kept is named by bytes a later commit may leave behind. An account with no item, or one being
+        deleted, is left as it is."""
+        clauses, names, values = "#made = if_not_exists(#made, :none) + :more", {"#made": "made"}, {":none": 0,
+                                                                                                   ":more": more}
+        if queue:
+            marks, marked, marking = self._marks(self.clock())
+            clauses, names, values = f"{clauses}, {marks}", {**names, **marked}, {**values, **marking}
+        try:
+            self.dynamodb.update_item(
+                TableName=self.tables.accounts, Key=item({"id": account}), UpdateExpression="SET " + clauses,
+                ConditionExpression="attribute_exists(#id) AND attribute_not_exists(#deleting)",
+                ExpressionAttributeNames={**names, "#id": "id", "#deleting": "deleting"},
+                ExpressionAttributeValues=item(values))
+        except Exception as error:  # noqa: BLE001 -- only the condition's refusal is taken
+            if error_code(error) != "ConditionalCheckFailedException":
+                raise
 
     def copy_blob(self, source: str, account: str, sha: str) -> None:
         """The bytes of ``sha`` that the account ``source`` holds, copied among ``account``'s (a clone of a share),

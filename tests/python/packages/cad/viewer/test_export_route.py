@@ -59,7 +59,8 @@ class ExportRouteTestCase(unittest.TestCase):
             with self.subTest(format):
                 self.assertEqual(self.written(ident, format, version), data, f"{format}: as cad export writes it")
         _status, headers, _body = self.export(ident, "stl", version)
-        self.assertEqual(headers["content-disposition"], 'attachment; filename="plate.stl"')
+        self.assertEqual(headers["content-disposition"], "attachment; filename=\"plate.stl\"; "
+                                                         "filename*=UTF-8''plate.stl")
         self.assertEqual(headers["content-type"], "model/stl")
         # An .xbf's own: its file, as it is.
         self.assertEqual(self.written(ident, "xbf", version), path.read_bytes())
@@ -185,6 +186,24 @@ class ExportRouteTestCase(unittest.TestCase):
         said = json.loads(body)
         self.assertEqual(set(said), {"error", "hint"})
         self.assertIn("xbf", said["error"])
+
+
+class NamedTest(unittest.TestCase):
+    def test_a_download_s_name_reaches_its_header_as_no_more_than_a_name(self) -> None:
+        from cad._viewer import exporting
+
+        self.assertEqual(exporting.disposition("plate.stl"), "attachment; filename=\"plate.stl\"; "
+                                                             "filename*=UTF-8''plate.stl")
+        # A quote, a semicolon, a line's end and letters past ASCII: the quoted string holds none that ends it, and
+        # the encoded name none that a header reads as anything but a name.
+        hostile = 'a"; x=1\r\nSet-Cookie: y=2\\é部.step'
+        said = exporting.disposition(hostile)
+        quoted, _, encoded = said.partition("; filename*=UTF-8''")
+        self.assertEqual(quoted, 'attachment; filename="a_; x=1__Set-Cookie: y=2___.step"')
+        self.assertEqual(encoded, "a%22%3B%20x%3D1__Set-Cookie%3A%20y%3D2%5C%C3%A9%E9%83%A8.step")
+        self.assertTrue(said.isascii() and said.isprintable(), said)
+        self.assertEqual(quoted.count('"'), 2)
+        self.assertNotRegex(encoded, r"[^A-Za-z0-9%._~-]")
 
 
 if __name__ == "__main__":

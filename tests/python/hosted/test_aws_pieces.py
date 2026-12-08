@@ -247,21 +247,142 @@ class ReadTest(Drawn):
 
 
 class VisitorTest(Drawn):
-    def test_a_visitor_reads_what_is_made_and_starts_nothing(self) -> None:
-        document = self.service.document(self.alice, {"bracket.step": MODEL}, location="bracket.step", shared=True)
-        document = {"id": document["id"], "files": document["files"]}
+    def shared(self, name: str = "bracket.step", data: bytes = MODEL, shared: bool = True) -> dict:
+        """A document nothing was ever made of: committed where no commit starts a making, as one committed before
+        the service drew any, or before a build of it that makes other bytes."""
+        document = self.service.document(self.alice, {name: data}, location=name, shared=shared)
+        return {"id": document["id"], "files": document["files"]}
+
+    def test_a_visitors_read_starts_what_the_commit_would_have_once(self) -> None:
+        document = self.shared()
         bob = self.service.token(self.service.account("bob"))
-        for token in (None, bob):
-            refused = self.ask("structure", [self.structure(document)], document, token=token)
+        self.assertEqual(self.rows("pieces:"), [])
+        # No one signed in opens the link: what the commit would have started is started, on its owner's account.
+        self.assertEqual(self.read("structure", [self.structure(document)], document, token=None), [LATER])
+        started = [(function, account, sent["kind"], sent["request"]["arguments"]["what"])
+                   for function, account, sent in self.service.making]
+        self.assertEqual(started, [("f-read", self.alice, "pieces", "draw"), ("f-read", self.alice, "pieces",
+                                                                              "elements")])
+        self.assertEqual(sorted(row["sk"].split(":")[1] for row in self.rows("pieces:")), ["draw", "elements"])
+        self.assertEqual([row["kind"] for row in self.rows("run:")], ["pieces", "pieces"], "its owner's makings")
+        # Every read after it, a visitor's or another's, starts nothing: one making of each, however many ask.
+        for token in (None, bob, None):
+            self.assertEqual(self.read("structure", [self.structure(document)], document, token=token), [LATER])
+            self.assertEqual(self.read("mesh", [mesh("part-a")], document, token=token), [LATER])
+            self.assertEqual(self.read("elements", [mesh("part-a")], document, token=token), [LATER])
+        self.assertEqual(len(self.service.making), 2)
+        self.assertEqual(self.make(), 2)
+        self.assertEqual(self.read("mesh", [mesh("part-a")], document, token=None), [b"mesh of part-a" + MODEL[:8]])
+        spent = self.service.tasks.table.get(account=self.alice, sk=f"spent:read:{int(self.service.clock() // 3600)}")
+        self.assertIsNotNone(spent, "run on its owner's seconds of the hour, as a commit's makings are")
+        # A read of the element tables alone starts both as well: what is started is what the commit would have.
+        other = self.shared("other.step", MODEL + b"other")
+        self.assertEqual(self.read("elements", [mesh("part-a")], other, token=bob), [LATER])
+        self.assertEqual([sent["request"]["arguments"]["what"] for _f, _a, sent in self.service.making],
+                         ["draw", "elements"])
+
+    def test_a_visitor_never_starts_again_what_was_tried(self) -> None:
+        document = self.shared()
+        named = self.structure(document)
+        self.assertEqual(self.read("structure", [named], document, token=None), [LATER])
+        # Lost: neither function ever took its task. Its owner's read would start them again a while on; a
+        # visitor's finds their rows, and starts nothing however long it waits.
+        for _function, _account, sent in self.service.making:
+            self.service.ended(sent, {}, condition="RetriesExhausted")
+        del self.service.making[:]
+        self.service.clock.now += pieces.RETRY_SECONDS + 1
+        for _ in range(3):
+            refused = self.ask("structure", [named], document, token=None)
             self.assertEqual((refused["statusCode"], payload(refused)["error"]),
                              (501, "bracket.step is not drawn here yet: its owner's page draws it"))
-            self.assertEqual(self.ask("elements", [mesh("part-a")], document, token=token)["statusCode"], 501)
-        self.assertEqual(self.service.making, [], "a visitor's read starts no work its owner did not")
-        # Its owner's page starts both, and a visitor then waits for them and reads them.
+            self.assertEqual(self.ask("elements", [mesh("part-a")], document, token=None)["statusCode"], 501)
+        self.assertEqual(self.service.making, [])
+        self.assertEqual(self.read("structure", [named], document), [LATER], "its owner's page starts them again")
+        self.assertEqual(len(self.service.making), 2)
+        # Canceled: the same.
+        for _function, account, sent in self.service.making:
+            self.service.tasks.cancel(account, sent["task"])
+        del self.service.making[:]
+        self.assertEqual(self.ask("structure", [named], document, token=None)["statusCode"], 501)
+        self.assertEqual(self.ask("elements", [mesh("part-a")], document, token=None)["statusCode"], 501)
+        self.assertEqual(self.service.making, [])
+        # Failed, of a file its reader refuses: a visitor reads the reader's words, as its owner does, and what
+        # was tried once is not tried again.
+        broken = self.shared("broken.step", b"UNREADABLE")
+        self.assertEqual(self.read("structure", [self.structure(broken)], broken, token=None), [LATER])
+        self.assertEqual(self.make(), 2)
+        for _ in range(2):
+            refused = self.ask("structure", [self.structure(broken)], broken, token=None)
+            self.assertEqual((refused["statusCode"], payload(refused)["error"]),
+                             (422, "cannot read broken.step: it is no document"))
+        self.assertEqual(self.service.making, [])
+        # Made, and its rows gone with their day: what is kept is read, and nothing is made of it again.
+        kept = self.shared("kept.step", MODEL + b"kept")
+        self.assertEqual(self.read("mesh", [mesh("part-a")], kept, token=None), [LATER])
+        self.make()
+        for row in self.rows("pieces:"):
+            self.service.tasks.table.delete({"account": self.alice, "sk": row["sk"]})
+        self.assertEqual(self.read("mesh", [mesh("part-a")], kept, token=None), [b"mesh of part-a" + MODEL[:8]])
+        self.assertEqual(self.read("elements", [mesh("no-part")], kept, token=None), [NONE])
+        self.assertEqual(self.service.making, [])
+
+    def test_a_visitor_of_a_document_that_is_not_shared_or_is_taken_down_starts_nothing(self) -> None:
+        bob = self.service.token(self.service.account("bob"))
+        private, down = self.shared("private.step", shared=False), self.shared("down.step", MODEL + b"down")
+        self.service.moderation.takedown(down["id"], "copyright", "operator@example.com")
+        # Who may read the document is asked before anything of it is looked at: no view of it is ever made.
+        with mock.patch.object(pieces, "_View", side_effect=AssertionError("a document its asker may not read")), \
+                mock.patch.object(pieces, "begin", side_effect=AssertionError("started for no reader")):
+            for document in (private, down):
+                for kind, name in (("structure", self.structure(document)), ("elements", mesh("part-a"))):
+                    self.assertEqual(self.ask(kind, [name], document, token=None)["statusCode"], 401)
+                    self.assertEqual(self.ask(kind, [name], document, token=bob)["statusCode"], 404)
+        self.assertEqual(self.service.making, [])
+        self.assertEqual(self.rows("pieces:") + self.rows("task:"), [])
+        # Its owner reads the one taken down, and that starts it, as ever.
+        self.assertEqual(self.read("structure", [self.structure(down)], down), [LATER])
+        self.assertEqual(len(self.service.making), 2)
+
+    def test_a_visitor_starts_nothing_where_its_owner_could_not_and_leaves_no_row(self) -> None:
+        clock, hour = self.service.clock, f"spent:read:{int(self.service.clock() // 3600)}"
+        document = self.shared()
+        named = self.structure(document)
+        refusal = (501, "bracket.step is not drawn here yet: its owner's page draws it")
+        # Its owner's reads of the hour spent.
+        self.service.tasks.table.put({"account": self.alice, "sk": hour, "seconds": HOUR_SECONDS["read"],
+                                      "expires": int(clock()) + 7200})
+        for _ in range(2):
+            refused = self.ask("structure", [named], document, token=None)
+            self.assertEqual((refused["statusCode"], payload(refused)["error"]), refusal)
+        self.assertEqual((self.service.making, self.rows("pieces:")), ([], []))
+        # As many makings as the account has at once.
+        clock.now = (clock() // 3600 + 1) * 3600
+        with contextlib.redirect_stderr(io.StringIO()):
+            for n in range(ACCOUNT_MAKINGS // 2):
+                self.commit(f"part{n}.step", MODEL + bytes([48 + n]))
+        self.assertEqual(len(self.service.making), ACCOUNT_MAKINGS)
+        refused = self.ask("elements", [mesh("part-a")], document, token=None)
+        self.assertEqual((refused["statusCode"], payload(refused)["error"]), refusal)
+        self.assertEqual(len(self.service.making), ACCOUNT_MAKINGS)
+        self.assertEqual([row for row in self.rows("pieces:") if document["files"][0]["version"] in row["sk"]], [])
+        # The account's budget of what is made full.
+        self.make()
+        self.service.store.account_bytes = self.service.store.made(self.alice)
+        self.assertEqual(self.ask("structure", [named], document, token=None)["statusCode"], 501)
+        self.assertEqual(self.service.making, [])
+        # None of them left a row: once its owner can, the next visitor's read starts it.
+        self.service.store.account_bytes = 2**30
+        self.assertEqual(self.read("structure", [named], document, token=None), [LATER])
+        self.assertEqual(len(self.service.making), 2)
+
+    def test_a_visitor_reads_what_its_owners_page_started(self) -> None:
+        document = self.shared()
+        bob = self.service.token(self.service.account("bob"))
         self.assertEqual(self.read("structure", [self.structure(document)], document), [LATER])
         self.assertEqual(len(self.service.making), 2)
         self.assertEqual(self.read("mesh", [mesh("part-a")], document, token=None), [LATER])
         self.assertEqual(self.read("elements", [mesh("part-a")], document, token=bob), [LATER])
+        self.assertEqual(len(self.service.making), 2)
         self.make()
         self.assertEqual(self.read("mesh", [mesh("part-a")], document, token=None), [b"mesh of part-a" + MODEL[:8]])
         self.assertEqual(json.loads(self.read("elements", [mesh("part-a")], document, token=bob)[0]),
@@ -431,6 +552,152 @@ class LimitsTest(Drawn):
         self.assertEqual(len(self.service.making), 2)
 
 
+class KeptTest(Drawn):
+    """How much is kept of what is made: of one version, and of an account."""
+
+    def sizes(self, prefix: str | None = None) -> int:
+        return sum(len(held["Body"]) for (bucket, key), held in self.service.s3.objects.items()
+                   if bucket == BUCKET and key.startswith(prefix or pieces.prefix(self.alice)))
+
+    def made(self) -> int:
+        return self.service.store.made(self.alice)
+
+    def test_a_pack_larger_than_its_files_share_is_not_kept(self) -> None:
+        self.assertEqual((pieces.PACK_LEAST, pieces.PACK_TIMES), (64 * 2**20, 8))
+        big = b"ISO-10303-21;\nPARTS a=100 b=100 big=3000\n"
+        # What a page draws of it is some 3,300 bytes: more than the least kept and than so many times the file.
+        with mock.patch.object(pieces, "PACK_LEAST", 1000), mock.patch.object(pieces, "PACK_TIMES", 2):
+            document = self.commit("big.step", big)
+            self.make()
+            refused = self.ask("mesh", [mesh("big")], document)
+            self.assertEqual(refused["statusCode"], 422, refused)
+            self.assertRegex(payload(refused)["error"], r"^what a page draws of big\.step is 3\d\d\d bytes: 1000 bytes "
+                                                        r"at most are kept$")
+            self.assertEqual(payload(refused)["hint"], "open it with cad on a computer")
+            # The element tables are their own pack, and small: kept.
+            self.assertEqual([key.rsplit("/", 1)[1] for key in self.held(pieces.prefix(self.alice))],
+                             ["elements.json", "elements.pack"])
+            self.assertEqual(self.made(), self.sizes())
+            self.assertEqual(self.service.making, [], "what was too large once is not made again of the same bytes")
+        # The file's own size moves the limit: a file an eighth of its pack is kept whole.
+        with mock.patch.object(pieces, "PACK_LEAST", 1000), mock.patch.object(pieces, "PACK_TIMES", 100):
+            larger = self.commit("larger.step", big + b"again")
+            self.make()
+            self.assertEqual(len(self.read("mesh", [mesh("big")], larger)[0]), 3008)
+
+    def test_what_is_kept_is_counted_on_the_account_and_a_sweep_takes_off_what_it_deletes(self) -> None:
+        store = self.service.store
+        self.assertEqual(self.made(), 0)
+        first = self.commit("bracket.step", MODEL)
+        self.assertEqual(self.made(), 0, "counted as it is kept")
+        self.make()
+        old = pieces.folder(self.alice, first["files"][0]["version"], "bracket.step")
+        self.assertEqual(len(self.held(old)), 4)
+        self.assertEqual(self.made(), self.sizes())  # the two packs and their indexes
+        # An export is counted with them.
+        self.service.sleeping.append(lambda: self.make())
+        sent = self.service.call("GET", f"/api/documents/{first['id']}/export", token=self.token, headers=GUARD,
+                                 query={"format": "stl", "version": first["files"][0]["version"]})
+        self.assertEqual(sent["statusCode"], 307, sent)
+        self.service.sleeping.clear()
+        self.assertEqual(len(self.held(old)), 5)
+        self.assertEqual(self.made(), self.sizes())
+        # Made again over what is there (its index lost, its pack not): counted once.
+        index = (BUCKET, old + "draw.json")
+        was = len(self.service.s3.objects.pop(index)["Body"])
+        pieces._INDEXES.clear()
+        for row in self.rows("pieces:draw"):
+            self.service.tasks.table.delete({"account": self.alice, "sk": row["sk"]})
+        self.assertEqual(self.read("mesh", [mesh("part-a")], first), [LATER])
+        self.make()
+        self.assertEqual(len(self.service.s3.objects[index]["Body"]), was)
+        self.assertEqual(self.made(), self.sizes() + was, "the index that went uncounted is the sweep's to put right")
+        # Its documents are counted apart, and unmoved by any of it.
+        self.assertEqual(int(store._account(self.alice).get("stored") or 0), len(MODEL))
+        # A new version: what was made of the last is taken by the sweep with its bytes, and off the count; and a
+        # pass that reached every key while nothing was kept sets the count to what it listed.
+        second = self.commit("bracket.step", b"ISO-10303-21; a longer bracket\n")
+        self.make()
+        new = pieces.folder(self.alice, second["files"][0]["version"], "bracket.step")
+        self.assertEqual(self.made(), self.sizes() + was)
+        self.service.clock.now += store.grace + 60
+        self.service.scheduled()
+        self.assertEqual(self.held(old), [])
+        self.assertEqual((self.made(), self.sizes()), (self.sizes(new), self.sizes(new)))
+        # A deleted document's go the same way, and the count with them.
+        self.service.call("DELETE", f"/api/documents/{second['id']}", token=self.token, headers=GUARD)
+        self.service.clock.now += store.grace + 60
+        self.service.scheduled()
+        self.assertEqual((self.held(pieces.prefix(self.alice)), self.made()), ([], 0))
+        self.assertIsNone(store._account(self.alice).get("sweep_made"))
+
+    def test_a_sweep_under_which_something_was_kept_takes_off_what_it_deleted_and_sets_nothing(self) -> None:
+        store = self.service.store
+        first = self.commit("bracket.step", MODEL)
+        self.make()
+        old = self.sizes(pieces.folder(self.alice, first["files"][0]["version"], "bracket.step"))
+        self.commit("bracket.step", b"ISO-10303-21; a longer bracket\n")
+        self.make()
+        store.count_made(self.alice, 1000, queue=False)  # the count gone wrong, as a delete never answered leaves it
+        self.assertEqual(self.made(), self.sizes() + 1000)
+        self.service.clock.now += store.grace + 60
+        # Something is kept while the sweep runs (the account's mark moves): the pass does not know of it.
+        self.service.s3.before_delete = lambda keys: store.count_made(self.alice, 7)
+        self.service.scheduled()
+        self.assertEqual(self.made(), self.sizes() + 1000 + 7, "what it deleted is off the count, and no more")
+        self.assertEqual(self.sizes() + old, self.made() - 1007 + old)
+        # The next pass, with nothing kept under it, sets the count to what is there.
+        self.service.clock.now += store.grace + 60
+        self.service.scheduled()
+        self.assertEqual(self.made(), self.sizes())
+
+    def test_a_making_is_refused_once_what_was_made_is_past_the_accounts_budget(self) -> None:
+        store = self.service.store
+        first = self.commit("bracket.step", MODEL)
+        self.make()
+        held = self.made()
+        self.assertGreater(held, 0)
+        # At its budget: nothing more is started, by a commit or by its owner's page, and what is kept is read.
+        store.account_bytes = held
+        with contextlib.redirect_stderr(io.StringIO()) as logged:
+            second = self.commit("second.step", MODEL + b"2")
+        self.assertEqual(self.service.making, [])
+        self.assertIn(f"nothing made at the commit of {second['id']}: what was made of the account's documents",
+                      logged.getvalue())
+        refused = self.ask("structure", [self.structure(second)], second)
+        self.assertEqual((refused["statusCode"], payload(refused)["code"]), (413, "too_large"), refused)
+        self.assertEqual(payload(refused)["error"],
+                         f"what was made of the account's documents for their pages holds {held} bytes of its {held} "
+                         "bytes, so what a page draws of second.step is not made: delete documents it no longer "
+                         "needs to make room")
+        self.assertEqual(self.ask("elements", [mesh("part-a")], second)["statusCode"], 413)
+        export = self.service.call("GET", f"/api/documents/{first['id']}/export", token=self.token, headers=GUARD,
+                                   query={"format": "stl", "version": first["files"][0]["version"]})
+        self.assertEqual((export["statusCode"], payload(export)["code"]), (413, "too_large"), export)
+        self.assertIn("so bracket.step written as stl is not made", payload(export)["error"])
+        self.assertEqual((self.service.making, self.rows("pieces:export")), ([], []))
+        self.assertEqual(self.read("mesh", [mesh("part-a")], first), [b"mesh of part-a" + MODEL[:8]])
+        # Room for a making to start, and not for what it leaves: what it left is not kept, and the making failed
+        # in the budget's words.
+        store.account_bytes = held + 10
+        self.assertEqual(self.read("structure", [self.structure(second)], second), [LATER])
+        self.assertEqual(self.make(), 2)
+        self.assertEqual(self.made(), held)
+        self.assertEqual(len(self.held(pieces.prefix(self.alice))), 4, "the first document's alone")
+        refused = self.ask("structure", [self.structure(second)], second)
+        self.assertEqual(refused["statusCode"], 422, refused)
+        self.assertRegex(payload(refused)["error"],
+                         rf"^what was made of the account's documents for their pages holds {held} bytes of its "
+                         rf"{held + 10} bytes, and what a page draws of second\.step needs \d+ bytes more: delete "
+                         r"documents it no longer needs to make room$")
+        # With room, its next version is drawn.
+        store.account_bytes = 2**30
+        third = self.commit("second.step", MODEL + b"3")
+        self.make()
+        self.assertEqual(self.read("mesh", [mesh("part-a")], third), [b"mesh of part-a" + MODEL[:8]])
+        self.assertEqual(self.made(), self.sizes())
+
+
 class FailureTest(Drawn):
     def test_a_document_its_reader_refuses_is_answered_in_the_readers_words(self) -> None:
         document = self.commit("broken.step", b"UNREADABLE")
@@ -586,6 +853,30 @@ class ExportTest(Drawn):
         self.assertEqual((refused["statusCode"], payload(refused)["error"]),
                          (403, "bracket.step is not written as glb here yet: its owner's page has it written"))
         self.assertEqual(self.service.making, [])
+
+    def test_a_files_name_reaches_the_links_header_as_no_more_than_a_name(self) -> None:
+        from urllib.parse import parse_qs, urlparse
+
+        def said(document: dict, format_: str) -> str:
+            sent = self.export(document, format_)
+            self.assertEqual(sent["statusCode"], 307, sent)
+            found, = parse_qs(urlparse(sent["headers"]["location"]).query)["response-content-disposition"]
+            self.assertTrue(found.isascii() and found.isprintable() and found.count('"') == 2, found)
+            return found
+
+        # A quote, a semicolon and letters past ASCII, which a commit takes in a name.
+        document = self.commit('we"ird; x=1 é部.step', MODEL)
+        self.make()
+        self.service.sleeping.append(lambda: self.make())
+        for format_, suffix in (("stl", ".stl"), ("step", ".step")):  # written by the function, and its own file
+            self.assertEqual(said(document, format_), 'attachment; filename="we_ird; x=1 __' + suffix + '"; '
+                             "filename*=UTF-8''we%22ird%3B%20x%3D1%20%C3%A9%E9%83%A8" + suffix)
+        # A line's end, which the documents API refuses in a name and the store itself does not: no header of its
+        # own, whatever wrote the record.
+        odd = self.service.document(self.alice, {"a\r\nSet-Cookie: y=2.step": MODEL + b"odd"}, location="odd.step")
+        self.assertEqual(said({"id": odd["id"], "files": odd["files"]}, "step"),
+                         'attachment; filename="a__Set-Cookie: y=2.step"; '
+                         "filename*=UTF-8''a__Set-Cookie%3A%20y%3D2.step")
 
     def test_an_export_is_refused_as_a_computers_viewer_refuses_it(self) -> None:
         document = self.commit("bracket.step", MODEL)

@@ -46,6 +46,13 @@ the oldest bytes it left as too young (``sweep_young``), and the next call goes 
 the end takes the account off the queue, unless it left bytes too young (due when they are old enough) or the
 account's mark moved while it ran (due a grace from now: what queued it is that young at most).
 
+**The count of what was made** (the account's ``made``, which a making is held to: ``storage.py``). A segment takes
+off the bytes of the objects under ``derived/`` it deleted, once their delete answered. And a pass adds up those it
+listed and left (``sweep_made``, kept with its place across calls); where it reached the end and the account's mark
+is the one it began with, so nothing was kept or committed while it ran, the count is set to that sum, which puts
+right whatever the adding and taking off got wrong (a delete that was done and never answered, a making counted
+that kept nothing). A pass the mark moved under sets nothing: the next one does.
+
 **Why a commit never names bytes the sweep takes.** A commit (``Store.commit``) reads the account's item, waits while
 a lease is held, and keeps the generation it read; then it asks S3 which of its bytes are held; then it writes the
 document, the change in the feed and the account's next number in one transaction, conditional on the generation
@@ -362,20 +369,24 @@ class Sweeper:
         # A pass is the keys from the first to the last, across calls: what it began with is kept with its place.
         mark = held.get("sweep_from") if after is not None else held.get("sweep_mark")
         young = [float(held["sweep_young"])] if after is not None and held.get("sweep_young") is not None else []
+        # What was made of the account's documents and is left, in bytes, by segment (the module's count): None
+        # for a pass that began where nothing added it up.
+        made: list[int] | None = [] if after is None else \
+            [int(held["sweep_made"])] if held.get("sweep_made") is not None else None
         read = self.clock()
         named = self._named(account)
         while True:
             if self.clock() >= deadline - _MARGIN - LEASE_SECONDS:
-                self._went_to(account, after, mark, young)
+                self._went_to(account, after, mark, young, made)
                 return "more"
             listed, last, finished = self._listed(account, after)
-            if listed and not self._segment(account, listed, named, read, young):
-                self._went_to(account, after, mark, young)
+            if listed and not self._segment(account, listed, named, read, young, made):
+                self._went_to(account, after, mark, young, made)
                 return "more"  # the lease was not taken: another sweep holds it, or the account is being deleted
             after = last
             if finished:
                 break
-        self._swept(account, mark, young)
+        self._swept(account, mark, young, made)
         return "swept"
 
     def _named(self, account: str) -> set[str]:
@@ -386,53 +397,65 @@ class Sweeper:
                 named.update(_shas(record))
         return named
 
-    def _listed(self, account: str, after: str | None) -> tuple[list[tuple[str, float]], str | None, bool]:
+    def _listed(self, account: str, after: str | None) -> tuple[list[tuple[str, float, int]], str | None, bool]:
         """Up to ``LISTED`` of the account's objects after the key ``after`` (each by its key under the account's
-        prefix, ``blobs/<sha256>`` or ``derived/...``, and when it was written), the last key listed, and whether
-        the listing reached its end."""
+        prefix, ``blobs/<sha256>`` or ``derived/...``, when it was written and its size), the last key listed, and
+        whether the listing reached its end."""
         prefix = f"accounts/{account}/"
-        listed: list[tuple[str, float]] = []
+        listed: list[tuple[str, float, int]] = []
         last = after
         while len(listed) < LISTED:
             more = {"StartAfter": last} if last else {}
             page = self.s3.list_objects_v2(Bucket=self.bucket, Prefix=prefix, MaxKeys=min(1000, LISTED - len(listed)),
                                            **more)
             for each in page.get("Contents", []):
-                listed.append((each["Key"][len(prefix):], _seconds(each["LastModified"])))
+                listed.append((each["Key"][len(prefix):], _seconds(each["LastModified"]), int(each.get("Size") or 0)))
                 last = each["Key"]
             if not page.get("IsTruncated"):
                 return listed, last, True
         return listed, last, False
 
-    def _segment(self, account: str, listed: list[tuple[str, float]], named: set[str], read: float,
-                 young: list[float]) -> bool:
+    def _segment(self, account: str, listed: list[tuple[str, float, int]], named: set[str], read: float,
+                 young: list[float], made: list[int] | None = None) -> bool:
         """One segment under the account's lease (the module's steps 1 to 4); False where the lease was not taken.
         A segment whose deletes did not all answer keeps its lease until it runs out: a delete sent may still be
-        done after the sweeper gave up waiting for it."""
+        done after the sweeper gave up waiting for it. What it deleted of what was made of the account's documents
+        is taken off the account's count, and what it left of that added to ``made`` (the module's count)."""
         taken = self._lease(account)
         if taken is None:
             return False
         generation, at = taken
         also = self._tail(account, read - TAIL_SECONDS)
         now = self.clock()
-        doomed = []
-        for name, written in listed:
+        doomed: list[tuple[str, int]] = []  # each key, and the bytes it holds of what was made
+        left = 0
+        for name, written, size in listed:
             # Bytes, by their SHA-256; or what was made of bytes for a page to draw (``pieces.kept``), which goes
             # with them, and where an earlier build of the service made it, which nothing reads.
             kind, _, rest = name.partition("/")
-            made = pieces.kept(rest) if kind == "derived" else None
-            sha = rest if kind == "blobs" else made[0] if made is not None else None
-            if sha is None or ((sha in named or sha in also) and (made is None or made[1])):
+            piece = pieces.kept(rest) if kind == "derived" else None
+            sha = rest if kind == "blobs" else piece[0] if piece is not None else None
+            size = size if kind == "derived" else 0
+            unnamed = sha is not None and not ((sha in named or sha in also) and (piece is None or piece[1]))
+            if unnamed and written <= now - self.grace:
+                doomed.append((f"accounts/{account}/{name}", size))
                 continue
-            if written <= now - self.grace:
-                doomed.append({"Key": f"accounts/{account}/{name}"})
-            else:
+            left += size
+            if unnamed:
                 young.append(written)
         for start in range(0, len(doomed), 1000):
+            batch = doomed[start:start + 1000]
             if self.clock() >= at + DELETE_BY:
                 young.append(now - self.grace)  # too late in the lease to send another: the rest go in the next sweep
+                left += sum(size for _key, size in doomed[start:])
                 break
-            self.s3.delete_objects(Bucket=self.bucket, Delete={"Objects": doomed[start:start + 1000], "Quiet": True})
+            self.s3.delete_objects(Bucket=self.bucket, Delete={"Objects": [{"Key": key} for key, _size in batch],
+                                                               "Quiet": True})
+            gone = sum(size for _key, size in batch)
+            if gone:
+                self.store.count_made(account, -gone, queue=False)
+        if made is not None:
+            made.append(left)
         self._release(account, generation)
         return True
 
@@ -483,9 +506,11 @@ class Sweeper:
                 named.update(_shas(record))
         return named
 
-    def _went_to(self, account: str, after: str | None, mark: str | None, young: list[float]) -> None:
+    def _went_to(self, account: str, after: str | None, mark: str | None, young: list[float],
+                 made: list[int] | None = None) -> None:
         """Where the next sweep of the account goes on (after the key ``after``, due at once), with what this pass
-        began with (``mark``) and the oldest of the bytes it found too young to take."""
+        began with (``mark``), the oldest of the bytes it found too young to take, and what it has added up so far
+        of what was made of the account's documents (``made``; none where it could not)."""
         if after is None:
             return
         clauses = ["#after = :after", "#due = :now"]
@@ -493,7 +518,8 @@ class Sweeper:
         values: dict[str, Any] = {":after": after, ":now": self.clock()}
         gone = []
         for name, attribute, value in (("#from", "sweep_from", mark), ("#young", "sweep_young",
-                                                                       min(young) if young else None)):
+                                                                       min(young) if young else None),
+                                       ("#summed", "sweep_made", sum(made) if made is not None else None)):
             names[name] = attribute
             if value is None:
                 gone.append(name)
@@ -503,29 +529,36 @@ class Sweeper:
         self._update(account, "SET " + ", ".join(clauses) + (" REMOVE " + ", ".join(gone) if gone else ""),
                      "attribute_exists(#id) AND attribute_not_exists(#deleting)", names, values)
 
-    def _swept(self, account: str, mark: str | None, young: list[float]) -> None:
+    def _swept(self, account: str, mark: str | None, young: list[float], made: list[int] | None = None) -> None:
         """Every key reached: the account leaves the queue, unless bytes too young to take are left (due when the
         oldest of them is old enough) or something queued it again while the pass ran (its mark moved: due a grace
-        from now at the latest, as what it left is that young at most)."""
+        from now at the latest, as what it left is that young at most). Where the mark is the one the pass began
+        with, the account's count of what was made of its documents is set to what the pass added up (``made``)."""
         names = {"#after": "sweep_after", "#from": "sweep_from", "#young": "sweep_young", "#due": "sweep_due",
-                 "#mark": "sweep_mark", "#deleting": "deleting"}
+                 "#mark": "sweep_mark", "#deleting": "deleting", "#summed": "sweep_made"}
         values: dict[str, Any] = {}
         if mark is None:
             same = "attribute_not_exists(#mark)"
         else:
             same, values[":mark"] = "#mark = :mark", mark
+        count = ""
+        if made is not None:
+            count, names["#made"], values[":made"] = "#made = :made", "made", sum(made)
         if young:
             values[":due"] = min(young) + self.grace
-            done = self._update(account, "SET #due = :due REMOVE #after, #from, #young",
+            done = self._update(account, "SET " + ", ".join(each for each in ("#due = :due", count) if each)
+                                + " REMOVE #after, #from, #young, #summed",
                                 f"{same} AND attribute_not_exists(#deleting)", names, values)
         else:
-            done = self._update(account, "REMOVE #after, #from, #young, #due, #queue",
+            done = self._update(account, (f"SET {count} " if count else "")
+                                + "REMOVE #after, #from, #young, #summed, #due, #queue",
                                 f"{same} AND attribute_not_exists(#deleting)", {**names, "#queue": "sweep_queue"},
                                 values)
         if done:
             return
         due = self.clock() + self.grace
-        self._update(account, "SET #due = :due, #queue = :queue REMOVE #after, #from, #young",
+        names.pop("#made", None)
+        self._update(account, "SET #due = :due, #queue = :queue REMOVE #after, #from, #young, #summed",
                      "attribute_exists(#mark) AND attribute_not_exists(#deleting)",
                      {**names, "#queue": "sweep_queue"},
                      {":due": min([due, *(each + self.grace for each in young)]), ":queue": SWEEP_QUEUE})
