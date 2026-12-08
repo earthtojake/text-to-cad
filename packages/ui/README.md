@@ -34,6 +34,10 @@ file, and a document read from a file (an `.xbf`) shows its parameters read-only
 cannot save leaves the method out, and the tab shows the values without Save; one that cannot preview
 leaves that method out, and the view shows a value once it is saved. What was saved is told to the
 agent once, with the next Quick Edit, and values drawn but not saved with every one sent meanwhile.
+A GSL model's Params tab is its `@range` sliders: a draft is drawn at once through the field's own
+uniforms (nothing built, nothing asked), and Save (`client.setFieldParameters`,
+`POST /api/v1/documents/gsl/<id>/parameters`) has the server rewrite those numbers in the `.gsl` file,
+refusing a file changed since the page read it.
 
 ## Ownership and dependencies
 

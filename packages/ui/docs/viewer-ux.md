@@ -265,7 +265,7 @@ phone's sheet, are the frosted surface ([The frosted surface](design-system.md#t
 The bar where a person writes a note to their agent about what is on screen (`QuickEdit.jsx`).
 
 - **Always there**, with no X and no setting, wherever a note can carry the view's picks or ink: STEP, .xbf, GLB, STL,
-  3MF, a robot, a drawing, and a board or schematic once indexed. It is hidden (its note kept) while the file loads and
+  3MF, a robot, a GSL model, a drawing, and a board or schematic once indexed. It is hidden (its note kept) while the file loads and
   in Preview, and absent in a compact view. Why: a bar that came and went was not there when wanted.
 - **One row at rest**: the note ("Describe a change…") with its buttons at the right of its last line. A row of
   attachments appears above it only while something is attached; the bar grows upward, its bottom and note in place.
@@ -330,6 +330,7 @@ The bar where a person writes a note to their agent about what is on screen (`Qu
 | KiCad board | Parts, Nets, Layers | Select ⌄, Draw, Measure | Side, Mode, Projection in 3D │ Style, Background | Zoom, in 2D and 3D | Yes |
 | KiCad schematic | Parts, Nets; Hierarchy (more than one sheet) | Select ⌄, Draw, Measure | Background | Zoom | No |
 | DXF | Layers | Select, Draw, Measure | Background | Zoom | No |
+| GSL (.gsl) | Params (where it ranges a name); Animation (where it reads its clock) | Select, Draw, Measure, Clip | Projection, Navigation │ Style (Solid), Background, Show grid | Axis balls or cube | No |
 
 - ⌄ marks a tool with a menu ([Select's menu](#selects-menu)); │ is the card's hairline. A STEP opens as an engine
   document, the same view as an .xbf ([cad-renderer.md](cad-renderer.md#engine-document-renderer)).
@@ -337,6 +338,11 @@ The bar where a person writes a note to their agent about what is on screen (`Qu
   largest first, found after the model is on screen (a file of more than 2,000 is not split).
 - A tree always shows, even with one row (a STEP part, a 3MF of one object); a GLB with no node shows one row named
   after the file.
+- A GSL model is a field, drawn by marching it on the GPU: no mesh, so no tree, and Select picks nothing (a Quick Edit
+  names the whole file). A point on it (Measure's, the ink's) is where the pointer's ray meets the surface, marched as
+  the picture is. Clip's cut is capped by the march itself. While the view moves the field is drawn as a draft, fewer
+  pixels and fewer steps a ray at a level that follows how long the frames take, and each next still frame refines it
+  until the picture is whole. It has no Preview: Render's studio lights meshes.
 
 ### A board in 3D
 
@@ -457,7 +463,9 @@ A STEP with movable joints, and a robot with joints it can drive, have a Joints 
 
 ### Animation
 
-A GLB with animations, or an engine document's motions without joints (the tab is then "Motion"), has this tab, last.
+A GLB with animations, an engine document's motions without joints (the tab is then "Motion"), or a GSL model that
+reads its clock (`time`; its one routine is "Time", 0 to 60 seconds, the model drawn at the time it runs to) has this
+tab, last.
 
 - Its rows: the routine (a dropdown, "Animation", or "Sequence" for a motion), where a choice plays from its start;
   the transport, a Play/Pause tile and a scrubber filling the row, with no time readout; Speed ("1×"); and Loop, a
@@ -615,8 +623,8 @@ a schematic. On a STEP or .xbf, Measure carries one too.
   - On a STEP or .xbf it takes whole things, as its filter allows: a vertex within 10px of an edge's end, else the
     edge, else the face; with nothing ticked, or Shift held, a free point. A hover lights what a press would take. A
     pair reads as a CAD measure does: a distance (with ΔX ΔY ΔZ), ⟂, C-C from a hole, or ∠.
-  - On a mesh (GLB, 3MF, robot) it takes two surface points, approximately, with no menu. On a flat view it snaps to
-    the drawing and reads in its unit.
+  - On a mesh (GLB, 3MF, robot) it takes two surface points, approximately, with no menu; on a GSL model too, where
+    the pointer's ray meets its surface, in millimetres. On a flat view it snaps to the drawing and reads in its unit.
   - Its row is the measurements as chips, each with an X to delete it, then a rule and Clear; no row while nothing is
     measured. Measurements stay drawn under every tool, and never reach the agent or Quick Edit.
 - **Explode** and **Clip** change the model and stay changed.
